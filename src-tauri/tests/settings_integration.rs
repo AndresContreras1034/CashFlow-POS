@@ -61,6 +61,16 @@ async fn invalid_timezone_is_rejected_by_settings_service(pool: PgPool) {
 }
 
 #[sqlx::test(migrations = "./migrations")]
+async fn timezone_exists_checks_valid_and_invalid_names(pool: PgPool) {
+    assert!(repository::timezone_exists(&pool, "America/Bogota")
+        .await
+        .unwrap());
+    assert!(!repository::timezone_exists(&pool, "Not/A_Timezone")
+        .await
+        .unwrap());
+}
+
+#[sqlx::test(migrations = "./migrations")]
 async fn debt_today_falls_back_to_utc_for_an_invalid_stored_timezone(pool: PgPool) {
     sqlx::query("UPDATE app_settings SET timezone = 'Not/A_Timezone' WHERE id = 1")
         .execute(&pool)
