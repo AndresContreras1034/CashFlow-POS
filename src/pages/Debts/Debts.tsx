@@ -43,7 +43,7 @@ type Dialog =
   | { kind: 'create' }
   /** `backToDetail`: al guardar o cancelar se vuelve al detalle de la deuda. */
   | { kind: 'edit'; debt: DebtOverview; backToDetail: boolean }
-  | { kind: 'detail'; id: number; startWithPayment: boolean };
+  | { kind: 'detail'; id: number; startWithPayment: boolean; debt?: DebtOverview };
 
 export const Debts: React.FC = () => {
   const { settings } = useSettings();
@@ -151,17 +151,22 @@ export const Debts: React.FC = () => {
   const [stats, setStats] = useState<DebtCategoryStat[] | null>(null);
   const [panelError, setPanelError] = useState<string | null>(null);
   const panelRequest = useRef(0);
+  const [categoryStatsOpen, setCategoryStatsOpen] = useState(false);
+  const [categoryStatsLoading, setCategoryStatsLoading] = useState(false);
+  const [categoryStatsError, setCategoryStatsError] = useState<string | null>(null);
+  const [categoryStatsKey, setCategoryStatsKey] = useState<string | null>(null);
+  const [categoryStatsRetry, setCategoryStatsRetry] = useState(0);
+  const categoryStatsRequest = useRef(0);
 
   useEffect(() => {
     if (rangeError) return;
     const requestId = ++panelRequest.current;
     const panelFilter = JSON.parse(panelKey) as ReturnType<typeof toPanelFilter>;
     setPanelError(null);
-    Promise.all([getDebtSummary(panelFilter), getDebtCategoryStats(panelFilter)])
-      .then(([nextSummary, nextStats]) => {
+    getDebtSummary(panelFilter)
+      .then(nextSummary => {
         if (requestId !== panelRequest.current) return;
         setSummary(nextSummary);
-        setStats(nextStats);
       })
       .catch(cause => {
         if (requestId !== panelRequest.current) return;
@@ -171,6 +176,40 @@ export const Debts: React.FC = () => {
       panelRequest.current += 1;
     };
   }, [panelKey, rangeError, reloadToken]);
+
+  useEffect(() => {
+    const requestKey = `${panelKey}:${reloadToken}`;
+    if (rangeError || !categoryStatsOpen || categoryStatsKey === requestKey) return;
+
+    const requestId = ++categoryStatsRequest.current;
+    const panelFilter = JSON.parse(panelKey) as ReturnType<typeof toPanelFilter>;
+    setCategoryStatsLoading(true);
+    setCategoryStatsError(null);
+    getDebtCategoryStats(panelFilter)
+      .then(nextStats => {
+        if (requestId !== categoryStatsRequest.current) return;
+        setStats(nextStats);
+        setCategoryStatsKey(requestKey);
+      })
+      .catch(cause => {
+        if (requestId !== categoryStatsRequest.current) return;
+        setCategoryStatsError(errorMessage(cause));
+      })
+      .finally(() => {
+        if (requestId === categoryStatsRequest.current) setCategoryStatsLoading(false);
+      });
+
+    return () => {
+      categoryStatsRequest.current += 1;
+    };
+  }, [
+    categoryStatsKey,
+    categoryStatsOpen,
+    categoryStatsRetry,
+    panelKey,
+    rangeError,
+    reloadToken,
+  ]);
 
   const categoryRows = useMemo(() => (stats ? pivotCategoryStats(stats) : null), [stats]);
 
@@ -243,7 +282,14 @@ export const Debts: React.FC = () => {
             </p>
           )}
 
-          <DebtCategoryStats rows={categoryRows} options={options} />
+          <DebtCategoryStats
+            rows={categoryRows}
+            options={options}
+            loading={categoryStatsLoading}
+            error={categoryStatsError}
+            onExpandedChange={setCategoryStatsOpen}
+            onRetry={() => setCategoryStatsRetry(retry => retry + 1)}
+          />
 
           <DebtFilters
             filter={filter}
@@ -289,8 +335,12 @@ export const Debts: React.FC = () => {
               <DebtList
                 debts={debts}
                 options={options}
-                onOpen={debt => setDialog({ kind: 'detail', id: debt.id, startWithPayment: false })}
-                onPay={debt => setDialog({ kind: 'detail', id: debt.id, startWithPayment: true })}
+                onOpen={debt =>
+                  setDialog({ kind: 'detail', id: debt.id, startWithPayment: false, debt })
+                }
+                onPay={debt =>
+                  setDialog({ kind: 'detail', id: debt.id, startWithPayment: true, debt })
+                }
               />
             </div>
           )}
@@ -344,7 +394,7 @@ export const Debts: React.FC = () => {
             onCancel={() =>
               setDialog(
                 dialog.backToDetail
-                  ? { kind: 'detail', id: dialog.debt.id, startWithPayment: false }
+                  ? { kind: 'detail', id: dialog.debt.id, startWithPayment: false, debt: dialog.debt }
                   : { kind: 'none' },
               )
             }
@@ -353,7 +403,7 @@ export const Debts: React.FC = () => {
               notify(`Deuda #${saved.id} actualizada`);
               setDialog(
                 dialog.backToDetail
-                  ? { kind: 'detail', id: saved.id, startWithPayment: false }
+                  ? { kind: 'detail', id: saved.id, startWithPayment: false, debt: saved }
                   : { kind: 'none' },
               );
             }}
@@ -366,6 +416,7 @@ export const Debts: React.FC = () => {
           <DebtDetail
             key={dialog.id}
             debtId={dialog.id}
+            initialDebt={dialog.debt}
             options={options}
             today={today}
             decimals={settings.currency_decimals}

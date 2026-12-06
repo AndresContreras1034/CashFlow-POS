@@ -63,6 +63,13 @@ fn safe_live_ident(name: &str) -> Result<String, String> {
     safe_ident(name)
 }
 
+fn can_skip_encrypted_pre_restore_backup(
+    encryption_enabled: bool,
+    encryption_password_available: bool,
+) -> bool {
+    encryption_enabled && !encryption_password_available
+}
+
 fn temporary_database_name(live: &str, purpose: &str, created_at: i64) -> Result<String, String> {
     safe_ident(&format!(
         "{live}_{purpose}_{created_at}_{}",
@@ -901,14 +908,36 @@ async fn build_and_swap(
     let mut connection = open(&conn, &fresh).await?;
     let details = read_details(&mut connection, &header).await?;
 
-    let pre_restore =
-        service::run_backup_inner(&pool, &default_dir, BackupKind::PreRestore, actor.clone())
-            .await
-            .map_err(|e| {
-                format!(
+    let backup_settings = service::get_settings(&pool)
+        .await
+        .map_err(|error| error.to_string())?;
+    let encryption_password_available =
+        secrets::exists(Secret::EncryptionPassword).map_err(|error| error.to_string())?;
+    let (pre_restore, pre_restore_warning) = if can_skip_encrypted_pre_restore_backup(
+        backup_settings.encrypt_enabled,
+        encryption_password_available,
+    ) {
+        (
+            None,
+            Some(
+                "No se creó el archivo de seguridad previo porque falta la contraseña de cifrado. \
+                 La restauración continuará y la base actual se conservará en PostgreSQL como \
+                 respaldo pre_restore. Define la contraseña en Ajustes → Backup para crear \
+                 archivos de seguridad cifrados."
+                    .to_string(),
+            ),
+        )
+    } else {
+        let backup =
+            service::run_backup_inner(&pool, &default_dir, BackupKind::PreRestore, actor.clone())
+                .await
+                .map_err(|e| {
+                    format!(
             "No se pudo crear el backup de seguridad previo; la restauración se canceló: {e}"
         )
-            })?;
+                })?;
+        (Some(backup), None)
+    };
 
     connection
         .close()
@@ -931,6 +960,9 @@ async fn build_and_swap(
     let different_machine = carry_over_license(&pool, &mut connection).await?;
     let mut adjusted = adjust_restored_settings(&mut connection).await?;
     adjusted.different_machine = different_machine;
+    if let Some(warning) = pre_restore_warning {
+        adjusted.warnings.push(warning);
+    }
 
     if different_machine {
         sqlx::query("UPDATE app_settings SET printer_name = NULL WHERE id = 1")
@@ -963,8 +995,8 @@ async fn build_and_swap(
                 "source_encrypted": prepared.encrypted,
                 "backup_created_at": header.created_at,
                 "backup_last_migration": details.last_migration,
-                "pre_restore_file": pre_restore.file_path,
-                "pre_restore_sha256": pre_restore.sha256,
+                "pre_restore_file": pre_restore.as_ref().and_then(|backup| backup.file_path.clone()),
+                "pre_restore_sha256": pre_restore.as_ref().and_then(|backup| backup.sha256.clone()),
             })),
             error_message: None,
         },
@@ -992,7 +1024,7 @@ async fn build_and_swap(
 
     Ok(Swapped {
         file_name: source_name.to_string(),
-        pre_restore_file: pre_restore.file_path,
+        pre_restore_file: pre_restore.and_then(|backup| backup.file_path),
         last_migration: details.last_migration,
         source_encrypted: prepared.encrypted,
         adjusted,
@@ -1166,6 +1198,14 @@ mod tests {
         assert!(safe_ident("pos\"; DROP").is_err());
         assert!(safe_ident("").is_err());
         assert!(safe_live_ident(&"x".repeat(MAX_LIVE_NAME_LEN + 1)).is_err());
+    }
+
+    #[test]
+    fn skips_file_backup_only_when_encryption_password_is_missing() {
+        assert!(can_skip_encrypted_pre_restore_backup(true, false));
+        assert!(!can_skip_encrypted_pre_restore_backup(true, true));
+        assert!(!can_skip_encrypted_pre_restore_backup(false, false));
+        assert!(!can_skip_encrypted_pre_restore_backup(false, true));
     }
 
     #[test]

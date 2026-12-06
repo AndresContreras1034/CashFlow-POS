@@ -104,8 +104,10 @@ export const RestoreModal: React.FC<Props> = ({ onClose }) => {
         ) : (
           <>
             <div className="settings-notice">
-              Restaurar reemplaza todos los datos actuales por los del backup. Antes se hará una
-              copia de seguridad de lo que hay ahora. La aplicación se reiniciará al terminar.
+              Puedes restaurar aunque esta instalación no tenga licencia; el backup no activa una
+              licencia. Antes se intentará crear una copia de seguridad. Si el cifrado está activo
+              y falta su contraseña, la base actual se conservará en PostgreSQL como respaldo
+              pre_restore. La aplicación se reiniciará al terminar.
             </div>
 
             <div className="restore-modal-file">

@@ -88,17 +88,37 @@ export const DebtSummaryCards: React.FC<DebtSummaryCardsProps> = ({
 interface DebtCategoryStatsProps {
   rows: CategoryRow[] | null;
   options: DebtOptions;
+  loading: boolean;
+  error: string | null;
+  onExpandedChange: (expanded: boolean) => void;
+  onRetry: () => void;
 }
 
 /** Indicadores por categoría (activas, saldo, vencido, pagadas y anuladas). */
-export const DebtCategoryStats: React.FC<DebtCategoryStatsProps> = ({ rows, options }) => (
-  <details className="debts-categories">
+export const DebtCategoryStats: React.FC<DebtCategoryStatsProps> = ({
+  rows,
+  options,
+  loading,
+  error,
+  onExpandedChange,
+  onRetry,
+}) => (
+  <details
+    className="debts-categories"
+    onToggle={event => onExpandedChange(event.currentTarget.open)}
+  >
     <summary>Indicadores por categoría</summary>
-    {rows === null && <p className="debts-muted">Cargando…</p>}
-    {rows !== null && rows.length === 0 && (
+    {loading && <p className="debts-muted">Cargando indicadores…</p>}
+    {error && (
+      <p className="debts-summary-error" role="alert">
+        No se pudieron cargar los indicadores: {error}{' '}
+        <button type="button" className="debts-link" onClick={onRetry}>Reintentar</button>
+      </p>
+    )}
+    {!loading && !error && rows !== null && rows.length === 0 && (
       <p className="debts-muted">No hay obligaciones para estos filtros.</p>
     )}
-    {rows !== null && rows.length > 0 && (
+    {!loading && !error && rows !== null && rows.length > 0 && (
       <div className="debts-table-wrap">
         <table className="debts-table">
           <caption className="debts-sr-only">Totales por categoría</caption>
