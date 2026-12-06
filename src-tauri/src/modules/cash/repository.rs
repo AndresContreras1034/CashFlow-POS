@@ -502,7 +502,7 @@ pub async fn create_movement(
         "SELECT status
          FROM cash_sessions
          WHERE id = $1
-         FOR UPDATE",
+         FOR SHARE",
         session_id
     )
     .fetch_optional(&mut *conn)
