@@ -3,63 +3,82 @@ import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 
 import { AppLayout } from '../components/layout/AppLayout';
 import { LicenseGate } from '../components/licensing/LicenseGate';
-import { Audit } from '../pages/Audit/Audit';
-import Customers from '../pages/Customers/Customers';
-import { Debts } from '../pages/Debts/Debts';
-import { Developer } from '../pages/Developer/Developer';
-import { Inventory } from '../pages/Inventory/Inventory';
-import { ProductDetail } from '../pages/ProductDetail/ProductDetail';
-import Suppliers from '../pages/Suppliers/Suppliers';
-import { Settings } from '../pages/Settings/Settings';
-import Cash from '../pages/Cash/Cash';
-import Sales from '../pages/Sales/Sales';
-import SalesHistory from '../pages/SalesHistory/SalesHistory';
-import { StocktakePage } from '../pages/Stocktake/Stocktake';
-import Reports from '../pages/Reports/Reports';
 import { TourHelpButton } from '../tour';
+
+const Audit = React.lazy(() =>
+  import('../pages/Audit/Audit').then(module => ({ default: module.Audit })),
+);
+const Customers = React.lazy(() => import('../pages/Customers/Customers'));
+const Debts = React.lazy(() =>
+  import('../pages/Debts/Debts').then(module => ({ default: module.Debts })),
+);
+const Developer = React.lazy(() =>
+  import('../pages/Developer/Developer').then(module => ({ default: module.Developer })),
+);
+const Inventory = React.lazy(() =>
+  import('../pages/Inventory/Inventory').then(module => ({ default: module.Inventory })),
+);
+const ProductDetail = React.lazy(() =>
+  import('../pages/ProductDetail/ProductDetail').then(module => ({
+    default: module.ProductDetail,
+  })),
+);
+const Suppliers = React.lazy(() => import('../pages/Suppliers/Suppliers'));
+const Settings = React.lazy(() =>
+  import('../pages/Settings/Settings').then(module => ({ default: module.Settings })),
+);
+const Cash = React.lazy(() => import('../pages/Cash/Cash'));
+const Sales = React.lazy(() => import('../pages/Sales/Sales'));
+const SalesHistory = React.lazy(() => import('../pages/SalesHistory/SalesHistory'));
+const StocktakePage = React.lazy(() =>
+  import('../pages/Stocktake/Stocktake').then(module => ({ default: module.StocktakePage })),
+);
+const Reports = React.lazy(() => import('../pages/Reports/Reports'));
 
 export const AppRouter: React.FC = () => (
   <BrowserRouter>
     <LicenseGate>
       <AppLayout>
-        <Routes>
-          <Route path="/" element={<Navigate to="/inventory" replace />} />
+        <React.Suspense fallback={<p role="status" aria-live="polite">Cargando página…</p>}>
+          <Routes>
+            <Route path="/" element={<Navigate to="/inventory" replace />} />
 
-          {/* Inventario */}
-          <Route path="/inventory" element={<Inventory />} />
-          <Route path="/inventory/:id" element={<ProductDetail />} />
-          <Route path="/stocktake" element={<StocktakePage />} />
+            {/* Inventario */}
+            <Route path="/inventory" element={<Inventory />} />
+            <Route path="/inventory/:id" element={<ProductDetail />} />
+            <Route path="/stocktake" element={<StocktakePage />} />
 
-          {/* Ventas */}
-          <Route path="/sales" element={<Sales />} />
+            {/* Ventas */}
+            <Route path="/sales" element={<Sales />} />
 
-          {/* Historial de ventas */}
-          <Route path="/sales-history" element={<SalesHistory />} />
+            {/* Historial de ventas */}
+            <Route path="/sales-history" element={<SalesHistory />} />
 
-          {/* Caja */}
-          <Route path="/cash" element={<Cash />} />
+            {/* Caja */}
+            <Route path="/cash" element={<Cash />} />
 
-          {/* Clientes */}
-          <Route path="/customers" element={<Customers />} />
+            {/* Clientes */}
+            <Route path="/customers" element={<Customers />} />
 
-          {/* Deudas */}
-          <Route path="/debts" element={<Debts />} />
+            {/* Deudas */}
+            <Route path="/debts" element={<Debts />} />
 
-          {/* Proveedores */}
-          <Route path="/suppliers" element={<Suppliers />} />
+            {/* Proveedores */}
+            <Route path="/suppliers" element={<Suppliers />} />
 
-          {/* Reportes */}
-          <Route path="/reports" element={<Reports />} />
+            {/* Reportes */}
+            <Route path="/reports" element={<Reports />} />
 
-          {/* Auditoría */}
-          <Route path="/audit" element={<Audit />} />
+            {/* Auditoría */}
+            <Route path="/audit" element={<Audit />} />
 
-          {/* Developer Mode */}
-          <Route path="/developer" element={<Developer />} />
+            {/* Developer Mode */}
+            <Route path="/developer" element={<Developer />} />
 
-          {/* Configuración */}
-          <Route path="/settings" element={<Settings />} />
-        </Routes>
+            {/* Configuración */}
+            <Route path="/settings" element={<Settings />} />
+          </Routes>
+        </React.Suspense>
         <TourHelpButton />
       </AppLayout>
     </LicenseGate>
