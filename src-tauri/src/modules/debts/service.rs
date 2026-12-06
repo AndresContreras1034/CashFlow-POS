@@ -231,13 +231,12 @@ fn map_error(error: DebtError) -> AppError {
 // ============================================================
 
 async fn detail(pool: &PgPool, id: i32) -> Result<DebtDetail, AppError> {
-    let debt = repository::get_overview(pool, id)
-        .await
-        .map_err(AppError::from)?
-        .ok_or_else(|| AppError::not_found("Deuda no encontrada"))?;
-    let payments = repository::list_payments(pool, id)
-        .await
-        .map_err(AppError::from)?;
+    let (debt, payments) = tokio::try_join!(
+        repository::get_overview(pool, id),
+        repository::list_payments(pool, id)
+    )
+    .map_err(AppError::from)?;
+    let debt = debt.ok_or_else(|| AppError::not_found("Deuda no encontrada"))?;
     Ok(DebtDetail { debt, payments })
 }
 

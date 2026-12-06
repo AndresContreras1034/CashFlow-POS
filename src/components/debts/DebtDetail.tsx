@@ -102,6 +102,7 @@ const ReasonPanel: React.FC<ReasonPanelProps> = ({ title, confirmLabel, onConfir
 
 interface DebtDetailProps {
   debtId: number;
+  initialDebt?: DebtOverview;
   options: DebtOptions;
   today: string;
   decimals: number;
@@ -123,6 +124,7 @@ const Row: React.FC<{ label: string; children: React.ReactNode }> = ({ label, ch
 
 export const DebtDetail: React.FC<DebtDetailProps> = ({
   debtId,
+  initialDebt,
   options,
   today,
   decimals,
@@ -132,7 +134,9 @@ export const DebtDetail: React.FC<DebtDetailProps> = ({
   onChanged,
   onNotify,
 }) => {
-  const [detail, setDetail] = useState<DebtDetailData | null>(null);
+  const [detail, setDetail] = useState<DebtDetailData | null>(() =>
+    initialDebt ? { ...initialDebt, payments: [] } : null,
+  );
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [reloadToken, setReloadToken] = useState(0);
@@ -247,7 +251,11 @@ export const DebtDetail: React.FC<DebtDetailProps> = ({
 
   return (
     <div className="debts-detail" ref={rootRef} tabIndex={-1}>
-      {loading && !detail && <p className="debts-muted" role="status">Cargando…</p>}
+      {loading && (
+        <p className="debts-muted" role="status">
+          {detail ? 'Cargando pagos y detalle completo…' : 'Cargando…'}
+        </p>
+      )}
 
       {error && (
         <div className="debts-error-block" role="alert">
@@ -307,7 +315,7 @@ export const DebtDetail: React.FC<DebtDetailProps> = ({
             )}
           </dl>
 
-          {panel.kind === 'none' && detail.status !== 'voided' && (
+          {panel.kind === 'none' && !loading && detail.status !== 'voided' && (
             <div className="debts-detail-actions">
               {canPay(detail) && (
                 <button type="button" className="btn btn-primary" onClick={() => setPanel({ kind: 'pay' })}>
@@ -336,7 +344,7 @@ export const DebtDetail: React.FC<DebtDetailProps> = ({
             </div>
           )}
 
-          {panel.kind === 'pay' && canPay(detail) && (
+          {panel.kind === 'pay' && !loading && canPay(detail) && (
             <section className="debts-panel" aria-label="Registrar pago">
               <h3>Registrar pago</h3>
               <PaymentForm
@@ -383,7 +391,9 @@ export const DebtDetail: React.FC<DebtDetailProps> = ({
 
           <section className="debts-detail-section">
             <h3>Pagos</h3>
-            {detail.payments.length === 0 ? (
+            {loading ? (
+              <p className="debts-muted" role="status">Cargando pagos…</p>
+            ) : detail.payments.length === 0 ? (
               <p className="debts-muted">Esta deuda aún no tiene pagos.</p>
             ) : (
               <div className="debts-table-wrap">
