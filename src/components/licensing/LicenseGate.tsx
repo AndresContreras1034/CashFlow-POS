@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { isTauri } from '@tauri-apps/api/core';
 import { open } from '@tauri-apps/plugin-dialog';
 import type { LicenseStatusDto } from '../../types';
 import { activateLicense, getLicenseStatus } from '../../services/licensing.service';
@@ -17,6 +18,7 @@ const errorText = (error: unknown): string =>
       : 'Ocurrió un error inesperado.';
 
 export const LicenseGate: React.FC<LicenseGateProps> = ({ children }) => {
+  const isDesktopApp = isTauri();
   const [status, setStatus] = useState<LicenseStatusDto | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -41,12 +43,17 @@ export const LicenseGate: React.FC<LicenseGateProps> = ({ children }) => {
   }, []);
 
   useEffect(() => {
+    if (!isDesktopApp) {
+      setLoading(false);
+      return;
+    }
+
     void refreshStatus();
     const timer = window.setInterval(() => {
       if (!restoreOpenRef.current) void refreshStatus();
     }, 30_000);
     return () => window.clearInterval(timer);
-  }, [refreshStatus]);
+  }, [isDesktopApp, refreshStatus]);
 
   const handleCopyId = async () => {
     if (!status) return;
@@ -82,6 +89,21 @@ export const LicenseGate: React.FC<LicenseGateProps> = ({ children }) => {
       setBusy(false);
     }
   };
+
+  if (!isDesktopApp) {
+    return (
+      <main className="license-screen">
+        <section className="license-card">
+          <div className="license-brand">CASHFLOW POS</div>
+          <h1>Abre la aplicación de escritorio</h1>
+          <p className="license-description">
+            Para conectar con la base de datos, inicia CashFlow POS con el comando
+            <code> npm run tauri dev</code>.
+          </p>
+        </section>
+      </main>
+    );
+  }
 
   if (loading) {
     return (
