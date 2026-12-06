@@ -118,10 +118,22 @@ pub async fn update_settings(
 
 /// Validate against PostgreSQL, which also uses the timezone for day grouping.
 pub async fn timezone_exists(pool: &PgPool, name: &str) -> Result<bool, sqlx::Error> {
-    sqlx::query_scalar!(
-        r#"SELECT EXISTS(SELECT 1 FROM pg_timezone_names WHERE name = $1) AS "exists!""#,
-        name
-    )
-    .fetch_one(pool)
-    .await
+    match sqlx::query_scalar::<_, chrono::NaiveDateTime>("SELECT now() AT TIME ZONE $1")
+        .bind(name)
+        .fetch_one(pool)
+        .await
+    {
+        Ok(_) => Ok(true),
+        // PostgreSQL reports an unknown time zone with SQLSTATE 22023.
+        Err(error)
+            if error
+                .as_database_error()
+                .and_then(|database_error| database_error.code())
+                .as_deref()
+                == Some("22023") =>
+        {
+            Ok(false)
+        }
+        Err(error) => Err(error),
+    }
 }
