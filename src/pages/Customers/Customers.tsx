@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { CustomerDetail } from '../../components/customers/CustomerDetail';
 import { CustomerForm } from '../../components/customers/CustomerForm';
+import { CustomersMap } from '../../components/customers/CustomersMap';
 import { Modal } from '../../components/ui/Modal';
 import { ToastContainer, type ToastData, type ToastType } from '../../components/ui/Toast';
 import { useDebounce } from '../../hooks/useDebounce';
@@ -144,6 +145,8 @@ export default function Customers() {
           Limpiar
         </button>
       </section>
+
+      <CustomersMap onSelectCustomer={id => setDialog({ kind: 'detail', id })} />
 
       <p className="customers-status" role="status" aria-live="polite">{status}</p>
 

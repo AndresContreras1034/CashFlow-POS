@@ -293,6 +293,7 @@
 
 .reports-tabs {
   display: flex;
+  flex-wrap: wrap;
   gap: 6px;
   width: fit-content;
   padding: 4px;
@@ -330,6 +331,82 @@
   gap: 18px;
 }
 
+.reports-worker-chart { width: 100%; height: 320px; color: var(--text-muted); font-size: 10px; }
+.reports-worker-chart-note { margin: -8px 0 0; color: var(--text-muted); font-size: 10px; }
+.reports-worker-source { color: var(--text-muted); font-size: 9px; font-weight: 700; letter-spacing: .04em; }
+.reports-worker-month-select { display: flex; flex-direction: column; gap: 4px; color: var(--text-muted); font-size: 9px; font-weight: 600; }
+.reports-worker-month-select select {
+  min-height: 34px;
+  padding: 0 9px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 11px;
+}
+.reports-worker-kpis {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+.reports-worker-kpis article {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 8px;
+  padding: 15px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-surface);
+}
+.reports-worker-kpis article > span {
+  color: var(--text-muted);
+  font-size: 10px;
+  font-weight: 650;
+  text-transform: uppercase;
+}
+.reports-worker-kpis strong { overflow-wrap: anywhere; font-size: clamp(16px, 1.5vw, 21px); }
+.reports-worker-kpis small { color: var(--text-muted); font-size: 10px; }
+.reports-worker-list { display: flex; flex-direction: column; }
+.reports-worker-row {
+  display: grid;
+  grid-template-columns: 34px minmax(130px, .7fr) minmax(220px, 1.6fr) 90px;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--border-subtle);
+}
+.reports-worker-row:last-child { border-bottom: 0; }
+.reports-worker-avatar {
+  display: grid;
+  width: 32px;
+  height: 32px;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--accent-dim);
+  color: var(--accent);
+  font-size: 10px;
+  font-weight: 700;
+}
+.reports-worker-name strong, .reports-worker-name small,
+.reports-worker-rating strong, .reports-worker-rating small { display: block; }
+.reports-worker-name strong { font-size: 12px; }
+.reports-worker-name small, .reports-worker-rating small { margin-top: 3px; color: var(--text-muted); font-size: 10px; }
+.reports-worker-bar > div { display: flex; justify-content: space-between; gap: 10px; margin-bottom: 6px; font-size: 10px; }
+.reports-worker-bar > div span { color: var(--text-secondary); }
+.reports-worker-bar > div strong { white-space: nowrap; }
+.reports-worker-track { display: block; height: 6px; overflow: hidden; border-radius: 99px; background: var(--bg-hover); }
+.reports-worker-track i { display: block; height: 100%; border-radius: inherit; background: var(--accent); }
+.reports-worker-rating { text-align: right; }
+.reports-worker-rating strong { font-size: 13px; }
+.reports-worker-rating strong::after { content: ' ★'; color: var(--warning); }
+.reports-worker-insights { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.reports-worker-insights article { display: flex; gap: 10px; padding: 13px; border: 1px solid var(--border-subtle); border-radius: var(--radius); }
+.reports-worker-insights article > span { font-size: 18px; }
+.reports-worker-insights strong { font-size: 11px; }
+.reports-worker-insights p { margin: 5px 0 0; color: var(--text-secondary); font-size: 11px; line-height: 1.4; }
+
 @container app-content (max-width: 1200px) {
   .reports-kpis {
     grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -344,6 +421,12 @@
   .reports-kpis {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+
+  .reports-worker-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .reports-worker-row { grid-template-columns: 32px minmax(115px, 1fr) 76px; }
+  .reports-worker-bar { grid-column: 2 / -1; grid-row: 2; }
+  .reports-worker-rating { grid-column: 3; grid-row: 1; }
+  .reports-worker-insights { grid-template-columns: minmax(0, 1fr); }
 
   .reports-summary {
     grid-template-columns: repeat(2, minmax(0, 1fr));

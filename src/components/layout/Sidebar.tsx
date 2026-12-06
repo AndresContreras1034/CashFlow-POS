@@ -5,7 +5,10 @@ import { useSettings } from '../../context/AppContext';
 import {
   NAVIGATION_SHORTCUTS,
   onNavigationShortcutsChanged,
+  onNavigationVisibilityChanged,
   readNavigationShortcuts,
+  readNavigationVisibility,
+  type NavigationVisibility,
 } from '../../utils/shortcuts';
 import { BackupStatusBadge } from '../backup/BackupStatusBadge';
 import './Sidebar.css';
@@ -20,6 +23,14 @@ export const Sidebar: React.FC = () => {
       return readNavigationShortcuts();
     } catch (error) {
       console.error('No se pudieron leer los atajos:', error);
+      return {};
+    }
+  });
+  const [navigationVisibility, setNavigationVisibility] = useState<NavigationVisibility>(() => {
+    try {
+      return readNavigationVisibility();
+    } catch (error) {
+      console.error('No se pudo leer la visibilidad del menú:', error);
       return {};
     }
   });
@@ -58,6 +69,19 @@ export const Sidebar: React.FC = () => {
   }, []);
 
   useEffect(() => onNavigationShortcutsChanged(refreshShortcuts), [refreshShortcuts]);
+
+  const refreshNavigationVisibility = useCallback(() => {
+    try {
+      setNavigationVisibility(readNavigationVisibility());
+    } catch (error) {
+      console.error('No se pudo leer la visibilidad del menú:', error);
+    }
+  }, []);
+
+  useEffect(
+    () => onNavigationVisibilityChanged(refreshNavigationVisibility),
+    [refreshNavigationVisibility],
+  );
 
   useEffect(() => {
     const handleShortcut = (event: KeyboardEvent) => {
@@ -110,7 +134,7 @@ export const Sidebar: React.FC = () => {
       </time>
 
       <nav className="sidebar-nav">
-        {NAVIGATION_SHORTCUTS.map(item => (
+        {NAVIGATION_SHORTCUTS.filter(item => navigationVisibility[item.path] !== false).map(item => (
           <NavLink
             key={item.path}
             to={item.path}
@@ -132,7 +156,7 @@ export const Sidebar: React.FC = () => {
         </a>
         <span className="sidebar-footer-version">Versión 1.12</span>
         <span className="sidebar-footer-license">
-          Licencia de uso: compra perpetua o alquiler. Incluye acceso al código fuente.
+          Licencia de uso: compra perpetua o alquiler.
         </span>
         <button
           type="button"
@@ -168,22 +192,7 @@ export const Sidebar: React.FC = () => {
             </section>
 
             <section>
-              <h3>2. Acceso al código fuente</h3>
-              <p>
-                Tanto la compra perpetua como el alquiler incluyen acceso al código fuente.
-                No se ofrece una modalidad de alquiler que excluya dicho acceso. El código
-                se entrega por separado, mediante el canal y en el momento acordados con
-                AFCM; el archivo de activación por sí solo no contiene ni entrega los fuentes.
-              </p>
-              <p>
-                El acceso al código fuente no autoriza a revender, publicar ni redistribuir
-                el sistema o sus fuentes a terceros. Cualquier permiso adicional debe
-                constar expresamente en el acuerdo de licencia.
-              </p>
-            </section>
-
-            <section>
-              <h3>3. Uso permitido y restricciones</h3>
+              <h3>2. Uso permitido y restricciones</h3>
               <p>
                 El titular puede usar CashFlow POS en la instalación licenciada para la
                 operación de su negocio. No debe copiar la activación para habilitar
@@ -195,7 +204,7 @@ export const Sidebar: React.FC = () => {
             </section>
 
             <section>
-              <h3>4. Información y copias de seguridad</h3>
+              <h3>3. Información y copias de seguridad</h3>
               <p>
                 El titular es responsable de la exactitud de la información registrada,
                 de proteger sus credenciales y de mantener copias de seguridad periódicas
@@ -205,7 +214,7 @@ export const Sidebar: React.FC = () => {
             </section>
 
             <section>
-              <h3>5. Soporte, cambios y disponibilidad</h3>
+              <h3>4. Soporte, cambios y disponibilidad</h3>
               <p>
                 El soporte, las actualizaciones, las integraciones y los tiempos de atención
                 se rigen por lo que se acuerde por escrito. La licencia no implica por sí
@@ -215,10 +224,10 @@ export const Sidebar: React.FC = () => {
             </section>
 
             <section>
-              <h3>6. Aceptación y acuerdo comercial</h3>
+              <h3>5. Aceptación y acuerdo comercial</h3>
               <p>
                 La compra o el alquiler deben documentar el titular, la modalidad, el
-                importe, las fechas aplicables y la forma de entrega del código fuente.
+                importe y las fechas aplicables.
                 Si existe una diferencia entre este resumen y el acuerdo firmado, prevalece
                 lo pactado expresamente por las partes, dentro de la legislación aplicable.
               </p>

@@ -7,6 +7,7 @@ export const NAVIGATION_SHORTCUTS = [
   { path: '/customers', label: 'Clientes' },
   { path: '/debts', label: 'Deudas' },
   { path: '/suppliers', label: 'Proveedores' },
+  { path: '/workers', label: 'Trabajadores' },
   { path: '/reports', label: 'Reportes' },
   { path: '/audit', label: 'Auditoría' },
   { path: '/settings', label: 'Ajustes' },
@@ -14,9 +15,39 @@ export const NAVIGATION_SHORTCUTS = [
 
 export type NavigationPath = (typeof NAVIGATION_SHORTCUTS)[number]['path'];
 export type NavigationShortcuts = Partial<Record<NavigationPath, string>>;
+export type NavigationVisibility = Partial<Record<NavigationPath, boolean>>;
 
 const STORAGE_KEY = 'cashflow-pos-navigation-shortcuts';
 const UPDATED_EVENT = 'cashflow-pos-shortcuts-updated';
+const VISIBILITY_STORAGE_KEY = 'cashflow-pos-navigation-visibility';
+const VISIBILITY_UPDATED_EVENT = 'cashflow-pos-navigation-visibility-updated';
+
+export const readNavigationVisibility = (): NavigationVisibility => {
+  const saved = localStorage.getItem(VISIBILITY_STORAGE_KEY);
+  if (!saved) return {};
+
+  const parsed: unknown = JSON.parse(saved);
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    throw new Error('La configuración de secciones del menú guardada no es válida.');
+  }
+
+  const visibility: NavigationVisibility = {};
+  for (const item of NAVIGATION_SHORTCUTS) {
+    const isVisible = (parsed as Record<string, unknown>)[item.path];
+    if (typeof isVisible === 'boolean') visibility[item.path] = isVisible;
+  }
+  return visibility;
+};
+
+export const saveNavigationVisibility = (visibility: NavigationVisibility): void => {
+  localStorage.setItem(VISIBILITY_STORAGE_KEY, JSON.stringify(visibility));
+  window.dispatchEvent(new Event(VISIBILITY_UPDATED_EVENT));
+};
+
+export const onNavigationVisibilityChanged = (callback: () => void): (() => void) => {
+  window.addEventListener(VISIBILITY_UPDATED_EVENT, callback);
+  return () => window.removeEventListener(VISIBILITY_UPDATED_EVENT, callback);
+};
 
 export const readNavigationShortcuts = (): NavigationShortcuts => {
   const saved = localStorage.getItem(STORAGE_KEY);
