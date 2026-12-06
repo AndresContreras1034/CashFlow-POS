@@ -21,6 +21,18 @@ customers, debts, suppliers, reports, stocktakes, backups, settings, auditing, l
 and technical diagnostics. The repository does not establish a completed installer,
 signing, update, or release process, so those are not described as complete here.
 
+## Product versions
+
+| Product line | Scope | Development status |
+| --- | --- | --- |
+| CashFlow POS — Retail | Point of sale and business management for retail stores | In development |
+| CashFlow POS — Rutas Comerciales v1 | Mock prototype for customer mapping, workforce, and monthly traceability; tracked on branch `v1-rutas-comerciales` | In development (mock) |
+| CashFlow POS — Restaurante | Restaurant workflows | Not in development |
+| CashFlow POS — Peluquería | Salon appointments and service workflows | Not in development |
+
+The mock is a prototype, not a production release. The restaurant and salon product
+lines are listed for planning only; implementation has not started.
+
 ### Implemented capabilities
 
 - Product categories, products, variants, internal barcodes, and inventory valuation.
@@ -147,7 +159,7 @@ src/                         React application
   services/                  Tauri command clients
   utils/                     Frontend utilities
 src-tauri/
-  migrations/                PostgreSQL migrations 001 through 032
+  migrations/                PostgreSQL migrations 001 through 039
   src/db/                    Database connection and migration startup
   src/modules/               Domain modules
   src/logging.rs             Console and Developer Mode logging
