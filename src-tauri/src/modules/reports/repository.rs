@@ -8,6 +8,11 @@ pub(super) const COSTED_SALES_CTES: &str = r#"
           AND s.created_at >= ($1::DATE::TIMESTAMP AT TIME ZONE $3)
           AND s.created_at < (($2::DATE + 1)::TIMESTAMP AT TIME ZONE $3)
     ),
+    filtered_sale_items AS (
+        SELECT si.*
+        FROM sale_items si
+        JOIN filtered_sales s ON s.id = si.sale_id
+    ),
     item_totals_by_sale AS (
         SELECT
             si.sale_id,
@@ -20,8 +25,7 @@ pub(super) const COSTED_SALES_CTES: &str = r#"
             COALESCE(SUM(si.quantity::BIGINT), 0)::BIGINT AS units_sold,
             COUNT(*) FILTER (WHERE si.unit_cost IS NULL)::BIGINT AS items_without_cost,
             COUNT(*)::BIGINT AS item_count
-        FROM sale_items si
-        JOIN filtered_sales s ON s.id = si.sale_id
+        FROM filtered_sale_items si
         GROUP BY si.sale_id
     ),
     costed_sales AS (
@@ -41,6 +45,88 @@ pub(super) const COSTED_SALES_CTES: &str = r#"
     )
 "#;
 
+const TOP_PRODUCTS_COSTED_SALES_CTES: &str = r#"
+    WITH filtered_sales AS (
+        SELECT s.id, s.created_at, s.total, s.tax, s.courtesy_reason
+        FROM sales s
+        WHERE s.status = 'completed'
+          AND s.created_at >= ($1::DATE::TIMESTAMP AT TIME ZONE $3)
+          AND s.created_at < (($2::DATE + 1)::TIMESTAMP AT TIME ZONE $3)
+    ),
+    filtered_sale_items AS (
+        SELECT si.*
+        FROM sale_items si
+        JOIN filtered_sales s ON s.id = si.sale_id
+    ),
+    item_totals_by_sale AS (
+        SELECT
+            si.sale_id,
+            BOOL_AND(si.unit_cost IS NOT NULL) AS fully_costed,
+            COUNT(*)::BIGINT AS item_count
+        FROM filtered_sale_items si
+        GROUP BY si.sale_id
+    ),
+    costed_sales AS (
+        SELECT
+            s.id,
+            s.created_at,
+            s.total,
+            s.tax,
+            s.courtesy_reason,
+            (items.sale_id IS NOT NULL AND items.fully_costed) AS fully_costed,
+            COALESCE(items.item_count, 0)::BIGINT AS item_count
+        FROM filtered_sales s
+        LEFT JOIN item_totals_by_sale items ON items.sale_id = s.id
+    )
+"#;
+
+const CATEGORY_COSTED_SALES_CTES: &str = r#"
+    WITH period_sales AS (
+        SELECT s.id, s.created_at, s.total, s.tax, s.courtesy_reason
+        FROM sales s
+        WHERE s.status = 'completed'
+          AND s.created_at >= ($1::DATE::TIMESTAMP AT TIME ZONE $3)
+          AND s.created_at < (($2::DATE + 1)::TIMESTAMP AT TIME ZONE $3)
+    ),
+    category_sale_ids AS (
+        SELECT DISTINCT si.sale_id
+        FROM products p
+        JOIN product_variants v ON v.product_id = p.id
+        JOIN sale_items si ON si.variant_id = v.id
+        WHERE p.category_id = $4
+    ),
+    filtered_sales AS (
+        SELECT ps.*
+        FROM period_sales ps
+        JOIN category_sale_ids target ON target.sale_id = ps.id
+    ),
+    filtered_sale_items AS (
+        SELECT si.*
+        FROM sale_items si
+        JOIN filtered_sales s ON s.id = si.sale_id
+    ),
+    item_totals_by_sale AS (
+        SELECT
+            si.sale_id,
+            BOOL_AND(si.unit_cost IS NOT NULL) AS fully_costed,
+            COUNT(*)::BIGINT AS item_count
+        FROM filtered_sale_items si
+        GROUP BY si.sale_id
+    ),
+    costed_sales AS (
+        SELECT
+            s.id,
+            s.created_at,
+            s.total,
+            s.tax,
+            s.courtesy_reason,
+            (items.sale_id IS NOT NULL AND items.fully_costed) AS fully_costed,
+            COALESCE(items.item_count, 0)::BIGINT AS item_count
+        FROM filtered_sales s
+        LEFT JOIN item_totals_by_sale items ON items.sale_id = s.id
+    )
+"#;
+
 pub(super) const ALLOCATED_ITEMS_CTES: &str = r#",
     single_item_allocations AS (
         SELECT
@@ -52,7 +138,7 @@ pub(super) const ALLOCATED_ITEMS_CTES: &str = r#",
             s.fully_costed,
             s.total::NUMERIC AS gross_alloc,
             s.tax::NUMERIC AS tax_alloc
-        FROM sale_items si
+        FROM filtered_sale_items si
         JOIN costed_sales s ON s.id = si.sale_id
         WHERE s.courtesy_reason IS NULL
           AND s.item_count = 1
@@ -74,7 +160,7 @@ pub(super) const ALLOCATED_ITEMS_CTES: &str = r#",
                 ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW
             ) AS cumulative_subtotal,
             SUM(si.subtotal::NUMERIC) OVER (PARTITION BY si.sale_id) AS sale_subtotal
-        FROM sale_items si
+        FROM filtered_sale_items si
         JOIN costed_sales s ON s.id = si.sale_id
         WHERE s.courtesy_reason IS NULL
           AND s.item_count > 1
@@ -314,11 +400,11 @@ pub async fn fetch_sales_kpis(
     let items_query = format!(
         r#"{COSTED_SALES_CTES}
            SELECT
-               COALESCE(SUM(items.known_cogs), 0)::BIGINT AS "cogs",
-               COALESCE(SUM(items.units_sold), 0)::BIGINT AS "units_sold",
-               COALESCE(SUM(items.items_without_cost), 0)::BIGINT AS "items_without_cost",
+               COALESCE(SUM(s.known_cogs), 0)::BIGINT AS "cogs",
+               COALESCE(SUM(s.units_sold), 0)::BIGINT AS "units_sold",
+               COALESCE(SUM(s.items_without_cost), 0)::BIGINT AS "items_without_cost",
                COALESCE(
-                   SUM(items.known_cogs) FILTER (WHERE s.courtesy_reason IS NOT NULL),
+                   SUM(s.known_cogs) FILTER (WHERE s.courtesy_reason IS NOT NULL),
                    0
                )::BIGINT AS "courtesy_cost",
                COALESCE(
@@ -329,7 +415,7 @@ pub async fn fetch_sales_kpis(
                    0
                )::BIGINT AS "cogs_costed_non_courtesy",
                COUNT(*) FILTER (
-                   WHERE items.sale_id IS NOT NULL
+                   WHERE s.item_count > 0
                      AND NOT s.fully_costed
                      AND s.courtesy_reason IS NULL
                )::BIGINT AS "uncosted_tickets",
@@ -340,8 +426,7 @@ pub async fn fetch_sales_kpis(
                        ),
                    0
                )::BIGINT AS "profit_base_net_sales"
-           FROM costed_sales s
-           LEFT JOIN item_totals_by_sale items ON items.sale_id = s.id"#
+           FROM costed_sales s"#
     );
     let items = sqlx::query_as::<_, ItemTotals>(&items_query)
         .bind(range.from)
@@ -517,20 +602,22 @@ pub async fn fetch_top_products(
     limit: i64,
     rank_by: RankBy,
 ) -> Result<Vec<TopProduct>, sqlx::Error> {
+    let (costed_sales_ctes, total_sales_source) = if category_id.is_some() {
+        (CATEGORY_COSTED_SALES_CTES, "period_sales")
+    } else {
+        (TOP_PRODUCTS_COSTED_SALES_CTES, "costed_sales")
+    };
     let order_by = match rank_by {
         RankBy::Units => "units DESC, variant_id ASC",
         RankBy::Revenue => "revenue DESC, variant_id ASC",
         RankBy::Profit => "profit DESC, variant_id ASC",
     };
     let query = format!(
-        r#"{COSTED_SALES_CTES}
+        r#"{costed_sales_ctes}
            {ALLOCATED_ITEMS_CTES},
            product_totals AS (
                SELECT
-                   p.id AS product_id,
-                   v.id AS variant_id,
-                   p.name AS product_name,
-                   v.attributes,
+                   a.variant_id,
                    COALESCE(SUM(a.quantity), 0)::BIGINT AS units,
                    COALESCE(SUM(a.gross_alloc), 0)::BIGINT AS gross_revenue,
                    COALESCE(SUM(a.gross_alloc - a.tax_alloc), 0)::BIGINT AS revenue,
@@ -546,19 +633,30 @@ pub async fn fetch_top_products(
                    COALESCE(SUM(a.quantity)
                        FILTER (WHERE NOT a.fully_costed), 0)::BIGINT AS uncosted_units
                FROM allocated_items a
-               JOIN product_variants v ON v.id = a.variant_id
-               JOIN products p ON p.id = v.product_id
-               WHERE ($4::INT IS NULL OR p.category_id = $4)
-               GROUP BY p.id, v.id, p.name, v.attributes
+               GROUP BY a.variant_id
            )
            , total_sales AS (
                SELECT COALESCE(SUM(total), 0)::BIGINT AS amount
-               FROM costed_sales
+               FROM {total_sales_source}
                WHERE courtesy_reason IS NULL
            )
-           SELECT product_totals.*, total_sales.amount AS total_sales
+           SELECT
+               p.id AS product_id,
+               v.id AS variant_id,
+               p.name AS product_name,
+               v.attributes,
+               product_totals.units,
+               product_totals.gross_revenue,
+               product_totals.revenue,
+               product_totals.profit,
+               product_totals.costed_revenue,
+               product_totals.uncosted_units,
+               total_sales.amount AS total_sales
            FROM product_totals
+           JOIN product_variants v ON v.id = product_totals.variant_id
+           JOIN products p ON p.id = v.product_id
            CROSS JOIN total_sales
+           WHERE ($4::INT IS NULL OR p.category_id = $4)
            ORDER BY {order_by}
            LIMIT $5"#
     );

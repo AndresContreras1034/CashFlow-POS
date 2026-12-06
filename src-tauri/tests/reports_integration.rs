@@ -1438,6 +1438,86 @@ async fn top_products_category_filter_keeps_share_based_on_all_period_sales(pool
 }
 
 #[sqlx::test(migrations = "./migrations")]
+async fn top_products_category_filter_preserves_multi_item_sale_allocations(pool: PgPool) {
+    use pos_lib::modules::reports::dto::RankBy;
+
+    sqlx::query(
+        "UPDATE app_settings SET timezone = 'America/Bogota', currency_decimals = 2 WHERE id = 1",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let first_variant = seed_variant(&pool).await;
+    let second_variant = seed_variant(&pool).await;
+    let first_category: i32 = sqlx::query_scalar(
+        "SELECT p.category_id FROM product_variants v \
+         JOIN products p ON p.id = v.product_id WHERE v.id = $1",
+    )
+    .bind(first_variant)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let sale_date = DateTime::parse_from_rfc3339("2026-10-09T15:00:00Z")
+        .unwrap()
+        .with_timezone(&Utc);
+    let sale_id: i32 = sqlx::query_scalar(
+        r#"INSERT INTO sales
+               (subtotal, tax, discount, total, status, created_by, created_at, gross_semantics)
+           VALUES (10000, 1000, 0, 10000, 'completed', 'reports-test', $1, TRUE)
+           RETURNING id"#,
+    )
+    .bind(sale_date)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        r#"INSERT INTO sale_items
+               (sale_id, variant_id, quantity, unit_price, unit_cost, discount, tax, subtotal)
+           VALUES ($1, $2, 1, 5000, 2000, 0, 500, 5000),
+                  ($1, $3, 1, 5000, 2000, 0, 500, 5000)"#,
+    )
+    .bind(sale_id)
+    .bind(first_variant)
+    .bind(second_variant)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let filter = ReportFilter {
+        date_from: date("2026-10-09"),
+        date_to: date("2026-10-09"),
+        granularity: None,
+        compare_previous: false,
+        compare_year_over_year: false,
+        category_id: None,
+        limit: Some(100),
+        rank_by: Some(RankBy::Revenue),
+    };
+    let all_products = service::get_top_products(&pool, filter.clone())
+        .await
+        .unwrap();
+    let filtered_products = service::get_top_products(
+        &pool,
+        ReportFilter {
+            category_id: Some(first_category),
+            ..filter
+        },
+    )
+    .await
+    .unwrap();
+    let expected = all_products
+        .iter()
+        .find(|product| product.variant_id == first_variant)
+        .unwrap();
+
+    assert_eq!(filtered_products, vec![expected.clone()]);
+    assert_eq!(filtered_products[0].gross_revenue, 5_000);
+    assert_eq!(filtered_products[0].revenue, 4_500);
+    assert_eq!(filtered_products[0].share_bps, 5_000);
+}
+
+#[sqlx::test(migrations = "./migrations")]
 async fn stale_product_totals_include_all_rows_without_being_limited_to_the_display_page(
     pool: PgPool,
 ) {
