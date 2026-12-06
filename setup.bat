@@ -7,29 +7,29 @@ echo        CASHFLOW POS - SETUP
 echo ==========================================
 echo.
 
-echo [1/4] Comprobando PostgreSQL...
+echo [1/4] Comprobando PostgreSQL 18...
 
-if not exist "C:\Program Files\PostgreSQL\18\bin\psql.exe" (
+if not exist "C:\Program Files\PostgreSQL\18\bin\pg_isready.exe" (
     echo ERROR: PostgreSQL 18 no fue encontrado.
     pause
     exit /b 1
 )
 
-echo PostgreSQL encontrado.
+echo PostgreSQL 18 encontrado.
 echo.
 
-echo [2/4] Comprobando base de datos...
+echo [2/4] Comprobando el servicio PostgreSQL 18...
 
-"C:\Program Files\PostgreSQL\18\bin\psql.exe" -U postgres -h localhost -p 5432 -d pos_db -c "SELECT 1;" >nul 2>&1
+"C:\Program Files\PostgreSQL\18\bin\pg_isready.exe" -h localhost -p 5433 >nul 2>&1
 
 if errorlevel 1 (
-    echo ERROR: No se pudo conectar a pos_db.
+    echo ERROR: PostgreSQL 18 no responde en el puerto 5433.
     echo Comprueba que PostgreSQL este iniciado.
     pause
     exit /b 1
 )
 
-echo Base de datos disponible.
+echo Servicio disponible; CashFlow POS validara la base y las credenciales al iniciar.
 echo.
 
 echo [3/4] Comprobando dependencias de Node...
