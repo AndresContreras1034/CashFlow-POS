@@ -302,6 +302,9 @@
   outline-offset: 2px;
 }
 
+.settings-switch input:disabled + .settings-switch-track { opacity: 0.65; }
+.settings-nav-locked { color: var(--text-muted); font-size: 11px; }
+
 .settings-theme-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));

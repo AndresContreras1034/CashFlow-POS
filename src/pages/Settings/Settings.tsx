@@ -10,10 +10,13 @@ import {
   formatShortcutKey,
   isSupportedShortcut,
   NAVIGATION_SHORTCUTS,
+  readNavigationVisibility,
   readNavigationShortcuts,
+  saveNavigationVisibility,
   saveNavigationShortcuts,
   type NavigationPath,
   type NavigationShortcuts,
+  type NavigationVisibility,
 } from '../../utils/shortcuts';
 import { APP_THEMES, applyTheme, loadSavedTheme, type AppTheme } from '../../utils/theme';
 import { applyDeveloperMode, readDeveloperMode } from '../../utils/developerMode';
@@ -23,7 +26,7 @@ import { AiAdvisorSettings } from '../../components/settings/AiAdvisorSettings';
 import { TourPanel } from '../../tour';
 import './Settings.css';
 
-type Section = 'business' | 'money' | 'regional' | 'inventory' | 'ticket' | 'appearance' | 'shortcuts' | 'calendar' | 'backup' | 'ai' | 'developer' | 'tutorial';
+type Section = 'business' | 'money' | 'regional' | 'inventory' | 'ticket' | 'appearance' | 'navigation' | 'shortcuts' | 'calendar' | 'backup' | 'ai' | 'developer' | 'tutorial';
 
 const SECTIONS: { id: Section; label: string }[] = [
   { id: 'business', label: 'Negocio' },
@@ -32,6 +35,7 @@ const SECTIONS: { id: Section; label: string }[] = [
   { id: 'inventory', label: 'Inventario' },
   { id: 'ticket', label: 'Ticket' },
   { id: 'appearance', label: 'Temas' },
+  { id: 'navigation', label: 'Menú lateral' },
   { id: 'shortcuts', label: 'Atajos' },
   { id: 'calendar', label: 'Calendario comercial' },
   { id: 'backup', label: 'Backup' },
@@ -254,6 +258,7 @@ export const Settings: React.FC = () => {
   }, [location.state]);
   const [theme, setTheme] = useState<AppTheme>(() => loadSavedTheme());
   const [shortcuts, setShortcuts] = useState<NavigationShortcuts>({});
+  const [navigationVisibility, setNavigationVisibility] = useState<NavigationVisibility>({});
   const [capturingShortcut, setCapturingShortcut] = useState<NavigationPath | null>(null);
   const [form, setForm] = useState<FormState>(() => toForm(settings));
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -306,6 +311,14 @@ export const Settings: React.FC = () => {
     } catch (error) {
       addToast(
         error instanceof Error ? error.message : 'No se pudieron cargar los atajos guardados',
+        'error',
+      );
+    }
+    try {
+      setNavigationVisibility(readNavigationVisibility());
+    } catch (error) {
+      addToast(
+        error instanceof Error ? error.message : 'No se pudo cargar la visibilidad del menú',
         'error',
       );
     }
@@ -397,6 +410,22 @@ export const Settings: React.FC = () => {
         error instanceof Error
           ? `No se pudo guardar el atajo: ${error.message}`
           : 'No se pudo guardar el atajo',
+        'error',
+      );
+    }
+  };
+
+  const updateNavigationVisibility = (path: NavigationPath, visible: boolean) => {
+    if (path === '/settings') return;
+    const nextVisibility = { ...navigationVisibility, [path]: visible };
+    try {
+      saveNavigationVisibility(nextVisibility);
+      setNavigationVisibility(nextVisibility);
+    } catch (error) {
+      addToast(
+        error instanceof Error
+          ? `No se pudo guardar el menú: ${error.message}`
+          : 'No se pudo guardar el menú',
         'error',
       );
     }
@@ -902,6 +931,35 @@ export const Settings: React.FC = () => {
           </section>
         )}
 
+        {section === 'navigation' && (
+          <section className="settings-section">
+            <h2 className="settings-section-title">Secciones del menú lateral</h2>
+            <p className="settings-hint">
+              Oculta las zonas que no usas para simplificar la navegación. Este ajuste se guarda
+              solo en este equipo; las secciones ocultas siguen disponibles desde sus rutas.
+            </p>
+            <div className="settings-switch-list">
+              {NAVIGATION_SHORTCUTS.map(item => (
+                <label className="settings-switch" key={item.path}>
+                  <span>
+                    {item.label}
+                    {item.path === '/settings' && (
+                      <span className="settings-nav-locked"> · Siempre visible</span>
+                    )}
+                  </span>
+                  <input
+                    type="checkbox"
+                    checked={item.path === '/settings' || navigationVisibility[item.path] !== false}
+                    disabled={item.path === '/settings'}
+                    onChange={event => updateNavigationVisibility(item.path, event.target.checked)}
+                  />
+                  <span className="settings-switch-track" />
+                </label>
+              ))}
+            </div>
+          </section>
+        )}
+
         {section === 'shortcuts' && (
           <section className="settings-section">
             <h2 className="settings-section-title">Atajos del teclado</h2>
@@ -998,7 +1056,7 @@ export const Settings: React.FC = () => {
           </section>
         )}
 
-        {section !== 'backup' && section !== 'tutorial' && (
+        {section !== 'backup' && section !== 'tutorial' && section !== 'navigation' && (
           <div className="form-actions">
             <button
               type="button"
