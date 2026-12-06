@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type {
   PurchaseItem,
   PurchaseListDetail,
@@ -40,11 +40,16 @@ import {
 } from '../../utils/purchaseList';
 import { todayInTimeZone } from '../../utils/debts';
 import { PurchaseItemPicker } from './PurchaseItemPicker';
-import { PurchasePdfDialog } from './PurchasePdfDialog';
 import { PurchaseReceiveDialog } from './PurchaseReceiveDialog';
 import { PurchaseLineRow, type ItemPatch } from './PurchaseLineRow';
 import './SuppliersBase.css';
 import './PurchasePanel.css';
+
+const PurchasePdfDialog = lazy(() =>
+  import('./PurchasePdfDialog').then(module => ({
+    default: module.PurchasePdfDialog,
+  })),
+);
 
 interface PurchasePanelProps {
   listId: number | null;
@@ -811,15 +816,17 @@ export const PurchasePanel: React.FC<PurchasePanelProps> = ({
         />
       )}
       {pdfJob && (
-        <PurchasePdfDialog
-          model={pdfJob.model}
-          documentTitle={pdfJob.documentTitle}
-          onClose={() => setPdfJob(null)}
-          onSaved={() => {
-            setPdfJob(null);
-            onNotify('Pedido guardado como PDF.', 'success');
-          }}
-        />
+        <Suspense fallback={<p role="status" aria-live="polite">Cargando editor de pedido…</p>}>
+          <PurchasePdfDialog
+            model={pdfJob.model}
+            documentTitle={pdfJob.documentTitle}
+            onClose={() => setPdfJob(null)}
+            onSaved={() => {
+              setPdfJob(null);
+              onNotify('Pedido guardado como PDF.', 'success');
+            }}
+          />
+        </Suspense>
       )}
     </section>
   );
