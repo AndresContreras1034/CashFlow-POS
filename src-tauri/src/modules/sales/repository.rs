@@ -133,7 +133,7 @@ pub async fn create_sale(pool: &PgPool, dto: CreateSaleDto) -> Result<SaleDetail
     }
 
     let cash_session_id: i32 =
-        sqlx::query_scalar("SELECT id FROM cash_sessions WHERE status = 'open' FOR UPDATE")
+        sqlx::query_scalar("SELECT id FROM cash_sessions WHERE status = 'open' FOR SHARE")
             .fetch_optional(&mut *tx)
             .await?
             .ok_or(CreateSaleError::NoOpenCashSession)?;

@@ -8,6 +8,7 @@ use pos_lib::modules::{
 };
 use sqlx::PgPool;
 use std::sync::atomic::{AtomicU32, Ordering};
+use tokio::task::JoinSet;
 
 static SEQ: AtomicU32 = AtomicU32::new(1);
 
@@ -161,4 +162,54 @@ async fn conciliacion_efectivo_de_pagos_igual_a_sale_in(pool: PgPool) {
     .unwrap();
     assert_eq!(totals.0, 16_000);
     assert_eq!(totals.0, totals.1);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn ventas_concurrentes_en_variantes_distintas_registran_todo_el_efectivo(pool: PgPool) {
+    let mut variants = Vec::new();
+    for _ in 0..10 {
+        variants.push(seed(&pool, 100, 1).await);
+    }
+    let session = open(&pool, 0).await;
+
+    let mut tasks = JoinSet::new();
+    for variant in variants {
+        let pool = pool.clone();
+        tasks.spawn(async move {
+            sales_service::create_sale(
+                &pool,
+                sale(variant, vec![payment(PaymentMethod::Cash, 100)]),
+            )
+            .await
+        });
+    }
+    while let Some(result) = tasks.join_next().await {
+        result
+            .expect("la tarea debe completarse")
+            .expect("la venta debe completarse");
+    }
+
+    let (movement_count, cash_total): (i64, i64) = sqlx::query_as(
+        "SELECT COUNT(*), COALESCE(SUM(amount), 0)::BIGINT \
+         FROM cash_movements WHERE session_id = $1 AND movement_type = 'sale_in'",
+    )
+    .bind(session)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(movement_count, 10);
+    assert_eq!(cash_total, 1_000);
+
+    let closed = cash_service::close_session(
+        &pool,
+        session,
+        CloseSessionDto {
+            counted_amount: 1_000,
+            closing_notes: None,
+            closed_by: Some("test".to_string()),
+        },
+    )
+    .await
+    .unwrap();
+    assert_eq!(closed.expected_amount, Some(1_000));
 }
