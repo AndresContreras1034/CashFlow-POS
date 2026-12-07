@@ -1,0 +1,204 @@
+use pos_lib::modules::sales::workday_import as workday_sales_import;
+use serde_json::{json, Value};
+use sqlx::PgPool;
+use uuid::Uuid;
+
+async fn seed_variant(pool: &PgPool, barcode: &str, price: i64, stock: i32) {
+    let suffix = Uuid::new_v4().simple().to_string();
+    let category_id: i32 =
+        sqlx::query_scalar("INSERT INTO categories (name) VALUES ($1) RETURNING id")
+            .bind(format!("import-category-{suffix}"))
+            .fetch_one(pool)
+            .await
+            .unwrap();
+    let product_id: i32 =
+        sqlx::query_scalar("INSERT INTO products (category_id, name) VALUES ($1, $2) RETURNING id")
+            .bind(category_id)
+            .bind(format!("import-product-{suffix}"))
+            .fetch_one(pool)
+            .await
+            .unwrap();
+    sqlx::query(
+        "INSERT INTO product_variants
+             (product_id, attributes, barcode, price, stock)
+         VALUES ($1, '{}'::JSONB, $2, $3, $4)",
+    )
+    .bind(product_id)
+    .bind(barcode)
+    .bind(price)
+    .bind(stock)
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
+fn sale(id: &str, barcode: &str, total: i64) -> Value {
+    json!({
+        "id": id,
+        "invoice": format!("M-{id}"),
+        "visit_id": null,
+        "customer_key": null,
+        "created_at": "2026-12-06T10:00:00Z",
+        "observations": null,
+        "status": "completed",
+        "subtotal": 10000,
+        "discount": 0,
+        "tax": 0,
+        "total": total,
+        "items": [{
+            "barcode": barcode,
+            "name": "Producto de prueba",
+            "quantity": 1,
+            "unit_price": 10000,
+            "discount": 0,
+            "tax": 0,
+            "subtotal": 10000
+        }],
+        "payments": [{ "method": "cash", "amount": 10000 }]
+    })
+}
+
+fn workday(export_id: &str, sales: Vec<Value>) -> Value {
+    json!({
+        "schema_version": 1,
+        "export_id": export_id,
+        "exported_at": "2026-12-06T18:00:00Z",
+        "source": { "application": "CashFlow Mobile", "device_id": "device-test" },
+        "worker": { "id": "worker-test", "name": "Worker Test" },
+        "route": null,
+        "shift": {
+            "id": "shift-test",
+            "opened_at": "2026-12-06T08:00:00Z",
+            "closed_at": "2026-12-06T18:00:00Z",
+            "timezone": "America/Bogota",
+            "start_location": null,
+            "end_location": null,
+            "breaks": []
+        },
+        "cash": null,
+        "customers_registered": [],
+        "visits": [],
+        "sales": sales
+    })
+}
+
+async fn use_zero_tax(pool: &PgPool) {
+    sqlx::query("UPDATE app_settings SET tax_rate_bps = 0, currency_decimals = 2 WHERE id = 1")
+        .execute(pool)
+        .await
+        .unwrap();
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn imports_completed_sale_and_decrements_inventory(pool: PgPool) {
+    use_zero_tax(&pool).await;
+    seed_variant(&pool, "import-123", 10_000, 5).await;
+
+    let report = workday_sales_import::import_workday_sales(
+        &pool,
+        workday("export-1", vec![sale("sale-1", "import-123", 10_000)]),
+    )
+    .await
+    .unwrap();
+
+    assert_eq!(report.imported.len(), 1);
+    assert!(report.rejected.is_empty());
+    let stock: i32 =
+        sqlx::query_scalar("SELECT stock FROM product_variants WHERE barcode = 'import-123'")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(stock, 4);
+    let sale_count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM sales")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(sale_count, 1);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn rejects_bad_total_and_unknown_product_without_partial_sale_rows(pool: PgPool) {
+    use_zero_tax(&pool).await;
+    seed_variant(&pool, "import-valid", 10_000, 5).await;
+    let report = workday_sales_import::import_workday_sales(
+        &pool,
+        workday(
+            "export-invalid",
+            vec![
+                sale("sale-bad-total", "import-valid", 9_999),
+                sale("sale-missing-product", "not-in-catalog", 10_000),
+            ],
+        ),
+    )
+    .await
+    .unwrap();
+
+    assert!(report.imported.is_empty());
+    assert_eq!(report.rejected.len(), 2);
+    assert!(report.rejected[0].reason.contains("total"));
+    assert!(report.rejected[1].reason.contains("Producto inexistente"));
+    let sale_count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM sales")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(sale_count, 0);
+    let stock: i32 =
+        sqlx::query_scalar("SELECT stock FROM product_variants WHERE barcode = 'import-valid'")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(stock, 5);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn repeated_export_is_idempotent_and_different_export_rejects_repeated_sale(pool: PgPool) {
+    use_zero_tax(&pool).await;
+    seed_variant(&pool, "import-repeat", 10_000, 5).await;
+    let first_payload = workday(
+        "export-repeat",
+        vec![sale("sale-repeat", "import-repeat", 10_000)],
+    );
+    let first = workday_sales_import::import_workday_sales(&pool, first_payload.clone())
+        .await
+        .unwrap();
+    let replay = workday_sales_import::import_workday_sales(&pool, first_payload)
+        .await
+        .unwrap();
+    assert!(replay.replayed);
+    assert_eq!(replay.imported, first.imported);
+    let reused_export_id = workday_sales_import::import_workday_sales(
+        &pool,
+        workday(
+            "export-repeat",
+            vec![sale("sale-repeat", "import-repeat", 9_999)],
+        ),
+    )
+    .await;
+    assert!(reused_export_id
+        .unwrap_err()
+        .contains("contenido diferente"));
+
+    let second_export = workday_sales_import::import_workday_sales(
+        &pool,
+        workday(
+            "export-repeat-2",
+            vec![sale("sale-repeat", "import-repeat", 10_000)],
+        ),
+    )
+    .await
+    .unwrap();
+    assert!(second_export.imported.is_empty());
+    assert_eq!(second_export.rejected.len(), 1);
+
+    let sale_count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM sales")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(sale_count, 1);
+    let stock: i32 =
+        sqlx::query_scalar("SELECT stock FROM product_variants WHERE barcode = 'import-repeat'")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(stock, 4);
+}
