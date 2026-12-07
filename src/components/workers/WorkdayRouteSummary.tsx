@@ -1,0 +1,133 @@
+import { useEffect, useMemo, useRef } from 'react';
+import L from 'leaflet';
+import 'leaflet/dist/leaflet.css';
+import type { GeoPoint, WorkdayExport, WorkdaySale, WorkdayVisit } from '../../types/workforce';
+import { clockTime } from '../../utils/workday';
+import { formatMoney } from '../../utils/format';
+
+interface RouteStop {
+  visit: WorkdayVisit;
+  location: GeoPoint | null;
+  sale: WorkdaySale | undefined;
+  name: string;
+  outcome: string;
+  markerColor: string;
+}
+
+function getOutcome(visit: WorkdayVisit, sale: WorkdaySale | undefined): { label: string; color: string } {
+  if (sale) return { label: `Factura ${sale.invoice}`, color: '#15803d' };
+  if (visit.outcome === 'invoiced') return { label: 'Facturada', color: '#15803d' };
+  if (visit.outcome === 'closed') return { label: 'Cerrada', color: '#d97706' };
+  if (visit.outcome === 'not_found') return { label: 'No encontrada', color: '#64748b' };
+  if (visit.outcome === 'rescheduled') return { label: 'Reprogramada', color: '#2563eb' };
+  if (visit.no_sale_reason === 'price') return { label: 'No interesado', color: '#dc2626' };
+  if (visit.no_sale_reason === 'has_stock') return { label: 'Tiene inventario', color: '#dc2626' };
+  if (visit.no_sale_reason === 'owner_absent') return { label: 'Encargado ausente', color: '#dc2626' };
+  return { label: 'Sin venta', color: '#dc2626' };
+}
+
+function getStops(workday: WorkdayExport): RouteStop[] {
+  return [...workday.visits]
+    .sort((a, b) => a.sequence - b.sequence)
+    .map(visit => {
+      const plannedStop = workday.route?.stops.find(stop => stop.sequence === visit.planned_stop);
+      const sale = workday.sales.find(item => item.visit_id === visit.id && item.status === 'completed');
+      const outcome = getOutcome(visit, sale);
+      return {
+        visit,
+        location: visit.location ?? plannedStop?.location ?? null,
+        sale,
+        name: visit.customer_name ?? plannedStop?.customer_name ?? `Tienda ${visit.sequence}`,
+        outcome: outcome.label,
+        markerColor: outcome.color,
+      };
+    });
+}
+
+function hasLocation(stop: RouteStop): stop is RouteStop & { location: GeoPoint } {
+  return stop.location !== null;
+}
+
+export function WorkdayRouteSummary({ workday }: { workday: WorkdayExport }) {
+  const mapElement = useRef<HTMLDivElement>(null);
+  const stops = useMemo(() => getStops(workday), [workday]);
+
+  useEffect(() => {
+    if (!mapElement.current) return;
+
+    const map = L.map(mapElement.current, { scrollWheelZoom: false }).setView([4.59, -74.49], 10);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution: '&copy; OpenStreetMap contributors',
+      maxZoom: 18,
+    }).addTo(map);
+
+    const locatedStops = stops.filter(hasLocation);
+    const points = locatedStops.map(stop => L.latLng(stop.location.latitude, stop.location.longitude));
+    if (points.length > 1) {
+      L.polyline(points, { color: '#334155', opacity: 0.65, weight: 3, dashArray: '6 6' }).addTo(map);
+      map.fitBounds(L.latLngBounds(points).pad(0.2), { maxZoom: 14 });
+    } else if (points.length === 1) {
+      map.setView(points[0], 14);
+    }
+
+    const resizeObserver = new ResizeObserver(() => map.invalidateSize());
+    resizeObserver.observe(mapElement.current);
+
+    locatedStops.forEach(stop => {
+      const icon = L.divIcon({
+        className: 'workers-route-marker-shell',
+        html: `<span class="workers-route-marker" style="--route-stop-color:${stop.markerColor}">${stop.visit.sequence}</span>`,
+        iconSize: [30, 30],
+        iconAnchor: [15, 15],
+      });
+      const popup = document.createElement('div');
+      const title = document.createElement('strong');
+      title.textContent = `Tienda ${stop.visit.sequence} · ${stop.name}`;
+      const outcome = document.createElement('div');
+      outcome.textContent = stop.outcome;
+      const time = document.createElement('div');
+      time.textContent = `Llegada ${clockTime(stop.visit.arrived_at)}`;
+      popup.append(title, outcome, time);
+      L.marker([stop.location.latitude, stop.location.longitude], { icon }).bindPopup(popup).addTo(map);
+    });
+
+    return () => {
+      resizeObserver.disconnect();
+      map.remove();
+    };
+  }, [stops]);
+
+  return (
+    <section className="workers-route-summary" aria-label={`Resumen de ruta de ${workday.worker.name}`}>
+      <div className="workers-route-map-wrap">
+        <div className="workers-section-heading">
+          <div><h4>Mapa de la jornada</h4><p>{workday.worker.name} · {workday.shift.opened_at.slice(0, 10)}</p></div>
+        </div>
+        <div ref={mapElement} className="workers-route-map" role="application" aria-label="Mapa de visitas de la jornada" />
+        {stops.every(stop => !stop.location) && <p className="workers-muted">Esta jornada no incluye coordenadas para sus paradas.</p>}
+      </div>
+      <div className="workers-route-stops">
+        <div className="workers-section-heading">
+          <div><h4>Resultado por tienda</h4><p>{stops.length} parada(s) en orden de visita</p></div>
+        </div>
+        {stops.length === 0 ? (
+          <p className="workers-muted">No se registraron visitas en esta jornada.</p>
+        ) : (
+          <ol>
+            {stops.map(stop => (
+              <li key={stop.visit.id}>
+                <span className="workers-route-stop-number" style={{ backgroundColor: stop.markerColor }}>{stop.visit.sequence}</span>
+                <div>
+                  <strong>Tienda {stop.visit.sequence} · {stop.name}</strong>
+                  <span>{stop.outcome}{stop.sale ? ` · ${formatMoney(stop.sale.total)}` : ''}</span>
+                  <small>{clockTime(stop.visit.arrived_at)}{stop.visit.departed_at ? `–${clockTime(stop.visit.departed_at)}` : ' · sin hora de salida'}</small>
+                  {stop.visit.notes && <small>{stop.visit.notes}</small>}
+                </div>
+              </li>
+            ))}
+          </ol>
+        )}
+      </div>
+    </section>
+  );
+}
