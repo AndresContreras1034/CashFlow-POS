@@ -115,6 +115,14 @@ export default function WorkerMobilePortal() {
   const [notice, setNotice] = useState<string | null>(null);
 
   useEffect(() => {
+    setSelectedStoreId(current =>
+      assignedStores.some(store => store.id === current)
+        ? current
+        : assignedStores[0]?.id ?? '',
+    );
+  }, [assignedStores]);
+
+  useEffect(() => {
     try {
       const loaded = parseWorkerStoreReports(window.sessionStorage.getItem(REPORTS_STORAGE_KEY));
       setReports(filterWorkerStoreReports(loaded, MOBILE_WORKER_ID, assignedStoreIds));
@@ -316,7 +324,19 @@ export default function WorkerMobilePortal() {
                 Mostrando {visibleStores.length} de {assignedStores.length}
               </p>
               {visibleStores.length === 0 ? (
-                <p className="worker-portal-empty">No encontramos tiendas con esos filtros.</p>
+                <div className="worker-portal-empty" role="status">
+                  <span>No encontramos tiendas con esos filtros.</span>
+                  <button
+                    type="button"
+                    className="worker-portal-reset-filters"
+                    onClick={() => {
+                      setStoreQuery('');
+                      setMunicipalityFilter('Todas');
+                    }}
+                  >
+                    Limpiar búsqueda y filtros
+                  </button>
+                </div>
               ) : (
                 <div className="worker-portal-store-list">
                   {visibleStores.map(store => (
@@ -426,7 +446,7 @@ export default function WorkerMobilePortal() {
                         {report.no_sale_reason && <small>Motivo: {NO_SALE_REASON_LABEL[report.no_sale_reason]}</small>}
                         {report.notes && <small>{report.notes}</small>}
                       </div>
-                      {report.sales_total !== null && <b>{formatMoney(report.sales_total)}</b>}
+                      {report.sales_total !== null && <b>{formatMoney(report.sales_total * 100)}</b>}
                     </article>
                   );
                 })}
