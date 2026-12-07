@@ -102,6 +102,10 @@
   background: var(--bg-hover);
   z-index: 0;
 }
+.customers-map-legend { display: flex; flex-wrap: wrap; gap: 8px 16px; margin-top: 10px; color: var(--text-secondary); font-size: 10px; }
+.customers-map-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.customers-map-legend i { width: 10px; height: 10px; flex: 0 0 10px; border: 1px solid #fff; border-radius: 50%; }
+.customers-map-legend .customers-map-zone-marker { background: #0f766e; }
 .customers-map-hint { margin: 12px 0 0; color: var(--text-muted); font-size: 12px; }
 .customers-map-error { margin: 12px 0 0; color: var(--danger); font-size: 12px; }
 .customers-city-panel { margin-top: 16px; }
