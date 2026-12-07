@@ -5,7 +5,6 @@ import {
   HELD_SALES_KEY,
   loadHeld,
   MAX_HELD_SALES,
-  pruneHeld,
   removeHeld,
   saveHeld,
   type HeldSale,
@@ -124,18 +123,21 @@ describe('held sales storage', () => {
     expect(addHeld(storage, entry()).ok).toBe(false);
   });
 
-  it('prunes entries from other sessions and all entries when no session is open', () => {
+  it('keeps waiting sales across cash sessions', () => {
     const entries = [held({ session_id: 5 }), held({ session_id: 6 })];
     saveHeld(storage, entries);
-    expect(pruneHeld(storage, 5)).toEqual([entries[0]]);
-    expect(loadHeld(storage)).toEqual([entries[0]]);
-    expect(pruneHeld(storage, null)).toEqual([]);
-    expect(loadHeld(storage)).toEqual([]);
+    expect(loadHeld(storage)).toEqual(entries);
+  });
+
+  it('loads waiting sales saved without an open cash session', () => {
+    const entryWithoutSession = held({ session_id: null });
+    saveHeld(storage, [entryWithoutSession]);
+    expect(loadHeld(storage)).toEqual([entryWithoutSession]);
   });
 
   it('round-trips a saved cart through addHeld and loadHeld', () => {
     const result = addHeld(storage, {
-      session_id: 8,
+      session_id: null,
       is_courtesy: true,
       courtesy_reason: 'Apoyo',
       lines: [line()],
