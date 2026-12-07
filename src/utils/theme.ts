@@ -12,6 +12,7 @@ export const APP_THEMES = [
   { id: 'rose', name: 'Rosa', color: '#BE185D', dark: false },
   { id: 'lagoon', name: 'Laguna', color: '#087E8B', dark: false },
   { id: 'honey', name: 'Miel', color: '#A16207', dark: false },
+  { id: 'mundo-sabores', name: 'Mundo de Sabores', color: '#D71920', dark: false },
   { id: 'lilac', name: 'Lila', color: '#7546A8', dark: false },
   { id: 'mint', name: 'Menta', color: '#16845B', dark: false },
   { id: 'cherry', name: 'Cereza', color: '#F05A78', dark: true },
