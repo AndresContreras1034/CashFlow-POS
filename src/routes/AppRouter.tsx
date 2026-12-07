@@ -3,7 +3,9 @@ import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 
 import { AppLayout } from '../components/layout/AppLayout';
 import { LicenseGate } from '../components/licensing/LicenseGate';
+import { MockStoreAssignmentsProvider } from '../context/MockStoreAssignments';
 import { TourHelpButton } from '../tour';
+import { useMobileLayout } from '../utils/mobileMode';
 
 const Audit = React.lazy(() =>
   import('../pages/Audit/Audit').then(module => ({ default: module.Audit })),
@@ -36,13 +38,21 @@ const StocktakePage = React.lazy(() =>
 );
 const Reports = React.lazy(() => import('../pages/Reports/Reports'));
 
+const MobileWorkerSectionRoute: React.FC = () => (
+  useMobileLayout() ? <Workers /> : <Navigate to="/inventory" replace />
+);
+
 export const AppRouter: React.FC = () => (
   <BrowserRouter>
-    <LicenseGate>
-      <AppLayout>
-        <React.Suspense fallback={<p role="status" aria-live="polite">Cargando página…</p>}>
-          <Routes>
-            <Route path="/" element={<Navigate to="/inventory" replace />} />
+    <MockStoreAssignmentsProvider>
+      <LicenseGate>
+        <AppLayout>
+          <React.Suspense fallback={<p role="status" aria-live="polite">Cargando página…</p>}>
+            <Routes>
+            <Route
+              path="/"
+              element={<Navigate to={useMobileLayout() ? '/workers' : '/inventory'} replace />}
+            />
 
             {/* Inventario */}
             <Route path="/inventory" element={<Inventory />} />
@@ -69,6 +79,9 @@ export const AppRouter: React.FC = () => (
 
             {/* Trabajadores */}
             <Route path="/workers" element={<Workers />} />
+            <Route path="/worker-stores" element={<MobileWorkerSectionRoute />} />
+            <Route path="/worker-report" element={<MobileWorkerSectionRoute />} />
+            <Route path="/worker-json" element={<MobileWorkerSectionRoute />} />
 
             {/* Reportes */}
             <Route path="/reports" element={<Reports />} />
@@ -81,10 +94,11 @@ export const AppRouter: React.FC = () => (
 
             {/* Configuración */}
             <Route path="/settings" element={<Settings />} />
-          </Routes>
-        </React.Suspense>
-        <TourHelpButton />
-      </AppLayout>
-    </LicenseGate>
+            </Routes>
+          </React.Suspense>
+          <TourHelpButton />
+        </AppLayout>
+      </LicenseGate>
+    </MockStoreAssignmentsProvider>
   </BrowserRouter>
 );

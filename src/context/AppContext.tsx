@@ -69,7 +69,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         }}
       >
         <div>
-          <strong>CashFlow POS</strong>
+          <strong>Mundo de Sabores</strong>
           <p style={{ marginTop: 8, color: 'var(--text-secondary)' }}>
             Cargando configuración…
           </p>

@@ -3,7 +3,6 @@ export const NAVIGATION_SHORTCUTS = [
   { path: '/stocktake', label: 'Toma de inventario' },
   { path: '/sales', label: 'Ventas' },
   { path: '/sales-history', label: 'Historial ventas' },
-  { path: '/cash', label: 'Caja' },
   { path: '/customers', label: 'Clientes' },
   { path: '/debts', label: 'Deudas' },
   { path: '/suppliers', label: 'Proveedores' },

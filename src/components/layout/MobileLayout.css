@@ -1,0 +1,105 @@
+.mobile-layout {
+  --mobile-header-height: 64px;
+  --mobile-tabs-height: calc(64px + env(safe-area-inset-bottom));
+  display: grid;
+  grid-template-rows: var(--mobile-header-height) minmax(0, 1fr) var(--mobile-tabs-height);
+  position: relative;
+  width: min(100%, 768px);
+  height: 100vh;
+  height: 100dvh;
+  margin: 0 auto;
+  overflow: hidden;
+  background: var(--bg-base);
+  color: var(--text-primary);
+}
+
+.mobile-layout__header {
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 12px;
+  padding: 0 16px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-surface);
+}
+
+.mobile-layout__home {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 12px;
+  color: inherit;
+  text-decoration: none;
+}
+
+.mobile-layout__home:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+  border-radius: var(--radius-sm);
+}
+
+.mobile-layout__brand {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -.02em;
+}
+
+.mobile-layout__logo {
+  width: 56px;
+  height: 44px;
+  flex: 0 0 56px;
+  object-fit: contain;
+}
+
+.mobile-layout__main {
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  container-name: app-content;
+  container-type: inline-size;
+}
+
+.mobile-layout__tabs {
+  z-index: 3;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  box-sizing: border-box;
+  padding: 4px 8px env(safe-area-inset-bottom);
+  border-top: 1px solid var(--border);
+  background: var(--bg-surface);
+}
+
+.mobile-layout__tab {
+  display: flex;
+  min-width: 0;
+  min-height: 52px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  border-radius: var(--radius-sm);
+  color: var(--text-muted);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1.15;
+  text-align: center;
+  text-decoration: none;
+}
+
+.mobile-layout__tab.is-active {
+  background: var(--accent-dim);
+  color: var(--accent);
+}
+
+.mobile-layout__tab-icon {
+  font-size: 18px;
+  line-height: 1;
+}
+
+.mobile-layout__main .tour-help-btn { display: none; }
