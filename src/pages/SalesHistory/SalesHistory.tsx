@@ -1,12 +1,23 @@
 import { useEffect, useState, useCallback, useRef } from 'react';
+import { save } from '@tauri-apps/plugin-dialog';
 import type { Sale, SaleDetail, SaleFilterDto, SaleStatus, VoidSaleDto } from '../../types';
 import { listSales, getSale, voidSale, assignSaleCustomer } from '../../services/sales.service';
 import { CustomerPicker, type CustomerRef } from '../../components/customers/CustomerPicker';
-import { getCustomerNames } from '../../services/customers.service';
+import { getCustomer, getCustomerNames } from '../../services/customers.service';
 import { printSaleTicket } from '../../services/billing.service';
+import { savePurchasePdf } from '../../services/purchases.service';
 import { formatMoney } from '../../utils/format';
 import { actorField } from '../../utils/preferences';
 import { parseSaleNumber, presetRange, type SaleDatePreset } from '../../utils/salesFilters';
+import { errorMessage } from '../../utils/audit';
+import {
+  createWorkdayInvoicesPdf,
+  invoiceFileName,
+  type InvoiceOrientation,
+} from '../../utils/workdayInvoicePdf';
+import { createSalesHistoryInvoice } from '../../utils/salesHistoryInvoice';
+import { isMobileMockEnabled, useMobileLayout } from '../../utils/mobileMode';
+import { getMobileWorkerProfile } from '../../utils/mockWorkforce';
 import './SalesHistory.css';
 
 const statusLabel: Record<SaleStatus, string> = {
@@ -22,6 +33,7 @@ const paymentMethodLabel: Record<string, string> = {
 };
 
 export default function SalesHistory() {
+  const workerView = useMobileLayout();
   const [sales, setSales] = useState<Sale[]>([]);
   const [total, setTotal] = useState(0);
   const [totalAmount, setTotalAmount] = useState(0);
@@ -52,6 +64,10 @@ export default function SalesHistory() {
   const [printing, setPrinting] = useState(false);
   const [printError, setPrintError] = useState<string | null>(null);
   const [printSuccess, setPrintSuccess] = useState(false);
+  const [pdfSaving, setPdfSaving] = useState(false);
+  const [pdfError, setPdfError] = useState<string | null>(null);
+  const [pdfSuccess, setPdfSuccess] = useState(false);
+  const [pdfOrientation, setPdfOrientation] = useState<InvoiceOrientation>('portrait');
   const [voidFormOpen, setVoidFormOpen] = useState(false);
   const [voidTarget, setVoidTarget] = useState<VoidSaleDto['target_status']>('cancelled');
   const [voidReason, setVoidReason] = useState('');
@@ -82,6 +98,7 @@ export default function SalesHistory() {
     try {
       const filter: SaleFilterDto = {
         status: applied.status || null,
+        created_by: workerView ? getMobileWorkerProfile().name : null,
         date_from: applied.dateFrom || null,
         date_to: applied.dateTo || null,
         sale_id: applied.saleId,
@@ -96,14 +113,14 @@ export default function SalesHistory() {
       setSales(res.data);
       setTotal(res.total);
       setTotalAmount(res.total_amount);
-      void ensureNames(res.data.map(sale => sale.customer_id));
+      if (!workerView) void ensureNames(res.data.map(sale => sale.customer_id));
     } catch (e) {
       if (id !== reqRef.current) return;
       setError(String(e));
     } finally {
       if (id === reqRef.current) setLoading(false);
     }
-  }, [applied, page, ensureNames]);
+  }, [applied, page, ensureNames, workerView]);
 
   useEffect(() => {
     load();
@@ -173,11 +190,13 @@ export default function SalesHistory() {
     setError(null);
     setPrintError(null);
     setPrintSuccess(false);
+    setPdfError(null);
+    setPdfSuccess(false);
     try {
       const detail = await getSale(id);
       setSelected(detail);
       setAssignOpen(false);
-      void ensureNames([detail.customer_id]);
+      if (!workerView) void ensureNames([detail.customer_id]);
     } catch (e) {
       setError(String(e));
     } finally {
@@ -190,6 +209,8 @@ export default function SalesHistory() {
     setAssignOpen(false);
     setPrintError(null);
     setPrintSuccess(false);
+    setPdfError(null);
+    setPdfSuccess(false);
   }
 
   async function handlePrint() {
@@ -204,6 +225,50 @@ export default function SalesHistory() {
       setPrintError(String(e));
     } finally {
       setPrinting(false);
+    }
+  }
+
+  async function handleDownloadPdf() {
+    if (!selected || selected.status !== 'completed' || pdfSaving) return;
+    setPdfSaving(true);
+    setPdfError(null);
+    setPdfSuccess(false);
+    try {
+      const customer = selected.customer_id === null
+        ? null
+        : await getCustomer(selected.customer_id);
+      const invoice = createSalesHistoryInvoice(selected, customer);
+      const pdf = createWorkdayInvoicesPdf([invoice], pdfOrientation);
+      const bytes = new Uint8Array(pdf.output('arraybuffer'));
+      if (bytes.length === 0 || bytes.length > 20 * 1024 * 1024) {
+        throw new Error('El PDF está vacío o supera el límite de 20 MB.');
+      }
+      const fileName = `${invoiceFileName(`factura-${selected.id}`)}.pdf`;
+      if (isMobileMockEnabled()) {
+        const url = URL.createObjectURL(pdf.output('blob'));
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = fileName;
+        document.body.appendChild(link);
+        link.click();
+        window.setTimeout(() => {
+          link.remove();
+          URL.revokeObjectURL(url);
+        }, 1_000);
+      } else {
+        const path = await save({
+          defaultPath: fileName,
+          filters: [{ name: 'PDF', extensions: ['pdf'] }],
+        });
+        if (!path) return;
+        const pdfPath = /\.pdf$/i.test(path) ? path : `${path}.pdf`;
+        await savePurchasePdf(pdfPath, Array.from(bytes));
+      }
+      setPdfSuccess(true);
+    } catch (cause) {
+      setPdfError(`No se pudo guardar la factura PDF: ${errorMessage(cause)}`);
+    } finally {
+      setPdfSaving(false);
     }
   }
 
@@ -257,7 +322,7 @@ export default function SalesHistory() {
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
 
   return (
-    <div className="sales-history-page">
+    <div className={`sales-history-page${workerView ? ' sales-history-page--worker' : ''}`}>
       <h1>Historial de ventas</h1>
 
       {error && <div className="form-error">{error}</div>}
@@ -308,14 +373,16 @@ export default function SalesHistory() {
             <option value="transfer">Transferencia</option>
           </select>
         </div>
-        <div className="form-field">
+        {!workerView && <div className="form-field">
           <label>Turno #</label>
           <input className="form-input" type="number" min={1} value={cashSessionId} onChange={(e) => setCashSessionId(e.target.value)} />
-        </div>
-        <div className="form-field">
-          <label>Cliente</label>
-          <CustomerPicker value={filterCustomer} onChange={setFilterCustomer} />
-        </div>
+        </div>}
+        {!workerView && (
+          <div className="form-field">
+            <label>Cliente</label>
+            <CustomerPicker value={filterCustomer} onChange={setFilterCustomer} />
+          </div>
+        )}
         <div className="sales-history-filter-actions">
           <button type="submit" className="btn btn-primary">Filtrar</button>
           <button type="button" className="btn" onClick={clearFilters}>Limpiar</button>
@@ -324,7 +391,9 @@ export default function SalesHistory() {
 
       <div className="sales-history-card">
         <p className="sales-history-meta">
-          {total} ventas · Total completadas: {formatMoney(totalAmount)}
+          {workerView
+            ? `${total} ventas propias`
+            : `${total} ventas · Total completadas: ${formatMoney(totalAmount)}`}
         </p>
         {loading ? (
           <p className="sales-history-meta">Cargando...</p>
@@ -339,28 +408,28 @@ export default function SalesHistory() {
                   <th>Fecha</th>
                   <th>Estado</th>
                   <th>Total</th>
-                  <th>Cliente</th>
-                  <th>Vendedor</th>
+                  {!workerView && <th>Cliente</th>}
+                  {!workerView && <th>Vendedor</th>}
                 </tr>
               </thead>
               <tbody>
                 {sales.map((s) => (
                   <tr key={s.id} onClick={() => openDetail(s.id)} className="sales-history-row">
-                    <td>#{s.id}</td>
-                    <td>{new Date(s.created_at).toLocaleString('es-CO')}</td>
-                    <td>
+                    <td data-label="#">#{s.id}</td>
+                    <td data-label="Fecha">{new Date(s.created_at).toLocaleString('es-CO')}</td>
+                    <td data-label="Estado">
                       <span className={`sales-history-status status-${s.status}`}>
                         {statusLabel[s.status]}
                       </span>
                     </td>
-                    <td>
+                    <td data-label="Total">
                       {formatMoney(s.total)}
                       {s.courtesy_reason && (
                         <span className="sales-history-courtesy">Cortesía</span>
                       )}
                     </td>
-                    <td>{customerLabel(s.customer_id)}</td>
-                    <td>{s.created_by}</td>
+                    {!workerView && <td>{customerLabel(s.customer_id)}</td>}
+                    {!workerView && <td>{s.created_by}</td>}
                   </tr>
                 ))}
               </tbody>
@@ -397,13 +466,36 @@ export default function SalesHistory() {
                 <div className="sales-history-modal-header">
                   <h2>Venta #{selected.id}</h2>
                   <div className="sales-history-modal-actions">
+                    <label className="sales-history-pdf-orientation">
+                      <span>PDF</span>
+                      <select
+                        className="form-input"
+                        aria-label="Orientación del PDF"
+                        value={pdfOrientation}
+                        onChange={event => setPdfOrientation(event.target.value as InvoiceOrientation)}
+                        disabled={pdfSaving}
+                      >
+                        <option value="portrait">Vertical</option>
+                        <option value="landscape">Horizontal</option>
+                      </select>
+                    </label>
                     <button
                       className="btn btn-primary"
+                      type="button"
+                      onClick={() => void handleDownloadPdf()}
+                      disabled={pdfSaving || selected.status !== 'completed'}
+                      title={selected.status !== 'completed' ? 'Solo se pueden generar facturas de ventas completadas' : undefined}
+                    >
+                      {pdfSaving ? 'Generando…' : 'Descargar factura PDF'}
+                    </button>
+                    {!workerView && <button
+                      className="btn"
+                      type="button"
                       onClick={handlePrint}
                       disabled={printing}
                     >
                       {printing ? 'Imprimiendo…' : 'Reimprimir (COPIA)'}
-                    </button>
+                    </button>}
                     <button className="btn" onClick={closeDetail}>✕</button>
                   </div>
                 </div>
@@ -412,17 +504,23 @@ export default function SalesHistory() {
                 {printSuccess && (
                   <div className="sales-history-print-success">Ticket enviado a la impresora.</div>
                 )}
+                {pdfError && <div className="form-error">{pdfError}</div>}
+                {pdfSuccess && (
+                  <div className="sales-history-print-success">Factura PDF guardada.</div>
+                )}
 
                 <p className="sales-history-meta">
                   {new Date(selected.created_at).toLocaleString('es-CO')} — {statusLabel[selected.status]}
-                  {' · '}Vendedor: {selected.created_by}
+                  {!workerView && <> · Vendedor: {selected.created_by}</>}
                 </p>
                 <div className="sales-history-customer">
                   <div className="sales-history-customer-row">
                     <span>
-                      <strong>Cliente:</strong> {customerLabel(selected.customer_id)}
+                      <strong>Cliente:</strong> {workerView
+                        ? selected.customer_id === null ? 'Consumidor final' : 'Cliente'
+                        : customerLabel(selected.customer_id)}
                     </span>
-                    {!assignOpen && (
+                    {!workerView && !assignOpen && (
                       <button
                         className="btn"
                         type="button"
@@ -435,7 +533,7 @@ export default function SalesHistory() {
                       </button>
                     )}
                   </div>
-                  {assignOpen && (
+                  {!workerView && assignOpen && (
                     <div className="sales-history-customer-edit">
                       <CustomerPicker
                         value={assignValue}
@@ -475,7 +573,7 @@ export default function SalesHistory() {
                     </div>
                   )}
                 </div>
-                {selected.status === 'completed' ? (
+                {!workerView && (selected.status === 'completed' ? (
                   <div className="sales-history-void-actions">
                     {!voidFormOpen ? (
                       <button
@@ -554,7 +652,7 @@ export default function SalesHistory() {
                     </span>
                     <span>Operador: {selected.voided_by ?? '—'}</span>
                   </div>
-                )}
+                ))}
                 {selected.courtesy_reason && (
                   <div className="sales-history-courtesy-reason">
                     <strong>Venta de cortesía</strong>
