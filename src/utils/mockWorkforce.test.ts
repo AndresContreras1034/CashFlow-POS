@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { getMockWorkersForMonth, MOCK_WORKER_MONTHS } from './mockWorkforce';
+import { getMockWorkersForMonth, MOCK_WORKER_MONTHS, MOCK_WORKER_PROFILES } from './mockWorkforce';
 
 describe('monthly mock workforce', () => {
   it('provides a consistent worker roster for every month of 2026', () => {
@@ -14,5 +14,12 @@ describe('monthly mock workforce', () => {
     const december = MOCK_WORKER_MONTHS[11];
     expect(december.label).toContain('al día 6');
     expect(december.salesFactor).toBeLessThan(0.25);
+  });
+
+  it('always includes the workers referenced by the bundled journey files', () => {
+    expect(MOCK_WORKER_PROFILES).toEqual([
+      { id: 'w1', name: 'Andrés Rojas', role: 'Vendedor de ruta' },
+      { id: 'w2', name: 'Laura Méndez', role: 'Vendedora de ruta' },
+    ]);
   });
 });
