@@ -63,22 +63,21 @@ export default function Workers() {
         <div className="workers-table-wrap">
           <table className="workers-table">
             <thead>
-              <tr><th>Trabajador</th><th>Estado</th><th className="workers-number">Ventas</th><th className="workers-number">Total vendido</th><th>Meta mensual</th></tr>
+              <tr><th scope="col">Trabajador</th><th scope="col">Estado</th><th scope="col" className="workers-number">Ventas</th><th scope="col" className="workers-number">Total vendido</th><th scope="col">Meta mensual</th></tr>
             </thead>
             <tbody>
               {workers.map(worker => (
                 <tr
                   key={worker.id}
                   className={selectedWorkerId === worker.id ? 'workers-row workers-row--selected' : 'workers-row'}
-                  onClick={() => setSelectedWorkerId(current => current === worker.id ? null : worker.id)}
                 >
                   <td>
                     <button
                       type="button"
                       className="workers-person-select"
                       aria-expanded={selectedWorkerId === worker.id}
-                      onClick={event => {
-                        event.stopPropagation();
+                      aria-controls={selectedWorkerId === worker.id ? `worker-detail-${worker.id}` : undefined}
+                      onClick={() => {
                         setSelectedWorkerId(current => current === worker.id ? null : worker.id);
                       }}
                     >
@@ -86,11 +85,11 @@ export default function Workers() {
                       <span><strong>{worker.name}</strong><small>{worker.role}</small></span>
                     </button>
                   </td>
-                  <td><span className={`workers-status workers-status--${worker.status === 'En turno' ? 'active' : 'away'}`}><i />{worker.status}</span></td>
-                  <td className="workers-number">{worker.sales}</td>
-                  <td className="workers-number">{formatMoney(worker.revenue * 100)}</td>
-                  <td>
-                    <div className="workers-target"><div><span>Meta</span><strong>{worker.target}%</strong></div><span className="workers-target-track"><i style={{ width: `${worker.target}%` }} /></span></div>
+                  <td data-label="Estado"><span className={`workers-status workers-status--${worker.status === 'En turno' ? 'active' : 'away'}`}><i />{worker.status}</span></td>
+                  <td data-label="Ventas" className="workers-number">{worker.sales}</td>
+                  <td data-label="Total vendido" className="workers-number">{formatMoney(worker.revenue * 100)}</td>
+                  <td data-label="Meta mensual">
+                    <div className="workers-target"><div><span>Meta</span><strong>{worker.target}%</strong></div><span className="workers-target-track" role="progressbar" aria-label={`Meta mensual de ${worker.name}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={worker.target}><i style={{ width: `${worker.target}%` }} /></span></div>
                   </td>
                 </tr>
               ))}
@@ -100,11 +99,16 @@ export default function Workers() {
       </section>
 
       {selectedWorker && (
-        <section className="workers-panel workers-detail" aria-live="polite">
+        <section
+          id={`worker-detail-${selectedWorker.id}`}
+          className="workers-panel workers-detail"
+          aria-live="polite"
+          aria-labelledby={`worker-detail-title-${selectedWorker.id}`}
+        >
           <div className="workers-panel-heading">
             <div className="workers-detail-title">
               <span className="workers-avatar">{selectedWorker.initials}</span>
-              <div><h2>{selectedWorker.name}</h2><p>{selectedWorker.role} · detalle de {month.label}</p></div>
+              <div><h2 id={`worker-detail-title-${selectedWorker.id}`}>{selectedWorker.name}</h2><p>{selectedWorker.role} · detalle de {month.label}</p></div>
             </div>
             <button type="button" className="workers-close" onClick={() => setSelectedWorkerId(null)}>
               Cerrar
