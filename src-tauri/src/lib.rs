@@ -20,6 +20,7 @@ use modules::developer::router::*;
 use modules::inventory::router::*;
 use modules::licensing::router::*;
 use modules::reports::router::*;
+use modules::sales::handlers::import_workday_sales;
 use modules::sales::router::*;
 use modules::settings::router::*;
 use modules::stocktake::router::*;
@@ -321,6 +322,7 @@ pub fn run() {
             list_sales,
             void_sale,
             assign_sale_customer,
+            import_workday_sales,
             // =================================================
             // Billing / Printer
             // =================================================
