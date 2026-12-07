@@ -16,6 +16,7 @@ import {
   ProductFilterDto,
 } from '../../types';
 import { formatAttributes } from '../../utils/format';
+import { useMobileLayout } from '../../utils/mobileMode';
 import { StockSummaryCards } from '../../components/inventory/StockSummaryCards';
 import {
   listCategories,
@@ -57,6 +58,7 @@ const STOCK_FILTER_LABELS: Record<StockFilter, string> = {
 
 export const Inventory: React.FC = () => {
   const navigate = useNavigate();
+  const workerMobile = useMobileLayout();
 
   const [products, setProducts] = useState<ProductWithCategory[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
@@ -186,14 +188,16 @@ export const Inventory: React.FC = () => {
   // Para recargar todo después de importar un Excel, por ejemplo.
   const loadAll = useCallback(async () => {
     setPage(1);
-    await Promise.all([loadCategories(), loadLowStock(), loadInventoryValue(), loadProducts()]);
-  }, [loadCategories, loadLowStock, loadInventoryValue, loadProducts]);
+    const tasks = [loadCategories(), loadLowStock(), loadProducts()];
+    if (!workerMobile) tasks.push(loadInventoryValue());
+    await Promise.all(tasks);
+  }, [loadCategories, loadLowStock, loadInventoryValue, loadProducts, workerMobile]);
 
   useEffect(() => {
     loadCategories();
     loadLowStock();
-    loadInventoryValue();
-  }, [loadCategories, loadLowStock, loadInventoryValue]);
+    if (!workerMobile) loadInventoryValue();
+  }, [loadCategories, loadLowStock, loadInventoryValue, workerMobile]);
 
   useEffect(() => {
     loadProducts();
@@ -291,22 +295,31 @@ export const Inventory: React.FC = () => {
           </p>
         </div>
         <div className="inv-header-actions">
-          <button className="btn btn-ghost" onClick={() => navigate('/stocktake')}>
-            Toma de inventario
-          </button>
-          <button className="btn btn-ghost" onClick={handleExport} disabled={exporting}>
-            {exporting ? 'Exportando…' : 'Exportar a Excel'}
-          </button>
-          <button className="btn btn-ghost" onClick={() => setShowImport(true)}>
-            Importar desde Excel
-          </button>
-          <button className="btn btn-primary" onClick={() => setShowCreate(true)}>
-            + Nuevo producto
-          </button>
+          {!workerMobile && (
+            <>
+              <button className="btn btn-ghost inv-desktop-action" onClick={() => navigate('/stocktake')}>
+                Toma de inventario
+              </button>
+              <button className="btn btn-ghost inv-desktop-action" onClick={handleExport} disabled={exporting}>
+                {exporting ? 'Exportando…' : 'Exportar a Excel'}
+              </button>
+              <button className="btn btn-ghost inv-desktop-action" onClick={() => setShowImport(true)}>
+                Importar desde Excel
+              </button>
+              <button className="btn btn-primary inv-new-product" onClick={() => setShowCreate(true)}>
+                + Nuevo producto
+              </button>
+            </>
+          )}
         </div>
       </div>
 
-      <StockSummaryCards value={inventoryValue} lowCount={lowCount} outCount={outCount} />
+      <StockSummaryCards
+        value={inventoryValue}
+        lowCount={lowCount}
+        outCount={outCount}
+        showFinancialValues={!workerMobile}
+      />
 
       {lowStock.length > 0 && (
         <div className="inv-low-stock-banner">
@@ -407,7 +420,7 @@ export const Inventory: React.FC = () => {
                   <th>Variantes</th>
                   <th className="col-right">Stock total</th>
                   <th>Estado</th>
-                  <th />
+                  {!workerMobile && <th />}
                 </tr>
               </thead>
               <tbody>
@@ -417,10 +430,14 @@ export const Inventory: React.FC = () => {
                     <tr
                       key={product.id}
                       className="inv-row"
-                      onClick={() => navigate(`/inventory/${product.id}`)}
+                      onClick={() => {
+                        if (!workerMobile) {
+                          navigate(`/inventory/${product.id}`);
+                        }
+                      }}
                       style={{ cursor: 'pointer' }}
                     >
-                      <td className="cell-product">
+                      <td className="cell-product" data-label="Producto">
                         <div className="product-avatar">
                           {product.image_url
                             ? <img src={product.image_url} alt={product.name} className="product-img" />
@@ -432,24 +449,26 @@ export const Inventory: React.FC = () => {
                           {product.brand && <span className="product-brand">{product.brand}</span>}
                         </div>
                       </td>
-                      <td><span className="cat-chip">{product.category_name}</span></td>
-                      <td>
+                      <td data-label="Categoría"><span className="cat-chip">{product.category_name}</span></td>
+                      <td data-label="Variantes">
                         <span className="variant-count">{stats ? stats.count : '—'}</span>
                       </td>
-                      <td className="col-right">
+                      <td className="col-right" data-label="Stock total">
                         {stats && stats.count > 0
                           ? <StockBadge stock={stats.total} stockMin={stats.min * stats.count} />
                           : <span style={{ color: 'var(--text-muted)' }}>—</span>
                         }
                       </td>
-                      <td>
+                      <td data-label="Estado">
                         <span className={`status-dot ${product.is_active ? 'status-dot--active' : 'status-dot--inactive'}`}>
                           {product.is_active ? 'Activo' : 'Inactivo'}
                         </span>
                       </td>
-                      <td className="cell-actions" onClick={e => e.stopPropagation()}>
-                        <button className="action-btn" title="Editar" onClick={() => setEditProduct(product)}>✎</button>
-                      </td>
+                      {!workerMobile && (
+                        <td className="cell-actions" data-label="Acciones" onClick={e => e.stopPropagation()}>
+                          <button className="action-btn" title="Editar" onClick={() => setEditProduct(product)}>✎</button>
+                        </td>
+                      )}
                     </tr>
                   );
                 })}
@@ -500,7 +519,7 @@ export const Inventory: React.FC = () => {
         </>
       )}
 
-      {showCreate && (
+      {!workerMobile && showCreate && (
         <Modal title="Nuevo producto" onClose={() => setShowCreate(false)}>
           <ProductForm
             categories={categories}
@@ -511,7 +530,7 @@ export const Inventory: React.FC = () => {
         </Modal>
       )}
 
-      {editProduct && (
+      {!workerMobile && editProduct && (
         <Modal title="Editar producto" onClose={() => setEditProduct(null)}>
           <ProductForm
             categories={categories}
@@ -523,7 +542,7 @@ export const Inventory: React.FC = () => {
         </Modal>
       )}
 
-      {showImport && (
+      {!workerMobile && showImport && (
         <ImportInventoryModal
           onClose={() => setShowImport(false)}
           onImported={loadAll}

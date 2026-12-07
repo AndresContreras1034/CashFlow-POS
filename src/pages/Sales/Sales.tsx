@@ -3,11 +3,13 @@ import type { CreateSalePaymentDto, PaymentMethod, VariantWithProduct } from '..
 import { findByBarcode, searchVariants, getVariant } from '../../services/inventory.service';
 import { createSale } from '../../services/sales.service';
 import { printSaleTicket } from '../../services/billing.service';
-import { getCurrentCashSession } from '../../services/cash.service';
 import { getCustomer } from '../../services/customers.service';
 import { CustomerPicker, type CustomerRef } from '../../components/customers/CustomerPicker';
+import { isMobileMockEnabled } from '../../utils/mobileMode';
 import { formatMoney, parseMoneyInput, minorToInput, moneyStep } from '../../utils/format';
 import { actorField } from '../../utils/preferences';
+import { useMobileLayout } from '../../utils/mobileMode';
+import { getMobileWorkerProfile } from '../../utils/mockWorkforce';
 import {
   computeCheckout,
   retryFingerprint,
@@ -16,7 +18,7 @@ import {
 import {
   addHeld,
   heldTotal,
-  pruneHeld,
+  loadHeld,
   removeHeld,
   type HeldSale,
 } from '../../utils/heldSales';
@@ -29,14 +31,13 @@ function attributesLabel(attrs: Record<string, string>) {
 }
 
 export default function Sales() {
+  const workerMobile = useMobileLayout();
   const [scanValue, setScanValue] = useState('');
   const [searchResults, setSearchResults] = useState<VariantWithProduct[]>([]);
   const [cart, setCart] = useState<CartLine[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
-  const [cashOpen, setCashOpen] = useState<boolean | null>(null);
-  const [cashSessionId, setCashSessionId] = useState<number | null>(null);
   const [heldSales, setHeldSales] = useState<HeldSale[]>([]);
   const [customer, setCustomer] = useState<CustomerRef | null>(null);
   const [heldReviewPending, setHeldReviewPending] = useState(false);
@@ -48,6 +49,7 @@ export default function Sales() {
   const [courtesyReason, setCourtesyReason] = useState('');
   const [cashReceivedInput, setCashReceivedInput] = useState('');
   const [autoPrint, setAutoPrint] = useState(() => {
+    if (isMobileMockEnabled()) return false;
     try {
       return localStorage.getItem('pos.autoPrint') === 'true';
     } catch {
@@ -56,6 +58,7 @@ export default function Sales() {
   });
   const [printError, setPrintError] = useState<string | null>(null);
   const [clearPending, setClearPending] = useState(false);
+  const [mobileCartOpen, setMobileCartOpen] = useState(false);
 
   const [payments, setPayments] = useState<CreateSalePaymentDto[]>([
     { method: 'cash', amount: 0 },
@@ -69,27 +72,14 @@ export default function Sales() {
   const submittingRef = useRef(false);
   const resumingHeldRef = useRef(false);
 
-  const refreshCash = useCallback(async () => {
+  useEffect(() => {
+    if (isMobileMockEnabled()) return;
     try {
-      const current = await getCurrentCashSession();
-      const currentSessionId = current?.id ?? null;
-      setCashOpen(current !== null);
-      setCashSessionId(currentSessionId);
-      try {
-        const pruned = pruneHeld(window.localStorage, currentSessionId);
-        setHeldSales(pruned);
-      } catch (storageError) {
-        setNotice(String(storageError));
-      }
-    } catch {
-      setCashOpen(null);
-      setCashSessionId(null);
+      setHeldSales(loadHeld(window.localStorage));
+    } catch (storageError) {
+      setNotice(String(storageError));
     }
   }, []);
-
-  useEffect(() => {
-    void refreshCash();
-  }, [refreshCash]);
 
   const cashReceived =
     cashReceivedInput.trim() === '' ? null : parseMoneyInput(cashReceivedInput);
@@ -105,7 +95,6 @@ export default function Sales() {
     oversold,
     hasInvalidDiscount,
   } = computeCheckout({ lines: cart, payments, isCourtesyFlag: isCourtesy, cashReceived });
-  const cashBlocked = cashOpen === false;
   const heldIssuesRemain = cart.some((line) => heldLineIssues[line.variant_id] !== undefined);
 
   useEffect(() => {
@@ -236,13 +225,9 @@ export default function Sales() {
   }, []);
 
   function saveCurrentCart() {
-    if (cashSessionId === null || cashOpen !== true) {
-      setNotice('Se requiere un turno de caja abierto para guardar en espera.');
-      return;
-    }
     try {
       const result = addHeld(window.localStorage, {
-        session_id: cashSessionId,
+        session_id: null,
         is_courtesy: isCourtesy,
         courtesy_reason: courtesyReason,
         customer,
@@ -411,8 +396,7 @@ export default function Sales() {
     setPrintError(null);
     setClearPending(false);
     if (clearTimerRef.current) clearTimeout(clearTimerRef.current);
-    void refreshCash();
-  }, [refreshCash, clearCurrentCart]);
+  }, [clearCurrentCart]);
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
@@ -457,6 +441,10 @@ export default function Sales() {
     if (submittingRef.current) return;
     setError(null);
 
+    if (workerMobile && courtesyMode) {
+      setError('Las ventas de cortesía requieren autorización del responsable.');
+      return;
+    }
     if (hasInvalidDiscount) {
       setError('El descuento de una línea no puede superar su importe');
       return;
@@ -516,7 +504,9 @@ export default function Sales() {
         ...(cashReceived === null || courtesyMode ? {} : { cash_received: cashReceived }),
         courtesy_reason: courtesyMode ? trimmedCourtesyReason : null,
         customer_id: customer?.id ?? null,
-        ...actorField('created_by'),
+        ...(workerMobile
+          ? { created_by: getMobileWorkerProfile().name }
+          : actorField('created_by')),
       };
       const fingerprint = retryFingerprint(payload);
       if (attemptRef.current?.fingerprint !== fingerprint) {
@@ -527,6 +517,7 @@ export default function Sales() {
       const sale = await createSale({ ...payload, idempotency_key: attempt.key });
       attemptRef.current = null;
       setLastSaleId(sale.id);
+      setMobileCartOpen(false);
       setPrintError(null);
       clearCurrentCart();
       if (autoPrint) {
@@ -537,11 +528,7 @@ export default function Sales() {
         }
       }
     } catch (e) {
-      const message = String(e);
-      setError(message);
-      if (message.toLowerCase().includes('turno de caja')) {
-        void refreshCash();
-      }
+      setError(String(e));
     } finally {
       submittingRef.current = false;
       setConfirming(false);
@@ -552,7 +539,6 @@ export default function Sales() {
     <div className="sales-page">
       <h1>Ventas</h1>
       <p className="sales-shortcuts">Atajos: F2 escáner · F4 efectivo · F9 confirmar · Esc cerrar aviso</p>
-
       {error && <div className="form-error">{error}</div>}
       {printError && !lastSaleId && <div className="form-error">{printError}</div>}
       {notice && <div className="sales-meta">{notice}</div>}
@@ -580,7 +566,7 @@ export default function Sales() {
         <div className="sales-success">
           Venta #{lastSaleId} registrada correctamente.
           {printError && <div className="sales-print-error">{printError}</div>}
-          <button
+          {!isMobileMockEnabled() && <button
             className="btn"
             onClick={async () => {
               try {
@@ -592,7 +578,7 @@ export default function Sales() {
             }}
           >
             Imprimir ticket
-          </button>
+          </button>}
           <button className="btn" onClick={resetSale}>
             Nueva venta
           </button>
@@ -627,10 +613,21 @@ export default function Sales() {
         )}
       </div>
 
-      <div className="sales-card sales-held-section">
+      {cart.length > 0 && (
+        <button
+          className="sales-mobile-cart-trigger"
+          type="button"
+          onClick={() => setMobileCartOpen(true)}
+        >
+          <span>Ver carrito · {cart.length}</span>
+          <strong>{formatMoney(total)}</strong>
+        </button>
+      )}
+
+      {!isMobileMockEnabled() && <div className="sales-card sales-held-section">
         <h2>Ventas en espera ({heldSales.length}/5) - no están registradas ni reservan stock</h2>
         {heldSales.length === 0 ? (
-          <p className="sales-meta">No hay ventas en espera para este turno.</p>
+          <p className="sales-meta">No hay ventas en espera en esta terminal.</p>
         ) : (
           <ul className="sales-held-list">
             {heldSales.map((entry) => (
@@ -665,26 +662,27 @@ export default function Sales() {
             ))}
           </ul>
         )}
-      </div>
+      </div>}
 
+      <div className={`sales-mobile-cart${mobileCartOpen ? ' is-open' : ''}`}>
+        <div className="sales-mobile-cart-header">
+          <strong>Carrito · {cart.length} producto{cart.length === 1 ? '' : 's'}</strong>
+          <button type="button" className="btn" onClick={() => setMobileCartOpen(false)}>
+            Seguir vendiendo
+          </button>
+        </div>
       <div className="sales-card">
         <div className="sales-cart-heading">
           <h2>Carrito</h2>
           {cart.length > 0 && (
             <div className="sales-held-actions">
-              <button
+              {!isMobileMockEnabled() && <button
                 className="btn"
                 type="button"
                 onClick={saveCurrentCart}
-                disabled={cashSessionId === null || cashOpen !== true}
-                title={
-                  cashSessionId === null || cashOpen !== true
-                    ? 'Abre un turno de caja para guardar en espera'
-                    : undefined
-                }
               >
                 Guardar en espera
-              </button>
+              </button>}
               <button className="btn" type="button" onClick={requestClearCart}>
                 {clearPending ? '¿Seguro?' : 'Vaciar carrito'}
               </button>
@@ -692,8 +690,14 @@ export default function Sales() {
           )}
         </div>
         <div className="form-field">
-          <label>Cliente (opcional)</label>
-          <CustomerPicker value={customer} onChange={setCustomer} disabled={confirming} />
+          {workerMobile ? (
+            <p className="sales-meta">El cliente se podrá incluir al generar la factura.</p>
+          ) : (
+            <>
+              <label>Cliente (opcional)</label>
+              <CustomerPicker value={customer} onChange={setCustomer} disabled={confirming} />
+            </>
+          )}
         </div>
         {cart.length === 0 ? (
           <p className="sales-meta">Sin productos todavía.</p>
@@ -704,7 +708,7 @@ export default function Sales() {
                 <th>Producto</th>
                 <th>Precio unit.</th>
                 <th>Cant.</th>
-                <th>Descuento</th>
+                {!workerMobile && <th>Descuento</th>}
                 <th>Subtotal</th>
                 <th></th>
               </tr>
@@ -712,7 +716,7 @@ export default function Sales() {
             <tbody>
               {cart.map((line) => (
                 <tr key={line.variant_id}>
-                  <td className={line.quantity > line.stock ? 'sales-stock-warn' : undefined}>
+                  <td data-label="Producto" className={line.quantity > line.stock ? 'sales-stock-warn' : undefined}>
                     {line.product_name}
                     {attributesLabel(line.attributes) && (
                       <div className="sales-line-attrs">{attributesLabel(line.attributes)}</div>
@@ -731,8 +735,8 @@ export default function Sales() {
                       </div>
                     )}
                   </td>
-                  <td>{formatMoney(line.unit_price)}</td>
-                  <td>
+                  <td data-label="Precio unit.">{formatMoney(line.unit_price)}</td>
+                  <td data-label="Cantidad">
                     <div className="sales-quantity-controls">
                       <button type="button" className="btn" aria-label="Disminuir cantidad"
                         onClick={() => updateQuantity(line.variant_id, line.quantity - 1)}>−</button>
@@ -749,18 +753,20 @@ export default function Sales() {
                         onClick={() => updateQuantity(line.variant_id, line.quantity + 1)}>+</button>
                     </div>
                   </td>
-                  <td>
-                    <input
-                      className="form-input sales-qty-input"
-                      type="number"
-                      min={0}
-                      step={moneyStep()}
-                      value={minorToInput(line.discount)}
-                      onChange={(e) => updateDiscount(line.variant_id, e.target.value)}
-                    />
-                  </td>
-                  <td>{formatMoney(line.unit_price * line.quantity - line.discount)}</td>
-                  <td>
+                  {!workerMobile && (
+                    <td data-label="Descuento">
+                      <input
+                        className="form-input sales-qty-input"
+                        type="number"
+                        min={0}
+                        step={moneyStep()}
+                        value={minorToInput(line.discount)}
+                        onChange={(e) => updateDiscount(line.variant_id, e.target.value)}
+                      />
+                    </td>
+                  )}
+                  <td data-label="Subtotal">{formatMoney(line.unit_price * line.quantity - line.discount)}</td>
+                  <td data-label="Quitar">
                     <button
                       className="btn btn-danger sales-remove-btn"
                       onClick={() => removeLine(line.variant_id)}
@@ -793,31 +799,35 @@ export default function Sales() {
             />
             Imprimir al confirmar
           </label>
-          <label className="sales-courtesy-toggle">
-            <input
-              type="checkbox"
-              checked={courtesyMode}
-              disabled={subtotal === 0}
-              onChange={(e) => {
-                const checked = e.target.checked;
-                setIsCourtesy(checked);
-                setPayments(checked ? [] : [{ method: 'cash', amount: 0 }]);
-              }}
-            />
-            Venta de cortesía (total $0)
-          </label>
-          {courtesyMode && (
-            <div className="form-field">
-              <label htmlFor="courtesy-reason">Motivo de la cortesía</label>
-              <textarea
-                id="courtesy-reason"
-                className="form-input sales-courtesy-reason"
-                maxLength={200}
-                value={courtesyReason}
-                onChange={(e) => setCourtesyReason(e.target.value)}
-              />
-              <span className="sales-meta">{courtesyReason.length}/200</span>
-            </div>
+          {!workerMobile && (
+            <>
+              <label className="sales-courtesy-toggle">
+                <input
+                  type="checkbox"
+                  checked={courtesyMode}
+                  disabled={subtotal === 0}
+                  onChange={(e) => {
+                    const checked = e.target.checked;
+                    setIsCourtesy(checked);
+                    setPayments(checked ? [] : [{ method: 'cash', amount: 0 }]);
+                  }}
+                />
+                Venta de cortesía (total $0)
+              </label>
+              {courtesyMode && (
+                <div className="form-field">
+                  <label htmlFor="courtesy-reason">Motivo de la cortesía</label>
+                  <textarea
+                    id="courtesy-reason"
+                    className="form-input sales-courtesy-reason"
+                    maxLength={200}
+                    value={courtesyReason}
+                    onChange={(e) => setCourtesyReason(e.target.value)}
+                  />
+                  <span className="sales-meta">{courtesyReason.length}/200</span>
+                </div>
+              )}
+            </>
           )}
           <div className="sales-total-row">
             <span>Total a pagar</span>
@@ -931,14 +941,6 @@ export default function Sales() {
               : `Sobran ${formatMoney(-remaining)}`}
           </div>
 
-          {cashBlocked && (
-            <div className="form-error">
-              No hay un turno de caja abierto: no se pueden registrar ventas.
-              <button className="btn" onClick={() => void refreshCash()}>
-                Reintentar
-              </button>
-            </div>
-          )}
           {oversold && (
             <div className="sales-stock-warning">
               Hay productos que superan el stock mostrado; el servidor confirmará.
@@ -961,7 +963,6 @@ export default function Sales() {
               hasInvalidDiscount ||
               heldIssuesRemain ||
               (heldReviewPending && !heldReviewAcknowledged) ||
-              cashBlocked ||
               (courtesyMode && !courtesyReason.trim())
             }
             onClick={handleConfirmSale}
@@ -970,6 +971,7 @@ export default function Sales() {
           </button>
         </div>
       )}
+      </div>
     </div>
   );
 }
