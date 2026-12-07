@@ -385,3 +385,80 @@
    .import-row--skipped_duplicate_sku { background: var(--warning-dim); }
    .import-actions { display: flex; justify-content: flex-end; gap: 12px; }
    .import-blocked-note { font-size: 12px; color: var(--danger, #e5484d); }
+
+@container app-content (max-width: 768px) {
+  .inv-page {
+    gap: 14px;
+    padding: 16px 14px calc(24px + env(safe-area-inset-bottom));
+  }
+
+  .inv-header {
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .inv-title { font-size: 21px; }
+  .inv-header-actions { width: 100%; }
+  .inv-header-actions .inv-desktop-action { display: none; }
+  .inv-header-actions .inv-new-product { width: 100%; min-height: 44px; justify-content: center; }
+
+  .stock-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .stock-card { min-width: 0; padding: 12px; }
+  .stock-card-value { font-size: 18px; }
+  .inv-low-stock-banner { align-items: flex-start; padding: 11px; }
+  .low-stock-pills { width: 100%; margin-left: 0; }
+
+  .inv-filters { align-items: stretch; gap: 8px; }
+  .search-wrap { width: 100%; max-width: none; min-width: 0; }
+  .search-input, .filter-select, .filter-tab { min-height: 44px; box-sizing: border-box; }
+  .inv-filters > .filter-select { width: 100%; }
+  .filter-tabs { width: 100%; }
+  .filter-tab { flex: 1 1 0; }
+
+  .inv-table-wrap { overflow: visible; border: 0; }
+  .inv-table, .inv-table tbody { display: block; width: 100%; }
+  .inv-table thead { display: none; }
+  .inv-row {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 4px 12px;
+    margin-bottom: 10px;
+    padding: 12px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--bg-surface);
+  }
+  .inv-row td {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+    padding: 5px 0;
+    border: 0;
+    text-align: left !important;
+  }
+  .inv-row td::before {
+    color: var(--text-muted);
+    content: attr(data-label);
+    font-size: 10px;
+    font-weight: 650;
+    text-transform: uppercase;
+    letter-spacing: .04em;
+  }
+  .inv-row td.cell-product {
+    grid-column: 1 / -1;
+    flex-direction: row;
+    align-items: center;
+  }
+  .inv-row td.cell-product::before { display: none; }
+  .inv-row td.cell-actions {
+    grid-column: 2;
+    align-items: flex-end;
+  }
+  .action-btn { min-width: 44px; min-height: 44px; }
+  .inv-pagination { align-items: stretch; flex-direction: column; gap: 10px; }
+  .inv-pagination-controls { justify-content: space-between; }
+  .inv-pagination-controls .btn { min-height: 44px; }
+  .inv-pagination-size { justify-content: center; }
+}

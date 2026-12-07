@@ -550,6 +550,7 @@ export interface AssignSaleCustomerDto {
 export interface SaleFilterDto {
   status?: string | null;
   customer_id?: number | null;
+  created_by?: string | null;
   date_from?: string | null;
   date_to?: string | null;
   sale_id?: number | null;

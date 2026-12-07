@@ -618,6 +618,141 @@
   gap: 6px;
 }
 
+.sales-mobile-cart { display: contents; }
+.sales-mobile-cart-header { display: none; }
+.sales-mobile-cart-trigger { display: none; }
+
+@container app-content (max-width: 768px) {
+  .sales-page {
+    min-height: 100%;
+    gap: 12px;
+    padding: 16px 14px calc(var(--mobile-tabs-height, 64px) + 22px);
+  }
+
+  .sales-page h1 { font-size: 21px; }
+  .sales-shortcuts { display: none; }
+  .sales-card { padding: 14px; }
+  .sales-scan-form { align-items: stretch; }
+  .sales-scan-form .form-input,
+  .sales-page .form-input { min-height: 44px; box-sizing: border-box; }
+  .sales-scan-form .btn { min-height: 44px; }
+
+  .sales-search-results li {
+    min-height: 56px;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: center;
+    gap: 4px;
+  }
+  .sales-search-results li span:last-child { white-space: normal; }
+
+  .sales-mobile-cart-trigger {
+    position: fixed;
+    z-index: 4;
+    right: 12px;
+    bottom: calc(var(--mobile-tabs-height, 64px) + 10px);
+    left: 12px;
+    display: flex;
+    min-height: 52px;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 16px;
+    border: 0;
+    border-radius: var(--radius);
+    background: var(--accent);
+    color: #fff;
+    font: inherit;
+    font-size: 14px;
+    font-weight: 650;
+    box-shadow: 0 8px 24px #0003;
+  }
+  .sales-mobile-cart-trigger strong { font-size: 15px; }
+
+  .sales-mobile-cart {
+    position: absolute;
+    z-index: 10;
+    inset: 0;
+    display: none;
+    flex-direction: column;
+    overflow: auto;
+    padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom);
+    background: var(--bg-base);
+  }
+  .sales-mobile-cart.is-open { display: flex; }
+  .sales-mobile-cart-header {
+    position: sticky;
+    z-index: 2;
+    top: 0;
+    display: flex;
+    min-height: 56px;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 0 14px;
+    border-bottom: 1px solid var(--border);
+    background: var(--bg-surface);
+  }
+  .sales-mobile-cart-header .btn { min-height: 44px; padding: 0 12px; }
+  .sales-mobile-cart > .sales-card {
+    flex: 0 0 auto;
+    border: 0;
+    border-bottom: 1px solid var(--border);
+    border-radius: 0;
+  }
+  .sales-mobile-cart > .sales-card:last-child { padding-bottom: 24px; }
+  .sales-cart-heading { align-items: flex-start; }
+  .sales-cart-heading .sales-held-actions { flex-direction: column; }
+
+  .sales-table,
+  .sales-table tbody { display: block; width: 100%; min-width: 0; }
+  .sales-table thead { display: none; }
+  .sales-table tbody { display: grid; gap: 10px; }
+  .sales-table tbody tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 4px 12px;
+    padding: 10px;
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-sm);
+  }
+  .sales-table td {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+    padding: 4px 0;
+    border: 0;
+    overflow-wrap: anywhere;
+  }
+  .sales-table td::before {
+    color: var(--text-muted);
+    content: attr(data-label);
+    font-size: 10px;
+    font-weight: 650;
+    text-transform: uppercase;
+  }
+  .sales-table td:first-child { grid-column: 1 / -1; }
+  .sales-table td:last-child { align-items: flex-end; }
+  .sales-quantity-controls { gap: 4px; }
+  .sales-quantity-controls .btn,
+  .sales-remove-btn { min-width: 44px; min-height: 44px; }
+  .sales-quantity-controls .sales-qty-input { width: 58px; min-height: 44px; }
+  .sales-table .sales-qty-input { width: 100%; min-height: 44px; }
+
+  .sales-payment-row { grid-template-columns: 1fr 1fr auto; }
+  .sales-payment-row .btn,
+  .sales-payment-actions .btn,
+  .sales-cash-actions .btn { min-height: 44px; }
+  .sales-payment-actions { flex-direction: column; }
+  .sales-payment-actions .btn { width: 100%; }
+  .sales-total-row { flex-direction: row; align-items: center; }
+  .sales-total-value { font-size: 20px; }
+  .sales-confirm-btn { position: sticky; bottom: 0; min-height: 48px; }
+  .sales-auto-print { display: none; }
+  .sales-success { align-items: stretch; }
+}
+
 .sales-held-list {
   list-style: none;
   padding: 0;
