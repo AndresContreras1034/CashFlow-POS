@@ -12,17 +12,33 @@ import { formatMoney } from '../../utils/format';
 import { getMockWorkersForMonth, MOCK_WORKER_MONTHS } from '../../utils/mockWorkforce';
 
 const WORKER_COLORS = ['#2F6D54', '#BD5D37', '#5273A5', '#9D6F1C', '#895C95'];
-const WORKERS = getMockWorkersForMonth(MOCK_WORKER_MONTHS[0].id);
 
-const chartData = MOCK_WORKER_MONTHS.map(month => {
-  const point: Record<string, string | number> = { month: month.shortLabel };
-  for (const worker of getMockWorkersForMonth(month.id)) {
-    point[worker.id] = worker.revenue;
-  }
-  return point;
-});
+export interface WorkerTrendPoint {
+  label: string;
+  series: { id: string; name: string; value: number }[];
+}
 
-export function WorkerPerformanceChart() {
+interface WorkerPerformanceChartProps {
+  data?: WorkerTrendPoint[];
+}
+
+const MOCK_TREND: WorkerTrendPoint[] = MOCK_WORKER_MONTHS.map(month => ({
+  label: month.shortLabel,
+  series: getMockWorkersForMonth(month.id).map(worker => ({
+    id: worker.id,
+    name: worker.name,
+    value: worker.revenue * 100,
+  })),
+}));
+
+export function WorkerPerformanceChart({ data = MOCK_TREND }: WorkerPerformanceChartProps) {
+  const workers = [...new Map(data.flatMap(point => point.series).map(worker => [worker.id, worker])).values()];
+  const chartData = data.map(point => ({
+    month: point.label,
+    ...Object.fromEntries(point.series.map(worker => [worker.id, worker.value])),
+  }));
+  const workerName = (id: string) => workers.find(worker => worker.id === id)?.name ?? id;
+
   return (
     <div className="reports-worker-chart">
       <ResponsiveContainer width="100%" height="100%">
@@ -38,17 +54,14 @@ export function WorkerPerformanceChart() {
             tickFormatter={value => new Intl.NumberFormat('es-CO', {
               notation: 'compact',
               maximumFractionDigits: 1,
-            }).format(Number(value))}
+            }).format(Number(value) / 100)}
             tickLine={false}
             axisLine={false}
             width={48}
           />
           <Tooltip
-            labelFormatter={label => `Mes: ${String(label).replace('*', '')}`}
-            formatter={(value, name) => [
-              formatMoney(Number(value ?? 0) * 100),
-              WORKERS.find(worker => worker.id === String(name))?.name ?? String(name),
-            ]}
+            labelFormatter={label => `${data === MOCK_TREND ? 'Mes' : 'Fecha'}: ${String(label).replace('*', '')}`}
+            formatter={(value, name) => [formatMoney(Number(value ?? 0)), workerName(String(name))]}
             contentStyle={{
               borderColor: 'var(--border)',
               borderRadius: 'var(--radius)',
@@ -56,8 +69,8 @@ export function WorkerPerformanceChart() {
               color: 'var(--text-primary)',
             }}
           />
-          <Legend formatter={value => WORKERS.find(worker => worker.id === String(value))?.name ?? String(value)} />
-          {WORKERS.map((worker, index) => (
+          <Legend formatter={value => workerName(String(value))} />
+          {workers.map((worker, index) => (
             <Line
               key={worker.id}
               type="monotone"

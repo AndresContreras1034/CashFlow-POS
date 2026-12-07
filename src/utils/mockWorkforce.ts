@@ -1,3 +1,5 @@
+import type { WorkerProfile } from '../types/workforce';
+
 export const MOCK_WORKER_MONTHS = [
   { id: '2026-01', label: 'Enero 2026', shortLabel: 'Ene', salesFactor: 0.69, targetFactor: 0.73 },
   { id: '2026-02', label: 'Febrero 2026', shortLabel: 'Feb', salesFactor: 0.63, targetFactor: 0.68 },
@@ -12,6 +14,19 @@ export const MOCK_WORKER_MONTHS = [
   { id: '2026-11', label: 'Noviembre 2026', shortLabel: 'Nov', salesFactor: 0.94, targetFactor: 0.96 },
   { id: '2026-12', label: 'Diciembre 2026 · al día 6', shortLabel: 'Dic*', salesFactor: 0.18, targetFactor: 0.2 },
 ] as const;
+
+export const MOCK_WORKER_PROFILES: WorkerProfile[] = [
+  { id: 'w1', name: 'Andrés Rojas', role: 'Vendedor de ruta' },
+  { id: 'w2', name: 'Laura Méndez', role: 'Vendedora de ruta' },
+];
+
+export const MOBILE_WORKER_ID = 'w1';
+
+export function getMobileWorkerProfile(): WorkerProfile {
+  const worker = MOCK_WORKER_PROFILES.find(profile => profile.id === MOBILE_WORKER_ID);
+  if (!worker) throw new Error('No está configurado el perfil de trabajador móvil.');
+  return worker;
+}
 
 const BASE_WORKERS = [
   { id: 'laura-mendez', name: 'Laura Méndez', role: 'Asesora de ventas', initials: 'LM', sales: 184, revenue: 12480000, target: 92, rating: 4.9, status: 'En turno' },
