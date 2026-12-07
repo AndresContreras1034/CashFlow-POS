@@ -13,12 +13,18 @@
 .sidebar-logo {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 20px 18px 16px;
+  justify-content: center;
+  padding: 12px 18px;
   border-bottom: 1px solid rgba(255, 255, 255, 0.1);
 }
 
-.sidebar-logo-text { font-size: 18px; font-weight: 700; letter-spacing: 0.08em; color: #FFFFFF; }
+.sidebar-logo-image {
+  display: block;
+  width: 100%;
+  max-height: 92px;
+  object-fit: contain;
+  border-radius: 6px;
+}
 
 .sidebar-date {
   padding: 10px 16px 0;

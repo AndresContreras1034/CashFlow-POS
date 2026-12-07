@@ -11,6 +11,7 @@ import {
   type NavigationVisibility,
 } from '../../utils/shortcuts';
 import { BackupStatusBadge } from '../backup/BackupStatusBadge';
+import brandLogo from '../../assets/mundo-de-sabores-logo.png';
 import './Sidebar.css';
 
 export const Sidebar: React.FC = () => {
@@ -124,7 +125,11 @@ export const Sidebar: React.FC = () => {
   return (
     <aside className="sidebar">
       <div className="sidebar-logo">
-        <span className="sidebar-logo-text">POS</span>
+        <img
+          className="sidebar-logo-image"
+          src={brandLogo}
+          alt="Mundo de Sabores Dulcería"
+        />
       </div>
       <div className="sidebar-date" aria-label={`Fecha: ${dateLabel}`}>
         {dateLabel}
