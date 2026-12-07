@@ -8,7 +8,7 @@ export type StorageLike = Pick<Storage, 'getItem' | 'setItem'>;
 
 export interface HeldSale {
   id: string;
-  session_id: number;
+  session_id?: number | null;
   saved_at: string;
   is_courtesy: boolean;
   courtesy_reason: string;
@@ -56,8 +56,9 @@ function isHeldSale(value: unknown): value is HeldSale {
   return (
     typeof value.id === 'string' &&
     value.id.length > 0 &&
-    isInteger(value.session_id) &&
-    value.session_id > 0 &&
+    (value.session_id === null ||
+      value.session_id === undefined ||
+      (isInteger(value.session_id) && value.session_id > 0)) &&
     typeof savedAt === 'string' &&
     /^\d{4}-\d{2}-\d{2}T/.test(savedAt) &&
     Number.isFinite(Date.parse(savedAt)) &&
@@ -132,19 +133,6 @@ export function removeHeld(storage: StorageLike, id: string): HeldResult {
   return result.ok
     ? { ok: true, list: next }
     : { ok: false, error: result.error };
-}
-
-export function pruneHeld(storage: StorageLike, currentSessionId: number | null): HeldSale[] {
-  const list = loadHeld(storage);
-  const next =
-    currentSessionId === null
-      ? []
-      : list.filter((entry) => entry.session_id === currentSessionId);
-  if (next.length !== list.length) {
-    const result = saveHeld(storage, next);
-    if (!result.ok) throw new Error(result.error);
-  }
-  return next;
 }
 
 export function heldTotal(entry: HeldSale): number {

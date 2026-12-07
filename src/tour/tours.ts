@@ -37,7 +37,7 @@ export const TOURS: TourDef[] = [
       {
         title: 'Pantalla de ventas',
         description:
-          'Aquí se registran las ventas. El flujo es: agregar productos al carrito, elegir cliente (opcional), definir el pago y confirmar. Para vender necesitas un turno de caja abierto.',
+          'Aquí se registran las ventas. El flujo es: agregar productos al carrito, elegir cliente (opcional), definir el pago y confirmar. Puedes vender con o sin un turno de caja abierto.',
       },
       {
         element: '.sales-shortcuts',
@@ -57,7 +57,7 @@ export const TOURS: TourDef[] = [
         element: '.sales-held-section',
         title: 'Ventas en espera',
         description:
-          'Puedes guardar un carrito para atender a otro cliente y retomarlo después (máximo 5 por turno). Las ventas en espera NO están registradas ni reservan stock.',
+          'Puedes guardar un carrito para atender a otro cliente y retomarlo después (máximo 5 en esta terminal). Las ventas en espera NO están registradas ni reservan stock.',
         side: 'bottom',
       },
       {
@@ -419,7 +419,7 @@ export const TOURS: TourDef[] = [
         element: '.cash-form',
         title: 'Abrir turno',
         description:
-          'Si no hay turno abierto, ingresa el monto inicial en caja. Sin turno abierto no se pueden registrar ventas.',
+          'Ingresa el monto inicial para llevar control de efectivo en este turno. Puedes registrar ventas aunque no haya un turno abierto.',
         side: 'top',
       },
       {
