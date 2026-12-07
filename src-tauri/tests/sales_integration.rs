@@ -202,35 +202,48 @@ async fn a01_venta_en_efectivo_valida(pool: PgPool) {
 }
 
 #[sqlx::test(migrations = "./migrations")]
-async fn a02_venta_con_tarjeta_exige_turno(pool: PgPool) {
+async fn a02_venta_con_tarjeta_se_registra_sin_turno(pool: PgPool) {
     let v = seed_variant(&pool, 10_000, 10).await;
 
-    let message = service::create_sale(
+    let sale = service::create_sale(
         &pool,
         new_sale(vec![item(v, 1)], vec![pay(PaymentMethod::Card, 10_000)]),
     )
     .await
-    .expect_err("una venta con tarjeta también exige turno")
-    .to_string();
+    .expect("la venta con tarjeta debe registrarse sin turno");
 
-    assert!(message.contains("turno de caja"), "{message}");
-    assert_untouched(&pool, v, 10).await;
+    let session_id: Option<i32> =
+        sqlx::query_scalar("SELECT cash_session_id FROM sales WHERE id = $1")
+            .bind(sale.sale.id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(session_id, None);
+    assert_eq!(stock_of(&pool, v).await, 9);
+    assert_eq!(count(&pool, "cash_movements").await, 0);
 }
 
 #[sqlx::test(migrations = "./migrations")]
-async fn a03_efectivo_sin_turno_revierte_todo(pool: PgPool) {
+async fn a03_venta_en_efectivo_se_registra_sin_turno_y_sin_movimiento_de_caja(pool: PgPool) {
     let v = seed_variant(&pool, 10_000, 10).await;
 
-    let msg = service::create_sale(
+    let sale = service::create_sale(
         &pool,
         new_sale(vec![item(v, 1)], vec![pay(PaymentMethod::Cash, 10_000)]),
     )
     .await
-    .expect_err("debe fallar sin turno abierto")
-    .to_string();
+    .expect("la venta en efectivo debe registrarse sin turno");
 
-    assert!(msg.contains("turno de caja"), "mensaje inesperado: {msg}");
-    assert_untouched(&pool, v, 10).await;
+    let session_id: Option<i32> =
+        sqlx::query_scalar("SELECT cash_session_id FROM sales WHERE id = $1")
+            .bind(sale.sale.id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(session_id, None);
+    assert_eq!(stock_of(&pool, v).await, 9);
+    assert_eq!(count(&pool, "cash_movements").await, 0);
+    assert_eq!(count(&pool, "sale_payments").await, 1);
 }
 
 #[sqlx::test(migrations = "./migrations")]
@@ -1168,18 +1181,19 @@ async fn d10_descuento_parcial_sin_pagos_se_rechaza(pool: PgPool) {
 }
 
 #[sqlx::test(migrations = "./migrations")]
-async fn d11_cortesia_sin_turno_abierto_se_rechaza(pool: PgPool) {
+async fn d11_cortesia_sin_turno_abierto_se_registra(pool: PgPool) {
     let variant_id = seed_variant(&pool, 10_000, 5).await;
     let mut dto = new_sale(vec![item(variant_id, 1)], vec![]);
     dto.discount = Some(10_000);
     dto.courtesy_reason = Some("Apoyo".to_string());
 
-    let message = service::create_sale(&pool, dto)
+    let created = service::create_sale(&pool, dto)
         .await
-        .expect_err("la cortesía también requiere turno abierto")
-        .to_string();
-    assert!(message.contains("turno de caja"), "{message}");
-    assert_untouched(&pool, variant_id, 5).await;
+        .expect("la venta de cortesía debe registrarse sin turno");
+
+    assert_eq!(created.sale.total, 0);
+    assert_eq!(stock_of(&pool, variant_id).await, 4);
+    assert_eq!(count(&pool, "cash_movements").await, 0);
 }
 
 #[sqlx::test(migrations = "./migrations")]

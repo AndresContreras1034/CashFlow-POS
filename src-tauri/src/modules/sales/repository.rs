@@ -26,7 +26,7 @@ use crate::types::money::tax_included_in;
 /// se distinguen de sqlx::Error para poder dar mensajes claros en el service.
 pub enum CreateSaleError {
     Db(sqlx::Error),
-    NoOpenCashSession,
+    CashSessionClosed,
     CustomerNotFound,
     CustomerInactive,
     CourtesyReasonRequired,
@@ -53,7 +53,7 @@ pub enum VoidSaleError {
     Db(sqlx::Error),
     NotFound,
     NotCompleted(SaleStatus),
-    CashSessionRequired,
+    CashSessionClosed,
 }
 
 pub enum AssignCustomerError {
@@ -107,8 +107,8 @@ impl From<sqlx::Error> for CreateSaleError {
     }
 }
 
-/// Crea la venta completa y la asocia al turno abierto dentro de una sola
-/// transacción. Si cualquier paso falla, todo se revierte al dropear `tx`.
+/// Crea la venta completa y la asocia al turno abierto, si existe, dentro de
+/// una sola transacción. Si cualquier paso falla, todo se revierte al dropear `tx`.
 pub async fn create_sale(pool: &PgPool, dto: CreateSaleDto) -> Result<SaleDetail, CreateSaleError> {
     let mut tx = pool.begin().await?;
 
@@ -132,11 +132,10 @@ pub async fn create_sale(pool: &PgPool, dto: CreateSaleDto) -> Result<SaleDetail
         }
     }
 
-    let cash_session_id: i32 =
+    let cash_session_id: Option<i32> =
         sqlx::query_scalar("SELECT id FROM cash_sessions WHERE status = 'open' FOR SHARE")
             .fetch_optional(&mut *tx)
-            .await?
-            .ok_or(CreateSaleError::NoOpenCashSession)?;
+            .await?;
 
     if let Some(customer_id) = dto.customer_id {
         let active: Option<bool> =
@@ -450,22 +449,24 @@ pub async fn create_sale(pool: &PgPool, dto: CreateSaleDto) -> Result<SaleDetail
 
     // 5. Pago en efectivo -> movimiento de caja del turno bloqueado al inicio
     if cash_net > 0 {
-        let movement = cash_repo::create_movement(
-            &mut tx,
-            cash_session_id,
-            CreateMovementDto {
-                movement_type: CashMovementType::SaleIn,
-                amount: cash_net,
-                notes: Some(format!("Venta #{}", sale.id)),
-                created_by: Some(created_by.clone()),
-                sale_id: Some(sale.id),
-            },
-        )
-        .await?;
+        if let Some(session_id) = cash_session_id {
+            let movement = cash_repo::create_movement(
+                &mut tx,
+                session_id,
+                CreateMovementDto {
+                    movement_type: CashMovementType::SaleIn,
+                    amount: cash_net,
+                    notes: Some(format!("Venta #{}", sale.id)),
+                    created_by: Some(created_by.clone()),
+                    sale_id: Some(sale.id),
+                },
+            )
+            .await?;
 
-        // Defensa adicional: sin movimiento de caja se revierte la venta.
-        if movement.is_none() {
-            return Err(CreateSaleError::NoOpenCashSession);
+            // Defensa adicional: sin movimiento de caja se revierte la venta.
+            if movement.is_none() {
+                return Err(CreateSaleError::CashSessionClosed);
+            }
         }
     }
 
@@ -601,10 +602,6 @@ pub async fn void_sale(
     )
     .fetch_optional(&mut *tx)
     .await?;
-    if cash_net > 0 && session_id.is_none() {
-        return Err(VoidSaleError::CashSessionRequired);
-    }
-
     let items = sqlx::query_as::<_, SaleItem>(
         "SELECT id, sale_id, variant_id, quantity, unit_price, unit_cost, discount, tax, subtotal \
          FROM sale_items WHERE sale_id = $1 ORDER BY id",
@@ -651,21 +648,22 @@ pub async fn void_sale(
     }
 
     if cash_net > 0 {
-        let session_id = session_id.ok_or(VoidSaleError::CashSessionRequired)?;
-        let movement = cash_repo::create_movement(
-            &mut tx,
-            session_id,
-            CreateMovementDto {
-                movement_type: CashMovementType::SaleOut,
-                amount: cash_net,
-                notes: Some(notes.clone()),
-                created_by: Some(movement_actor.to_string()),
-                sale_id: Some(id),
-            },
-        )
-        .await?;
-        if movement.is_none() {
-            return Err(VoidSaleError::CashSessionRequired);
+        if let Some(session_id) = session_id {
+            let movement = cash_repo::create_movement(
+                &mut tx,
+                session_id,
+                CreateMovementDto {
+                    movement_type: CashMovementType::SaleOut,
+                    amount: cash_net,
+                    notes: Some(notes.clone()),
+                    created_by: Some(movement_actor.to_string()),
+                    sale_id: Some(id),
+                },
+            )
+            .await?;
+            if movement.is_none() {
+                return Err(VoidSaleError::CashSessionClosed);
+            }
         }
     }
 
