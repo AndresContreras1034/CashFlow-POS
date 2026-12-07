@@ -26,8 +26,8 @@ pub async fn create_sale(pool: &PgPool, dto: CreateSaleDto) -> Result<SaleDetail
         .await
         .map_err(|e| match e {
             CreateSaleError::Db(err) => AppError::from(err),
-            CreateSaleError::NoOpenCashSession => AppError::validation(
-                "No hay un turno de caja abierto. Abre la caja para registrar ventas.",
+            CreateSaleError::CashSessionClosed => AppError::validation(
+                "La caja se cerró durante el registro. Intenta registrar la venta nuevamente.",
             ),
             CreateSaleError::CustomerNotFound => {
                 AppError::validation("El cliente seleccionado no existe")
@@ -140,8 +140,8 @@ pub async fn void_sale(
             VoidSaleError::NotCompleted(_) => {
                 AppError::validation("La venta ya está anulada/devuelta")
             }
-            VoidSaleError::CashSessionRequired => AppError::validation(
-                "Para devolver efectivo hay que tener un turno de caja abierto",
+            VoidSaleError::CashSessionClosed => AppError::validation(
+                "La caja se cerró durante el registro de la devolución. Intenta nuevamente.",
             ),
         })
 }

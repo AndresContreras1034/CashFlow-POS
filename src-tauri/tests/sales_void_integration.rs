@@ -229,40 +229,29 @@ async fn v03_venta_de_tarjeta_se_devuelve_sin_turno_abierto(pool: PgPool) {
 }
 
 #[sqlx::test(migrations = "./migrations")]
-async fn v04_venta_en_efectivo_sin_turno_no_modifica_nada(pool: PgPool) {
+async fn v04_venta_y_devolucion_en_efectivo_sin_turno_no_requieren_abrir_caja(pool: PgPool) {
     let variant_id = seed_variant(&pool, 10_000, 5).await;
-    let session_id = open_cash(&pool).await;
     let sale_id = create_cash_sale(&pool, variant_id, None).await;
-    close_cash(&pool, session_id, 10_000).await;
-    let before_status: SaleStatus = sqlx::query_scalar("SELECT status FROM sales WHERE id = $1")
-        .bind(sale_id)
-        .fetch_one(&pool)
-        .await
-        .unwrap();
-    let inventory_before = count(&pool, "inventory_movements").await;
-    let cash_before = count(&pool, "cash_movements").await;
-    let audit_before = count(&pool, "audit_events").await;
+    let session_id: Option<i32> =
+        sqlx::query_scalar("SELECT cash_session_id FROM sales WHERE id = $1")
+            .bind(sale_id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(session_id, None);
 
-    let error = sales_service::void_sale(
+    let voided = sales_service::void_sale(
         &pool,
         sale_id,
-        void_dto(SaleStatus::Cancelled, "No hay turno"),
+        void_dto(SaleStatus::Cancelled, "Anulación sin turno"),
     )
     .await
-    .unwrap_err()
-    .to_string();
+    .expect("la devolución debe funcionar sin turno abierto");
 
-    assert!(error.contains("turno de caja"), "{error}");
-    let after_status: SaleStatus = sqlx::query_scalar("SELECT status FROM sales WHERE id = $1")
-        .bind(sale_id)
-        .fetch_one(&pool)
-        .await
-        .unwrap();
-    assert_eq!(after_status, before_status);
-    assert_eq!(stock(&pool, variant_id).await, 4);
-    assert_eq!(count(&pool, "inventory_movements").await, inventory_before);
-    assert_eq!(count(&pool, "cash_movements").await, cash_before);
-    assert_eq!(count(&pool, "audit_events").await, audit_before);
+    assert_eq!(voided.sale.status, SaleStatus::Cancelled);
+    assert_eq!(stock(&pool, variant_id).await, 5);
+    assert_eq!(count(&pool, "cash_movements").await, 0);
+    assert_eq!(count(&pool, "inventory_movements").await, 2);
 }
 
 #[sqlx::test(migrations = "./migrations")]
