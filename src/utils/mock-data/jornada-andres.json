@@ -1,0 +1,1281 @@
+{
+  "schema_version": 1,
+  "export_id": "exp-20261206-w1-001",
+  "exported_at": "2026-12-06T18:25:00-05:00",
+  "source": {
+    "application": "CashFlow-POS",
+    "device_id": "tablet-ruta-01"
+  },
+  "worker": {
+    "id": "w1",
+    "name": "Andrés Rojas"
+  },
+  "route": {
+    "id": "route-w1-20261206",
+    "name": "Ruta Tequendama - Occidente",
+    "stops": [
+      {
+        "sequence": 1,
+        "customer_key": "NIT:900650001-1",
+        "customer_name": "Jumbo La Mesa",
+        "location": {
+          "latitude": 4.6332,
+          "longitude": -74.4512,
+          "accuracy_meters": 18
+        }
+      },
+      {
+        "sequence": 2,
+        "customer_key": "NIT:900650002-1",
+        "customer_name": "Tienda La Esquina",
+        "location": {
+          "latitude": 4.6349,
+          "longitude": -74.4494,
+          "accuracy_meters": 19
+        }
+      },
+      {
+        "sequence": 3,
+        "customer_key": "NIT:900650003-1",
+        "customer_name": "Minimercado El Parque",
+        "location": {
+          "latitude": 4.6354,
+          "longitude": -74.4507,
+          "accuracy_meters": 20
+        }
+      },
+      {
+        "sequence": 4,
+        "customer_key": "NIT:900650004-1",
+        "customer_name": "Abarrotes La 5",
+        "location": {
+          "latitude": 4.6336,
+          "longitude": -74.4491,
+          "accuracy_meters": 21
+        }
+      },
+      {
+        "sequence": 5,
+        "customer_key": "local:w1-20261206-c1",
+        "customer_name": "Tienda San Miguel",
+        "location": {
+          "latitude": 4.6344,
+          "longitude": -74.4515,
+          "accuracy_meters": 22
+        }
+      },
+      {
+        "sequence": 6,
+        "customer_key": "NIT:900650006-1",
+        "customer_name": "Mercado La Canasta",
+        "location": {
+          "latitude": 4.6329,
+          "longitude": -74.4499,
+          "accuracy_meters": 23
+        }
+      },
+      {
+        "sequence": 7,
+        "customer_key": "NIT:900650007-1",
+        "customer_name": "Abarrotes El Nogal",
+        "location": {
+          "latitude": 4.6352,
+          "longitude": -74.449,
+          "accuracy_meters": 24
+        }
+      },
+      {
+        "sequence": 8,
+        "customer_key": "NIT:900650008-1",
+        "customer_name": "Ara El Colegio",
+        "location": {
+          "latitude": 4.583,
+          "longitude": -74.4464,
+          "accuracy_meters": 25
+        }
+      },
+      {
+        "sequence": 9,
+        "customer_key": "NIT:900650009-1",
+        "customer_name": "Supermercado Ara El Colegio",
+        "location": {
+          "latitude": 4.5817,
+          "longitude": -74.4458,
+          "accuracy_meters": 18
+        }
+      },
+      {
+        "sequence": 10,
+        "customer_key": "NIT:900650010-1",
+        "customer_name": "Tienda Mi Barrio",
+        "location": {
+          "latitude": 4.5815,
+          "longitude": -74.4465,
+          "accuracy_meters": 19
+        }
+      },
+      {
+        "sequence": 11,
+        "customer_key": "NIT:900650011-1",
+        "customer_name": "Minimercado El Centro",
+        "location": {
+          "latitude": 4.5832,
+          "longitude": -74.4447,
+          "accuracy_meters": 20
+        }
+      },
+      {
+        "sequence": 12,
+        "customer_key": "NIT:900650012-1",
+        "customer_name": "Abarrotes El Mirador",
+        "location": {
+          "latitude": 4.5837,
+          "longitude": -74.446,
+          "accuracy_meters": 21
+        }
+      },
+      {
+        "sequence": 13,
+        "customer_key": "NIT:900650013-1",
+        "customer_name": "Mercado Campesino",
+        "location": {
+          "latitude": 4.5819,
+          "longitude": -74.4444,
+          "accuracy_meters": 22
+        }
+      },
+      {
+        "sequence": 14,
+        "customer_key": "NIT:900650014-1",
+        "customer_name": "Tienda La Planada",
+        "location": {
+          "latitude": 4.6562,
+          "longitude": -74.3943,
+          "accuracy_meters": 23
+        }
+      },
+      {
+        "sequence": 15,
+        "customer_key": "NIT:900650015-1",
+        "customer_name": "Minimercado El Descanso",
+        "location": {
+          "latitude": 4.6547,
+          "longitude": -74.3927,
+          "accuracy_meters": 24
+        }
+      },
+      {
+        "sequence": 16,
+        "customer_key": "NIT:900650016-1",
+        "customer_name": "Abarrotes La Pradera",
+        "location": {
+          "latitude": 4.657,
+          "longitude": -74.3918,
+          "accuracy_meters": 25
+        }
+      },
+      {
+        "sequence": 17,
+        "customer_key": "NIT:900650017-1",
+        "customer_name": "Tienda El Mirador",
+        "location": {
+          "latitude": 4.6565,
+          "longitude": -74.3939,
+          "accuracy_meters": 18
+        }
+      },
+      {
+        "sequence": 18,
+        "customer_key": "NIT:900650018-1",
+        "customer_name": "Mercado La Cumbre",
+        "location": {
+          "latitude": 4.6552,
+          "longitude": -74.3933,
+          "accuracy_meters": 19
+        }
+      }
+    ]
+  },
+  "shift": {
+    "id": "shift-w1-20261206-001",
+    "opened_at": "2026-12-06T08:00:00-05:00",
+    "closed_at": "2026-12-06T18:10:00-05:00",
+    "timezone": "America/Bogota",
+    "start_location": {
+      "latitude": 4.6332,
+      "longitude": -74.4512,
+      "accuracy_meters": 18
+    },
+    "end_location": {
+      "latitude": 4.6552,
+      "longitude": -74.3933,
+      "accuracy_meters": 19
+    },
+    "breaks": [
+      {
+        "kind": "lunch",
+        "started_at": "2026-12-06T12:25:00-05:00",
+        "ended_at": "2026-12-06T13:00:00-05:00"
+      }
+    ]
+  },
+  "cash": {
+    "opening_amount": 250000,
+    "closing_expected": 990240,
+    "closing_counted": 988240,
+    "notes": "Diferencia registrada al cierre y pendiente de revisi?n."
+  },
+  "customers_registered": [
+    {
+      "key": "local:w1-20261206-c1",
+      "registered_at": "2026-12-06T10:18:00-05:00",
+      "name": "Tienda San Miguel",
+      "document_type": "NIT",
+      "document_number": "901112006-7",
+      "phone": "3105550184",
+      "email": null,
+      "address": "Carrera 7 # 12-16, La Mesa, Cundinamarca",
+      "city": "La Mesa",
+      "location": {
+        "latitude": 4.6344,
+        "longitude": -74.4515,
+        "accuracy_meters": 22,
+        "captured_at": "2026-12-06T10:18:00-05:00"
+      },
+      "created_by_worker_id": "w1"
+    }
+  ],
+  "visits": [
+    {
+      "id": "visit-w1-20261206-01",
+      "sequence": 1,
+      "planned_stop": 1,
+      "customer_key": "NIT:900650001-1",
+      "customer_name": "Jumbo La Mesa",
+      "arrived_at": "2026-12-06T08:20:00-05:00",
+      "departed_at": "2026-12-06T08:40:00-05:00",
+      "checkin_method": "gps",
+      "location": {
+        "latitude": 4.6332,
+        "longitude": -74.4512,
+        "accuracy_meters": 18,
+        "captured_at": "2026-12-06T08:20:00-05:00"
+      },
+      "outcome": "invoiced",
+      "no_sale_reason": null,
+      "notes": null
+    },
+    {
+      "id": "visit-w1-20261206-02",
+      "sequence": 2,
+      "planned_stop": 2,
+      "customer_key": "NIT:900650002-1",
+      "customer_name": "Tienda La Esquina",
+      "arrived_at": "2026-12-06T08:50:00-05:00",
+      "departed_at": "2026-12-06T09:12:00-05:00",
+      "checkin_method": "gps",
+      "location": {
+        "latitude": 4.6349,
+        "longitude": -74.4494,
+        "accuracy_meters": 19,
+        "captured_at": "2026-12-06T08:50:00-05:00"
+      },
+      "outcome": "invoiced",
+      "no_sale_reason": null,
+      "notes": null
+    },
+    {
+      "id": "visit-w1-20261206-03",
+      "sequence": 3,
+      "planned_stop": 3,
+      "customer_key": "NIT:900650003-1",
+      "customer_name": "Minimercado El Parque",
+      "arrived_at": "2026-12-06T09:20:00-05:00",
+      "departed_at": "2026-12-06T09:44:00-05:00",
+      "checkin_method": "gps",
+      "location": {
+        "latitude": 4.6354,
+        "longitude": -74.4507,
+        "accuracy_meters": 20,
+        "captured_at": "2026-12-06T09:20:00-05:00"
+      },
+      "outcome": "closed",
+      "no_sale_reason": "closed",
+      "notes": "El local estaba cerrado; se deja pendiente para otra visita."
+    },
+    {
+      "id": "visit-w1-20261206-04",
+      "sequence": 4,
+      "planned_stop": 4,
+      "customer_key": "NIT:900650004-1",
+      "customer_name": "Abarrotes La 5",
+      "arrived_at": "2026-12-06T09:50:00-05:00",
+      "departed_at": "2026-12-06T10:16:00-05:00",
+      "checkin_method": "gps",
+      "location": {
+        "latitude": 4.6336,
+        "longitude": -74.4491,
+        "accuracy_meters": 21,
+        "captured_at": "2026-12-06T09:50:00-05:00"
+      },
+      "outcome": "invoiced",
+      "no_sale_reason": null,
+      "notes": null
+    },
+    {
+      "id": "visit-w1-20261206-05",
+      "sequence": 5,
+      "planned_stop": 5,
+      "customer_key": "local:w1-20261206-c1",
+      "customer_name": "Tienda San Miguel",
+      "arrived_at": "2026-12-06T10:20:00-05:00",
+      "departed_at": "2026-12-06T10:40:00-05:00",
+      "checkin_method": "gps",
+      "location": {
+        "latitude": 4.6344,
+        "longitude": -74.4515,
+        "accuracy_meters": 22,
+        "captured_at": "2026-12-06T10:20:00-05:00"
+      },
+      "outcome": "invoiced",
+      "no_sale_reason": null,
+      "notes": null
+    },
+    {
+      "id": "visit-w1-20261206-06",
+      "sequence": 6,
+      "planned_stop": 6,
+      "customer_key": "NIT:900650006-1",
+      "customer_name": "Mercado La Canasta",
+      "arrived_at": "2026-12-06T10:50:00-05:00",
+      "departed_at": "2026-12-06T11:12:00-05:00",
+      "checkin_method": "gps",
+      "location": {
+        "latitude": 4.6329,
+        "longitude": -74.4499,
+        "accuracy_meters": 23,
+        "captured_at": "2026-12-06T10:50:00-05:00"
+      },
+      "outcome": "invoiced",
+      "no_sale_reason": null,
+      "notes": null
+    },
+    {
+      "id": "visit-w1-20261206-07",
+      "sequence": 7,
+      "planned_stop": 7,
+      "customer_key": "NIT:900650007-1",
+      "customer_name": "Abarrotes El Nogal",
+      "arrived_at": "2026-12-06T11:20:00-05:00",
+      "departed_at": "2026-12-06T11:44:00-05:00",
+      "checkin_method": "gps",
+      "location": {
+        "latitude": 4.6352,
+        "longitude": -74.449,
+        "accuracy_meters": 24,
+        "captured_at": "2026-12-06T11:20:00-05:00"
+      },
+      "outcome": "no_sale",
+      "no_sale_reason": "price",
+      "notes": "El encargado solicita revisar precios en la pr?xima visita."
+    },
+    {
+      "id": "visit-w1-20261206-08",
+      "sequence": 8,
+      "planned_stop": 8,
+      "customer_key": "NIT:900650008-1",
+      "customer_name": "Ara El Colegio",
+      "arrived_at": "2026-12-06T11:50:00-05:00",
+      "departed_at": "2026-12-06T12:16:00-05:00",
+      "checkin_method": "gps",
+      "location": {
+        "latitude": 4.583,
+        "longitude": -74.4464,
+        "accuracy_meters": 25,
+        "captured_at": "2026-12-06T11:50:00-05:00"
+      },
+      "outcome": "invoiced",
+      "no_sale_reason": null,
+      "notes": null
+    },
+    {
+      "id": "visit-w1-20261206-09",
+      "sequence": 9,
+      "planned_stop": 9,
+      "customer_key": "NIT:900650009-1",
+      "customer_name": "Supermercado Ara El Colegio",
+      "arrived_at": "2026-12-06T13:05:00-05:00",
+      "departed_at": "2026-12-06T13:25:00-05:00",
+      "checkin_method": "gps",
+      "location": {
+        "latitude": 4.5817,
+        "longitude": -74.4458,
+        "accuracy_meters": 18,
+        "captured_at": "2026-12-06T13:05:00-05:00"
+      },
+      "outcome": "invoiced",
+      "no_sale_reason": null,
+      "notes": null
+    },
+    {
+      "id": "visit-w1-20261206-10",
+      "sequence": 10,
+      "planned_stop": 10,
+      "customer_key": "NIT:900650010-1",
+      "customer_name": "Tienda Mi Barrio",
+      "arrived_at": "2026-12-06T13:35:00-05:00",
+      "departed_at": "2026-12-06T13:57:00-05:00",
+      "checkin_method": "gps",
+      "location": {
+        "latitude": 4.5815,
+        "longitude": -74.4465,
+        "accuracy_meters": 19,
+        "captured_at": "2026-12-06T13:35:00-05:00"
+      },
+      "outcome": "invoiced",
+      "no_sale_reason": null,
+      "notes": null
+    },
+    {
+      "id": "visit-w1-20261206-11",
+      "sequence": 11,
+      "planned_stop": 11,
+      "customer_key": "NIT:900650011-1",
+      "customer_name": "Minimercado El Centro",
+      "arrived_at": "2026-12-06T14:05:00-05:00",
+      "departed_at": "2026-12-06T14:29:00-05:00",
+      "checkin_method": "gps",
+      "location": {
+        "latitude": 4.5832,
+        "longitude": -74.4447,
+        "accuracy_meters": 20,
+        "captured_at": "2026-12-06T14:05:00-05:00"
+      },
+      "outcome": "invoiced",
+      "no_sale_reason": null,
+      "notes": null
+    },
+    {
+      "id": "visit-w1-20261206-12",
+      "sequence": 12,
+      "planned_stop": 12,
+      "customer_key": "NIT:900650012-1",
+      "customer_name": "Abarrotes El Mirador",
+      "arrived_at": "2026-12-06T14:35:00-05:00",
+      "departed_at": "2026-12-06T15:01:00-05:00",
+      "checkin_method": "gps",
+      "location": {
+        "latitude": 4.5837,
+        "longitude": -74.446,
+        "accuracy_meters": 21,
+        "captured_at": "2026-12-06T14:35:00-05:00"
+      },
+      "outcome": "no_sale",
+      "no_sale_reason": "has_stock",
+      "notes": "El cliente a?n tiene inventario suficiente."
+    },
+    {
+      "id": "visit-w1-20261206-13",
+      "sequence": 13,
+      "planned_stop": 13,
+      "customer_key": "NIT:900650013-1",
+      "customer_name": "Mercado Campesino",
+      "arrived_at": "2026-12-06T15:05:00-05:00",
+      "departed_at": "2026-12-06T15:25:00-05:00",
+      "checkin_method": "gps",
+      "location": {
+        "latitude": 4.5819,
+        "longitude": -74.4444,
+        "accuracy_meters": 22,
+        "captured_at": "2026-12-06T15:05:00-05:00"
+      },
+      "outcome": "invoiced",
+      "no_sale_reason": null,
+      "notes": null
+    },
+    {
+      "id": "visit-w1-20261206-14",
+      "sequence": 14,
+      "planned_stop": 14,
+      "customer_key": "NIT:900650014-1",
+      "customer_name": "Tienda La Planada",
+      "arrived_at": "2026-12-06T15:35:00-05:00",
+      "departed_at": "2026-12-06T15:57:00-05:00",
+      "checkin_method": "gps",
+      "location": {
+        "latitude": 4.6562,
+        "longitude": -74.3943,
+        "accuracy_meters": 23,
+        "captured_at": "2026-12-06T15:35:00-05:00"
+      },
+      "outcome": "invoiced",
+      "no_sale_reason": null,
+      "notes": null
+    },
+    {
+      "id": "visit-w1-20261206-15",
+      "sequence": 15,
+      "planned_stop": 15,
+      "customer_key": "NIT:900650015-1",
+      "customer_name": "Minimercado El Descanso",
+      "arrived_at": "2026-12-06T16:05:00-05:00",
+      "departed_at": "2026-12-06T16:29:00-05:00",
+      "checkin_method": "gps",
+      "location": {
+        "latitude": 4.6547,
+        "longitude": -74.3927,
+        "accuracy_meters": 24,
+        "captured_at": "2026-12-06T16:05:00-05:00"
+      },
+      "outcome": "invoiced",
+      "no_sale_reason": null,
+      "notes": null
+    },
+    {
+      "id": "visit-w1-20261206-16",
+      "sequence": 16,
+      "planned_stop": 16,
+      "customer_key": "NIT:900650016-1",
+      "customer_name": "Abarrotes La Pradera",
+      "arrived_at": "2026-12-06T16:35:00-05:00",
+      "departed_at": "2026-12-06T17:01:00-05:00",
+      "checkin_method": "gps",
+      "location": {
+        "latitude": 4.657,
+        "longitude": -74.3918,
+        "accuracy_meters": 25,
+        "captured_at": "2026-12-06T16:35:00-05:00"
+      },
+      "outcome": "no_sale",
+      "no_sale_reason": "owner_absent",
+      "notes": "No se encontraba la persona encargada de compras."
+    },
+    {
+      "id": "visit-w1-20261206-17",
+      "sequence": 17,
+      "planned_stop": 17,
+      "customer_key": "NIT:900650017-1",
+      "customer_name": "Tienda El Mirador",
+      "arrived_at": "2026-12-06T17:05:00-05:00",
+      "departed_at": "2026-12-06T17:25:00-05:00",
+      "checkin_method": "gps",
+      "location": {
+        "latitude": 4.6565,
+        "longitude": -74.3939,
+        "accuracy_meters": 18,
+        "captured_at": "2026-12-06T17:05:00-05:00"
+      },
+      "outcome": "invoiced",
+      "no_sale_reason": null,
+      "notes": null
+    },
+    {
+      "id": "visit-w1-20261206-18",
+      "sequence": 18,
+      "planned_stop": 18,
+      "customer_key": "NIT:900650018-1",
+      "customer_name": "Mercado La Cumbre",
+      "arrived_at": "2026-12-06T17:35:00-05:00",
+      "departed_at": "2026-12-06T17:57:00-05:00",
+      "checkin_method": "gps",
+      "location": {
+        "latitude": 4.6552,
+        "longitude": -74.3933,
+        "accuracy_meters": 19,
+        "captured_at": "2026-12-06T17:35:00-05:00"
+      },
+      "outcome": "invoiced",
+      "no_sale_reason": null,
+      "notes": null
+    }
+  ],
+  "sales": [
+    {
+      "id": "sale-w1-20261206-001",
+      "invoice": "A-20261206-001",
+      "visit_id": "visit-w1-20261206-01",
+      "customer_key": "NIT:900650001-1",
+      "created_at": "2026-12-06T08:29:00-05:00",
+      "status": "completed",
+      "subtotal": 120000,
+      "discount": 0,
+      "tax": 0,
+      "total": 120000,
+      "items": [
+        {
+          "barcode": "7700000000029",
+          "name": "Papas 150 g",
+          "quantity": 9,
+          "unit_price": 2800,
+          "discount": 0,
+          "tax": 0,
+          "subtotal": 25200
+        },
+        {
+          "barcode": "7700000000036",
+          "name": "Agua 600 ml",
+          "quantity": 13,
+          "unit_price": 1800,
+          "discount": 0,
+          "tax": 0,
+          "subtotal": 23400
+        },
+        {
+          "barcode": "7700000000043",
+          "name": "Galletas x12",
+          "quantity": 17,
+          "unit_price": 4200,
+          "discount": 0,
+          "tax": 0,
+          "subtotal": 71400
+        }
+      ],
+      "payments": [
+        {
+          "method": "cash",
+          "amount": 120000
+        }
+      ]
+    },
+    {
+      "id": "sale-w1-20261206-002",
+      "invoice": "A-20261206-002",
+      "visit_id": "visit-w1-20261206-02",
+      "customer_key": "NIT:900650002-1",
+      "created_at": "2026-12-06T09:00:00-05:00",
+      "status": "completed",
+      "subtotal": 202272,
+      "discount": 0,
+      "tax": 0,
+      "total": 202272,
+      "items": [
+        {
+          "barcode": "7700000000036",
+          "name": "Agua 600 ml",
+          "quantity": 12,
+          "unit_price": 1800,
+          "discount": 0,
+          "tax": 0,
+          "subtotal": 21600
+        },
+        {
+          "barcode": "7700000000043",
+          "name": "Galletas x12",
+          "quantity": 16,
+          "unit_price": 4200,
+          "discount": 0,
+          "tax": 0,
+          "subtotal": 67200
+        },
+        {
+          "barcode": "7700000000050",
+          "name": "Jugo 1 L",
+          "quantity": 20,
+          "unit_price": 4800,
+          "discount": 0,
+          "tax": 0,
+          "subtotal": 96000
+        },
+        {
+          "barcode": "7700000000067",
+          "name": "Maní salado",
+          "quantity": 7,
+          "unit_price": 2600,
+          "discount": 728,
+          "tax": 0,
+          "subtotal": 17472
+        }
+      ],
+      "payments": [
+        {
+          "method": "transfer",
+          "amount": 202272
+        }
+      ]
+    },
+    {
+      "id": "sale-w1-20261206-003",
+      "invoice": "A-20261206-003",
+      "visit_id": "visit-w1-20261206-04",
+      "customer_key": "NIT:900650004-1",
+      "created_at": "2026-12-06T10:01:00-05:00",
+      "status": "completed",
+      "subtotal": 154200,
+      "discount": 0,
+      "tax": 0,
+      "total": 154200,
+      "items": [
+        {
+          "barcode": "7700000000043",
+          "name": "Galletas x12",
+          "quantity": 15,
+          "unit_price": 4200,
+          "discount": 0,
+          "tax": 0,
+          "subtotal": 63000
+        },
+        {
+          "barcode": "7700000000050",
+          "name": "Jugo 1 L",
+          "quantity": 19,
+          "unit_price": 4800,
+          "discount": 0,
+          "tax": 0,
+          "subtotal": 91200
+        }
+      ],
+      "payments": [
+        {
+          "method": "card",
+          "amount": 154200
+        }
+      ]
+    },
+    {
+      "id": "sale-w1-20261206-004",
+      "invoice": "A-20261206-004",
+      "visit_id": "visit-w1-20261206-05",
+      "customer_key": "local:w1-20261206-c1",
+      "created_at": "2026-12-06T10:28:00-05:00",
+      "status": "completed",
+      "subtotal": 192100,
+      "discount": 0,
+      "tax": 0,
+      "total": 192100,
+      "items": [
+        {
+          "barcode": "7700000000050",
+          "name": "Jugo 1 L",
+          "quantity": 18,
+          "unit_price": 4800,
+          "discount": 0,
+          "tax": 0,
+          "subtotal": 86400
+        },
+        {
+          "barcode": "7700000000067",
+          "name": "Maní salado",
+          "quantity": 22,
+          "unit_price": 2600,
+          "discount": 1000,
+          "tax": 0,
+          "subtotal": 56200
+        },
+        {
+          "barcode": "7700000000012",
+          "name": "Gaseosa 1.5 L",
+          "quantity": 9,
+          "unit_price": 5500,
+          "discount": 0,
+          "tax": 0,
+          "subtotal": 49500
+        }
+      ],
+      "payments": [
+        {
+          "method": "cash",
+          "amount": 76840
+        },
+        {
+          "method": "transfer",
+          "amount": 115260
+        }
+      ],
+      "delivery_date": "2026-12-07T09:00:00-05:00"
+    },
+    {
+      "id": "sale-w1-20261206-005",
+      "invoice": "A-20261206-005",
+      "visit_id": "visit-w1-20261206-06",
+      "customer_key": "NIT:900650006-1",
+      "created_at": "2026-12-06T10:59:00-05:00",
+      "status": "completed",
+      "subtotal": 160000,
+      "discount": 0,
+      "tax": 0,
+      "total": 160000,
+      "items": [
+        {
+          "barcode": "7700000000067",
+          "name": "Maní salado",
+          "quantity": 21,
+          "unit_price": 2600,
+          "discount": 1000,
+          "tax": 0,
+          "subtotal": 53600
+        },
+        {
+          "barcode": "7700000000012",
+          "name": "Gaseosa 1.5 L",
+          "quantity": 8,
+          "unit_price": 5500,
+          "discount": 0,
+          "tax": 0,
+          "subtotal": 44000
+        },
+        {
+          "barcode": "7700000000029",
+          "name": "Papas 150 g",
+          "quantity": 12,
+          "unit_price": 2800,
+          "discount": 0,
+          "tax": 0,
+          "subtotal": 33600
+        },
+        {
+          "barcode": "7700000000036",
+          "name": "Agua 600 ml",
+          "quantity": 16,
+          "unit_price": 1800,
+          "discount": 0,
+          "tax": 0,
+          "subtotal": 28800
+        }
+      ],
+      "payments": [
+        {
+          "method": "transfer",
+          "amount": 160000
+        }
+      ]
+    },
+    {
+      "id": "sale-w1-20261206-006",
+      "invoice": "A-20261206-006",
+      "visit_id": "visit-w1-20261206-08",
+      "customer_key": "NIT:900650008-1",
+      "created_at": "2026-12-06T12:00:00-05:00",
+      "status": "completed",
+      "subtotal": 69300,
+      "discount": 0,
+      "tax": 0,
+      "total": 69300,
+      "items": [
+        {
+          "barcode": "7700000000012",
+          "name": "Gaseosa 1.5 L",
+          "quantity": 7,
+          "unit_price": 5500,
+          "discount": 0,
+          "tax": 0,
+          "subtotal": 38500
+        },
+        {
+          "barcode": "7700000000029",
+          "name": "Papas 150 g",
+          "quantity": 11,
+          "unit_price": 2800,
+          "discount": 0,
+          "tax": 0,
+          "subtotal": 30800
+        }
+      ],
+      "payments": [
+        {
+          "method": "card",
+          "amount": 69300
+        }
+      ],
+      "observations": "Pedido confirmado por el encargado; entrega en la siguiente ruta."
+    },
+    {
+      "id": "sale-w1-20261206-007",
+      "invoice": "A-20261206-007",
+      "visit_id": "visit-w1-20261206-09",
+      "customer_key": "NIT:900650009-1",
+      "created_at": "2026-12-06T13:16:00-05:00",
+      "status": "completed",
+      "subtotal": 128800,
+      "discount": 0,
+      "tax": 0,
+      "total": 128800,
+      "items": [
+        {
+          "barcode": "7700000000029",
+          "name": "Papas 150 g",
+          "quantity": 10,
+          "unit_price": 2800,
+          "discount": 0,
+          "tax": 0,
+          "subtotal": 28000
+        },
+        {
+          "barcode": "7700000000036",
+          "name": "Agua 600 ml",
+          "quantity": 14,
+          "unit_price": 1800,
+          "discount": 0,
+          "tax": 0,
+          "subtotal": 25200
+        },
+        {
+          "barcode": "7700000000043",
+          "name": "Galletas x12",
+          "quantity": 18,
+          "unit_price": 4200,
+          "discount": 0,
+          "tax": 0,
+          "subtotal": 75600
+        }
+      ],
+      "payments": [
+        {
+          "method": "cash",
+          "amount": 128800
+        }
+      ]
+    },
+    {
+      "id": "sale-w1-20261206-008",
+      "invoice": "A-20261206-008",
+      "visit_id": "visit-w1-20261206-10",
+      "customer_key": "NIT:900650010-1",
+      "created_at": "2026-12-06T13:43:00-05:00",
+      "status": "completed",
+      "subtotal": 215400,
+      "discount": 0,
+      "tax": 0,
+      "total": 215400,
+      "items": [
+        {
+          "barcode": "7700000000036",
+          "name": "Agua 600 ml",
+          "quantity": 13,
+          "unit_price": 1800,
+          "discount": 0,
+          "tax": 0,
+          "subtotal": 23400
+        },
+        {
+          "barcode": "7700000000043",
+          "name": "Galletas x12",
+          "quantity": 17,
+          "unit_price": 4200,
+          "discount": 0,
+          "tax": 0,
+          "subtotal": 71400
+        },
+        {
+          "barcode": "7700000000050",
+          "name": "Jugo 1 L",
+          "quantity": 21,
+          "unit_price": 4800,
+          "discount": 1000,
+          "tax": 0,
+          "subtotal": 99800
+        },
+        {
+          "barcode": "7700000000067",
+          "name": "Maní salado",
+          "quantity": 8,
+          "unit_price": 2600,
+          "discount": 0,
+          "tax": 0,
+          "subtotal": 20800
+        }
+      ],
+      "payments": [
+        {
+          "method": "cash",
+          "amount": 86160
+        },
+        {
+          "method": "transfer",
+          "amount": 129240
+        }
+      ]
+    },
+    {
+      "id": "sale-w1-20261206-009",
+      "invoice": "A-20261206-009",
+      "visit_id": "visit-w1-20261206-11",
+      "customer_key": "NIT:900650011-1",
+      "created_at": "2026-12-06T14:14:00-05:00",
+      "status": "completed",
+      "subtotal": 162200,
+      "discount": 0,
+      "tax": 0,
+      "total": 162200,
+      "items": [
+        {
+          "barcode": "7700000000043",
+          "name": "Galletas x12",
+          "quantity": 16,
+          "unit_price": 4200,
+          "discount": 0,
+          "tax": 0,
+          "subtotal": 67200
+        },
+        {
+          "barcode": "7700000000050",
+          "name": "Jugo 1 L",
+          "quantity": 20,
+          "unit_price": 4800,
+          "discount": 1000,
+          "tax": 0,
+          "subtotal": 95000
+        }
+      ],
+      "payments": [
+        {
+          "method": "card",
+          "amount": 162200
+        }
+      ],
+      "delivery_date": "2026-12-07T09:00:00-05:00"
+    },
+    {
+      "id": "sale-w1-20261206-010",
+      "invoice": "A-20261206-010",
+      "visit_id": "visit-w1-20261206-13",
+      "customer_key": "NIT:900650013-1",
+      "created_at": "2026-12-06T15:15:00-05:00",
+      "status": "completed",
+      "subtotal": 160800,
+      "discount": 0,
+      "tax": 0,
+      "total": 160800,
+      "items": [
+        {
+          "barcode": "7700000000050",
+          "name": "Jugo 1 L",
+          "quantity": 19,
+          "unit_price": 4800,
+          "discount": 1000,
+          "tax": 0,
+          "subtotal": 90200
+        },
+        {
+          "barcode": "7700000000067",
+          "name": "Maní salado",
+          "quantity": 6,
+          "unit_price": 2600,
+          "discount": 0,
+          "tax": 0,
+          "subtotal": 15600
+        },
+        {
+          "barcode": "7700000000012",
+          "name": "Gaseosa 1.5 L",
+          "quantity": 10,
+          "unit_price": 5500,
+          "discount": 0,
+          "tax": 0,
+          "subtotal": 55000
+        }
+      ],
+      "payments": [
+        {
+          "method": "cash",
+          "amount": 160800
+        }
+      ]
+    },
+    {
+      "id": "sale-w1-20261206-011",
+      "invoice": "A-20261206-011",
+      "visit_id": "visit-w1-20261206-14",
+      "customer_key": "NIT:900650014-1",
+      "created_at": "2026-12-06T15:46:00-05:00",
+      "status": "completed",
+      "subtotal": 173700,
+      "discount": 0,
+      "tax": 0,
+      "total": 173700,
+      "items": [
+        {
+          "barcode": "7700000000067",
+          "name": "Maní salado",
+          "quantity": 22,
+          "unit_price": 2600,
+          "discount": 0,
+          "tax": 0,
+          "subtotal": 57200
+        },
+        {
+          "barcode": "7700000000012",
+          "name": "Gaseosa 1.5 L",
+          "quantity": 9,
+          "unit_price": 5500,
+          "discount": 0,
+          "tax": 0,
+          "subtotal": 49500
+        },
+        {
+          "barcode": "7700000000029",
+          "name": "Papas 150 g",
+          "quantity": 13,
+          "unit_price": 2800,
+          "discount": 0,
+          "tax": 0,
+          "subtotal": 36400
+        },
+        {
+          "barcode": "7700000000036",
+          "name": "Agua 600 ml",
+          "quantity": 17,
+          "unit_price": 1800,
+          "discount": 0,
+          "tax": 0,
+          "subtotal": 30600
+        }
+      ],
+      "payments": [
+        {
+          "method": "transfer",
+          "amount": 173700
+        }
+      ]
+    },
+    {
+      "id": "sale-w1-20261206-012",
+      "invoice": "A-20261206-012",
+      "visit_id": "visit-w1-20261206-15",
+      "customer_key": "NIT:900650015-1",
+      "created_at": "2026-12-06T16:13:00-05:00",
+      "status": "completed",
+      "subtotal": 77600,
+      "discount": 0,
+      "tax": 0,
+      "total": 77600,
+      "items": [
+        {
+          "barcode": "7700000000012",
+          "name": "Gaseosa 1.5 L",
+          "quantity": 8,
+          "unit_price": 5500,
+          "discount": 0,
+          "tax": 0,
+          "subtotal": 44000
+        },
+        {
+          "barcode": "7700000000029",
+          "name": "Papas 150 g",
+          "quantity": 12,
+          "unit_price": 2800,
+          "discount": 0,
+          "tax": 0,
+          "subtotal": 33600
+        }
+      ],
+      "payments": [
+        {
+          "method": "cash",
+          "amount": 31040
+        },
+        {
+          "method": "transfer",
+          "amount": 46560
+        }
+      ]
+    },
+    {
+      "id": "sale-w1-20261206-013",
+      "invoice": "A-20261206-013",
+      "visit_id": "visit-w1-20261206-17",
+      "customer_key": "NIT:900650017-1",
+      "created_at": "2026-12-06T17:14:00-05:00",
+      "status": "completed",
+      "subtotal": 136600,
+      "discount": 0,
+      "tax": 0,
+      "total": 136600,
+      "items": [
+        {
+          "barcode": "7700000000029",
+          "name": "Papas 150 g",
+          "quantity": 11,
+          "unit_price": 2800,
+          "discount": 0,
+          "tax": 0,
+          "subtotal": 30800
+        },
+        {
+          "barcode": "7700000000036",
+          "name": "Agua 600 ml",
+          "quantity": 15,
+          "unit_price": 1800,
+          "discount": 0,
+          "tax": 0,
+          "subtotal": 27000
+        },
+        {
+          "barcode": "7700000000043",
+          "name": "Galletas x12",
+          "quantity": 19,
+          "unit_price": 4200,
+          "discount": 1000,
+          "tax": 0,
+          "subtotal": 78800
+        }
+      ],
+      "payments": [
+        {
+          "method": "cash",
+          "amount": 136600
+        }
+      ]
+    },
+    {
+      "id": "sale-w1-20261206-014",
+      "invoice": "A-20261206-014",
+      "visit_id": "visit-w1-20261206-18",
+      "customer_key": "NIT:900650018-1",
+      "created_at": "2026-12-06T17:45:00-05:00",
+      "status": "completed",
+      "subtotal": 228800,
+      "discount": 0,
+      "tax": 0,
+      "total": 228800,
+      "items": [
+        {
+          "barcode": "7700000000036",
+          "name": "Agua 600 ml",
+          "quantity": 14,
+          "unit_price": 1800,
+          "discount": 0,
+          "tax": 0,
+          "subtotal": 25200
+        },
+        {
+          "barcode": "7700000000043",
+          "name": "Galletas x12",
+          "quantity": 18,
+          "unit_price": 4200,
+          "discount": 1000,
+          "tax": 0,
+          "subtotal": 74600
+        },
+        {
+          "barcode": "7700000000050",
+          "name": "Jugo 1 L",
+          "quantity": 22,
+          "unit_price": 4800,
+          "discount": 0,
+          "tax": 0,
+          "subtotal": 105600
+        },
+        {
+          "barcode": "7700000000067",
+          "name": "Maní salado",
+          "quantity": 9,
+          "unit_price": 2600,
+          "discount": 0,
+          "tax": 0,
+          "subtotal": 23400
+        }
+      ],
+      "payments": [
+        {
+          "method": "transfer",
+          "amount": 228800
+        }
+      ]
+    }
+  ],
+  "summary": {
+    "visits_count": 18,
+    "sales_count": 14,
+    "sales_total": 2181772
+  }
+}

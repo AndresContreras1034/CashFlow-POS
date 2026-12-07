@@ -1,0 +1,43 @@
+# Logs
+logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+node_modules
+dist
+dist-ssr
+*.local
+
+# Secretos y entorno local
+.env
+.env.*
+!.env.example
+**/.env
+**/.env.*
+!**/.env.example
+licencia-*.json
+
+# Volcados de auditoría y resultados locales
+auditoria_*.txt
+resultado_*.txt
+resumen_resultados.txt
+exportar_auditoria.txt
+**/import_audit.txt
+/audit_logs.txt
+auditoria_reportes/
+etapa2.diff
+
+# Editor directories and files
+.vscode/*
+!.vscode/extensions.json
+.idea
+.DS_Store
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?

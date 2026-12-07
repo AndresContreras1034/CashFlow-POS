@@ -1,0 +1,187 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE app_settings\n         SET business_name               = COALESCE($1, business_name),\n             tax_id                      = $2,\n             address                     = $3,\n             phone                       = $4,\n             email                       = $5,\n             currency                    = COALESCE($6, currency),\n             tax_rate_bps                = COALESCE($7, tax_rate_bps),\n             ticket_header               = $8,\n             ticket_footer               = $9,\n             low_stock_default_threshold = COALESCE($10, low_stock_default_threshold),\n             logo_url                    = $11,\n             currency_decimals           = COALESCE($12, currency_decimals),\n             tax_name                    = COALESCE($13, tax_name),\n             timezone                    = COALESCE($14, timezone),\n             show_logo                   = COALESCE($15, show_logo),\n             show_tax_id                 = COALESCE($16, show_tax_id),\n             show_address                = COALESCE($17, show_address),\n             show_phone                  = COALESCE($18, show_phone),\n             show_cashier                = COALESCE($19, show_cashier),\n             show_tax_breakdown          = COALESCE($20, show_tax_breakdown),\n             show_discounts              = COALESCE($21, show_discounts),\n             show_payment_method         = COALESCE($22, show_payment_method)\n         WHERE id = 1\n         RETURNING *",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int2"
+      },
+      {
+        "ordinal": 1,
+        "name": "business_name",
+        "type_info": "Varchar"
+      },
+      {
+        "ordinal": 2,
+        "name": "tax_id",
+        "type_info": "Varchar"
+      },
+      {
+        "ordinal": 3,
+        "name": "address",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 4,
+        "name": "phone",
+        "type_info": "Varchar"
+      },
+      {
+        "ordinal": 5,
+        "name": "email",
+        "type_info": "Varchar"
+      },
+      {
+        "ordinal": 6,
+        "name": "currency",
+        "type_info": "Varchar"
+      },
+      {
+        "ordinal": 7,
+        "name": "tax_rate_bps",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 8,
+        "name": "ticket_header",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 9,
+        "name": "ticket_footer",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 10,
+        "name": "low_stock_default_threshold",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 11,
+        "name": "logo_url",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 12,
+        "name": "created_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 13,
+        "name": "updated_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 14,
+        "name": "currency_decimals",
+        "type_info": "Int2"
+      },
+      {
+        "ordinal": 15,
+        "name": "tax_name",
+        "type_info": "Varchar"
+      },
+      {
+        "ordinal": 16,
+        "name": "timezone",
+        "type_info": "Varchar"
+      },
+      {
+        "ordinal": 17,
+        "name": "show_logo",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 18,
+        "name": "show_tax_id",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 19,
+        "name": "show_address",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 20,
+        "name": "show_phone",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 21,
+        "name": "show_cashier",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 22,
+        "name": "show_tax_breakdown",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 23,
+        "name": "show_discounts",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 24,
+        "name": "show_payment_method",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Varchar",
+        "Varchar",
+        "Text",
+        "Varchar",
+        "Varchar",
+        "Varchar",
+        "Int4",
+        "Text",
+        "Text",
+        "Int4",
+        "Text",
+        "Int2",
+        "Varchar",
+        "Varchar",
+        "Bool",
+        "Bool",
+        "Bool",
+        "Bool",
+        "Bool",
+        "Bool",
+        "Bool",
+        "Bool"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      true,
+      true,
+      true,
+      false,
+      false,
+      true,
+      true,
+      false,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "41989cdb37b6ea642bcb5baa3fa9cf150bc392acb480215079ddeaf578b0e8ab"
+}
