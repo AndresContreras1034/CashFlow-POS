@@ -1,4 +1,5 @@
 export const APP_THEMES = [
+  { id: 'mundo-sabores', name: 'Mundo de Sabores', color: '#D71920', dark: false },
   { id: 'slate', name: 'Pizarra', color: '#334155', dark: false },
   { id: 'violet', name: 'Violeta', color: '#6D4FC2', dark: false },
   { id: 'breeze', name: 'Brisa', color: '#0F766E', dark: false },
@@ -24,21 +25,25 @@ export const APP_THEMES = [
 export type AppTheme = (typeof APP_THEMES)[number]['id'];
 
 const THEME_STORAGE_KEY = 'cashflow-pos-theme';
+const THEME_DEFAULT_MIGRATION_KEY = 'cashflow-pos-theme-default-migrated';
 
 const isAppTheme = (value: string): value is AppTheme =>
   APP_THEMES.some(theme => theme.id === value);
 
 export const applyTheme = (theme: AppTheme): void => {
-  if (theme === 'slate') {
-    document.documentElement.removeAttribute('data-theme');
-  } else {
-    document.documentElement.dataset.theme = theme;
-  }
+  document.documentElement.dataset.theme = theme;
   localStorage.setItem(THEME_STORAGE_KEY, theme);
 };
 
 export const loadSavedTheme = (): AppTheme => {
   const savedTheme = localStorage.getItem(THEME_STORAGE_KEY);
+  if (localStorage.getItem(THEME_DEFAULT_MIGRATION_KEY) !== 'true') {
+    localStorage.setItem(THEME_DEFAULT_MIGRATION_KEY, 'true');
+    if (!savedTheme || savedTheme === 'slate') {
+      localStorage.setItem(THEME_STORAGE_KEY, 'mundo-sabores');
+      return 'mundo-sabores';
+    }
+  }
   if (savedTheme && isAppTheme(savedTheme)) return savedTheme;
-  return 'slate';
+  return 'mundo-sabores';
 };
