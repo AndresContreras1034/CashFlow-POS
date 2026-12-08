@@ -1,156 +1,284 @@
-import { useState } from 'react';
-import { formatMoney } from '../../utils/format';
+import { useMemo, useState, type FormEvent } from 'react';
+import { WorkdaysPanel } from '../../components/workers/WorkdaysPanel';
+import { WorkerStoresMap } from '../../components/workers/WorkerStoresMap';
+import { useMockStoreAssignments } from '../../context/MockStoreAssignments';
+import type { WorkerProfile } from '../../types/workforce';
+import { MOCK_WORKER_PROFILES } from '../../utils/mockWorkforce';
 import {
-  getMockWorkersForMonth,
-  MOCK_WORKER_ACTIVITY,
-  MOCK_WORKER_MONTHS,
-} from '../../utils/mockWorkforce';
+  getWorkerRouteColor,
+  MOCK_STORES,
+} from '../../utils/mockStores';
 import './Workers.css';
 
+const EMPTY_FORM = { id: '', name: '', role: '' };
+
 export default function Workers() {
-  const [monthId, setMonthId] = useState<string>(MOCK_WORKER_MONTHS[MOCK_WORKER_MONTHS.length - 1].id);
+  const [workers, setWorkers] = useState<WorkerProfile[]>(MOCK_WORKER_PROFILES);
+  const { assignments: storeAssignments, setAssignments: setStoreAssignments } = useMockStoreAssignments();
   const [selectedWorkerId, setSelectedWorkerId] = useState<string | null>(null);
-  const month = MOCK_WORKER_MONTHS.find(item => item.id === monthId)
-    ?? MOCK_WORKER_MONTHS[MOCK_WORKER_MONTHS.length - 1];
-  const workers = getMockWorkersForMonth(monthId);
-  const selectedWorker = workers.find(worker => worker.id === selectedWorkerId) ?? null;
-  const workerHistory = selectedWorker
-    ? MOCK_WORKER_MONTHS.map(item => ({
-        month: item,
-        worker: getMockWorkersForMonth(item.id).find(worker => worker.id === selectedWorker.id)!,
-      }))
-    : [];
-  const totalRevenue = workers.reduce((total, worker) => total + worker.revenue, 0);
-  const totalSales = workers.reduce((total, worker) => total + worker.sales, 0);
-  const averageTarget = Math.round(
-    workers.reduce((total, worker) => total + worker.target, 0) / workers.length,
+  const [isProfileExpanded, setIsProfileExpanded] = useState(false);
+  const [form, setForm] = useState(EMPTY_FORM);
+  const [showForm, setShowForm] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
+  const selectedWorker = useMemo(
+    () => workers.find(worker => worker.id === selectedWorkerId) ?? null,
+    [workers, selectedWorkerId],
   );
+  const storesByMunicipality = useMemo(() => {
+    const groups = new Map<string, typeof MOCK_STORES>();
+    MOCK_STORES.forEach(store => {
+      const stores = groups.get(store.municipality) ?? [];
+      stores.push(store);
+      groups.set(store.municipality, stores);
+    });
+    return [...groups.entries()]
+      .sort(([municipalityA], [municipalityB]) => municipalityA.localeCompare(municipalityB, 'es'))
+      .map(([municipality, stores]) => ({
+        municipality,
+        stores: [...stores].sort((a, b) => a.name.localeCompare(b.name, 'es')),
+      }));
+  }, []);
+
+  const createWorker = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const worker = {
+      id: form.id.trim(),
+      name: form.name.trim(),
+      role: form.role.trim(),
+    };
+    if (!worker.id || !worker.name || !worker.role) {
+      setFormError('Completa el ID, el nombre y el cargo.');
+      return;
+    }
+    if (workers.some(item => item.id.toLocaleLowerCase() === worker.id.toLocaleLowerCase())) {
+      setFormError('Ya existe un trabajador con ese ID.');
+      return;
+    }
+    setWorkers(current => [...current, worker]);
+    setSelectedWorkerId(worker.id);
+    setForm(EMPTY_FORM);
+    setFormError(null);
+    setShowForm(false);
+  };
 
   return (
     <div className="workers-page">
       <header className="workers-header">
         <div>
           <h1>Trabajadores</h1>
-          <p>Equipo, turnos y trazabilidad mensual</p>
+          <p>Perfiles, jornadas de campo y facturas reportadas.</p>
         </div>
-        <label className="workers-month-select">
-          <span>Mes de consulta</span>
-          <select value={monthId} onChange={event => setMonthId(event.target.value)}>
-            {MOCK_WORKER_MONTHS.map(item => (
-              <option key={item.id} value={item.id}>{item.label}</option>
-            ))}
-          </select>
-        </label>
+        <button
+          type="button"
+          className="workers-button workers-button--primary"
+          onClick={() => {
+            setShowForm(current => !current);
+            setFormError(null);
+          }}
+        >
+          {showForm ? 'Cancelar' : '＋ Crear trabajador'}
+        </button>
       </header>
 
-      <div className="workers-reference-note">
-        <span aria-hidden="true">✦</span>
-        Escenario comercial de referencia · registros locales para revisar la experiencia.
-      </div>
+      <p className="workers-demo-note">
+        <span aria-hidden="true">ⓘ</span>
+        Demo: Andrés y Laura están siempre disponibles; las asignaciones duran esta sesión y los perfiles nuevos no se guardan en la base de datos.
+      </p>
 
-      <section className="workers-summary" aria-label="Resumen del equipo">
-        <article className="workers-stat"><span>Equipo</span><strong>{workers.length}</strong><small>personas en el período</small></article>
-        <article className="workers-stat"><span>En turno ahora</span><strong>{workers.filter(worker => worker.status === 'En turno').length}</strong><small>de {workers.length} personas</small></article>
-        <article className="workers-stat"><span>Ventas del equipo</span><strong>{formatMoney(totalRevenue * 100)}</strong><small>{totalSales} ventas · {month.label}</small></article>
-        <article className="workers-stat"><span>Meta promedio</span><strong>{averageTarget}%</strong><small>cumplimiento simulado</small></article>
-      </section>
+      {showForm && (
+        <form className="workers-create-form" onSubmit={createWorker}>
+          <div className="workers-section-heading">
+            <div><h2>Nuevo trabajador</h2><p>El ID debe coincidir exactamente con el ID incluido en sus archivos JSON.</p></div>
+          </div>
+          <div className="workers-create-fields">
+            <label>
+              <span>ID del trabajador</span>
+              <input
+                autoFocus
+                required
+                maxLength={60}
+                value={form.id}
+                onChange={event => setForm(current => ({ ...current, id: event.target.value }))}
+                placeholder="Ej. w1"
+              />
+            </label>
+            <label>
+              <span>Nombre completo</span>
+              <input
+                required
+                maxLength={120}
+                value={form.name}
+                onChange={event => setForm(current => ({ ...current, name: event.target.value }))}
+                placeholder="Ej. Andrés Rojas"
+              />
+            </label>
+            <label>
+              <span>Cargo</span>
+              <input
+                required
+                maxLength={80}
+                value={form.role}
+                onChange={event => setForm(current => ({ ...current, role: event.target.value }))}
+                placeholder="Ej. Vendedor de ruta"
+              />
+            </label>
+          </div>
+          {formError && <p className="workers-form-error" role="alert">{formError}</p>}
+          <div className="workers-import-actions">
+            <button type="submit" className="workers-button workers-button--primary">Crear perfil</button>
+            <button type="button" className="workers-button" onClick={() => { setShowForm(false); setFormError(null); }}>Cancelar</button>
+          </div>
+        </form>
+      )}
 
-      <section className="workers-panel">
-        <div className="workers-panel-heading">
-          <div><h2>Equipo y rendimiento</h2><p>Selecciona un trabajador para ver su historial y actividad</p></div>
-          <span className="workers-period">{month.label.toUpperCase()}</span>
-        </div>
-        <div className="workers-table-wrap">
-          <table className="workers-table">
-            <thead>
-              <tr><th scope="col">Trabajador</th><th scope="col">Estado</th><th scope="col" className="workers-number">Ventas</th><th scope="col" className="workers-number">Total vendido</th><th scope="col">Meta mensual</th></tr>
-            </thead>
-            <tbody>
+      <details className="workers-panel workers-directory workers-accordion workers-page-accordion">
+        <summary>Directorio de trabajadores<small>{workers.length} perfil(es)</small></summary>
+        <div className="workers-collapsible-content">
+          {workers.length === 0 ? (
+            <div className="workers-empty">
+              <strong>El directorio está vacío.</strong>
+              <span>Crea un trabajador para poder asociar e importar sus jornadas.</span>
+              <button type="button" className="workers-button workers-button--primary" onClick={() => setShowForm(true)}>Crear primer trabajador</button>
+            </div>
+          ) : (
+            <div className="workers-directory-grid">
               {workers.map(worker => (
-                <tr
-                  key={worker.id}
-                  className={selectedWorkerId === worker.id ? 'workers-row workers-row--selected' : 'workers-row'}
-                >
-                  <td>
-                    <button
-                      type="button"
-                      className="workers-person-select"
-                      aria-expanded={selectedWorkerId === worker.id}
-                      aria-controls={selectedWorkerId === worker.id ? `worker-detail-${worker.id}` : undefined}
-                      onClick={() => {
-                        setSelectedWorkerId(current => current === worker.id ? null : worker.id);
-                      }}
-                    >
-                      <span className="workers-avatar">{worker.initials}</span>
-                      <span><strong>{worker.name}</strong><small>{worker.role}</small></span>
-                    </button>
-                  </td>
-                  <td data-label="Estado"><span className={`workers-status workers-status--${worker.status === 'En turno' ? 'active' : 'away'}`}><i />{worker.status}</span></td>
-                  <td data-label="Ventas" className="workers-number">{worker.sales}</td>
-                  <td data-label="Total vendido" className="workers-number">{formatMoney(worker.revenue * 100)}</td>
-                  <td data-label="Meta mensual">
-                    <div className="workers-target"><div><span>Meta</span><strong>{worker.target}%</strong></div><span className="workers-target-track" role="progressbar" aria-label={`Meta mensual de ${worker.name}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={worker.target}><i style={{ width: `${worker.target}%` }} /></span></div>
-                  </td>
-                </tr>
+                <article className={`workers-profile-card ${selectedWorkerId === worker.id ? 'workers-profile-card--selected' : ''}`} key={worker.id}>
+                  <span className="workers-avatar">{worker.name.trim().split(/\s+/).slice(0, 2).map(part => part[0]?.toLocaleUpperCase()).join('')}</span>
+                  <div className="workers-profile-card-copy">
+                    <strong>{worker.name}</strong>
+                    <span>{worker.role}</span>
+                    <small>ID · {worker.id}</small>
+                    <small>{MOCK_STORES.filter(store => storeAssignments[store.id] === worker.id).length} tienda(s) asignada(s)</small>
+                  </div>
+                  <button
+                    type="button"
+                    className="workers-link-button"
+                    aria-pressed={selectedWorkerId === worker.id}
+                    onClick={() => {
+                      const isSelected = selectedWorkerId === worker.id;
+                      setSelectedWorkerId(isSelected ? null : worker.id);
+                      setIsProfileExpanded(!isSelected);
+                    }}
+                  >
+                    {selectedWorkerId === worker.id ? 'Perfil seleccionado' : 'Abrir perfil'}
+                  </button>
+                </article>
               ))}
-            </tbody>
-          </table>
+            </div>
+          )}
         </div>
-      </section>
+      </details>
+
+      <WorkerStoresMap stores={MOCK_STORES} workers={workers} assignments={storeAssignments} />
+
+      <details className="workers-panel workers-store-directory workers-accordion workers-page-accordion">
+        <summary>Directorio de tiendas<small>{MOCK_STORES.length} tiendas · 6 municipios</small></summary>
+        <div className="workers-collapsible-content workers-store-municipalities">
+          {storesByMunicipality.map(({ municipality, stores }) => (
+            <details className="workers-store-municipality workers-accordion" key={municipality}>
+              <summary className="workers-store-municipality-heading">
+                <h3>{municipality}</h3>
+                <span>{stores.length} tiendas</span>
+              </summary>
+              <div className="workers-store-directory-list">
+                {stores.map(store => {
+                  const workerIndex = workers.findIndex(worker => worker.id === storeAssignments[store.id]);
+                  const assignedWorker = workers[workerIndex];
+                  return (
+                    <article className="workers-store-directory-item" key={store.id}>
+                      <span
+                        className="workers-store-marker"
+                        style={{ backgroundColor: assignedWorker ? getWorkerRouteColor(assignedWorker, workerIndex) : '#64748b' }}
+                        aria-hidden="true"
+                      />
+                      <div>
+                        <strong>{store.name}</strong>
+                        <span>{store.address}, {store.municipality}</span>
+                        <small>{store.coordinates[0].toFixed(5)}, {store.coordinates[1].toFixed(5)}</small>
+                        {store.approximate && <small>Ubicación demo aproximada</small>}
+                      </div>
+                      <span className="workers-store-owner">{assignedWorker?.name ?? 'Sin asignar'}</span>
+                    </article>
+                  );
+                })}
+              </div>
+            </details>
+          ))}
+        </div>
+      </details>
 
       {selectedWorker && (
-        <section
-          id={`worker-detail-${selectedWorker.id}`}
-          className="workers-panel workers-detail"
-          aria-live="polite"
-          aria-labelledby={`worker-detail-title-${selectedWorker.id}`}
+        <details
+          className="workers-panel workers-profile-panel workers-accordion workers-page-accordion"
+          open={isProfileExpanded}
+          onToggle={event => setIsProfileExpanded(event.currentTarget.open)}
         >
-          <div className="workers-panel-heading">
-            <div className="workers-detail-title">
-              <span className="workers-avatar">{selectedWorker.initials}</span>
-              <div><h2 id={`worker-detail-title-${selectedWorker.id}`}>{selectedWorker.name}</h2><p>{selectedWorker.role} · detalle de {month.label}</p></div>
-            </div>
-            <button type="button" className="workers-close" onClick={() => setSelectedWorkerId(null)}>
-              Cerrar
-            </button>
-          </div>
-
-          <div className="workers-detail-stats">
-            <article><span>Ventas</span><strong>{selectedWorker.sales}</strong></article>
-            <article><span>Total vendido</span><strong>{formatMoney(selectedWorker.revenue * 100)}</strong></article>
-            <article><span>Meta alcanzada</span><strong>{selectedWorker.target}%</strong></article>
-            <article><span>Satisfacción</span><strong>{selectedWorker.rating.toLocaleString('es-CO', { minimumFractionDigits: 1 })} / 5</strong></article>
-          </div>
-
-          <div className="workers-detail-grid">
-            <div>
-              <h3>Historial mensual</h3>
-              <div className="workers-history">
-                {workerHistory.map(({ month: historyMonth, worker }) => (
-                  <div className="workers-history-row" key={historyMonth.id}>
-                    <span>{historyMonth.label}</span>
-                    <strong>{formatMoney(worker.revenue * 100)}</strong>
-                    <span>{worker.sales} ventas</span>
-                    <b>{worker.target}% meta</b>
-                  </div>
-                ))}
+          <summary className="workers-profile-summary">
+            <span className="workers-avatar">{selectedWorker.name.trim().split(/\s+/).slice(0, 2).map(part => part[0]?.toLocaleUpperCase()).join('')}</span>
+            <span>{selectedWorker.name}<small>{selectedWorker.role} · ID {selectedWorker.id}</small></span>
+            <small>{MOCK_STORES.filter(store => storeAssignments[store.id] === selectedWorker.id).length} tiendas asignadas</small>
+          </summary>
+          <div className="workers-profile-content">
+            <div className="workers-panel-heading">
+              <div className="workers-detail-title">
+                <div><h2>{selectedWorker.name}</h2><p>Perfil de trabajador</p></div>
               </div>
+              <button type="button" className="workers-close" onClick={() => {
+                setSelectedWorkerId(null);
+                setIsProfileExpanded(false);
+              }}>Cerrar perfil</button>
             </div>
-            <div>
-              <h3>Actividad reciente</h3>
-              <ol className="workers-activity">
-                {MOCK_WORKER_ACTIVITY.map(activity => (
-                  <li key={activity.time}>
-                    <time>{activity.time}</time>
-                    <span>{activity.description}</span>
-                    <strong>{formatMoney(activity.amount * 100)}</strong>
-                  </li>
-                ))}
-              </ol>
-            </div>
+            <details className="workers-store-assignment workers-accordion">
+              <summary>Tiendas asignadas<small>{MOCK_STORES.filter(store => storeAssignments[store.id] === selectedWorker.id).length} tiendas</small></summary>
+              <div className="workers-assignment-content">
+                <div className="workers-section-heading">
+                  <div>
+                    <p>Marca las tiendas de su recorrido. Si ya pertenecen a otro trabajador, se reasignarán.</p>
+                  </div>
+                </div>
+                <div className="workers-store-assignment-grid">
+                  {MOCK_STORES.map(store => {
+                    const isAssigned = storeAssignments[store.id] === selectedWorker.id;
+                    const currentOwner = workers.find(worker => worker.id === storeAssignments[store.id]);
+                    return (
+                      <label className="workers-store-assignment-option" key={store.id}>
+                        <input
+                          type="checkbox"
+                          checked={isAssigned}
+                          aria-label={`${isAssigned ? 'Quitar' : 'Asignar'} ${store.name} ${store.municipality} ${isAssigned ? 'de' : 'a'} ${selectedWorker.name}`}
+                          onChange={() => setStoreAssignments(current => ({
+                            ...current,
+                            [store.id]: isAssigned ? null : selectedWorker.id,
+                          }))}
+                        />
+                        <span>
+                          <strong>{store.name} · {store.municipality}</strong>
+                          <small>{store.address}{store.approximate ? ' · ubicación demo aproximada' : ''}{currentOwner && !isAssigned ? ` · asignada a ${currentOwner.name}` : ''}</small>
+                        </span>
+                      </label>
+                    );
+                  })}
+                </div>
+              </div>
+            </details>
           </div>
-        </section>
+        </details>
       )}
+
+      <details className="workers-accordion workers-page-accordion workers-workdays-outer">
+        <summary>Jornadas, consolidados y facturas<small>{selectedWorker ? selectedWorker.name : 'Todo el equipo'}</small></summary>
+        <div className="workers-workdays-outer-content">
+          <WorkdaysPanel
+            workers={workers}
+            selectedWorker={selectedWorker}
+            onSelectWorker={workerId => {
+              setSelectedWorkerId(workerId);
+              setIsProfileExpanded(Boolean(workerId));
+            }}
+          />
+        </div>
+      </details>
     </div>
   );
 }

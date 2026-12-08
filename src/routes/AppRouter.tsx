@@ -3,6 +3,7 @@ import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 
 import { AppLayout } from '../components/layout/AppLayout';
 import { LicenseGate } from '../components/licensing/LicenseGate';
+import { MockStoreAssignmentsProvider } from '../context/MockStoreAssignments';
 import { TourHelpButton } from '../tour';
 
 const Audit = React.lazy(() =>
@@ -38,10 +39,11 @@ const Reports = React.lazy(() => import('../pages/Reports/Reports'));
 
 export const AppRouter: React.FC = () => (
   <BrowserRouter>
-    <LicenseGate>
-      <AppLayout>
-        <React.Suspense fallback={<p role="status" aria-live="polite">Cargando página…</p>}>
-          <Routes>
+    <MockStoreAssignmentsProvider>
+      <LicenseGate>
+        <AppLayout>
+          <React.Suspense fallback={<p role="status" aria-live="polite">Cargando página…</p>}>
+            <Routes>
             <Route path="/" element={<Navigate to="/inventory" replace />} />
 
             {/* Inventario */}
@@ -81,10 +83,11 @@ export const AppRouter: React.FC = () => (
 
             {/* Configuración */}
             <Route path="/settings" element={<Settings />} />
-          </Routes>
-        </React.Suspense>
-        <TourHelpButton />
-      </AppLayout>
-    </LicenseGate>
+            </Routes>
+          </React.Suspense>
+          <TourHelpButton />
+        </AppLayout>
+      </LicenseGate>
+    </MockStoreAssignmentsProvider>
   </BrowserRouter>
 );
