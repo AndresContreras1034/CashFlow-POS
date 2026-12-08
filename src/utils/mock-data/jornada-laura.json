@@ -1,0 +1,1281 @@
+{
+  "schema_version": 1,
+  "export_id": "exp-demo-002",
+  "exported_at": "2026-01-15T18:25:00-05:00",
+  "source": {
+    "application": "CashFlow-POS",
+    "device_id": "demo-device-02"
+  },
+  "worker": {
+    "id": "demo-worker-02",
+    "name": "Trabajador de prueba 2"
+  },
+  "route": {
+    "id": "demo-route-02",
+    "name": "Ruta de demostraci?n 2",
+    "stops": [
+      {
+        "sequence": 1,
+        "customer_key": "DMOB:001",
+        "customer_name": "Cliente de prueba 01",
+        "location": {
+          "latitude": 0.001,
+          "longitude": -0.001,
+          "accuracy_meters": 50
+        }
+      },
+      {
+        "sequence": 2,
+        "customer_key": "DMOB:002",
+        "customer_name": "Cliente de prueba 02",
+        "location": {
+          "latitude": 0.002,
+          "longitude": -0.002,
+          "accuracy_meters": 50
+        }
+      },
+      {
+        "sequence": 3,
+        "customer_key": "DMOB:003",
+        "customer_name": "Cliente de prueba 03",
+        "location": {
+          "latitude": 0.003,
+          "longitude": -0.003,
+          "accuracy_meters": 50
+        }
+      },
+      {
+        "sequence": 4,
+        "customer_key": "DMOB:004",
+        "customer_name": "Cliente de prueba 04",
+        "location": {
+          "latitude": 0.004,
+          "longitude": -0.004,
+          "accuracy_meters": 50
+        }
+      },
+      {
+        "sequence": 5,
+        "customer_key": "DMOB:005",
+        "customer_name": "Cliente de prueba 05",
+        "location": {
+          "latitude": 0.005,
+          "longitude": -0.005,
+          "accuracy_meters": 50
+        }
+      },
+      {
+        "sequence": 6,
+        "customer_key": "DMOB:006",
+        "customer_name": "Cliente de prueba 06",
+        "location": {
+          "latitude": 0.006,
+          "longitude": -0.006,
+          "accuracy_meters": 50
+        }
+      },
+      {
+        "sequence": 7,
+        "customer_key": "DMOB:007",
+        "customer_name": "Cliente de prueba 07",
+        "location": {
+          "latitude": 0.007,
+          "longitude": -0.007,
+          "accuracy_meters": 50
+        }
+      },
+      {
+        "sequence": 8,
+        "customer_key": "DMOB:008",
+        "customer_name": "Cliente de prueba 08",
+        "location": {
+          "latitude": 0.008,
+          "longitude": -0.008,
+          "accuracy_meters": 50
+        }
+      },
+      {
+        "sequence": 9,
+        "customer_key": "DMOB:009",
+        "customer_name": "Cliente de prueba 09",
+        "location": {
+          "latitude": 0.009,
+          "longitude": -0.009,
+          "accuracy_meters": 50
+        }
+      },
+      {
+        "sequence": 10,
+        "customer_key": "DMOB:010",
+        "customer_name": "Cliente de prueba 10",
+        "location": {
+          "latitude": 0.01,
+          "longitude": -0.01,
+          "accuracy_meters": 50
+        }
+      },
+      {
+        "sequence": 11,
+        "customer_key": "DMOB:011",
+        "customer_name": "Cliente de prueba 11",
+        "location": {
+          "latitude": 0.011,
+          "longitude": -0.011,
+          "accuracy_meters": 50
+        }
+      },
+      {
+        "sequence": 12,
+        "customer_key": "DMOB:012",
+        "customer_name": "Cliente de prueba 12",
+        "location": {
+          "latitude": 0.012,
+          "longitude": -0.012,
+          "accuracy_meters": 50
+        }
+      },
+      {
+        "sequence": 13,
+        "customer_key": "DMOB:013",
+        "customer_name": "Cliente de prueba 13",
+        "location": {
+          "latitude": 0.013,
+          "longitude": -0.013,
+          "accuracy_meters": 50
+        }
+      },
+      {
+        "sequence": 14,
+        "customer_key": "DMOB:014",
+        "customer_name": "Cliente de prueba 14",
+        "location": {
+          "latitude": 0.014,
+          "longitude": -0.014,
+          "accuracy_meters": 50
+        }
+      },
+      {
+        "sequence": 15,
+        "customer_key": "DMOB:015",
+        "customer_name": "Cliente de prueba 15",
+        "location": {
+          "latitude": 0.015,
+          "longitude": -0.015,
+          "accuracy_meters": 50
+        }
+      },
+      {
+        "sequence": 16,
+        "customer_key": "DMOB:016",
+        "customer_name": "Cliente de prueba 16",
+        "location": {
+          "latitude": 0.016,
+          "longitude": -0.016,
+          "accuracy_meters": 50
+        }
+      },
+      {
+        "sequence": 17,
+        "customer_key": "DMOB:017",
+        "customer_name": "Cliente de prueba 17",
+        "location": {
+          "latitude": 0.017,
+          "longitude": -0.017,
+          "accuracy_meters": 50
+        }
+      },
+      {
+        "sequence": 18,
+        "customer_key": "DMOB:018",
+        "customer_name": "Cliente de prueba 18",
+        "location": {
+          "latitude": 0.018,
+          "longitude": -0.018,
+          "accuracy_meters": 50
+        }
+      }
+    ]
+  },
+  "shift": {
+    "id": "demo-02-id-003",
+    "opened_at": "2026-01-15T08:00:00-05:00",
+    "closed_at": "2026-01-15T18:10:00-05:00",
+    "timezone": "America/Bogota",
+    "start_location": {
+      "latitude": 0.019,
+      "longitude": -0.019,
+      "accuracy_meters": 50
+    },
+    "end_location": {
+      "latitude": 0.02,
+      "longitude": -0.02,
+      "accuracy_meters": 50
+    },
+    "breaks": [
+      {
+        "kind": "lunch",
+        "started_at": "2026-01-15T12:25:00-05:00",
+        "ended_at": "2026-01-15T13:00:00-05:00"
+      }
+    ]
+  },
+  "cash": {
+    "opening_amount": 100000,
+    "closing_expected": 100000,
+    "closing_counted": 100000,
+    "notes": "Registro ficticio"
+  },
+  "customers_registered": [
+    {
+      "key": "DMOB:005",
+      "registered_at": "2026-01-15T10:18:00-05:00",
+      "name": "Cliente de prueba 05",
+      "document_type": "NIT",
+      "document_number": "DEMO-DOC-001",
+      "phone": "0000000000",
+      "email": null,
+      "address": "Direcci?n ficticia",
+      "city": "Ciudad de prueba",
+      "location": {
+        "latitude": 0.021,
+        "longitude": -0.021,
+        "accuracy_meters": 50,
+        "captured_at": "2026-01-15T10:18:00-05:00"
+      },
+      "created_by_worker_id": "demo-worker-02"
+    }
+  ],
+  "visits": [
+    {
+      "id": "demo-02-id-004",
+      "sequence": 1,
+      "planned_stop": 1,
+      "customer_key": "DMOB:001",
+      "customer_name": "Cliente de prueba 01",
+      "arrived_at": "2026-01-15T08:20:00-05:00",
+      "departed_at": "2026-01-15T08:40:00-05:00",
+      "checkin_method": "gps",
+      "location": {
+        "latitude": 0.022,
+        "longitude": -0.022,
+        "accuracy_meters": 50,
+        "captured_at": "2026-01-15T08:20:00-05:00"
+      },
+      "outcome": "invoiced",
+      "no_sale_reason": null,
+      "notes": null
+    },
+    {
+      "id": "demo-02-id-005",
+      "sequence": 2,
+      "planned_stop": 2,
+      "customer_key": "DMOB:002",
+      "customer_name": "Cliente de prueba 02",
+      "arrived_at": "2026-01-15T08:50:00-05:00",
+      "departed_at": "2026-01-15T09:12:00-05:00",
+      "checkin_method": "gps",
+      "location": {
+        "latitude": 0.023,
+        "longitude": -0.023,
+        "accuracy_meters": 50,
+        "captured_at": "2026-01-15T08:50:00-05:00"
+      },
+      "outcome": "invoiced",
+      "no_sale_reason": null,
+      "notes": null
+    },
+    {
+      "id": "demo-02-id-006",
+      "sequence": 3,
+      "planned_stop": 3,
+      "customer_key": "DMOB:003",
+      "customer_name": "Cliente de prueba 03",
+      "arrived_at": "2026-01-15T09:20:00-05:00",
+      "departed_at": "2026-01-15T09:44:00-05:00",
+      "checkin_method": "gps",
+      "location": {
+        "latitude": 0.024,
+        "longitude": -0.024,
+        "accuracy_meters": 50,
+        "captured_at": "2026-01-15T09:20:00-05:00"
+      },
+      "outcome": "closed",
+      "no_sale_reason": "closed",
+      "notes": "Registro ficticio"
+    },
+    {
+      "id": "demo-02-id-007",
+      "sequence": 4,
+      "planned_stop": 4,
+      "customer_key": "DMOB:004",
+      "customer_name": "Cliente de prueba 04",
+      "arrived_at": "2026-01-15T09:50:00-05:00",
+      "departed_at": "2026-01-15T10:16:00-05:00",
+      "checkin_method": "gps",
+      "location": {
+        "latitude": 0.025,
+        "longitude": -0.025,
+        "accuracy_meters": 50,
+        "captured_at": "2026-01-15T09:50:00-05:00"
+      },
+      "outcome": "invoiced",
+      "no_sale_reason": null,
+      "notes": null
+    },
+    {
+      "id": "demo-02-id-008",
+      "sequence": 5,
+      "planned_stop": 5,
+      "customer_key": "DMOB:005",
+      "customer_name": "Cliente de prueba 05",
+      "arrived_at": "2026-01-15T10:20:00-05:00",
+      "departed_at": "2026-01-15T10:40:00-05:00",
+      "checkin_method": "gps",
+      "location": {
+        "latitude": 0.026,
+        "longitude": -0.026,
+        "accuracy_meters": 50,
+        "captured_at": "2026-01-15T10:20:00-05:00"
+      },
+      "outcome": "invoiced",
+      "no_sale_reason": null,
+      "notes": null
+    },
+    {
+      "id": "demo-02-id-009",
+      "sequence": 6,
+      "planned_stop": 6,
+      "customer_key": "DMOB:006",
+      "customer_name": "Cliente de prueba 06",
+      "arrived_at": "2026-01-15T10:50:00-05:00",
+      "departed_at": "2026-01-15T11:12:00-05:00",
+      "checkin_method": "gps",
+      "location": {
+        "latitude": 0.027,
+        "longitude": -0.027,
+        "accuracy_meters": 50,
+        "captured_at": "2026-01-15T10:50:00-05:00"
+      },
+      "outcome": "invoiced",
+      "no_sale_reason": null,
+      "notes": null
+    },
+    {
+      "id": "demo-02-id-010",
+      "sequence": 7,
+      "planned_stop": 7,
+      "customer_key": "DMOB:007",
+      "customer_name": "Cliente de prueba 07",
+      "arrived_at": "2026-01-15T11:20:00-05:00",
+      "departed_at": "2026-01-15T11:44:00-05:00",
+      "checkin_method": "gps",
+      "location": {
+        "latitude": 0.028,
+        "longitude": -0.028,
+        "accuracy_meters": 50,
+        "captured_at": "2026-01-15T11:20:00-05:00"
+      },
+      "outcome": "no_sale",
+      "no_sale_reason": "price",
+      "notes": "Registro ficticio"
+    },
+    {
+      "id": "demo-02-id-011",
+      "sequence": 8,
+      "planned_stop": 8,
+      "customer_key": "DMOB:008",
+      "customer_name": "Cliente de prueba 08",
+      "arrived_at": "2026-01-15T11:50:00-05:00",
+      "departed_at": "2026-01-15T12:16:00-05:00",
+      "checkin_method": "gps",
+      "location": {
+        "latitude": 0.029,
+        "longitude": -0.029,
+        "accuracy_meters": 50,
+        "captured_at": "2026-01-15T11:50:00-05:00"
+      },
+      "outcome": "invoiced",
+      "no_sale_reason": null,
+      "notes": null
+    },
+    {
+      "id": "demo-02-id-012",
+      "sequence": 9,
+      "planned_stop": 9,
+      "customer_key": "DMOB:009",
+      "customer_name": "Cliente de prueba 09",
+      "arrived_at": "2026-01-15T13:05:00-05:00",
+      "departed_at": "2026-01-15T13:25:00-05:00",
+      "checkin_method": "gps",
+      "location": {
+        "latitude": 0.03,
+        "longitude": -0.03,
+        "accuracy_meters": 50,
+        "captured_at": "2026-01-15T13:05:00-05:00"
+      },
+      "outcome": "invoiced",
+      "no_sale_reason": null,
+      "notes": null
+    },
+    {
+      "id": "demo-02-id-013",
+      "sequence": 10,
+      "planned_stop": 10,
+      "customer_key": "DMOB:010",
+      "customer_name": "Cliente de prueba 10",
+      "arrived_at": "2026-01-15T13:35:00-05:00",
+      "departed_at": "2026-01-15T13:57:00-05:00",
+      "checkin_method": "gps",
+      "location": {
+        "latitude": 0.031,
+        "longitude": -0.031,
+        "accuracy_meters": 50,
+        "captured_at": "2026-01-15T13:35:00-05:00"
+      },
+      "outcome": "invoiced",
+      "no_sale_reason": null,
+      "notes": null
+    },
+    {
+      "id": "demo-02-id-014",
+      "sequence": 11,
+      "planned_stop": 11,
+      "customer_key": "DMOB:011",
+      "customer_name": "Cliente de prueba 11",
+      "arrived_at": "2026-01-15T14:05:00-05:00",
+      "departed_at": "2026-01-15T14:29:00-05:00",
+      "checkin_method": "gps",
+      "location": {
+        "latitude": 0.032,
+        "longitude": -0.032,
+        "accuracy_meters": 50,
+        "captured_at": "2026-01-15T14:05:00-05:00"
+      },
+      "outcome": "invoiced",
+      "no_sale_reason": null,
+      "notes": null
+    },
+    {
+      "id": "demo-02-id-015",
+      "sequence": 12,
+      "planned_stop": 12,
+      "customer_key": "DMOB:012",
+      "customer_name": "Cliente de prueba 12",
+      "arrived_at": "2026-01-15T14:35:00-05:00",
+      "departed_at": "2026-01-15T15:01:00-05:00",
+      "checkin_method": "gps",
+      "location": {
+        "latitude": 0.033,
+        "longitude": -0.033,
+        "accuracy_meters": 50,
+        "captured_at": "2026-01-15T14:35:00-05:00"
+      },
+      "outcome": "no_sale",
+      "no_sale_reason": "has_stock",
+      "notes": "Registro ficticio"
+    },
+    {
+      "id": "demo-02-id-016",
+      "sequence": 13,
+      "planned_stop": 13,
+      "customer_key": "DMOB:013",
+      "customer_name": "Cliente de prueba 13",
+      "arrived_at": "2026-01-15T15:05:00-05:00",
+      "departed_at": "2026-01-15T15:25:00-05:00",
+      "checkin_method": "gps",
+      "location": {
+        "latitude": 0.034,
+        "longitude": -0.034,
+        "accuracy_meters": 50,
+        "captured_at": "2026-01-15T15:05:00-05:00"
+      },
+      "outcome": "invoiced",
+      "no_sale_reason": null,
+      "notes": null
+    },
+    {
+      "id": "demo-02-id-017",
+      "sequence": 14,
+      "planned_stop": 14,
+      "customer_key": "DMOB:014",
+      "customer_name": "Cliente de prueba 14",
+      "arrived_at": "2026-01-15T15:35:00-05:00",
+      "departed_at": "2026-01-15T15:57:00-05:00",
+      "checkin_method": "gps",
+      "location": {
+        "latitude": 0.035,
+        "longitude": -0.035,
+        "accuracy_meters": 50,
+        "captured_at": "2026-01-15T15:35:00-05:00"
+      },
+      "outcome": "invoiced",
+      "no_sale_reason": null,
+      "notes": null
+    },
+    {
+      "id": "demo-02-id-018",
+      "sequence": 15,
+      "planned_stop": 15,
+      "customer_key": "DMOB:015",
+      "customer_name": "Cliente de prueba 15",
+      "arrived_at": "2026-01-15T16:05:00-05:00",
+      "departed_at": "2026-01-15T16:29:00-05:00",
+      "checkin_method": "gps",
+      "location": {
+        "latitude": 0.036,
+        "longitude": -0.036,
+        "accuracy_meters": 50,
+        "captured_at": "2026-01-15T16:05:00-05:00"
+      },
+      "outcome": "invoiced",
+      "no_sale_reason": null,
+      "notes": null
+    },
+    {
+      "id": "demo-02-id-019",
+      "sequence": 16,
+      "planned_stop": 16,
+      "customer_key": "DMOB:016",
+      "customer_name": "Cliente de prueba 16",
+      "arrived_at": "2026-01-15T16:35:00-05:00",
+      "departed_at": "2026-01-15T17:01:00-05:00",
+      "checkin_method": "gps",
+      "location": {
+        "latitude": 0.037,
+        "longitude": -0.037,
+        "accuracy_meters": 50,
+        "captured_at": "2026-01-15T16:35:00-05:00"
+      },
+      "outcome": "no_sale",
+      "no_sale_reason": "owner_absent",
+      "notes": "Registro ficticio"
+    },
+    {
+      "id": "demo-02-id-020",
+      "sequence": 17,
+      "planned_stop": 17,
+      "customer_key": "DMOB:017",
+      "customer_name": "Cliente de prueba 17",
+      "arrived_at": "2026-01-15T17:05:00-05:00",
+      "departed_at": "2026-01-15T17:25:00-05:00",
+      "checkin_method": "gps",
+      "location": {
+        "latitude": 0.038,
+        "longitude": -0.038,
+        "accuracy_meters": 50,
+        "captured_at": "2026-01-15T17:05:00-05:00"
+      },
+      "outcome": "invoiced",
+      "no_sale_reason": null,
+      "notes": null
+    },
+    {
+      "id": "demo-02-id-021",
+      "sequence": 18,
+      "planned_stop": 18,
+      "customer_key": "DMOB:018",
+      "customer_name": "Cliente de prueba 18",
+      "arrived_at": "2026-01-15T17:35:00-05:00",
+      "departed_at": "2026-01-15T17:57:00-05:00",
+      "checkin_method": "gps",
+      "location": {
+        "latitude": 0.039,
+        "longitude": -0.039,
+        "accuracy_meters": 50,
+        "captured_at": "2026-01-15T17:35:00-05:00"
+      },
+      "outcome": "invoiced",
+      "no_sale_reason": null,
+      "notes": null
+    }
+  ],
+  "sales": [
+    {
+      "id": "demo-02-id-022",
+      "invoice": "DEMO-INVOICE-02-001",
+      "visit_id": "demo-02-id-004",
+      "customer_key": "DMOB:001",
+      "created_at": "2026-01-15T08:29:00-05:00",
+      "status": "completed",
+      "subtotal": 3000,
+      "discount": 0,
+      "tax": 0,
+      "total": 3000,
+      "items": [
+        {
+          "barcode": "DEMO-SKU-001",
+          "name": "Producto de prueba 01",
+          "quantity": 1,
+          "unit_price": 1000,
+          "discount": 0,
+          "tax": 0,
+          "subtotal": 1000
+        },
+        {
+          "barcode": "DEMO-SKU-002",
+          "name": "Producto de prueba 02",
+          "quantity": 1,
+          "unit_price": 1000,
+          "discount": 0,
+          "tax": 0,
+          "subtotal": 1000
+        },
+        {
+          "barcode": "DEMO-SKU-003",
+          "name": "Producto de prueba 03",
+          "quantity": 1,
+          "unit_price": 1000,
+          "discount": 0,
+          "tax": 0,
+          "subtotal": 1000
+        }
+      ],
+      "payments": [
+        {
+          "method": "cash",
+          "amount": 3000
+        }
+      ]
+    },
+    {
+      "id": "demo-02-id-023",
+      "invoice": "DEMO-INVOICE-02-002",
+      "visit_id": "demo-02-id-005",
+      "customer_key": "DMOB:002",
+      "created_at": "2026-01-15T09:00:00-05:00",
+      "status": "completed",
+      "subtotal": 4000,
+      "discount": 0,
+      "tax": 0,
+      "total": 4000,
+      "items": [
+        {
+          "barcode": "DEMO-SKU-001",
+          "name": "Producto de prueba 01",
+          "quantity": 1,
+          "unit_price": 1000,
+          "discount": 0,
+          "tax": 0,
+          "subtotal": 1000
+        },
+        {
+          "barcode": "DEMO-SKU-002",
+          "name": "Producto de prueba 02",
+          "quantity": 1,
+          "unit_price": 1000,
+          "discount": 0,
+          "tax": 0,
+          "subtotal": 1000
+        },
+        {
+          "barcode": "DEMO-SKU-003",
+          "name": "Producto de prueba 03",
+          "quantity": 1,
+          "unit_price": 1000,
+          "discount": 0,
+          "tax": 0,
+          "subtotal": 1000
+        },
+        {
+          "barcode": "DEMO-SKU-004",
+          "name": "Producto de prueba 04",
+          "quantity": 1,
+          "unit_price": 1000,
+          "discount": 0,
+          "tax": 0,
+          "subtotal": 1000
+        }
+      ],
+      "payments": [
+        {
+          "method": "transfer",
+          "amount": 4000
+        }
+      ]
+    },
+    {
+      "id": "demo-02-id-024",
+      "invoice": "DEMO-INVOICE-02-003",
+      "visit_id": "demo-02-id-007",
+      "customer_key": "DMOB:004",
+      "created_at": "2026-01-15T10:01:00-05:00",
+      "status": "completed",
+      "subtotal": 2000,
+      "discount": 0,
+      "tax": 0,
+      "total": 2000,
+      "items": [
+        {
+          "barcode": "DEMO-SKU-001",
+          "name": "Producto de prueba 01",
+          "quantity": 1,
+          "unit_price": 1000,
+          "discount": 0,
+          "tax": 0,
+          "subtotal": 1000
+        },
+        {
+          "barcode": "DEMO-SKU-002",
+          "name": "Producto de prueba 02",
+          "quantity": 1,
+          "unit_price": 1000,
+          "discount": 0,
+          "tax": 0,
+          "subtotal": 1000
+        }
+      ],
+      "payments": [
+        {
+          "method": "card",
+          "amount": 2000
+        }
+      ]
+    },
+    {
+      "id": "demo-02-id-025",
+      "invoice": "DEMO-INVOICE-02-004",
+      "visit_id": "demo-02-id-008",
+      "customer_key": "DMOB:005",
+      "created_at": "2026-01-15T10:28:00-05:00",
+      "status": "completed",
+      "subtotal": 3000,
+      "discount": 0,
+      "tax": 0,
+      "total": 3000,
+      "items": [
+        {
+          "barcode": "DEMO-SKU-001",
+          "name": "Producto de prueba 01",
+          "quantity": 1,
+          "unit_price": 1000,
+          "discount": 0,
+          "tax": 0,
+          "subtotal": 1000
+        },
+        {
+          "barcode": "DEMO-SKU-002",
+          "name": "Producto de prueba 02",
+          "quantity": 1,
+          "unit_price": 1000,
+          "discount": 0,
+          "tax": 0,
+          "subtotal": 1000
+        },
+        {
+          "barcode": "DEMO-SKU-003",
+          "name": "Producto de prueba 03",
+          "quantity": 1,
+          "unit_price": 1000,
+          "discount": 0,
+          "tax": 0,
+          "subtotal": 1000
+        }
+      ],
+      "payments": [
+        {
+          "method": "cash",
+          "amount": 3000
+        },
+        {
+          "method": "transfer",
+          "amount": 0
+        }
+      ],
+      "delivery_date": "2026-01-15T09:00:00-05:00"
+    },
+    {
+      "id": "demo-02-id-026",
+      "invoice": "DEMO-INVOICE-02-005",
+      "visit_id": "demo-02-id-009",
+      "customer_key": "DMOB:006",
+      "created_at": "2026-01-15T10:59:00-05:00",
+      "status": "completed",
+      "subtotal": 4000,
+      "discount": 0,
+      "tax": 0,
+      "total": 4000,
+      "items": [
+        {
+          "barcode": "DEMO-SKU-001",
+          "name": "Producto de prueba 01",
+          "quantity": 1,
+          "unit_price": 1000,
+          "discount": 0,
+          "tax": 0,
+          "subtotal": 1000
+        },
+        {
+          "barcode": "DEMO-SKU-002",
+          "name": "Producto de prueba 02",
+          "quantity": 1,
+          "unit_price": 1000,
+          "discount": 0,
+          "tax": 0,
+          "subtotal": 1000
+        },
+        {
+          "barcode": "DEMO-SKU-003",
+          "name": "Producto de prueba 03",
+          "quantity": 1,
+          "unit_price": 1000,
+          "discount": 0,
+          "tax": 0,
+          "subtotal": 1000
+        },
+        {
+          "barcode": "DEMO-SKU-004",
+          "name": "Producto de prueba 04",
+          "quantity": 1,
+          "unit_price": 1000,
+          "discount": 0,
+          "tax": 0,
+          "subtotal": 1000
+        }
+      ],
+      "payments": [
+        {
+          "method": "transfer",
+          "amount": 4000
+        }
+      ]
+    },
+    {
+      "id": "demo-02-id-027",
+      "invoice": "DEMO-INVOICE-02-006",
+      "visit_id": "demo-02-id-011",
+      "customer_key": "DMOB:008",
+      "created_at": "2026-01-15T12:00:00-05:00",
+      "status": "completed",
+      "subtotal": 2000,
+      "discount": 0,
+      "tax": 0,
+      "total": 2000,
+      "items": [
+        {
+          "barcode": "DEMO-SKU-001",
+          "name": "Producto de prueba 01",
+          "quantity": 1,
+          "unit_price": 1000,
+          "discount": 0,
+          "tax": 0,
+          "subtotal": 1000
+        },
+        {
+          "barcode": "DEMO-SKU-002",
+          "name": "Producto de prueba 02",
+          "quantity": 1,
+          "unit_price": 1000,
+          "discount": 0,
+          "tax": 0,
+          "subtotal": 1000
+        }
+      ],
+      "payments": [
+        {
+          "method": "card",
+          "amount": 2000
+        }
+      ],
+      "observations": "Registro ficticio"
+    },
+    {
+      "id": "demo-02-id-028",
+      "invoice": "DEMO-INVOICE-02-007",
+      "visit_id": "demo-02-id-012",
+      "customer_key": "DMOB:009",
+      "created_at": "2026-01-15T13:16:00-05:00",
+      "status": "completed",
+      "subtotal": 3000,
+      "discount": 0,
+      "tax": 0,
+      "total": 3000,
+      "items": [
+        {
+          "barcode": "DEMO-SKU-001",
+          "name": "Producto de prueba 01",
+          "quantity": 1,
+          "unit_price": 1000,
+          "discount": 0,
+          "tax": 0,
+          "subtotal": 1000
+        },
+        {
+          "barcode": "DEMO-SKU-002",
+          "name": "Producto de prueba 02",
+          "quantity": 1,
+          "unit_price": 1000,
+          "discount": 0,
+          "tax": 0,
+          "subtotal": 1000
+        },
+        {
+          "barcode": "DEMO-SKU-003",
+          "name": "Producto de prueba 03",
+          "quantity": 1,
+          "unit_price": 1000,
+          "discount": 0,
+          "tax": 0,
+          "subtotal": 1000
+        }
+      ],
+      "payments": [
+        {
+          "method": "cash",
+          "amount": 3000
+        }
+      ]
+    },
+    {
+      "id": "demo-02-id-029",
+      "invoice": "DEMO-INVOICE-02-008",
+      "visit_id": "demo-02-id-013",
+      "customer_key": "DMOB:010",
+      "created_at": "2026-01-15T13:43:00-05:00",
+      "status": "completed",
+      "subtotal": 4000,
+      "discount": 0,
+      "tax": 0,
+      "total": 4000,
+      "items": [
+        {
+          "barcode": "DEMO-SKU-001",
+          "name": "Producto de prueba 01",
+          "quantity": 1,
+          "unit_price": 1000,
+          "discount": 0,
+          "tax": 0,
+          "subtotal": 1000
+        },
+        {
+          "barcode": "DEMO-SKU-002",
+          "name": "Producto de prueba 02",
+          "quantity": 1,
+          "unit_price": 1000,
+          "discount": 0,
+          "tax": 0,
+          "subtotal": 1000
+        },
+        {
+          "barcode": "DEMO-SKU-003",
+          "name": "Producto de prueba 03",
+          "quantity": 1,
+          "unit_price": 1000,
+          "discount": 0,
+          "tax": 0,
+          "subtotal": 1000
+        },
+        {
+          "barcode": "DEMO-SKU-004",
+          "name": "Producto de prueba 04",
+          "quantity": 1,
+          "unit_price": 1000,
+          "discount": 0,
+          "tax": 0,
+          "subtotal": 1000
+        }
+      ],
+      "payments": [
+        {
+          "method": "cash",
+          "amount": 4000
+        },
+        {
+          "method": "transfer",
+          "amount": 0
+        }
+      ]
+    },
+    {
+      "id": "demo-02-id-030",
+      "invoice": "DEMO-INVOICE-02-009",
+      "visit_id": "demo-02-id-014",
+      "customer_key": "DMOB:011",
+      "created_at": "2026-01-15T14:14:00-05:00",
+      "status": "completed",
+      "subtotal": 2000,
+      "discount": 0,
+      "tax": 0,
+      "total": 2000,
+      "items": [
+        {
+          "barcode": "DEMO-SKU-001",
+          "name": "Producto de prueba 01",
+          "quantity": 1,
+          "unit_price": 1000,
+          "discount": 0,
+          "tax": 0,
+          "subtotal": 1000
+        },
+        {
+          "barcode": "DEMO-SKU-002",
+          "name": "Producto de prueba 02",
+          "quantity": 1,
+          "unit_price": 1000,
+          "discount": 0,
+          "tax": 0,
+          "subtotal": 1000
+        }
+      ],
+      "payments": [
+        {
+          "method": "card",
+          "amount": 2000
+        }
+      ],
+      "delivery_date": "2026-01-15T09:00:00-05:00"
+    },
+    {
+      "id": "demo-02-id-031",
+      "invoice": "DEMO-INVOICE-02-010",
+      "visit_id": "demo-02-id-016",
+      "customer_key": "DMOB:013",
+      "created_at": "2026-01-15T15:15:00-05:00",
+      "status": "completed",
+      "subtotal": 3000,
+      "discount": 0,
+      "tax": 0,
+      "total": 3000,
+      "items": [
+        {
+          "barcode": "DEMO-SKU-001",
+          "name": "Producto de prueba 01",
+          "quantity": 1,
+          "unit_price": 1000,
+          "discount": 0,
+          "tax": 0,
+          "subtotal": 1000
+        },
+        {
+          "barcode": "DEMO-SKU-002",
+          "name": "Producto de prueba 02",
+          "quantity": 1,
+          "unit_price": 1000,
+          "discount": 0,
+          "tax": 0,
+          "subtotal": 1000
+        },
+        {
+          "barcode": "DEMO-SKU-003",
+          "name": "Producto de prueba 03",
+          "quantity": 1,
+          "unit_price": 1000,
+          "discount": 0,
+          "tax": 0,
+          "subtotal": 1000
+        }
+      ],
+      "payments": [
+        {
+          "method": "cash",
+          "amount": 3000
+        }
+      ]
+    },
+    {
+      "id": "demo-02-id-032",
+      "invoice": "DEMO-INVOICE-02-011",
+      "visit_id": "demo-02-id-017",
+      "customer_key": "DMOB:014",
+      "created_at": "2026-01-15T15:46:00-05:00",
+      "status": "completed",
+      "subtotal": 4000,
+      "discount": 0,
+      "tax": 0,
+      "total": 4000,
+      "items": [
+        {
+          "barcode": "DEMO-SKU-001",
+          "name": "Producto de prueba 01",
+          "quantity": 1,
+          "unit_price": 1000,
+          "discount": 0,
+          "tax": 0,
+          "subtotal": 1000
+        },
+        {
+          "barcode": "DEMO-SKU-002",
+          "name": "Producto de prueba 02",
+          "quantity": 1,
+          "unit_price": 1000,
+          "discount": 0,
+          "tax": 0,
+          "subtotal": 1000
+        },
+        {
+          "barcode": "DEMO-SKU-003",
+          "name": "Producto de prueba 03",
+          "quantity": 1,
+          "unit_price": 1000,
+          "discount": 0,
+          "tax": 0,
+          "subtotal": 1000
+        },
+        {
+          "barcode": "DEMO-SKU-004",
+          "name": "Producto de prueba 04",
+          "quantity": 1,
+          "unit_price": 1000,
+          "discount": 0,
+          "tax": 0,
+          "subtotal": 1000
+        }
+      ],
+      "payments": [
+        {
+          "method": "transfer",
+          "amount": 4000
+        }
+      ]
+    },
+    {
+      "id": "demo-02-id-033",
+      "invoice": "DEMO-INVOICE-02-012",
+      "visit_id": "demo-02-id-018",
+      "customer_key": "DMOB:015",
+      "created_at": "2026-01-15T16:13:00-05:00",
+      "status": "completed",
+      "subtotal": 2000,
+      "discount": 0,
+      "tax": 0,
+      "total": 2000,
+      "items": [
+        {
+          "barcode": "DEMO-SKU-001",
+          "name": "Producto de prueba 01",
+          "quantity": 1,
+          "unit_price": 1000,
+          "discount": 0,
+          "tax": 0,
+          "subtotal": 1000
+        },
+        {
+          "barcode": "DEMO-SKU-002",
+          "name": "Producto de prueba 02",
+          "quantity": 1,
+          "unit_price": 1000,
+          "discount": 0,
+          "tax": 0,
+          "subtotal": 1000
+        }
+      ],
+      "payments": [
+        {
+          "method": "cash",
+          "amount": 2000
+        },
+        {
+          "method": "transfer",
+          "amount": 0
+        }
+      ]
+    },
+    {
+      "id": "demo-02-id-034",
+      "invoice": "DEMO-INVOICE-02-013",
+      "visit_id": "demo-02-id-020",
+      "customer_key": "DMOB:017",
+      "created_at": "2026-01-15T17:14:00-05:00",
+      "status": "completed",
+      "subtotal": 3000,
+      "discount": 0,
+      "tax": 0,
+      "total": 3000,
+      "items": [
+        {
+          "barcode": "DEMO-SKU-001",
+          "name": "Producto de prueba 01",
+          "quantity": 1,
+          "unit_price": 1000,
+          "discount": 0,
+          "tax": 0,
+          "subtotal": 1000
+        },
+        {
+          "barcode": "DEMO-SKU-002",
+          "name": "Producto de prueba 02",
+          "quantity": 1,
+          "unit_price": 1000,
+          "discount": 0,
+          "tax": 0,
+          "subtotal": 1000
+        },
+        {
+          "barcode": "DEMO-SKU-003",
+          "name": "Producto de prueba 03",
+          "quantity": 1,
+          "unit_price": 1000,
+          "discount": 0,
+          "tax": 0,
+          "subtotal": 1000
+        }
+      ],
+      "payments": [
+        {
+          "method": "cash",
+          "amount": 3000
+        }
+      ]
+    },
+    {
+      "id": "demo-02-id-035",
+      "invoice": "DEMO-INVOICE-02-014",
+      "visit_id": "demo-02-id-021",
+      "customer_key": "DMOB:018",
+      "created_at": "2026-01-15T17:45:00-05:00",
+      "status": "completed",
+      "subtotal": 4000,
+      "discount": 0,
+      "tax": 0,
+      "total": 4000,
+      "items": [
+        {
+          "barcode": "DEMO-SKU-001",
+          "name": "Producto de prueba 01",
+          "quantity": 1,
+          "unit_price": 1000,
+          "discount": 0,
+          "tax": 0,
+          "subtotal": 1000
+        },
+        {
+          "barcode": "DEMO-SKU-002",
+          "name": "Producto de prueba 02",
+          "quantity": 1,
+          "unit_price": 1000,
+          "discount": 0,
+          "tax": 0,
+          "subtotal": 1000
+        },
+        {
+          "barcode": "DEMO-SKU-003",
+          "name": "Producto de prueba 03",
+          "quantity": 1,
+          "unit_price": 1000,
+          "discount": 0,
+          "tax": 0,
+          "subtotal": 1000
+        },
+        {
+          "barcode": "DEMO-SKU-004",
+          "name": "Producto de prueba 04",
+          "quantity": 1,
+          "unit_price": 1000,
+          "discount": 0,
+          "tax": 0,
+          "subtotal": 1000
+        }
+      ],
+      "payments": [
+        {
+          "method": "transfer",
+          "amount": 4000
+        }
+      ]
+    }
+  ],
+  "summary": {
+    "visits_count": 18,
+    "sales_count": 14,
+    "sales_total": 43000
+  }
+}
