@@ -1,12 +1,21 @@
 import { useEffect, useState, useCallback, useRef } from 'react';
+import { save } from '@tauri-apps/plugin-dialog';
 import type { Sale, SaleDetail, SaleFilterDto, SaleStatus, VoidSaleDto } from '../../types';
 import { listSales, getSale, voidSale, assignSaleCustomer } from '../../services/sales.service';
 import { CustomerPicker, type CustomerRef } from '../../components/customers/CustomerPicker';
-import { getCustomerNames } from '../../services/customers.service';
+import { getCustomer, getCustomerNames } from '../../services/customers.service';
 import { printSaleTicket } from '../../services/billing.service';
+import { savePurchasePdf } from '../../services/purchases.service';
 import { formatMoney } from '../../utils/format';
 import { actorField } from '../../utils/preferences';
 import { parseSaleNumber, presetRange, type SaleDatePreset } from '../../utils/salesFilters';
+import { errorMessage } from '../../utils/audit';
+import {
+  createWorkdayInvoicesPdf,
+  invoiceFileName,
+  type InvoiceOrientation,
+} from '../../utils/workdayInvoicePdf';
+import { createSalesHistoryInvoice } from '../../utils/salesHistoryInvoice';
 import './SalesHistory.css';
 
 const statusLabel: Record<SaleStatus, string> = {
@@ -52,6 +61,10 @@ export default function SalesHistory() {
   const [printing, setPrinting] = useState(false);
   const [printError, setPrintError] = useState<string | null>(null);
   const [printSuccess, setPrintSuccess] = useState(false);
+  const [pdfSaving, setPdfSaving] = useState(false);
+  const [pdfError, setPdfError] = useState<string | null>(null);
+  const [pdfSuccess, setPdfSuccess] = useState(false);
+  const [pdfOrientation, setPdfOrientation] = useState<InvoiceOrientation>('portrait');
   const [voidFormOpen, setVoidFormOpen] = useState(false);
   const [voidTarget, setVoidTarget] = useState<VoidSaleDto['target_status']>('cancelled');
   const [voidReason, setVoidReason] = useState('');
@@ -173,6 +186,8 @@ export default function SalesHistory() {
     setError(null);
     setPrintError(null);
     setPrintSuccess(false);
+    setPdfError(null);
+    setPdfSuccess(false);
     try {
       const detail = await getSale(id);
       setSelected(detail);
@@ -190,6 +205,8 @@ export default function SalesHistory() {
     setAssignOpen(false);
     setPrintError(null);
     setPrintSuccess(false);
+    setPdfError(null);
+    setPdfSuccess(false);
   }
 
   async function handlePrint() {
@@ -204,6 +221,36 @@ export default function SalesHistory() {
       setPrintError(String(e));
     } finally {
       setPrinting(false);
+    }
+  }
+
+  async function handleDownloadPdf() {
+    if (!selected || selected.status !== 'completed' || pdfSaving) return;
+    setPdfSaving(true);
+    setPdfError(null);
+    setPdfSuccess(false);
+    try {
+      const customer = selected.customer_id === null
+        ? null
+        : await getCustomer(selected.customer_id);
+      const invoice = createSalesHistoryInvoice(selected, customer);
+      const pdf = createWorkdayInvoicesPdf([invoice], pdfOrientation);
+      const bytes = new Uint8Array(pdf.output('arraybuffer'));
+      if (bytes.length === 0 || bytes.length > 20 * 1024 * 1024) {
+        throw new Error('El PDF está vacío o supera el límite de 20 MB.');
+      }
+      const path = await save({
+        defaultPath: `${invoiceFileName(`factura-${selected.id}`)}.pdf`,
+        filters: [{ name: 'PDF', extensions: ['pdf'] }],
+      });
+      if (!path) return;
+      const pdfPath = /\.pdf$/i.test(path) ? path : `${path}.pdf`;
+      await savePurchasePdf(pdfPath, Array.from(bytes));
+      setPdfSuccess(true);
+    } catch (cause) {
+      setPdfError(`No se pudo guardar la factura PDF: ${errorMessage(cause)}`);
+    } finally {
+      setPdfSaving(false);
     }
   }
 
@@ -397,8 +444,31 @@ export default function SalesHistory() {
                 <div className="sales-history-modal-header">
                   <h2>Venta #{selected.id}</h2>
                   <div className="sales-history-modal-actions">
+                    <label className="sales-history-pdf-orientation">
+                      <span>PDF</span>
+                      <select
+                        className="form-input"
+                        aria-label="Orientación del PDF"
+                        value={pdfOrientation}
+                        onChange={event => setPdfOrientation(event.target.value as InvoiceOrientation)}
+                        disabled={pdfSaving}
+                      >
+                        <option value="portrait">Vertical</option>
+                        <option value="landscape">Horizontal</option>
+                      </select>
+                    </label>
                     <button
                       className="btn btn-primary"
+                      type="button"
+                      onClick={() => void handleDownloadPdf()}
+                      disabled={pdfSaving || selected.status !== 'completed'}
+                      title={selected.status !== 'completed' ? 'Solo se pueden generar facturas de ventas completadas' : undefined}
+                    >
+                      {pdfSaving ? 'Generando…' : 'Descargar factura PDF'}
+                    </button>
+                    <button
+                      className="btn"
+                      type="button"
                       onClick={handlePrint}
                       disabled={printing}
                     >
@@ -411,6 +481,10 @@ export default function SalesHistory() {
                 {printError && <div className="form-error">{printError}</div>}
                 {printSuccess && (
                   <div className="sales-history-print-success">Ticket enviado a la impresora.</div>
+                )}
+                {pdfError && <div className="form-error">{pdfError}</div>}
+                {pdfSuccess && (
+                  <div className="sales-history-print-success">Factura PDF guardada.</div>
                 )}
 
                 <p className="sales-history-meta">
