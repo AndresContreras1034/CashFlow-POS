@@ -3,7 +3,6 @@ import type { CreateSalePaymentDto, PaymentMethod, VariantWithProduct } from '..
 import { findByBarcode, searchVariants, getVariant } from '../../services/inventory.service';
 import { createSale } from '../../services/sales.service';
 import { printSaleTicket } from '../../services/billing.service';
-import { getCurrentCashSession } from '../../services/cash.service';
 import { getCustomer } from '../../services/customers.service';
 import { CustomerPicker, type CustomerRef } from '../../components/customers/CustomerPicker';
 import { formatMoney, parseMoneyInput, minorToInput, moneyStep } from '../../utils/format';
@@ -16,7 +15,7 @@ import {
 import {
   addHeld,
   heldTotal,
-  pruneHeld,
+  loadHeld,
   removeHeld,
   type HeldSale,
 } from '../../utils/heldSales';
@@ -35,8 +34,6 @@ export default function Sales() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
-  const [cashOpen, setCashOpen] = useState<boolean | null>(null);
-  const [cashSessionId, setCashSessionId] = useState<number | null>(null);
   const [heldSales, setHeldSales] = useState<HeldSale[]>([]);
   const [customer, setCustomer] = useState<CustomerRef | null>(null);
   const [heldReviewPending, setHeldReviewPending] = useState(false);
@@ -69,27 +66,13 @@ export default function Sales() {
   const submittingRef = useRef(false);
   const resumingHeldRef = useRef(false);
 
-  const refreshCash = useCallback(async () => {
+  useEffect(() => {
     try {
-      const current = await getCurrentCashSession();
-      const currentSessionId = current?.id ?? null;
-      setCashOpen(current !== null);
-      setCashSessionId(currentSessionId);
-      try {
-        const pruned = pruneHeld(window.localStorage, currentSessionId);
-        setHeldSales(pruned);
-      } catch (storageError) {
-        setNotice(String(storageError));
-      }
-    } catch {
-      setCashOpen(null);
-      setCashSessionId(null);
+      setHeldSales(loadHeld(window.localStorage));
+    } catch (storageError) {
+      setNotice(String(storageError));
     }
   }, []);
-
-  useEffect(() => {
-    void refreshCash();
-  }, [refreshCash]);
 
   const cashReceived =
     cashReceivedInput.trim() === '' ? null : parseMoneyInput(cashReceivedInput);
@@ -105,7 +88,6 @@ export default function Sales() {
     oversold,
     hasInvalidDiscount,
   } = computeCheckout({ lines: cart, payments, isCourtesyFlag: isCourtesy, cashReceived });
-  const cashBlocked = cashOpen === false;
   const heldIssuesRemain = cart.some((line) => heldLineIssues[line.variant_id] !== undefined);
 
   useEffect(() => {
@@ -236,13 +218,9 @@ export default function Sales() {
   }, []);
 
   function saveCurrentCart() {
-    if (cashSessionId === null || cashOpen !== true) {
-      setNotice('Se requiere un turno de caja abierto para guardar en espera.');
-      return;
-    }
     try {
       const result = addHeld(window.localStorage, {
-        session_id: cashSessionId,
+        session_id: null,
         is_courtesy: isCourtesy,
         courtesy_reason: courtesyReason,
         customer,
@@ -411,8 +389,7 @@ export default function Sales() {
     setPrintError(null);
     setClearPending(false);
     if (clearTimerRef.current) clearTimeout(clearTimerRef.current);
-    void refreshCash();
-  }, [refreshCash, clearCurrentCart]);
+  }, [clearCurrentCart]);
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
@@ -537,11 +514,7 @@ export default function Sales() {
         }
       }
     } catch (e) {
-      const message = String(e);
-      setError(message);
-      if (message.toLowerCase().includes('turno de caja')) {
-        void refreshCash();
-      }
+      setError(String(e));
     } finally {
       submittingRef.current = false;
       setConfirming(false);
@@ -630,7 +603,7 @@ export default function Sales() {
       <div className="sales-card sales-held-section">
         <h2>Ventas en espera ({heldSales.length}/5) - no están registradas ni reservan stock</h2>
         {heldSales.length === 0 ? (
-          <p className="sales-meta">No hay ventas en espera para este turno.</p>
+          <p className="sales-meta">No hay ventas en espera en esta terminal.</p>
         ) : (
           <ul className="sales-held-list">
             {heldSales.map((entry) => (
@@ -676,12 +649,6 @@ export default function Sales() {
                 className="btn"
                 type="button"
                 onClick={saveCurrentCart}
-                disabled={cashSessionId === null || cashOpen !== true}
-                title={
-                  cashSessionId === null || cashOpen !== true
-                    ? 'Abre un turno de caja para guardar en espera'
-                    : undefined
-                }
               >
                 Guardar en espera
               </button>
@@ -931,14 +898,6 @@ export default function Sales() {
               : `Sobran ${formatMoney(-remaining)}`}
           </div>
 
-          {cashBlocked && (
-            <div className="form-error">
-              No hay un turno de caja abierto: no se pueden registrar ventas.
-              <button className="btn" onClick={() => void refreshCash()}>
-                Reintentar
-              </button>
-            </div>
-          )}
           {oversold && (
             <div className="sales-stock-warning">
               Hay productos que superan el stock mostrado; el servidor confirmará.
@@ -961,7 +920,6 @@ export default function Sales() {
               hasInvalidDiscount ||
               heldIssuesRemain ||
               (heldReviewPending && !heldReviewAcknowledged) ||
-              cashBlocked ||
               (courtesyMode && !courtesyReason.trim())
             }
             onClick={handleConfirmSale}
