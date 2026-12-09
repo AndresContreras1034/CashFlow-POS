@@ -132,7 +132,7 @@ export const Sidebar: React.FC = () => {
         />
       </div>
       <div className="sidebar-date" aria-label={`Fecha: ${dateLabel}`}>
-        {dateLabel}
+        {dateLabel.charAt(0).toUpperCase() + dateLabel.slice(1)}
       </div>
       <time className="sidebar-clock" aria-label={`Hora: ${timeLabel}`}>
         {timeLabel}
