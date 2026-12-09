@@ -14,27 +14,9 @@ import { BackupStatusBadge } from '../backup/BackupStatusBadge';
 import brandLogo from '../../assets/mundo-de-sabores-logo.png';
 import './Sidebar.css';
 
-export const Sidebar: React.FC = () => {
-  const [termsOpen, setTermsOpen] = useState(false);
-  const { settings } = useSettings();
-  const navigate = useNavigate();
+/** Componente aparte: así el reloj no redibuja todo el menú cada segundo. */
+const SidebarClock: React.FC<{ timezone: string }> = ({ timezone }) => {
   const [now, setNow] = useState(() => new Date());
-  const [shortcuts, setShortcuts] = useState(() => {
-    try {
-      return readNavigationShortcuts();
-    } catch (error) {
-      console.error('No se pudieron leer los atajos:', error);
-      return {};
-    }
-  });
-  const [navigationVisibility, setNavigationVisibility] = useState<NavigationVisibility>(() => {
-    try {
-      return readNavigationVisibility();
-    } catch (error) {
-      console.error('No se pudo leer la visibilidad del menú:', error);
-      return {};
-    }
-  });
 
   useEffect(() => {
     let interval: number | undefined;
@@ -60,6 +42,54 @@ export const Sidebar: React.FC = () => {
       document.removeEventListener('visibilitychange', startClock);
     };
   }, []);
+
+  const dateLabel = new Intl.DateTimeFormat('es-CO', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+    timeZone: timezone,
+  }).format(now);
+  const timeLabel = new Intl.DateTimeFormat('es-CO', {
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hour12: false,
+    timeZone: timezone,
+  }).format(now);
+
+  return (
+    <>
+      <div className="sidebar-date" aria-label={`Fecha: ${dateLabel}`}>
+        {dateLabel.charAt(0).toUpperCase() + dateLabel.slice(1)}
+      </div>
+      <time className="sidebar-clock" aria-label={`Hora: ${timeLabel}`}>
+        {timeLabel}
+      </time>
+    </>
+  );
+};
+
+export const Sidebar: React.FC = () => {
+  const [termsOpen, setTermsOpen] = useState(false);
+  const { settings } = useSettings();
+  const navigate = useNavigate();
+  const [shortcuts, setShortcuts] = useState(() => {
+    try {
+      return readNavigationShortcuts();
+    } catch (error) {
+      console.error('No se pudieron leer los atajos:', error);
+      return {};
+    }
+  });
+  const [navigationVisibility, setNavigationVisibility] = useState<NavigationVisibility>(() => {
+    try {
+      return readNavigationVisibility();
+    } catch (error) {
+      console.error('No se pudo leer la visibilidad del menú:', error);
+      return {};
+    }
+  });
 
   const refreshShortcuts = useCallback(() => {
     try {
@@ -107,21 +137,6 @@ export const Sidebar: React.FC = () => {
     return () => window.removeEventListener('keydown', handleShortcut);
   }, [navigate, shortcuts]);
 
-  const dateLabel = new Intl.DateTimeFormat('es-CO', {
-    weekday: 'long',
-    day: 'numeric',
-    month: 'long',
-    year: 'numeric',
-    timeZone: settings.timezone,
-  }).format(now);
-  const timeLabel = new Intl.DateTimeFormat('es-CO', {
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-    hour12: false,
-    timeZone: settings.timezone,
-  }).format(now);
-
   return (
     <aside className="sidebar">
       <div className="sidebar-logo">
@@ -131,12 +146,7 @@ export const Sidebar: React.FC = () => {
           alt="Mundo de Sabores Dulcería"
         />
       </div>
-      <div className="sidebar-date" aria-label={`Fecha: ${dateLabel}`}>
-        {dateLabel.charAt(0).toUpperCase() + dateLabel.slice(1)}
-      </div>
-      <time className="sidebar-clock" aria-label={`Hora: ${timeLabel}`}>
-        {timeLabel}
-      </time>
+      <SidebarClock timezone={settings.timezone} />
 
       <nav className="sidebar-nav">
         {NAVIGATION_SHORTCUTS.filter(item => navigationVisibility[item.path] !== false).map(item => (
