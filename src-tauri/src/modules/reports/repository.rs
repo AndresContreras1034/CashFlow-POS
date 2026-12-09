@@ -168,11 +168,19 @@ pub(super) const ALLOCATED_ITEMS_CTES: &str = r#",
     multi_item_gross_allocations AS (
         SELECT
             multi_item_base.*,
+            -- Sin descuento (total = subtotal) no hace falta prorratear.
             CASE
                 WHEN sale_subtotal = 0 THEN 0::NUMERIC
+                WHEN sale_total = sale_subtotal THEN item_subtotal
                 ELSE ROUND(cumulative_subtotal * sale_total / sale_subtotal)
                      - ROUND((cumulative_subtotal - item_subtotal) * sale_total / sale_subtotal)
-            END AS gross_alloc
+            END AS gross_alloc,
+            -- Suma acumulada de gross_alloc, sin necesitar otra ventana.
+            CASE
+                WHEN sale_subtotal = 0 THEN 0::NUMERIC
+                WHEN sale_total = sale_subtotal THEN cumulative_subtotal
+                ELSE ROUND(cumulative_subtotal * sale_total / sale_subtotal)
+            END AS cumulative_gross
         FROM multi_item_base
     ),
     multi_item_allocations AS (
@@ -185,20 +193,9 @@ pub(super) const ALLOCATED_ITEMS_CTES: &str = r#",
             fully_costed,
             gross_alloc,
             CASE
-                WHEN sale_total = 0 THEN 0::NUMERIC
-                ELSE ROUND(
-                    SUM(gross_alloc) OVER (
-                        PARTITION BY sale_id ORDER BY item_id
-                        ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW
-                    ) * sale_tax / sale_total
-                ) - ROUND(
-                    (
-                        SUM(gross_alloc) OVER (
-                            PARTITION BY sale_id ORDER BY item_id
-                            ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW
-                        ) - gross_alloc
-                    ) * sale_tax / sale_total
-                )
+                WHEN sale_total = 0 OR sale_tax = 0 THEN 0::NUMERIC
+                ELSE ROUND(cumulative_gross * sale_tax / sale_total)
+                     - ROUND((cumulative_gross - gross_alloc) * sale_tax / sale_total)
             END AS tax_alloc
         FROM multi_item_gross_allocations
     ),
@@ -770,20 +767,7 @@ pub async fn fetch_stale_products(
                    v.stock,
                    v.cost,
                    (v.stock::NUMERIC * v.cost::NUMERIC)::BIGINT AS stock_value_at_cost,
-                   (v.cost = 0) AS cost_missing,
-                   (
-                       $2::DATE - (
-                           SELECT MAX((prior.created_at AT TIME ZONE $3)::DATE)
-                           FROM sales prior
-                           WHERE prior.status = 'completed'
-                             AND prior.created_at < ($1::DATE::TIMESTAMP AT TIME ZONE $3)
-                             AND EXISTS (
-                                 SELECT 1 FROM sale_items prior_item
-                                 WHERE prior_item.sale_id = prior.id
-                                   AND prior_item.variant_id = v.id
-                             )
-                       )
-                   )::BIGINT AS days_since_last_sale
+                   (v.cost = 0) AS cost_missing
                FROM product_variants v
                JOIN products p ON p.id = v.product_id
                WHERE v.is_active
@@ -809,21 +793,37 @@ pub async fn fetch_stale_products(
                    COUNT(*) FILTER (WHERE cost = 0)::BIGINT AS total_without_cost
                FROM stale_products
            )
+           ,
+           ranked AS (
+               SELECT *
+               FROM stale_products
+               ORDER BY stock_value_at_cost DESC, variant_id ASC
+               LIMIT $5
+           )
            SELECT
-               stale_products.variant_id,
-               stale_products.product_name,
-               stale_products.attributes,
-               stale_products.stock,
-               stale_products.stock_value_at_cost,
-               stale_products.cost_missing,
-               stale_products.days_since_last_sale,
+               ranked.variant_id,
+               ranked.product_name,
+               ranked.attributes,
+               ranked.stock,
+               ranked.stock_value_at_cost,
+               ranked.cost_missing,
+               -- Solo se calcula para las filas que se muestran.
+               (
+                   $2::DATE - (
+                       SELECT MAX((prior.created_at AT TIME ZONE $3)::DATE)
+                       FROM sale_items prior_item
+                       JOIN sales prior ON prior.id = prior_item.sale_id
+                       WHERE prior_item.variant_id = ranked.variant_id
+                         AND prior.status = 'completed'
+                         AND prior.created_at < ($1::DATE::TIMESTAMP AT TIME ZONE $3)
+                   )
+               )::BIGINT AS days_since_last_sale,
                stale_totals.total_value_at_cost,
                stale_totals.total_rows,
                stale_totals.total_without_cost
-           FROM stale_products
+           FROM ranked
            CROSS JOIN stale_totals
-           ORDER BY stale_products.stock_value_at_cost DESC, stale_products.variant_id ASC
-           LIMIT $5"#,
+           ORDER BY ranked.stock_value_at_cost DESC, ranked.variant_id ASC"#,
     )
     .bind(range.from)
     .bind(range.to)

@@ -1033,8 +1033,8 @@ pub async fn get_kardex(
            WHERE ($1::INT  IS NULL OR m.variant_id = $1)
              AND ($2::INT  IS NULL OR v.product_id = $2)
              AND ($3::TEXT IS NULL OR m.movement_type::TEXT = $3)
-             AND ($4::DATE IS NULL OR m.created_at::DATE >= $4::DATE)
-             AND ($5::DATE IS NULL OR m.created_at::DATE <= $5::DATE)
+             AND ($4::DATE IS NULL OR m.created_at >= $4::DATE::TIMESTAMPTZ)
+             AND ($5::DATE IS NULL OR m.created_at < ($5::DATE + 1)::TIMESTAMPTZ)
            ORDER BY m.created_at DESC, m.id DESC
            LIMIT $6 OFFSET $7"#,
     )
@@ -1054,8 +1054,8 @@ pub async fn get_kardex(
          WHERE ($1::INT  IS NULL OR m.variant_id = $1)
            AND ($2::INT  IS NULL OR v.product_id = $2)
            AND ($3::TEXT IS NULL OR m.movement_type::TEXT = $3)
-           AND ($4::DATE IS NULL OR m.created_at::DATE >= $4::DATE)
-           AND ($5::DATE IS NULL OR m.created_at::DATE <= $5::DATE)",
+           AND ($4::DATE IS NULL OR m.created_at >= $4::DATE::TIMESTAMPTZ)
+           AND ($5::DATE IS NULL OR m.created_at < ($5::DATE + 1)::TIMESTAMPTZ)",
         filter.variant_id,
         filter.product_id,
         filter.movement_type,

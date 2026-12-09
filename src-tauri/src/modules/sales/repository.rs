@@ -827,9 +827,9 @@ pub async fn list_sales(
            WHERE ($1::TEXT IS NULL OR status::TEXT = $1)
              AND ($2::INT  IS NULL OR customer_id = $2)
              AND ($3::DATE IS NULL OR
-                  (created_at AT TIME ZONE (SELECT timezone FROM app_settings WHERE id = 1))::DATE >= $3)
+                  created_at >= ($3::DATE::TIMESTAMP AT TIME ZONE (SELECT timezone FROM app_settings WHERE id = 1)))
              AND ($4::DATE IS NULL OR
-                  (created_at AT TIME ZONE (SELECT timezone FROM app_settings WHERE id = 1))::DATE <= $4)
+                  created_at < (($4::DATE + 1)::TIMESTAMP AT TIME ZONE (SELECT timezone FROM app_settings WHERE id = 1)))
              AND ($5::INT IS NULL OR id = $5)
              AND ($6::TEXT IS NULL OR EXISTS
                   (SELECT 1 FROM sale_payments sp WHERE sp.sale_id = sales.id AND sp.method::TEXT = $6))
@@ -854,9 +854,9 @@ pub async fn list_sales(
            WHERE ($1::TEXT IS NULL OR status::TEXT = $1)
              AND ($2::INT  IS NULL OR customer_id = $2)
              AND ($3::DATE IS NULL OR
-                  (created_at AT TIME ZONE (SELECT timezone FROM app_settings WHERE id = 1))::DATE >= $3)
+                  created_at >= ($3::DATE::TIMESTAMP AT TIME ZONE (SELECT timezone FROM app_settings WHERE id = 1)))
              AND ($4::DATE IS NULL OR
-                  (created_at AT TIME ZONE (SELECT timezone FROM app_settings WHERE id = 1))::DATE <= $4)
+                  created_at < (($4::DATE + 1)::TIMESTAMP AT TIME ZONE (SELECT timezone FROM app_settings WHERE id = 1)))
              AND ($5::INT IS NULL OR id = $5)
              AND ($6::TEXT IS NULL OR EXISTS
                   (SELECT 1 FROM sale_payments sp WHERE sp.sale_id = sales.id AND sp.method::TEXT = $6))
@@ -878,9 +878,9 @@ pub async fn list_sales(
              AND ($1::TEXT IS NULL OR status::TEXT = $1)
              AND ($2::INT IS NULL OR customer_id = $2)
              AND ($3::DATE IS NULL OR
-                  (created_at AT TIME ZONE (SELECT timezone FROM app_settings WHERE id = 1))::DATE >= $3)
+                  created_at >= ($3::DATE::TIMESTAMP AT TIME ZONE (SELECT timezone FROM app_settings WHERE id = 1)))
              AND ($4::DATE IS NULL OR
-                  (created_at AT TIME ZONE (SELECT timezone FROM app_settings WHERE id = 1))::DATE <= $4)
+                  created_at < (($4::DATE + 1)::TIMESTAMP AT TIME ZONE (SELECT timezone FROM app_settings WHERE id = 1)))
              AND ($5::INT IS NULL OR id = $5)
              AND ($6::TEXT IS NULL OR EXISTS
                   (SELECT 1 FROM sale_payments sp WHERE sp.sale_id = sales.id AND sp.method::TEXT = $6))

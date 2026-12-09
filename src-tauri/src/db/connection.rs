@@ -24,6 +24,15 @@ pub async fn init_db() -> Result<DbPool, sqlx::Error> {
         .min_connections(2)
         .acquire_timeout(Duration::from_secs(5))
         .idle_timeout(Duration::from_secs(300))
+        // Con los 4 MB por defecto, los reportes grandes ordenan en disco.
+        .after_connect(|connection, _| {
+            Box::pin(async move {
+                sqlx::query("SET work_mem = '32MB'")
+                    .execute(connection)
+                    .await?;
+                Ok(())
+            })
+        })
         .connect(&database_url)
         .await?;
 
