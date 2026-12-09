@@ -14,6 +14,7 @@ import './Customers.css';
 
 const PAGE_SIZE = 20;
 type ActiveFilter = 'active' | 'inactive' | 'all';
+type CustomersSection = 'directory' | 'map';
 
 type Dialog =
   | { kind: 'none' }
@@ -22,6 +23,7 @@ type Dialog =
   | { kind: 'edit'; customer: CustomerOverview };
 
 export default function Customers() {
+  const [activeSection, setActiveSection] = useState<CustomersSection>('directory');
   const [searchInput, setSearchInput] = useState('');
   const search = useDebounce(searchInput.trim(), 400);
   const [activeFilter, setActiveFilter] = useState<ActiveFilter>('active');
@@ -107,166 +109,192 @@ export default function Customers() {
         </button>
       </header>
 
-      <section className="customers-filters" aria-label="Filtros de clientes">
-        <div className="customers-field customers-field-grow">
-          <label htmlFor="customers-search">Buscar</label>
-          <input
-            id="customers-search"
-            className="customers-input"
-            type="text"
-            maxLength={100}
-            placeholder="Nombre, documento, teléfono o email…"
-            value={searchInput}
-            onChange={event => setSearchInput(event.target.value)}
-          />
-        </div>
-        <div className="customers-field">
-          <label htmlFor="customers-active">Estado</label>
-          <select
-            id="customers-active"
-            className="customers-input"
-            value={activeFilter}
-            onChange={event => setActiveFilter(event.target.value as ActiveFilter)}
-          >
-            <option value="active">Activos</option>
-            <option value="inactive">Inactivos</option>
-            <option value="all">Todos</option>
-          </select>
-        </div>
+      <nav className="customers-section-nav" aria-label="Secciones de clientes">
         <button
           type="button"
-          className="customers-btn"
-          disabled={!filtersActive}
-          onClick={() => {
-            setSearchInput('');
-            setActiveFilter('active');
-          }}
+          className={activeSection === 'directory' ? 'customers-section-tab customers-section-tab--active' : 'customers-section-tab'}
+          aria-pressed={activeSection === 'directory'}
+          onClick={() => setActiveSection('directory')}
         >
-          Limpiar
+          Directorio
         </button>
-      </section>
-
-      <CustomersMap onSelectCustomer={id => setDialog({ kind: 'detail', id })} />
-
-      <p className="customers-status" role="status" aria-live="polite">{status}</p>
-
-      {error && (
-        <div className="customers-error" role="alert">
-          <p>{error}</p>
-          <button type="button" className="customers-btn customers-btn-primary" onClick={refresh}>
-            Reintentar
-          </button>
-        </div>
-      )}
-
-      {!error && !loading && customers.length === 0 && (
-        <div className="customers-empty">
-          {filtersActive ? (
-            'Ningún cliente coincide con los filtros.'
-          ) : (
-            <>
-              <p>Aún no hay clientes registrados.</p>
-              <button
-                type="button"
-                className="customers-btn customers-btn-primary"
-                onClick={() => setDialog({ kind: 'create' })}
-              >
-                Registrar el primer cliente
-              </button>
-            </>
-          )}
-        </div>
-      )}
-
-      {customers.length > 0 && (
-        <div className={loading ? 'customers-results customers-results--loading' : 'customers-results'}>
-          <div className="customers-table-wrap">
-            <table className="customers-table">
-              <thead>
-                <tr>
-                  <th>Cliente</th>
-                  <th>Contacto</th>
-                  <th className="customers-num">Compras</th>
-                  <th className="customers-num">Total comprado</th>
-                  <th>Última compra</th>
-                  <th>Estado</th>
-                </tr>
-              </thead>
-              <tbody>
-                {customers.map(customer => (
-                  <tr
-                    key={customer.id}
-                    className={
-                      customer.is_active
-                        ? 'customers-row'
-                        : 'customers-row customers-row--inactive'
-                    }
-                    onClick={() => setDialog({ kind: 'detail', id: customer.id })}
-                  >
-                    <td>
-                      <button
-                        type="button"
-                        className="customers-link"
-                        onClick={event => {
-                          event.stopPropagation();
-                          setDialog({ kind: 'detail', id: customer.id });
-                        }}
-                      >
-                        {customer.name}
-                      </button>
-                      {customer.document_type && customer.document_number && (
-                        <span className="customers-sub">
-                          {customer.document_type} {customer.document_number}
-                        </span>
-                      )}
-                    </td>
-                    <td>
-                      {customer.phone ?? '—'}
-                      {customer.email && <span className="customers-sub">{customer.email}</span>}
-                    </td>
-                    <td className="customers-num">{customer.sales_count}</td>
-                    <td className="customers-num">{formatMoney(customer.total_spent)}</td>
-                    <td>
-                      {customer.last_purchase_at ? formatDate(customer.last_purchase_at) : '—'}
-                    </td>
-                    <td>
-                      <span
-                        className={
-                          customer.is_active
-                            ? 'customers-badge customers-badge-ok'
-                            : 'customers-badge'
-                        }
-                      >
-                        {customer.is_active ? 'Activo' : 'Inactivo'}
-                      </span>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      )}
-
-      <nav className="customers-pagination" aria-label="Paginación">
         <button
           type="button"
-          className="customers-btn"
-          disabled={loading || page <= 1}
-          onClick={() => setPage(current => current - 1)}
+          className={activeSection === 'map' ? 'customers-section-tab customers-section-tab--active' : 'customers-section-tab'}
+          aria-pressed={activeSection === 'map'}
+          onClick={() => setActiveSection('map')}
         >
-          ← Anterior
-        </button>
-        <span>Página {page} de {totalPages}</span>
-        <button
-          type="button"
-          className="customers-btn"
-          disabled={loading || !result || page >= totalPages}
-          onClick={() => setPage(current => current + 1)}
-        >
-          Siguiente →
+          Mapa y zonas
         </button>
       </nav>
+
+      {activeSection === 'directory' ? (
+        <section className="customers-directory" aria-label="Directorio de clientes">
+          <section className="customers-filters" aria-label="Filtros de clientes">
+            <div className="customers-field customers-field-grow">
+              <label htmlFor="customers-search">Buscar</label>
+              <input
+                id="customers-search"
+                className="customers-input"
+                type="text"
+                maxLength={100}
+                placeholder="Nombre, documento, teléfono o email…"
+                value={searchInput}
+                onChange={event => setSearchInput(event.target.value)}
+              />
+            </div>
+            <div className="customers-field">
+              <label htmlFor="customers-active">Estado</label>
+              <select
+                id="customers-active"
+                className="customers-input"
+                value={activeFilter}
+                onChange={event => setActiveFilter(event.target.value as ActiveFilter)}
+              >
+                <option value="active">Activos</option>
+                <option value="inactive">Inactivos</option>
+                <option value="all">Todos</option>
+              </select>
+            </div>
+            <button
+              type="button"
+              className="customers-btn"
+              disabled={!filtersActive}
+              onClick={() => {
+                setSearchInput('');
+                setActiveFilter('active');
+              }}
+            >
+              Limpiar
+            </button>
+          </section>
+
+          <div className="customers-results-meta">
+            <span className="customers-status" role="status" aria-live="polite">{status}</span>
+            {result && !loading && <span>Página {page} de {totalPages}</span>}
+          </div>
+
+          {error && (
+            <div className="customers-error" role="alert">
+              <p>{error}</p>
+              <button type="button" className="customers-btn customers-btn-primary" onClick={refresh}>
+                Reintentar
+              </button>
+            </div>
+          )}
+
+          {!error && !loading && customers.length === 0 && (
+            <div className="customers-empty">
+              {filtersActive ? (
+                'Ningún cliente coincide con los filtros.'
+              ) : (
+                <>
+                  <p>Aún no hay clientes registrados.</p>
+                  <button
+                    type="button"
+                    className="customers-btn customers-btn-primary"
+                    onClick={() => setDialog({ kind: 'create' })}
+                  >
+                    Registrar el primer cliente
+                  </button>
+                </>
+              )}
+            </div>
+          )}
+
+          {customers.length > 0 && (
+            <div className={loading ? 'customers-results customers-results--loading' : 'customers-results'}>
+              <div className="customers-table-wrap">
+                <table className="customers-table">
+                  <thead>
+                    <tr>
+                      <th>Cliente</th>
+                      <th>Contacto</th>
+                      <th className="customers-num">Compras</th>
+                      <th className="customers-num">Total comprado</th>
+                      <th>Última compra</th>
+                      <th>Estado</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {customers.map(customer => (
+                      <tr
+                        key={customer.id}
+                        className={
+                          customer.is_active
+                            ? 'customers-row'
+                            : 'customers-row customers-row--inactive'
+                        }
+                        onClick={() => setDialog({ kind: 'detail', id: customer.id })}
+                      >
+                        <td>
+                          <button
+                            type="button"
+                            className="customers-link"
+                            onClick={event => {
+                              event.stopPropagation();
+                              setDialog({ kind: 'detail', id: customer.id });
+                            }}
+                          >
+                            {customer.name}
+                          </button>
+                          {customer.document_type && customer.document_number && (
+                            <span className="customers-sub">
+                              {customer.document_type} {customer.document_number}
+                            </span>
+                          )}
+                        </td>
+                        <td>
+                          {customer.phone ?? '—'}
+                          {customer.email && <span className="customers-sub">{customer.email}</span>}
+                        </td>
+                        <td className="customers-num">{customer.sales_count}</td>
+                        <td className="customers-num">{formatMoney(customer.total_spent)}</td>
+                        <td>
+                          {customer.last_purchase_at ? formatDate(customer.last_purchase_at) : '—'}
+                        </td>
+                        <td>
+                          <span
+                            className={
+                              customer.is_active
+                                ? 'customers-badge customers-badge-ok'
+                                : 'customers-badge'
+                            }
+                          >
+                            {customer.is_active ? 'Activo' : 'Inactivo'}
+                          </span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+
+          <nav className="customers-pagination" aria-label="Paginación">
+            <button
+              type="button"
+              className="customers-btn"
+              disabled={loading || page <= 1}
+              onClick={() => setPage(current => current - 1)}
+            >
+              ← Anterior
+            </button>
+            <span>Página {page} de {totalPages}</span>
+            <button
+              type="button"
+              className="customers-btn"
+              disabled={loading || !result || page >= totalPages}
+              onClick={() => setPage(current => current + 1)}
+            >
+              Siguiente →
+            </button>
+          </nav>
+        </section>
+      ) : (
+        <CustomersMap onSelectCustomer={id => setDialog({ kind: 'detail', id })} />
+      )}
 
       {dialog.kind === 'create' && (
         <Modal title="Nuevo cliente" onClose={closeDialog} width={640}>
