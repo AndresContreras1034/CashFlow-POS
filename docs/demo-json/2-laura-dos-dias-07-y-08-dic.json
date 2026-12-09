@@ -1,0 +1,2270 @@
+{
+  "workdays": [
+    {
+      "schema_version": 1,
+      "export_id": "exp-w2-20261207",
+      "exported_at": "2026-12-07T18:25:00-05:00",
+      "source": {
+        "application": "CashFlow-POS",
+        "device_id": "tablet-ruta-02"
+      },
+      "worker": {
+        "id": "w2",
+        "name": "Laura Méndez"
+      },
+      "route": {
+        "id": "route-w2-20261207",
+        "name": "Ruta Tequendama - Sur",
+        "stops": [
+          {
+            "sequence": 1,
+            "customer_key": "NIT:900651001-1",
+            "customer_name": "Supermercado Anapoima",
+            "location": {
+              "latitude": 4.55,
+              "longitude": -74.536,
+              "accuracy_meters": 18
+            }
+          },
+          {
+            "sequence": 2,
+            "customer_key": "NIT:900651002-1",
+            "customer_name": "Ara Anapoima Carrera 3",
+            "location": {
+              "latitude": 4.5517,
+              "longitude": -74.5342,
+              "accuracy_meters": 19
+            }
+          },
+          {
+            "sequence": 3,
+            "customer_key": "NIT:900651003-1",
+            "customer_name": "D1 Anapoima",
+            "location": {
+              "latitude": 4.5522,
+              "longitude": -74.5355,
+              "accuracy_meters": 20
+            }
+          },
+          {
+            "sequence": 4,
+            "customer_key": "NIT:900651004-1",
+            "customer_name": "Ara Anapoima Calle 12",
+            "location": {
+              "latitude": 4.5504,
+              "longitude": -74.5339,
+              "accuracy_meters": 21
+            }
+          },
+          {
+            "sequence": 5,
+            "customer_key": "local:w2-20261207-c1",
+            "customer_name": "Tienda La Primavera",
+            "location": {
+              "latitude": 4.5512,
+              "longitude": -74.5363,
+              "accuracy_meters": 22
+            }
+          },
+          {
+            "sequence": 6,
+            "customer_key": "NIT:900651006-1",
+            "customer_name": "Abarrotes San José",
+            "location": {
+              "latitude": 4.5497,
+              "longitude": -74.5347,
+              "accuracy_meters": 23
+            }
+          },
+          {
+            "sequence": 7,
+            "customer_key": "NIT:900651007-1",
+            "customer_name": "Tienda El Porvenir",
+            "location": {
+              "latitude": 4.552,
+              "longitude": -74.5338,
+              "accuracy_meters": 24
+            }
+          },
+          {
+            "sequence": 8,
+            "customer_key": "NIT:900651008-1",
+            "customer_name": "Minimercado El Puente",
+            "location": {
+              "latitude": 4.5215,
+              "longitude": -74.5939,
+              "accuracy_meters": 25
+            }
+          },
+          {
+            "sequence": 9,
+            "customer_key": "NIT:900651009-1",
+            "customer_name": "Tienda La Rivera",
+            "location": {
+              "latitude": 4.5202,
+              "longitude": -74.5933,
+              "accuracy_meters": 18
+            }
+          },
+          {
+            "sequence": 10,
+            "customer_key": "NIT:900651010-1",
+            "customer_name": "Abarrotes El Centro",
+            "location": {
+              "latitude": 4.52,
+              "longitude": -74.594,
+              "accuracy_meters": 19
+            }
+          },
+          {
+            "sequence": 11,
+            "customer_key": "NIT:900651011-1",
+            "customer_name": "Mercado San Pedro",
+            "location": {
+              "latitude": 4.5217,
+              "longitude": -74.5922,
+              "accuracy_meters": 20
+            }
+          },
+          {
+            "sequence": 12,
+            "customer_key": "NIT:900651012-1",
+            "customer_name": "Tienda El Progreso",
+            "location": {
+              "latitude": 4.5222,
+              "longitude": -74.5935,
+              "accuracy_meters": 21
+            }
+          },
+          {
+            "sequence": 13,
+            "customer_key": "NIT:900651013-1",
+            "customer_name": "Minimercado Los Sauces",
+            "location": {
+              "latitude": 4.5204,
+              "longitude": -74.5919,
+              "accuracy_meters": 22
+            }
+          },
+          {
+            "sequence": 14,
+            "customer_key": "NIT:900651014-1",
+            "customer_name": "Tienda La Esperanza",
+            "location": {
+              "latitude": 4.4382,
+              "longitude": -74.5243,
+              "accuracy_meters": 23
+            }
+          },
+          {
+            "sequence": 15,
+            "customer_key": "NIT:900651015-1",
+            "customer_name": "Minimercado La 6",
+            "location": {
+              "latitude": 4.4367,
+              "longitude": -74.5227,
+              "accuracy_meters": 24
+            }
+          },
+          {
+            "sequence": 16,
+            "customer_key": "NIT:900651016-1",
+            "customer_name": "Abarrotes El Cafe",
+            "location": {
+              "latitude": 4.439,
+              "longitude": -74.5218,
+              "accuracy_meters": 25
+            }
+          },
+          {
+            "sequence": 17,
+            "customer_key": "NIT:900651017-1",
+            "customer_name": "Mercado La Plaza",
+            "location": {
+              "latitude": 4.4385,
+              "longitude": -74.5239,
+              "accuracy_meters": 18
+            }
+          },
+          {
+            "sequence": 18,
+            "customer_key": "NIT:900651018-1",
+            "customer_name": "Tienda El Recuerdo",
+            "location": {
+              "latitude": 4.4372,
+              "longitude": -74.5233,
+              "accuracy_meters": 19
+            }
+          }
+        ]
+      },
+      "shift": {
+        "id": "shift-w2-20261207",
+        "opened_at": "2026-12-07T08:00:00-05:00",
+        "closed_at": "2026-12-07T18:10:00-05:00",
+        "timezone": "America/Bogota",
+        "start_location": {
+          "latitude": 4.55,
+          "longitude": -74.536,
+          "accuracy_meters": 18
+        },
+        "end_location": {
+          "latitude": 4.4372,
+          "longitude": -74.5233,
+          "accuracy_meters": 19
+        },
+        "breaks": [
+          {
+            "kind": "lunch",
+            "started_at": "2026-12-07T12:25:00-05:00",
+            "ended_at": "2026-12-07T13:00:00-05:00"
+          }
+        ]
+      },
+      "cash": {
+        "opening_amount": 20000000,
+        "closing_expected": 87398000,
+        "closing_counted": 87548000,
+        "notes": "Diferencia registrada al cierre y pendiente de revisi?n."
+      },
+      "customers_registered": [
+        {
+          "key": "local:w2-20261207-c1",
+          "registered_at": "2026-12-07T10:18:00-05:00",
+          "name": "Tienda La Primavera",
+          "document_type": "NIT",
+          "document_number": "901212006-7",
+          "phone": "3105550276",
+          "email": null,
+          "address": "Carrera 7 # 12-16, Anapoima, Cundinamarca",
+          "city": "Anapoima",
+          "location": {
+            "latitude": 4.5512,
+            "longitude": -74.5363,
+            "accuracy_meters": 22,
+            "captured_at": "2026-12-07T10:18:00-05:00"
+          },
+          "created_by_worker_id": "w2"
+        }
+      ],
+      "visits": [
+        {
+          "id": "visit-w2-20261207-01",
+          "sequence": 1,
+          "planned_stop": 1,
+          "customer_key": "NIT:900651001-1",
+          "customer_name": "Supermercado Anapoima",
+          "arrived_at": "2026-12-07T08:20:00-05:00",
+          "departed_at": "2026-12-07T08:40:00-05:00",
+          "checkin_method": "gps",
+          "location": {
+            "latitude": 4.55,
+            "longitude": -74.536,
+            "accuracy_meters": 18,
+            "captured_at": "2026-12-07T08:20:00-05:00"
+          },
+          "outcome": "invoiced",
+          "no_sale_reason": null,
+          "notes": null
+        },
+        {
+          "id": "visit-w2-20261207-02",
+          "sequence": 2,
+          "planned_stop": 2,
+          "customer_key": "NIT:900651002-1",
+          "customer_name": "Ara Anapoima Carrera 3",
+          "arrived_at": "2026-12-07T08:50:00-05:00",
+          "departed_at": "2026-12-07T09:12:00-05:00",
+          "checkin_method": "gps",
+          "location": {
+            "latitude": 4.5517,
+            "longitude": -74.5342,
+            "accuracy_meters": 19,
+            "captured_at": "2026-12-07T08:50:00-05:00"
+          },
+          "outcome": "invoiced",
+          "no_sale_reason": null,
+          "notes": null
+        },
+        {
+          "id": "visit-w2-20261207-03",
+          "sequence": 3,
+          "planned_stop": 3,
+          "customer_key": "NIT:900651003-1",
+          "customer_name": "D1 Anapoima",
+          "arrived_at": "2026-12-07T09:20:00-05:00",
+          "departed_at": "2026-12-07T09:44:00-05:00",
+          "checkin_method": "gps",
+          "location": {
+            "latitude": 4.5522,
+            "longitude": -74.5355,
+            "accuracy_meters": 20,
+            "captured_at": "2026-12-07T09:20:00-05:00"
+          },
+          "outcome": "closed",
+          "no_sale_reason": "closed",
+          "notes": "El local estaba cerrado; se deja pendiente para otra visita."
+        },
+        {
+          "id": "visit-w2-20261207-04",
+          "sequence": 4,
+          "planned_stop": 4,
+          "customer_key": "NIT:900651004-1",
+          "customer_name": "Ara Anapoima Calle 12",
+          "arrived_at": "2026-12-07T09:50:00-05:00",
+          "departed_at": "2026-12-07T10:16:00-05:00",
+          "checkin_method": "gps",
+          "location": {
+            "latitude": 4.5504,
+            "longitude": -74.5339,
+            "accuracy_meters": 21,
+            "captured_at": "2026-12-07T09:50:00-05:00"
+          },
+          "outcome": "invoiced",
+          "no_sale_reason": null,
+          "notes": null
+        },
+        {
+          "id": "visit-w2-20261207-05",
+          "sequence": 5,
+          "planned_stop": 5,
+          "customer_key": "local:w2-20261207-c1",
+          "customer_name": "Tienda La Primavera",
+          "arrived_at": "2026-12-07T10:20:00-05:00",
+          "departed_at": "2026-12-07T10:40:00-05:00",
+          "checkin_method": "gps",
+          "location": {
+            "latitude": 4.5512,
+            "longitude": -74.5363,
+            "accuracy_meters": 22,
+            "captured_at": "2026-12-07T10:20:00-05:00"
+          },
+          "outcome": "invoiced",
+          "no_sale_reason": null,
+          "notes": null
+        },
+        {
+          "id": "visit-w2-20261207-06",
+          "sequence": 6,
+          "planned_stop": 6,
+          "customer_key": "NIT:900651006-1",
+          "customer_name": "Abarrotes San José",
+          "arrived_at": "2026-12-07T10:50:00-05:00",
+          "departed_at": "2026-12-07T11:12:00-05:00",
+          "checkin_method": "gps",
+          "location": {
+            "latitude": 4.5497,
+            "longitude": -74.5347,
+            "accuracy_meters": 23,
+            "captured_at": "2026-12-07T10:50:00-05:00"
+          },
+          "outcome": "invoiced",
+          "no_sale_reason": null,
+          "notes": null
+        },
+        {
+          "id": "visit-w2-20261207-07",
+          "sequence": 7,
+          "planned_stop": 7,
+          "customer_key": "NIT:900651007-1",
+          "customer_name": "Tienda El Porvenir",
+          "arrived_at": "2026-12-07T11:20:00-05:00",
+          "departed_at": "2026-12-07T11:44:00-05:00",
+          "checkin_method": "gps",
+          "location": {
+            "latitude": 4.552,
+            "longitude": -74.5338,
+            "accuracy_meters": 24,
+            "captured_at": "2026-12-07T11:20:00-05:00"
+          },
+          "outcome": "no_sale",
+          "no_sale_reason": "price",
+          "notes": "El encargado solicita revisar precios en la pr?xima visita."
+        },
+        {
+          "id": "visit-w2-20261207-08",
+          "sequence": 8,
+          "planned_stop": 8,
+          "customer_key": "NIT:900651008-1",
+          "customer_name": "Minimercado El Puente",
+          "arrived_at": "2026-12-07T11:50:00-05:00",
+          "departed_at": "2026-12-07T12:16:00-05:00",
+          "checkin_method": "gps",
+          "location": {
+            "latitude": 4.5215,
+            "longitude": -74.5939,
+            "accuracy_meters": 25,
+            "captured_at": "2026-12-07T11:50:00-05:00"
+          },
+          "outcome": "invoiced",
+          "no_sale_reason": null,
+          "notes": null
+        },
+        {
+          "id": "visit-w2-20261207-09",
+          "sequence": 9,
+          "planned_stop": 9,
+          "customer_key": "NIT:900651009-1",
+          "customer_name": "Tienda La Rivera",
+          "arrived_at": "2026-12-07T13:05:00-05:00",
+          "departed_at": "2026-12-07T13:25:00-05:00",
+          "checkin_method": "gps",
+          "location": {
+            "latitude": 4.5202,
+            "longitude": -74.5933,
+            "accuracy_meters": 18,
+            "captured_at": "2026-12-07T13:05:00-05:00"
+          },
+          "outcome": "invoiced",
+          "no_sale_reason": null,
+          "notes": null
+        },
+        {
+          "id": "visit-w2-20261207-10",
+          "sequence": 10,
+          "planned_stop": 10,
+          "customer_key": "NIT:900651010-1",
+          "customer_name": "Abarrotes El Centro",
+          "arrived_at": "2026-12-07T13:35:00-05:00",
+          "departed_at": "2026-12-07T13:57:00-05:00",
+          "checkin_method": "gps",
+          "location": {
+            "latitude": 4.52,
+            "longitude": -74.594,
+            "accuracy_meters": 19,
+            "captured_at": "2026-12-07T13:35:00-05:00"
+          },
+          "outcome": "invoiced",
+          "no_sale_reason": null,
+          "notes": null
+        },
+        {
+          "id": "visit-w2-20261207-11",
+          "sequence": 11,
+          "planned_stop": 11,
+          "customer_key": "NIT:900651011-1",
+          "customer_name": "Mercado San Pedro",
+          "arrived_at": "2026-12-07T14:05:00-05:00",
+          "departed_at": "2026-12-07T14:29:00-05:00",
+          "checkin_method": "gps",
+          "location": {
+            "latitude": 4.5217,
+            "longitude": -74.5922,
+            "accuracy_meters": 20,
+            "captured_at": "2026-12-07T14:05:00-05:00"
+          },
+          "outcome": "invoiced",
+          "no_sale_reason": null,
+          "notes": null
+        },
+        {
+          "id": "visit-w2-20261207-12",
+          "sequence": 12,
+          "planned_stop": 12,
+          "customer_key": "NIT:900651012-1",
+          "customer_name": "Tienda El Progreso",
+          "arrived_at": "2026-12-07T14:35:00-05:00",
+          "departed_at": "2026-12-07T15:01:00-05:00",
+          "checkin_method": "gps",
+          "location": {
+            "latitude": 4.5222,
+            "longitude": -74.5935,
+            "accuracy_meters": 21,
+            "captured_at": "2026-12-07T14:35:00-05:00"
+          },
+          "outcome": "no_sale",
+          "no_sale_reason": "has_stock",
+          "notes": "El cliente a?n tiene inventario suficiente."
+        },
+        {
+          "id": "visit-w2-20261207-13",
+          "sequence": 13,
+          "planned_stop": 13,
+          "customer_key": "NIT:900651013-1",
+          "customer_name": "Minimercado Los Sauces",
+          "arrived_at": "2026-12-07T15:05:00-05:00",
+          "departed_at": "2026-12-07T15:25:00-05:00",
+          "checkin_method": "gps",
+          "location": {
+            "latitude": 4.5204,
+            "longitude": -74.5919,
+            "accuracy_meters": 22,
+            "captured_at": "2026-12-07T15:05:00-05:00"
+          },
+          "outcome": "invoiced",
+          "no_sale_reason": null,
+          "notes": null
+        },
+        {
+          "id": "visit-w2-20261207-14",
+          "sequence": 14,
+          "planned_stop": 14,
+          "customer_key": "NIT:900651014-1",
+          "customer_name": "Tienda La Esperanza",
+          "arrived_at": "2026-12-07T15:35:00-05:00",
+          "departed_at": "2026-12-07T15:57:00-05:00",
+          "checkin_method": "gps",
+          "location": {
+            "latitude": 4.4382,
+            "longitude": -74.5243,
+            "accuracy_meters": 23,
+            "captured_at": "2026-12-07T15:35:00-05:00"
+          },
+          "outcome": "invoiced",
+          "no_sale_reason": null,
+          "notes": null
+        }
+      ],
+      "sales": [
+        {
+          "id": "sale-w2-20261207-1",
+          "invoice": "W2-20261207-001",
+          "visit_id": "visit-w2-20261207-01",
+          "customer_key": "NIT:900651001-1",
+          "created_at": "2026-12-07T08:29:00-05:00",
+          "status": "completed",
+          "subtotal": 16600000,
+          "discount": 0,
+          "tax": 0,
+          "total": 16600000,
+          "items": [
+            {
+              "barcode": "7700000000043",
+              "name": "Gomitas Trululu 80 g",
+              "quantity": 10,
+              "unit_price": 420000,
+              "discount": 0,
+              "tax": 0,
+              "subtotal": 4200000
+            },
+            {
+              "barcode": "7700000000050",
+              "name": "Papas Margarita 105 g",
+              "quantity": 15,
+              "unit_price": 480000,
+              "discount": 0,
+              "tax": 0,
+              "subtotal": 7200000
+            },
+            {
+              "barcode": "7700000000067",
+              "name": "De Todito 45 g",
+              "quantity": 20,
+              "unit_price": 260000,
+              "discount": 0,
+              "tax": 0,
+              "subtotal": 5200000
+            }
+          ],
+          "payments": [
+            {
+              "method": "cash",
+              "amount": 16600000
+            }
+          ]
+        },
+        {
+          "id": "sale-w2-20261207-2",
+          "invoice": "W2-20261207-002",
+          "visit_id": "visit-w2-20261207-02",
+          "customer_key": "NIT:900651002-1",
+          "created_at": "2026-12-07T09:00:00-05:00",
+          "status": "completed",
+          "subtotal": 24810400,
+          "discount": 0,
+          "tax": 0,
+          "total": 24810400,
+          "items": [
+            {
+              "barcode": "7700000000050",
+              "name": "Papas Margarita 105 g",
+              "quantity": 14,
+              "unit_price": 480000,
+              "discount": 0,
+              "tax": 0,
+              "subtotal": 6720000
+            },
+            {
+              "barcode": "7700000000067",
+              "name": "De Todito 45 g",
+              "quantity": 19,
+              "unit_price": 260000,
+              "discount": 0,
+              "tax": 0,
+              "subtotal": 4940000
+            },
+            {
+              "barcode": "7700000000012",
+              "name": "Dolex 500 mg x 10",
+              "quantity": 20,
+              "unit_price": 550000,
+              "discount": 0,
+              "tax": 0,
+              "subtotal": 11000000
+            },
+            {
+              "barcode": "7700000000029",
+              "name": "Pony Malta lata 330 ml",
+              "quantity": 8,
+              "unit_price": 280000,
+              "discount": 89600,
+              "tax": 0,
+              "subtotal": 2150400
+            }
+          ],
+          "payments": [
+            {
+              "method": "transfer",
+              "amount": 24810400
+            }
+          ]
+        },
+        {
+          "id": "sale-w2-20261207-3",
+          "invoice": "W2-20261207-003",
+          "visit_id": "visit-w2-20261207-04",
+          "customer_key": "NIT:900651004-1",
+          "created_at": "2026-12-07T10:01:00-05:00",
+          "status": "completed",
+          "subtotal": 15130000,
+          "discount": 0,
+          "tax": 0,
+          "total": 15130000,
+          "items": [
+            {
+              "barcode": "7700000000067",
+              "name": "De Todito 45 g",
+              "quantity": 18,
+              "unit_price": 260000,
+              "discount": 0,
+              "tax": 0,
+              "subtotal": 4680000
+            },
+            {
+              "barcode": "7700000000012",
+              "name": "Dolex 500 mg x 10",
+              "quantity": 19,
+              "unit_price": 550000,
+              "discount": 0,
+              "tax": 0,
+              "subtotal": 10450000
+            }
+          ],
+          "payments": [
+            {
+              "method": "card",
+              "amount": 15130000
+            }
+          ]
+        },
+        {
+          "id": "sale-w2-20261207-4",
+          "invoice": "W2-20261207-004",
+          "visit_id": "visit-w2-20261207-05",
+          "customer_key": "local:w2-20261207-c1",
+          "created_at": "2026-12-07T10:28:00-05:00",
+          "status": "completed",
+          "subtotal": 18220000,
+          "discount": 0,
+          "tax": 0,
+          "total": 18220000,
+          "items": [
+            {
+              "barcode": "7700000000012",
+              "name": "Dolex 500 mg x 10",
+              "quantity": 18,
+              "unit_price": 550000,
+              "discount": 0,
+              "tax": 0,
+              "subtotal": 9900000
+            },
+            {
+              "barcode": "7700000000029",
+              "name": "Pony Malta lata 330 ml",
+              "quantity": 23,
+              "unit_price": 280000,
+              "discount": 100000,
+              "tax": 0,
+              "subtotal": 6340000
+            },
+            {
+              "barcode": "7700000000036",
+              "name": "Bon Bon Bum fresa",
+              "quantity": 11,
+              "unit_price": 180000,
+              "discount": 0,
+              "tax": 0,
+              "subtotal": 1980000
+            }
+          ],
+          "payments": [
+            {
+              "method": "cash",
+              "amount": 7288000
+            },
+            {
+              "method": "transfer",
+              "amount": 10932000
+            }
+          ],
+          "delivery_date": "2026-12-07T09:00:00-05:00"
+        },
+        {
+          "id": "sale-w2-20261207-5",
+          "invoice": "W2-20261207-005",
+          "visit_id": "visit-w2-20261207-06",
+          "customer_key": "NIT:900651006-1",
+          "created_at": "2026-12-07T10:59:00-05:00",
+          "status": "completed",
+          "subtotal": 21840000,
+          "discount": 0,
+          "tax": 0,
+          "total": 21840000,
+          "items": [
+            {
+              "barcode": "7700000000029",
+              "name": "Pony Malta lata 330 ml",
+              "quantity": 22,
+              "unit_price": 280000,
+              "discount": 100000,
+              "tax": 0,
+              "subtotal": 6060000
+            },
+            {
+              "barcode": "7700000000036",
+              "name": "Bon Bon Bum fresa",
+              "quantity": 10,
+              "unit_price": 180000,
+              "discount": 0,
+              "tax": 0,
+              "subtotal": 1800000
+            },
+            {
+              "barcode": "7700000000043",
+              "name": "Gomitas Trululu 80 g",
+              "quantity": 15,
+              "unit_price": 420000,
+              "discount": 0,
+              "tax": 0,
+              "subtotal": 6300000
+            },
+            {
+              "barcode": "7700000000050",
+              "name": "Papas Margarita 105 g",
+              "quantity": 16,
+              "unit_price": 480000,
+              "discount": 0,
+              "tax": 0,
+              "subtotal": 7680000
+            }
+          ],
+          "payments": [
+            {
+              "method": "transfer",
+              "amount": 21840000
+            }
+          ]
+        },
+        {
+          "id": "sale-w2-20261207-6",
+          "invoice": "W2-20261207-006",
+          "visit_id": "visit-w2-20261207-08",
+          "customer_key": "NIT:900651008-1",
+          "created_at": "2026-12-07T12:00:00-05:00",
+          "status": "completed",
+          "subtotal": 7500000,
+          "discount": 0,
+          "tax": 0,
+          "total": 7500000,
+          "items": [
+            {
+              "barcode": "7700000000036",
+              "name": "Bon Bon Bum fresa",
+              "quantity": 9,
+              "unit_price": 180000,
+              "discount": 0,
+              "tax": 0,
+              "subtotal": 1620000
+            },
+            {
+              "barcode": "7700000000043",
+              "name": "Gomitas Trululu 80 g",
+              "quantity": 14,
+              "unit_price": 420000,
+              "discount": 0,
+              "tax": 0,
+              "subtotal": 5880000
+            }
+          ],
+          "payments": [
+            {
+              "method": "card",
+              "amount": 7500000
+            }
+          ],
+          "observations": "Pedido confirmado por el encargado; entrega en la siguiente ruta."
+        },
+        {
+          "id": "sale-w2-20261207-7",
+          "invoice": "W2-20261207-007",
+          "visit_id": "visit-w2-20261207-09",
+          "customer_key": "NIT:900651009-1",
+          "created_at": "2026-12-07T13:16:00-05:00",
+          "status": "completed",
+          "subtotal": 17120000,
+          "discount": 0,
+          "tax": 0,
+          "total": 17120000,
+          "items": [
+            {
+              "barcode": "7700000000043",
+              "name": "Gomitas Trululu 80 g",
+              "quantity": 13,
+              "unit_price": 420000,
+              "discount": 0,
+              "tax": 0,
+              "subtotal": 5460000
+            },
+            {
+              "barcode": "7700000000050",
+              "name": "Papas Margarita 105 g",
+              "quantity": 14,
+              "unit_price": 480000,
+              "discount": 0,
+              "tax": 0,
+              "subtotal": 6720000
+            },
+            {
+              "barcode": "7700000000067",
+              "name": "De Todito 45 g",
+              "quantity": 19,
+              "unit_price": 260000,
+              "discount": 0,
+              "tax": 0,
+              "subtotal": 4940000
+            }
+          ],
+          "payments": [
+            {
+              "method": "cash",
+              "amount": 17120000
+            }
+          ]
+        },
+        {
+          "id": "sale-w2-20261207-8",
+          "invoice": "W2-20261207-008",
+          "visit_id": "visit-w2-20261207-10",
+          "customer_key": "NIT:900651010-1",
+          "created_at": "2026-12-07T13:43:00-05:00",
+          "status": "completed",
+          "subtotal": 26550000,
+          "discount": 0,
+          "tax": 0,
+          "total": 26550000,
+          "items": [
+            {
+              "barcode": "7700000000050",
+              "name": "Papas Margarita 105 g",
+              "quantity": 13,
+              "unit_price": 480000,
+              "discount": 0,
+              "tax": 0,
+              "subtotal": 6240000
+            },
+            {
+              "barcode": "7700000000067",
+              "name": "De Todito 45 g",
+              "quantity": 18,
+              "unit_price": 260000,
+              "discount": 0,
+              "tax": 0,
+              "subtotal": 4680000
+            },
+            {
+              "barcode": "7700000000012",
+              "name": "Dolex 500 mg x 10",
+              "quantity": 23,
+              "unit_price": 550000,
+              "discount": 100000,
+              "tax": 0,
+              "subtotal": 12550000
+            },
+            {
+              "barcode": "7700000000029",
+              "name": "Pony Malta lata 330 ml",
+              "quantity": 11,
+              "unit_price": 280000,
+              "discount": 0,
+              "tax": 0,
+              "subtotal": 3080000
+            }
+          ],
+          "payments": [
+            {
+              "method": "cash",
+              "amount": 10620000
+            },
+            {
+              "method": "transfer",
+              "amount": 15930000
+            }
+          ]
+        },
+        {
+          "id": "sale-w2-20261207-9",
+          "invoice": "W2-20261207-009",
+          "visit_id": "visit-w2-20261207-11",
+          "customer_key": "NIT:900651011-1",
+          "created_at": "2026-12-07T14:14:00-05:00",
+          "status": "completed",
+          "subtotal": 16420000,
+          "discount": 0,
+          "tax": 0,
+          "total": 16420000,
+          "items": [
+            {
+              "barcode": "7700000000067",
+              "name": "De Todito 45 g",
+              "quantity": 17,
+              "unit_price": 260000,
+              "discount": 0,
+              "tax": 0,
+              "subtotal": 4420000
+            },
+            {
+              "barcode": "7700000000012",
+              "name": "Dolex 500 mg x 10",
+              "quantity": 22,
+              "unit_price": 550000,
+              "discount": 100000,
+              "tax": 0,
+              "subtotal": 12000000
+            }
+          ],
+          "payments": [
+            {
+              "method": "card",
+              "amount": 16420000
+            }
+          ],
+          "delivery_date": "2026-12-07T09:00:00-05:00"
+        },
+        {
+          "id": "sale-w2-20261207-10",
+          "invoice": "W2-20261207-010",
+          "visit_id": "visit-w2-20261207-13",
+          "customer_key": "NIT:900651013-1",
+          "created_at": "2026-12-07T15:15:00-05:00",
+          "status": "completed",
+          "subtotal": 15770000,
+          "discount": 0,
+          "tax": 0,
+          "total": 15770000,
+          "items": [
+            {
+              "barcode": "7700000000012",
+              "name": "Dolex 500 mg x 10",
+              "quantity": 21,
+              "unit_price": 550000,
+              "discount": 100000,
+              "tax": 0,
+              "subtotal": 11450000
+            },
+            {
+              "barcode": "7700000000029",
+              "name": "Pony Malta lata 330 ml",
+              "quantity": 9,
+              "unit_price": 280000,
+              "discount": 0,
+              "tax": 0,
+              "subtotal": 2520000
+            },
+            {
+              "barcode": "7700000000036",
+              "name": "Bon Bon Bum fresa",
+              "quantity": 10,
+              "unit_price": 180000,
+              "discount": 0,
+              "tax": 0,
+              "subtotal": 1800000
+            }
+          ],
+          "payments": [
+            {
+              "method": "cash",
+              "amount": 15770000
+            }
+          ]
+        },
+        {
+          "id": "sale-w2-20261207-11",
+          "invoice": "W2-20261207-011",
+          "visit_id": "visit-w2-20261207-14",
+          "customer_key": "NIT:900651014-1",
+          "created_at": "2026-12-07T15:46:00-05:00",
+          "status": "completed",
+          "subtotal": 23620000,
+          "discount": 0,
+          "tax": 0,
+          "total": 23620000,
+          "items": [
+            {
+              "barcode": "7700000000029",
+              "name": "Pony Malta lata 330 ml",
+              "quantity": 25,
+              "unit_price": 280000,
+              "discount": 0,
+              "tax": 0,
+              "subtotal": 7000000
+            },
+            {
+              "barcode": "7700000000036",
+              "name": "Bon Bon Bum fresa",
+              "quantity": 9,
+              "unit_price": 180000,
+              "discount": 0,
+              "tax": 0,
+              "subtotal": 1620000
+            },
+            {
+              "barcode": "7700000000043",
+              "name": "Gomitas Trululu 80 g",
+              "quantity": 14,
+              "unit_price": 420000,
+              "discount": 0,
+              "tax": 0,
+              "subtotal": 5880000
+            },
+            {
+              "barcode": "7700000000050",
+              "name": "Papas Margarita 105 g",
+              "quantity": 19,
+              "unit_price": 480000,
+              "discount": 0,
+              "tax": 0,
+              "subtotal": 9120000
+            }
+          ],
+          "payments": [
+            {
+              "method": "transfer",
+              "amount": 23620000
+            }
+          ]
+        }
+      ],
+      "summary": {
+        "visits_count": 14,
+        "sales_count": 11,
+        "sales_total": 203580400
+      }
+    },
+    {
+      "schema_version": 1,
+      "export_id": "exp-w2-20261208",
+      "exported_at": "2026-12-08T18:25:00-05:00",
+      "source": {
+        "application": "CashFlow-POS",
+        "device_id": "tablet-ruta-02"
+      },
+      "worker": {
+        "id": "w2",
+        "name": "Laura Méndez"
+      },
+      "route": {
+        "id": "route-w2-20261208",
+        "name": "Ruta Tequendama - Sur",
+        "stops": [
+          {
+            "sequence": 1,
+            "customer_key": "NIT:900651001-1",
+            "customer_name": "Supermercado Anapoima",
+            "location": {
+              "latitude": 4.55,
+              "longitude": -74.536,
+              "accuracy_meters": 18
+            }
+          },
+          {
+            "sequence": 2,
+            "customer_key": "NIT:900651002-1",
+            "customer_name": "Ara Anapoima Carrera 3",
+            "location": {
+              "latitude": 4.5517,
+              "longitude": -74.5342,
+              "accuracy_meters": 19
+            }
+          },
+          {
+            "sequence": 3,
+            "customer_key": "NIT:900651003-1",
+            "customer_name": "D1 Anapoima",
+            "location": {
+              "latitude": 4.5522,
+              "longitude": -74.5355,
+              "accuracy_meters": 20
+            }
+          },
+          {
+            "sequence": 4,
+            "customer_key": "NIT:900651004-1",
+            "customer_name": "Ara Anapoima Calle 12",
+            "location": {
+              "latitude": 4.5504,
+              "longitude": -74.5339,
+              "accuracy_meters": 21
+            }
+          },
+          {
+            "sequence": 5,
+            "customer_key": "local:w2-20261208-c1",
+            "customer_name": "Tienda La Primavera",
+            "location": {
+              "latitude": 4.5512,
+              "longitude": -74.5363,
+              "accuracy_meters": 22
+            }
+          },
+          {
+            "sequence": 6,
+            "customer_key": "NIT:900651006-1",
+            "customer_name": "Abarrotes San José",
+            "location": {
+              "latitude": 4.5497,
+              "longitude": -74.5347,
+              "accuracy_meters": 23
+            }
+          },
+          {
+            "sequence": 7,
+            "customer_key": "NIT:900651007-1",
+            "customer_name": "Tienda El Porvenir",
+            "location": {
+              "latitude": 4.552,
+              "longitude": -74.5338,
+              "accuracy_meters": 24
+            }
+          },
+          {
+            "sequence": 8,
+            "customer_key": "NIT:900651008-1",
+            "customer_name": "Minimercado El Puente",
+            "location": {
+              "latitude": 4.5215,
+              "longitude": -74.5939,
+              "accuracy_meters": 25
+            }
+          },
+          {
+            "sequence": 9,
+            "customer_key": "NIT:900651009-1",
+            "customer_name": "Tienda La Rivera",
+            "location": {
+              "latitude": 4.5202,
+              "longitude": -74.5933,
+              "accuracy_meters": 18
+            }
+          },
+          {
+            "sequence": 10,
+            "customer_key": "NIT:900651010-1",
+            "customer_name": "Abarrotes El Centro",
+            "location": {
+              "latitude": 4.52,
+              "longitude": -74.594,
+              "accuracy_meters": 19
+            }
+          },
+          {
+            "sequence": 11,
+            "customer_key": "NIT:900651011-1",
+            "customer_name": "Mercado San Pedro",
+            "location": {
+              "latitude": 4.5217,
+              "longitude": -74.5922,
+              "accuracy_meters": 20
+            }
+          },
+          {
+            "sequence": 12,
+            "customer_key": "NIT:900651012-1",
+            "customer_name": "Tienda El Progreso",
+            "location": {
+              "latitude": 4.5222,
+              "longitude": -74.5935,
+              "accuracy_meters": 21
+            }
+          },
+          {
+            "sequence": 13,
+            "customer_key": "NIT:900651013-1",
+            "customer_name": "Minimercado Los Sauces",
+            "location": {
+              "latitude": 4.5204,
+              "longitude": -74.5919,
+              "accuracy_meters": 22
+            }
+          },
+          {
+            "sequence": 14,
+            "customer_key": "NIT:900651014-1",
+            "customer_name": "Tienda La Esperanza",
+            "location": {
+              "latitude": 4.4382,
+              "longitude": -74.5243,
+              "accuracy_meters": 23
+            }
+          },
+          {
+            "sequence": 15,
+            "customer_key": "NIT:900651015-1",
+            "customer_name": "Minimercado La 6",
+            "location": {
+              "latitude": 4.4367,
+              "longitude": -74.5227,
+              "accuracy_meters": 24
+            }
+          },
+          {
+            "sequence": 16,
+            "customer_key": "NIT:900651016-1",
+            "customer_name": "Abarrotes El Cafe",
+            "location": {
+              "latitude": 4.439,
+              "longitude": -74.5218,
+              "accuracy_meters": 25
+            }
+          },
+          {
+            "sequence": 17,
+            "customer_key": "NIT:900651017-1",
+            "customer_name": "Mercado La Plaza",
+            "location": {
+              "latitude": 4.4385,
+              "longitude": -74.5239,
+              "accuracy_meters": 18
+            }
+          },
+          {
+            "sequence": 18,
+            "customer_key": "NIT:900651018-1",
+            "customer_name": "Tienda El Recuerdo",
+            "location": {
+              "latitude": 4.4372,
+              "longitude": -74.5233,
+              "accuracy_meters": 19
+            }
+          }
+        ]
+      },
+      "shift": {
+        "id": "shift-w2-20261208",
+        "opened_at": "2026-12-08T08:00:00-05:00",
+        "closed_at": "2026-12-08T18:10:00-05:00",
+        "timezone": "America/Bogota",
+        "start_location": {
+          "latitude": 4.55,
+          "longitude": -74.536,
+          "accuracy_meters": 18
+        },
+        "end_location": {
+          "latitude": 4.4372,
+          "longitude": -74.5233,
+          "accuracy_meters": 19
+        },
+        "breaks": [
+          {
+            "kind": "lunch",
+            "started_at": "2026-12-08T12:25:00-05:00",
+            "ended_at": "2026-12-08T13:00:00-05:00"
+          }
+        ]
+      },
+      "cash": {
+        "opening_amount": 20000000,
+        "closing_expected": 108978000,
+        "closing_counted": 109128000,
+        "notes": "Diferencia registrada al cierre y pendiente de revisi?n."
+      },
+      "customers_registered": [
+        {
+          "key": "local:w2-20261208-c1",
+          "registered_at": "2026-12-08T10:18:00-05:00",
+          "name": "Tienda La Primavera",
+          "document_type": "NIT",
+          "document_number": "901212006-7",
+          "phone": "3105550276",
+          "email": null,
+          "address": "Carrera 7 # 12-16, Anapoima, Cundinamarca",
+          "city": "Anapoima",
+          "location": {
+            "latitude": 4.5512,
+            "longitude": -74.5363,
+            "accuracy_meters": 22,
+            "captured_at": "2026-12-08T10:18:00-05:00"
+          },
+          "created_by_worker_id": "w2"
+        }
+      ],
+      "visits": [
+        {
+          "id": "visit-w2-20261208-01",
+          "sequence": 1,
+          "planned_stop": 1,
+          "customer_key": "NIT:900651001-1",
+          "customer_name": "Supermercado Anapoima",
+          "arrived_at": "2026-12-08T08:20:00-05:00",
+          "departed_at": "2026-12-08T08:40:00-05:00",
+          "checkin_method": "gps",
+          "location": {
+            "latitude": 4.55,
+            "longitude": -74.536,
+            "accuracy_meters": 18,
+            "captured_at": "2026-12-08T08:20:00-05:00"
+          },
+          "outcome": "invoiced",
+          "no_sale_reason": null,
+          "notes": null
+        },
+        {
+          "id": "visit-w2-20261208-02",
+          "sequence": 2,
+          "planned_stop": 2,
+          "customer_key": "NIT:900651002-1",
+          "customer_name": "Ara Anapoima Carrera 3",
+          "arrived_at": "2026-12-08T08:50:00-05:00",
+          "departed_at": "2026-12-08T09:12:00-05:00",
+          "checkin_method": "gps",
+          "location": {
+            "latitude": 4.5517,
+            "longitude": -74.5342,
+            "accuracy_meters": 19,
+            "captured_at": "2026-12-08T08:50:00-05:00"
+          },
+          "outcome": "invoiced",
+          "no_sale_reason": null,
+          "notes": null
+        },
+        {
+          "id": "visit-w2-20261208-03",
+          "sequence": 3,
+          "planned_stop": 3,
+          "customer_key": "NIT:900651003-1",
+          "customer_name": "D1 Anapoima",
+          "arrived_at": "2026-12-08T09:20:00-05:00",
+          "departed_at": "2026-12-08T09:44:00-05:00",
+          "checkin_method": "gps",
+          "location": {
+            "latitude": 4.5522,
+            "longitude": -74.5355,
+            "accuracy_meters": 20,
+            "captured_at": "2026-12-08T09:20:00-05:00"
+          },
+          "outcome": "closed",
+          "no_sale_reason": "closed",
+          "notes": "El local estaba cerrado; se deja pendiente para otra visita."
+        },
+        {
+          "id": "visit-w2-20261208-04",
+          "sequence": 4,
+          "planned_stop": 4,
+          "customer_key": "NIT:900651004-1",
+          "customer_name": "Ara Anapoima Calle 12",
+          "arrived_at": "2026-12-08T09:50:00-05:00",
+          "departed_at": "2026-12-08T10:16:00-05:00",
+          "checkin_method": "gps",
+          "location": {
+            "latitude": 4.5504,
+            "longitude": -74.5339,
+            "accuracy_meters": 21,
+            "captured_at": "2026-12-08T09:50:00-05:00"
+          },
+          "outcome": "invoiced",
+          "no_sale_reason": null,
+          "notes": null
+        },
+        {
+          "id": "visit-w2-20261208-05",
+          "sequence": 5,
+          "planned_stop": 5,
+          "customer_key": "local:w2-20261208-c1",
+          "customer_name": "Tienda La Primavera",
+          "arrived_at": "2026-12-08T10:20:00-05:00",
+          "departed_at": "2026-12-08T10:40:00-05:00",
+          "checkin_method": "gps",
+          "location": {
+            "latitude": 4.5512,
+            "longitude": -74.5363,
+            "accuracy_meters": 22,
+            "captured_at": "2026-12-08T10:20:00-05:00"
+          },
+          "outcome": "invoiced",
+          "no_sale_reason": null,
+          "notes": null
+        },
+        {
+          "id": "visit-w2-20261208-06",
+          "sequence": 6,
+          "planned_stop": 6,
+          "customer_key": "NIT:900651006-1",
+          "customer_name": "Abarrotes San José",
+          "arrived_at": "2026-12-08T10:50:00-05:00",
+          "departed_at": "2026-12-08T11:12:00-05:00",
+          "checkin_method": "gps",
+          "location": {
+            "latitude": 4.5497,
+            "longitude": -74.5347,
+            "accuracy_meters": 23,
+            "captured_at": "2026-12-08T10:50:00-05:00"
+          },
+          "outcome": "invoiced",
+          "no_sale_reason": null,
+          "notes": null
+        },
+        {
+          "id": "visit-w2-20261208-07",
+          "sequence": 7,
+          "planned_stop": 7,
+          "customer_key": "NIT:900651007-1",
+          "customer_name": "Tienda El Porvenir",
+          "arrived_at": "2026-12-08T11:20:00-05:00",
+          "departed_at": "2026-12-08T11:44:00-05:00",
+          "checkin_method": "gps",
+          "location": {
+            "latitude": 4.552,
+            "longitude": -74.5338,
+            "accuracy_meters": 24,
+            "captured_at": "2026-12-08T11:20:00-05:00"
+          },
+          "outcome": "no_sale",
+          "no_sale_reason": "price",
+          "notes": "El encargado solicita revisar precios en la pr?xima visita."
+        },
+        {
+          "id": "visit-w2-20261208-08",
+          "sequence": 8,
+          "planned_stop": 8,
+          "customer_key": "NIT:900651008-1",
+          "customer_name": "Minimercado El Puente",
+          "arrived_at": "2026-12-08T11:50:00-05:00",
+          "departed_at": "2026-12-08T12:16:00-05:00",
+          "checkin_method": "gps",
+          "location": {
+            "latitude": 4.5215,
+            "longitude": -74.5939,
+            "accuracy_meters": 25,
+            "captured_at": "2026-12-08T11:50:00-05:00"
+          },
+          "outcome": "invoiced",
+          "no_sale_reason": null,
+          "notes": null
+        },
+        {
+          "id": "visit-w2-20261208-09",
+          "sequence": 9,
+          "planned_stop": 9,
+          "customer_key": "NIT:900651009-1",
+          "customer_name": "Tienda La Rivera",
+          "arrived_at": "2026-12-08T13:05:00-05:00",
+          "departed_at": "2026-12-08T13:25:00-05:00",
+          "checkin_method": "gps",
+          "location": {
+            "latitude": 4.5202,
+            "longitude": -74.5933,
+            "accuracy_meters": 18,
+            "captured_at": "2026-12-08T13:05:00-05:00"
+          },
+          "outcome": "invoiced",
+          "no_sale_reason": null,
+          "notes": null
+        },
+        {
+          "id": "visit-w2-20261208-10",
+          "sequence": 10,
+          "planned_stop": 10,
+          "customer_key": "NIT:900651010-1",
+          "customer_name": "Abarrotes El Centro",
+          "arrived_at": "2026-12-08T13:35:00-05:00",
+          "departed_at": "2026-12-08T13:57:00-05:00",
+          "checkin_method": "gps",
+          "location": {
+            "latitude": 4.52,
+            "longitude": -74.594,
+            "accuracy_meters": 19,
+            "captured_at": "2026-12-08T13:35:00-05:00"
+          },
+          "outcome": "invoiced",
+          "no_sale_reason": null,
+          "notes": null
+        },
+        {
+          "id": "visit-w2-20261208-11",
+          "sequence": 11,
+          "planned_stop": 11,
+          "customer_key": "NIT:900651011-1",
+          "customer_name": "Mercado San Pedro",
+          "arrived_at": "2026-12-08T14:05:00-05:00",
+          "departed_at": "2026-12-08T14:29:00-05:00",
+          "checkin_method": "gps",
+          "location": {
+            "latitude": 4.5217,
+            "longitude": -74.5922,
+            "accuracy_meters": 20,
+            "captured_at": "2026-12-08T14:05:00-05:00"
+          },
+          "outcome": "invoiced",
+          "no_sale_reason": null,
+          "notes": null
+        },
+        {
+          "id": "visit-w2-20261208-12",
+          "sequence": 12,
+          "planned_stop": 12,
+          "customer_key": "NIT:900651012-1",
+          "customer_name": "Tienda El Progreso",
+          "arrived_at": "2026-12-08T14:35:00-05:00",
+          "departed_at": "2026-12-08T15:01:00-05:00",
+          "checkin_method": "gps",
+          "location": {
+            "latitude": 4.5222,
+            "longitude": -74.5935,
+            "accuracy_meters": 21,
+            "captured_at": "2026-12-08T14:35:00-05:00"
+          },
+          "outcome": "no_sale",
+          "no_sale_reason": "has_stock",
+          "notes": "El cliente a?n tiene inventario suficiente."
+        },
+        {
+          "id": "visit-w2-20261208-13",
+          "sequence": 13,
+          "planned_stop": 13,
+          "customer_key": "NIT:900651013-1",
+          "customer_name": "Minimercado Los Sauces",
+          "arrived_at": "2026-12-08T15:05:00-05:00",
+          "departed_at": "2026-12-08T15:25:00-05:00",
+          "checkin_method": "gps",
+          "location": {
+            "latitude": 4.5204,
+            "longitude": -74.5919,
+            "accuracy_meters": 22,
+            "captured_at": "2026-12-08T15:05:00-05:00"
+          },
+          "outcome": "invoiced",
+          "no_sale_reason": null,
+          "notes": null
+        },
+        {
+          "id": "visit-w2-20261208-14",
+          "sequence": 14,
+          "planned_stop": 14,
+          "customer_key": "NIT:900651014-1",
+          "customer_name": "Tienda La Esperanza",
+          "arrived_at": "2026-12-08T15:35:00-05:00",
+          "departed_at": "2026-12-08T15:57:00-05:00",
+          "checkin_method": "gps",
+          "location": {
+            "latitude": 4.4382,
+            "longitude": -74.5243,
+            "accuracy_meters": 23,
+            "captured_at": "2026-12-08T15:35:00-05:00"
+          },
+          "outcome": "invoiced",
+          "no_sale_reason": null,
+          "notes": null
+        },
+        {
+          "id": "visit-w2-20261208-15",
+          "sequence": 15,
+          "planned_stop": 15,
+          "customer_key": "NIT:900651015-1",
+          "customer_name": "Minimercado La 6",
+          "arrived_at": "2026-12-08T16:05:00-05:00",
+          "departed_at": "2026-12-08T16:29:00-05:00",
+          "checkin_method": "gps",
+          "location": {
+            "latitude": 4.4367,
+            "longitude": -74.5227,
+            "accuracy_meters": 24,
+            "captured_at": "2026-12-08T16:05:00-05:00"
+          },
+          "outcome": "invoiced",
+          "no_sale_reason": null,
+          "notes": null
+        },
+        {
+          "id": "visit-w2-20261208-16",
+          "sequence": 16,
+          "planned_stop": 16,
+          "customer_key": "NIT:900651016-1",
+          "customer_name": "Abarrotes El Cafe",
+          "arrived_at": "2026-12-08T16:35:00-05:00",
+          "departed_at": "2026-12-08T17:01:00-05:00",
+          "checkin_method": "gps",
+          "location": {
+            "latitude": 4.439,
+            "longitude": -74.5218,
+            "accuracy_meters": 25,
+            "captured_at": "2026-12-08T16:35:00-05:00"
+          },
+          "outcome": "no_sale",
+          "no_sale_reason": "owner_absent",
+          "notes": "No se encontraba la persona encargada de compras."
+        },
+        {
+          "id": "visit-w2-20261208-17",
+          "sequence": 17,
+          "planned_stop": 17,
+          "customer_key": "NIT:900651017-1",
+          "customer_name": "Mercado La Plaza",
+          "arrived_at": "2026-12-08T17:05:00-05:00",
+          "departed_at": "2026-12-08T17:25:00-05:00",
+          "checkin_method": "gps",
+          "location": {
+            "latitude": 4.4385,
+            "longitude": -74.5239,
+            "accuracy_meters": 18,
+            "captured_at": "2026-12-08T17:05:00-05:00"
+          },
+          "outcome": "invoiced",
+          "no_sale_reason": null,
+          "notes": null
+        }
+      ],
+      "sales": [
+        {
+          "id": "sale-w2-20261208-1",
+          "invoice": "W2-20261208-001",
+          "visit_id": "visit-w2-20261208-01",
+          "customer_key": "NIT:900651001-1",
+          "created_at": "2026-12-08T08:29:00-05:00",
+          "status": "completed",
+          "subtotal": 16600000,
+          "discount": 0,
+          "tax": 0,
+          "total": 16600000,
+          "items": [
+            {
+              "barcode": "7700000000043",
+              "name": "Gomitas Trululu 80 g",
+              "quantity": 10,
+              "unit_price": 420000,
+              "discount": 0,
+              "tax": 0,
+              "subtotal": 4200000
+            },
+            {
+              "barcode": "7700000000050",
+              "name": "Papas Margarita 105 g",
+              "quantity": 15,
+              "unit_price": 480000,
+              "discount": 0,
+              "tax": 0,
+              "subtotal": 7200000
+            },
+            {
+              "barcode": "7700000000067",
+              "name": "De Todito 45 g",
+              "quantity": 20,
+              "unit_price": 260000,
+              "discount": 0,
+              "tax": 0,
+              "subtotal": 5200000
+            }
+          ],
+          "payments": [
+            {
+              "method": "cash",
+              "amount": 16600000
+            }
+          ]
+        },
+        {
+          "id": "sale-w2-20261208-2",
+          "invoice": "W2-20261208-002",
+          "visit_id": "visit-w2-20261208-02",
+          "customer_key": "NIT:900651002-1",
+          "created_at": "2026-12-08T09:00:00-05:00",
+          "status": "completed",
+          "subtotal": 24810400,
+          "discount": 0,
+          "tax": 0,
+          "total": 24810400,
+          "items": [
+            {
+              "barcode": "7700000000050",
+              "name": "Papas Margarita 105 g",
+              "quantity": 14,
+              "unit_price": 480000,
+              "discount": 0,
+              "tax": 0,
+              "subtotal": 6720000
+            },
+            {
+              "barcode": "7700000000067",
+              "name": "De Todito 45 g",
+              "quantity": 19,
+              "unit_price": 260000,
+              "discount": 0,
+              "tax": 0,
+              "subtotal": 4940000
+            },
+            {
+              "barcode": "7700000000012",
+              "name": "Dolex 500 mg x 10",
+              "quantity": 20,
+              "unit_price": 550000,
+              "discount": 0,
+              "tax": 0,
+              "subtotal": 11000000
+            },
+            {
+              "barcode": "7700000000029",
+              "name": "Pony Malta lata 330 ml",
+              "quantity": 8,
+              "unit_price": 280000,
+              "discount": 89600,
+              "tax": 0,
+              "subtotal": 2150400
+            }
+          ],
+          "payments": [
+            {
+              "method": "transfer",
+              "amount": 24810400
+            }
+          ]
+        },
+        {
+          "id": "sale-w2-20261208-3",
+          "invoice": "W2-20261208-003",
+          "visit_id": "visit-w2-20261208-04",
+          "customer_key": "NIT:900651004-1",
+          "created_at": "2026-12-08T10:01:00-05:00",
+          "status": "completed",
+          "subtotal": 15130000,
+          "discount": 0,
+          "tax": 0,
+          "total": 15130000,
+          "items": [
+            {
+              "barcode": "7700000000067",
+              "name": "De Todito 45 g",
+              "quantity": 18,
+              "unit_price": 260000,
+              "discount": 0,
+              "tax": 0,
+              "subtotal": 4680000
+            },
+            {
+              "barcode": "7700000000012",
+              "name": "Dolex 500 mg x 10",
+              "quantity": 19,
+              "unit_price": 550000,
+              "discount": 0,
+              "tax": 0,
+              "subtotal": 10450000
+            }
+          ],
+          "payments": [
+            {
+              "method": "card",
+              "amount": 15130000
+            }
+          ]
+        },
+        {
+          "id": "sale-w2-20261208-4",
+          "invoice": "W2-20261208-004",
+          "visit_id": "visit-w2-20261208-05",
+          "customer_key": "local:w2-20261208-c1",
+          "created_at": "2026-12-08T10:28:00-05:00",
+          "status": "completed",
+          "subtotal": 18220000,
+          "discount": 0,
+          "tax": 0,
+          "total": 18220000,
+          "items": [
+            {
+              "barcode": "7700000000012",
+              "name": "Dolex 500 mg x 10",
+              "quantity": 18,
+              "unit_price": 550000,
+              "discount": 0,
+              "tax": 0,
+              "subtotal": 9900000
+            },
+            {
+              "barcode": "7700000000029",
+              "name": "Pony Malta lata 330 ml",
+              "quantity": 23,
+              "unit_price": 280000,
+              "discount": 100000,
+              "tax": 0,
+              "subtotal": 6340000
+            },
+            {
+              "barcode": "7700000000036",
+              "name": "Bon Bon Bum fresa",
+              "quantity": 11,
+              "unit_price": 180000,
+              "discount": 0,
+              "tax": 0,
+              "subtotal": 1980000
+            }
+          ],
+          "payments": [
+            {
+              "method": "cash",
+              "amount": 7288000
+            },
+            {
+              "method": "transfer",
+              "amount": 10932000
+            }
+          ],
+          "delivery_date": "2026-12-07T09:00:00-05:00"
+        },
+        {
+          "id": "sale-w2-20261208-5",
+          "invoice": "W2-20261208-005",
+          "visit_id": "visit-w2-20261208-06",
+          "customer_key": "NIT:900651006-1",
+          "created_at": "2026-12-08T10:59:00-05:00",
+          "status": "completed",
+          "subtotal": 21840000,
+          "discount": 0,
+          "tax": 0,
+          "total": 21840000,
+          "items": [
+            {
+              "barcode": "7700000000029",
+              "name": "Pony Malta lata 330 ml",
+              "quantity": 22,
+              "unit_price": 280000,
+              "discount": 100000,
+              "tax": 0,
+              "subtotal": 6060000
+            },
+            {
+              "barcode": "7700000000036",
+              "name": "Bon Bon Bum fresa",
+              "quantity": 10,
+              "unit_price": 180000,
+              "discount": 0,
+              "tax": 0,
+              "subtotal": 1800000
+            },
+            {
+              "barcode": "7700000000043",
+              "name": "Gomitas Trululu 80 g",
+              "quantity": 15,
+              "unit_price": 420000,
+              "discount": 0,
+              "tax": 0,
+              "subtotal": 6300000
+            },
+            {
+              "barcode": "7700000000050",
+              "name": "Papas Margarita 105 g",
+              "quantity": 16,
+              "unit_price": 480000,
+              "discount": 0,
+              "tax": 0,
+              "subtotal": 7680000
+            }
+          ],
+          "payments": [
+            {
+              "method": "transfer",
+              "amount": 21840000
+            }
+          ]
+        },
+        {
+          "id": "sale-w2-20261208-6",
+          "invoice": "W2-20261208-006",
+          "visit_id": "visit-w2-20261208-08",
+          "customer_key": "NIT:900651008-1",
+          "created_at": "2026-12-08T12:00:00-05:00",
+          "status": "completed",
+          "subtotal": 7500000,
+          "discount": 0,
+          "tax": 0,
+          "total": 7500000,
+          "items": [
+            {
+              "barcode": "7700000000036",
+              "name": "Bon Bon Bum fresa",
+              "quantity": 9,
+              "unit_price": 180000,
+              "discount": 0,
+              "tax": 0,
+              "subtotal": 1620000
+            },
+            {
+              "barcode": "7700000000043",
+              "name": "Gomitas Trululu 80 g",
+              "quantity": 14,
+              "unit_price": 420000,
+              "discount": 0,
+              "tax": 0,
+              "subtotal": 5880000
+            }
+          ],
+          "payments": [
+            {
+              "method": "card",
+              "amount": 7500000
+            }
+          ],
+          "observations": "Pedido confirmado por el encargado; entrega en la siguiente ruta."
+        },
+        {
+          "id": "sale-w2-20261208-7",
+          "invoice": "W2-20261208-007",
+          "visit_id": "visit-w2-20261208-09",
+          "customer_key": "NIT:900651009-1",
+          "created_at": "2026-12-08T13:16:00-05:00",
+          "status": "completed",
+          "subtotal": 17120000,
+          "discount": 0,
+          "tax": 0,
+          "total": 17120000,
+          "items": [
+            {
+              "barcode": "7700000000043",
+              "name": "Gomitas Trululu 80 g",
+              "quantity": 13,
+              "unit_price": 420000,
+              "discount": 0,
+              "tax": 0,
+              "subtotal": 5460000
+            },
+            {
+              "barcode": "7700000000050",
+              "name": "Papas Margarita 105 g",
+              "quantity": 14,
+              "unit_price": 480000,
+              "discount": 0,
+              "tax": 0,
+              "subtotal": 6720000
+            },
+            {
+              "barcode": "7700000000067",
+              "name": "De Todito 45 g",
+              "quantity": 19,
+              "unit_price": 260000,
+              "discount": 0,
+              "tax": 0,
+              "subtotal": 4940000
+            }
+          ],
+          "payments": [
+            {
+              "method": "cash",
+              "amount": 17120000
+            }
+          ]
+        },
+        {
+          "id": "sale-w2-20261208-8",
+          "invoice": "W2-20261208-008",
+          "visit_id": "visit-w2-20261208-10",
+          "customer_key": "NIT:900651010-1",
+          "created_at": "2026-12-08T13:43:00-05:00",
+          "status": "completed",
+          "subtotal": 26550000,
+          "discount": 0,
+          "tax": 0,
+          "total": 26550000,
+          "items": [
+            {
+              "barcode": "7700000000050",
+              "name": "Papas Margarita 105 g",
+              "quantity": 13,
+              "unit_price": 480000,
+              "discount": 0,
+              "tax": 0,
+              "subtotal": 6240000
+            },
+            {
+              "barcode": "7700000000067",
+              "name": "De Todito 45 g",
+              "quantity": 18,
+              "unit_price": 260000,
+              "discount": 0,
+              "tax": 0,
+              "subtotal": 4680000
+            },
+            {
+              "barcode": "7700000000012",
+              "name": "Dolex 500 mg x 10",
+              "quantity": 23,
+              "unit_price": 550000,
+              "discount": 100000,
+              "tax": 0,
+              "subtotal": 12550000
+            },
+            {
+              "barcode": "7700000000029",
+              "name": "Pony Malta lata 330 ml",
+              "quantity": 11,
+              "unit_price": 280000,
+              "discount": 0,
+              "tax": 0,
+              "subtotal": 3080000
+            }
+          ],
+          "payments": [
+            {
+              "method": "cash",
+              "amount": 10620000
+            },
+            {
+              "method": "transfer",
+              "amount": 15930000
+            }
+          ]
+        },
+        {
+          "id": "sale-w2-20261208-9",
+          "invoice": "W2-20261208-009",
+          "visit_id": "visit-w2-20261208-11",
+          "customer_key": "NIT:900651011-1",
+          "created_at": "2026-12-08T14:14:00-05:00",
+          "status": "completed",
+          "subtotal": 16420000,
+          "discount": 0,
+          "tax": 0,
+          "total": 16420000,
+          "items": [
+            {
+              "barcode": "7700000000067",
+              "name": "De Todito 45 g",
+              "quantity": 17,
+              "unit_price": 260000,
+              "discount": 0,
+              "tax": 0,
+              "subtotal": 4420000
+            },
+            {
+              "barcode": "7700000000012",
+              "name": "Dolex 500 mg x 10",
+              "quantity": 22,
+              "unit_price": 550000,
+              "discount": 100000,
+              "tax": 0,
+              "subtotal": 12000000
+            }
+          ],
+          "payments": [
+            {
+              "method": "card",
+              "amount": 16420000
+            }
+          ],
+          "delivery_date": "2026-12-07T09:00:00-05:00"
+        },
+        {
+          "id": "sale-w2-20261208-10",
+          "invoice": "W2-20261208-010",
+          "visit_id": "visit-w2-20261208-13",
+          "customer_key": "NIT:900651013-1",
+          "created_at": "2026-12-08T15:15:00-05:00",
+          "status": "completed",
+          "subtotal": 15770000,
+          "discount": 0,
+          "tax": 0,
+          "total": 15770000,
+          "items": [
+            {
+              "barcode": "7700000000012",
+              "name": "Dolex 500 mg x 10",
+              "quantity": 21,
+              "unit_price": 550000,
+              "discount": 100000,
+              "tax": 0,
+              "subtotal": 11450000
+            },
+            {
+              "barcode": "7700000000029",
+              "name": "Pony Malta lata 330 ml",
+              "quantity": 9,
+              "unit_price": 280000,
+              "discount": 0,
+              "tax": 0,
+              "subtotal": 2520000
+            },
+            {
+              "barcode": "7700000000036",
+              "name": "Bon Bon Bum fresa",
+              "quantity": 10,
+              "unit_price": 180000,
+              "discount": 0,
+              "tax": 0,
+              "subtotal": 1800000
+            }
+          ],
+          "payments": [
+            {
+              "method": "cash",
+              "amount": 15770000
+            }
+          ]
+        },
+        {
+          "id": "sale-w2-20261208-11",
+          "invoice": "W2-20261208-011",
+          "visit_id": "visit-w2-20261208-14",
+          "customer_key": "NIT:900651014-1",
+          "created_at": "2026-12-08T15:46:00-05:00",
+          "status": "completed",
+          "subtotal": 23620000,
+          "discount": 0,
+          "tax": 0,
+          "total": 23620000,
+          "items": [
+            {
+              "barcode": "7700000000029",
+              "name": "Pony Malta lata 330 ml",
+              "quantity": 25,
+              "unit_price": 280000,
+              "discount": 0,
+              "tax": 0,
+              "subtotal": 7000000
+            },
+            {
+              "barcode": "7700000000036",
+              "name": "Bon Bon Bum fresa",
+              "quantity": 9,
+              "unit_price": 180000,
+              "discount": 0,
+              "tax": 0,
+              "subtotal": 1620000
+            },
+            {
+              "barcode": "7700000000043",
+              "name": "Gomitas Trululu 80 g",
+              "quantity": 14,
+              "unit_price": 420000,
+              "discount": 0,
+              "tax": 0,
+              "subtotal": 5880000
+            },
+            {
+              "barcode": "7700000000050",
+              "name": "Papas Margarita 105 g",
+              "quantity": 19,
+              "unit_price": 480000,
+              "discount": 0,
+              "tax": 0,
+              "subtotal": 9120000
+            }
+          ],
+          "payments": [
+            {
+              "method": "transfer",
+              "amount": 23620000
+            }
+          ]
+        },
+        {
+          "id": "sale-w2-20261208-12",
+          "invoice": "W2-20261208-012",
+          "visit_id": "visit-w2-20261208-15",
+          "customer_key": "NIT:900651015-1",
+          "created_at": "2026-12-08T16:13:00-05:00",
+          "status": "completed",
+          "subtotal": 6900000,
+          "discount": 0,
+          "tax": 0,
+          "total": 6900000,
+          "items": [
+            {
+              "barcode": "7700000000036",
+              "name": "Bon Bon Bum fresa",
+              "quantity": 8,
+              "unit_price": 180000,
+              "discount": 0,
+              "tax": 0,
+              "subtotal": 1440000
+            },
+            {
+              "barcode": "7700000000043",
+              "name": "Gomitas Trululu 80 g",
+              "quantity": 13,
+              "unit_price": 420000,
+              "discount": 0,
+              "tax": 0,
+              "subtotal": 5460000
+            }
+          ],
+          "payments": [
+            {
+              "method": "cash",
+              "amount": 2760000
+            },
+            {
+              "method": "transfer",
+              "amount": 4140000
+            }
+          ]
+        },
+        {
+          "id": "sale-w2-20261208-13",
+          "invoice": "W2-20261208-013",
+          "visit_id": "visit-w2-20261208-17",
+          "customer_key": "NIT:900651017-1",
+          "created_at": "2026-12-08T17:14:00-05:00",
+          "status": "completed",
+          "subtotal": 18820000,
+          "discount": 0,
+          "tax": 0,
+          "total": 18820000,
+          "items": [
+            {
+              "barcode": "7700000000043",
+              "name": "Gomitas Trululu 80 g",
+              "quantity": 12,
+              "unit_price": 420000,
+              "discount": 0,
+              "tax": 0,
+              "subtotal": 5040000
+            },
+            {
+              "barcode": "7700000000050",
+              "name": "Papas Margarita 105 g",
+              "quantity": 17,
+              "unit_price": 480000,
+              "discount": 0,
+              "tax": 0,
+              "subtotal": 8160000
+            },
+            {
+              "barcode": "7700000000067",
+              "name": "De Todito 45 g",
+              "quantity": 22,
+              "unit_price": 260000,
+              "discount": 100000,
+              "tax": 0,
+              "subtotal": 5620000
+            }
+          ],
+          "payments": [
+            {
+              "method": "cash",
+              "amount": 18820000
+            }
+          ]
+        }
+      ],
+      "summary": {
+        "visits_count": 17,
+        "sales_count": 13,
+        "sales_total": 229300400
+      }
+    }
+  ]
+}
