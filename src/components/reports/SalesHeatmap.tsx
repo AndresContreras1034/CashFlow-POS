@@ -63,7 +63,7 @@ export function SalesHeatmap({ cells, currency, decimals }: SalesHeatmapProps) {
           ))}
         </div>
       </div>
-      <p className="reports-heatmap-legend">Intensidad según ventas brutas en centésimas.</p>
+      <p className="reports-heatmap-legend">Entre más oscuro, más se vendió en esa hora.</p>
     </>
   );
 }

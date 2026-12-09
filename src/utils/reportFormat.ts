@@ -70,7 +70,7 @@ export function formatTurnover(bps: number | null): string {
 }
 
 export function formatSalesBucketLabel(bucket: string, partial: boolean, monthly: boolean): string {
-  if (!monthly) return bucket.slice(5);
+  if (!monthly) return `${bucket.slice(8, 10)}/${bucket.slice(5, 7)}`;
   const month = new Intl.DateTimeFormat('es-CO', {
     month: 'short',
     timeZone: 'UTC',

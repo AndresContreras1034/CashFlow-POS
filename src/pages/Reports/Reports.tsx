@@ -151,9 +151,6 @@ export default function Reports() {
               onChange={event => updateDate('date_to', event.target.value)}
             />
           </label>
-          <div className="reports-select-field">
-            <span>Agrupación automática: hasta 92 días por día; rangos mayores por mes</span>
-          </div>
           <label className="reports-compare">
             <input
               type="checkbox"

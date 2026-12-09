@@ -48,6 +48,10 @@ interface DashboardTabProps {
   filter: ReportFilter;
 }
 
+const readableDate = (value: string) =>
+  new Intl.DateTimeFormat('es-CO', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
+    .format(new Date(`${value}T00:00:00Z`));
+
 function signedUnits(value: number | null): string {
   if (value === null) return '—';
   const amount = new Intl.NumberFormat('es-CO', { signDisplay: 'always' }).format(value);
@@ -144,7 +148,6 @@ export function DashboardTab({ filter }: DashboardTabProps) {
     let active = true;
     setLoading(true);
     setError(null);
-    setData(null);
     if (!today) {
       setError('La zona horaria configurada no es válida. Corrígela en Ajustes');
       setLoading(false);
@@ -173,7 +176,9 @@ export function DashboardTab({ filter }: DashboardTabProps) {
         setData({ dashboard, series, paymentMethods, heatmap, previousSeries });
       })
       .catch(cause => {
-        if (active) setError(String(cause));
+        if (!active) return;
+        setData(null);
+        setError(String(cause));
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -275,27 +280,23 @@ export function DashboardTab({ filter }: DashboardTabProps) {
         </div>
       )}
 
-      {loading && (
-        <div className="reports-loading" role="status" aria-live="polite">
-          <span className="reports-spinner" aria-hidden="true" />
-          Cargando reportes…
+      {loading && !data && (
+        <div className="reports-skeleton" role="status" aria-label="Cargando reportes">
+          <i /><i /><i /><i /><i /><i />
+          <i className="reports-skeleton-wide" />
         </div>
       )}
 
-      {!loading && data && current && (
-        <>
+      {data && current && (
+        <div
+          className={loading ? 'reports-content reports-content--refreshing' : 'reports-content'}
+          aria-busy={loading}
+        >
           {filter.compare_previous && !data.dashboard.previous && (
             <p className="reports-warning" role="status">
               No se pudo calcular la comparación porque su rango queda fuera del límite de 732 días.
             </p>
           )}
-          <AiAdviceCard
-            ctx={commercialContext}
-            aiSettings={aiSettings}
-            aiSettingsLoading={aiSettingsLoading}
-            aiSettingsError={aiSettingsError}
-          />
-
           <section className="reports-kpis" aria-label="Indicadores de ventas">
             {metricValues.map(metric => {
               const tone = deltaTone(metric.amount);
@@ -321,33 +322,6 @@ export function DashboardTab({ filter }: DashboardTabProps) {
             </aside>
           )}
 
-          <section className="reports-summary" aria-label="Cortesías y estados">
-            <div>
-              <span>Costo de ventas</span>
-              <strong>{money(current.cogs)}</strong>
-            </div>
-            <div>
-              <span>Cortesías</span>
-              <strong>{current.courtesy_count}</strong>
-            </div>
-            <div>
-              <span>Valor regalado</span>
-              <strong>{money(current.courtesy_value)}</strong>
-            </div>
-            <div>
-              <span>Costo de cortesías</span>
-              <strong>{money(current.courtesy_cost)}</strong>
-            </div>
-            <div>
-              <span>Anuladas</span>
-              <strong>{current.cancelled_count}</strong>
-            </div>
-            <div>
-              <span>Reembolsadas</span>
-              <strong>{current.refunded_count}</strong>
-            </div>
-          </section>
-
           {current.tickets === 0 && current.courtesy_count === 0 && (
             <div className="reports-empty-state">No hay ventas en el período seleccionado.</div>
           )}
@@ -357,8 +331,8 @@ export function DashboardTab({ filter }: DashboardTabProps) {
               <div>
                 <h2>Ventas y utilidad</h2>
                 <p>
-                  {filter.date_from} — {filter.date_to}
-                  {filter.granularity ? ` · ${filter.granularity}` : ''}
+                  {readableDate(filter.date_from)} a {readableDate(filter.date_to)}
+                  {rangeDays > 92 ? ' · por mes' : ' · por día'}
                 </p>
               </div>
             </div>
@@ -402,7 +376,41 @@ export function DashboardTab({ filter }: DashboardTabProps) {
               />
             </section>
           </div>
-        </>
+
+          <section className="reports-summary" aria-label="Cortesías y estados">
+            <div>
+              <span>Costo de ventas</span>
+              <strong>{money(current.cogs)}</strong>
+            </div>
+            <div>
+              <span>Cortesías</span>
+              <strong>{current.courtesy_count}</strong>
+            </div>
+            <div>
+              <span>Valor regalado</span>
+              <strong>{money(current.courtesy_value)}</strong>
+            </div>
+            <div>
+              <span>Costo de cortesías</span>
+              <strong>{money(current.courtesy_cost)}</strong>
+            </div>
+            <div>
+              <span>Anuladas</span>
+              <strong>{current.cancelled_count}</strong>
+            </div>
+            <div>
+              <span>Reembolsadas</span>
+              <strong>{current.refunded_count}</strong>
+            </div>
+          </section>
+
+          <AiAdviceCard
+            ctx={commercialContext}
+            aiSettings={aiSettings}
+            aiSettingsLoading={aiSettingsLoading}
+            aiSettingsError={aiSettingsError}
+          />
+        </div>
       )}
     </>
   );
