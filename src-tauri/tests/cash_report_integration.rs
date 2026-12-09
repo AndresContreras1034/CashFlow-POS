@@ -410,27 +410,34 @@ async fn r08_cierre_concurrente_con_venta_conserva_un_estado_coherente(pool: PgP
         )
     );
     close_result.unwrap();
+    sale_result.expect("se puede vender con o sin turno abierto");
     let report = stored_report(&pool, session_id).await;
+    let linked_session: Option<i32> = sqlx::query_scalar("SELECT cash_session_id FROM sales")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    let cash_movements: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM cash_movements WHERE sale_id IS NOT NULL")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
 
-    match sale_result {
-        Ok(_) => {
+    // La venta queda completa dentro del cierre o completamente fuera; nunca a medias.
+    match linked_session {
+        // La venta tomó el turno primero: el cierre la espera y la incluye.
+        Some(id) => {
+            assert_eq!(id, session_id);
+            assert_eq!(cash_movements, 1);
             assert_eq!(report.sales.by_method.cash, 10_000);
             assert_eq!(report.cash.cash_sales, 10_000);
             assert_eq!(report.cash.expected_amount, 11_000);
         }
-        Err(error) => {
-            assert!(error
-                .to_string()
-                .contains("No hay un turno de caja abierto"));
+        // El cierre ganó: la venta se registra sin turno y no altera el informe Z.
+        None => {
+            assert_eq!(cash_movements, 0);
             assert_eq!(report.sales.count, 0);
             assert_eq!(report.cash.cash_sales, 0);
             assert_eq!(report.cash.expected_amount, 1_000);
-            let stock: i32 = sqlx::query_scalar("SELECT stock FROM product_variants WHERE id = $1")
-                .bind(variant_id)
-                .fetch_one(&pool)
-                .await
-                .unwrap();
-            assert_eq!(stock, 5);
         }
     }
 }
