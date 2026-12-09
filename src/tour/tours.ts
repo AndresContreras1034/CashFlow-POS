@@ -180,7 +180,7 @@ export const TOURS: TourDef[] = [
     id: 'inventory',
     icon: '📦',
     label: 'Inventario',
-    description: 'Productos, stock, filtros, Excel y toma de inventario.',
+    description: 'Productos, stock, categorías, filtros y Excel.',
     route: '/inventory',
     waitFor: '.inv-filters',
     steps: [
@@ -191,8 +191,8 @@ export const TOURS: TourDef[] = [
       },
       {
         element: '.inv-header-actions button:nth-child(1)',
-        title: 'Toma de inventario',
-        description: 'Abre el conteo físico para comparar lo que hay con lo que dice el sistema.',
+        title: 'Categorías',
+        description: 'Crea y renombra las categorías con las que organizas tus productos.',
         side: 'bottom',
       },
       {
@@ -321,74 +321,6 @@ export const TOURS: TourDef[] = [
         title: 'Kardex',
         description:
           'Historial de todos los movimientos del producto: entradas, salidas, ventas y ajustes, con fecha, motivo y quién los hizo.',
-        side: 'top',
-      },
-    ],
-  },
-
-  /* -------------------------------------------------------------- STOCKTAKE */
-  {
-    id: 'stocktake',
-    icon: '📋',
-    label: 'Toma de inventario',
-    description: 'Conteo físico y ajuste de diferencias.',
-    route: '/stocktake',
-    waitFor: '.st-title',
-    steps: [
-      {
-        title: 'Toma de inventario',
-        description:
-          'Cuentas el stock físico sin ver el del sistema; al terminar revisas las diferencias y las aplicas todas juntas. Lo que no cuentes no se modifica.',
-      },
-      {
-        element: '#stocktake-category',
-        title: 'Alcance',
-        description: 'Cuenta todo el inventario o solo una categoría.',
-        side: 'bottom',
-      },
-      {
-        element: '#stocktake-notes',
-        title: 'Notas',
-        description: 'Opcional, por ejemplo “Conteo de fin de mes”.',
-        side: 'bottom',
-      },
-      {
-        element: '.st-warn',
-        title: 'Evita mover stock',
-        description:
-          'Mientras cuentas, evita vender esas variantes. Si hay movimientos, la revisión te lo avisa.',
-        side: 'top',
-      },
-      {
-        element: '.st-progress',
-        title: 'Progreso',
-        description: 'Cuántas variantes llevas contadas del total. (Visible con una toma iniciada.)',
-        side: 'bottom',
-      },
-      {
-        element: '.st-scan',
-        title: 'Escáner',
-        description: 'Cada lectura de un código o SKU suma 1 al conteo de esa variante.',
-        side: 'bottom',
-      },
-      {
-        element: '.st-filters',
-        title: 'Buscar y pendientes',
-        description: 'Busca una variante o muestra solo las que aún no has contado.',
-        side: 'bottom',
-      },
-      {
-        element: '.st-table-wrap',
-        title: 'Conteo manual',
-        description:
-          'Escribe la cantidad contada y pulsa Enter o sal del campo para guardarla. Vacío significa “sin contar”.',
-        side: 'top',
-      },
-      {
-        element: '.st-actions',
-        title: 'Finalizar y revisar',
-        description:
-          'Muestra sobrantes, faltantes y variantes con movimientos durante el conteo. Al aplicar, cada diferencia queda en el Kardex como “Ajuste: corrección de conteo”. No se puede deshacer.',
         side: 'top',
       },
     ],

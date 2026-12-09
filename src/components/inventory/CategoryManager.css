@@ -1,0 +1,9 @@
+.catm-create, .catm-list form { display: flex; width: 100%; gap: 8px; }
+.catm-create input, .catm-list input { flex: 1; min-width: 0; min-height: 38px; padding: 0 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg-surface); color: var(--text-primary); font: inherit; font-size: 13px; }
+.catm-feedback { margin: 10px 0 0; color: var(--success); font-size: 12px; font-weight: 600; }
+.catm-feedback--error { color: var(--danger); }
+.catm-list { max-height: 50vh; margin: 14px 0 0; padding: 0; overflow-y: auto; list-style: none; }
+.catm-list li { display: flex; min-height: 52px; align-items: center; gap: 10px; border-top: 1px solid var(--border-subtle); }
+.catm-list strong { flex: 1; min-width: 0; font-size: 14px; }
+.catm-count { padding: 3px 10px; border: 0; border-radius: 999px; background: var(--bg-hover); color: var(--text-secondary); font: inherit; font-size: 12px; cursor: pointer; }
+.catm-count:hover { color: var(--accent); }

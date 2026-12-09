@@ -32,9 +32,6 @@ const Settings = React.lazy(() =>
 const Cash = React.lazy(() => import('../pages/Cash/Cash'));
 const Sales = React.lazy(() => import('../pages/Sales/Sales'));
 const SalesHistory = React.lazy(() => import('../pages/SalesHistory/SalesHistory'));
-const StocktakePage = React.lazy(() =>
-  import('../pages/Stocktake/Stocktake').then(module => ({ default: module.StocktakePage })),
-);
 const Reports = React.lazy(() => import('../pages/Reports/Reports'));
 
 export const AppRouter: React.FC = () => (
@@ -49,7 +46,7 @@ export const AppRouter: React.FC = () => (
             {/* Inventario */}
             <Route path="/inventory" element={<Inventory />} />
             <Route path="/inventory/:id" element={<ProductDetail />} />
-            <Route path="/stocktake" element={<StocktakePage />} />
+            <Route path="/stocktake" element={<Navigate to="/inventory" replace />} />
 
             {/* Ventas */}
             <Route path="/sales" element={<Sales />} />

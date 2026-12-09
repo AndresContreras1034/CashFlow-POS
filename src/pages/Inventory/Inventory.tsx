@@ -6,6 +6,7 @@ import { ToastContainer, ToastData } from '../../components/ui/Toast';
 import { StockBadge } from '../../components/inventory/StockBadge';
 import { ProductForm } from '../../components/inventory/ProductForm';
 import { ImportInventoryModal } from '../../components/inventory/ImportInventoryModal';
+import { CategoryManager } from '../../components/inventory/CategoryManager';
 import {
   Category,
   ProductWithCategory,
@@ -83,6 +84,7 @@ export const Inventory: React.FC = () => {
 
   const [showCreate, setShowCreate] = useState(false);
   const [showImport, setShowImport] = useState(false);
+  const [showCategories, setShowCategories] = useState(false);
   const [editProduct, setEditProduct] = useState<ProductWithCategory | null>(null);
   const [saving, setSaving] = useState(false);
   const [exporting, setExporting] = useState(false);
@@ -291,8 +293,8 @@ export const Inventory: React.FC = () => {
           </p>
         </div>
         <div className="inv-header-actions">
-          <button className="btn btn-ghost" onClick={() => navigate('/stocktake')}>
-            Toma de inventario
+          <button className="btn btn-ghost" onClick={() => setShowCategories(true)}>
+            Categorías
           </button>
           <button className="btn btn-ghost" onClick={handleExport} disabled={exporting}>
             {exporting ? 'Exportando…' : 'Exportar a Excel'}
@@ -521,6 +523,18 @@ export const Inventory: React.FC = () => {
             loading={saving}
           />
         </Modal>
+      )}
+
+      {showCategories && (
+        <CategoryManager
+          categories={categories}
+          onClose={() => setShowCategories(false)}
+          onChanged={async () => { await Promise.all([loadCategories(), loadProducts()]); }}
+          onShow={categoryId => {
+            setFilterCat(categoryId);
+            setShowCategories(false);
+          }}
+        />
       )}
 
       {showImport && (
