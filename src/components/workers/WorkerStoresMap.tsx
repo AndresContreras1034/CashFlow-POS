@@ -1,40 +1,70 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import type { WorkerProfile } from '../../types/workforce';
-import {
-  getAssignedStores,
-  getWorkerRouteColor,
-  type MockStore,
-  type StoreAssignments,
-} from '../../utils/mockStores';
+import { getWorkerRouteColor, type MockStore, type StoreAssignments } from '../../utils/mockStores';
 
 interface WorkerStoresMapProps {
   stores: MockStore[];
   workers: WorkerProfile[];
   assignments: StoreAssignments;
+  selectedId: string | null;
+  onSelect: (storeId: string) => void;
 }
 
-export function WorkerStoresMap({ stores, workers, assignments }: WorkerStoresMapProps) {
+const ALL = 'all';
+/** A partir de este zoom los nombres caben junto a los pines. */
+const LABEL_ZOOM = 15.5;
+
+const townsOf = (stores: MockStore[]) => {
+  const counts = new Map<string, number>();
+  stores.forEach(store => counts.set(store.municipality, (counts.get(store.municipality) ?? 0) + 1));
+  return [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'es'));
+};
+
+export function WorkerStoresMap({ stores, workers, assignments, selectedId, onSelect }: WorkerStoresMapProps) {
   const mapElement = useRef<HTMLDivElement>(null);
+  const mapRef = useRef<L.Map | null>(null);
   const layersRef = useRef<L.LayerGroup | null>(null);
+  const markersRef = useRef(new Map<string, L.Marker>());
+  const onSelectRef = useRef(onSelect);
+  onSelectRef.current = onSelect;
+  const [town, setTown] = useState(ALL);
+  const towns = townsOf(stores);
+  // Solo se reencuadra cuando cambia el conjunto de tiendas, no al reasignar una.
+  const visibleKey = stores.map(store => store.id).join('|');
+
+  const showTown = (name: string) => {
+    const map = mapRef.current;
+    const inside = name === ALL ? stores : stores.filter(store => store.municipality === name);
+    setTown(name);
+    if (!map || inside.length === 0) return;
+    map.fitBounds(L.latLngBounds(inside.map(store => store.coordinates)), {
+      paddingTopLeft: [60, 100],
+      paddingBottomRight: [60, 60],
+      maxZoom: 17.5,
+      animate: false,
+    });
+  };
 
   useEffect(() => {
     if (!mapElement.current) return;
-
-    const map = L.map(mapElement.current, { scrollWheelZoom: false }).setView([4.59, -74.49], 10);
+    const element = mapElement.current;
+    const map = L.map(element, { zoomControl: false, zoomSnap: 0.5 }).setView([4.57, -74.49], 11);
+    L.control.zoom({ position: 'bottomright', zoomInTitle: 'Acercar', zoomOutTitle: 'Alejar' }).addTo(map);
     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
       attribution: '&copy; OpenStreetMap contributors',
-      maxZoom: 18,
+      maxZoom: 19,
     }).addTo(map);
-    const layers = L.layerGroup().addTo(map);
-    layersRef.current = layers;
+    map.on('zoomend', () => element.classList.toggle('routes-map--labels', map.getZoom() >= LABEL_ZOOM));
+    mapRef.current = map;
+    layersRef.current = L.layerGroup().addTo(map);
     const resizeObserver = new ResizeObserver(() => map.invalidateSize());
-    resizeObserver.observe(mapElement.current);
-
+    resizeObserver.observe(element);
     return () => {
       resizeObserver.disconnect();
       map.remove();
+      mapRef.current = null;
       layersRef.current = null;
     };
   }, []);
@@ -43,71 +73,61 @@ export function WorkerStoresMap({ stores, workers, assignments }: WorkerStoresMa
     const layers = layersRef.current;
     if (!layers) return;
     layers.clearLayers();
-
-    workers.forEach((worker, index) => {
-      const color = getWorkerRouteColor(worker, index);
-      const route = getAssignedStores(stores, assignments, worker.id);
-      if (route.length > 1) {
-        L.polyline(route.map(store => store.coordinates), {
-          color,
-          opacity: 0.75,
-          weight: 3,
-          dashArray: '7 6',
-        }).addTo(layers);
-      }
-    });
-
+    markersRef.current.clear();
     stores.forEach(store => {
-      const workerIndex = workers.findIndex(worker => worker.id === assignments[store.id]);
-      const worker = workers[workerIndex];
-      const color = worker ? getWorkerRouteColor(worker, workerIndex) : '#64748b';
-      const popup = document.createElement('div');
-      const title = document.createElement('strong');
-      title.textContent = store.name;
-      const address = document.createElement('div');
-      address.textContent = `${store.address}, ${store.municipality}`;
-      const owner = document.createElement('div');
-      owner.textContent = worker ? `Asignada a ${worker.name}` : 'Sin trabajador asignado';
-      if (store.osmUrl) {
-        const source = document.createElement('a');
-        source.href = store.osmUrl;
-        source.target = '_blank';
-        source.rel = 'noreferrer';
-        source.textContent = 'Ver en OpenStreetMap';
-        popup.append(source);
-      } else {
-        const source = document.createElement('div');
-        source.textContent = 'Ubicación de demostración aproximada';
-        popup.append(source);
-      }
-      popup.prepend(title, address, owner);
-
-      L.circleMarker(store.coordinates, {
-        radius: 8,
-        color: '#ffffff',
-        weight: 2,
-        fillColor: color,
-        fillOpacity: 0.95,
-      }).bindPopup(popup).addTo(layers);
+      const index = workers.findIndex(worker => worker.id === assignments[store.id]);
+      const owner = workers[index];
+      const pin = document.createElement('div');
+      pin.style.setProperty('--pin', owner ? getWorkerRouteColor(owner, index) : '#64748b');
+      const head = document.createElement('i');
+      const initial = document.createElement('b');
+      initial.textContent = owner?.name.charAt(0) ?? '?';
+      head.append(initial);
+      const label = document.createElement('span');
+      label.textContent = store.name;
+      pin.append(head, label);
+      const marker = L.marker(store.coordinates, {
+        icon: L.divIcon({ html: pin, className: 'routes-pin', iconSize: [34, 42], iconAnchor: [17, 42] }),
+        title: `${store.name} · ${store.municipality} · ${owner?.name ?? 'Sin vendedor'}`,
+        riseOnHover: true,
+      })
+        .on('click', () => onSelectRef.current(store.id))
+        .addTo(layers);
+      markersRef.current.set(store.id, marker);
     });
   }, [assignments, stores, workers]);
 
+  // Arranca acercado al municipio con más tiendas, para que se vean las calles.
+  useEffect(() => {
+    showTown(towns[0]?.[0] ?? ALL);
+  }, [visibleKey]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    const marker = selectedId ? markersRef.current.get(selectedId) : undefined;
+    const store = stores.find(item => item.id === selectedId);
+    if (!map || !marker || !store) return;
+    setTown(store.municipality);
+    map.setView(marker.getLatLng(), 18, { animate: false });
+    marker.getElement()?.classList.add('routes-pin--selected');
+    marker.setZIndexOffset(1000);
+    return () => {
+      marker.getElement()?.classList.remove('routes-pin--selected');
+      marker.setZIndexOffset(0);
+    };
+  }, [selectedId, assignments, visibleKey]);
+
   return (
-    <details className="workers-panel workers-stores-map-panel workers-accordion workers-page-accordion" aria-label="Mapa de tiendas asignadas">
-      <summary>Mapa y rutas asignadas<small>{stores.length} tiendas · {workers.length} trabajadores</small></summary>
-      <div className="workers-collapsible-content">
-        <div ref={mapElement} className="workers-stores-map" role="application" aria-label="Mapa de tiendas por trabajador" />
-        <div className="workers-store-map-legend" aria-label="Leyenda del mapa">
-          {workers.map((worker, index) => (
-            <span key={worker.id}>
-              <i style={{ backgroundColor: getWorkerRouteColor(worker, index) }} />
-              {worker.name} · {getAssignedStores(stores, assignments, worker.id).length} tiendas
-            </span>
-          ))}
-          <span><i className="workers-store-unassigned-dot" />Sin asignar</span>
-        </div>
-        <small className="workers-map-attribution">7 ubicaciones verificadas en OpenStreetMap y 23 de demostración aproximadas. El mapa base es © OpenStreetMap contributors; las líneas no son rutas viales.</small>
+    <div className="routes-map-frame">
+      <div ref={mapElement} className="routes-map" role="application" aria-label="Mapa de tiendas por vendedor" />
+      <div className="routes-towns" role="group" aria-label="Acercar a un municipio">
+        {towns.map(([name, count]) => (
+          <button type="button" key={name} aria-pressed={town === name} onClick={() => showTown(name)}>
+            {name}<b>{count}</b>
+          </button>
+        ))}
+        <button type="button" aria-pressed={town === ALL} onClick={() => showTown(ALL)}>Ver todo</button>
       </div>
-    </details>
+    </div>
   );
 }

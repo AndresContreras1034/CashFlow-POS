@@ -1,0 +1,273 @@
+import { useMemo, useState, type DragEvent } from 'react';
+import type { ImportPreview, WorkerProfile } from '../../types/workforce';
+import { formatMoney } from '../../utils/format';
+import { computeWorkdayStats, previewImport, type ImportFile } from '../../utils/workday';
+import {
+  buildCoverage, currentCatalog, dayKey, DEMO_TODAY, expandBundles, workdayDate,
+  type DayCell, type DayStatus, type SyncState,
+} from '../../utils/workdaySync';
+import type { WorkdayExport } from '../../types/workforce';
+import './WorkdaySync.css';
+
+const STATUS: Record<DayStatus, { label: string; mark: string }> = {
+  on_time: { label: 'Recibida', mark: '✓' },
+  late: { label: 'Llegó tarde', mark: '✓' },
+  missing: { label: 'Falta', mark: '!' },
+  excused: { label: 'No trabajó', mark: '—' },
+  off: { label: 'Domingo', mark: '·' },
+  today: { label: 'Hoy, en curso', mark: '…' },
+};
+const PREVIEW_LABEL = { ready: 'Lista', duplicate: 'Ya estaba', invalid: 'Con errores' } as const;
+
+const shortDate = (date: string) => `${date.slice(8, 10)}/${date.slice(5, 7)}`;
+const weekday = (date: string) => new Intl.DateTimeFormat('es-CO', { weekday: 'short', timeZone: 'UTC' })
+  .format(new Date(`${date}T12:00:00Z`));
+
+interface Props {
+  workers: WorkerProfile[];
+  workdays: WorkdayExport[];
+  state: SyncState;
+  onChange: (update: (current: SyncState) => SyncState) => void;
+  onOpenDay: (workerId: string, date: string) => void;
+}
+
+export function WorkdaySync({ workers, workdays, state, onChange, onOpenDay }: Props) {
+  const [preview, setPreview] = useState<ImportPreview | null>(null);
+  const [isReading, setIsReading] = useState(false);
+  const [isDragging, setIsDragging] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  const rows = useMemo(() => buildCoverage(workers, workdays, state, DEMO_TODAY), [workers, workdays, state]);
+  const catalog = useMemo(() => currentCatalog(state.imported), [state.imported]);
+  const cells = rows.flatMap(row => row.cells);
+  const received = cells.filter(cell => cell.status === 'on_time' || cell.status === 'late').length;
+  const late = cells.filter(cell => cell.status === 'late').length;
+  const pending = rows.flatMap(row => row.missing.map(date => ({ worker: row.worker, date })))
+    .sort((a, b) => a.date.localeCompare(b.date));
+  const expected = received + pending.length;
+  const log = state.imported
+    .map(workday => ({ workday, receipt: state.receipts[workday.shift.id] }))
+    .reverse();
+
+  const readFiles = async (files: FileList | null) => {
+    if (!files || files.length === 0) return;
+    setIsReading(true);
+    setNotice(null);
+    try {
+      const loaded: ImportFile[] = await Promise.all(Array.from(files).map(async file => {
+        try {
+          return { fileName: file.name, raw: JSON.parse(await file.text()) as unknown };
+        } catch (cause) {
+          return { fileName: file.name, raw: undefined, parseError: cause instanceof Error ? cause.message : String(cause) };
+        }
+      }));
+      setPreview(previewImport(expandBundles(loaded), workdays, catalog, {
+        knownWorkerIds: workers.map(worker => worker.id),
+      }));
+    } finally {
+      setIsReading(false);
+    }
+  };
+
+  const confirm = () => {
+    if (!preview || preview.accepted.length === 0) return;
+    const receipts = Object.fromEntries(preview.items
+      .filter(item => item.status === 'ready' && item.workday)
+      .map(item => [item.workday!.shift.id, { receivedOn: DEMO_TODAY, fileName: item.fileName }]));
+    onChange(current => ({
+      ...current,
+      imported: [...current.imported, ...preview.accepted],
+      receipts: { ...current.receipts, ...receipts },
+    }));
+    setNotice(`${preview.accepted.length} jornada(s) agregada(s). El inventario y los consolidados ya están actualizados.`);
+    setPreview(null);
+  };
+
+  const toggleAbsence = (workerId: string, date: string) => {
+    const key = dayKey(workerId, date);
+    onChange(current => ({
+      ...current,
+      absences: current.absences.includes(key)
+        ? current.absences.filter(item => item !== key)
+        : [...current.absences, key],
+    }));
+  };
+
+  const clickCell = (workerId: string, cell: DayCell) => {
+    if (cell.workdays.length > 0) onOpenDay(workerId, cell.date);
+    else if (cell.status === 'excused') toggleAbsence(workerId, cell.date);
+  };
+
+  const downloadInventory = () => {
+    const snapshot = {
+      type: 'inventory_snapshot',
+      schema_version: 1,
+      generated_on: DEMO_TODAY,
+      // El celular usa esta lista para no descontar dos veces ventas que ya están incluidas.
+      applied_shift_ids: workdays.map(workday => workday.shift.id),
+      products: catalog,
+    };
+    const url = URL.createObjectURL(new Blob([JSON.stringify(snapshot, null, 2)], { type: 'application/json' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `inventario-${DEMO_TODAY}.json`;
+    link.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1_000);
+    setNotice(`Se generó inventario-${DEMO_TODAY}.json. Envíalo a tus trabajadores.`);
+  };
+
+  const drop = (event: DragEvent) => {
+    event.preventDefault();
+    setIsDragging(false);
+    void readFiles(event.dataTransfer.files);
+  };
+
+  return (
+    <div className="sync">
+      <div className="sync-stats">
+        <article><span>Al día</span><strong>{expected > 0 ? Math.round((received / expected) * 100) : 100}%</strong><small>{received} de {expected} jornadas esperadas</small></article>
+        <article className={pending.length > 0 ? 'sync-stat--alert' : ''}><span>Pendientes</span><strong>{pending.length}</strong><small>días sin archivo</small></article>
+        <article><span>Llegaron tarde</span><strong>{late}</strong><small>recibidas después del día siguiente</small></article>
+      </div>
+
+      <label
+        className={`sync-drop ${isDragging ? 'sync-drop--active' : ''}`}
+        onDragOver={event => { event.preventDefault(); setIsDragging(true); }}
+        onDragLeave={() => setIsDragging(false)}
+        onDrop={drop}
+      >
+        <strong>{isReading ? 'Leyendo archivos…' : 'Arrastra aquí los archivos JSON, o haz clic para elegirlos'}</strong>
+        <span>De cualquier trabajador y de cualquier fecha, varios a la vez. El sistema los ubica en su día y no duplica los repetidos.</span>
+        <input
+          type="file"
+          accept=".json,application/json"
+          multiple
+          disabled={isReading}
+          onChange={event => { void readFiles(event.target.files); event.target.value = ''; }}
+        />
+      </label>
+
+      {notice && <p className="sync-notice" role="status">{notice}</p>}
+
+      {preview && (
+        <section className="sync-card">
+          <header><div><h2>Revisa antes de agregar</h2><p>{preview.accepted.length} lista(s) de {preview.items.length}</p></div></header>
+          <ul className="sync-list">
+            {preview.items.map((item, index) => (
+              <li key={`${item.fileName}-${index}`}>
+                <span className={`sync-pill sync-pill--${item.status}`}>{PREVIEW_LABEL[item.status]}</span>
+                <div>
+                  <strong>{item.workday ? `${item.workday.worker.name} · ${shortDate(workdayDate(item.workday))}` : item.fileName}</strong>
+                  <small>{item.fileName}{item.stats ? ` · ${item.stats.visits} visitas · ${formatMoney(item.stats.salesTotal)}` : ''}</small>
+                  {item.reason && <small>{item.reason}</small>}
+                  {item.errors.slice(0, 3).map(message => <small className="sync-error" key={message}>{message}</small>)}
+                  {item.warnings.slice(0, 3).map(message => <small className="sync-warning" key={message}>{message}</small>)}
+                </div>
+              </li>
+            ))}
+          </ul>
+          {preview.stockImpact.length > 0 && (
+            <p className="sync-impact">
+              Inventario: {preview.stockImpact.map(row => `${row.name} −${row.quantity}${row.negative ? ' (queda en negativo)' : ''}`).join(' · ')}
+            </p>
+          )}
+          <div className="sync-actions">
+            <button type="button" className="workers-button workers-button--primary" disabled={preview.accepted.length === 0} onClick={confirm}>Agregar {preview.accepted.length} jornada(s)</button>
+            <button type="button" className="workers-button" onClick={() => setPreview(null)}>Cancelar</button>
+          </div>
+        </section>
+      )}
+
+      <section className="sync-card">
+        <header>
+          <div><h2>Seguimiento por día</h2><p>Últimos 10 días. Toca un día recibido para ver su recorrido y ventas.</p></div>
+          <div className="sync-legend">
+            {(['on_time', 'late', 'missing', 'excused'] as const).map(status => (
+              <span key={status}><i className={`sync-day--${status}`} />{STATUS[status].label}</span>
+            ))}
+          </div>
+        </header>
+        <div className="sync-grid-wrap">
+          <table className="sync-grid">
+            <thead>
+              <tr><th>Trabajador</th>{rows[0]?.cells.map(cell => <th key={cell.date}><small>{weekday(cell.date)}</small>{shortDate(cell.date)}</th>)}</tr>
+            </thead>
+            <tbody>
+              {rows.map(({ worker, cells: days }) => (
+                <tr key={worker.id}>
+                  <th scope="row">{worker.name}</th>
+                  {days.map(cell => {
+                    const total = cell.workdays.reduce((sum, item) => sum + computeWorkdayStats(item).salesTotal, 0);
+                    const description = `${worker.name}, ${shortDate(cell.date)}: ${STATUS[cell.status].label}${total ? `, ${formatMoney(total)}` : ''}`;
+                    return (
+                      <td key={cell.date}>
+                        <button
+                          type="button"
+                          className={`sync-day sync-day--${cell.status}`}
+                          title={description}
+                          aria-label={description}
+                          disabled={cell.workdays.length === 0 && cell.status !== 'excused'}
+                          onClick={() => clickCell(worker.id, cell)}
+                        >
+                          {STATUS[cell.status].mark}
+                        </button>
+                      </td>
+                    );
+                  })}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <div className="sync-columns">
+        <section className="sync-card">
+          <header><div><h2>Pendientes</h2><p>Pide el archivo, o marca que ese día no trabajó.</p></div></header>
+          {pending.length === 0 ? <p className="sync-empty">Todo el equipo está al día.</p> : (
+            <ul className="sync-list">
+              {pending.map(({ worker, date }) => (
+                <li key={dayKey(worker.id, date)}>
+                  <span className="sync-pill sync-pill--invalid">{weekday(date)} {shortDate(date)}</span>
+                  <div><strong>{worker.name}</strong></div>
+                  <button type="button" className="workers-link-button" onClick={() => toggleAbsence(worker.id, date)}>No trabajó</button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+
+        <section className="sync-card">
+          <header><div><h2>Enviar inventario</h2><p>El camino de vuelta: un archivo con las existencias actuales.</p></div></header>
+          <ul className="sync-stock">
+            {catalog.map(item => (
+              <li key={item.barcode}><span>{item.name}</span><strong className={item.stock < 0 ? 'sync-error' : ''}>{item.stock} u</strong></li>
+            ))}
+          </ul>
+          {pending.length > 0 && <p className="sync-impact">Ojo: faltan {pending.length} jornada(s), así que el stock real puede ser menor.</p>}
+          <div className="sync-actions">
+            <button type="button" className="workers-button workers-button--primary" onClick={downloadInventory}>Descargar inventario (JSON)</button>
+          </div>
+        </section>
+      </div>
+
+      {log.length > 0 && (
+        <section className="sync-card">
+          <header>
+            <div><h2>Registro de recepción</h2><p>Qué archivo entró, de qué día y cuándo.</p></div>
+            <button type="button" className="workers-link-button" onClick={() => { onChange(() => ({ imported: [], receipts: {}, absences: [] })); setNotice(null); }}>Reiniciar demo</button>
+          </header>
+          <ul className="sync-list">
+            {log.map(({ workday, receipt }) => (
+              <li key={workday.shift.id}>
+                <span className="sync-pill sync-pill--ready">{shortDate(workdayDate(workday))}</span>
+                <div><strong>{workday.worker.name}</strong><small>{receipt?.fileName} · recibido el {receipt ? shortDate(receipt.receivedOn) : '—'}</small></div>
+                <button type="button" className="workers-link-button" onClick={() => onOpenDay(workday.worker.id, workdayDate(workday))}>Ver día</button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+    </div>
+  );
+}

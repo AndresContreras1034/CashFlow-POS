@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import type { GeoPoint, WorkdayExport, WorkdaySale, WorkdayVisit } from '../../types/workforce';
@@ -50,7 +50,18 @@ function hasLocation(stop: RouteStop): stop is RouteStop & { location: GeoPoint 
 
 export function WorkdayRouteSummary({ workday }: { workday: WorkdayExport }) {
   const mapElement = useRef<HTMLDivElement>(null);
+  const mapRef = useRef<L.Map | null>(null);
+  const markersRef = useRef(new Map<string, L.Marker>());
+  const [activeStop, setActiveStop] = useState<string | null>(null);
   const stops = useMemo(() => getStops(workday), [workday]);
+
+  const focusStop = (visitId: string) => {
+    const marker = markersRef.current.get(visitId);
+    setActiveStop(visitId);
+    if (!marker || !mapRef.current) return;
+    mapRef.current.setView(marker.getLatLng(), 17, { animate: false });
+    marker.setZIndexOffset(1000).openPopup();
+  };
 
   useEffect(() => {
     if (!mapElement.current) return;
@@ -58,8 +69,10 @@ export function WorkdayRouteSummary({ workday }: { workday: WorkdayExport }) {
     const map = L.map(mapElement.current, { scrollWheelZoom: false }).setView([4.59, -74.49], 10);
     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
       attribution: '&copy; OpenStreetMap contributors',
-      maxZoom: 18,
+      maxZoom: 19,
     }).addTo(map);
+    mapRef.current = map;
+    markersRef.current.clear();
 
     const locatedStops = stops.filter(hasLocation);
     const points = locatedStops.map(stop => L.latLng(stop.location.latitude, stop.location.longitude));
@@ -82,18 +95,23 @@ export function WorkdayRouteSummary({ workday }: { workday: WorkdayExport }) {
       });
       const popup = document.createElement('div');
       const title = document.createElement('strong');
-      title.textContent = `Tienda ${stop.visit.sequence} · ${stop.name}`;
+      title.textContent = `${stop.visit.sequence}. ${stop.name}`;
       const outcome = document.createElement('div');
       outcome.textContent = stop.outcome;
       const time = document.createElement('div');
       time.textContent = `Llegada ${clockTime(stop.visit.arrived_at)}`;
       popup.append(title, outcome, time);
-      L.marker([stop.location.latitude, stop.location.longitude], { icon }).bindPopup(popup).addTo(map);
+      const marker = L.marker([stop.location.latitude, stop.location.longitude], { icon })
+        .bindPopup(popup)
+        .on('click', () => setActiveStop(stop.visit.id))
+        .addTo(map);
+      markersRef.current.set(stop.visit.id, marker);
     });
 
     return () => {
       resizeObserver.disconnect();
       map.remove();
+      mapRef.current = null;
     };
   }, [stops]);
 
@@ -101,14 +119,14 @@ export function WorkdayRouteSummary({ workday }: { workday: WorkdayExport }) {
     <section className="workers-route-summary" aria-label={`Resumen de ruta de ${workday.worker.name}`}>
       <div className="workers-route-map-wrap">
         <div className="workers-section-heading">
-          <div><h4>Mapa de la jornada</h4><p>{workday.worker.name} · {workday.shift.opened_at.slice(0, 10)}</p></div>
+          <div><h4>Recorrido en el mapa</h4><p>Verde compró, naranja cerrada, rojo no compró.</p></div>
         </div>
         <div ref={mapElement} className="workers-route-map" role="application" aria-label="Mapa de visitas de la jornada" />
         {stops.every(stop => !stop.location) && <p className="workers-muted">Esta jornada no incluye coordenadas para sus paradas.</p>}
       </div>
       <div className="workers-route-stops">
         <div className="workers-section-heading">
-          <div><h4>Resultado por tienda</h4><p>{stops.length} parada(s) en orden de visita</p></div>
+          <div><h4>Paso a paso</h4><p>{stops.length} paradas. Toca una para ubicarla.</p></div>
         </div>
         {stops.length === 0 ? (
           <p className="workers-muted">No se registraron visitas en esta jornada.</p>
@@ -116,13 +134,15 @@ export function WorkdayRouteSummary({ workday }: { workday: WorkdayExport }) {
           <ol>
             {stops.map(stop => (
               <li key={stop.visit.id}>
+                <button type="button" aria-pressed={activeStop === stop.visit.id} onClick={() => focusStop(stop.visit.id)}>
                 <span className="workers-route-stop-number" style={{ backgroundColor: stop.markerColor }}>{stop.visit.sequence}</span>
-                <div>
-                  <strong>Tienda {stop.visit.sequence} · {stop.name}</strong>
+                <span className="workers-route-stop-body">
+                  <strong>{stop.name}</strong>
                   <span>{stop.outcome}{stop.sale ? ` · ${formatMoney(stop.sale.total)}` : ''}</span>
                   <small>{clockTime(stop.visit.arrived_at)}{stop.visit.departed_at ? `–${clockTime(stop.visit.departed_at)}` : ' · sin hora de salida'}</small>
                   {stop.visit.notes && <small>{stop.visit.notes}</small>}
-                </div>
+                </span>
+                </button>
               </li>
             ))}
           </ol>
