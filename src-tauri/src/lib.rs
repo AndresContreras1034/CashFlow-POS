@@ -77,32 +77,32 @@ fn show_fatal_dialog(title: &str, message: &str) {
 }
 
 fn load_runtime_environment(app: &tauri::AppHandle) -> Result<(), String> {
-    if std::env::var_os("DATABASE_URL").is_some() {
-        return Ok(());
-    }
-
     let config_file = app
         .path()
         .app_config_dir()
         .map_err(|error| format!("No se pudo resolver la configuración de la aplicación: {error}"))?
         .join(".env");
 
-    if config_file.exists() {
-        dotenvy::from_path(&config_file).map_err(|error| {
-            format!("No se pudo leer la configuración de la aplicación: {error}")
-        })?;
-        return Ok(());
+    if std::env::var_os("DATABASE_URL").is_none() {
+        #[cfg(debug_assertions)]
+        {
+            let development_file = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(".env");
+            if development_file.exists() {
+                dotenvy::from_path(&development_file).map_err(|error| {
+                    format!("No se pudo leer la configuración de desarrollo: {error}")
+                })?;
+            }
+        }
+
+        if config_file.exists() {
+            dotenvy::from_path(&config_file).map_err(|error| {
+                format!("No se pudo leer la configuración de la aplicación: {error}")
+            })?;
+        }
     }
 
-    #[cfg(debug_assertions)]
-    {
-        let development_file = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(".env");
-        if development_file.exists() {
-            dotenvy::from_path(&development_file).map_err(|error| {
-                format!("No se pudo leer la configuración de desarrollo: {error}")
-            })?;
-            return Ok(());
-        }
+    if std::env::var_os("DATABASE_URL").is_some() {
+        return Ok(());
     }
 
     Err(format!(
@@ -149,8 +149,7 @@ pub fn run() {
                          Detalle: {error}"
                     ),
                 );
-                handle.exit(1);
-                return Ok(());
+                return Err(std::io::Error::other(error).into());
             }
 
             let recovery_warnings =
@@ -176,8 +175,7 @@ pub fn run() {
                              Detalle: {error}"
                         ),
                     );
-                    handle.exit(1);
-                    return Ok(());
+                    return Err(error.into());
                 }
             };
             let health_pool = pool.clone();
@@ -188,8 +186,10 @@ pub fn run() {
                     "Error de Inicio - CashFlow POS",
                     "No se pudo registrar el pool de base de datos en la aplicación.",
                 );
-                handle.exit(1);
-                return Ok(());
+                return Err(std::io::Error::other(
+                    "No se pudo registrar el pool de base de datos en la aplicación.",
+                )
+                .into());
             }
 
             modules::backup::scheduler::spawn(handle.clone(), scheduler_pool);

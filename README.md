@@ -181,7 +181,8 @@ The repository targets Windows desktop development and requires:
 - VS Code, the Tauri extension, and `rust-analyzer` are recommended but not required.
 
 The exact PostgreSQL server version is not hard-coded by the application. The database
-schema is managed by SQLx migrations and the configured `DATABASE_URL`.
+schema is managed by SQLx migrations and the configured `DATABASE_URL`. Rust builds use
+the committed SQLx query cache by default, so `DATABASE_URL` is only required at runtime.
 
 ## Installation and Database Setup
 
@@ -191,7 +192,9 @@ Install frontend dependencies from the repository root:
 npm install
 ```
 
-Create `src-tauri/.env` locally. Do not commit it:
+Create `src-tauri/.env` locally. Do not commit it. Development builds prefer this
+branch-local configuration over the shared app configuration, so separate checkouts can
+use different databases:
 
 ```dotenv
 DATABASE_URL=postgres://user:password@localhost:5432/pos_db
@@ -206,8 +209,8 @@ cargo sqlx migrate run --source migrations
 
 The application also runs pending migrations during startup through
 `sqlx::migrate!("./migrations")`. Because the project uses SQLx query macros, the schema
-must be available to the compiler through `DATABASE_URL`, or a valid SQLx offline cache
-must be prepared according to the local SQLx workflow.
+must be available to the compiler through `DATABASE_URL`, or the SQLx offline cache must
+be refreshed with `cargo sqlx prepare` after updating queries.
 
 ## Inventory Import and Backups
 
