@@ -100,6 +100,23 @@ describe('base de datos del celular', () => {
     expect(await stock()).toBe(47);
   });
 
+  it('guarda tiendas y visitas, y reemplaza el informe del mismo día', async () => {
+    const store = { id: 'store-1', name: 'La Esquina', address: 'Calle 4', municipality: 'La Mesa', coordinates: [4.63, -74.45] as [number, number] };
+    await db.saveStore(store, worker.id);
+    const report = {
+      worker_id: worker.id, store_id: store.id, report_date: '2026-12-09', outcome: 'closed' as const,
+      no_sale_reason: null, sales_total: null, notes: '', submitted_at: '2026-12-09T15:00:00.000Z',
+    };
+    await db.saveReports([report]);
+    await db.saveReports([{ ...report, outcome: 'not_found', submitted_at: '2026-12-09T16:00:00.000Z' }]);
+
+    const reopened = await openMobileDb(sql);
+    expect(await reopened.listStores()).toEqual([store]);
+    expect(await reopened.listReports(worker.id)).toMatchObject([{ store_id: store.id, outcome: 'not_found' }]);
+    const [workday] = await reopened.closeWorkday(worker, await reopened.listReports(worker.id), [store]);
+    expect(workday.customers_registered).toMatchObject([{ key: 'local:store-1', name: 'La Esquina', city: 'La Mesa' }]);
+  });
+
   it('avisa de productos nuevos que llegan sin precio', async () => {
     const file = inventory(5);
     const result = await db.applyInventory({

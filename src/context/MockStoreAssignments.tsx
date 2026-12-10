@@ -1,34 +1,39 @@
 import { createContext, useCallback, useContext, useEffect, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react';
 import { DEFAULT_STORE_ASSIGNMENTS, MOCK_STORES, type MockStore, type StoreAssignments } from '../utils/mockStores';
 import { isMobileApp } from '../utils/mobileMode';
-import { readStored, writeStored } from '../utils/mobileStorage';
+import { getWorkerProfile } from '../utils/workerProfile';
+import { listStores, saveStore } from '../services/mobileApp.service';
 
 interface MockStoreAssignmentsContextValue {
   assignments: StoreAssignments;
   setAssignments: Dispatch<SetStateAction<StoreAssignments>>;
   stores: MockStore[];
-  addStore: (store: MockStore, workerId: string) => void;
+  addStore: (store: MockStore, workerId: string) => Promise<void>;
 }
-
-/** El celular conserva sus tiendas; en el escritorio la demo se reinicia como siempre. */
-const STORAGE_KEY = 'cashflow-mobile-stores:v1';
-interface StoredStores { assignments: StoreAssignments; stores: MockStore[] }
-const loadStored = (): StoredStores | null =>
-  isMobileApp() ? readStored<StoredStores>(STORAGE_KEY) : null;
 
 const MockStoreAssignmentsContext = createContext<MockStoreAssignmentsContextValue | null>(null);
 
 export function MockStoreAssignmentsProvider({ children }: { children: ReactNode }) {
+  // El celular lee sus tiendas de la base; el escritorio usa las de ejemplo.
   const [assignments, setAssignments] = useState<StoreAssignments>(
-    () => loadStored()?.assignments ?? (isMobileApp() ? {} : { ...DEFAULT_STORE_ASSIGNMENTS }),
+    () => isMobileApp() ? {} : { ...DEFAULT_STORE_ASSIGNMENTS },
   );
-  const [stores, setStores] = useState<MockStore[]>(
-    () => loadStored()?.stores ?? (isMobileApp() ? [] : [...MOCK_STORES]),
-  );
+  const [stores, setStores] = useState<MockStore[]>(() => isMobileApp() ? [] : [...MOCK_STORES]);
+
   useEffect(() => {
-    if (isMobileApp()) writeStored(STORAGE_KEY, { assignments, stores });
-  }, [assignments, stores]);
-  const addStore = useCallback((store: MockStore, workerId: string) => {
+    if (!isMobileApp()) return;
+    const workerId = getWorkerProfile().id;
+    void listStores(workerId)
+      .then(saved => {
+        setStores(saved);
+        setAssignments(Object.fromEntries(saved.map(store => [store.id, workerId])));
+      })
+      .catch(error => console.error('No se pudieron cargar las tiendas', error));
+  }, []);
+
+  /** Si no se puede guardar, la tienda no se agrega y se propaga el error. */
+  const addStore = useCallback(async (store: MockStore, workerId: string) => {
+    if (isMobileApp()) await saveStore(store, workerId);
     setStores(current => [...current, store]);
     setAssignments(current => ({ ...current, [store.id]: workerId }));
   }, []);

@@ -4,6 +4,9 @@
  * Cada operación escribe con una sola sentencia, así que no hace falta abrir
  * transacciones (el plugin SQL de Tauri no garantiza la misma conexión entre
  * llamadas). El stock y lo "ya enviado" se calculan, no se guardan aparte.
+ *
+ * `customers` y `visits` usan los mismos nombres de columna que la base del
+ * administrador, para que la información viaje sin traducciones.
  */
 import type { CreateSaleDto, SaleDetail, VoidSaleDto } from '../types';
 import type { WorkdayExport, WorkerProfile } from '../types/workforce';
@@ -48,6 +51,37 @@ const SCHEMA = [
      workdays TEXT NOT NULL,
      sent_sales TEXT NOT NULL,
      sent_reports TEXT NOT NULL
+   )`,
+  // Tiendas del vendedor. En el administrador son clientes.
+  `CREATE TABLE IF NOT EXISTS customers (
+     id TEXT PRIMARY KEY,
+     name TEXT NOT NULL CHECK (length(trim(name)) > 0),
+     document_type TEXT,
+     document_number TEXT,
+     phone TEXT,
+     email TEXT,
+     address TEXT,
+     city TEXT,
+     latitude REAL,
+     longitude REAL,
+     notes TEXT,
+     is_active INTEGER NOT NULL DEFAULT 1,
+     created_by TEXT NOT NULL,
+     created_at TEXT NOT NULL
+   )`,
+  // Un informe por tienda y día; registrarlo de nuevo lo reemplaza.
+  `CREATE TABLE IF NOT EXISTS visits (
+     worker_id TEXT NOT NULL,
+     customer_id TEXT NOT NULL REFERENCES customers(id),
+     report_date TEXT NOT NULL,
+     outcome TEXT NOT NULL
+       CHECK (outcome IN ('invoiced', 'closed', 'no_sale', 'not_found', 'rescheduled')),
+     no_sale_reason TEXT
+       CHECK (no_sale_reason IN ('closed', 'has_stock', 'price', 'owner_absent', 'other')),
+     sales_total INTEGER,
+     notes TEXT NOT NULL DEFAULT '',
+     submitted_at TEXT NOT NULL,
+     PRIMARY KEY (worker_id, customer_id, report_date)
    )`,
 ];
 
@@ -216,6 +250,57 @@ export async function openMobileDb(db: SqlDb) {
     return voided;
   }
 
+  async function listStores(): Promise<MockStore[]> {
+    const rows = await db.select<{
+      id: string; name: string; address: string | null; city: string | null;
+      latitude: number; longitude: number;
+    }[]>(
+      `SELECT id, name, address, city, latitude, longitude
+       FROM customers WHERE is_active = 1 ORDER BY created_at, name`,
+    );
+    return rows.map(row => ({
+      id: row.id,
+      name: row.name,
+      address: row.address ?? '',
+      municipality: row.city ?? '',
+      coordinates: [row.latitude, row.longitude],
+    }));
+  }
+
+  async function saveStore(store: MockStore, workerId: string, now: Date = new Date()): Promise<void> {
+    await db.execute(
+      `INSERT INTO customers (id, name, address, city, latitude, longitude, created_by, created_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+       ON CONFLICT (id) DO UPDATE SET name = excluded.name, address = excluded.address,
+         city = excluded.city, latitude = excluded.latitude, longitude = excluded.longitude`,
+      [store.id, store.name, store.address, store.municipality,
+        store.coordinates[0], store.coordinates[1], workerId, now.toISOString()],
+    );
+  }
+
+  const listReports = (workerId: string) => db.select<WorkerStoreReport[]>(
+    `SELECT worker_id, customer_id AS store_id, report_date, outcome, no_sale_reason,
+            sales_total, notes, submitted_at
+     FROM visits WHERE worker_id = $1 ORDER BY report_date, submitted_at`,
+    [workerId],
+  );
+
+  async function saveReports(reports: WorkerStoreReport[]): Promise<void> {
+    for (const report of reports) {
+      await db.execute(
+        `INSERT INTO visits (worker_id, customer_id, report_date, outcome, no_sale_reason,
+                             sales_total, notes, submitted_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+         ON CONFLICT (worker_id, customer_id, report_date) DO UPDATE SET
+           outcome = excluded.outcome, no_sale_reason = excluded.no_sale_reason,
+           sales_total = excluded.sales_total, notes = excluded.notes,
+           submitted_at = excluded.submitted_at`,
+        [report.worker_id, report.store_id, report.report_date, report.outcome,
+          report.no_sale_reason, report.sales_total, report.notes, report.submitted_at],
+      );
+    }
+  }
+
   /** Ventas e informes que todavía no se han enviado. */
   async function pendingWork(reports: WorkerStoreReport[]) {
     const sent = await sentSaleIds();
@@ -304,5 +389,6 @@ export async function openMobileDb(db: SqlDb) {
   return {
     listProducts, listSales, getSale, createSale, voidSale,
     pendingWork, lastExport, closeWorkday, applyInventory,
+    listStores, saveStore, listReports, saveReports,
   };
 }
