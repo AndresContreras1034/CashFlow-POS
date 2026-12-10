@@ -217,10 +217,10 @@ export const TOURS: TourDef[] = [
         side: 'bottom',
       },
       {
-        element: '.inv-low-stock-banner',
-        title: 'Alerta de stock bajo',
+        element: '.stock-summary',
+        title: 'Resumen y alertas',
         description:
-          'Aparece cuando hay variantes con poca existencia o agotadas, y muestra algunas de ellas.',
+          'Cuánto vale tu inventario y qué falta. Toca “Por reponer” o “Agotados” para ver solo esos productos.',
         side: 'bottom',
       },
       {
@@ -233,7 +233,7 @@ export const TOURS: TourDef[] = [
         element: '.inv-filters',
         title: 'Filtros y orden',
         description:
-          'Filtra por categoría, nivel de stock (normal, bajo, agotado) y estado de variantes, y ordena por nombre, marca, categoría o fecha.',
+          'Busca, ordena y elige entre activos e inactivos. Debajo puedes filtrar por categoría con un toque.',
         side: 'bottom',
       },
       {
@@ -247,13 +247,13 @@ export const TOURS: TourDef[] = [
         element: '.inv-table-wrap',
         title: 'Tabla de productos',
         description:
-          'Muestra categoría, número de variantes, stock total con su indicador de color y estado. Haz clic en una fila para abrir el detalle del producto.',
+          'Muestra categoría, precio y existencias, con aviso cuando algo falta. Haz clic en una fila para abrir el detalle del producto.',
         side: 'top',
       },
       {
         element: '.inv-row .cell-actions',
         title: 'Editar',
-        description: 'El lápiz edita los datos del producto sin entrar al detalle.',
+        description: 'Edita los datos del producto sin entrar al detalle.',
         side: 'left',
       },
       {
@@ -792,75 +792,75 @@ export const TOURS: TourDef[] = [
       {
         element: '.settings-tabs',
         title: 'Ajustes',
-        description: 'Cada pestaña agrupa un tipo de configuración. Recorrámoslas.',
-        side: 'bottom',
+        description: 'Todo está agrupado en tres bloques: tu negocio, la apariencia y el sistema. Recorrámoslos.',
+        side: 'right',
       },
       {
-        element: '.settings-tab:nth-child(1)',
+        element: '#settings-tab-business',
         title: 'Negocio',
         description:
           'Nombre, NIT/RUT, dirección, teléfono, correo, logo y el operador (quien aparece como autor en la auditoría).',
-        side: 'bottom',
+        side: 'right',
       },
       {
-        element: '.settings-tab:nth-child(2)',
+        element: '#settings-tab-money',
         title: 'Dinero e impuestos',
         description:
           'Moneda, decimales, nombre y tasa del impuesto. Cambiar la moneda o decimales no modifica los importes guardados, solo cómo se muestran.',
-        side: 'bottom',
+        side: 'right',
       },
       {
-        element: '.settings-tab:nth-child(3)',
+        element: '#settings-tab-regional',
         title: 'Regional',
         description:
           'Zona horaria. Define cuándo empieza y termina el día para cortes de caja y reportes.',
-        side: 'bottom',
+        side: 'right',
       },
       {
-        element: '.settings-tab:nth-child(4)',
+        element: '#settings-tab-inventory',
         title: 'Inventario',
         description: 'Umbral por defecto para considerar que un producto tiene stock bajo.',
-        side: 'bottom',
+        side: 'right',
       },
       {
-        element: '.settings-tab:nth-child(5)',
+        element: '#settings-tab-ticket',
         title: 'Ticket',
         description:
           'Encabezado y pie del ticket, y qué datos se imprimen (logo, NIT, vendedor, impuestos, descuentos, forma de pago).',
-        side: 'bottom',
+        side: 'right',
       },
       {
-        element: '.settings-tab:nth-child(6)',
+        element: '#settings-tab-appearance',
         title: 'Temas',
         description: 'Cambia los colores de la aplicación. Se guarda solo en este equipo.',
-        side: 'bottom',
+        side: 'right',
       },
       {
-        element: '.settings-tab:nth-child(7)',
+        element: '#settings-tab-shortcuts',
         title: 'Atajos',
         description:
           'Asigna una tecla (letra, número o F1–F12) para abrir cada sección desde cualquier pantalla. No se activa mientras escribes en un campo.',
-        side: 'bottom',
+        side: 'right',
       },
       {
-        element: '.settings-tab:nth-child(8)',
-        title: 'Backup',
+        element: '#settings-tab-backup',
+        title: 'Copias de seguridad',
         description:
           'Copias de seguridad programadas, su historial y la restauración. Revisa que estén funcionando: es lo que protege tus datos.',
-        side: 'bottom',
+        side: 'right',
       },
       {
-        element: '.settings-tab:nth-child(9)',
+        element: '#settings-tab-developer',
         title: 'Desarrollador',
         description:
           'Modo de diagnóstico técnico temporal. No es la auditoría y normalmente no hace falta activarlo.',
-        side: 'bottom',
+        side: 'right',
       },
       {
-        element: '.settings-tab:nth-child(10)',
+        element: '#settings-tab-tutorial',
         title: 'Tutoriales',
         description: 'Aquí puedes repetir cualquier tutorial cuando quieras.',
-        side: 'bottom',
+        side: 'right',
       },
     ],
   },

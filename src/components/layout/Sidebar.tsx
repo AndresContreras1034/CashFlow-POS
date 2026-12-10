@@ -10,6 +10,7 @@ import {
   readNavigationVisibility,
   type NavigationVisibility,
 } from '../../utils/shortcuts';
+import { NavIcon } from './NavIcon';
 import { BackupStatusBadge } from '../backup/BackupStatusBadge';
 import brandLogo from '../../assets/mundo-de-sabores-logo.png';
 import './Sidebar.css';
@@ -157,7 +158,11 @@ export const Sidebar: React.FC = () => {
               `sidebar-link ${isActive ? 'sidebar-link--active' : ''}`
             }
           >
+            <NavIcon path={item.path} />
             <span className="sidebar-link-label">{item.label}</span>
+            {shortcuts[item.path] && (
+              <kbd className="sidebar-link-key" aria-hidden="true">{shortcuts[item.path]}</kbd>
+            )}
           </NavLink>
         ))}
       </nav>
@@ -169,17 +174,16 @@ export const Sidebar: React.FC = () => {
         <a className="sidebar-footer-contact" href="tel:+573012249460">
           Contacto: 301 224 9460
         </a>
-        <span className="sidebar-footer-version">Versión 1.12</span>
-        <span className="sidebar-footer-license">
-          Licencia de uso: compra perpetua o alquiler.
-        </span>
-        <button
-          type="button"
-          className="sidebar-terms-button"
-          onClick={() => setTermsOpen(true)}
-        >
-          Términos y condiciones
-        </button>
+        <div className="sidebar-footer-row">
+          <span className="sidebar-footer-version">Versión 1.12</span>
+          <button
+            type="button"
+            className="sidebar-terms-button"
+            onClick={() => setTermsOpen(true)}
+          >
+            Términos
+          </button>
+        </div>
       </footer>
 
       {termsOpen && (

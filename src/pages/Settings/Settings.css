@@ -449,3 +449,37 @@
   .settings-shortcut-row { align-items: flex-start; }
   .settings-shortcut-actions { flex-wrap: wrap; justify-content: flex-end; }
 }
+/* ── Menú vertical ── */
+.settings-page { max-width: 1060px; }
+.settings-layout { display: grid; grid-template-columns: 230px minmax(0, 1fr); gap: 22px; align-items: start; }
+.settings-tabs { position: sticky; top: 12px; flex-direction: column; flex-wrap: nowrap; gap: 14px; border-bottom: 0; }
+.settings-group { display: flex; flex-direction: column; gap: 2px; }
+.settings-group-title { padding: 0 12px 4px; color: var(--text-muted); font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; }
+.settings-tab { display: flex; flex-direction: column; gap: 1px; margin: 0; padding: 8px 12px; border: 0; border-radius: 10px; text-align: left; transition: background var(--transition); }
+.settings-tab strong { font-size: 13.5px; font-weight: 600; }
+.settings-tab small { color: var(--text-muted); font-size: 11px; font-weight: 400; }
+.settings-tab:hover { background: var(--bg-hover); }
+.settings-tab--active,
+.settings-tab--active:hover { background: var(--accent); color: #fff; }
+.settings-tab--active small { color: rgba(255, 255, 255, 0.75); }
+.settings-form { min-width: 0; }
+.settings-section { border-radius: 14px; }
+.form-label { text-transform: none; letter-spacing: 0; font-size: 12.5px; }
+.form-input { min-height: 40px; border-radius: 10px; }
+.form-actions { align-items: center; }
+.form-actions--dirty { position: sticky; bottom: 12px; z-index: 5; padding: 10px 14px; border: 1px solid var(--accent); border-radius: 12px; background: var(--bg-surface); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.14); }
+.settings-unsaved { margin-right: auto; color: var(--text-primary); font-size: 13px; font-weight: 600; }
+
+@container app-content (max-width: 760px) {
+  .settings-layout { grid-template-columns: minmax(0, 1fr); }
+  .settings-tabs { position: static; gap: 10px; }
+  .settings-group { flex-direction: row; flex-wrap: wrap; gap: 6px; }
+  .settings-group-title { width: 100%; padding: 0; }
+  .settings-tab { border: 1px solid var(--border); }
+  .settings-tab small { display: none; }
+}
+
+.settings-tabs { max-height: calc(100dvh - 24px); overflow-y: auto; }
+@container app-content (max-width: 760px) {
+  .settings-tabs { max-height: none; overflow: visible; }
+}

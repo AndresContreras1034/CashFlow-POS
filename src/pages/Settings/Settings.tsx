@@ -28,21 +28,38 @@ import './Settings.css';
 
 type Section = 'business' | 'money' | 'regional' | 'inventory' | 'ticket' | 'appearance' | 'navigation' | 'shortcuts' | 'calendar' | 'backup' | 'ai' | 'developer' | 'tutorial';
 
-const SECTIONS: { id: Section; label: string }[] = [
-  { id: 'business', label: 'Negocio' },
-  { id: 'money', label: 'Dinero e impuestos' },
-  { id: 'regional', label: 'Regional' },
-  { id: 'inventory', label: 'Inventario' },
-  { id: 'ticket', label: 'Ticket' },
-  { id: 'appearance', label: 'Temas' },
-  { id: 'navigation', label: 'Menú lateral' },
-  { id: 'shortcuts', label: 'Atajos' },
-  { id: 'calendar', label: 'Calendario comercial' },
-  { id: 'backup', label: 'Backup' },
-  { id: 'ai', label: 'Asesor de IA' },
-  { id: 'developer', label: 'Desarrollador' },
-  { id: 'tutorial', label: 'Tutoriales' },
+const SECTION_GROUPS: { title: string; items: { id: Section; label: string; hint: string }[] }[] = [
+  {
+    title: 'Mi negocio',
+    items: [
+      { id: 'business', label: 'Negocio', hint: 'Nombre, NIT, contacto y logo' },
+      { id: 'money', label: 'Dinero e impuestos', hint: 'Moneda, decimales e IVA' },
+      { id: 'ticket', label: 'Ticket', hint: 'Qué sale en el recibo' },
+      { id: 'inventory', label: 'Inventario', hint: 'Aviso de stock bajo' },
+      { id: 'regional', label: 'Regional', hint: 'Zona horaria' },
+      { id: 'calendar', label: 'Calendario comercial', hint: 'Fechas y temporadas' },
+    ],
+  },
+  {
+    title: 'Apariencia',
+    items: [
+      { id: 'appearance', label: 'Temas', hint: 'Colores de la aplicación' },
+      { id: 'navigation', label: 'Menú lateral', hint: 'Qué secciones se muestran' },
+      { id: 'shortcuts', label: 'Atajos', hint: 'Teclas rápidas' },
+    ],
+  },
+  {
+    title: 'Sistema',
+    items: [
+      { id: 'backup', label: 'Copias de seguridad', hint: 'Protege tus datos' },
+      { id: 'ai', label: 'Asesor de IA', hint: 'Recomendaciones de ventas' },
+      { id: 'tutorial', label: 'Tutoriales', hint: 'Aprende a usar la app' },
+      { id: 'developer', label: 'Desarrollador', hint: 'Diagnóstico técnico' },
+    ],
+  },
 ];
+
+const SECTIONS = SECTION_GROUPS.flatMap(group => group.items);
 
 const TICKET_TOGGLES = [
   ['show_logo', 'Mostrar logo'],
@@ -581,18 +598,26 @@ export const Settings: React.FC = () => {
         <p className="settings-subtitle">Configuración general del negocio</p>
       </div>
 
-      <div className="settings-tabs" role="tablist" aria-label="Secciones de ajustes">
-        {SECTIONS.map(item => (
-          <button
-            key={item.id}
-            type="button"
-            role="tab"
-            aria-selected={section === item.id}
-            className={`settings-tab ${section === item.id ? 'settings-tab--active' : ''}`}
-            onClick={() => goTo(item.id)}
-          >
-            {item.label}
-          </button>
+      <div className="settings-layout">
+      <div className="settings-tabs" role="tablist" aria-label="Secciones de ajustes" aria-orientation="vertical">
+        {SECTION_GROUPS.map(group => (
+          <div className="settings-group" key={group.title} role="presentation">
+            <span className="settings-group-title" aria-hidden="true">{group.title}</span>
+            {group.items.map(item => (
+              <button
+                key={item.id}
+                id={`settings-tab-${item.id}`}
+                type="button"
+                role="tab"
+                aria-selected={section === item.id}
+                className={`settings-tab ${section === item.id ? 'settings-tab--active' : ''}`}
+                onClick={() => goTo(item.id)}
+              >
+                <strong>{item.label}</strong>
+                <small>{item.hint}</small>
+              </button>
+            ))}
+          </div>
         ))}
       </div>
 
@@ -1057,7 +1082,8 @@ export const Settings: React.FC = () => {
         )}
 
         {section !== 'backup' && section !== 'tutorial' && section !== 'navigation' && (
-          <div className="form-actions">
+          <div className={dirty ? 'form-actions form-actions--dirty' : 'form-actions'}>
+            {dirty && <span className="settings-unsaved" role="status">Tienes cambios sin guardar</span>}
             <button
               type="button"
               className="btn btn-ghost"
@@ -1072,6 +1098,7 @@ export const Settings: React.FC = () => {
           </div>
         )}
       </form>
+      </div>
 
       <ToastContainer toasts={toasts} onDismiss={dismissToast} />
     </div>

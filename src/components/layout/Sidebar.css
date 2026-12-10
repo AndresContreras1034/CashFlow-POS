@@ -163,3 +163,25 @@
   color: var(--text-muted);
   font-size: 12px;
 }
+/* ── Presentación ── */
+.sidebar-date { margin: 10px 10px 0; padding: 8px 10px 0; border-radius: 10px 10px 0 0; background: rgba(255, 255, 255, 0.06); }
+.sidebar-clock { margin: 0 10px; padding: 1px 10px 8px; border-radius: 0 0 10px 10px; background: rgba(255, 255, 255, 0.06); font-size: 17px; }
+.sidebar-nav { padding: 10px; gap: 3px; }
+.sidebar-link { position: relative; gap: 11px; min-height: 38px; padding: 8px 11px; border-radius: 10px; }
+.sidebar-link svg { flex-shrink: 0; width: 18px; height: 18px; opacity: 0.75; }
+.sidebar-link--active,
+.sidebar-link--active:hover { background: #fff; color: #1f2937; font-weight: 700; }
+.sidebar-link--active svg { opacity: 1; }
+.sidebar-link:focus-visible { outline: 2px solid #fff; outline-offset: 1px; }
+.sidebar-link-key { margin-left: auto; padding: 0 6px; border: 1px solid currentColor; border-radius: 5px; font-family: var(--font-mono); font-size: 10px; opacity: 0.55; }
+.sidebar-footer { gap: 3px; padding: 10px 14px 12px; }
+.sidebar-footer-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.sidebar-footer-row .sidebar-footer-version,
+.sidebar-footer-row .sidebar-terms-button { margin-top: 0; }
+
+/* En pantallas bajas se compacta para que el menú quepa sin desplazarse. */
+@media (max-height: 760px) {
+  .sidebar-logo-image { max-height: 68px; }
+  .sidebar-link { min-height: 33px; padding-block: 5px; }
+  .sidebar-footer-credit { display: none; }
+}
