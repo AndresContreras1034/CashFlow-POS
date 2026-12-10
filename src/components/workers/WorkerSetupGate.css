@@ -1,0 +1,35 @@
+.worker-setup {
+  display: grid;
+  min-height: 100dvh;
+  place-items: center;
+  box-sizing: border-box;
+  padding: 24px;
+  background: var(--bg-base);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+}
+
+.worker-setup form { display: grid; width: min(100%, 360px); gap: 14px; }
+.worker-setup img { width: 140px; justify-self: center; }
+.worker-setup h1 { margin: 0; font-size: 24px; text-align: center; }
+.worker-setup p { margin: 0; color: var(--text-secondary); font-size: 14px; text-align: center; }
+.worker-setup label { display: grid; gap: 6px; font-size: 13px; font-weight: 650; }
+
+.worker-setup input,
+.worker-setup button {
+  min-height: 48px;
+  box-sizing: border-box;
+  border-radius: 12px;
+  font: inherit;
+  font-size: 16px;
+}
+
+.worker-setup input {
+  padding: 0 14px;
+  border: 1px solid var(--border);
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+}
+
+.worker-setup button { border: 0; background: var(--accent); color: #fff; font-weight: 700; }
+.worker-setup p[role="alert"] { color: var(--danger); }

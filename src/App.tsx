@@ -4,10 +4,13 @@ import { AppRouter } from './routes/AppRouter';
 import { useEffect } from 'react';
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { syncDeveloperMode } from './utils/developerMode';
+import { isMobileApp } from './utils/mobileMode';
+import { WorkerSetupGate } from './components/workers/WorkerSetupGate';
 
 function App() {
   useEffect(() => {
-    if (!isTauri()) return;
+    // El celular no tiene backend de escritorio.
+    if (!isTauri() || isMobileApp()) return;
 
     void invoke('show_main_window').catch((error: unknown) => {
       console.error('No se pudo mostrar la ventana principal:', error);
@@ -16,9 +19,11 @@ function App() {
   }, []);
 
   return (
-    <AppProvider>
-      <AppRouter />
-    </AppProvider>
+    <WorkerSetupGate>
+      <AppProvider>
+        <AppRouter />
+      </AppProvider>
+    </WorkerSetupGate>
   );
 }
 
