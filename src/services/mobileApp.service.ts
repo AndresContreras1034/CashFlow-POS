@@ -9,8 +9,9 @@ import type {
 } from '../types';
 import type { WorkerProfile } from '../types/workforce';
 import type { MockStore } from '../utils/mockStores';
+import { readStored, removeStored } from '../utils/mobileStorage';
 import { bogotaDate } from '../utils/mobileWorkday';
-import type { WorkerStoreReport } from '../utils/workerStoreReports';
+import { parseWorkerStoreReports, type WorkerStoreReport } from '../utils/workerStoreReports';
 
 const LOW_STOCK = 5;
 const CATEGORY = { id: 1, name: 'General' };
@@ -215,6 +216,40 @@ export async function listSales(filter: SaleFilterDto = {}): Promise<SaleListRes
       .filter(sale => sale.status === 'completed')
       .reduce((sum, sale) => sum + sale.total, 0),
   };
+}
+
+// ---------- Tiendas y visitas ----------
+
+// Las versiones anteriores guardaban esto fuera de la base. Se pasa una sola vez.
+const LEGACY_STORES = 'cashflow-mobile-stores:v1';
+const legacyReports = (workerId: string) => `cashflow-worker-store-reports:${workerId}`;
+
+export async function listStores(workerId: string): Promise<MockStore[]> {
+  const database = await db();
+  const legacy = readStored<{ stores?: MockStore[] }>(LEGACY_STORES);
+  if (legacy) {
+    for (const store of legacy.stores ?? []) await database.saveStore(store, workerId);
+    removeStored(LEGACY_STORES);
+  }
+  return database.listStores();
+}
+
+export async function saveStore(store: MockStore, workerId: string): Promise<void> {
+  await (await db()).saveStore(store, workerId);
+}
+
+export async function listReports(workerId: string): Promise<WorkerStoreReport[]> {
+  const database = await db();
+  const legacy = readStored<unknown>(legacyReports(workerId));
+  if (legacy) {
+    await database.saveReports(parseWorkerStoreReports(JSON.stringify(legacy)));
+    removeStored(legacyReports(workerId));
+  }
+  return database.listReports(workerId);
+}
+
+export async function saveReports(reports: WorkerStoreReport[]): Promise<void> {
+  await (await db()).saveReports(reports);
 }
 
 // ---------- Jornada ----------

@@ -20,7 +20,7 @@ import { formatMoney } from '../../utils/format';
 import { buildGoogleMapsRouteSegments } from '../../utils/googleMapsRoute';
 import { WorkerStoreLocationMap } from './WorkerStoreLocationMap';
 import { WorkerDayPanel } from './WorkerDayPanel';
-import { getPendingSummary } from '../../services/mobileApp.service';
+import { getPendingSummary, listReports, saveReports } from '../../services/mobileApp.service';
 import './WorkerMobilePortal.css';
 
 const reportsStorageKey = () => `cashflow-worker-store-reports:${getWorkerProfile().id}`;
@@ -137,12 +137,12 @@ export default function WorkerMobilePortal() {
   }, [assignedStores]);
 
   useEffect(() => {
-    try {
-      const loaded = parseWorkerStoreReports(window.localStorage.getItem(reportsStorageKey()));
-      setReports(filterWorkerStoreReports(loaded, worker.id, assignedStoreIds));
-    } catch (cause) {
-      setError(`No se pudieron cargar los informes guardados: ${String(cause)}`);
-    }
+    const load = async () => isMobileApp()
+      ? listReports(worker.id)
+      : parseWorkerStoreReports(window.localStorage.getItem(reportsStorageKey()));
+    void load()
+      .then(loaded => setReports(filterWorkerStoreReports(loaded, worker.id, assignedStoreIds)))
+      .catch(cause => setError(`No se pudieron cargar los informes guardados: ${String(cause)}`));
   }, [assignedStoreIds]);
 
   const selectedStore = assignedStores.find(store => store.id === selectedStoreId) ?? null;
@@ -166,9 +166,10 @@ export default function WorkerMobilePortal() {
         ? 'json'
         : 'profile';
 
-  const persistReports = (nextReports: WorkerStoreReport[]) => {
+  const persistReports = async (nextReports: WorkerStoreReport[]) => {
     try {
-      window.localStorage.setItem(reportsStorageKey(), JSON.stringify(nextReports));
+      if (isMobileApp()) await saveReports(nextReports);
+      else window.localStorage.setItem(reportsStorageKey(), JSON.stringify(nextReports));
       setReports(nextReports);
       return true;
     } catch (cause) {
@@ -177,7 +178,7 @@ export default function WorkerMobilePortal() {
     }
   };
 
-  const submitReport = (event: FormEvent<HTMLFormElement>) => {
+  const submitReport = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setError(null);
     setNotice(null);
@@ -210,14 +211,14 @@ export default function WorkerMobilePortal() {
       ),
       report,
     ];
-    if (!persistReports(next)) return;
+    if (!(await persistReports(next))) return;
     setNotice(`Informe guardado para ${selectedStore.name}.`);
     setOutcome('');
     setNoSaleReason('');
     setNotes('');
   };
 
-  const submitNewStore = (event: FormEvent<HTMLFormElement>) => {
+  const submitNewStore = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setCreateStoreError(null);
     const name = newStoreName.trim();
@@ -239,7 +240,12 @@ export default function WorkerMobilePortal() {
       municipality,
       coordinates: newStoreCoordinates,
     };
-    addStore(store, worker.id);
+    try {
+      await addStore(store, worker.id);
+    } catch (cause) {
+      setCreateStoreError(`No se pudo guardar la tienda: ${String(cause)}`);
+      return;
+    }
     setSelectedStoreId(store.id);
     setCreateStoreOpen(false);
     setNewStoreName('');
@@ -287,7 +293,7 @@ export default function WorkerMobilePortal() {
         report,
       ));
       const next = [...byDayAndStore.values()];
-      if (!persistReports(next)) return;
+      if (!(await persistReports(next))) return;
       setNotice(`${imported.length} informe(s) propios importados.`);
     } catch (cause) {
       setError(`No se pudo importar el JSON: ${String(cause)}`);
