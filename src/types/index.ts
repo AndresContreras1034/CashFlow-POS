@@ -464,6 +464,7 @@ export type SaleStatus = 'completed' | 'cancelled' | 'refunded';
 
 export interface Sale {
   id: number;
+  store_id?: string | null;
   customer_id: number | null;
   subtotal: number;
   tax: number;
