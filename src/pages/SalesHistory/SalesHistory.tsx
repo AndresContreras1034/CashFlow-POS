@@ -402,7 +402,7 @@ export default function SalesHistory() {
       <div className="sales-history-card">
         <p className="sales-history-meta">
           {workerView
-            ? `${total} ventas propias`
+            ? `${total} ${total === 1 ? 'venta propia' : 'ventas propias'}`
             : `${total} ventas · Total completadas: ${formatMoney(totalAmount)}`}
         </p>
         {loading ? (
