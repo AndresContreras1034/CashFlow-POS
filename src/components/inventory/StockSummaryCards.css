@@ -46,3 +46,15 @@
     grid-template-columns: 1fr 1fr;
   }
 }
+
+.stock-card { border-radius: 12px; }
+.stock-card--primary { background: var(--accent); }
+.stock-card--primary .stock-card-label,
+.stock-card--primary .stock-card-value,
+.stock-card--primary .stock-card-sub { color: #fff; }
+.stock-card--primary .stock-card-warn { color: #fde68a; }
+.stock-card--action { align-items: flex-start; font: inherit; text-align: left; cursor: pointer; }
+.stock-card--action:hover { border-color: var(--accent); }
+.stock-card--low .stock-card-value { color: var(--stock-low); }
+.stock-card--out .stock-card-value { color: var(--stock-out); }
+.stock-card--action[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }

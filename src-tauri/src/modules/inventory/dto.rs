@@ -264,6 +264,12 @@ pub struct ProductStockStatsDto {
     pub variant_count: i64,
     pub total_stock: i64,
     pub min_stock_min: i32,
+    /// Rango de precios de las variantes activas, en centésimas.
+    pub min_price: i64,
+    pub max_price: i64,
+    /// Variantes activas con stock bajo (pero disponibles) y agotadas.
+    pub low_variants: i64,
+    pub out_variants: i64,
 }
 
 /// Datos mínimos para imprimir la etiqueta de una variante. Precio en centavos.

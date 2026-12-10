@@ -3,7 +3,6 @@ import { useNavigate } from 'react-router-dom';
 import { save } from '@tauri-apps/plugin-dialog';
 import { Modal } from '../../components/ui/Modal';
 import { ToastContainer, ToastData } from '../../components/ui/Toast';
-import { StockBadge } from '../../components/inventory/StockBadge';
 import { ProductForm } from '../../components/inventory/ProductForm';
 import { ImportInventoryModal } from '../../components/inventory/ImportInventoryModal';
 import { CategoryManager } from '../../components/inventory/CategoryManager';
@@ -16,7 +15,7 @@ import {
   InventoryValueDto,
   ProductFilterDto,
 } from '../../types';
-import { formatAttributes } from '../../utils/format';
+import { formatMoney } from '../../utils/format';
 import { StockSummaryCards } from '../../components/inventory/StockSummaryCards';
 import {
   listCategories,
@@ -30,7 +29,14 @@ import {
 } from '../../services/inventory.service';
 import './inventory.css';
 
-type VariantStats = { count: number; total: number; min: number };
+type VariantStats = {
+  count: number;
+  total: number;
+  minPrice: number;
+  maxPrice: number;
+  low: number;
+  out: number;
+};
 
 const DEFAULT_PAGE_SIZE = 20;
 type StockFilter = '' | 'ok' | 'low' | 'out_of_stock';
@@ -49,13 +55,6 @@ const SORT_OPTIONS: { value: SortOption; label: string }[] = [
   { value: 'created_at:asc', label: 'Más antiguos' },
 ];
 
-const STOCK_FILTER_LABELS: Record<StockFilter, string> = {
-  '': 'Todo el stock',
-  ok: 'Stock normal',
-  low: 'Stock bajo',
-  out_of_stock: 'Agotados',
-};
-
 export const Inventory: React.FC = () => {
   const navigate = useNavigate();
 
@@ -71,7 +70,6 @@ export const Inventory: React.FC = () => {
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [filterCat, setFilterCat] = useState<number | ''>('');
   const [filterActive, setFilterActive] = useState<'all' | 'active' | 'inactive'>('active');
-  const [filterVariantActive, setFilterVariantActive] = useState<'all' | 'active' | 'inactive'>('all');
   const [filterStock, setFilterStock] = useState<StockFilter>('');
   const [sort, setSort] = useState<SortOption>('name:asc');
 
@@ -106,7 +104,7 @@ export const Inventory: React.FC = () => {
   // Si cambia cualquier filtro, volvemos a página 1.
   useEffect(() => {
     setPage(1);
-  }, [debouncedSearch, filterCat, filterActive, filterVariantActive, filterStock, sort, pageSize]);
+  }, [debouncedSearch, filterCat, filterActive, filterStock, sort, pageSize]);
 
   const refreshVariantStats = useCallback(async (productList: ProductWithCategory[]) => {
     if (productList.length === 0) {
@@ -120,11 +118,14 @@ export const Inventory: React.FC = () => {
         byProduct[stat.product_id] = {
           count: stat.variant_count,
           total: stat.total_stock,
-          min: stat.min_stock_min,
+          minPrice: stat.min_price,
+          maxPrice: stat.max_price,
+          low: stat.low_variants,
+          out: stat.out_variants,
         };
       }
       for (const product of productList) {
-        byProduct[product.id] ??= { count: 0, total: 0, min: 0 };
+        byProduct[product.id] ??= { count: 0, total: 0, minPrice: 0, maxPrice: 0, low: 0, out: 0 };
       }
       setVariantStats(byProduct);
     } catch (error) {
@@ -143,7 +144,6 @@ export const Inventory: React.FC = () => {
         search: debouncedSearch || undefined,
         category_id: filterCat === '' ? undefined : filterCat,
         is_active: filterActive === 'all' ? undefined : filterActive === 'active',
-        variant_is_active: filterVariantActive === 'all' ? undefined : filterVariantActive === 'active',
         stock_status: filterStock || undefined,
         sort_by: sortBy,
         sort_dir: sortDir,
@@ -159,7 +159,7 @@ export const Inventory: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  }, [debouncedSearch, filterCat, filterActive, filterVariantActive, filterStock, sort, page, pageSize, refreshVariantStats, addToast]);
+  }, [debouncedSearch, filterCat, filterActive, filterStock, sort, page, pageSize, refreshVariantStats, addToast]);
 
   const loadCategories = useCallback(async () => {
     try {
@@ -262,14 +262,13 @@ export const Inventory: React.FC = () => {
     setSearch('');
     setFilterCat('');
     setFilterActive('active');
-    setFilterVariantActive('all');
     setFilterStock('');
     setSort('name:asc');
   };
 
   const outCount = lowStock.filter(item => item.stock_status === 'out_of_stock').length;
   const lowCount = lowStock.length - outCount;
-  const totalVariantCount = Object.values(variantStats).reduce((sum, s) => sum + s.count, 0);
+  const hasFilters = Boolean(search) || filterCat !== '' || filterActive !== 'active' || filterStock !== '';
   const firstItem = total === 0 ? 0 : (page - 1) * pageSize + 1;
   const lastItem = Math.min(page * pageSize, total);
 
@@ -287,9 +286,8 @@ export const Inventory: React.FC = () => {
         <div>
           <h1 className="inv-title">Inventario</h1>
           <p className="inv-subtitle">
-            {total.toLocaleString()} productos
-            {filterActive !== 'all' ? ` ${filterActive === 'active' ? 'activos' : 'inactivos'}` : ''}
-            {' · '}{totalVariantCount} variantes visibles
+            {total.toLocaleString('es-CO')} producto{total === 1 ? '' : 's'}
+            {hasFilters ? ' con estos filtros' : ''}
           </p>
         </div>
         <div className="inv-header-actions">
@@ -308,67 +306,30 @@ export const Inventory: React.FC = () => {
         </div>
       </div>
 
-      <StockSummaryCards value={inventoryValue} lowCount={lowCount} outCount={outCount} />
-
-      {lowStock.length > 0 && (
-        <div className="inv-low-stock-banner">
-          <span className="low-stock-icon">⚠</span>
-          <span><strong>{lowStock.length}</strong> variante{lowStock.length !== 1 ? 's' : ''} con stock bajo o agotado</span>
-          <div className="low-stock-pills">
-            {lowStock.slice(0, 4).map(item => (
-              <span key={item.variant_id} className={`low-pill ${item.stock_status === 'out_of_stock' ? 'low-pill--out' : 'low-pill--low'}`}>
-                {item.product_name}{Object.keys(item.attributes).length > 0 ? ` · ${formatAttributes(item.attributes)}` : ''} ({item.stock})
-              </span>
-            ))}
-            {lowStock.length > 4 && <span className="low-pill low-pill--more">+{lowStock.length - 4} más</span>}
-          </div>
-        </div>
-      )}
+      <StockSummaryCards
+        value={inventoryValue}
+        lowCount={lowCount}
+        outCount={outCount}
+        selected={filterStock}
+        onSelect={setFilterStock}
+      />
 
       <div className="inv-filters">
         <div className="search-wrap">
           <span className="search-icon">⌕</span>
           <input
             className="search-input"
-            placeholder="Buscar por nombre, marca, SKU o código…"
+            placeholder="Buscar por nombre, marca, SKU o código de barras…"
+            aria-label="Buscar productos"
             value={search}
             onChange={e => setSearch(e.target.value)}
           />
-          {search && <button className="search-clear" onClick={() => setSearch('')}>×</button>}
+          {search && <button className="search-clear" aria-label="Borrar búsqueda" onClick={() => setSearch('')}>×</button>}
         </div>
 
         <select
           className="filter-select"
-          value={filterCat}
-          onChange={e => setFilterCat(e.target.value === '' ? '' : Number(e.target.value))}
-        >
-          <option value="">Todas las categorías</option>
-          {categories.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
-        </select>
-
-        <select
-          className="filter-select"
-          value={filterStock}
-          onChange={e => setFilterStock(e.target.value as StockFilter)}
-        >
-          {(Object.keys(STOCK_FILTER_LABELS) as StockFilter[]).map(key => (
-            <option key={key} value={key}>{STOCK_FILTER_LABELS[key]}</option>
-          ))}
-        </select>
-
-        <select
-          className="filter-select"
-          aria-label="Estado de variantes"
-          value={filterVariantActive}
-          onChange={e => setFilterVariantActive(e.target.value as 'all' | 'active' | 'inactive')}
-        >
-          <option value="all">Todas las variantes</option>
-          <option value="active">Variantes activas</option>
-          <option value="inactive">Variantes inactivas</option>
-        </select>
-
-        <select
-          className="filter-select"
+          aria-label="Ordenar"
           value={sort}
           onChange={e => setSort(e.target.value as SortOption)}
         >
@@ -378,79 +339,120 @@ export const Inventory: React.FC = () => {
         </select>
 
         <div className="filter-tabs">
-          {(['all', 'active', 'inactive'] as const).map(opt => (
+          {(['active', 'inactive', 'all'] as const).map(opt => (
             <button
               key={opt}
               className={`filter-tab ${filterActive === opt ? 'filter-tab--active' : ''}`}
+              aria-pressed={filterActive === opt}
               onClick={() => setFilterActive(opt)}
             >
               {{ all: 'Todos', active: 'Activos', inactive: 'Inactivos' }[opt]}
             </button>
           ))}
         </div>
+
+        {hasFilters && <button className="inv-clear" onClick={clearFilters}>Limpiar filtros</button>}
+      </div>
+
+      <div className="inv-categories" role="group" aria-label="Filtrar por categoría">
+        <button type="button" aria-pressed={filterCat === ''} onClick={() => setFilterCat('')}>Todas</button>
+        {categories.map(category => (
+          <button
+            type="button"
+            key={category.id}
+            aria-pressed={filterCat === category.id}
+            onClick={() => setFilterCat(filterCat === category.id ? '' : category.id)}
+          >
+            {category.name}
+          </button>
+        ))}
       </div>
 
       {products.length === 0 ? (
         <div className="inv-empty">
           <span style={{ fontSize: 36, opacity: 0.25 }}>📦</span>
           <p>No se encontraron productos</p>
-          {(search || filterCat !== '' || filterActive !== 'active' || filterVariantActive !== 'all' || filterStock !== '') && (
+          {hasFilters && (
             <button className="btn btn-ghost" onClick={clearFilters}>Limpiar filtros</button>
           )}
         </div>
       ) : (
         <>
-          <div className="inv-table-wrap">
+          <div className={loading ? 'inv-table-wrap inv-table-wrap--loading' : 'inv-table-wrap'} aria-busy={loading}>
             <table className="inv-table">
               <thead>
                 <tr>
                   <th>Producto</th>
                   <th>Categoría</th>
-                  <th>Variantes</th>
-                  <th className="col-right">Stock total</th>
-                  <th>Estado</th>
+                  <th className="col-right">Precio</th>
+                  <th className="col-right">Existencias</th>
                   <th />
                 </tr>
               </thead>
               <tbody>
                 {products.map(product => {
                   const stats = variantStats[product.id];
+                  const detail = [
+                    product.brand,
+                    stats && stats.count > 1 ? `${stats.count} presentaciones` : null,
+                  ].filter(Boolean).join(' · ');
                   return (
                     <tr
                       key={product.id}
                       className="inv-row"
+                      tabIndex={0}
                       onClick={() => navigate(`/inventory/${product.id}`)}
-                      style={{ cursor: 'pointer' }}
+                      onKeyDown={event => {
+                        if (event.key === 'Enter' && event.target === event.currentTarget) {
+                          navigate(`/inventory/${product.id}`);
+                        }
+                      }}
                     >
-                      <td className="cell-product">
-                        <div className="product-avatar">
-                          {product.image_url
-                            ? <img src={product.image_url} alt={product.name} className="product-img" />
-                            : <span className="product-img-placeholder">📦</span>
-                          }
-                        </div>
-                        <div className="product-info">
-                          <span className="product-name">{product.name}</span>
-                          {product.brand && <span className="product-brand">{product.brand}</span>}
+                      <td>
+                        <div className="cell-product">
+                          <div className="product-avatar" aria-hidden="true">
+                            {product.image_url
+                              ? <img src={product.image_url} alt="" className="product-img" />
+                              : <span className="product-initial">{product.name.charAt(0).toUpperCase()}</span>
+                            }
+                          </div>
+                          <div className="product-info">
+                            <span className="product-name">
+                              {product.name}
+                              {!product.is_active && <em className="inv-tag">Inactivo</em>}
+                            </span>
+                            {detail && <span className="product-brand">{detail}</span>}
+                          </div>
                         </div>
                       </td>
                       <td><span className="cat-chip">{product.category_name}</span></td>
-                      <td>
-                        <span className="variant-count">{stats ? stats.count : '—'}</span>
-                      </td>
-                      <td className="col-right">
-                        {stats && stats.count > 0
-                          ? <StockBadge stock={stats.total} stockMin={stats.min * stats.count} />
-                          : <span style={{ color: 'var(--text-muted)' }}>—</span>
+                      <td className="col-right inv-price">
+                        {!stats || stats.maxPrice === 0
+                          ? <span className="inv-none">—</span>
+                          : stats.minPrice === stats.maxPrice
+                            ? formatMoney(stats.minPrice)
+                            : <><small>desde </small>{formatMoney(stats.minPrice)}</>
                         }
                       </td>
-                      <td>
-                        <span className={`status-dot ${product.is_active ? 'status-dot--active' : 'status-dot--inactive'}`}>
-                          {product.is_active ? 'Activo' : 'Inactivo'}
-                        </span>
+                      <td className="col-right">
+                        {!stats || stats.count === 0 ? <span className="inv-none">Sin variantes</span> : (
+                          <div className="inv-stock">
+                            {stats.out > 0 && (
+                              <em className="inv-tag inv-tag--out">
+                                {stats.count > 1 ? `${stats.out} agotada${stats.out === 1 ? '' : 's'}` : 'Agotado'}
+                              </em>
+                            )}
+                            {stats.low > 0 && (
+                              <em className="inv-tag inv-tag--low">
+                                {stats.count > 1 ? `${stats.low} por reponer` : 'Por reponer'}
+                              </em>
+                            )}
+                            <strong>{stats.total.toLocaleString('es-CO')}</strong>
+                          </div>
+                        )}
                       </td>
                       <td className="cell-actions" onClick={e => e.stopPropagation()}>
-                        <button className="action-btn" title="Editar" onClick={() => setEditProduct(product)}>✎</button>
+                        <button className="action-btn" onClick={() => setEditProduct(product)}>Editar</button>
                       </td>
                     </tr>
                   );

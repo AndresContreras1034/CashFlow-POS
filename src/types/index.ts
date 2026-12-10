@@ -247,6 +247,10 @@ export interface ProductStockStatsDto {
   variant_count: number;
   total_stock: number;
   min_stock_min: number;
+  min_price: number;
+  max_price: number;
+  low_variants: number;
+  out_variants: number;
 }
 
 export interface ExportSummaryDto {

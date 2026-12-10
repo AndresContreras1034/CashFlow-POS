@@ -1,0 +1,64 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT\n               product_id AS \"product_id!\",\n               COUNT(*) AS \"variant_count!\",\n               COALESCE(SUM(stock), 0)::BIGINT AS \"total_stock!\",\n               COALESCE(MIN(stock_min), 0) AS \"min_stock_min!\",\n               COALESCE(MIN(price) FILTER (WHERE is_active), 0) AS \"min_price!\",\n               COALESCE(MAX(price) FILTER (WHERE is_active), 0) AS \"max_price!\",\n               COUNT(*) FILTER (WHERE is_active AND stock > 0 AND stock <= stock_min) AS \"low_variants!\",\n               COUNT(*) FILTER (WHERE is_active AND stock <= 0) AS \"out_variants!\"\n           FROM product_variants\n           WHERE product_id = ANY($1)\n           GROUP BY product_id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "product_id!",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 1,
+        "name": "variant_count!",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 2,
+        "name": "total_stock!",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 3,
+        "name": "min_stock_min!",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 4,
+        "name": "min_price!",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 5,
+        "name": "max_price!",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 6,
+        "name": "low_variants!",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 7,
+        "name": "out_variants!",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int4Array"
+      ]
+    },
+    "nullable": [
+      false,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "fbb7d2eb5f1007e4f06c3581344fdb3c096825967d9a44b2e70684c4bfaf6c9e"
+}

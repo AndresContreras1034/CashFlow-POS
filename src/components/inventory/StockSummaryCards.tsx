@@ -7,12 +7,16 @@ interface StockSummaryCardsProps {
   value: InventoryValueDto | null;
   lowCount: number;
   outCount: number;
+  selected: '' | 'ok' | 'low' | 'out_of_stock';
+  onSelect: (filter: '' | 'low' | 'out_of_stock') => void;
 }
 
 export const StockSummaryCards: React.FC<StockSummaryCardsProps> = ({
   value,
   lowCount,
   outCount,
+  selected,
+  onSelect,
 }) => {
   const dash = '—';
 
@@ -48,17 +52,24 @@ export const StockSummaryCards: React.FC<StockSummaryCardsProps> = ({
         )}
       </div>
 
-      <div className="stock-card">
-        <span className="stock-card-label">Stock bajo</span>
-        <span className="stock-card-value">{lowCount}</span>
-        <span className="stock-card-sub">variantes</span>
-      </div>
-
-      <div className="stock-card">
-        <span className="stock-card-label">Agotadas</span>
-        <span className="stock-card-value">{outCount}</span>
-        <span className="stock-card-sub">variantes</span>
-      </div>
+      {([
+        { key: 'low', label: 'Por reponer', count: lowCount, tone: 'low' },
+        { key: 'out_of_stock', label: 'Agotados', count: outCount, tone: 'out' },
+      ] as const).map(card => (
+        <button
+          type="button"
+          key={card.key}
+          className={`stock-card stock-card--action ${card.count > 0 ? `stock-card--${card.tone}` : ''}`}
+          aria-pressed={selected === card.key}
+          onClick={() => onSelect(selected === card.key ? '' : card.key)}
+        >
+          <span className="stock-card-label">{card.label}</span>
+          <span className="stock-card-value">{card.count}</span>
+          <span className="stock-card-sub">
+            {selected === card.key ? 'Mostrando · toca para quitar' : 'Toca para verlos'}
+          </span>
+        </button>
+      ))}
     </div>
   );
 };

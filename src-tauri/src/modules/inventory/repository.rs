@@ -1136,7 +1136,11 @@ pub async fn get_product_stock_stats(
                product_id AS "product_id!",
                COUNT(*) AS "variant_count!",
                COALESCE(SUM(stock), 0)::BIGINT AS "total_stock!",
-               COALESCE(MIN(stock_min), 0) AS "min_stock_min!"
+               COALESCE(MIN(stock_min), 0) AS "min_stock_min!",
+               COALESCE(MIN(price) FILTER (WHERE is_active), 0) AS "min_price!",
+               COALESCE(MAX(price) FILTER (WHERE is_active), 0) AS "max_price!",
+               COUNT(*) FILTER (WHERE is_active AND stock > 0 AND stock <= stock_min) AS "low_variants!",
+               COUNT(*) FILTER (WHERE is_active AND stock <= 0) AS "out_variants!"
            FROM product_variants
            WHERE product_id = ANY($1)
            GROUP BY product_id"#,
