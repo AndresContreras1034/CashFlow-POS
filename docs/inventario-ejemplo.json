@@ -1,0 +1,14 @@
+{
+  "type": "inventory_snapshot",
+  "schema_version": 1,
+  "generated_on": "2026-12-09",
+  "applied_shift_ids": [],
+  "products": [
+    { "barcode": "7700000000012", "name": "Dolex 500 mg x 10", "stock": 100, "price": 550000 },
+    { "barcode": "7700000000029", "name": "Pony Malta lata 330 ml", "stock": 85, "price": 280000 },
+    { "barcode": "7700000000036", "name": "Bon Bon Bum fresa", "stock": 120, "price": 180000 },
+    { "barcode": "7700000000043", "name": "Gomitas Trululu 80 g", "stock": 70, "price": 420000 },
+    { "barcode": "7700000000050", "name": "Papas Margarita 105 g", "stock": 4, "price": 480000 },
+    { "barcode": "7700000000067", "name": "De Todito 45 g", "stock": 90, "price": 260000 }
+  ]
+}
