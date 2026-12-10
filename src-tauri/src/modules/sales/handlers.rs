@@ -11,7 +11,25 @@ use crate::modules::sales::{
     dto::{AssignSaleCustomerDto, CreateSaleDto, SaleFilterDto, SaleListResponse, VoidSaleDto},
     models::SaleDetail,
     service,
+    workday_import::{self, InventorySnapshot, WorkdaySalesImportReport},
 };
+
+#[tauri::command]
+pub async fn import_workday_sales(
+    pool: State<'_, DbPool>,
+    payload: serde_json::Value,
+) -> Result<WorkdaySalesImportReport, String> {
+    workday_import::import_workday_sales(&pool, payload).await
+}
+
+#[tauri::command]
+pub async fn export_inventory_snapshot(
+    pool: State<'_, DbPool>,
+) -> Result<InventorySnapshot, String> {
+    workday_import::inventory_snapshot(&pool)
+        .await
+        .map_err(|error| error.to_string())
+}
 
 #[tauri::command]
 pub async fn create_sale(

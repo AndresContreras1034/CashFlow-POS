@@ -317,6 +317,8 @@ pub fn run() {
             // Sales
             // =================================================
             create_sale,
+            import_workday_sales,
+            export_inventory_snapshot,
             get_sale,
             list_sales,
             void_sale,

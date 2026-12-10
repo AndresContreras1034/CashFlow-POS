@@ -1,0 +1,181 @@
+//! Recepción de una jornada tal como la genera el celular.
+//! Cada test usa una base temporal con las migraciones del repositorio.
+
+use pos_lib::modules::sales::workday_import::{import_workday_sales, inventory_snapshot};
+use serde_json::{json, Value};
+use sqlx::PgPool;
+
+const BARCODE: &str = "7700000000043";
+const PRICE: i64 = 420_000;
+
+async fn seed(pool: &PgPool, stock: i32) -> i32 {
+    let category_id: i32 =
+        sqlx::query_scalar("INSERT INTO categories (name) VALUES ('dulces') RETURNING id")
+            .fetch_one(pool)
+            .await
+            .unwrap();
+    let product_id: i32 = sqlx::query_scalar(
+        "INSERT INTO products (category_id, name) VALUES ($1, 'Gomitas Trululu 80 g') RETURNING id",
+    )
+    .bind(category_id)
+    .fetch_one(pool)
+    .await
+    .unwrap();
+    sqlx::query_scalar(
+        "INSERT INTO product_variants (product_id, attributes, barcode, price, stock)
+         VALUES ($1, '{}'::jsonb, $2, $3, $4) RETURNING id",
+    )
+    .bind(product_id)
+    .bind(BARCODE)
+    .bind(PRICE)
+    .bind(stock)
+    .fetch_one(pool)
+    .await
+    .unwrap()
+}
+
+/// Una tienda nueva (sin documento), una venta de 2 unidades sin IVA calculado.
+fn workday() -> Value {
+    let total = PRICE * 2;
+    json!({
+        "schema_version": 1,
+        "export_id": "exp-shift-w1-20261209-1",
+        "exported_at": "2026-12-09T18:00:00-05:00",
+        "source": { "application": "CashFlow-POS", "device_id": "movil-w1" },
+        "worker": { "id": "w1", "name": "Andrés Rojas" },
+        "route": null,
+        "shift": {
+            "id": "shift-w1-20261209-1",
+            "opened_at": "2026-12-09T09:00:00-05:00",
+            "closed_at": "2026-12-09T09:01:00-05:00",
+            "timezone": "America/Bogota",
+            "start_location": null,
+            "end_location": null,
+            "breaks": []
+        },
+        "cash": null,
+        "customers_registered": [{
+            "key": "local:store-1",
+            "registered_at": "2026-12-09T09:00:00-05:00",
+            "name": "Tienda La Esquina",
+            "document_type": null,
+            "document_number": null,
+            "phone": null,
+            "email": null,
+            "address": "Calle 4",
+            "city": "La Mesa",
+            "location": { "latitude": 4.63, "longitude": -74.45 },
+            "created_by_worker_id": "w1"
+        }],
+        "visits": [{
+            "id": "visit-1",
+            "sequence": 1,
+            "planned_stop": null,
+            "customer_key": "local:store-1",
+            "customer_name": "Tienda La Esquina",
+            "arrived_at": "2026-12-09T09:00:00-05:00",
+            "departed_at": null,
+            "checkin_method": "manual",
+            "location": null,
+            "outcome": "invoiced",
+            "no_sale_reason": null,
+            "notes": null
+        }],
+        "sales": [{
+            "id": "sale-1",
+            "invoice": "W1-1",
+            "visit_id": "visit-1",
+            "customer_key": "local:store-1",
+            "created_at": "2026-12-09T09:00:00-05:00",
+            "observations": null,
+            "status": "completed",
+            "subtotal": total,
+            "discount": 0,
+            "tax": 0,
+            "total": total,
+            "items": [{
+                "barcode": BARCODE, "name": "Gomitas Trululu 80 g", "quantity": 2,
+                "unit_price": PRICE, "discount": 0, "tax": 0, "subtotal": total
+            }],
+            "payments": [{ "method": "cash", "amount": total }]
+        }],
+        "summary": { "visits_count": 1, "sales_count": 1, "sales_total": total }
+    })
+}
+
+async fn count(pool: &PgPool, table: &str) -> i64 {
+    sqlx::query_scalar(&format!("SELECT COUNT(*) FROM {table}"))
+        .fetch_one(pool)
+        .await
+        .unwrap()
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn mobile_workday_creates_store_visit_and_sale_once(pool: PgPool) {
+    let variant_id = seed(&pool, 10).await;
+    sqlx::query("UPDATE app_settings SET tax_rate_bps = 1900 WHERE id = 1")
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    let report = import_workday_sales(&pool, workday()).await.unwrap();
+    assert_eq!(report.rejected, vec![]);
+    assert_eq!(report.imported.len(), 1);
+
+    let (customer, address, total, tax): (String, String, i64, i64) = sqlx::query_as(
+        "SELECT c.name, c.address, s.total, s.tax
+         FROM sales s JOIN customers c ON c.id = s.customer_id",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(customer, "Tienda La Esquina");
+    assert_eq!(address, "Calle 4, La Mesa");
+    assert_eq!(total, 840_000);
+    assert!(tax > 0, "el IVA incluido se calcula en el administrador");
+    assert_eq!(count(&pool, "workday_visits").await, 1);
+
+    let stock: i32 = sqlx::query_scalar("SELECT stock FROM product_variants WHERE id = $1")
+        .bind(variant_id)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(stock, 8);
+
+    let again = import_workday_sales(&pool, workday()).await.unwrap();
+    assert!(again.replayed);
+    assert_eq!(count(&pool, "sales").await, 1);
+    assert_eq!(count(&pool, "customers").await, 1);
+
+    let snapshot = inventory_snapshot(&pool).await.unwrap();
+    assert_eq!(snapshot.applied_shift_ids, vec!["shift-w1-20261209-1"]);
+    assert_eq!(snapshot.products.len(), 1);
+    assert_eq!(snapshot.products[0].barcode, BARCODE);
+    assert_eq!(snapshot.products[0].price, PRICE);
+    assert_eq!(snapshot.products[0].stock, 8);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn rejected_sale_can_be_retried_after_restocking(pool: PgPool) {
+    let variant_id = seed(&pool, 1).await;
+
+    let first = import_workday_sales(&pool, workday()).await.unwrap();
+    assert_eq!(first.imported.len(), 0);
+    assert_eq!(first.rejected.len(), 1);
+    assert!(inventory_snapshot(&pool)
+        .await
+        .unwrap()
+        .applied_shift_ids
+        .is_empty());
+
+    sqlx::query("UPDATE product_variants SET stock = 5 WHERE id = $1")
+        .bind(variant_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let second = import_workday_sales(&pool, workday()).await.unwrap();
+    assert_eq!(second.rejected, vec![]);
+    assert_eq!(second.imported.len(), 1);
+    assert_eq!(count(&pool, "sales").await, 1);
+    assert_eq!(count(&pool, "workday_visits").await, 1);
+}
