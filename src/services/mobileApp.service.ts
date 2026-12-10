@@ -1,0 +1,245 @@
+/** Datos de la app Android: todo sale de la base SQLite del celular. */
+import Database from '@tauri-apps/plugin-sql';
+import { openMobileDb, type MobileProduct } from '../db/mobileDb';
+import type {
+  AppSettings, Category, CreateSaleDto, InventoryValueDto, LowStockItemDto,
+  PaginatedResponse, ProductFilterDto, ProductStockStatsDto, ProductVariant,
+  ProductWithCategory, SaleDetail, SaleFilterDto, SaleListResponse, VariantWithProduct,
+  VoidSaleDto,
+} from '../types';
+import type { WorkerProfile } from '../types/workforce';
+import type { MockStore } from '../utils/mockStores';
+import { bogotaDate } from '../utils/mobileWorkday';
+import type { WorkerStoreReport } from '../utils/workerStoreReports';
+
+const LOW_STOCK = 5;
+const CATEGORY = { id: 1, name: 'General' };
+
+let connection: ReturnType<typeof openMobileDb> | null = null;
+function db() {
+  connection ??= Database.load('sqlite:mobile.db')
+    .then(openMobileDb)
+    .catch(error => {
+      // Permite reintentar si la base no abrió.
+      connection = null;
+      throw error;
+    });
+  return connection;
+}
+
+const products = async () => (await db()).listProducts();
+
+const toVariant = (product: MobileProduct): VariantWithProduct => ({
+  id: product.id,
+  product_id: product.id,
+  attributes: {},
+  barcode: product.barcode,
+  price: product.price,
+  cost: 0,
+  stock: product.stock,
+  stock_min: LOW_STOCK,
+  allow_negative: false,
+  is_active: true,
+  created_at: '',
+  updated_at: '',
+  product_name: product.name,
+  category_id: CATEGORY.id,
+  category_name: CATEGORY.name,
+});
+
+const stockStatus = (stock: number) => stock <= 0 ? 'out_of_stock' : stock <= LOW_STOCK ? 'low' : 'ok';
+
+// ---------- Ajustes ----------
+
+export async function getSettings(): Promise<AppSettings> {
+  return {
+    id: 1,
+    business_name: 'Mundo de Sabores',
+    tax_id: null,
+    address: null,
+    phone: null,
+    email: null,
+    currency: 'COP',
+    currency_decimals: 0,
+    tax_rate_bps: 0,
+    tax_name: 'IVA',
+    timezone: 'America/Bogota',
+    ticket_header: null,
+    ticket_footer: null,
+    show_logo: false,
+    show_tax_id: false,
+    show_address: false,
+    show_phone: false,
+    show_cashier: true,
+    show_tax_breakdown: false,
+    show_discounts: true,
+    show_payment_method: true,
+    low_stock_default_threshold: LOW_STOCK,
+    logo_url: null,
+    created_at: '',
+    updated_at: '',
+  };
+}
+
+// ---------- Inventario ----------
+
+export async function listCategories(): Promise<Category[]> {
+  return [{ ...CATEGORY, is_active: true, created_at: '', updated_at: '' }];
+}
+
+export async function listProducts(
+  filter: ProductFilterDto,
+): Promise<PaginatedResponse<ProductWithCategory>> {
+  const query = filter.search?.trim().toLocaleLowerCase('es') ?? '';
+  let found = (await products()).filter(product =>
+    (!query || `${product.name} ${product.barcode}`.toLocaleLowerCase('es').includes(query))
+    && (!filter.stock_status || stockStatus(product.stock) === filter.stock_status));
+  // Todos los productos recibidos están activos.
+  if (filter.is_active === false || filter.variant_is_active === false) found = [];
+  if (filter.sort_dir === 'desc') found.reverse();
+
+  const page = Math.max(1, filter.page ?? 1);
+  const pageSize = Math.max(1, filter.page_size ?? 20);
+  return {
+    data: found.slice((page - 1) * pageSize, page * pageSize).map(product => ({
+      id: product.id,
+      category_id: CATEGORY.id,
+      name: product.name,
+      is_active: true,
+      created_at: '',
+      updated_at: '',
+      category_name: CATEGORY.name,
+    })),
+    total: found.length,
+    page,
+    page_size: pageSize,
+    total_pages: Math.ceil(found.length / pageSize),
+  };
+}
+
+export async function listVariants(productId: number): Promise<ProductVariant[]> {
+  return (await products()).filter(product => product.id === productId).map(toVariant);
+}
+
+export async function getVariant(id: number): Promise<ProductVariant> {
+  const product = (await products()).find(item => item.id === id);
+  if (!product) throw new Error(`No existe el producto ${id}.`);
+  return toVariant(product);
+}
+
+export async function findByBarcode(barcode: string): Promise<VariantWithProduct> {
+  const product = (await products()).find(item => item.barcode === barcode);
+  if (!product) throw new Error('No se encontró un producto con ese código.');
+  return toVariant(product);
+}
+
+export async function searchVariants(query: string): Promise<VariantWithProduct[]> {
+  const normalized = query.trim().toLocaleLowerCase('es');
+  return (await products())
+    .filter(product => `${product.name} ${product.barcode}`.toLocaleLowerCase('es').includes(normalized))
+    .map(toVariant);
+}
+
+export async function getLowStock(): Promise<LowStockItemDto[]> {
+  return (await products())
+    .filter(product => product.stock <= LOW_STOCK)
+    .map(product => ({
+      variant_id: product.id,
+      product_name: product.name,
+      attributes: {},
+      barcode: product.barcode,
+      stock: product.stock,
+      stock_min: LOW_STOCK,
+      stock_status: product.stock <= 0 ? 'out_of_stock' : 'low',
+    }));
+}
+
+/** El vendedor no ve costos; solo el valor de venta. */
+export async function getInventoryValue(): Promise<InventoryValueDto> {
+  const list = await products();
+  return {
+    value_at_cost: 0,
+    potential_sale_value: list.reduce((sum, item) => sum + item.price * Math.max(0, item.stock), 0),
+    variants_without_cost: list.length,
+    negative_stock_variants: list.filter(item => item.stock < 0).length,
+    variants_valued: 0,
+  };
+}
+
+export async function getProductStockStats(productIds: number[]): Promise<ProductStockStatsDto[]> {
+  const list = await products();
+  return productIds.map(id => {
+    const product = list.find(item => item.id === id);
+    return {
+      product_id: id,
+      variant_count: product ? 1 : 0,
+      total_stock: product?.stock ?? 0,
+      min_stock_min: LOW_STOCK,
+    };
+  });
+}
+
+// ---------- Ventas ----------
+
+export async function createSale(dto: CreateSaleDto, storeId: string | null): Promise<SaleDetail> {
+  return (await db()).createSale(dto, storeId);
+}
+
+export async function getSale(id: number): Promise<SaleDetail> {
+  return (await db()).getSale(id);
+}
+
+export async function voidSale(id: number, dto: VoidSaleDto): Promise<SaleDetail> {
+  return (await db()).voidSale(id, dto);
+}
+
+export async function listSales(filter: SaleFilterDto = {}): Promise<SaleListResponse> {
+  const filtered = (await (await db()).listSales()).filter(sale =>
+    (!filter.status || sale.status === filter.status)
+    && (!filter.created_by || sale.created_by === filter.created_by)
+    && (!filter.date_from || bogotaDate(sale.created_at) >= filter.date_from)
+    && (!filter.date_to || bogotaDate(sale.created_at) <= filter.date_to)
+    && (filter.sale_id == null || sale.id === filter.sale_id)
+    && (!filter.payment_method || sale.payments.some(p => p.method === filter.payment_method)));
+  const page = Math.max(1, filter.page ?? 1);
+  const pageSize = Math.max(1, filter.page_size ?? 20);
+  return {
+    data: filtered
+      .slice((page - 1) * pageSize, page * pageSize)
+      .map(({ items: _items, payments: _payments, item_names: _names, ...sale }) => sale),
+    total: filtered.length,
+    page,
+    page_size: pageSize,
+    total_pages: Math.ceil(filtered.length / pageSize),
+    total_amount: filtered
+      .filter(sale => sale.status === 'completed')
+      .reduce((sum, sale) => sum + sale.total, 0),
+  };
+}
+
+// ---------- Jornada ----------
+
+export async function getPendingSummary(reports: WorkerStoreReport[]) {
+  const database = await db();
+  const pending = await database.pendingWork(reports);
+  return {
+    sales: pending.sales.length,
+    total: pending.sales
+      .filter(sale => sale.status === 'completed')
+      .reduce((sum, sale) => sum + sale.total, 0),
+    reports: pending.reports.length,
+    lastExport: await database.lastExport(),
+  };
+}
+
+export async function closeWorkday(
+  worker: WorkerProfile,
+  reports: WorkerStoreReport[],
+  stores: MockStore[],
+) {
+  return (await db()).closeWorkday(worker, reports, stores);
+}
+
+export async function applyInventory(raw: unknown) {
+  return (await db()).applyInventory(raw);
+}
