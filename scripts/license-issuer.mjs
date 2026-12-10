@@ -76,8 +76,11 @@ async function issueLicense(args) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(expirationDate)) {
       throw new Error('La fecha debe tener formato YYYY-MM-DD.');
     }
-    const endOfDay = new Date(`${expirationDate}T23:59:59.999Z`);
-    if (Number.isNaN(endOfDay.valueOf()) || endOfDay.toISOString().slice(0, 10) !== expirationDate) {
+    // Fin del día en la hora local de quien emite (sin la Z), para que el
+    // alquiler no venza a media tarde.
+    const endOfDay = new Date(`${expirationDate}T23:59:59.999`);
+    const [year, month, day] = expirationDate.split('-').map(Number);
+    if (endOfDay.getFullYear() !== year || endOfDay.getMonth() + 1 !== month || endOfDay.getDate() !== day) {
       throw new Error('La fecha de vencimiento no es válida.');
     }
     expiresAt = endOfDay.toISOString();

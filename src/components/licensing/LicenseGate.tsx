@@ -4,6 +4,7 @@ import { open } from '@tauri-apps/plugin-dialog';
 import type { LicenseStatusDto } from '../../types';
 import { activateLicense, getLicenseStatus } from '../../services/licensing.service';
 import { RestoreModal } from '../backup/RestoreModal';
+import { daysUntilExpiry, expiryWarning } from '../../utils/license';
 import './LicenseGate.css';
 
 interface LicenseGateProps {
@@ -25,6 +26,7 @@ export const LicenseGate: React.FC<LicenseGateProps> = ({ children }) => {
   const [restoreOpen, setRestoreOpen] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [warningHidden, setWarningHidden] = useState(false);
   const restoreOpenRef = useRef(false);
   restoreOpenRef.current = restoreOpen;
 
@@ -116,7 +118,26 @@ export const LicenseGate: React.FC<LicenseGateProps> = ({ children }) => {
     );
   }
 
-  if (status?.status === 'active') return <>{children}</>;
+  if (status?.status === 'active') {
+    const warning = expiryWarning(daysUntilExpiry(status.expires_at, new Date()));
+    return (
+      <>
+        {children}
+        {warning && !warningHidden && (
+          <aside className="license-expiry" role="status">
+            <div>
+              <strong>{warning}</strong>
+              <span>{error || 'Pide la renovación e impórtala aquí.'}</span>
+            </div>
+            <button type="button" onClick={handleActivate} disabled={busy}>
+              {busy ? 'Validando…' : 'Importar renovación'}
+            </button>
+            <button type="button" onClick={() => setWarningHidden(true)}>Más tarde</button>
+          </aside>
+        )}
+      </>
+    );
+  }
 
   const statusTitle = status?.status === 'expired'
     ? 'El alquiler venció'
