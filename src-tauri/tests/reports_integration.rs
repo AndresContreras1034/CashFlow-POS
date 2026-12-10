@@ -584,6 +584,12 @@ async fn customer_share_includes_walk_in_sales_and_average_excludes_courtesies(p
 
 #[sqlx::test(migrations = "./migrations")]
 async fn dashboard_kpis_reject_invalid_timezone(pool: PgPool) {
+    // La base corrige zonas inválidas al guardarlas; aquí se salta esa guarda
+    // para comprobar que el servicio también se defiende.
+    sqlx::query("ALTER TABLE app_settings DISABLE TRIGGER trg_app_settings_timezone")
+        .execute(&pool)
+        .await
+        .unwrap();
     sqlx::query("UPDATE app_settings SET timezone = 'Invalid/Timezone' WHERE id = 1")
         .execute(&pool)
         .await
@@ -2413,7 +2419,7 @@ async fn insights_privacy_no_names(pool: PgPool) {
     }
 
     let context = build_context(&pool).await.unwrap();
-    let serialized = serde_json::to_string(&context).unwrap();
+    let serialized = serde_json::to_string(&context.context).unwrap();
     for forbidden in ["Juan", "Perez", "Quintero", "Secreto", email, phone] {
         assert!(!serialized.contains(forbidden), "filtró: {forbidden}");
     }
@@ -2483,7 +2489,7 @@ async fn insights_ai_mock(pool: PgPool) {
         .await
         .unwrap();
 
-    let disabled = generate(&pool, &MockInsightsProvider, "dashboard", &context).await;
+    let disabled = generate(&pool, &MockInsightsProvider, "dashboard", &context, &Default::default()).await;
     assert!(matches!(
         disabled,
         Err(GenError::Blocked(BlockReason::Disabled))
@@ -2509,14 +2515,14 @@ async fn insights_ai_mock(pool: PgPool) {
         .execute(&pool)
         .await
         .unwrap();
-    let generated = generate(&pool, &MockInsightsProvider, "dashboard", &context)
+    let generated = generate(&pool, &MockInsightsProvider, "dashboard", &context, &Default::default())
         .await
         .unwrap();
     let advice = generated.content["advice"].as_array().unwrap();
     assert_eq!(advice.len(), 1);
     assert_eq!(advice[0]["observation"], "Cita correcta");
 
-    let repeated = generate(&pool, &MockInsightsProvider, "dashboard", &context).await;
+    let repeated = generate(&pool, &MockInsightsProvider, "dashboard", &context, &Default::default()).await;
     assert!(matches!(
         repeated,
         Err(GenError::Blocked(BlockReason::SameInput))
