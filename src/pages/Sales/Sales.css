@@ -694,3 +694,96 @@
 .sales-print-error {
   flex-basis: 100%;
 }
+
+/* ============================================================
+   MOSTRADOR: productos a la izquierda, cobro a la derecha
+   ============================================================ */
+.sales-page { gap: 14px; padding: 22px 26px; }
+.sales-header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px; }
+.sales-header p { margin: 0; font-size: 12px; }
+.sales-layout { display: grid; grid-template-columns: minmax(0, 1fr) 370px; gap: 16px; align-items: start; }
+.sales-main { display: flex; min-width: 0; flex-direction: column; gap: 14px; }
+.sales-side { position: sticky; top: 12px; max-height: calc(100dvh - 24px); overflow-y: auto; }
+.sales-card { border-radius: 14px; padding: 16px; }
+.sales-page .sales-card h2 { margin: 0; font-size: 15px; }
+
+.sales-scan-form .form-input { min-height: 48px; border-radius: 12px; font-size: 15px; }
+.sales-page .sales-scan-form .btn { min-height: 48px; border-radius: 12px; }
+.sales-search-results { max-height: 340px; overflow-y: auto; border-radius: 12px; }
+.sales-search-results li { display: block; padding: 0; }
+.sales-search-results li button { display: grid; grid-template-columns: minmax(0, 1fr) auto 96px; align-items: center; gap: 14px; width: 100%; padding: 10px 14px; border: 0; background: transparent; color: var(--text-primary); font: inherit; text-align: left; cursor: pointer; }
+.sales-search-results li button:hover,
+.sales-search-results li button:focus-visible { background: var(--bg-hover); }
+.sales-search-results li span:first-child { display: flex; flex-direction: column; font-size: 13.5px; font-weight: 600; }
+.sales-search-results li span:last-child { color: inherit; }
+.sales-search-results li small { color: var(--text-muted); font-size: 11.5px; font-weight: 400; white-space: nowrap; }
+.sales-search-results li small.sales-stock-warn { color: var(--danger); font-weight: 700; }
+.sales-search-results li strong { text-align: right; font-variant-numeric: tabular-nums; }
+
+.sales-cart-heading { margin-bottom: 12px; }
+.sales-cart-heading + .form-field { margin-bottom: 12px; }
+.sales-empty { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 30px 12px; border: 1px dashed var(--border); border-radius: 12px; color: var(--text-muted); font-size: 13px; text-align: center; }
+.sales-empty strong { color: var(--text-primary); font-size: 14px; }
+.sales-table th { padding: 8px; text-transform: none; letter-spacing: 0; font-size: 12px; }
+.sales-table td { padding: 9px 8px; font-variant-numeric: tabular-nums; }
+.sales-quantity-controls { gap: 4px; }
+.sales-quantity-controls .sales-qty-input { width: 52px; }
+.sales-page .sales-quantity-controls .btn { width: 30px; height: 32px; padding: 0; }
+.sales-table .sales-qty-input { width: 76px; }
+.sales-table .sales-quantity-controls .sales-qty-input { width: 52px; }
+.sales-held-section h2 { margin-bottom: 6px; }
+
+.sales-checkout { display: flex; flex-direction: column; gap: 12px; }
+.sales-checkout .sales-total-row { flex-direction: column; align-items: flex-start; gap: 2px; border: 0; border-radius: 12px; background: var(--accent); color: rgba(255, 255, 255, 0.8); font-size: 13px; }
+.sales-checkout .sales-total-value { color: #fff; font-size: 34px; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.sales-payment-row { display: flex; flex-direction: column; gap: 8px; margin: 0; }
+.sales-methods { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.sales-methods button { min-height: 40px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg-surface); color: var(--text-secondary); font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; }
+.sales-methods button:hover { border-color: var(--accent); }
+.sales-methods button[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-dim); color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.sales-split-amount { display: flex; gap: 6px; }
+.sales-split-amount .form-input { flex: 1; min-width: 0; }
+.sales-payment-actions { flex-direction: row; justify-content: space-between; gap: 10px; margin: -4px 0 0; }
+.sales-link { padding: 0; border: 0; background: none; color: var(--accent); font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; }
+.sales-link:hover { text-decoration: underline; }
+.sales-cash-tender { gap: 8px; margin: 0; }
+.sales-cash-input-row .form-input { min-height: 42px; font-size: 16px; }
+.sales-page .sales-cash-actions .btn { padding: 6px 10px; font-size: 12.5px; }
+.sales-cash-change { display: flex; align-items: baseline; justify-content: space-between; padding: 10px 14px; border-radius: 10px; background: var(--success-dim); }
+.sales-cash-change strong { font-size: 22px; font-variant-numeric: tabular-nums; }
+.sales-remaining { margin: 0; }
+.sales-options { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; }
+.sales-options label { display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: 12.5px; font-weight: 500; }
+.sales-options input { width: 16px; height: 16px; }
+.sales-stock-warning { margin: 0; font-size: 12.5px; }
+.sales-page .sales-confirm-btn { position: sticky; bottom: 0; min-height: 52px; margin: 0; border-radius: 12px; font-size: 16px; font-weight: 700; }
+.sales-page .sales-confirm-btn:disabled { opacity: 1; background: var(--bg-hover); color: var(--text-muted); }
+.sales-confirm-btn kbd { margin-left: 8px; padding: 0 6px; border: 1px solid currentColor; border-radius: 5px; font-family: var(--font-mono); font-size: 11px; opacity: 0.7; }
+
+.sales-notice { padding: 10px 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--bg-surface); color: var(--text-primary); font-size: 13px; }
+.sales-success { flex-wrap: wrap; justify-content: flex-start; padding: 14px 18px; border: 2px solid var(--stock-ok); border-radius: 14px; }
+.sales-success-text { display: flex; margin-right: auto; flex-direction: column; gap: 2px; }
+.sales-success-text strong { font-size: 15px; }
+.sales-success-change { display: flex; align-items: baseline; gap: 10px; }
+.sales-success-change strong { font-size: 28px; font-variant-numeric: tabular-nums; }
+
+@container app-content (max-width: 960px) {
+  .sales-layout { grid-template-columns: minmax(0, 1fr); }
+  .sales-side { position: static; max-height: none; overflow: visible; }
+  .sales-main > .sales-card:has(.sales-table) { overflow-x: auto; }
+}
+
+.sales-page .form-input { box-sizing: border-box; width: 100%; min-height: 40px; padding: 8px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg-surface); color: var(--text-primary); font: inherit; font-size: 13.5px; }
+.sales-page .form-input:focus { border-color: var(--accent); outline: 2px solid var(--accent-dim); outline-offset: 1px; }
+.sales-page .sales-scan-form .form-input { min-height: 48px; border-radius: 12px; font-size: 15px; }
+.sales-page .sales-cash-input-row .form-input { min-height: 44px; font-size: 17px; font-weight: 700; }
+.sales-page .sales-table .form-input { width: 76px; min-height: 34px; padding: 6px 8px; }
+.sales-page .sales-quantity-controls .form-input { width: 52px; }
+.sales-page .form-field { display: flex; flex-direction: column; gap: 6px; }
+.sales-page .form-field > label { color: var(--text-secondary); font-size: 12.5px; font-weight: 600; }
+.sales-payment-row { align-items: stretch; }
+.sales-methods button { padding: 0 4px; }
+
+@container app-content (max-width: 960px) {
+  .sales-page .sales-confirm-btn { position: static; }
+}

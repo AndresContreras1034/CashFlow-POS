@@ -27,6 +27,12 @@ function attributesLabel(attrs: Record<string, string>) {
   return entries.map(([k, v]) => `${k}: ${v}`).join(', ');
 }
 
+const PAYMENT_METHODS: Array<[PaymentMethod, string]> = [
+  ['cash', 'Efectivo'],
+  ['card', 'Tarjeta'],
+  ['transfer', 'Transferencia'],
+];
+
 export default function Sales() {
   const [scanValue, setScanValue] = useState('');
   const [searchResults, setSearchResults] = useState<VariantWithProduct[]>([]);
@@ -53,6 +59,9 @@ export default function Sales() {
   });
   const [printError, setPrintError] = useState<string | null>(null);
   const [clearPending, setClearPending] = useState(false);
+  const [lastReceipt, setLastReceipt] = useState<{ total: number; change: number | null } | null>(null);
+  // Mientras no se escriba un monto, el pago único sigue al total del carrito.
+  const [amountEdited, setAmountEdited] = useState(false);
 
   const [payments, setPayments] = useState<CreateSalePaymentDto[]>([
     { method: 'cash', amount: 0 },
@@ -94,12 +103,43 @@ export default function Sales() {
     if (cashNet === 0 || courtesyMode) setCashReceivedInput('');
   }, [cashNet, courtesyMode]);
 
+  useEffect(() => {
+    if (amountEdited || courtesyMode) return;
+    setPayments((prev) =>
+      prev.length === 1 && prev[0].amount !== total ? [{ ...prev[0], amount: total }] : prev
+    );
+  }, [amountEdited, courtesyMode, total, payments]);
+
+  // Sugerencias mientras se escribe. Los códigos (solo números) esperan al Enter.
+  useEffect(() => {
+    const query = scanValue.trim();
+    if (query.length < 2 || /^\d+$/.test(query)) {
+      setSearchResults([]);
+      return;
+    }
+    let active = true;
+    const timer = setTimeout(() => {
+      searchVariants(query)
+        .then((results) => {
+          if (active) setSearchResults(results);
+        })
+        .catch((searchError) => {
+          if (active) setError(String(searchError));
+        });
+    }, 220);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [scanValue]);
+
   function addToCart(v: VariantWithProduct) {
     if (resumingHeldRef.current) {
       setNotice('Espera a que termine la validación de la venta en espera.');
       return;
     }
     setNotice(null);
+    setLastSaleId(null);
     setHeldLineIssues((prev) => {
       if (prev[v.id] === undefined) return prev;
       const next = { ...prev };
@@ -192,14 +232,17 @@ export default function Sales() {
   function updatePaymentAmount(index: number, pesos: string) {
     const cents = pesos.trim() === '' ? 0 : parseMoneyInput(pesos);
     if (cents === null) return;
+    setAmountEdited(true);
     setPayments((prev) => prev.map((p, i) => (i === index ? { ...p, amount: cents } : p)));
   }
 
   function addPaymentLine() {
+    setAmountEdited(true);
     setPayments((prev) => [...prev, { method: 'card', amount: 0 }]);
   }
 
   function removePaymentLine(index: number) {
+    if (payments.length === 2) setAmountEdited(false);
     setPayments((prev) => prev.filter((_, i) => i !== index));
   }
 
@@ -208,6 +251,7 @@ export default function Sales() {
     setCart([]);
     setCustomer(null);
     setPayments([{ method: 'cash', amount: 0 }]);
+    setAmountEdited(false);
     setCashReceivedInput('');
     setIsCourtesy(false);
     setCourtesyReason('');
@@ -319,6 +363,7 @@ export default function Sales() {
       setCart(refreshedLines);
       setCustomer(refreshedCustomer);
       setPayments([{ method: 'cash', amount: 0 }]);
+      setAmountEdited(false);
       setCashReceivedInput('');
       setIsCourtesy(entry.is_courtesy);
       setCourtesyReason(entry.courtesy_reason);
@@ -378,7 +423,8 @@ export default function Sales() {
     setPayments((prev) => {
       if (prev.length === 0) return prev;
       const [first, ...rest] = prev;
-      return [{ ...first, amount: total }, ...rest];
+      const others = rest.reduce((sum, payment) => sum + payment.amount, 0);
+      return [{ ...first, amount: Math.max(0, total - others) }, ...rest];
     });
   }
 
@@ -503,6 +549,7 @@ export default function Sales() {
       const attempt = attemptRef.current;
       const sale = await createSale({ ...payload, idempotency_key: attempt.key });
       attemptRef.current = null;
+      setLastReceipt({ total, change: courtesyMode ? null : cashChange });
       setLastSaleId(sale.id);
       setPrintError(null);
       clearCurrentCart();
@@ -523,12 +570,14 @@ export default function Sales() {
 
   return (
     <div className="sales-page">
-      <h1>Ventas</h1>
-      <p className="sales-shortcuts">Atajos: F2 escáner · F4 efectivo · F9 confirmar · Esc cerrar aviso</p>
+      <header className="sales-header">
+        <h1>Ventas</h1>
+        <p className="sales-shortcuts">F2 buscar · F4 efectivo · F9 cobrar · Esc cerrar</p>
+      </header>
 
-      {error && <div className="form-error">{error}</div>}
+      {error && <div className="form-error" role="alert">{error}</div>}
       {printError && !lastSaleId && <div className="form-error">{printError}</div>}
-      {notice && <div className="sales-meta">{notice}</div>}
+      {notice && <div className="sales-notice" role="status">{notice}</div>}
       {heldReviewPending && (
         <div className="sales-held-review">
           <strong>Resumen de revalidación</strong>
@@ -550,9 +599,18 @@ export default function Sales() {
       )}
 
       {lastSaleId && (
-        <div className="sales-success">
-          Venta #{lastSaleId} registrada correctamente.
-          {printError && <div className="sales-print-error">{printError}</div>}
+        <div className="sales-success" role="status">
+          <div className="sales-success-text">
+            <strong>✓ Venta #{lastSaleId} registrada</strong>
+            {lastReceipt && <span>Total {formatMoney(lastReceipt.total)}</span>}
+            {printError && <div className="sales-print-error">{printError}</div>}
+          </div>
+          {lastReceipt?.change != null && (
+            <div className="sales-success-change">
+              <span>Entrega de vuelto</span>
+              <strong>{formatMoney(lastReceipt.change)}</strong>
+            </div>
+          )}
           <button
             className="btn"
             onClick={async () => {
@@ -566,12 +624,20 @@ export default function Sales() {
           >
             Imprimir ticket
           </button>
-          <button className="btn" onClick={resetSale}>
+          <button
+            className="btn btn-primary"
+            onClick={() => {
+              resetSale();
+              scanInputRef.current?.focus();
+            }}
+          >
             Nueva venta
           </button>
         </div>
       )}
 
+      <div className="sales-layout">
+      <div className="sales-main">
       <div className="sales-card">
         <form onSubmit={handleScanSubmit} className="sales-scan-form">
           <input
@@ -579,7 +645,8 @@ export default function Sales() {
             className="form-input"
             type="text"
             autoFocus
-            placeholder="Escanea un código de barras o escribe para buscar..."
+            aria-label="Buscar producto o escanear código"
+            placeholder="Escanea un código o escribe el nombre del producto…"
             value={scanValue}
             onChange={(e) => setScanValue(e.target.value)}
           />
@@ -591,49 +658,17 @@ export default function Sales() {
         {searchResults.length > 0 && (
           <ul className="sales-search-results">
             {searchResults.map((v) => (
-              <li key={v.id} onClick={() => addToCart(v)}>
-                <span>{v.product_name} {attributesLabel(v.attributes)}</span>
-                <span>{formatMoney(v.price)} · stock: {v.stock}</span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
-
-      <div className="sales-card sales-held-section">
-        <h2>Ventas en espera ({heldSales.length}/5) - no están registradas ni reservan stock</h2>
-        {heldSales.length === 0 ? (
-          <p className="sales-meta">No hay ventas en espera en esta terminal.</p>
-        ) : (
-          <ul className="sales-held-list">
-            {heldSales.map((entry) => (
-              <li className="sales-held-item" key={entry.id}>
-                <div className="sales-held-info">
-                  <strong>
-                    {new Date(entry.saved_at).toLocaleTimeString('es-CO', {
-                      hour: '2-digit',
-                      minute: '2-digit',
-                    })}
-                  </strong>
-                  <span>{entry.lines.length} líneas</span>
-                  <span>{formatMoney(heldTotal(entry))}</span>
-                </div>
-                <div className="sales-held-actions">
-                  <button
-                    className="btn"
-                    type="button"
-                    onClick={() => void resumeHeldSale(entry)}
-                  >
-                    Retomar
-                  </button>
-                  <button
-                    className="btn btn-danger"
-                    type="button"
-                    onClick={() => discardHeldSale(entry.id)}
-                  >
-                    Descartar
-                  </button>
-                </div>
+              <li key={v.id}>
+                <button type="button" onClick={() => addToCart(v)}>
+                  <span>
+                    {v.product_name}
+                    <small>{attributesLabel(v.attributes)}</small>
+                  </span>
+                  <small className={v.stock <= 0 ? 'sales-stock-warn' : undefined}>
+                    {v.stock <= 0 ? 'Agotado' : `Quedan ${v.stock}`}
+                  </small>
+                  <strong>{formatMoney(v.price)}</strong>
+                </button>
               </li>
             ))}
           </ul>
@@ -642,7 +677,7 @@ export default function Sales() {
 
       <div className="sales-card">
         <div className="sales-cart-heading">
-          <h2>Carrito</h2>
+          <h2>Carrito{cart.length > 0 ? ` (${cart.reduce((sum, line) => sum + line.quantity, 0)})` : ''}</h2>
           {cart.length > 0 && (
             <div className="sales-held-actions">
               <button
@@ -663,7 +698,10 @@ export default function Sales() {
           <CustomerPicker value={customer} onChange={setCustomer} disabled={confirming} />
         </div>
         {cart.length === 0 ? (
-          <p className="sales-meta">Sin productos todavía.</p>
+          <div className="sales-empty">
+            <strong>El carrito está vacío</strong>
+            <span>Escanea un producto o escribe su nombre arriba.</span>
+          </div>
         ) : (
           <table className="sales-table">
             <thead>
@@ -684,7 +722,9 @@ export default function Sales() {
                     {attributesLabel(line.attributes) && (
                       <div className="sales-line-attrs">{attributesLabel(line.attributes)}</div>
                     )}
-                    <div className="sales-line-attrs">Stock: {line.stock}</div>
+                    <div className="sales-line-attrs">
+                      {line.quantity > line.stock ? `Solo quedan ${line.stock}` : `Quedan ${line.stock}`}
+                    </div>
                     {heldLineIssues[line.variant_id] && (
                       <div className="sales-held-line-issue">
                         {heldLineIssues[line.variant_id]}
@@ -742,92 +782,108 @@ export default function Sales() {
         )}
       </div>
 
-      {cart.length > 0 && (
-        <div className="sales-card">
-          <h2>Pago</h2>
-          <label className="sales-auto-print">
-            <input
-              type="checkbox"
-              checked={autoPrint}
-              onChange={(event) => {
-                setAutoPrint(event.target.checked);
-                try {
-                  localStorage.setItem('pos.autoPrint', String(event.target.checked));
-                } catch (e) {
-                  setPrintError(`No se pudo guardar la preferencia de impresión: ${String(e)}`);
-                }
-              }}
-            />
-            Imprimir al confirmar
-          </label>
-          <label className="sales-courtesy-toggle">
-            <input
-              type="checkbox"
-              checked={courtesyMode}
-              disabled={subtotal === 0}
-              onChange={(e) => {
-                const checked = e.target.checked;
-                setIsCourtesy(checked);
-                setPayments(checked ? [] : [{ method: 'cash', amount: 0 }]);
-              }}
-            />
-            Venta de cortesía (total $0)
-          </label>
-          {courtesyMode && (
-            <div className="form-field">
-              <label htmlFor="courtesy-reason">Motivo de la cortesía</label>
-              <textarea
-                id="courtesy-reason"
-                className="form-input sales-courtesy-reason"
-                maxLength={200}
-                value={courtesyReason}
-                onChange={(e) => setCourtesyReason(e.target.value)}
-              />
-              <span className="sales-meta">{courtesyReason.length}/200</span>
-            </div>
-          )}
+      <div className="sales-card sales-held-section">
+        <h2>Ventas en espera ({heldSales.length}/5)</h2>
+        {heldSales.length === 0 ? (
+          <p className="sales-meta">Guarda un carrito para atender a otro cliente y retomarlo después.</p>
+        ) : (
+          <ul className="sales-held-list">
+            {heldSales.map((entry) => (
+              <li className="sales-held-item" key={entry.id}>
+                <div className="sales-held-info">
+                  <strong>
+                    {new Date(entry.saved_at).toLocaleTimeString('es-CO', {
+                      hour: '2-digit',
+                      minute: '2-digit',
+                    })}
+                  </strong>
+                  <span>{entry.lines.length} líneas</span>
+                  <span>{formatMoney(heldTotal(entry))}</span>
+                </div>
+                <div className="sales-held-actions">
+                  <button
+                    className="btn"
+                    type="button"
+                    onClick={() => void resumeHeldSale(entry)}
+                  >
+                    Retomar
+                  </button>
+                  <button
+                    className="btn btn-danger"
+                    type="button"
+                    onClick={() => discardHeldSale(entry.id)}
+                  >
+                    Descartar
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+      </div>
+
+      <aside className="sales-side" aria-label="Cobro">
+        <div className="sales-card sales-checkout">
           <div className="sales-total-row">
             <span>Total a pagar</span>
             <span className="sales-total-value">{formatMoney(total)}</span>
           </div>
 
+          {cart.length === 0 ? (
+            <p className="sales-meta">Agrega productos para cobrar.</p>
+          ) : (
+            <>
           {!courtesyMode && (
             <>
               {payments.map((p, i) => (
                 <div className="sales-payment-row" key={i}>
-                  <select
-                    className="form-input"
-                    value={p.method}
-                    onChange={(e) => updatePaymentMethod(i, e.target.value as PaymentMethod)}
-                  >
-                    <option value="cash">Efectivo</option>
-                    <option value="card">Tarjeta</option>
-                    <option value="transfer">Transferencia</option>
-                  </select>
-                  <input
-                    className="form-input"
-                    type="number"
-                    min={0}
-                    step={moneyStep()}
-                    placeholder="0"
-                    value={p.amount ? minorToInput(p.amount) : ''}
-                    onChange={(e) => updatePaymentAmount(i, e.target.value)}
-                  />
+                  <div className="sales-methods" role="group" aria-label="Forma de pago">
+                    {PAYMENT_METHODS.map(([method, label]) => (
+                      <button
+                        type="button"
+                        key={method}
+                        aria-pressed={p.method === method}
+                        onClick={() => updatePaymentMethod(i, method)}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
                   {payments.length > 1 && (
-                    <button className="btn btn-danger" onClick={() => removePaymentLine(i)}>
-                      ✕
-                    </button>
+                    <div className="sales-split-amount">
+                      <input
+                        className="form-input"
+                        type="number"
+                        min={0}
+                        step={moneyStep()}
+                        placeholder="Monto"
+                        aria-label="Monto de este pago"
+                        value={p.amount ? minorToInput(p.amount) : ''}
+                        onChange={(e) => updatePaymentAmount(i, e.target.value)}
+                      />
+                      <button
+                        type="button"
+                        className="btn btn-danger"
+                        aria-label="Quitar forma de pago"
+                        onClick={() => removePaymentLine(i)}
+                      >
+                        ✕
+                      </button>
+                    </div>
                   )}
                 </div>
               ))}
 
               <div className="sales-payment-actions">
-                <button className="btn" onClick={addPaymentLine}>
-                  + Agregar forma de pago
+                <button type="button" className="sales-link" onClick={addPaymentLine}>
+                  + Dividir el pago
                 </button>
-                <button className="btn" onClick={fillRemainingOnFirstPayment}>
-                  Llenar con el total
-                </button>
+                {remaining !== 0 && (
+                  <button type="button" className="sales-link" onClick={fillRemainingOnFirstPayment}>
+                    Completar con lo que falta
+                  </button>
+                )}
               </div>
             </>
           )}
@@ -879,25 +935,63 @@ export default function Sales() {
                 </div>
               )}
               {cashChange !== null && (
-                <div className="sales-cash-change">Vuelto: {formatMoney(cashChange)}</div>
+                <div className="sales-cash-change">
+                  <span>Vuelto</span>
+                  <strong>{formatMoney(cashChange)}</strong>
+                </div>
               )}
             </div>
           )}
 
-          <div
-            className={
-              'sales-remaining ' + (remaining === 0 ? 'sales-remaining-ok' : 'sales-remaining-pending')
-            }
-          >
-            {courtesyMode
-              ? 'Sin pago: venta de cortesía'
-              : remaining === 0
-              ? 'Pagos completos'
-              : remaining > 0
-              ? `Falta ${formatMoney(remaining)}`
-              : `Sobran ${formatMoney(-remaining)}`}
-          </div>
+          {!courtesyMode && remaining !== 0 && (
+            <div className="sales-remaining sales-remaining-pending">
+              {remaining > 0 ? `Falta ${formatMoney(remaining)}` : `Sobran ${formatMoney(-remaining)}`}
+            </div>
+          )}
 
+          <div className="sales-options">
+          <label className="sales-auto-print">
+            <input
+              type="checkbox"
+              checked={autoPrint}
+              onChange={(event) => {
+                setAutoPrint(event.target.checked);
+                try {
+                  localStorage.setItem('pos.autoPrint', String(event.target.checked));
+                } catch (e) {
+                  setPrintError(`No se pudo guardar la preferencia de impresión: ${String(e)}`);
+                }
+              }}
+            />
+            Imprimir al confirmar
+          </label>
+          <label className="sales-courtesy-toggle">
+            <input
+              type="checkbox"
+              checked={courtesyMode}
+              disabled={subtotal === 0}
+              onChange={(e) => {
+                const checked = e.target.checked;
+                setIsCourtesy(checked);
+                setPayments(checked ? [] : [{ method: 'cash', amount: 0 }]);
+              }}
+            />
+            Venta de cortesía (total $0)
+          </label>
+          </div>
+          {courtesyMode && (
+            <div className="form-field">
+              <label htmlFor="courtesy-reason">Motivo de la cortesía</label>
+              <textarea
+                id="courtesy-reason"
+                className="form-input sales-courtesy-reason"
+                maxLength={200}
+                value={courtesyReason}
+                onChange={(e) => setCourtesyReason(e.target.value)}
+              />
+              <span className="sales-meta">{courtesyReason.length}/200</span>
+            </div>
+          )}
           {oversold && (
             <div className="sales-stock-warning">
               Hay productos que superan el stock mostrado; el servidor confirmará.
@@ -924,10 +1018,14 @@ export default function Sales() {
             }
             onClick={handleConfirmSale}
           >
-            {confirming ? 'Registrando...' : 'Confirmar venta'}
+            {confirming ? 'Registrando...' : `Cobrar ${formatMoney(total)}`}
+            <kbd>F9</kbd>
           </button>
+            </>
+          )}
         </div>
-      )}
+      </aside>
+      </div>
     </div>
   );
 }
