@@ -1,5 +1,5 @@
 import { invoke } from '@tauri-apps/api/core';
-import { isMobileMockEnabled } from '../utils/mobileMode';
+import { isMobileApp } from '../utils/mobileMode';
 import type {
   Category, CreateCategoryDto, UpdateCategoryDto,
   Product, ProductWithCategory, CreateProductDto, UpdateProductDto,
@@ -13,9 +13,9 @@ import type {
 
 // Categorías
 export const listCategories = async (): Promise<Category[]> => {
-  if (isMobileMockEnabled()) {
-    const mock = await import('./mobileMock.service');
-    return mock.listMobileMockCategories();
+  if (isMobileApp()) {
+    const mobile = await import('./mobileApp.service');
+    return mobile.listCategories();
   }
   return invoke('list_categories');
 };
@@ -33,9 +33,9 @@ export const updateCategory = (id: number, dto: UpdateCategoryDto): Promise<Cate
 export const listProducts = async (
   filter: ProductFilterDto
 ): Promise<PaginatedResponse<ProductWithCategory>> => {
-  if (isMobileMockEnabled()) {
-    const mock = await import('./mobileMock.service');
-    return mock.listMobileMockProducts(filter);
+  if (isMobileApp()) {
+    const mobile = await import('./mobileApp.service');
+    return mobile.listProducts(filter);
   }
   return invoke('list_products', { filter });
 };
@@ -44,10 +44,6 @@ export const getProduct = (id: number): Promise<ProductWithCategory> =>
   invoke('get_product', { id });
 
 export const createProduct = async (dto: CreateProductDto): Promise<Product> => {
-  if (isMobileMockEnabled()) {
-    const mock = await import('./mobileMock.service');
-    return mock.createMobileMockProduct(dto);
-  }
   return invoke('create_product', { dto });
 };
 
@@ -55,10 +51,6 @@ export const updateProduct = async (
   id: number,
   dto: UpdateProductDto
 ): Promise<Product> => {
-  if (isMobileMockEnabled()) {
-    const mock = await import('./mobileMock.service');
-    return mock.updateMobileMockProduct(id, dto);
-  }
   return invoke('update_product', { id, dto });
 };
 
@@ -66,13 +58,18 @@ export const deactivateProduct = (id: number): Promise<Product> =>
   invoke('deactivate_product', { id });
 
 // Variantes
-export const listVariants = (productId: number): Promise<ProductVariant[]> =>
-  invoke('list_variants', { productId });
+export const listVariants = async (productId: number): Promise<ProductVariant[]> => {
+  if (isMobileApp()) {
+    const mobile = await import('./mobileApp.service');
+    return mobile.listVariants(productId);
+  }
+  return invoke('list_variants', { productId });
+};
 
 export const getVariant = async (id: number): Promise<ProductVariant> => {
-  if (isMobileMockEnabled()) {
-    const mock = await import('./mobileMock.service');
-    return mock.getMobileMockVariant(id);
+  if (isMobileApp()) {
+    const mobile = await import('./mobileApp.service');
+    return mobile.getVariant(id);
   }
   return invoke('get_variant', { id });
 };
@@ -84,9 +81,9 @@ export const printVariantLabels = (variantId: number, copies: number): Promise<v
   invoke('print_variant_labels', { variantId, copies });
 
 export const findByBarcode = async (barcode: string): Promise<VariantWithProduct> => {
-  if (isMobileMockEnabled()) {
-    const mock = await import('./mobileMock.service');
-    return mock.findMobileMockVariantByBarcode(barcode);
+  if (isMobileApp()) {
+    const mobile = await import('./mobileApp.service');
+    return mobile.findByBarcode(barcode);
   }
   return invoke('find_by_barcode', { barcode });
 };
@@ -94,9 +91,9 @@ export const findByBarcode = async (barcode: string): Promise<VariantWithProduct
 export const searchVariants = async (
   query: string
 ): Promise<VariantWithProduct[]> => {
-  if (isMobileMockEnabled()) {
-    const mock = await import('./mobileMock.service');
-    return mock.searchMobileMockVariants(query);
+  if (isMobileApp()) {
+    const mobile = await import('./mobileApp.service');
+    return mobile.searchVariants(query);
   }
   return invoke('search_variants', { query });
 };
@@ -146,17 +143,17 @@ export const getKardex = (
 
 // Alertas
 export const getLowStock = async (): Promise<LowStockItemDto[]> => {
-  if (isMobileMockEnabled()) {
-    const mock = await import('./mobileMock.service');
-    return mock.getMobileMockLowStock();
+  if (isMobileApp()) {
+    const mobile = await import('./mobileApp.service');
+    return mobile.getLowStock();
   }
   return invoke('get_low_stock');
 };
 
 export const getInventoryValue = async (): Promise<InventoryValueDto> => {
-  if (isMobileMockEnabled()) {
-    const mock = await import('./mobileMock.service');
-    return mock.getMobileMockInventoryValue();
+  if (isMobileApp()) {
+    const mobile = await import('./mobileApp.service');
+    return mobile.getInventoryValue();
   }
   return invoke('get_inventory_value');
 };
@@ -164,9 +161,9 @@ export const getInventoryValue = async (): Promise<InventoryValueDto> => {
 export const getProductStockStats = async (
   productIds: number[],
 ): Promise<ProductStockStatsDto[]> => {
-  if (isMobileMockEnabled()) {
-    const mock = await import('./mobileMock.service');
-    return mock.getMobileMockProductStockStats(productIds);
+  if (isMobileApp()) {
+    const mobile = await import('./mobileApp.service');
+    return mobile.getProductStockStats(productIds);
   }
   return invoke('get_product_stock_stats', { productIds });
 };

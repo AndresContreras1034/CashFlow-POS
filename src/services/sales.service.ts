@@ -1,5 +1,5 @@
 import { invoke } from '@tauri-apps/api/core';
-import { isMobileMockEnabled } from '../utils/mobileMode';
+import { isMobileApp } from '../utils/mobileMode';
 import type {
   SaleDetail,
   CreateSaleDto,
@@ -9,18 +9,18 @@ import type {
   AssignSaleCustomerDto,
 } from '../types';
 
-export async function createSale(dto: CreateSaleDto): Promise<SaleDetail> {
-  if (isMobileMockEnabled()) {
-    const mock = await import('./mobileMock.service');
-    return mock.createMobileMockSale(dto);
+export async function createSale(dto: CreateSaleDto, storeId: string | null = null): Promise<SaleDetail> {
+  if (isMobileApp()) {
+    const mobile = await import('./mobileApp.service');
+    return mobile.createSale(dto, storeId);
   }
   return invoke('create_sale', { dto });
 }
 
 export async function getSale(id: number): Promise<SaleDetail> {
-  if (isMobileMockEnabled()) {
-    const mock = await import('./mobileMock.service');
-    return mock.getMobileMockSale(id);
+  if (isMobileApp()) {
+    const mobile = await import('./mobileApp.service');
+    return mobile.getSale(id);
   }
   return invoke('get_sale', { id });
 }
@@ -28,17 +28,17 @@ export async function getSale(id: number): Promise<SaleDetail> {
 export async function listSales(
   filter: SaleFilterDto = {}
 ): Promise<SaleListResponse> {
-  if (isMobileMockEnabled()) {
-    const mock = await import('./mobileMock.service');
-    return mock.listMobileMockSales(filter);
+  if (isMobileApp()) {
+    const mobile = await import('./mobileApp.service');
+    return mobile.listSales(filter);
   }
   return invoke('list_sales', { filter });
 }
 
 export async function voidSale(id: number, dto: VoidSaleDto): Promise<SaleDetail> {
-  if (isMobileMockEnabled()) {
-    const mock = await import('./mobileMock.service');
-    return mock.voidMobileMockSale(id, dto);
+  if (isMobileApp()) {
+    const mobile = await import('./mobileApp.service');
+    return mobile.voidSale(id, dto);
   }
   return invoke('void_sale', { id, dto });
 }
@@ -47,9 +47,5 @@ export async function assignSaleCustomer(
   id: number,
   dto: AssignSaleCustomerDto
 ): Promise<SaleDetail> {
-  if (isMobileMockEnabled()) {
-    const mock = await import('./mobileMock.service');
-    return mock.assignMobileMockSaleCustomer(id, dto);
-  }
   return invoke('assign_sale_customer', { id, dto });
 }

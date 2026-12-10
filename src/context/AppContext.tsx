@@ -1,6 +1,7 @@
 import React, {
   createContext, useCallback, useContext, useEffect, useState,
 } from 'react';
+import { isTauri } from '@tauri-apps/api/core';
 import type { AppSettings } from '../types';
 import { getSettings } from '../services/settings.service';
 import { setMoneyConfig } from '../utils/format';
@@ -14,6 +15,7 @@ interface AppContextValue {
 const AppContext = createContext<AppContextValue | null>(null);
 
 export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const canLoadSettings = isTauri();
   const [settings, setSettings] = useState<AppSettings | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -41,8 +43,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }, [applySettings]);
 
   useEffect(() => {
+    if (!isTauri()) return;
     void refreshSettings();
   }, [refreshSettings]);
+
+  if (!canLoadSettings) return <>{children}</>;
 
   if (error) {
     return (
