@@ -692,7 +692,7 @@ export default function Sales() {
                 ))}
             </select>
             {assignedStores.length === 0 && (
-              <small>Asigna o crea una tienda desde Informe antes de vender.</small>
+              <small>Asigna o crea una tienda desde Visitas antes de vender.</small>
             )}
           </label>
         )}
@@ -770,6 +770,9 @@ export default function Sales() {
                     onClick={() => addToCart(variant)}
                     disabled={variant.stock <= 0}
                   >
+                    <span className="m-avatar" data-tone={variant.id % 5} aria-hidden="true">
+                      {variant.product_name.charAt(0).toLocaleUpperCase()}
+                    </span>
                     <span className="sales-catalog-info">
                       <strong>{variant.product_name}</strong>
                       <small>{variant.stock > 0 ? `${variant.stock} disponibles` : 'Agotado'}</small>

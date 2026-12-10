@@ -394,3 +394,287 @@
 
 .mobile-layout .inv-page .inv-pagination { box-sizing: border-box; width: 100%; min-width: 0; }
 .mobile-layout .inv-page .inv-pagination > * { box-sizing: border-box; max-width: 100%; min-width: 0; flex-wrap: wrap; }
+
+/* ============================================================
+   Tema del celular: fondo neutro, tarjetas blancas sin bordes duros.
+   ============================================================ */
+
+.mobile-layout {
+  --bg-base: #F6F4F3;
+  --bg-surface: #FFFFFF;
+  --bg-elevated: #FFFFFF;
+  --bg-hover: #EFECEA;
+  --border: #E4DEDA;
+  --border-subtle: #EEEAE7;
+  --text-primary: #211715;
+  --text-secondary: #62544F;
+  --text-muted: #7D6F69;
+  --radius-sm: 12px;
+  --radius: 14px;
+  --radius-lg: 18px;
+  --m-radius: 18px;
+  --m-card-border: transparent;
+  --m-shadow: 0 1px 2px rgba(33, 23, 21, .05), 0 6px 18px rgba(33, 23, 21, .05);
+  --mobile-header-height: 62px;
+  --mobile-tabs-height: calc(66px + env(safe-area-inset-bottom));
+  color: var(--text-primary);
+}
+
+.mobile-layout .mobile-layout__main { background: var(--bg-base); }
+
+/* ---------- Cabecera y pestañas ---------- */
+
+.mobile-layout .mobile-layout__header {
+  justify-content: space-between;
+  padding: 0 16px;
+  border: 0;
+  background: linear-gradient(115deg, #C9141B, #8F1218);
+  color: #fff;
+}
+
+.mobile-layout .mobile-layout__logo { width: 44px; height: 38px; flex-basis: 44px; border-radius: 9px; object-fit: cover; }
+.mobile-layout .mobile-layout__brand { font-size: 15px; }
+.mobile-layout .mobile-layout__brand small { color: rgba(255, 255, 255, .8); font-size: 11px; font-weight: 500; letter-spacing: 0; }
+.mobile-layout .mobile-layout__home:focus-visible { outline-color: #fff; }
+
+.mobile-layout__user {
+  display: grid;
+  width: 36px;
+  height: 36px;
+  flex: 0 0 36px;
+  place-items: center;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, .18);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.mobile-layout .mobile-layout__tabs {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  padding: 6px 4px env(safe-area-inset-bottom);
+  border: 0;
+  background: #fff;
+  box-shadow: 0 -1px 0 var(--border-subtle), 0 -8px 24px rgba(33, 23, 21, .05);
+}
+
+.mobile-layout .mobile-layout__tab-icon { width: 46px; height: 29px; border-radius: 15px; }
+.mobile-layout .mobile-layout__tab-icon svg { width: 21px; height: 21px; }
+
+/* ---------- Títulos ---------- */
+
+.mobile-layout .sales-page-eyebrow,
+.mobile-layout .sales-page-heading p,
+.mobile-layout .worker-portal-heading:not(.worker-portal-stores-heading) p { display: none; }
+
+.mobile-layout :is(.inv-title, .sales-history-page h1, .worker-portal-heading h1, .sales-page .sales-page-heading h1) {
+  margin: 0 0 2px;
+  font-size: 24px;
+  font-weight: 750;
+  letter-spacing: -.03em;
+}
+
+/* ---------- Tarjetas y controles ---------- */
+
+.mobile-layout :is(.worker-portal-card, .inv-page .stock-card, .inv-page .inv-row) {
+  border: 0;
+  border-radius: var(--m-radius);
+  background: #fff;
+  box-shadow: var(--m-shadow);
+}
+
+.mobile-layout :is(input:not([type="checkbox"]):not([type="file"]), select, textarea) {
+  border: 1px solid var(--border);
+  background-color: #fff;
+}
+
+.mobile-layout :is(input:not([type="checkbox"]):not([type="file"]), select, textarea):focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-dim);
+  outline: 0;
+}
+
+.mobile-layout .worker-portal-primary,
+.mobile-layout .btn-primary { border-radius: 14px; font-weight: 700; }
+
+.mobile-layout :is(button, label).worker-portal-file {
+  border: 1.5px solid var(--border);
+  color: var(--accent);
+}
+
+/* ---------- Inicio ---------- */
+
+.mobile-layout .m-hero {
+  display: grid;
+  gap: 2px;
+  padding: 20px;
+  border-radius: 24px;
+  background: radial-gradient(circle at 100% 0, rgba(255, 255, 255, .16), transparent 55%), linear-gradient(140deg, #D71920, #7E1015);
+  color: #fff;
+  box-shadow: 0 14px 28px rgba(143, 18, 24, .24);
+}
+
+.mobile-layout .m-hero h1 { margin: 0 0 14px; color: inherit; font-size: 22px; letter-spacing: -.02em; }
+.mobile-layout .m-hero-label { color: rgba(255, 255, 255, .8); font-size: 13px; }
+.mobile-layout .m-hero-total { font-size: 38px; font-weight: 800; letter-spacing: -.04em; line-height: 1.15; }
+.mobile-layout .m-hero p { margin: 0; color: rgba(255, 255, 255, .8); font-size: 13px; }
+.mobile-layout .m-hero-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
+
+.mobile-layout .m-hero-actions a {
+  display: grid;
+  min-height: 48px;
+  flex: 1 1 130px;
+  place-items: center;
+  border-radius: 14px;
+  font-size: 14px;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.mobile-layout .m-hero-primary { background: #fff; color: #A8141A; }
+.mobile-layout .m-hero-secondary { background: rgba(255, 255, 255, .16); color: #fff; }
+
+.mobile-layout .m-tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+
+.mobile-layout .m-tile {
+  display: grid;
+  gap: 2px;
+  padding: 16px;
+  border-radius: var(--m-radius);
+  background: #fff;
+  box-shadow: var(--m-shadow);
+  color: var(--text-primary);
+  text-decoration: none;
+}
+
+.mobile-layout .m-tile strong { font-size: 28px; font-weight: 800; letter-spacing: -.03em; }
+.mobile-layout .m-tile span { color: var(--text-muted); font-size: 13px; }
+
+.mobile-layout .m-list { overflow: hidden; border-radius: var(--m-radius); background: #fff; box-shadow: var(--m-shadow); }
+
+.mobile-layout .m-list a {
+  display: grid;
+  grid-template-columns: 42px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 13px;
+  padding: 14px 16px;
+  color: var(--text-primary);
+  text-decoration: none;
+}
+
+.mobile-layout .m-list a + a { border-top: 1px solid var(--border-subtle); }
+.mobile-layout .m-list a > span:nth-child(2) { display: grid; gap: 2px; }
+.mobile-layout .m-list strong { font-size: 14px; }
+.mobile-layout .m-list small { color: var(--text-muted); font-size: 12px; }
+.mobile-layout .m-list b { color: var(--text-muted); font-size: 22px; font-weight: 400; }
+
+.mobile-layout .m-list-icon {
+  display: grid;
+  width: 42px;
+  height: 42px;
+  place-items: center;
+  border-radius: 13px;
+  background: var(--accent-dim);
+  color: var(--accent);
+  font-size: 19px;
+  font-weight: 700;
+}
+
+.mobile-layout .m-list-icon--green { background: var(--success-dim); color: var(--success); }
+.mobile-layout .m-footnote { margin: 0; color: var(--text-muted); font-size: 12px; text-align: center; }
+
+/* ---------- Vender ---------- */
+
+.mobile-layout .sales-page .sales-card:has(.sales-catalog) {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.mobile-layout .sales-page .sales-catalog button {
+  min-height: 68px;
+  grid-template-columns: 44px minmax(0, 1fr) auto 34px;
+  gap: 12px;
+  padding: 11px 12px;
+  border: 1.5px solid transparent;
+  background: #fff;
+  box-shadow: var(--m-shadow);
+}
+
+.mobile-layout .sales-page .sales-catalog button.is-in-cart { border-color: var(--accent); background: #FFF6F6; }
+.mobile-layout .sales-catalog-add { width: 34px; height: 34px; }
+
+.mobile-layout .m-avatar {
+  display: grid;
+  width: 44px;
+  height: 44px;
+  place-items: center;
+  border-radius: 13px;
+  background: #FDE7E7;
+  color: #B3151B;
+  font-size: 18px;
+  font-weight: 800;
+}
+
+.mobile-layout .m-avatar[data-tone="1"] { background: #FFF0D6; color: #9A5B00; }
+.mobile-layout .m-avatar[data-tone="2"] { background: #E2F3E5; color: #24713A; }
+.mobile-layout .m-avatar[data-tone="3"] { background: #E5EDFB; color: #2956A8; }
+.mobile-layout .m-avatar[data-tone="4"] { background: #F2E6F7; color: #7A3592; }
+
+/* ---------- Carrito ---------- */
+
+.mobile-layout .sales-page .sales-mobile-cart > .sales-card { background: #fff; }
+.mobile-layout .sales-page .sales-mobile-cart .sales-table tbody tr { border: 0; background: var(--bg-base); }
+.mobile-layout .sales-page .sales-remaining { border: 0; border-radius: 12px; }
+
+/* El botón fijo debe tapar lo que pasa por debajo, también deshabilitado. */
+.mobile-layout .sales-page .sales-mobile-cart .btn.sales-confirm-btn {
+  bottom: 12px;
+  min-height: 54px;
+  font-size: 16px;
+  opacity: 1;
+  box-shadow: 0 0 0 12px #fff;
+}
+
+.mobile-layout .sales-page .sales-mobile-cart .btn.sales-confirm-btn:disabled {
+  background: #E9E5E3;
+  border-color: #E9E5E3;
+  color: #7D6F69;
+}
+
+/* ---------- Inventario e historial ---------- */
+
+.mobile-layout .inv-page .inv-row { margin-bottom: 10px; padding: 14px; }
+
+.mobile-layout .inv-page .inv-row .cell-product button {
+  min-height: 32px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font-size: 12px;
+}
+
+.mobile-layout .sales-history-presets .btn { border: 1px solid var(--border); border-radius: 999px; background: #fff; }
+.mobile-layout .sales-history-card .sales-history-table .sales-history-row { border: 0; background: #fff; }
+
+/* Sin más páginas, la paginación sobra. */
+.mobile-layout .sales-history-pagination:not(:has(button:not(:disabled))) { display: none; }
+
+/* El carrito cubre la app: no necesita un margen superior extra. */
+.mobile-layout .sales-page .sales-mobile-cart { padding-top: 0; }
+
+.mobile-layout .sales-page .sales-mobile-cart { padding-bottom: 0; }
+
+/* El fondo blanco llega hasta el borde para que nada se asome bajo el botón. */
+.mobile-layout .sales-page .sales-mobile-cart .btn.sales-confirm-btn {
+  bottom: calc(env(safe-area-inset-bottom) + 12px);
+  box-shadow: 0 0 0 12px #fff, 0 env(safe-area-inset-bottom) 0 12px #fff;
+}
+
+.mobile-layout .sales-page .sales-success { gap: 10px; padding: 14px; }
+.mobile-layout .sales-page .sales-success .btn:not(.btn-primary):not(.btn-danger) {
+  border: 1px solid color-mix(in srgb, var(--success) 35%, transparent);
+  background: #fff;
+  color: var(--success);
+  font-weight: 700;
+}

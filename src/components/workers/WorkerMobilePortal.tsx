@@ -303,68 +303,41 @@ export default function WorkerMobilePortal() {
     <div className="worker-portal-page">
       {section === 'profile' && (
         <>
-          <header className="worker-portal-heading worker-portal-home-heading">
-            <span className="worker-portal-eyebrow">RESUMEN DE RUTA</span>
+          <section className="m-hero">
             <h1>Hola, {worker.name.split(/\s+/)[0]}</h1>
-            <p>Este es tu avance de hoy.</p>
-          </header>
-          <section className="worker-portal-card worker-portal-profile">
-            <span className="worker-portal-avatar" aria-hidden="true">
-              {worker.name.split(/\s+/).map(part => part[0]).slice(0, 2).join('').toLocaleUpperCase()}
-            </span>
-            <div className="worker-portal-profile-info">
-              <h2>{worker.name}</h2>
-              <p>{worker.role}</p>
-              <span className="worker-portal-id">ID de vendedor <strong>{worker.id}</strong></span>
+            <span className="m-hero-label">Ventas por enviar</span>
+            <strong className="m-hero-total">{formatMoney(pending?.total ?? 0)}</strong>
+            <p>{pending?.sales ?? 0} venta(s) · {pending?.reports ?? 0} informe(s)</p>
+            <div className="m-hero-actions">
+              <Link to="/sales" className="m-hero-primary">+ Nueva venta</Link>
+              {pending && (pending.sales > 0 || pending.reports > 0) && (
+                <Link to="/worker-json" className="m-hero-secondary">Cerrar jornada</Link>
+              )}
             </div>
           </section>
-          {pending && (pending.sales > 0 || pending.reports > 0) && (
-            <Link to="/worker-json" className="worker-portal-pending">
-              <span>
-                <strong>Tienes información sin enviar</strong>
-                <small>
-                  {pending.sales} venta(s) · {formatMoney(pending.total)} · {pending.reports} informe(s)
-                </small>
-              </span>
-              <b>Cerrar jornada ›</b>
-            </Link>
-          )}
-          <div className="worker-portal-stats">
-            <article>
-              <span className="worker-portal-stat-icon" aria-hidden="true">⌖</span>
-              <span className="worker-portal-stat-label">Tiendas asignadas</span>
+          <div className="m-tiles">
+            <Link to="/worker-stores" className="m-tile">
               <strong>{assignedStores.length}</strong>
-              <small>Puntos en tu ruta</small>
-            </article>
-            <article>
-              <span className="worker-portal-stat-icon worker-portal-stat-icon--report" aria-hidden="true">✓</span>
-              <span className="worker-portal-stat-label">Visitas de hoy</span>
+              <span>Tiendas en tu ruta</span>
+            </Link>
+            <Link to="/worker-report" className="m-tile">
               <strong>{todayReports.length}</strong>
-              <small>Informes registrados</small>
-            </article>
+              <span>Visitas de hoy</span>
+            </Link>
           </div>
-          <section className="worker-portal-quick-actions" aria-label="Accesos rápidos">
-            <Link to="/sales" className="worker-portal-quick-action worker-portal-quick-action--primary">
-              <span className="worker-portal-quick-icon" aria-hidden="true">$</span>
-              <span><strong>Nueva venta</strong><small>Registrar una venta</small></span>
-              <span className="worker-portal-quick-arrow" aria-hidden="true">→</span>
+          <nav className="m-list" aria-label="Accesos rápidos">
+            <Link to="/worker-report">
+              <span className="m-list-icon m-list-icon--green" aria-hidden="true">✓</span>
+              <span><strong>Registrar visita</strong><small>Anota cómo te fue en una tienda</small></span>
+              <b aria-hidden="true">›</b>
             </Link>
-            <Link to="/worker-report" className="worker-portal-quick-action">
-              <span className="worker-portal-quick-icon worker-portal-quick-icon--report" aria-hidden="true">✓</span>
-              <span><strong>Registrar visita</strong><small>Actualizar tu recorrido</small></span>
-              <span className="worker-portal-quick-arrow" aria-hidden="true">→</span>
+            <Link to="/worker-stores">
+              <span className="m-list-icon" aria-hidden="true">⌖</span>
+              <span><strong>Mis tiendas</strong><small>Ubicaciones y ruta del día</small></span>
+              <b aria-hidden="true">›</b>
             </Link>
-          </section>
-          <Link to="/worker-stores" className="worker-portal-card worker-portal-stores-link">
-            <span className="worker-portal-stores-copy">
-              <span className="worker-portal-stores-icon" aria-hidden="true">⌖</span>
-              <span>
-                <strong>Mis tiendas</strong>
-                <small>Explora tus {assignedStores.length} puntos asignados</small>
-              </span>
-            </span>
-            <span className="worker-portal-stores-arrow" aria-hidden="true">›</span>
-          </Link>
+          </nav>
+          <p className="m-footnote">{worker.name} · {worker.role} · ID {worker.id}</p>
         </>
       )}
 
@@ -495,7 +468,7 @@ export default function WorkerMobilePortal() {
       {section === 'report' && (
         <>
           <header className="worker-portal-heading">
-            <h1>Informe por tienda</h1>
+            <h1>Visitas</h1>
             <p>Registra el resultado de la visita. Las ventas se capturan desde Ventas.</p>
           </header>
           {error && <p className="worker-portal-message worker-portal-message--error" role="alert">{error}</p>}
