@@ -1,0 +1,308 @@
+/**
+ * Base de datos SQLite del celular.
+ *
+ * Cada operación escribe con una sola sentencia, así que no hace falta abrir
+ * transacciones (el plugin SQL de Tauri no garantiza la misma conexión entre
+ * llamadas). El stock y lo "ya enviado" se calculan, no se guardan aparte.
+ */
+import type { CreateSaleDto, SaleDetail, VoidSaleDto } from '../types';
+import type { WorkdayExport, WorkerProfile } from '../types/workforce';
+import type { MockStore } from '../utils/mockStores';
+import { buildMobileWorkdays, parseInventorySnapshot } from '../utils/mobileWorkday';
+import type { WorkerStoreReport } from '../utils/workerStoreReports';
+
+/** Coincide con `Database` de `@tauri-apps/plugin-sql`. */
+export interface SqlDb {
+  execute(query: string, values?: unknown[]): Promise<unknown>;
+  select<T>(query: string, values?: unknown[]): Promise<T>;
+}
+
+export interface MobileProduct {
+  id: number;
+  barcode: string;
+  name: string;
+  price: number;
+  stock: number;
+}
+
+const SCHEMA = [
+  `CREATE TABLE IF NOT EXISTS products (
+     id INTEGER PRIMARY KEY,
+     barcode TEXT NOT NULL UNIQUE,
+     name TEXT NOT NULL,
+     price INTEGER NOT NULL CHECK (price >= 0)
+   )`,
+  `CREATE TABLE IF NOT EXISTS sales (
+     id INTEGER PRIMARY KEY,
+     idempotency_key TEXT UNIQUE,
+     data TEXT NOT NULL
+   )`,
+  // Inventarios recibidos del administrador; manda el más reciente.
+  `CREATE TABLE IF NOT EXISTS snapshots (
+     id INTEGER PRIMARY KEY,
+     payload TEXT NOT NULL
+   )`,
+  // Cierres de jornada. `sent_sales` es {"idVenta": "idJornada"}.
+  `CREATE TABLE IF NOT EXISTS exports (
+     id INTEGER PRIMARY KEY,
+     workdays TEXT NOT NULL,
+     sent_sales TEXT NOT NULL,
+     sent_reports TEXT NOT NULL
+   )`,
+];
+
+const LATEST_SNAPSHOT = '(SELECT payload FROM snapshots ORDER BY id DESC LIMIT 1)';
+
+/** Existencias del último inventario menos las ventas que el administrador aún no incluye. */
+const PRODUCTS_WITH_STOCK = `
+  SELECT p.id, p.barcode, p.name, p.price,
+    COALESCE((
+      SELECT json_extract(j.value, '$.stock')
+      FROM json_each(${LATEST_SNAPSHOT}, '$.products') j
+      WHERE json_extract(j.value, '$.barcode') = p.barcode
+    ), 0)
+    - COALESCE((
+      SELECT SUM(json_extract(i.value, '$.quantity'))
+      FROM sales s, json_each(s.data, '$.items') i
+      WHERE json_extract(s.data, '$.status') = 'completed'
+        AND json_extract(i.value, '$.variant_id') = p.id
+        AND NOT EXISTS (
+          SELECT 1
+          FROM exports e, json_each(e.sent_sales) sent,
+               json_each(${LATEST_SNAPSHOT}, '$.applied_shift_ids') applied
+          WHERE sent.key = CAST(s.id AS TEXT) AND applied.value = sent.value
+        )
+    ), 0) AS stock
+  FROM products p
+  ORDER BY p.name`;
+
+export const reportKey = (report: WorkerStoreReport): string =>
+  `${report.report_date}:${report.store_id}:${report.submitted_at}`;
+
+export async function openMobileDb(db: SqlDb) {
+  for (const statement of SCHEMA) await db.execute(statement);
+
+  const listProducts = () => db.select<MobileProduct[]>(PRODUCTS_WITH_STOCK);
+
+  async function listSales(): Promise<SaleDetail[]> {
+    const rows = await db.select<{ id: number; data: string }[]>(
+      'SELECT id, data FROM sales ORDER BY id DESC',
+    );
+    return rows.map(row => {
+      const sale = JSON.parse(row.data) as SaleDetail;
+      return {
+        ...sale,
+        id: row.id,
+        items: sale.items.map(item => ({ ...item, sale_id: row.id })),
+        payments: sale.payments.map(payment => ({ ...payment, sale_id: row.id })),
+      };
+    });
+  }
+
+  async function getSale(id: number): Promise<SaleDetail> {
+    const sale = (await listSales()).find(item => item.id === id);
+    if (!sale) throw new Error(`No existe la venta ${id}.`);
+    return sale;
+  }
+
+  async function sentSaleIds(): Promise<Set<number>> {
+    const rows = await db.select<{ key: string }[]>(
+      'SELECT sent.key AS key FROM exports e, json_each(e.sent_sales) sent',
+    );
+    return new Set(rows.map(row => Number(row.key)));
+  }
+
+  async function createSale(dto: CreateSaleDto, storeId: string | null): Promise<SaleDetail> {
+    const key = dto.idempotency_key?.trim() || null;
+    const findByKey = async () => {
+      if (!key) return null;
+      const [row] = await db.select<{ id: number }[]>(
+        'SELECT id FROM sales WHERE idempotency_key = $1', [key],
+      );
+      return row ? getSale(row.id) : null;
+    };
+    const existing = await findByKey();
+    if (existing) return existing;
+    if (dto.items.length === 0) throw new Error('La venta no tiene productos.');
+
+    const products = await listProducts();
+    const requested = new Map<number, number>();
+    const lines = dto.items.map((item, index) => {
+      const product = products.find(entry => entry.id === item.variant_id);
+      if (!product) throw new Error(`El producto ${item.variant_id} no existe.`);
+      if (!Number.isSafeInteger(item.quantity) || item.quantity <= 0) {
+        throw new Error('La cantidad debe ser un entero mayor que cero.');
+      }
+      const quantity = (requested.get(product.id) ?? 0) + item.quantity;
+      requested.set(product.id, quantity);
+      if (quantity > product.stock) throw new Error(`Stock insuficiente para ${product.name}.`);
+      const discount = item.discount ?? 0;
+      const subtotal = product.price * item.quantity - discount;
+      if (discount < 0 || subtotal < 0) throw new Error('El descuento no es válido.');
+      return { product, id: index + 1, quantity: item.quantity, discount, subtotal };
+    });
+
+    const subtotal = lines.reduce((sum, line) => sum + line.product.price * line.quantity, 0);
+    const discount = lines.reduce((sum, line) => sum + line.discount, 0) + (dto.discount ?? 0);
+    const total = subtotal - discount;
+    const payments = dto.payments ?? [];
+    if (total < 0) throw new Error('El descuento no es válido.');
+    // El administrador rechaza la jornada si los pagos no suman el total.
+    if (payments.reduce((sum, payment) => sum + payment.amount, 0) !== total) {
+      throw new Error('Los pagos no suman el total de la venta.');
+    }
+    const cashPaid = payments
+      .filter(payment => payment.method === 'cash')
+      .reduce((sum, payment) => sum + payment.amount, 0);
+
+    const sale: Omit<SaleDetail, 'id'> = {
+      store_id: storeId,
+      customer_id: dto.customer_id ?? null,
+      subtotal,
+      tax: 0,
+      discount,
+      total,
+      status: 'completed',
+      notes: dto.notes ?? null,
+      courtesy_reason: dto.courtesy_reason ?? null,
+      cash_received: dto.cash_received ?? null,
+      change_given: dto.cash_received == null ? null : Math.max(0, dto.cash_received - cashPaid),
+      created_by: dto.created_by ?? '',
+      created_at: new Date().toISOString(),
+      voided_at: null,
+      void_reason: null,
+      voided_by: null,
+      items: lines.map(line => ({
+        id: line.id,
+        sale_id: 0,
+        variant_id: line.product.id,
+        quantity: line.quantity,
+        unit_price: line.product.price,
+        unit_cost: 0,
+        discount: line.discount,
+        tax: 0,
+        subtotal: line.subtotal,
+      })),
+      payments: payments.map((payment, index) => ({
+        id: index + 1, sale_id: 0, method: payment.method, amount: payment.amount,
+      })),
+      item_names: lines.map(line => ({
+        item_id: line.id, product_name: line.product.name, sku: null, attributes: {},
+      })),
+    };
+    await db.execute(
+      'INSERT INTO sales (idempotency_key, data) VALUES ($1, $2)',
+      [key, JSON.stringify(sale)],
+    );
+    const [row] = await db.select<{ id: number }[]>('SELECT MAX(id) AS id FROM sales');
+    return getSale(row.id);
+  }
+
+  async function voidSale(id: number, dto: VoidSaleDto): Promise<SaleDetail> {
+    const sale = await getSale(id);
+    if ((await sentSaleIds()).has(id)) {
+      throw new Error('Esta venta ya se envió al administrador; pídele a él que la anule.');
+    }
+    if (sale.status !== 'completed') throw new Error('Solo se pueden anular ventas completadas.');
+    if (!dto.reason.trim()) throw new Error('Indica el motivo de la anulación.');
+    const voided: SaleDetail = {
+      ...sale,
+      status: dto.target_status,
+      voided_at: new Date().toISOString(),
+      void_reason: dto.reason.trim(),
+      voided_by: dto.performed_by ?? null,
+    };
+    await db.execute('UPDATE sales SET data = $1 WHERE id = $2', [JSON.stringify(voided), id]);
+    return voided;
+  }
+
+  /** Ventas e informes que todavía no se han enviado. */
+  async function pendingWork(reports: WorkerStoreReport[]) {
+    const sent = await sentSaleIds();
+    const rows = await db.select<{ value: string }[]>(
+      'SELECT r.value AS value FROM exports e, json_each(e.sent_reports) r',
+    );
+    const sentReports = new Set(rows.map(row => row.value));
+    return {
+      sales: (await listSales()).filter(sale => !sent.has(sale.id)),
+      reports: reports.filter(report => !sentReports.has(reportKey(report))),
+    };
+  }
+
+  async function lastExport(): Promise<WorkdayExport[]> {
+    const [row] = await db.select<{ workdays: string }[]>(
+      'SELECT workdays FROM exports ORDER BY id DESC LIMIT 1',
+    );
+    return row ? JSON.parse(row.workdays) as WorkdayExport[] : [];
+  }
+
+  /** Genera las jornadas pendientes. Quedan marcadas como enviadas al guardarse. */
+  async function closeWorkday(
+    worker: WorkerProfile,
+    reports: WorkerStoreReport[],
+    stores: MockStore[],
+    now: Date = new Date(),
+  ): Promise<WorkdayExport[]> {
+    const { sales, reports: unsentReports } = await pendingWork(reports);
+    const barcodes = Object.fromEntries(
+      (await listProducts()).map(product => [product.id, product.barcode]),
+    );
+    const workdays = buildMobileWorkdays({
+      worker,
+      sales: sales.map(sale => ({ sale, barcodes })),
+      reports: unsentReports,
+      stores,
+      now,
+    });
+    if (workdays.length === 0) throw new Error('No hay ventas ni visitas nuevas para enviar.');
+
+    const sentSales: Record<number, string> = {};
+    for (const workday of workdays) {
+      for (const sale of sales) {
+        if (workday.sales.some(item => item.id === `sale-${workday.shift.id}-${sale.id}`)) {
+          sentSales[sale.id] = workday.shift.id;
+        }
+      }
+    }
+    await db.execute(
+      'INSERT INTO exports (workdays, sent_sales, sent_reports) VALUES ($1, $2, $3)',
+      [JSON.stringify(workdays), JSON.stringify(sentSales), JSON.stringify(unsentReports.map(reportKey))],
+    );
+    return workdays;
+  }
+
+  /**
+   * Aplica el inventario del administrador. Los productos nuevos solo se crean
+   * si el archivo trae su precio.
+   */
+  async function applyInventory(
+    raw: unknown,
+  ): Promise<{ generatedOn: string; updated: number; withoutPrice: string[] }> {
+    const snapshot = parseInventorySnapshot(raw);
+    const known = new Set((await listProducts()).map(product => product.barcode));
+    const withoutPrice: string[] = [];
+    let updated = 0;
+    for (const entry of snapshot.products) {
+      const price = (entry as { price?: unknown }).price;
+      const hasPrice = typeof price === 'number' && Number.isSafeInteger(price) && price >= 0;
+      if (hasPrice) {
+        await db.execute(
+          `INSERT INTO products (barcode, name, price) VALUES ($1, $2, $3)
+           ON CONFLICT (barcode) DO UPDATE SET name = excluded.name, price = excluded.price`,
+          [entry.barcode, entry.name, price],
+        );
+      } else if (!known.has(entry.barcode)) {
+        withoutPrice.push(entry.name);
+        continue;
+      }
+      updated += 1;
+    }
+    await db.execute('INSERT INTO snapshots (payload) VALUES ($1)', [JSON.stringify(snapshot)]);
+    return { generatedOn: snapshot.generated_on, updated, withoutPrice };
+  }
+
+  return {
+    listProducts, listSales, getSale, createSale, voidSale,
+    pendingWork, lastExport, closeWorkday, applyInventory,
+  };
+}

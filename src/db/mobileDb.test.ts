@@ -1,0 +1,112 @@
+// Corre contra un SQLite real: el que trae Node.
+// @ts-expect-error El proyecto no incluye los tipos de Node.
+import { DatabaseSync } from 'node:sqlite';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { MOCK_STORES } from '../utils/mockStores';
+import { MOCK_CATALOG } from '../utils/mockWorkdays';
+import { previewImport } from '../utils/workday';
+import { openMobileDb, type SqlDb } from './mobileDb';
+
+function memoryDb(): SqlDb {
+  const sqlite = new DatabaseSync(':memory:');
+  const run = (query: string, values: unknown[] = []) => {
+    const statement = sqlite.prepare(query);
+    const params = Object.fromEntries(values.map((value, index) => [`$${index + 1}`, value]));
+    return values.length > 0 ? statement.all(params) : statement.all();
+  };
+  return {
+    execute: async (query, values) => run(query, values),
+    select: async <T>(query: string, values?: unknown[]) => run(query, values) as T,
+  };
+}
+
+const worker = { id: 'w1', name: 'Andrés Rojas', role: 'Vendedor de ruta' };
+const inventory = (stock: number, appliedShifts: string[] = []) => ({
+  type: 'inventory_snapshot',
+  schema_version: 1,
+  generated_on: '2026-12-09',
+  applied_shift_ids: appliedShifts,
+  products: [{ barcode: '7700000000043', name: 'Gomitas Trululu 80 g', stock, price: 420000 }],
+});
+
+describe('base de datos del celular', () => {
+  let sql: SqlDb;
+  let db: Awaited<ReturnType<typeof openMobileDb>>;
+
+  beforeEach(async () => {
+    sql = memoryDb();
+    db = await openMobileDb(sql);
+    await db.applyInventory(inventory(10));
+  });
+
+  const sell = async (quantity: number, key?: string) => {
+    const [product] = await db.listProducts();
+    return db.createSale({
+      idempotency_key: key,
+      items: [{ variant_id: product.id, quantity }],
+      payments: [{ method: 'cash', amount: product.price * quantity }],
+      created_by: worker.name,
+    }, MOCK_STORES[0].id);
+  };
+  const stock = async () => (await db.listProducts())[0].stock;
+
+  it('guarda la venta, descuenta stock y no la duplica al reintentar', async () => {
+    const sale = await sell(3, 'intento-1');
+    expect((await sell(3, 'intento-1')).id).toBe(sale.id);
+    expect(await db.listSales()).toHaveLength(1);
+    expect(await stock()).toBe(7);
+  });
+
+  it('conserva los datos al volver a abrir la app', async () => {
+    await sell(2);
+    const reopened = await openMobileDb(sql);
+    expect(await reopened.listSales()).toHaveLength(1);
+    expect((await reopened.listProducts())[0].stock).toBe(8);
+  });
+
+  it('rechaza vender más de lo disponible o con pagos incompletos', async () => {
+    await expect(sell(11)).rejects.toThrow('Stock insuficiente');
+    const [product] = await db.listProducts();
+    await expect(db.createSale({ items: [{ variant_id: product.id, quantity: 1 }], payments: [] }, null))
+      .rejects.toThrow('Los pagos no suman');
+    expect(await db.listSales()).toHaveLength(0);
+  });
+
+  it('devuelve el stock al anular', async () => {
+    const sale = await sell(4);
+    await db.voidSale(sale.id, { target_status: 'cancelled', reason: 'Error' });
+    expect(await stock()).toBe(10);
+  });
+
+  it('cierra una jornada que el administrador acepta y no la envía dos veces', async () => {
+    const sale = await sell(2);
+    const workdays = await db.closeWorkday(worker, [], MOCK_STORES);
+    const preview = previewImport(
+      workdays.map(raw => ({ fileName: 'jornada.json', raw })), [], MOCK_CATALOG,
+      { knownWorkerIds: [worker.id] },
+    );
+    expect(preview.items.flatMap(item => item.errors)).toEqual([]);
+    expect(preview.accepted).toHaveLength(1);
+    await expect(db.closeWorkday(worker, [], MOCK_STORES)).rejects.toThrow('No hay ventas');
+    await expect(db.voidSale(sale.id, { target_status: 'cancelled', reason: 'Tarde' }))
+      .rejects.toThrow('ya se envió');
+  });
+
+  it('al recibir inventario solo descuenta lo que el administrador no ha incluido', async () => {
+    await sell(2);
+    const [sent] = await db.closeWorkday(worker, [], MOCK_STORES);
+    await sell(3);
+    await db.applyInventory(inventory(50, [sent.shift.id]));
+    expect(await stock()).toBe(47);
+  });
+
+  it('avisa de productos nuevos que llegan sin precio', async () => {
+    const file = inventory(5);
+    const result = await db.applyInventory({
+      ...file,
+      products: [...file.products, { barcode: '999', name: 'Nuevo sin precio', stock: 1 }],
+    });
+    expect(result.withoutPrice).toEqual(['Nuevo sin precio']);
+    expect(await db.listProducts()).toHaveLength(1);
+  });
+});
