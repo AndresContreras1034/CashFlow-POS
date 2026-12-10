@@ -1,4 +1,6 @@
-import { useMemo, useState, type DragEvent } from 'react';
+import { useCallback, useEffect, useMemo, useState, type DragEvent } from 'react';
+import { isTauri } from '@tauri-apps/api/core';
+import { getInventorySnapshot, importWorkdaySales, type InventorySnapshot } from '../../services/workdayImport.service';
 import type { ImportPreview, WorkerProfile } from '../../types/workforce';
 import { formatMoney } from '../../utils/format';
 import { computeWorkdayStats, previewImport, type ImportFile } from '../../utils/workday';
@@ -36,9 +38,24 @@ export function WorkdaySync({ workers, workdays, state, onChange, onOpenDay }: P
   const [isReading, setIsReading] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const [problems, setProblems] = useState<string[]>([]);
+  const [isSaving, setIsSaving] = useState(false);
+  // En la app las ventas van a la base de datos; en el navegador sigue la demo.
+  const connected = isTauri();
+  const [inventory, setInventory] = useState<InventorySnapshot | null>(null);
+  const loadInventory = useCallback(async () => {
+    if (!connected) return;
+    try {
+      setInventory(await getInventorySnapshot());
+    } catch (cause) {
+      setProblems([`No se pudo leer el inventario: ${String(cause)}`]);
+    }
+  }, [connected]);
+  useEffect(() => { void loadInventory(); }, [loadInventory]);
 
   const rows = useMemo(() => buildCoverage(workers, workdays, state, DEMO_TODAY), [workers, workdays, state]);
-  const catalog = useMemo(() => currentCatalog(state.imported), [state.imported]);
+  const demoCatalog = useMemo(() => currentCatalog(state.imported), [state.imported]);
+  const catalog = connected ? inventory?.products ?? [] : demoCatalog;
   const cells = rows.flatMap(row => row.cells);
   const received = cells.filter(cell => cell.status === 'on_time' || cell.status === 'late').length;
   const late = cells.filter(cell => cell.status === 'late').length;
@@ -69,18 +86,51 @@ export function WorkdaySync({ workers, workdays, state, onChange, onOpenDay }: P
     }
   };
 
-  const confirm = () => {
-    if (!preview || preview.accepted.length === 0) return;
-    const receipts = Object.fromEntries(preview.items
-      .filter(item => item.status === 'ready' && item.workday)
+  const markReceived = (accepted: WorkdayExport[], items: ImportPreview['items']) => {
+    const ids = new Set(accepted.map(workday => workday.shift.id));
+    const receipts = Object.fromEntries(items
+      .filter(item => item.status === 'ready' && item.workday && ids.has(item.workday.shift.id))
       .map(item => [item.workday!.shift.id, { receivedOn: DEMO_TODAY, fileName: item.fileName }]));
     onChange(current => ({
       ...current,
-      imported: [...current.imported, ...preview.accepted],
+      imported: [...current.imported, ...accepted],
       receipts: { ...current.receipts, ...receipts },
     }));
-    setNotice(`${preview.accepted.length} jornada(s) agregada(s). El inventario y los consolidados ya están actualizados.`);
+  };
+
+  const confirm = async () => {
+    if (!preview || preview.accepted.length === 0) return;
+    setProblems([]);
+    setNotice(null);
+    if (!connected) {
+      markReceived(preview.accepted, preview.items);
+      setNotice(`${preview.accepted.length} jornada(s) agregada(s). El inventario y los consolidados ya están actualizados.`);
+      setPreview(null);
+      return;
+    }
+
+    setIsSaving(true);
+    const complete: WorkdayExport[] = [];
+    const failures: string[] = [];
+    let saved = 0;
+    for (const workday of preview.accepted) {
+      const label = `${workday.worker.name} · ${shortDate(workdayDate(workday))}`;
+      try {
+        const report = await importWorkdaySales(workday);
+        saved += report.replayed ? 0 : report.imported.length;
+        if (report.rejected.length === 0) complete.push(workday);
+        else failures.push(...report.rejected.map(item => `${label}: ${item.reason}`));
+      } catch (cause) {
+        failures.push(`${label}: ${String(cause)}`);
+      }
+    }
+    // Las que tuvieron problemas no se marcan como recibidas, para poder cargarlas de nuevo.
+    markReceived(complete, preview.items);
+    await loadInventory();
+    setProblems(failures);
+    setNotice(`${saved} venta(s) guardada(s) en la base de datos.${failures.length > 0 ? ' Corrige lo siguiente y vuelve a cargar el archivo.' : ''}`);
     setPreview(null);
+    setIsSaving(false);
   };
 
   const toggleAbsence = (workerId: string, date: string) => {
@@ -98,22 +148,31 @@ export function WorkdaySync({ workers, workdays, state, onChange, onOpenDay }: P
     else if (cell.status === 'excused') toggleAbsence(workerId, cell.date);
   };
 
-  const downloadInventory = () => {
-    const snapshot = {
-      type: 'inventory_snapshot',
-      schema_version: 1,
-      generated_on: DEMO_TODAY,
-      // El celular usa esta lista para no descontar dos veces ventas que ya están incluidas.
-      applied_shift_ids: workdays.map(workday => workday.shift.id),
-      products: catalog,
-    };
+  const downloadInventory = async () => {
+    setProblems([]);
+    let snapshot;
+    try {
+      snapshot = connected ? await getInventorySnapshot() : {
+        type: 'inventory_snapshot',
+        schema_version: 1,
+        generated_on: DEMO_TODAY,
+        // El celular usa esta lista para no descontar dos veces ventas que ya están incluidas.
+        applied_shift_ids: workdays.map(workday => workday.shift.id),
+        products: catalog,
+      };
+    } catch (cause) {
+      setProblems([`No se pudo generar el inventario: ${String(cause)}`]);
+      return;
+    }
     const url = URL.createObjectURL(new Blob([JSON.stringify(snapshot, null, 2)], { type: 'application/json' }));
     const link = document.createElement('a');
     link.href = url;
-    link.download = `inventario-${DEMO_TODAY}.json`;
+    const fileName = `inventario-${snapshot.generated_on}.json`;
+    link.download = fileName;
     link.click();
     window.setTimeout(() => URL.revokeObjectURL(url), 1_000);
-    setNotice(`Se generó inventario-${DEMO_TODAY}.json. Envíalo a tus trabajadores.`);
+    const skipped = 'skipped_without_barcode' in snapshot ? snapshot.skipped_without_barcode : 0;
+    setNotice(`Se generó ${fileName}. Envíalo a tus trabajadores.${skipped ? ` ${skipped} producto(s) sin código de barras no se incluyeron.` : ''}`);
   };
 
   const drop = (event: DragEvent) => {
@@ -148,6 +207,11 @@ export function WorkdaySync({ workers, workdays, state, onChange, onOpenDay }: P
       </label>
 
       {notice && <p className="sync-notice" role="status">{notice}</p>}
+      {problems.length > 0 && (
+        <ul className="sync-list" role="alert">
+          {problems.map(problem => <li key={problem}><small className="sync-error">{problem}</small></li>)}
+        </ul>
+      )}
 
       {preview && (
         <section className="sync-card">
@@ -172,7 +236,7 @@ export function WorkdaySync({ workers, workdays, state, onChange, onOpenDay }: P
             </p>
           )}
           <div className="sync-actions">
-            <button type="button" className="workers-button workers-button--primary" disabled={preview.accepted.length === 0} onClick={confirm}>Agregar {preview.accepted.length} jornada(s)</button>
+            <button type="button" className="workers-button workers-button--primary" disabled={isSaving || preview.accepted.length === 0} onClick={() => void confirm()}>{isSaving ? 'Guardando…' : `Agregar ${preview.accepted.length} jornada(s)`}</button>
             <button type="button" className="workers-button" onClick={() => setPreview(null)}>Cancelar</button>
           </div>
         </section>
@@ -246,7 +310,7 @@ export function WorkdaySync({ workers, workdays, state, onChange, onOpenDay }: P
           </ul>
           {pending.length > 0 && <p className="sync-impact">Ojo: faltan {pending.length} jornada(s), así que el stock real puede ser menor.</p>}
           <div className="sync-actions">
-            <button type="button" className="workers-button workers-button--primary" onClick={downloadInventory}>Descargar inventario (JSON)</button>
+            <button type="button" className="workers-button workers-button--primary" onClick={() => void downloadInventory()}>Descargar inventario (JSON)</button>
           </div>
         </section>
       </div>
