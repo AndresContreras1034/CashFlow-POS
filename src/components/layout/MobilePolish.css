@@ -1,0 +1,396 @@
+/* Acabado común del portal móvil. Todo queda dentro de .mobile-layout para no tocar el escritorio. */
+
+.mobile-layout {
+  --m-radius: 14px;
+  --m-card-border: color-mix(in srgb, var(--border) 72%, transparent);
+  --m-shadow: 0 4px 14px rgba(57, 34, 28, .05);
+}
+
+/* ---------- Controles ---------- */
+
+.mobile-layout .btn,
+.mobile-layout .worker-portal-primary,
+.mobile-layout .worker-portal-file {
+  min-height: 46px;
+  border-radius: 12px;
+}
+
+/* 16px evita que el celular haga zoom al tocar un campo. */
+.mobile-layout :is(input:not([type="checkbox"]):not([type="file"]), select, textarea) {
+  min-height: 46px;
+  border-radius: 12px;
+  font-family: var(--font-sans);
+  font-size: 16px;
+}
+
+.mobile-layout button:not(:disabled):active { transform: scale(.98); }
+
+.mobile-layout .worker-portal-primary:disabled,
+.mobile-layout .btn-primary:disabled {
+  background: var(--bg-hover);
+  border-color: var(--border);
+  box-shadow: none;
+  color: var(--text-muted);
+  opacity: 1;
+}
+
+.mobile-layout button.worker-portal-file {
+  width: 100%;
+  background: transparent;
+  font-family: inherit;
+}
+
+/* Crear tienda es secundario frente a "Guardar informe". */
+.mobile-layout .worker-portal-create-store-toggle {
+  border: 1.5px solid var(--accent);
+  background: transparent;
+  color: var(--accent);
+}
+
+/* ---------- Mensajes ---------- */
+
+.mobile-layout .worker-portal-message:not(.worker-portal-message--error),
+.mobile-layout .sales-success,
+.mobile-layout .sales-history-print-success {
+  border: 1px solid color-mix(in srgb, var(--success) 30%, transparent);
+  border-radius: var(--m-radius);
+  background: var(--success-dim);
+  color: var(--success);
+  font-weight: 600;
+}
+
+/* ---------- Títulos ---------- */
+
+.mobile-layout :is(.inv-title, .sales-history-page h1, .worker-portal-heading h1) {
+  margin-bottom: 2px;
+  font-size: 26px;
+  letter-spacing: -.035em;
+}
+
+/* ---------- Inicio ---------- */
+
+.mobile-layout .worker-portal-pending {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 13px 15px;
+  border: 1px solid color-mix(in srgb, var(--warning) 35%, transparent);
+  border-radius: var(--m-radius);
+  background: var(--warning-dim);
+  color: var(--text-primary);
+  text-decoration: none;
+}
+
+.mobile-layout .worker-portal-pending span { display: grid; gap: 2px; }
+.mobile-layout .worker-portal-pending strong { font-size: 13px; }
+.mobile-layout .worker-portal-pending small { color: var(--text-secondary); font-size: 12px; }
+.mobile-layout .worker-portal-pending b { color: var(--accent); font-size: 12px; white-space: nowrap; }
+
+/* ---------- Ventas ---------- */
+
+.mobile-layout .sales-catalog {
+  display: grid;
+  gap: 8px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mobile-layout .sales-catalog button {
+  display: grid;
+  width: 100%;
+  min-height: 62px;
+  grid-template-columns: minmax(0, 1fr) auto 36px;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 10px 10px 13px;
+  border: 1px solid var(--m-card-border);
+  border-radius: var(--m-radius);
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  text-align: left;
+  cursor: pointer;
+}
+
+.mobile-layout .sales-catalog button.is-in-cart {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 5%, var(--bg-elevated));
+}
+
+.mobile-layout .sales-catalog button:disabled { cursor: not-allowed; opacity: .5; }
+.mobile-layout .sales-catalog-info { display: grid; gap: 3px; }
+.mobile-layout .sales-catalog-info strong { font-size: 14px; }
+.mobile-layout .sales-catalog-info small { color: var(--text-muted); font-size: 12px; }
+.mobile-layout .sales-catalog-price { font-size: 14px; font-weight: 700; white-space: nowrap; }
+
+.mobile-layout .sales-catalog-add {
+  display: grid;
+  width: 36px;
+  height: 36px;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--accent-dim);
+  color: var(--accent);
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.mobile-layout .is-in-cart .sales-catalog-add {
+  background: var(--accent);
+  color: #fff;
+  font-size: 14px;
+}
+
+/* Deja ver el último producto por encima del botón del carrito. */
+.mobile-layout .sales-page:has(.sales-mobile-cart-trigger) { padding-bottom: 96px; }
+
+.mobile-layout .sales-payment-actions .btn:last-child {
+  border-color: var(--accent);
+  background: var(--accent-dim);
+  color: var(--accent);
+}
+
+/* ---------- Filtros plegables ---------- */
+
+.mobile-layout .mobile-filters-toggle {
+  border: 1px solid var(--border);
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+  font-weight: 650;
+}
+
+.mobile-layout .mobile-filters-toggle[aria-expanded="true"] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+/* ---------- Inventario ---------- */
+
+.mobile-layout .inv-page .stock-card {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  border-radius: var(--m-radius);
+}
+
+.mobile-layout .inv-page .stock-card-sub { display: none; }
+
+.mobile-layout .inv-page .inv-filters {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+}
+
+.mobile-layout .inv-page .inv-filters > :is(.filter-select, .filter-tabs) {
+  display: none;
+  grid-column: 1 / -1;
+}
+
+.mobile-layout .inv-page .inv-filters.is-open > .filter-select { display: block; }
+.mobile-layout .inv-page .inv-filters.is-open > .filter-tabs { display: flex; }
+
+.mobile-layout .inv-page .inv-row {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  margin-bottom: 8px;
+  padding: 12px;
+}
+
+.mobile-layout .inv-page .inv-row td.cell-product { grid-column: 1; }
+.mobile-layout .inv-page .inv-row td.col-right { grid-column: 2; align-items: flex-end; }
+.mobile-layout .inv-page .inv-row td.col-right::before { content: 'Stock'; }
+
+.mobile-layout .inv-page .inv-row td:is([data-label="Categoría"], [data-label="Variantes"], [data-label="Estado"]) {
+  display: none;
+}
+
+/* ---------- Historial ---------- */
+
+.mobile-layout .sales-history-page--worker .sales-history-filters {
+  gap: 12px;
+  margin-bottom: 14px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.mobile-layout .sales-history-presets .btn { flex: 1; }
+
+.mobile-layout .sales-history-page--worker .sales-history-filters:not(.is-open) > :not(.sales-history-presets) {
+  display: none;
+}
+
+.mobile-layout .sales-history-page--worker .sales-history-card {
+  border: 0;
+  background: transparent;
+}
+
+.mobile-layout .sales-history-page--worker .sales-history-card > .sales-history-meta {
+  margin-bottom: 8px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.mobile-layout .sales-history-card .sales-history-table tbody { padding: 0; }
+
+.mobile-layout .sales-history-card .sales-history-table .sales-history-row {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas:
+    "tienda tienda total"
+    "numero fecha estado";
+  align-items: center;
+  gap: 6px 8px;
+  padding: 12px 13px;
+  border-color: var(--m-card-border);
+  border-radius: var(--m-radius);
+  background: var(--bg-surface);
+  box-shadow: var(--m-shadow);
+}
+
+.mobile-layout .sales-history-card .sales-history-table .sales-history-row td {
+  display: block;
+  grid-column: auto;
+  padding: 0;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.mobile-layout .sales-history-card .sales-history-table .sales-history-row td::before { content: none; }
+.mobile-layout .sales-history-card .sales-history-row td[data-label="#"] { grid-area: numero; }
+.mobile-layout .sales-history-card .sales-history-row td[data-label="Fecha"] { grid-area: fecha; }
+.mobile-layout .sales-history-card .sales-history-row td[data-label="Estado"] { grid-area: estado; justify-self: end; }
+
+.mobile-layout .sales-history-card .sales-history-table .sales-history-row td[data-label="Tienda"] {
+  grid-area: tienda;
+  color: var(--text-primary);
+  font-size: 14px;
+  font-weight: 650;
+}
+
+.mobile-layout .sales-history-card .sales-history-table .sales-history-row td[data-label="Total"] {
+  grid-area: total;
+  justify-self: end;
+  color: var(--text-primary);
+  font-size: 16px;
+  font-weight: 750;
+}
+
+/* ---------- Detalle de venta ---------- */
+
+.mobile-layout .sales-history-modal-backdrop {
+  align-items: flex-end;
+  padding: 0;
+}
+
+.mobile-layout .sales-history-modal {
+  width: min(100%, 768px);
+  max-height: 92dvh;
+  border-radius: 22px 22px 0 0;
+}
+
+.mobile-layout .sales-history-modal-header {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.mobile-layout .sales-history-modal-header .sales-history-modal-actions { width: 100%; }
+.mobile-layout .sales-history-modal-actions .btn-primary { flex: 1; }
+.mobile-layout .sales-history-pdf-orientation { display: none; }
+
+/* La vista de tarjetas del listado no aplica a la tabla de productos del detalle. */
+.mobile-layout .sales-history-page--worker .sales-history-modal .sales-history-table {
+  display: table;
+  width: 100%;
+}
+
+.mobile-layout .sales-history-page--worker .sales-history-modal .sales-history-table thead { display: table-header-group; }
+.mobile-layout .sales-history-page--worker .sales-history-modal .sales-history-table tbody {
+  display: table-row-group;
+  padding: 0;
+}
+
+.mobile-layout .sales-history-page--worker .sales-history-modal .sales-history-table :is(th, td) {
+  display: table-cell;
+  padding: 9px 4px;
+  border-bottom: 1px solid var(--border-subtle);
+  font-size: 12px;
+  text-transform: none;
+  vertical-align: top;
+  overflow-wrap: normal;
+}
+
+.mobile-layout .sales-history-page--worker .sales-history-modal .sales-history-table th {
+  color: var(--text-muted);
+  font-size: 10px;
+}
+
+.mobile-layout .sales-history-page--worker .sales-history-modal .sales-history-table td::before { content: none; }
+
+/* El catálogo filtra al escribir; el botón solo ocupaba espacio. Enter sigue funcionando. */
+.mobile-layout .sales-page .sales-scan-form { grid-template-columns: minmax(0, 1fr); }
+.mobile-layout .sales-page .sales-scan-form .btn { display: none; }
+
+/* ---------- Carrito ---------- */
+
+.mobile-layout .sales-page .sales-mobile-cart .btn { border-radius: 12px; }
+
+.mobile-layout .sales-page .sales-mobile-cart .sales-cart-heading { align-items: center; }
+.mobile-layout .sales-page .sales-mobile-cart .sales-cart-heading h2 { margin: 0; }
+
+.mobile-layout .sales-page .sales-mobile-cart .sales-table tbody tr {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas:
+    "producto producto quitar"
+    "cantidad subtotal subtotal";
+  align-items: center;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--m-card-border);
+  border-radius: var(--m-radius);
+  background: var(--bg-elevated);
+}
+
+.mobile-layout .sales-page .sales-mobile-cart .sales-table td { grid-column: auto; padding: 0; }
+.mobile-layout .sales-page .sales-mobile-cart .sales-table td::before { content: none; }
+.mobile-layout .sales-page .sales-mobile-cart .sales-table td[data-label="Producto"] { grid-area: producto; font-weight: 650; }
+.mobile-layout .sales-page .sales-mobile-cart .sales-table td[data-label="Precio unit."] { display: none; }
+.mobile-layout .sales-page .sales-mobile-cart .sales-table td[data-label="Cantidad"] { grid-area: cantidad; }
+.mobile-layout .sales-page .sales-mobile-cart .sales-table td[data-label="Quitar"] { grid-area: quitar; align-self: start; }
+
+.mobile-layout .sales-page .sales-mobile-cart .sales-table td[data-label="Subtotal"] {
+  grid-area: subtotal;
+  justify-self: end;
+  font-size: 17px;
+  font-weight: 750;
+}
+
+.mobile-layout .sales-page .sales-mobile-cart .sales-line-attrs { font-weight: 400; }
+
+/* "Llenar con el total" es el paso habitual: va primero y resaltado. */
+.mobile-layout .sales-page .sales-payment-actions .btn:last-child {
+  order: -1;
+  border-color: var(--accent);
+  background: var(--accent-dim);
+  color: var(--accent);
+}
+
+/* ---------- Atributos en el detalle ---------- */
+
+.mobile-layout .sales-history-modal .sales-history-table td :is(div, small, span) {
+  color: var(--text-muted);
+  font-size: 11px;
+}
+
+/* La foto genérica no aporta en pantallas pequeñas. */
+.mobile-layout .inv-page .product-avatar:has(.product-img-placeholder) { display: none; }
+
+.mobile-layout .sales-page .sales-mobile-cart .sales-quantity-controls .sales-qty-input { width: 60px; text-align: center; }
+.mobile-layout .sales-page .sales-mobile-cart .sales-table td[data-label="Subtotal"] { white-space: nowrap; overflow-wrap: normal; }
+
+.mobile-layout .inv-page .inv-pagination { box-sizing: border-box; width: 100%; min-width: 0; }
+.mobile-layout .inv-page .inv-pagination > * { box-sizing: border-box; max-width: 100%; min-width: 0; flex-wrap: wrap; }

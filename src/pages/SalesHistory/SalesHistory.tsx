@@ -16,8 +16,10 @@ import {
   type InvoiceOrientation,
 } from '../../utils/workdayInvoicePdf';
 import { createSalesHistoryInvoice } from '../../utils/salesHistoryInvoice';
-import { isMobileMockEnabled, useMobileLayout } from '../../utils/mobileMode';
-import { getMobileWorkerProfile } from '../../utils/mockWorkforce';
+import { isMobileApp, useMobileLayout } from '../../utils/mobileMode';
+import { getWorkerProfile } from '../../utils/workerProfile';
+import { saveFile } from '../../utils/saveFile';
+import { useMockStoreAssignments } from '../../context/MockStoreAssignments';
 import './SalesHistory.css';
 
 const statusLabel: Record<SaleStatus, string> = {
@@ -34,6 +36,8 @@ const paymentMethodLabel: Record<string, string> = {
 
 export default function SalesHistory() {
   const workerView = useMobileLayout();
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const { stores } = useMockStoreAssignments();
   const [sales, setSales] = useState<Sale[]>([]);
   const [total, setTotal] = useState(0);
   const [totalAmount, setTotalAmount] = useState(0);
@@ -75,6 +79,8 @@ export default function SalesHistory() {
   const [assignOpen, setAssignOpen] = useState(false);
   const [assignValue, setAssignValue] = useState<CustomerRef | null>(null);
   const [assigning, setAssigning] = useState(false);
+  const storeName = (storeId: string | null | undefined) =>
+    stores.find(store => store.id === storeId)?.name ?? 'Sin tienda';
 
   const ensureNames = useCallback(async (ids: (number | null)[]) => {
     const missing = [...new Set(ids.filter((id): id is number => id !== null))];
@@ -98,7 +104,7 @@ export default function SalesHistory() {
     try {
       const filter: SaleFilterDto = {
         status: applied.status || null,
-        created_by: workerView ? getMobileWorkerProfile().name : null,
+        created_by: workerView ? getWorkerProfile().name : null,
         date_from: applied.dateFrom || null,
         date_to: applied.dateTo || null,
         sale_id: applied.saleId,
@@ -244,17 +250,8 @@ export default function SalesHistory() {
         throw new Error('El PDF está vacío o supera el límite de 20 MB.');
       }
       const fileName = `${invoiceFileName(`factura-${selected.id}`)}.pdf`;
-      if (isMobileMockEnabled()) {
-        const url = URL.createObjectURL(pdf.output('blob'));
-        const link = document.createElement('a');
-        link.href = url;
-        link.download = fileName;
-        document.body.appendChild(link);
-        link.click();
-        window.setTimeout(() => {
-          link.remove();
-          URL.revokeObjectURL(url);
-        }, 1_000);
+      if (isMobileApp()) {
+        if (!await saveFile(fileName, pdf.output('blob'))) return;
       } else {
         const path = await save({
           defaultPath: fileName,
@@ -327,11 +324,24 @@ export default function SalesHistory() {
 
       {error && <div className="form-error">{error}</div>}
 
-      <form className="sales-history-filters" onSubmit={applyFilters}>
+      <form
+        className={`sales-history-filters${filtersOpen ? ' is-open' : ''}`}
+        onSubmit={applyFilters}
+      >
         <div className="sales-history-presets">
           <button type="button" className="btn" onClick={() => applyPreset('today')}>Hoy</button>
           <button type="button" className="btn" onClick={() => applyPreset('yesterday')}>Ayer</button>
           <button type="button" className="btn" onClick={() => applyPreset('week')}>7 días</button>
+          {workerView && (
+            <button
+              type="button"
+              className="btn mobile-filters-toggle"
+              aria-expanded={filtersOpen}
+              onClick={() => setFiltersOpen(open => !open)}
+            >
+              {filtersOpen ? 'Ocultar' : 'Filtros'}
+            </button>
+          )}
         </div>
         <div className="form-field">
           <label>Estado</label>
@@ -406,6 +416,7 @@ export default function SalesHistory() {
                 <tr>
                   <th>#</th>
                   <th>Fecha</th>
+                  {isMobileApp() && <th>Tienda</th>}
                   <th>Estado</th>
                   <th>Total</th>
                   {!workerView && <th>Cliente</th>}
@@ -417,6 +428,9 @@ export default function SalesHistory() {
                   <tr key={s.id} onClick={() => openDetail(s.id)} className="sales-history-row">
                     <td data-label="#">#{s.id}</td>
                     <td data-label="Fecha">{new Date(s.created_at).toLocaleString('es-CO')}</td>
+                    {isMobileApp() && (
+                      <td data-label="Tienda">{storeName(s.store_id)}</td>
+                    )}
                     <td data-label="Estado">
                       <span className={`sales-history-status status-${s.status}`}>
                         {statusLabel[s.status]}
@@ -512,6 +526,7 @@ export default function SalesHistory() {
                 <p className="sales-history-meta">
                   {new Date(selected.created_at).toLocaleString('es-CO')} — {statusLabel[selected.status]}
                   {!workerView && <> · Vendedor: {selected.created_by}</>}
+                  {isMobileApp() && <> · Tienda: {storeName(selected.store_id)}</>}
                 </p>
                 <div className="sales-history-customer">
                   <div className="sales-history-customer-row">

@@ -9,13 +9,14 @@ import { ImportInventoryModal } from '../../components/inventory/ImportInventory
 import {
   Category,
   ProductWithCategory,
+  ProductVariant,
   CreateProductDto,
   UpdateProductDto,
   LowStockItemDto,
   InventoryValueDto,
   ProductFilterDto,
 } from '../../types';
-import { formatAttributes } from '../../utils/format';
+import { formatAttributes, formatMoney } from '../../utils/format';
 import { useMobileLayout } from '../../utils/mobileMode';
 import { StockSummaryCards } from '../../components/inventory/StockSummaryCards';
 import {
@@ -24,6 +25,7 @@ import {
   getLowStock,
   getInventoryValue,
   getProductStockStats,
+  listVariants,
   exportInventory,
   createProduct,
   updateProduct,
@@ -63,12 +65,16 @@ export const Inventory: React.FC = () => {
   const [products, setProducts] = useState<ProductWithCategory[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [variantStats, setVariantStats] = useState<Record<number, VariantStats>>({});
+  const [expandedVariantProductId, setExpandedVariantProductId] = useState<number | null>(null);
+  const [variantDetails, setVariantDetails] = useState<Record<number, ProductVariant[]>>({});
+  const [loadingVariantProductId, setLoadingVariantProductId] = useState<number | null>(null);
   const [lowStock, setLowStock] = useState<LowStockItemDto[]>([]);
   const [inventoryValue, setInventoryValue] = useState<InventoryValueDto | null>(null);
   const [loading, setLoading] = useState(true);
   const [toasts, setToasts] = useState<ToastData[]>([]);
 
   const [search, setSearch] = useState('');
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [filterCat, setFilterCat] = useState<number | ''>('');
   const [filterActive, setFilterActive] = useState<'all' | 'active' | 'inactive'>('active');
@@ -131,6 +137,25 @@ export const Inventory: React.FC = () => {
       addToast('No se pudo obtener el inventario de variantes', 'error');
     }
   }, [addToast]);
+
+  const toggleProductVariants = async (productId: number) => {
+    if (expandedVariantProductId === productId) {
+      setExpandedVariantProductId(null);
+      return;
+    }
+    setExpandedVariantProductId(productId);
+    if (variantDetails[productId] !== undefined || loadingVariantProductId === productId) return;
+
+    setLoadingVariantProductId(productId);
+    try {
+      const variants = await listVariants(productId);
+      setVariantDetails(current => ({ ...current, [productId]: variants }));
+    } catch {
+      addToast('No se pudieron cargar las variantes del producto', 'error');
+    } finally {
+      setLoadingVariantProductId(current => current === productId ? null : current);
+    }
+  };
 
   const loadProducts = useCallback(async () => {
     try {
@@ -336,17 +361,28 @@ export const Inventory: React.FC = () => {
         </div>
       )}
 
-      <div className="inv-filters">
+      <div className={`inv-filters${filtersOpen ? ' is-open' : ''}`}>
         <div className="search-wrap">
           <span className="search-icon">⌕</span>
           <input
             className="search-input"
-            placeholder="Buscar por nombre, marca, SKU o código…"
+            placeholder={workerMobile ? 'Buscar producto…' : 'Buscar por nombre, marca, SKU o código…'}
             value={search}
             onChange={e => setSearch(e.target.value)}
           />
           {search && <button className="search-clear" onClick={() => setSearch('')}>×</button>}
         </div>
+
+        {workerMobile && (
+          <button
+            type="button"
+            className="btn mobile-filters-toggle"
+            aria-expanded={filtersOpen}
+            onClick={() => setFiltersOpen(open => !open)}
+          >
+            {filtersOpen ? 'Ocultar' : 'Filtros'}
+          </button>
+        )}
 
         <select
           className="filter-select"
@@ -427,49 +463,104 @@ export const Inventory: React.FC = () => {
                 {products.map(product => {
                   const stats = variantStats[product.id];
                   return (
-                    <tr
-                      key={product.id}
-                      className="inv-row"
-                      onClick={() => {
-                        if (!workerMobile) {
-                          navigate(`/inventory/${product.id}`);
-                        }
-                      }}
-                      style={{ cursor: 'pointer' }}
-                    >
-                      <td className="cell-product" data-label="Producto">
-                        <div className="product-avatar">
-                          {product.image_url
-                            ? <img src={product.image_url} alt={product.name} className="product-img" />
-                            : <span className="product-img-placeholder">📦</span>
-                          }
-                        </div>
-                        <div className="product-info">
-                          <span className="product-name">{product.name}</span>
-                          {product.brand && <span className="product-brand">{product.brand}</span>}
-                        </div>
-                      </td>
-                      <td data-label="Categoría"><span className="cat-chip">{product.category_name}</span></td>
-                      <td data-label="Variantes">
-                        <span className="variant-count">{stats ? stats.count : '—'}</span>
-                      </td>
-                      <td className="col-right" data-label="Stock total">
-                        {stats && stats.count > 0
-                          ? <StockBadge stock={stats.total} stockMin={stats.min * stats.count} />
-                          : <span style={{ color: 'var(--text-muted)' }}>—</span>
-                        }
-                      </td>
-                      <td data-label="Estado">
-                        <span className={`status-dot ${product.is_active ? 'status-dot--active' : 'status-dot--inactive'}`}>
-                          {product.is_active ? 'Activo' : 'Inactivo'}
-                        </span>
-                      </td>
-                      {!workerMobile && (
-                        <td className="cell-actions" data-label="Acciones" onClick={e => e.stopPropagation()}>
-                          <button className="action-btn" title="Editar" onClick={() => setEditProduct(product)}>✎</button>
+                    <React.Fragment key={product.id}>
+                      <tr
+                        className="inv-row"
+                        onClick={() => {
+                          if (workerMobile) void toggleProductVariants(product.id);
+                          else navigate(`/inventory/${product.id}`);
+                        }}
+                        aria-expanded={workerMobile ? expandedVariantProductId === product.id : undefined}
+                        style={{ cursor: 'pointer' }}
+                      >
+                        <td className="cell-product" data-label="Producto">
+                          <div className="product-avatar">
+                            {product.image_url
+                              ? <img src={product.image_url} alt={product.name} className="product-img" />
+                              : <span className="product-img-placeholder">📦</span>
+                            }
+                          </div>
+                          <div className="product-info">
+                            <span className="product-name">{product.name}</span>
+                            {product.brand && <span className="product-brand">{product.brand}</span>}
+                            {workerMobile && (
+                              <button
+                                type="button"
+                                className="inv-mobile-variant-toggle"
+                                aria-expanded={expandedVariantProductId === product.id}
+                                aria-controls={`mobile-variants-${product.id}`}
+                                onClick={event => {
+                                  event.stopPropagation();
+                                  void toggleProductVariants(product.id);
+                                }}
+                              >
+                                {expandedVariantProductId === product.id
+                                  ? 'Ocultar variantes'
+                                  : stats?.count
+                                    ? `Ver ${stats.count} variante${stats.count === 1 ? '' : 's'}`
+                                    : 'Ver variantes'}
+                              </button>
+                            )}
+                          </div>
                         </td>
+                        <td data-label="Categoría"><span className="cat-chip">{product.category_name}</span></td>
+                        <td data-label="Variantes">
+                          <span className="variant-count">{stats ? stats.count : '—'}</span>
+                        </td>
+                        <td className="col-right" data-label="Stock total">
+                          {stats && stats.count > 0
+                            ? <StockBadge stock={stats.total} stockMin={stats.min * stats.count} />
+                            : <span style={{ color: 'var(--text-muted)' }}>—</span>
+                          }
+                        </td>
+                        <td data-label="Estado">
+                          <span className={`status-dot ${product.is_active ? 'status-dot--active' : 'status-dot--inactive'}`}>
+                            {product.is_active ? 'Activo' : 'Inactivo'}
+                          </span>
+                        </td>
+                        {!workerMobile && (
+                          <td className="cell-actions" data-label="Acciones" onClick={e => e.stopPropagation()}>
+                            <button className="action-btn" title="Editar" onClick={() => setEditProduct(product)}>✎</button>
+                          </td>
+                        )}
+                      </tr>
+                      {workerMobile && expandedVariantProductId === product.id && (
+                        <tr className="inv-mobile-variant-row" id={`mobile-variants-${product.id}`}>
+                          <td colSpan={5} className="inv-mobile-variant-cell">
+                            {loadingVariantProductId === product.id ? (
+                              <p role="status">Cargando variantes…</p>
+                            ) : (variantDetails[product.id] ?? []).length === 0 ? (
+                              <p>No hay variantes registradas para este producto.</p>
+                            ) : (
+                              <div className="inv-mobile-variant-list">
+                                {(variantDetails[product.id] ?? []).map(variant => {
+                                  const attributes = Object.entries(variant.attributes)
+                                    .map(([key, value]) => `${key}: ${String(value)}`)
+                                    .join(' · ');
+                                  return (
+                                    <article key={variant.id} className="inv-mobile-variant">
+                                      <div className="inv-mobile-variant-heading">
+                                        <strong>{attributes || 'Variante única'}</strong>
+                                        <span>{formatMoney(variant.price)}</span>
+                                      </div>
+                                      <span>Stock: {variant.stock} · Mínimo: {variant.stock_min}</span>
+                                      {(variant.sku || variant.barcode) && (
+                                        <small>
+                                          {[variant.sku && `SKU ${variant.sku}`, variant.barcode && `EAN ${variant.barcode}`]
+                                            .filter(Boolean)
+                                            .join(' · ')}
+                                        </small>
+                                      )}
+                                      {!variant.is_active && <small>Inactiva</small>}
+                                    </article>
+                                  );
+                                })}
+                              </div>
+                            )}
+                          </td>
+                        </tr>
                       )}
-                    </tr>
+                    </React.Fragment>
                   );
                 })}
               </tbody>
