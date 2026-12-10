@@ -1,15 +1,18 @@
-import { useState, useRef, useCallback, useEffect } from 'react';
+import { useState, useRef, useCallback, useEffect, useMemo } from 'react';
 import type { CreateSalePaymentDto, PaymentMethod, VariantWithProduct } from '../../types';
 import { findByBarcode, searchVariants, getVariant } from '../../services/inventory.service';
 import { createSale } from '../../services/sales.service';
 import { printSaleTicket } from '../../services/billing.service';
 import { getCustomer } from '../../services/customers.service';
 import { CustomerPicker, type CustomerRef } from '../../components/customers/CustomerPicker';
-import { isMobileMockEnabled } from '../../utils/mobileMode';
+import { isMobileApp } from '../../utils/mobileMode';
 import { formatMoney, parseMoneyInput, minorToInput, moneyStep } from '../../utils/format';
 import { actorField } from '../../utils/preferences';
 import { useMobileLayout } from '../../utils/mobileMode';
-import { getMobileWorkerProfile } from '../../utils/mockWorkforce';
+import { getWorkerProfile } from '../../utils/workerProfile';
+import { useMockStoreAssignments } from '../../context/MockStoreAssignments';
+import { getAssignedStores } from '../../utils/mockStores';
+import { getVariantSearchQuery } from '../../utils/variantSearch';
 import {
   computeCheckout,
   retryFingerprint,
@@ -32,8 +35,18 @@ function attributesLabel(attrs: Record<string, string>) {
 
 export default function Sales() {
   const workerMobile = useMobileLayout();
+  const phone = isMobileApp();
+  const { assignments, stores } = useMockStoreAssignments();
+  const assignedStores = useMemo(
+    () => getAssignedStores(stores, assignments, getWorkerProfile().id),
+    [stores, assignments],
+  );
+  const [selectedStoreId, setSelectedStoreId] = useState('');
   const [scanValue, setScanValue] = useState('');
   const [searchResults, setSearchResults] = useState<VariantWithProduct[]>([]);
+  const [catalog, setCatalog] = useState<VariantWithProduct[]>([]);
+  const [searchLoading, setSearchLoading] = useState(false);
+  const [searchedQuery, setSearchedQuery] = useState('');
   const [cart, setCart] = useState<CartLine[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -45,11 +58,12 @@ export default function Sales() {
   const [heldReviewChanges, setHeldReviewChanges] = useState<string[]>([]);
   const [heldLineIssues, setHeldLineIssues] = useState<Record<number, string>>({});
   const [lastSaleId, setLastSaleId] = useState<number | null>(null);
+  const [lastSaleStoreName, setLastSaleStoreName] = useState<string | null>(null);
   const [isCourtesy, setIsCourtesy] = useState(false);
   const [courtesyReason, setCourtesyReason] = useState('');
   const [cashReceivedInput, setCashReceivedInput] = useState('');
   const [autoPrint, setAutoPrint] = useState(() => {
-    if (isMobileMockEnabled()) return false;
+    if (isMobileApp()) return false;
     try {
       return localStorage.getItem('pos.autoPrint') === 'true';
     } catch {
@@ -69,11 +83,12 @@ export default function Sales() {
   const confirmButtonRef = useRef<HTMLButtonElement>(null);
   const clearTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const attemptRef = useRef<{ fingerprint: string; key: string } | null>(null);
+  const searchRequestRef = useRef(0);
   const submittingRef = useRef(false);
   const resumingHeldRef = useRef(false);
 
   useEffect(() => {
-    if (isMobileMockEnabled()) return;
+    if (isMobileApp()) return;
     try {
       setHeldSales(loadHeld(window.localStorage));
     } catch (storageError) {
@@ -81,9 +96,62 @@ export default function Sales() {
     }
   }, []);
 
+  // En el celular los productos se ven sin buscar; se recargan tras cada venta por el stock.
+  useEffect(() => {
+    if (!phone) return;
+    void searchVariants('')
+      .then(setCatalog)
+      .catch(catalogError => setError(String(catalogError)));
+  }, [phone, lastSaleId]);
+
+  useEffect(() => {
+    setSelectedStoreId(current =>
+      assignedStores.some(store => store.id === current)
+        ? current
+        : assignedStores[0]?.id ?? '',
+    );
+  }, [assignedStores]);
+
+  useEffect(() => {
+    const query = getVariantSearchQuery(scanValue);
+    const requestId = ++searchRequestRef.current;
+    if (!query) {
+      setSearchResults([]);
+      setSearchLoading(false);
+      setSearchedQuery('');
+      return;
+    }
+
+    const timer = window.setTimeout(() => {
+      setSearchLoading(true);
+      setError(null);
+      void searchVariants(query)
+        .then(results => {
+          if (requestId !== searchRequestRef.current) return;
+          setSearchResults(results);
+          setSearchedQuery(query);
+        })
+        .catch(searchError => {
+          if (requestId !== searchRequestRef.current) return;
+          setSearchResults([]);
+          setSearchedQuery(query);
+          setError(String(searchError));
+        })
+        .finally(() => {
+          if (requestId === searchRequestRef.current) setSearchLoading(false);
+        });
+    }, 250);
+
+    return () => {
+      window.clearTimeout(timer);
+      if (requestId === searchRequestRef.current) searchRequestRef.current += 1;
+    };
+  }, [scanValue]);
+
   const cashReceived =
     cashReceivedInput.trim() === '' ? null : parseMoneyInput(cashReceivedInput);
   const cashReceivedInvalid = cashReceivedInput.trim() !== '' && cashReceived === null;
+  const selectedStore = assignedStores.find(store => store.id === selectedStoreId) ?? null;
   const {
     subtotal,
     courtesyMode,
@@ -134,30 +202,37 @@ export default function Sales() {
       ];
     });
     setSearchResults([]);
+    setSearchedQuery('');
+    setSearchLoading(false);
     setScanValue('');
-    scanInputRef.current?.focus();
+    // En el celular, enfocar abriría el teclado después de cada producto.
+    if (!phone) scanInputRef.current?.focus();
   }
 
   async function handleScanSubmit(e: React.FormEvent) {
     e.preventDefault();
     setNotice(null);
-    if (!scanValue.trim()) return;
+    const query = scanValue.trim();
+    if (!query) return;
     setError(null);
 
     try {
       // Primero intenta como código de barras exacto
-      const variant = await findByBarcode(scanValue.trim());
+      const variant = await findByBarcode(query);
       addToCart(variant);
     } catch {
-      // Si no hay match exacto, cae a búsqueda por texto
+      if (!getVariantSearchQuery(query)) {
+        setNotice('Escribe al menos 3 caracteres para buscar un producto.');
+        return;
+      }
       try {
-        const results = await searchVariants(scanValue.trim());
+        const results = await searchVariants(query);
+        setSearchedQuery(query);
+        setSearchResults(results);
         if (results.length === 0) {
-          setNotice(`No se encontró ningún producto para «${scanValue.trim()}»`);
-        } else if (results.length === 1) {
-          addToCart(results[0]);
+          setNotice(`No se encontraron opciones para «${query}»`);
         } else {
-          setSearchResults(results);
+          setNotice('Elige una opción para agregarla al carrito.');
         }
       } catch (e2) {
         setError(String(e2));
@@ -392,6 +467,7 @@ export default function Sales() {
   const resetSale = useCallback(() => {
     clearCurrentCart();
     setLastSaleId(null);
+    setLastSaleStoreName(null);
     setError(null);
     setPrintError(null);
     setClearPending(false);
@@ -461,6 +537,10 @@ export default function Sales() {
       setError('Agrega al menos un producto al carrito');
       return;
     }
+    if (phone && !selectedStore) {
+      setError('Selecciona una tienda asignada antes de registrar la venta.');
+      return;
+    }
     submittingRef.current = true;
     setConfirming(true);
     try {
@@ -505,7 +585,7 @@ export default function Sales() {
         courtesy_reason: courtesyMode ? trimmedCourtesyReason : null,
         customer_id: customer?.id ?? null,
         ...(workerMobile
-          ? { created_by: getMobileWorkerProfile().name }
+          ? { created_by: getWorkerProfile().name }
           : actorField('created_by')),
       };
       const fingerprint = retryFingerprint(payload);
@@ -514,9 +594,13 @@ export default function Sales() {
       }
 
       const attempt = attemptRef.current;
-      const sale = await createSale({ ...payload, idempotency_key: attempt.key });
+      const sale = await createSale(
+        { ...payload, idempotency_key: attempt.key },
+        phone ? selectedStore?.id ?? null : null,
+      );
       attemptRef.current = null;
       setLastSaleId(sale.id);
+      setLastSaleStoreName(phone ? selectedStore?.name ?? null : null);
       setMobileCartOpen(false);
       setPrintError(null);
       clearCurrentCart();
@@ -537,7 +621,11 @@ export default function Sales() {
 
   return (
     <div className="sales-page">
-      <h1>Ventas</h1>
+      <header className="sales-page-heading">
+        <span className="sales-page-eyebrow">VENTA EN RUTA</span>
+        <h1>Ventas</h1>
+        <p>Busca los productos y prepara el pedido de tu tienda.</p>
+      </header>
       <p className="sales-shortcuts">Atajos: F2 escáner · F4 efectivo · F9 confirmar · Esc cerrar aviso</p>
       {error && <div className="form-error">{error}</div>}
       {printError && !lastSaleId && <div className="form-error">{printError}</div>}
@@ -564,9 +652,9 @@ export default function Sales() {
 
       {lastSaleId && (
         <div className="sales-success">
-          Venta #{lastSaleId} registrada correctamente.
+          Venta #{lastSaleId} registrada correctamente{lastSaleStoreName ? ` en ${lastSaleStoreName}` : ''}.
           {printError && <div className="sales-print-error">{printError}</div>}
-          {!isMobileMockEnabled() && <button
+          {!isMobileApp() && <button
             className="btn"
             onClick={async () => {
               try {
@@ -586,29 +674,114 @@ export default function Sales() {
       )}
 
       <div className="sales-card">
+        {phone && (
+          <label className="sales-store-picker">
+            <span>Vender en</span>
+            <select
+              className="form-input"
+              value={selectedStoreId}
+              onChange={event => setSelectedStoreId(event.target.value)}
+              disabled={confirming || assignedStores.length === 0}
+            >
+              {assignedStores.length === 0
+                ? <option value="">No hay tiendas asignadas</option>
+                : assignedStores.map(store => (
+                  <option key={store.id} value={store.id}>
+                    {store.name} · {store.municipality}
+                  </option>
+                ))}
+            </select>
+            {assignedStores.length === 0 && (
+              <small>Asigna o crea una tienda desde Informe antes de vender.</small>
+            )}
+          </label>
+        )}
+        {!phone && (
+          <div className="sales-search-heading">
+            <strong>Agregar productos</strong>
+            <span>Busca por nombre, SKU o código y elige una opción.</span>
+          </div>
+        )}
         <form onSubmit={handleScanSubmit} className="sales-scan-form">
           <input
             ref={scanInputRef}
             className="form-input"
             type="text"
-            autoFocus
-            placeholder="Escanea un código de barras o escribe para buscar..."
+            autoFocus={!phone}
+            aria-label="Buscar producto"
+            placeholder={phone ? 'Buscar producto…' : 'Nombre, SKU o código (3+ caracteres)'}
             value={scanValue}
-            onChange={(e) => setScanValue(e.target.value)}
+            onChange={(e) => {
+              setScanValue(e.target.value);
+              setSearchResults([]);
+              setSearchedQuery('');
+              setSearchLoading(false);
+              setError(null);
+              setNotice(null);
+            }}
           />
           <button type="submit" className="btn btn-primary">
-            Agregar
+            Buscar
           </button>
         </form>
 
+        {scanValue.trim().length > 0 && scanValue.trim().length < 3 && (
+          <p className="sales-search-hint" role="status">Escribe 3 caracteres para ver opciones.</p>
+        )}
+        {searchLoading && <p className="sales-search-hint" role="status">Buscando productos…</p>}
         {searchResults.length > 0 && (
-          <ul className="sales-search-results">
+          <ul className="sales-search-results" aria-label="Opciones de productos">
             {searchResults.map((v) => (
-              <li key={v.id} onClick={() => addToCart(v)}>
-                <span>{v.product_name} {attributesLabel(v.attributes)}</span>
-                <span>{formatMoney(v.price)} · stock: {v.stock}</span>
+              <li key={v.id}>
+                <button type="button" onClick={() => addToCart(v)}>
+                  <span>
+                    <strong>{v.product_name}</strong>
+                    {attributesLabel(v.attributes) && (
+                      <small>{attributesLabel(v.attributes)}</small>
+                    )}
+                    {(v.sku || v.barcode) && (
+                      <small>{[v.sku && `SKU ${v.sku}`, v.barcode && `Código ${v.barcode}`]
+                        .filter(Boolean)
+                        .join(' · ')}</small>
+                    )}
+                  </span>
+                  <span>{formatMoney(v.price)} · stock {v.stock}</span>
+                </button>
               </li>
             ))}
+          </ul>
+        )}
+        {searchedQuery.length >= 3
+          && searchedQuery === scanValue.trim()
+          && !searchLoading
+          && searchResults.length === 0
+          && !notice && (
+          <p className="sales-search-hint" role="status">No se encontraron productos con ese texto.</p>
+        )}
+        {phone && scanValue.trim() === '' && (
+          <ul className="sales-catalog" aria-label="Productos">
+            {catalog.map(variant => {
+              const inCart = cart.find(line => line.variant_id === variant.id)?.quantity ?? 0;
+              return (
+                <li key={variant.id}>
+                  <button
+                    type="button"
+                    className={inCart > 0 ? 'is-in-cart' : ''}
+                    onClick={() => addToCart(variant)}
+                    disabled={variant.stock <= 0}
+                  >
+                    <span className="sales-catalog-info">
+                      <strong>{variant.product_name}</strong>
+                      <small>{variant.stock > 0 ? `${variant.stock} disponibles` : 'Agotado'}</small>
+                    </span>
+                    <span className="sales-catalog-price">{formatMoney(variant.price)}</span>
+                    <span className="sales-catalog-add" aria-label={inCart > 0 ? `${inCart} en el carrito` : 'Agregar'}>
+                      {inCart > 0 ? inCart : '+'}
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
           </ul>
         )}
       </div>
@@ -624,7 +797,7 @@ export default function Sales() {
         </button>
       )}
 
-      {!isMobileMockEnabled() && <div className="sales-card sales-held-section">
+      {!isMobileApp() && <div className="sales-card sales-held-section">
         <h2>Ventas en espera ({heldSales.length}/5) - no están registradas ni reservan stock</h2>
         {heldSales.length === 0 ? (
           <p className="sales-meta">No hay ventas en espera en esta terminal.</p>
@@ -676,7 +849,7 @@ export default function Sales() {
           <h2>Carrito</h2>
           {cart.length > 0 && (
             <div className="sales-held-actions">
-              {!isMobileMockEnabled() && <button
+              {!isMobileApp() && <button
                 className="btn"
                 type="button"
                 onClick={saveCurrentCart}
