@@ -4,7 +4,7 @@ import { open } from '@tauri-apps/plugin-dialog';
 import type { LicenseStatusDto } from '../../types';
 import { activateLicense, getLicenseStatus } from '../../services/licensing.service';
 import { RestoreModal } from '../backup/RestoreModal';
-import { isMobileMockEnabled } from '../../utils/mobileMode';
+import { isMobileApp } from '../../utils/mobileMode';
 import './LicenseGate.css';
 
 interface LicenseGateProps {
@@ -20,7 +20,7 @@ const errorText = (error: unknown): string =>
 
 export const LicenseGate: React.FC<LicenseGateProps> = ({ children }) => {
   const isDesktopApp = isTauri();
-  const isMobileDemo = isMobileMockEnabled();
+  const isPhone = isMobileApp();
   const [status, setStatus] = useState<LicenseStatusDto | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -45,7 +45,7 @@ export const LicenseGate: React.FC<LicenseGateProps> = ({ children }) => {
   }, []);
 
   useEffect(() => {
-    if (isMobileDemo) {
+    if (isPhone) {
       setLoading(false);
       return;
     }
@@ -60,7 +60,7 @@ export const LicenseGate: React.FC<LicenseGateProps> = ({ children }) => {
       if (!restoreOpenRef.current) void refreshStatus();
     }, 30_000);
     return () => window.clearInterval(timer);
-  }, [isDesktopApp, isMobileDemo, refreshStatus]);
+  }, [isDesktopApp, isPhone, refreshStatus]);
 
   const handleCopyId = async () => {
     if (!status) return;
@@ -97,7 +97,7 @@ export const LicenseGate: React.FC<LicenseGateProps> = ({ children }) => {
     }
   };
 
-  if (isMobileDemo) return <>{children}</>;
+  if (isPhone) return <>{children}</>;
 
   if (!isDesktopApp) {
     return (

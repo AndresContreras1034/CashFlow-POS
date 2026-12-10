@@ -6,10 +6,7 @@ import type { WorkerProfile } from '../../types/workforce';
 import { MOCK_WORKER_PROFILES } from '../../utils/mockWorkforce';
 import { useMobileLayout } from '../../utils/mobileMode';
 import WorkerMobilePortal from '../../components/workers/WorkerMobilePortal';
-import {
-  getWorkerRouteColor,
-  MOCK_STORES,
-} from '../../utils/mockStores';
+import { getWorkerRouteColor } from '../../utils/mockStores';
 import './Workers.css';
 
 const EMPTY_FORM = { id: '', name: '', role: '' };
@@ -17,7 +14,11 @@ const EMPTY_FORM = { id: '', name: '', role: '' };
 export default function Workers() {
   const isMobileLayout = useMobileLayout();
   const [workers, setWorkers] = useState<WorkerProfile[]>(MOCK_WORKER_PROFILES);
-  const { assignments: storeAssignments, setAssignments: setStoreAssignments } = useMockStoreAssignments();
+  const {
+    assignments: storeAssignments,
+    setAssignments: setStoreAssignments,
+    stores,
+  } = useMockStoreAssignments();
   const [selectedWorkerId, setSelectedWorkerId] = useState<string | null>(null);
   const [isProfileExpanded, setIsProfileExpanded] = useState(false);
   const [form, setForm] = useState(EMPTY_FORM);
@@ -28,11 +29,11 @@ export default function Workers() {
     [workers, selectedWorkerId],
   );
   const storesByMunicipality = useMemo(() => {
-    const groups = new Map<string, typeof MOCK_STORES>();
-    MOCK_STORES.forEach(store => {
-      const stores = groups.get(store.municipality) ?? [];
-      stores.push(store);
-      groups.set(store.municipality, stores);
+    const groups = new Map<string, typeof stores>();
+    stores.forEach(store => {
+      const municipalityStores = groups.get(store.municipality) ?? [];
+      municipalityStores.push(store);
+      groups.set(store.municipality, municipalityStores);
     });
     return [...groups.entries()]
       .sort(([municipalityA], [municipalityB]) => municipalityA.localeCompare(municipalityB, 'es'))
@@ -40,7 +41,7 @@ export default function Workers() {
         municipality,
         stores: [...stores].sort((a, b) => a.name.localeCompare(b.name, 'es')),
       }));
-  }, []);
+  }, [stores]);
 
   const createWorker = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -154,7 +155,7 @@ export default function Workers() {
                     <strong>{worker.name}</strong>
                     <span>{worker.role}</span>
                     <small>ID · {worker.id}</small>
-                    <small>{MOCK_STORES.filter(store => storeAssignments[store.id] === worker.id).length} tienda(s) asignada(s)</small>
+                    <small>{stores.filter(store => storeAssignments[store.id] === worker.id).length} tienda(s) asignada(s)</small>
                   </div>
                   <button
                     type="button"
@@ -176,11 +177,11 @@ export default function Workers() {
       </details>
 
       {!isMobileLayout && (
-        <WorkerStoresMap stores={MOCK_STORES} workers={workers} assignments={storeAssignments} />
+        <WorkerStoresMap stores={stores} workers={workers} assignments={storeAssignments} />
       )}
 
       {!isMobileLayout && <details className="workers-panel workers-store-directory workers-accordion workers-page-accordion">
-        <summary>Directorio de tiendas<small>{MOCK_STORES.length} tiendas · 6 municipios</small></summary>
+        <summary>Directorio de tiendas<small>{stores.length} tiendas · {storesByMunicipality.length} municipios</small></summary>
         <div className="workers-collapsible-content workers-store-municipalities">
           {storesByMunicipality.map(({ municipality, stores }) => (
             <details className="workers-store-municipality workers-accordion" key={municipality}>
@@ -224,7 +225,7 @@ export default function Workers() {
           <summary className="workers-profile-summary">
             <span className="workers-avatar">{selectedWorker.name.trim().split(/\s+/).slice(0, 2).map(part => part[0]?.toLocaleUpperCase()).join('')}</span>
             <span>{selectedWorker.name}<small>{selectedWorker.role} · ID {selectedWorker.id}</small></span>
-            <small>{MOCK_STORES.filter(store => storeAssignments[store.id] === selectedWorker.id).length} tiendas asignadas</small>
+            <small>{stores.filter(store => storeAssignments[store.id] === selectedWorker.id).length} tiendas asignadas</small>
           </summary>
           <div className="workers-profile-content">
             <div className="workers-panel-heading">
@@ -237,7 +238,7 @@ export default function Workers() {
               }}>Cerrar perfil</button>
             </div>
             <details className="workers-store-assignment workers-accordion">
-              <summary>Tiendas asignadas<small>{MOCK_STORES.filter(store => storeAssignments[store.id] === selectedWorker.id).length} tiendas</small></summary>
+              <summary>Tiendas asignadas<small>{stores.filter(store => storeAssignments[store.id] === selectedWorker.id).length} tiendas</small></summary>
               <div className="workers-assignment-content">
                 <div className="workers-section-heading">
                   <div>
@@ -245,7 +246,7 @@ export default function Workers() {
                   </div>
                 </div>
                 <div className="workers-store-assignment-grid">
-                  {MOCK_STORES.map(store => {
+                  {stores.map(store => {
                     const isAssigned = storeAssignments[store.id] === selectedWorker.id;
                     const currentOwner = workers.find(worker => worker.id === storeAssignments[store.id]);
                     return (

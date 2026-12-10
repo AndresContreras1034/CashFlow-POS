@@ -1,0 +1,136 @@
+import { useCallback, useEffect, useState } from 'react';
+import { applyInventory, closeWorkday, getPendingSummary } from '../../services/mobileApp.service';
+import type { WorkdayExport, WorkerProfile } from '../../types/workforce';
+import { formatMoney } from '../../utils/format';
+import { isMobileApp } from '../../utils/mobileMode';
+import type { MockStore } from '../../utils/mockStores';
+import { saveJsonFile } from '../../utils/saveFile';
+import type { WorkerStoreReport } from '../../utils/workerStoreReports';
+
+interface Props {
+  worker: WorkerProfile;
+  reports: WorkerStoreReport[];
+  stores: MockStore[];
+}
+
+type Summary = Awaited<ReturnType<typeof getPendingSummary>>;
+
+const message = (cause: unknown) => cause instanceof Error ? cause.message : String(cause);
+
+/** Un solo archivo aunque haya varios días: el administrador acepta `{ workdays: [...] }`. */
+async function exportWorkdays(workdays: WorkdayExport[]): Promise<string> {
+  const last = workdays[workdays.length - 1];
+  const fileName = `jornada-${last.worker.id}-${last.shift.opened_at.slice(0, 10)}.json`;
+  const saved = await saveJsonFile(fileName, workdays.length === 1 ? last : { workdays });
+  return saved
+    ? `Se guardó ${fileName}. Envíalo a tu administrador.`
+    : 'No guardaste el archivo. Toca "Volver a guardar la última".';
+}
+
+export function WorkerDayPanel({ worker, reports, stores }: Props) {
+  const [summary, setSummary] = useState<Summary | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const refresh = useCallback(async () => {
+    if (!isMobileApp()) return;
+    try {
+      setSummary(await getPendingSummary(reports));
+    } catch (cause) {
+      setError(message(cause));
+    }
+  }, [reports]);
+  useEffect(() => { void refresh(); }, [refresh]);
+
+  const run = async (action: () => Promise<string>) => {
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      setNotice(await action());
+    } catch (cause) {
+      setError(message(cause));
+    } finally {
+      await refresh();
+      setBusy(false);
+    }
+  };
+
+  const receiveInventory = (file: File | undefined) => {
+    if (!file) return;
+    void run(async () => {
+      let raw: unknown;
+      try {
+        raw = JSON.parse(await file.text());
+      } catch {
+        throw new Error('El archivo no es un JSON válido.');
+      }
+      const result = await applyInventory(raw);
+      const missing = result.withoutPrice.length > 0
+        ? ` Sin precio, no se agregaron: ${result.withoutPrice.join(', ')}.`
+        : '';
+      return `Inventario del ${result.generatedOn} aplicado a ${result.updated} producto(s).${missing}`;
+    });
+  };
+
+  if (!isMobileApp()) {
+    return <p className="worker-portal-empty">La jornada se maneja desde la app de Android.</p>;
+  }
+
+  const nothingPending = !summary || (summary.sales === 0 && summary.reports === 0);
+
+  return (
+    <>
+      {error && <p className="worker-portal-message worker-portal-message--error" role="alert">{error}</p>}
+      {notice && <p className="worker-portal-message" role="status">{notice}</p>}
+      <section className="worker-portal-card worker-portal-transfer">
+        <div className="worker-portal-section-heading">
+          <h2>Cerrar jornada</h2>
+          <span>Para el administrador</span>
+        </div>
+        <strong>
+          {nothingPending
+            ? 'No tienes nada pendiente por enviar'
+            : `${summary.sales} venta(s) · ${formatMoney(summary.total)} · ${summary.reports} informe(s)`}
+        </strong>
+        <button
+          type="button"
+          className="worker-portal-primary"
+          onClick={() => void run(async () => exportWorkdays(await closeWorkday(worker, reports, stores)))}
+          disabled={busy || nothingPending}
+        >
+          Cerrar jornada y guardar
+        </button>
+        {summary && summary.lastExport.length > 0 && (
+          <button
+            type="button"
+            className="worker-portal-file"
+            disabled={busy}
+            onClick={() => void run(() => exportWorkdays(summary.lastExport))}
+          >
+            Volver a guardar la última
+          </button>
+        )}
+      </section>
+      <section className="worker-portal-card worker-portal-transfer">
+        <div className="worker-portal-section-heading">
+          <h2>Recibir inventario</h2>
+          <span>Del administrador</span>
+        </div>
+        <label className="worker-portal-file">
+          <span>Elegir archivo de inventario</span>
+          <input
+            type="file"
+            accept=".json,application/json"
+            disabled={busy}
+            onChange={event => {
+              receiveInventory(event.currentTarget.files?.[0]);
+              event.currentTarget.value = '';
+            }}
+          />
+        </label>
+      </section>
+    </>
+  );
+}
