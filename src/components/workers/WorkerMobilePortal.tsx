@@ -384,6 +384,11 @@ export default function WorkerMobilePortal() {
               <span><strong>Mis tiendas</strong><small>Ubicaciones y ruta del día</small></span>
               <b aria-hidden="true">›</b>
             </Link>
+            <Link to="/training">
+              <span className="m-list-icon" aria-hidden="true">🎓</span>
+              <span><strong>Capacitación</strong><small>Lecciones, voz y glosario</small></span>
+              <b aria-hidden="true">›</b>
+            </Link>
           </nav>
           <p className="m-footnote">{worker.name} · {worker.role} · ID {worker.id}</p>
         </>

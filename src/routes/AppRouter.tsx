@@ -5,6 +5,7 @@ import { AppLayout } from '../components/layout/AppLayout';
 import { LicenseGate } from '../components/licensing/LicenseGate';
 import { StoreAssignmentsProvider } from '../context/StoreAssignments';
 import { TourHelpButton } from '../tour';
+import { TrainingWelcome } from '../training';
 import { isMobileApp, useMobileLayout } from '../utils/mobileMode';
 
 const Audit = React.lazy(() =>
@@ -37,6 +38,7 @@ const StocktakePage = React.lazy(() =>
   import('../pages/Stocktake/Stocktake').then(module => ({ default: module.StocktakePage })),
 );
 const Reports = React.lazy(() => import('../pages/Reports/Reports'));
+const TrainingCenter = React.lazy(() => import('../training/TrainingCenter'));
 
 const MobileWorkerSectionRoute: React.FC = () => (
   useMobileLayout() ? <Workers /> : <Navigate to="/inventory" replace />
@@ -94,6 +96,7 @@ export const AppRouter: React.FC = () => (
             <Route path="/suppliers" element={<Suppliers />} />
 
             {/* Trabajadores */}
+            <Route path="/training" element={<TrainingCenter />} />
             <Route path="/workers" element={<Workers />} />
             <Route path="/worker-stores" element={<MobileWorkerSectionRoute />} />
             <Route path="/worker-report" element={<MobileWorkerSectionRoute />} />
@@ -113,6 +116,7 @@ export const AppRouter: React.FC = () => (
             </Routes>
           </React.Suspense>
           <TourHelpButton />
+          <TrainingWelcome />
         </AppLayout>
       </LicenseGate>
     </StoreAssignmentsProvider>

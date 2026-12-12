@@ -13,7 +13,7 @@ const tabs = [
   { to: '/worker-report', label: 'Visitas', icon: 'report' },
   { to: '/worker-json', label: 'Jornada', icon: 'json' },
 ];
-const allowedPaths = new Set([...tabs.map(tab => tab.to), '/worker-stores']);
+const allowedPaths = new Set([...tabs.map(tab => tab.to), '/worker-stores', '/training']);
 
 export function MobileLayout({ children }: { children: React.ReactNode }) {
   const { pathname } = useLocation();
