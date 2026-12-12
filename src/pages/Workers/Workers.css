@@ -532,3 +532,14 @@
   .workers-store-directory,
   .workers-workdays-outer { display: none; }
 }
+
+.workers-import-result {
+  display: grid;
+  gap: 8px;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-elevated);
+}
+.workers-import-result ul { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.workers-import-result li { display: grid; gap: 2px; }
