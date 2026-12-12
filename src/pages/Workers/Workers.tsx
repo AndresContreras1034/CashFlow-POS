@@ -1,24 +1,23 @@
 import { useMemo, useState, type FormEvent } from 'react';
 import { WorkdaysPanel } from '../../components/workers/WorkdaysPanel';
 import { WorkerStoresMap } from '../../components/workers/WorkerStoresMap';
-import { useMockStoreAssignments } from '../../context/MockStoreAssignments';
-import type { WorkerProfile } from '../../types/workforce';
-import { MOCK_WORKER_PROFILES } from '../../utils/mockWorkforce';
+import { useStoreAssignments } from '../../context/StoreAssignments';
 import { useMobileLayout } from '../../utils/mobileMode';
 import WorkerMobilePortal from '../../components/workers/WorkerMobilePortal';
-import { getWorkerRouteColor } from '../../utils/mockStores';
+import { getWorkerRouteColor } from '../../utils/routeStores';
 import './Workers.css';
 
 const EMPTY_FORM = { id: '', name: '', role: '' };
 
 export default function Workers() {
   const isMobileLayout = useMobileLayout();
-  const [workers, setWorkers] = useState<WorkerProfile[]>(MOCK_WORKER_PROFILES);
   const {
+    workers,
+    setWorkers,
     assignments: storeAssignments,
     setAssignments: setStoreAssignments,
     stores,
-  } = useMockStoreAssignments();
+  } = useStoreAssignments();
   const [selectedWorkerId, setSelectedWorkerId] = useState<string | null>(null);
   const [isProfileExpanded, setIsProfileExpanded] = useState(false);
   const [form, setForm] = useState(EMPTY_FORM);
@@ -85,11 +84,6 @@ export default function Workers() {
           {showForm ? 'Cancelar' : '＋ Crear trabajador'}
         </button>
       </header>
-
-      <p className="workers-demo-note">
-        <span aria-hidden="true">ⓘ</span>
-        Demo: Andrés y Laura están siempre disponibles; las asignaciones duran esta sesión y los perfiles nuevos no se guardan en la base de datos.
-      </p>
 
       {showForm && (
         <form className="workers-create-form" onSubmit={createWorker}>
@@ -204,7 +198,7 @@ export default function Workers() {
                         <strong>{store.name}</strong>
                         <span>{store.address}, {store.municipality}</span>
                         <small>{store.coordinates[0].toFixed(5)}, {store.coordinates[1].toFixed(5)}</small>
-                        {store.approximate && <small>Ubicación demo aproximada</small>}
+                        {store.approximate && <small>Ubicación aproximada</small>}
                       </div>
                       <span className="workers-store-owner">{assignedWorker?.name ?? 'Sin asignar'}</span>
                     </article>
@@ -262,7 +256,7 @@ export default function Workers() {
                         />
                         <span>
                           <strong>{store.name} · {store.municipality}</strong>
-                          <small>{store.address}{store.approximate ? ' · ubicación demo aproximada' : ''}{currentOwner && !isAssigned ? ` · asignada a ${currentOwner.name}` : ''}</small>
+                          <small>{store.address}{store.approximate ? ' · ubicación aproximada' : ''}{currentOwner && !isAssigned ? ` · asignada a ${currentOwner.name}` : ''}</small>
                         </span>
                       </label>
                     );

@@ -10,8 +10,8 @@ import { formatMoney, parseMoneyInput, minorToInput, moneyStep } from '../../uti
 import { actorField } from '../../utils/preferences';
 import { useMobileLayout } from '../../utils/mobileMode';
 import { getWorkerProfile } from '../../utils/workerProfile';
-import { useMockStoreAssignments } from '../../context/MockStoreAssignments';
-import { getAssignedStores } from '../../utils/mockStores';
+import { useStoreAssignments } from '../../context/StoreAssignments';
+import { getAssignedStores } from '../../utils/routeStores';
 import { getVariantSearchQuery } from '../../utils/variantSearch';
 import {
   computeCheckout,
@@ -36,7 +36,7 @@ function attributesLabel(attrs: Record<string, string>) {
 export default function Sales() {
   const workerMobile = useMobileLayout();
   const phone = isMobileApp();
-  const { assignments, stores } = useMockStoreAssignments();
+  const { assignments, stores } = useStoreAssignments();
   const assignedStores = useMemo(
     () => getAssignedStores(stores, assignments, getWorkerProfile().id),
     [stores, assignments],

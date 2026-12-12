@@ -567,7 +567,7 @@ export function consolidate(workdays: WorkdayExport[]): ConsolidatedStats {
   };
 }
 
-/** Las anulaciones y reembolsos no descuentan existencias en esta primera versión mock. */
+/** Las anulaciones y reembolsos no descuentan existencias. */
 export function stockImpact(workdays: WorkdayExport[], catalog: CatalogEntry[]): StockImpactRow[] {
   const sold = new Map<string, { name: string; quantity: number }>();
   for (const workday of workdays) {

@@ -2,8 +2,7 @@
 // @ts-expect-error El proyecto no incluye los tipos de Node.
 import { DatabaseSync } from 'node:sqlite';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { MOCK_STORES } from '../utils/mockStores';
-import { MOCK_CATALOG } from '../utils/mockWorkdays';
+import { MOCK_CATALOG, MOCK_STORES } from '../test/fixtures';
 import { previewImport } from '../utils/workday';
 import { openMobileDb, type SqlDb } from './mobileDb';
 

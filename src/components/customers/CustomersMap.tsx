@@ -2,12 +2,11 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { listCustomers } from '../../services/customers.service';
-import { useMockStoreAssignments } from '../../context/MockStoreAssignments';
+import { useStoreAssignments } from '../../context/StoreAssignments';
 import type { CustomerOverview } from '../../types/customers';
 import { errorMessage } from '../../utils/audit';
 import { formatDate, formatMoney } from '../../utils/format';
-import { MOCK_WORKER_PROFILES } from '../../utils/mockWorkforce';
-import { getAssignedStores, getWorkerRouteColor, MOCK_STORES } from '../../utils/mockStores';
+import { getAssignedStores, getWorkerRouteColor } from '../../utils/routeStores';
 
 const LOCATIONS = [
   { id: 'san-antonio', name: 'San Antonio del Tequendama', position: [4.616, -74.353] as [number, number] },
@@ -28,7 +27,7 @@ interface CustomersMapProps {
 
 export function CustomersMap({ onSelectCustomer }: CustomersMapProps) {
   const mapElement = useRef<HTMLDivElement>(null);
-  const { assignments } = useMockStoreAssignments();
+  const { assignments, stores, workers } = useStoreAssignments();
   const [customers, setCustomers] = useState<CustomerOverview[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -78,9 +77,9 @@ export function CustomersMap({ onSelectCustomer }: CustomersMapProps) {
       marker.addTo(map);
     });
 
-    MOCK_WORKER_PROFILES.forEach((worker, workerIndex) => {
+    workers.forEach((worker, workerIndex) => {
       const color = getWorkerRouteColor(worker, workerIndex);
-      const route = getAssignedStores(MOCK_STORES, assignments, worker.id);
+      const route = getAssignedStores(stores, assignments, worker.id);
       if (route.length > 1) {
         L.polyline(route.map(store => store.coordinates), {
           color,
@@ -107,7 +106,7 @@ export function CustomersMap({ onSelectCustomer }: CustomersMapProps) {
           popup.append(source);
         } else {
           const source = document.createElement('div');
-          source.textContent = 'Ubicación de demostración aproximada';
+          source.textContent = 'Ubicación aproximada';
           popup.append(source);
         }
         popup.prepend(title, address, owner);
@@ -130,7 +129,7 @@ export function CustomersMap({ onSelectCustomer }: CustomersMapProps) {
     return () => {
       map.remove();
     };
-  }, [assignments, customersByLocation]);
+  }, [assignments, stores, workers, customersByLocation]);
 
   return (
     <section className="customers-map-panel" aria-label="Mapa de clientes">
@@ -148,7 +147,7 @@ export function CustomersMap({ onSelectCustomer }: CustomersMapProps) {
       />
       <div className="customers-map-legend" aria-label="Leyenda del mapa">
         <span><i className="customers-map-zone-marker" />Zona</span>
-        {MOCK_WORKER_PROFILES.map((worker, index) => (
+        {workers.map((worker, index) => (
           <span key={worker.id}>
             <i style={{ backgroundColor: getWorkerRouteColor(worker, index) }} />
             {worker.name}

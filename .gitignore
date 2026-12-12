@@ -41,3 +41,6 @@ etapa2.diff
 *.njsproj
 *.sln
 *.sw?
+
+# SonarQube
+.scannerwork/

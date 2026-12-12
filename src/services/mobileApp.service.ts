@@ -8,7 +8,7 @@ import type {
   VoidSaleDto,
 } from '../types';
 import type { WorkerProfile } from '../types/workforce';
-import type { MockStore } from '../utils/mockStores';
+import type { RouteStore } from '../utils/routeStores';
 import { readStored, removeStored } from '../utils/mobileStorage';
 import { bogotaDate } from '../utils/mobileWorkday';
 import { parseWorkerStoreReports, type WorkerStoreReport } from '../utils/workerStoreReports';
@@ -224,9 +224,9 @@ export async function listSales(filter: SaleFilterDto = {}): Promise<SaleListRes
 const LEGACY_STORES = 'cashflow-mobile-stores:v1';
 const legacyReports = (workerId: string) => `cashflow-worker-store-reports:${workerId}`;
 
-export async function listStores(workerId: string): Promise<MockStore[]> {
+export async function listStores(workerId: string): Promise<RouteStore[]> {
   const database = await db();
-  const legacy = readStored<{ stores?: MockStore[] }>(LEGACY_STORES);
+  const legacy = readStored<{ stores?: RouteStore[] }>(LEGACY_STORES);
   if (legacy) {
     for (const store of legacy.stores ?? []) await database.saveStore(store, workerId);
     removeStored(LEGACY_STORES);
@@ -234,7 +234,7 @@ export async function listStores(workerId: string): Promise<MockStore[]> {
   return database.listStores();
 }
 
-export async function saveStore(store: MockStore, workerId: string): Promise<void> {
+export async function saveStore(store: RouteStore, workerId: string): Promise<void> {
   await (await db()).saveStore(store, workerId);
 }
 
@@ -270,7 +270,7 @@ export async function getPendingSummary(reports: WorkerStoreReport[]) {
 export async function closeWorkday(
   worker: WorkerProfile,
   reports: WorkerStoreReport[],
-  stores: MockStore[],
+  stores: RouteStore[],
 ) {
   return (await db()).closeWorkday(worker, reports, stores);
 }

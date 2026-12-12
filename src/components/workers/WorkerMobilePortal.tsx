@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { useMockStoreAssignments } from '../../context/MockStoreAssignments';
+import { useStoreAssignments } from '../../context/StoreAssignments';
 import { useSettings } from '../../context/AppContext';
 import type { NoSaleReason, VisitOutcome } from '../../types/workforce';
 import { getWorkerProfile } from '../../utils/workerProfile';
@@ -8,8 +8,8 @@ import { saveJsonFile } from '../../utils/saveFile';
 import { isMobileApp } from '../../utils/mobileMode';
 import {
   getAssignedStores,
-  type MockStore,
-} from '../../utils/mockStores';
+  type RouteStore,
+} from '../../utils/routeStores';
 import {
   filterWorkerStoreReports,
   parseWorkerStoreReports,
@@ -67,7 +67,7 @@ function todayInBogota(): string {
 
 export default function WorkerMobilePortal() {
   const { pathname } = useLocation();
-  const { assignments, stores, addStore } = useMockStoreAssignments();
+  const { assignments, stores, addStore } = useStoreAssignments();
   const { settings } = useSettings();
   const [worker] = useState(getWorkerProfile);
   const [reports, setReports] = useState<WorkerStoreReport[]>([]);
@@ -120,7 +120,7 @@ export default function WorkerMobilePortal() {
     setNewStoreCoordinates(coordinates);
     setNewStoreLocationMarked(true);
   }, []);
-  const locationPreview = useMemo<MockStore>(() => ({
+  const locationPreview = useMemo<RouteStore>(() => ({
     id: 'new-store-location-preview',
     name: 'Nueva tienda',
     address: 'Ubicación seleccionada en el mapa',
@@ -233,7 +233,7 @@ export default function WorkerMobilePortal() {
       return;
     }
 
-    const store: MockStore = {
+    const store: RouteStore = {
       id: `store-${crypto.randomUUID()}`,
       name,
       address,
@@ -670,7 +670,7 @@ function StoreCard({
   mapOpen,
   onToggleMap,
 }: {
-  store: MockStore;
+  store: RouteStore;
   mapOpen: boolean;
   onToggleMap: () => void;
 }) {

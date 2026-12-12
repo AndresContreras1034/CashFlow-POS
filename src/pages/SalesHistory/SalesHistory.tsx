@@ -19,7 +19,7 @@ import { createSalesHistoryInvoice } from '../../utils/salesHistoryInvoice';
 import { isMobileApp, useMobileLayout } from '../../utils/mobileMode';
 import { getWorkerProfile } from '../../utils/workerProfile';
 import { saveFile } from '../../utils/saveFile';
-import { useMockStoreAssignments } from '../../context/MockStoreAssignments';
+import { useStoreAssignments } from '../../context/StoreAssignments';
 import './SalesHistory.css';
 
 const statusLabel: Record<SaleStatus, string> = {
@@ -37,7 +37,7 @@ const paymentMethodLabel: Record<string, string> = {
 export default function SalesHistory() {
   const workerView = useMobileLayout();
   const [filtersOpen, setFiltersOpen] = useState(false);
-  const { stores } = useMockStoreAssignments();
+  const { stores } = useStoreAssignments();
   const [sales, setSales] = useState<Sale[]>([]);
   const [total, setTotal] = useState(0);
   const [totalAmount, setTotalAmount] = useState(0);

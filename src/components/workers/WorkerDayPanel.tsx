@@ -3,14 +3,14 @@ import { applyInventory, closeWorkday, getPendingSummary } from '../../services/
 import type { WorkdayExport, WorkerProfile } from '../../types/workforce';
 import { formatMoney } from '../../utils/format';
 import { isMobileApp } from '../../utils/mobileMode';
-import type { MockStore } from '../../utils/mockStores';
+import type { RouteStore } from '../../utils/routeStores';
 import { saveJsonFile } from '../../utils/saveFile';
 import type { WorkerStoreReport } from '../../utils/workerStoreReports';
 
 interface Props {
   worker: WorkerProfile;
   reports: WorkerStoreReport[];
-  stores: MockStore[];
+  stores: RouteStore[];
 }
 
 type Summary = Awaited<ReturnType<typeof getPendingSummary>>;
