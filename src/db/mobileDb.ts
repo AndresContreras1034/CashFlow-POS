@@ -85,29 +85,43 @@ const SCHEMA = [
    )`,
 ];
 
-const LATEST_SNAPSHOT = '(SELECT payload FROM snapshots ORDER BY id DESC LIMIT 1)';
-
-/** Existencias del último inventario menos las ventas que el administrador aún no incluye. */
+/**
+ * Existencias del último inventario menos las ventas que el administrador aún no incluye.
+ * Cada parte se calcula una sola vez (CTE materializado) y luego se cruza por producto;
+ * antes se recorría todo el JSON por cada producto.
+ */
 const PRODUCTS_WITH_STOCK = `
+  WITH latest AS MATERIALIZED (
+    SELECT payload FROM snapshots ORDER BY id DESC LIMIT 1
+  ),
+  snap AS MATERIALIZED (
+    SELECT json_extract(j.value, '$.barcode') AS barcode,
+           json_extract(j.value, '$.stock') AS stock,
+           MIN(CAST(j.key AS INTEGER))
+    FROM latest, json_each(latest.payload, '$.products') j
+    GROUP BY 1
+  ),
+  applied AS MATERIALIZED (
+    SELECT a.value AS shift_id FROM latest, json_each(latest.payload, '$.applied_shift_ids') a
+  ),
+  included AS MATERIALIZED (
+    SELECT DISTINCT sent.key AS sale_id
+    FROM exports e, json_each(e.sent_sales) sent
+    JOIN applied ON applied.shift_id = sent.value
+  ),
+  pending AS MATERIALIZED (
+    SELECT json_extract(i.value, '$.variant_id') AS variant_id,
+           SUM(json_extract(i.value, '$.quantity')) AS quantity
+    FROM sales s, json_each(s.data, '$.items') i
+    WHERE json_extract(s.data, '$.status') = 'completed'
+      AND CAST(s.id AS TEXT) NOT IN (SELECT sale_id FROM included)
+    GROUP BY 1
+  )
   SELECT p.id, p.barcode, p.name, p.price,
-    COALESCE((
-      SELECT json_extract(j.value, '$.stock')
-      FROM json_each(${LATEST_SNAPSHOT}, '$.products') j
-      WHERE json_extract(j.value, '$.barcode') = p.barcode
-    ), 0)
-    - COALESCE((
-      SELECT SUM(json_extract(i.value, '$.quantity'))
-      FROM sales s, json_each(s.data, '$.items') i
-      WHERE json_extract(s.data, '$.status') = 'completed'
-        AND json_extract(i.value, '$.variant_id') = p.id
-        AND NOT EXISTS (
-          SELECT 1
-          FROM exports e, json_each(e.sent_sales) sent,
-               json_each(${LATEST_SNAPSHOT}, '$.applied_shift_ids') applied
-          WHERE sent.key = CAST(s.id AS TEXT) AND applied.value = sent.value
-        )
-    ), 0) AS stock
+         COALESCE(snap.stock, 0) - COALESCE(pending.quantity, 0) AS stock
   FROM products p
+  LEFT JOIN snap ON snap.barcode = p.barcode
+  LEFT JOIN pending ON pending.variant_id = p.id
   ORDER BY p.name`;
 
 export const reportKey = (report: WorkerStoreReport): string =>
