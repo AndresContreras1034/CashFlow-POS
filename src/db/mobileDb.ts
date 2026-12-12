@@ -132,25 +132,30 @@ export async function openMobileDb(db: SqlDb) {
 
   const listProducts = () => db.select<MobileProduct[]>(PRODUCTS_WITH_STOCK);
 
+  const toSale = (row: { id: number; data: string }): SaleDetail => {
+    const sale = JSON.parse(row.data) as SaleDetail;
+    return {
+      ...sale,
+      id: row.id,
+      items: sale.items.map(item => ({ ...item, sale_id: row.id })),
+      payments: sale.payments.map(payment => ({ ...payment, sale_id: row.id })),
+    };
+  };
+
   async function listSales(): Promise<SaleDetail[]> {
     const rows = await db.select<{ id: number; data: string }[]>(
       'SELECT id, data FROM sales ORDER BY id DESC',
     );
-    return rows.map(row => {
-      const sale = JSON.parse(row.data) as SaleDetail;
-      return {
-        ...sale,
-        id: row.id,
-        items: sale.items.map(item => ({ ...item, sale_id: row.id })),
-        payments: sale.payments.map(payment => ({ ...payment, sale_id: row.id })),
-      };
-    });
+    return rows.map(toSale);
   }
 
   async function getSale(id: number): Promise<SaleDetail> {
-    const sale = (await listSales()).find(item => item.id === id);
-    if (!sale) throw new Error(`No existe la venta ${id}.`);
-    return sale;
+    const [row] = await db.select<{ id: number; data: string }[]>(
+      'SELECT id, data FROM sales WHERE id = $1',
+      [id],
+    );
+    if (!row) throw new Error(`No existe la venta ${id}.`);
+    return toSale(row);
   }
 
   async function sentSaleIds(): Promise<Set<number>> {
