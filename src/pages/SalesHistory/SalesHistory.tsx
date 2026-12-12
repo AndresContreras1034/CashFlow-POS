@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback, useRef } from 'react';
+import React, { useEffect, useState, useCallback, useMemo, useRef } from 'react';
 import { save } from '@tauri-apps/plugin-dialog';
 import type { Sale, SaleDetail, SaleFilterDto, SaleStatus, VoidSaleDto } from '../../types';
 import { listSales, getSale, voidSale, assignSaleCustomer } from '../../services/sales.service';
@@ -8,7 +8,9 @@ import { printSaleTicket } from '../../services/billing.service';
 import { savePurchasePdf } from '../../services/purchases.service';
 import { formatMoney } from '../../utils/format';
 import { actorField } from '../../utils/preferences';
-import { parseSaleNumber, presetRange, type SaleDatePreset } from '../../utils/salesFilters';
+import {
+  dayLabel, detectPreset, groupSalesByDay, parseSaleNumber, presetRange, type SaleDatePreset,
+} from '../../utils/salesFilters';
 import { errorMessage } from '../../utils/audit';
 import {
   createWorkdayInvoicesPdf,
@@ -45,14 +47,17 @@ export default function SalesHistory() {
   const pageSize = 20;
 
   const [status, setStatus] = useState<string>('');
-  const [dateFrom, setDateFrom] = useState('');
-  const [dateTo, setDateTo] = useState('');
+  // En el celular se abre en "Hoy": es lo que el vendedor busca y carga mucho menos.
+  const [initialRange] = useState(() =>
+    workerView ? presetRange('today', new Date()) : { from: '', to: '' });
+  const [dateFrom, setDateFrom] = useState(initialRange.from);
+  const [dateTo, setDateTo] = useState(initialRange.to);
   const [saleNumber, setSaleNumber] = useState('');
   const [paymentMethod, setPaymentMethod] = useState('');
   const [cashSessionId, setCashSessionId] = useState('');
   const [filterCustomer, setFilterCustomer] = useState<CustomerRef | null>(null);
   const [applied, setApplied] = useState({
-    status: '', dateFrom: '', dateTo: '', saleId: null as number | null,
+    status: '', dateFrom: initialRange.from, dateTo: initialRange.to, saleId: null as number | null,
     paymentMethod: '', cashSessionId: null as number | null,
     customerId: null as number | null,
   });
@@ -131,6 +136,20 @@ export default function SalesHistory() {
   useEffect(() => {
     load();
   }, [load]);
+
+  const activePreset = detectPreset(applied.dateFrom, applied.dateTo, new Date());
+  // Cuántos filtros además del rango de fechas hay activos (para el botón "Filtros").
+  const extraFilters = [applied.status, applied.paymentMethod, applied.saleId, applied.cashSessionId, applied.customerId]
+    .filter(value => value !== '' && value !== null).length;
+  const dayGroups = useMemo(() => groupSalesByDay(sales), [sales]);
+  const hasAnyFilter = extraFilters > 0 || Boolean(applied.dateFrom || applied.dateTo);
+
+  function showAll() {
+    setDateFrom('');
+    setDateTo('');
+    setApplied((current) => ({ ...current, dateFrom: '', dateTo: '' }));
+    setPage(1);
+  }
 
   function applyFilters(e: React.FormEvent) {
     e.preventDefault();
@@ -329,9 +348,25 @@ export default function SalesHistory() {
         onSubmit={applyFilters}
       >
         <div className="sales-history-presets">
-          <button type="button" className="btn" onClick={() => applyPreset('today')}>Hoy</button>
-          <button type="button" className="btn" onClick={() => applyPreset('yesterday')}>Ayer</button>
-          <button type="button" className="btn" onClick={() => applyPreset('week')}>7 días</button>
+          {([['today', 'Hoy'], ['yesterday', 'Ayer'], ['week', '7 días']] as const).map(([preset, label]) => (
+            <button
+              key={preset}
+              type="button"
+              className={`btn sales-history-chip${activePreset === preset ? ' is-active' : ''}`}
+              aria-pressed={activePreset === preset}
+              onClick={() => applyPreset(preset)}
+            >
+              {label}
+            </button>
+          ))}
+          <button
+            type="button"
+            className={`btn sales-history-chip${!applied.dateFrom && !applied.dateTo ? ' is-active' : ''}`}
+            aria-pressed={!applied.dateFrom && !applied.dateTo}
+            onClick={showAll}
+          >
+            Todo
+          </button>
           {workerView && (
             <button
               type="button"
@@ -340,6 +375,7 @@ export default function SalesHistory() {
               onClick={() => setFiltersOpen(open => !open)}
             >
               {filtersOpen ? 'Ocultar' : 'Filtros'}
+              {!filtersOpen && extraFilters > 0 && <span className="sales-history-badge">{extraFilters}</span>}
             </button>
           )}
         </div>
@@ -400,15 +436,32 @@ export default function SalesHistory() {
       </form>
 
       <div className="sales-history-card">
-        <p className="sales-history-meta">
-          {workerView
-            ? `${total} ${total === 1 ? 'venta propia' : 'ventas propias'}`
-            : `${total} ventas · Total completadas: ${formatMoney(totalAmount)}`}
-        </p>
-        {loading ? (
-          <p className="sales-history-meta">Cargando...</p>
+        <div className="sales-history-summary" aria-live="polite">
+          <div>
+            <span>{workerView ? 'Mis ventas' : 'Ventas'}</span>
+            <strong>{loading && sales.length === 0 ? '—' : total}</strong>
+          </div>
+          <div>
+            <span>Vendido (completadas)</span>
+            <strong>{loading && sales.length === 0 ? '—' : formatMoney(totalAmount)}</strong>
+          </div>
+        </div>
+        {loading && sales.length === 0 ? (
+          <div className="sales-history-skeleton" role="status" aria-label="Cargando ventas">
+            {[0, 1, 2, 3].map(index => <span key={index} />)}
+          </div>
         ) : sales.length === 0 ? (
-          <p className="sales-history-meta">No hay ventas para estos filtros.</p>
+          <div className="sales-history-empty">
+            <strong>No hay ventas para este filtro</strong>
+            <span>
+              {hasAnyFilter
+                ? 'Prueba con otro rango de fechas o quita los filtros.'
+                : 'Cuando registres una venta aparecerá aquí.'}
+            </span>
+            {hasAnyFilter && (
+              <button type="button" className="btn btn-primary" onClick={clearFilters}>Quitar filtros</button>
+            )}
+          </div>
         ) : (
           <>
             <table className="sales-history-table">
@@ -424,7 +477,17 @@ export default function SalesHistory() {
                 </tr>
               </thead>
               <tbody>
-                {sales.map((s) => (
+                {dayGroups.map((group) => (
+                  <React.Fragment key={group.day}>
+                {workerView && (
+                  <tr className="sales-history-day">
+                    <td colSpan={7}>
+                      <strong>{dayLabel(group.day, new Date())}</strong>
+                      <span>{group.completed} {group.completed === 1 ? 'venta' : 'ventas'} · {formatMoney(group.total)}</span>
+                    </td>
+                  </tr>
+                )}
+                {group.sales.map((s) => (
                   <tr key={s.id} onClick={() => openDetail(s.id)} className="sales-history-row">
                     <td data-label="#">#{s.id}</td>
                     <td data-label="Fecha">{new Date(s.created_at).toLocaleString('es-CO')}</td>
@@ -445,6 +508,8 @@ export default function SalesHistory() {
                     {!workerView && <td>{customerLabel(s.customer_id)}</td>}
                     {!workerView && <td>{s.created_by}</td>}
                   </tr>
+                ))}
+                  </React.Fragment>
                 ))}
               </tbody>
             </table>

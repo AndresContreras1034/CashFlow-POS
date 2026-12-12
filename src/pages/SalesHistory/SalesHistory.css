@@ -723,3 +723,83 @@
   min-height: 80px;
   resize: vertical;
 }
+
+/* ---------- Resumen, chips, esqueleto y estado vacío ---------- */
+.sales-history-presets { flex-wrap: wrap; }
+
+.sales-history-chip { border-radius: 999px; }
+.sales-history-chip.is-active {
+  border-color: var(--accent);
+  background: var(--accent-dim, var(--bg-elevated));
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.sales-history-badge {
+  display: inline-grid;
+  min-width: 18px;
+  height: 18px;
+  margin-left: 6px;
+  padding: 0 5px;
+  place-items: center;
+  border-radius: 999px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.sales-history-summary {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin: 0 0 12px;
+}
+.sales-history-summary > div {
+  display: grid;
+  gap: 2px;
+  padding: 10px 12px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--bg-elevated);
+}
+.sales-history-summary span { color: var(--text-muted); font-size: 12px; }
+.sales-history-summary strong { font-size: 18px; font-variant-numeric: tabular-nums; }
+
+.sales-history-skeleton { display: grid; gap: 8px; padding: 8px; }
+.sales-history-skeleton span {
+  height: 64px;
+  border-radius: var(--radius-sm);
+  background: linear-gradient(90deg, var(--bg-elevated) 25%, var(--border-subtle) 50%, var(--bg-elevated) 75%);
+  background-size: 200% 100%;
+  animation: sales-history-shimmer 1.2s linear infinite;
+}
+@keyframes sales-history-shimmer { to { background-position: -200% 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .sales-history-skeleton span { animation: none; }
+}
+
+.sales-history-empty {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  padding: 32px 16px;
+  text-align: center;
+  color: var(--text-muted);
+}
+.sales-history-empty strong { color: var(--text); font-size: 15px; }
+
+.sales-history-day td {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 4px 2px;
+  border: 0;
+  background: transparent;
+  text-transform: capitalize;
+}
+.sales-history-day td::before { content: none !important; }
+.sales-history-day strong { font-size: 13px; }
+.sales-history-day span { color: var(--text-muted); font-size: 12px; text-transform: none; }
+.sales-history-page--worker .sales-history-day { display: block; grid-column: 1 / -1; }
