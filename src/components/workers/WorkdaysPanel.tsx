@@ -9,7 +9,6 @@ import { savePurchasePdf } from '../../services/purchases.service';
 import { errorMessage } from '../../utils/audit';
 import { formatMoney, MONEY_DEFAULTS } from '../../utils/format';
 import {
-  applyStockImpact,
   clockTime,
   computeWorkdayStats,
   consolidate,
@@ -25,7 +24,11 @@ import {
   type InvoiceOrientation,
   type WorkdayInvoice,
 } from '../../utils/workdayInvoicePdf';
-import type { CatalogEntry, ImportPreview, WorkerProfile, WorkdayExport } from '../../types/workforce';
+import type { ImportPreview, WorkerProfile, WorkdayExport } from '../../types/workforce';
+import { importWorkdays, summarizeImport, type ImportOutcome } from '../../services/workdayImport.service';
+
+/** El inventario real lo descuenta el sistema al importar; la vista previa no usa un catálogo local. */
+const NO_LOCAL_CATALOG: never[] = [];
 
 const REASON_LABEL: Record<string, string> = {
   closed: 'Local cerrado',
@@ -92,7 +95,8 @@ function dateLabel(date: string): string {
 
 export function WorkdaysPanel({ workers, selectedWorker, onSelectWorker }: WorkdaysPanelProps) {
   const [workdays, setWorkdays] = useState<WorkdayExport[]>([]);
-  const [catalog, setCatalog] = useState<CatalogEntry[]>([]);
+  const [isImporting, setIsImporting] = useState(false);
+  const [importOutcomes, setImportOutcomes] = useState<ImportOutcome[] | null>(null);
   const [preview, setPreview] = useState<ImportPreview | null>(null);
   const [selectedShift, setSelectedShift] = useState<string | null>(null);
   const [consolidationMode, setConsolidationMode] = useState<'general' | 'person'>('general');
@@ -145,7 +149,7 @@ export function WorkdaysPanel({ workers, selectedWorker, onSelectWorker }: Workd
           return { fileName: file.name, raw: undefined, parseError: cause instanceof Error ? cause.message : String(cause) };
         }
       }));
-      setPreview(previewImport(loaded, workdays, catalog, {
+      setPreview(previewImport(loaded, workdays, NO_LOCAL_CATALOG, {
         expectedWorkerId: selectedWorker?.id,
         knownWorkerIds: workers.map(worker => worker.id),
       }));
@@ -154,11 +158,19 @@ export function WorkdaysPanel({ workers, selectedWorker, onSelectWorker }: Workd
     }
   };
 
-  const confirmImport = () => {
-    if (!preview || preview.accepted.length === 0) return;
-    setWorkdays(current => [...current, ...preview.accepted]);
-    setCatalog(current => applyStockImpact(current, preview.stockImpact));
-    setPreview(null);
+  /** Registra las ventas en la base de datos (descuenta inventario y deja auditoría). */
+  const confirmImport = async () => {
+    if (!preview || preview.accepted.length === 0 || isImporting) return;
+    setIsImporting(true);
+    try {
+      const outcomes = await importWorkdays(preview.accepted);
+      const saved = new Set(outcomes.filter(outcome => outcome.report).map(outcome => outcome.exportId));
+      setWorkdays(current => [...current, ...preview.accepted.filter(workday => saved.has(workday.export_id))]);
+      setImportOutcomes(outcomes);
+      setPreview(null);
+    } finally {
+      setIsImporting(false);
+    }
   };
 
   const downloadInvoices = async (documents: WorkdayInvoice[], fileName: string) => {
@@ -212,7 +224,7 @@ export function WorkdaysPanel({ workers, selectedWorker, onSelectWorker }: Workd
       </div>
       <p className="workers-demo-note">
         <span aria-hidden="true">ⓘ</span>
-        Las jornadas importadas se conservan solo mientras la aplicación esté abierta.
+        Las ventas importadas quedan guardadas en la base de datos. La lista de jornadas de abajo solo se conserva mientras la aplicación esté abierta.
       </p>
 
       <section className="workers-daily-report" aria-label="Consolidado diario">
@@ -319,45 +331,21 @@ export function WorkdaysPanel({ workers, selectedWorker, onSelectWorker }: Workd
             </table>
           </div>
 
-          {preview.stockImpact.length > 0 && (
-            <div className="workers-stock-preview">
-              <div className="workers-section-heading">
-                <div>
-                  <h4>Impacto en inventario</h4>
-                  <p>Se descuenta la cantidad vendida; el stock negativo se permite y se señala.</p>
-                </div>
-              </div>
-              <div className="workers-table-wrap">
-                <table className="workers-table">
-                  <thead><tr><th>Producto</th><th className="workers-number">Vendido</th><th className="workers-number">Antes</th><th className="workers-number">Después</th><th>Aviso</th></tr></thead>
-                  <tbody>
-                    {preview.stockImpact.map(row => (
-                      <tr key={row.barcode}>
-                        <td>{row.name}<small className="workers-cell-note">{row.barcode}</small></td>
-                        <td className="workers-number">{row.quantity}</td>
-                        <td className="workers-number">{row.before ?? '—'}</td>
-                        <td className={`workers-number ${row.negative ? 'workers-stock-negative' : ''}`}>{row.after ?? '—'}</td>
-                        <td>
-                          {!row.known
-                            ? <span className="workers-import-status workers-import-status--invalid">No está en el catálogo</span>
-                            : row.negative
-                              ? <span className="workers-import-status workers-import-status--warning">Quedará en negativo</span>
-                              : '—'}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          )}
+          <p className="workers-demo-note">
+            <span aria-hidden="true">ⓘ</span>
+            Al importar, las ventas se registran en el sistema y descuentan el inventario real. Si una jornada ya se importó, no se duplica.
+          </p>
           <div className="workers-import-actions">
-            <button type="button" className="workers-button workers-button--primary" onClick={confirmImport} disabled={preview.accepted.length === 0}>
-              Importar {preview.accepted.length} jornada(s)
+            <button type="button" className="workers-button workers-button--primary" onClick={() => void confirmImport()} disabled={preview.accepted.length === 0 || isImporting}>
+              {isImporting ? 'Importando…' : `Importar ${preview.accepted.length} jornada(s)`}
             </button>
             <button type="button" className="workers-button" onClick={() => setPreview(null)}>Cancelar</button>
           </div>
         </div>
+      )}
+
+      {importOutcomes && (
+        <ImportResult outcomes={importOutcomes} onClose={() => setImportOutcomes(null)} />
       )}
 
       <div className="workers-section-heading workers-consolidated-heading">
@@ -636,6 +624,44 @@ export function WorkdaysPanel({ workers, selectedWorker, onSelectWorker }: Workd
         )}
       </section>
       </details>
+    </section>
+  );
+}
+
+function ImportResult({ outcomes, onClose }: { outcomes: ImportOutcome[]; onClose: () => void }) {
+  const summary = summarizeImport(outcomes);
+  const hasProblems = summary.failed > 0 || summary.rejected > 0;
+  return (
+    <section className="workers-import-result" role={hasProblems ? 'alert' : 'status'} aria-label="Resultado de la importación">
+      <div className="workers-section-heading">
+        <div>
+          <h4>{hasProblems ? 'Importación con avisos' : 'Importación terminada'}</h4>
+          <p>
+            {summary.imported} venta(s) registradas
+            {summary.replayed > 0 && ` · ${summary.replayed} jornada(s) ya estaban importadas (no se duplicó nada)`}
+            {summary.rejected > 0 && ` · ${summary.rejected} venta(s) rechazadas`}
+            {summary.failed > 0 && ` · ${summary.failed} jornada(s) con error`}
+          </p>
+        </div>
+        <button type="button" className="workers-button" onClick={onClose}>Cerrar</button>
+      </div>
+      <ul>
+        {outcomes.map(outcome => (
+          <li key={outcome.exportId}>
+            <strong>{outcome.workerName}</strong>
+            {outcome.error && <span className="workers-import-status workers-import-status--invalid">No se importó: {outcome.error}</span>}
+            {outcome.report?.replayed && <span className="workers-import-status workers-import-status--warning">Ya estaba importada</span>}
+            {outcome.report && !outcome.report.replayed && (
+              <span>{outcome.report.imported.length} importada(s)</span>
+            )}
+            {outcome.report?.rejected.map(item => (
+              <small key={item.source_sale_id} className="workers-cell-note">
+                Venta {item.source_sale_id} rechazada: {item.reason}
+              </small>
+            ))}
+          </li>
+        ))}
+      </ul>
     </section>
   );
 }
