@@ -39,6 +39,23 @@ const products = () => {
 };
 const invalidateProducts = () => { productsCache = null; };
 
+/** Abre la base y lee los productos antes de que alguien entre al inventario. */
+export async function warmUp(): Promise<void> {
+  await products();
+}
+
+/** Una venta nueva siempre está pendiente: basta restar sus cantidades, sin volver a leer SQLite. */
+function applySaleToCache(items: { variant_id: number; quantity: number }[]): void {
+  const current = productsCache;
+  if (!current) return;
+  const sold = new Map<number, number>();
+  for (const item of items) sold.set(item.variant_id, (sold.get(item.variant_id) ?? 0) + item.quantity);
+  productsCache = current.then(list => list.map(product => {
+    const quantity = sold.get(product.id);
+    return quantity ? { ...product, stock: product.stock - quantity } : product;
+  }));
+}
+
 const searchText = new WeakMap<MobileProduct, string>();
 const textOf = (product: MobileProduct) => {
   let text = searchText.get(product);
@@ -203,7 +220,8 @@ export async function getProductStockStats(productIds: number[]): Promise<Produc
 
 export async function createSale(dto: CreateSaleDto, storeId: string | null): Promise<SaleDetail> {
   const sale = await (await db()).createSale(dto, storeId);
-  invalidateProducts();
+  if (sale.status === 'completed') applySaleToCache(sale.items);
+  else invalidateProducts();
   return sale;
 }
 
