@@ -49,7 +49,13 @@ fn verify_signed_license(file: &str) -> Result<(SignedLicense, LicensePayload), 
         .map_err(|_| AppError::internal("La clave pública de licencias no está configurada"))?;
     VerifyingKey::<Sha256>::new(public_key)
         .verify(signed.payload.as_bytes(), &signature)
-        .map_err(|_| AppError::validation("La firma de la licencia no coincide"))?;
+        .map_err(|_| {
+            AppError::validation(&format!(
+                "La firma de la licencia no coincide con la clave de esta versión de la aplicación \
+                 (huella {}). Pide la licencia al emisor que use esa misma clave.",
+                public_key::app_fingerprint()
+            ))
+        })?;
 
     let payload: LicensePayload = serde_json::from_str(&signed.payload)
         .map_err(|_| AppError::validation("Los datos de la licencia no son válidos"))?;

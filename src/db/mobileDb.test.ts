@@ -169,4 +169,33 @@ describe('base de datos del celular', () => {
       expect(first.total).toBe(4);
     });
   });
+
+  describe('rendimiento con datos reales', () => {
+    // La consulta anterior tardaba minutos con este volumen. El límite es holgado a propósito:
+    // protege contra volver a una consulta cuadrática, no mide milisegundos.
+    it('calcula el stock de 2000 productos con 1500 ventas en pocos segundos', async () => {
+      const products = Array.from({ length: 2000 }, (_, index) => ({
+        barcode: `77${index + 1}`, name: `Producto ${index + 1}`, stock: 50, price: 1000 + index,
+      }));
+      await db.applyInventory({ ...inventory(10), products });
+      const list = await db.listProducts();
+      expect(list).toHaveLength(2001); // los 2000 nuevos y el producto de la prueba anterior (stock 0)
+      for (let sale = 1; sale <= 1500; sale += 1) {
+        await sql.execute('INSERT INTO sales (id, idempotency_key, data) VALUES ($1, $2, $3)', [
+          1000 + sale, `bench${sale}`,
+          JSON.stringify({
+            status: 'completed', total: 3000, created_by: 'x', created_at: '2026-12-12T15:00:00.000Z',
+            items: [{ variant_id: list[sale % 2000 + 1].id, quantity: 2 }, { variant_id: list[(sale * 7) % 2000 + 1].id, quantity: 1 }],
+            payments: [{ method: 'cash', amount: 3000 }],
+          }),
+        ]);
+      }
+      const started = performance.now();
+      const withStock = await db.listProducts();
+      const elapsed = performance.now() - started;
+      expect(withStock).toHaveLength(2001);
+      expect(withStock.reduce((sum, product) => sum + product.stock, 0)).toBe(2000 * 50 - 1500 * 3);
+      expect(elapsed).toBeLessThan(3000);
+    }, 60_000);
+  });
 });
