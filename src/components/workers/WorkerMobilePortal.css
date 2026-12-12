@@ -1081,3 +1081,35 @@
   background: var(--danger-dim);
   color: var(--danger);
 }
+
+/* ---------- Estado de visita de cada tienda ---------- */
+.worker-portal-progress {
+  display: block;
+  height: 6px;
+  margin-top: 8px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--border-subtle);
+}
+.worker-portal-progress i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--success, var(--accent));
+  transition: width .3s ease;
+}
+.worker-portal-visit-badge {
+  display: inline-block;
+  margin: 2px 0 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+}
+.worker-portal-visit-badge.is-done { background: var(--success-dim, #dcfce7); color: var(--success, #15803d); }
+.worker-portal-visit-badge.is-report { background: var(--accent-dim, #e0e7ff); color: var(--accent); }
+.worker-portal-visit-badge.is-pending { background: var(--warning-dim, #fef3c7); color: var(--warning, #b45309); }
+.worker-portal-pending-chip.is-selected { font-weight: 700; }
+.worker-portal-empty strong { display: block; margin-bottom: 4px; }
+.worker-portal-empty a.worker-portal-reset-filters { display: inline-block; margin-top: 8px; text-decoration: none; }
+@media (prefers-reduced-motion: reduce) { .worker-portal-progress i { transition: none; } }
