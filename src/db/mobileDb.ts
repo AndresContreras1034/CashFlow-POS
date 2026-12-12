@@ -124,6 +124,23 @@ const PRODUCTS_WITH_STOCK = `
   LEFT JOIN pending ON pending.variant_id = p.id
   ORDER BY p.name`;
 
+export interface SalesPageQuery {
+  status?: string | null;
+  createdBy?: string | null;
+  dateFrom?: string | null;
+  dateTo?: string | null;
+  saleId?: number | null;
+  paymentMethod?: string | null;
+  page: number;
+  pageSize: number;
+}
+
+export interface SalesPage {
+  sales: SaleDetail[];
+  total: number;
+  totalAmount: number;
+}
+
 export const reportKey = (report: WorkerStoreReport): string =>
   `${report.report_date}:${report.store_id}:${report.submitted_at}`;
 
@@ -147,6 +164,37 @@ export async function openMobileDb(db: SqlDb) {
       'SELECT id, data FROM sales ORDER BY id DESC',
     );
     return rows.map(toSale);
+  }
+
+  /**
+   * Una página de ventas filtrada en SQLite: solo se leen y convierten las filas de la página,
+   * no todo el historial. La fecha se compara en hora de Colombia (UTC-5, sin horario de verano).
+   */
+  async function listSalesPage(query: SalesPageQuery): Promise<SalesPage> {
+    const where: string[] = [];
+    const args: unknown[] = [];
+    const bind = (value: unknown) => '$' + args.push(value);
+    const day = "date(json_extract(data, '$.created_at'), '-5 hours')";
+    if (query.status) where.push(`json_extract(data, '$.status') = ${bind(query.status)}`);
+    if (query.createdBy) where.push(`json_extract(data, '$.created_by') = ${bind(query.createdBy)}`);
+    if (query.dateFrom) where.push(`${day} >= ${bind(query.dateFrom)}`);
+    if (query.dateTo) where.push(`${day} <= ${bind(query.dateTo)}`);
+    if (query.saleId != null) where.push(`id = ${bind(query.saleId)}`);
+    if (query.paymentMethod) {
+      where.push(`EXISTS (SELECT 1 FROM json_each(data, '$.payments') p WHERE json_extract(p.value, '$.method') = ${bind(query.paymentMethod)})`);
+    }
+    const condition = where.length > 0 ? `WHERE ${where.join(' AND ')}` : '';
+    const [totals] = await db.select<{ total: number; amount: number | null }[]>(
+      `SELECT COUNT(*) AS total,
+              SUM(CASE WHEN json_extract(data, '$.status') = 'completed' THEN json_extract(data, '$.total') ELSE 0 END) AS amount
+       FROM sales ${condition}`,
+      args,
+    );
+    const rows = await db.select<{ id: number; data: string }[]>(
+      `SELECT id, data FROM sales ${condition} ORDER BY id DESC LIMIT ${bind(query.pageSize)} OFFSET ${bind((query.page - 1) * query.pageSize)}`,
+      args,
+    );
+    return { sales: rows.map(toSale), total: totals?.total ?? 0, totalAmount: totals?.amount ?? 0 };
   }
 
   async function getSale(id: number): Promise<SaleDetail> {
@@ -406,7 +454,7 @@ export async function openMobileDb(db: SqlDb) {
   }
 
   return {
-    listProducts, listSales, getSale, createSale, voidSale,
+    listProducts, listSales, listSalesPage, getSale, createSale, voidSale,
     pendingWork, lastExport, closeWorkday, applyInventory,
     listStores, saveStore, listReports, saveReports,
   };
