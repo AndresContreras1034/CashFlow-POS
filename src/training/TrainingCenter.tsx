@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { useTour } from '../tour';
-import { useMobileLayout } from '../utils/mobileMode';
+import { getTour, useTour } from '../tour';
+import { isMobileApp, useMobileLayout } from '../utils/mobileMode';
 import {
   getModule, modulesFor, type Audience, type QuizQuestion, type TrainingModule,
 } from './content';
@@ -395,14 +395,16 @@ function ModuleView({ module, progress, onProgress, onBack, onTerm, phone }: Mod
         <h2>Practica</h2>
         <p>Lo que se practica se aprende. Abre la pantalla real y repite los pasos.</p>
         <div className="training-practice__actions">
-          {module.tourId && !phone && (
+          {module.tourId && !phone && getTour(module.tourId) && (
             <button type="button" className="training-primary" onClick={() => void startTour(module.tourId!)}>
               ▶ Tutorial guiado sobre la pantalla
             </button>
           )}
-          <button type="button" className="training-secondary" onClick={() => navigate(module.route)}>
-            Ir a la pantalla
-          </button>
+          {(module.audience === 'pc' || isMobileApp() || phone) && (
+            <button type="button" className="training-secondary" onClick={() => navigate(module.route)}>
+              Ir a la pantalla
+            </button>
+          )}
         </div>
       </section>
 
