@@ -5,6 +5,7 @@ import { AppLayout } from '../components/layout/AppLayout';
 import { LicenseGate } from '../components/licensing/LicenseGate';
 import { MockStoreAssignmentsProvider } from '../context/MockStoreAssignments';
 import { TourHelpButton } from '../tour';
+import { TrainingWelcome } from '../training';
 
 const Audit = React.lazy(() =>
   import('../pages/Audit/Audit').then(module => ({ default: module.Audit })),
@@ -33,6 +34,7 @@ const Cash = React.lazy(() => import('../pages/Cash/Cash'));
 const Sales = React.lazy(() => import('../pages/Sales/Sales'));
 const SalesHistory = React.lazy(() => import('../pages/SalesHistory/SalesHistory'));
 const Reports = React.lazy(() => import('../pages/Reports/Reports'));
+const TrainingCenter = React.lazy(() => import('../training/TrainingCenter'));
 
 export const AppRouter: React.FC = () => (
   <BrowserRouter>
@@ -79,10 +81,12 @@ export const AppRouter: React.FC = () => (
             <Route path="/developer" element={<Developer />} />
 
             {/* Configuración */}
+            <Route path="/training" element={<TrainingCenter />} />
             <Route path="/settings" element={<Settings />} />
             </Routes>
           </React.Suspense>
           <TourHelpButton />
+          <TrainingWelcome />
         </AppLayout>
       </LicenseGate>
     </MockStoreAssignmentsProvider>

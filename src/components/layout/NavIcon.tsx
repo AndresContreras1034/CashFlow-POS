@@ -2,7 +2,8 @@ import React from 'react';
 import type { NavigationPath } from '../../utils/shortcuts';
 
 /** Trazos de 24×24, dibujados con el color del texto. */
-const ICONS: Record<NavigationPath, string> = {
+const ICONS: Record<NavigationPath | '/training', string> = {
+  '/training': 'M2 9l10-5 10 5-10 5zM6 11.5V16c0 1.5 2.7 3 6 3s6-1.5 6-3v-4.5M22 9v6',
   '/inventory': 'M21 8l-9-5-9 5v8l9 5 9-5zM3 8l9 5 9-5M12 13v8',
   '/sales': 'M3 4h2l2.4 11h10.8L21 7H6M9 20h.01M17 20h.01',
   '/sales-history': 'M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5M12 7v5l4 2',
@@ -15,7 +16,7 @@ const ICONS: Record<NavigationPath, string> = {
   '/settings': 'M4 6h10M18 6h2M16 4v4M4 12h2M10 12h10M8 10v4M4 18h12M20 18h0M18 16v4',
 };
 
-export const NavIcon: React.FC<{ path: NavigationPath }> = ({ path }) => (
+export const NavIcon: React.FC<{ path: NavigationPath | '/training' }> = ({ path }) => (
   <svg
     viewBox="0 0 24 24"
     fill="none"

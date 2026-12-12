@@ -1050,7 +1050,20 @@ export const Settings: React.FC = () => {
 
         {section === 'calendar' && <CommercialEventsSettings onToast={addToast} />}
 
-        {section === 'tutorial' && <TourPanel />}
+        {section === 'tutorial' && (
+          <>
+            <section className="settings-section training-banner">
+              <div>
+                <h3>🎓 Capacitación completa</h3>
+                <p>Lecciones con voz, simulaciones para practicar, evaluación por módulo y glosario, para el computador y el celular.</p>
+              </div>
+              <div className="training-banner__actions">
+                <button type="button" className="training-primary" onClick={() => navigate('/training')}>Abrir capacitación</button>
+              </div>
+            </section>
+            <TourPanel />
+          </>
+        )}
 
         {section === 'developer' && (
           <section className="settings-section">

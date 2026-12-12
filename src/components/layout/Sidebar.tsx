@@ -165,6 +165,13 @@ export const Sidebar: React.FC = () => {
             )}
           </NavLink>
         ))}
+        <NavLink
+          to="/training"
+          className={({ isActive }) => `sidebar-link ${isActive ? 'sidebar-link--active' : ''}`}
+        >
+          <NavIcon path="/training" />
+          <span className="sidebar-link-label">Capacitación</span>
+        </NavLink>
       </nav>
 
       <BackupStatusBadge />
