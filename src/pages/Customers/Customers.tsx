@@ -32,6 +32,7 @@ export default function Customers() {
   const [reloadToken, setReloadToken] = useState(0);
   const requestRef = useRef(0);
   const [dialog, setDialog] = useState<Dialog>({ kind: 'none' });
+  const [mapOpen, setMapOpen] = useState(false);
   const [detailReload, setDetailReload] = useState(0);
   const [toasts, setToasts] = useState<ToastData[]>([]);
 
@@ -146,7 +147,14 @@ export default function Customers() {
         </button>
       </section>
 
-      <CustomersMap onSelectCustomer={id => setDialog({ kind: 'detail', id })} />
+      {/* El mapa trae sus propios datos y Leaflet: solo se carga cuando se abre. */}
+      <details
+        className="customers-map-section"
+        onToggle={event => setMapOpen(event.currentTarget.open)}
+      >
+        <summary>Mapa de clientes y rutas</summary>
+        {mapOpen && <CustomersMap onSelectCustomer={id => setDialog({ kind: 'detail', id })} />}
+      </details>
 
       <p className="customers-status" role="status" aria-live="polite">{status}</p>
 
@@ -156,6 +164,12 @@ export default function Customers() {
           <button type="button" className="customers-btn customers-btn-primary" onClick={refresh}>
             Reintentar
           </button>
+        </div>
+      )}
+
+      {loading && customers.length === 0 && !error && (
+        <div className="customers-skeleton" role="status" aria-label="Cargando clientes">
+          {[0, 1, 2, 3, 4].map(index => <span key={index} />)}
         </div>
       )}
 
@@ -203,7 +217,7 @@ export default function Customers() {
                     }
                     onClick={() => setDialog({ kind: 'detail', id: customer.id })}
                   >
-                    <td>
+                    <td data-label="Cliente">
                       <button
                         type="button"
                         className="customers-link"
@@ -220,16 +234,16 @@ export default function Customers() {
                         </span>
                       )}
                     </td>
-                    <td>
+                    <td data-label="Contacto">
                       {customer.phone ?? '—'}
                       {customer.email && <span className="customers-sub">{customer.email}</span>}
                     </td>
-                    <td className="customers-num">{customer.sales_count}</td>
-                    <td className="customers-num">{formatMoney(customer.total_spent)}</td>
-                    <td>
+                    <td className="customers-num" data-label="Compras">{customer.sales_count}</td>
+                    <td className="customers-num" data-label="Total comprado">{formatMoney(customer.total_spent)}</td>
+                    <td data-label="Última compra">
                       {customer.last_purchase_at ? formatDate(customer.last_purchase_at) : '—'}
                     </td>
-                    <td>
+                    <td data-label="Estado">
                       <span
                         className={
                           customer.is_active
