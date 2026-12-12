@@ -6,7 +6,12 @@ import {
   getModule, modulesFor, type Audience, type QuizQuestion, type TrainingModule,
 } from './content';
 import { GLOSSARY, glossaryById, searchGlossary } from './glossary';
-import { canSpeak, lessonScript, speak, stopSpeaking } from './narration';
+import {
+  canSpeak, isNaturalVoice, lessonScript, loadVoices, rankSpanishVoices, saveVoiceName, savedVoiceName, speak, stopSpeaking,
+} from './narration';
+import { SimulationPlayer, type SimMode } from './simulation/Simulation';
+import { loadSimProgress, markSimulation } from './simulation/simProgress';
+import { simulationsFor } from './simulation/simulations';
 import {
   PASS_SCORE, completedCount, isModuleDone, loadProgress, markLessonRead, modulePercent,
   recordQuiz, resetProgress, saveProgress, scorePercent, type TrainingProgress,
@@ -209,6 +214,28 @@ function ModuleView({ module, progress, onProgress, onBack, onTerm, phone }: Mod
   const [speaking, setSpeaking] = useState<number | null>(null);
   const [rate, setRate] = useState(1);
   const [videoOk, setVideoOk] = useState(true);
+  const [voiceName, setVoiceName] = useState<string | null>(savedVoiceName);
+  const [voices, setVoices] = useState<{ name: string; lang: string }[]>([]);
+  const [openSim, setOpenSim] = useState<{ id: string; mode: SimMode } | null>(null);
+  const [simProgress, setSimProgress] = useState(loadSimProgress);
+  const simulations = simulationsFor(module.id);
+
+  useEffect(() => {
+    let alive = true;
+    void loadVoices().then(list => { if (alive) setVoices(rankSpanishVoices(list)); });
+    return () => { alive = false; };
+  }, []);
+
+  const chooseVoice = (name: string) => {
+    const next = name || null;
+    setVoiceName(next);
+    saveVoiceName(next);
+  };
+
+  const testVoice = () => {
+    stopSpeaking();
+    speak('Hola, soy tu guía. Te voy a acompañar paso a paso para que aprendas a usar el programa.', { rate, voiceName, onEnd: () => undefined });
+  };
   const read = progress[module.id]?.lessons ?? [];
   const finished = isModuleDone(progress, module.id);
   const progressRef = useRef(progress);
@@ -231,6 +258,7 @@ function ModuleView({ module, progress, onProgress, onBack, onTerm, phone }: Mod
     setSpeaking(index);
     speak(lessonScript(module.lessons[index]), {
       rate,
+      voiceName,
       onEnd: () => {
         setSpeaking(current => (current === index ? null : current));
         markRead(index);
@@ -262,9 +290,54 @@ function ModuleView({ module, progress, onProgress, onBack, onTerm, phone }: Mod
         </figure>
       )}
 
+      {simulations.length > 0 && (
+        <section className="training-sims" aria-label="Práctica simulada">
+          <h2>Práctica simulada</h2>
+          <p>Una pantalla de mentira para aprender sin miedo a equivocarte: nada de esto toca tus datos.</p>
+          {simulations.map(sim => (
+            openSim?.id === sim.id ? (
+              <SimulationPlayer
+                key={sim.id}
+                sim={sim}
+                initialMode={openSim.mode}
+                rate={rate}
+                voiceName={voiceName}
+                onFinish={mode => setSimProgress(current => markSimulation(current, sim.id, mode))}
+                onClose={() => setOpenSim(null)}
+              />
+            ) : (
+              <div key={sim.id} className="training-sim-card">
+                <div>
+                  <strong>{sim.title}</strong>
+                  <small>{sim.summary}</small>
+                  <span className="training-sim-card__status">
+                    {simProgress[sim.id]?.watched ? '✓ Visto' : ''}{simProgress[sim.id]?.watched && simProgress[sim.id]?.practiced ? ' · ' : ''}{simProgress[sim.id]?.practiced ? '✓ Practicado' : ''}
+                  </span>
+                </div>
+                <div className="training-practice__actions">
+                  <button type="button" className="training-primary" onClick={() => setOpenSim({ id: sim.id, mode: 'watch' })}>👀 Mírame</button>
+                  <button type="button" className="training-secondary" onClick={() => setOpenSim({ id: sim.id, mode: 'try' })}>✋ Hazlo tú</button>
+                </div>
+              </div>
+            )
+          ))}
+        </section>
+      )}
+
       {canSpeak() && (
         <div className="training-voice">
           <span>🔊 Voz</span>
+          {voices.length > 0 && (
+            <label>
+              Voz
+              <select value={voiceName ?? ''} onChange={event => chooseVoice(event.target.value)}>
+                <option value="">Automática (la más natural)</option>
+                {voices.map(voice => (
+                  <option key={voice.name} value={voice.name}>{isNaturalVoice(voice) ? '★ ' : ''}{voice.name}</option>
+                ))}
+              </select>
+            </label>
+          )}
           <label>
             Velocidad
             <select value={rate} onChange={event => setRate(Number(event.target.value))}>
@@ -273,7 +346,12 @@ function ModuleView({ module, progress, onProgress, onBack, onTerm, phone }: Mod
               <option value={1.2}>Rápida</option>
             </select>
           </label>
-          <small>Toca “Escuchar” en cada lección. Usa la voz de tu dispositivo, sin internet.</small>
+          <button type="button" className="training-secondary" onClick={testVoice}>Probar voz</button>
+          <small>
+            {voices.some(isNaturalVoice)
+              ? 'Las voces con ★ suenan más naturales.'
+              : 'Tu equipo solo tiene voces básicas. En Windows 11 puedes añadir voces naturales en Configuración → Accesibilidad → Narrador.'}
+          </small>
         </div>
       )}
 
