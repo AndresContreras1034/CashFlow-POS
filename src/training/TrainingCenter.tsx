@@ -253,7 +253,7 @@ function ModuleView({ module, progress, onProgress, onBack, onTerm, phone }: Mod
         <figure className="training-video">
           <video
             controls
-            preload="none"
+            preload="metadata"
             src={`/capacitacion/videos/${module.video}`}
             onError={() => setVideoOk(false)}
             aria-label={`Video: ${module.title}`}
