@@ -1,7 +1,7 @@
 import { Link, NavLink, Navigate, useLocation } from 'react-router-dom';
 import { useSettings } from '../../context/AppContext';
 import { getWorkerProfile } from '../../utils/workerProfile';
-import brandLogo from '../../assets/mundo-de-sabores-logo.png';
+import brandLogo from '../../assets/mundo-de-sabores-logo.jpg';
 import './MobileLayout.css';
 import './MobilePolish.css';
 

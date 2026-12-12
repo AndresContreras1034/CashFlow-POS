@@ -11,7 +11,7 @@ import {
   type NavigationVisibility,
 } from '../../utils/shortcuts';
 import { BackupStatusBadge } from '../backup/BackupStatusBadge';
-import brandLogo from '../../assets/mundo-de-sabores-logo.png';
+import brandLogo from '../../assets/mundo-de-sabores-logo.jpg';
 import './Sidebar.css';
 
 export const Sidebar: React.FC = () => {

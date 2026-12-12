@@ -1,5 +1,5 @@
 import { useState, type FormEvent, type ReactNode } from 'react';
-import brandLogo from '../../assets/mundo-de-sabores-logo.png';
+import brandLogo from '../../assets/mundo-de-sabores-logo.jpg';
 import { isMobileApp } from '../../utils/mobileMode';
 import { hasWorkerProfile, saveWorkerProfile } from '../../utils/workerProfile';
 import './WorkerSetupGate.css';

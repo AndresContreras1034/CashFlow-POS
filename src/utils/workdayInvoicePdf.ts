@@ -1,5 +1,5 @@
 import { jsPDF } from 'jspdf';
-import logoData from '../assets/mundo-de-sabores-logo.png?inline';
+import logoData from '../assets/mundo-de-sabores-logo.jpg?inline';
 import type { WorkdayExport, WorkdaySale } from '../types/workforce';
 import { formatMoney } from './format';
 
@@ -99,7 +99,7 @@ function drawInvoice(
   for (const width of columns) columnX.push(columnX[columnX.length - 1] + width);
 
   const drawBrandHeader = () => {
-    pdf.addImage(logoData, 'PNG', margin, y, 37, 25.3);
+    pdf.addImage(logoData, 'JPEG', margin, y, 37, 25.3);
     const businessX = margin + 43;
     pdf.setFont('times', 'bolditalic');
     pdf.setFontSize(15);
