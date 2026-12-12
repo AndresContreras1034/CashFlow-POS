@@ -5,12 +5,12 @@ import type { WorkerProfile } from '../../types/workforce';
 import {
   getAssignedStores,
   getWorkerRouteColor,
-  type MockStore,
+  type RouteStore,
   type StoreAssignments,
-} from '../../utils/mockStores';
+} from '../../utils/routeStores';
 
 interface WorkerStoresMapProps {
-  stores: MockStore[];
+  stores: RouteStore[];
   workers: WorkerProfile[];
   assignments: StoreAssignments;
 }
@@ -77,7 +77,7 @@ export function WorkerStoresMap({ stores, workers, assignments }: WorkerStoresMa
         popup.append(source);
       } else {
         const source = document.createElement('div');
-        source.textContent = 'Ubicación de demostración aproximada';
+        source.textContent = 'Ubicación aproximada';
         popup.append(source);
       }
       popup.prepend(title, address, owner);
@@ -106,7 +106,7 @@ export function WorkerStoresMap({ stores, workers, assignments }: WorkerStoresMa
           ))}
           <span><i className="workers-store-unassigned-dot" />Sin asignar</span>
         </div>
-        <small className="workers-map-attribution">7 ubicaciones verificadas en OpenStreetMap y 23 de demostración aproximadas. El mapa base es © OpenStreetMap contributors; las líneas no son rutas viales.</small>
+        <small className="workers-map-attribution">El mapa base es © OpenStreetMap contributors; las líneas no son rutas viales.</small>
       </div>
     </details>
   );

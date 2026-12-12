@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MOCK_INITIAL_WORKDAYS } from './mockWorkdays';
+import { MOCK_INITIAL_WORKDAYS } from '../test/fixtures';
 import {
   collectWorkdayInvoices,
   createWorkdayInvoicesPdf,

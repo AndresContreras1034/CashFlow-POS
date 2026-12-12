@@ -8,7 +8,6 @@ import '../../components/reports/ReportsComponents.css';
 import { savePurchasePdf } from '../../services/purchases.service';
 import { errorMessage } from '../../utils/audit';
 import { formatMoney, MONEY_DEFAULTS } from '../../utils/format';
-import { MOCK_CATALOG, MOCK_INITIAL_WORKDAYS } from '../../utils/mockWorkdays';
 import {
   applyStockImpact,
   clockTime,
@@ -92,8 +91,8 @@ function dateLabel(date: string): string {
 }
 
 export function WorkdaysPanel({ workers, selectedWorker, onSelectWorker }: WorkdaysPanelProps) {
-  const [workdays, setWorkdays] = useState<WorkdayExport[]>(MOCK_INITIAL_WORKDAYS);
-  const [catalog, setCatalog] = useState<CatalogEntry[]>(MOCK_CATALOG);
+  const [workdays, setWorkdays] = useState<WorkdayExport[]>([]);
+  const [catalog, setCatalog] = useState<CatalogEntry[]>([]);
   const [preview, setPreview] = useState<ImportPreview | null>(null);
   const [selectedShift, setSelectedShift] = useState<string | null>(null);
   const [consolidationMode, setConsolidationMode] = useState<'general' | 'person'>('general');
@@ -213,7 +212,7 @@ export function WorkdaysPanel({ workers, selectedWorker, onSelectWorker }: Workd
       </div>
       <p className="workers-demo-note">
         <span aria-hidden="true">ⓘ</span>
-        El mock inicia con jornadas de ejemplo; las importaciones nuevas y los cambios de inventario se reinician al recargar.
+        Las jornadas importadas se conservan solo mientras la aplicación esté abierta.
       </p>
 
       <section className="workers-daily-report" aria-label="Consolidado diario">

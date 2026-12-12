@@ -9,7 +9,6 @@ import {
   YAxis,
 } from 'recharts';
 import { formatMoney } from '../../utils/format';
-import { getMockWorkersForMonth, MOCK_WORKER_MONTHS } from '../../utils/mockWorkforce';
 
 const WORKER_COLORS = ['#2F6D54', '#BD5D37', '#5273A5', '#9D6F1C', '#895C95'];
 
@@ -19,19 +18,10 @@ export interface WorkerTrendPoint {
 }
 
 interface WorkerPerformanceChartProps {
-  data?: WorkerTrendPoint[];
+  data: WorkerTrendPoint[];
 }
 
-const MOCK_TREND: WorkerTrendPoint[] = MOCK_WORKER_MONTHS.map(month => ({
-  label: month.shortLabel,
-  series: getMockWorkersForMonth(month.id).map(worker => ({
-    id: worker.id,
-    name: worker.name,
-    value: worker.revenue * 100,
-  })),
-}));
-
-export function WorkerPerformanceChart({ data = MOCK_TREND }: WorkerPerformanceChartProps) {
+export function WorkerPerformanceChart({ data }: WorkerPerformanceChartProps) {
   const workers = [...new Map(data.flatMap(point => point.series).map(worker => [worker.id, worker])).values()];
   const chartData = data.map(point => ({
     month: point.label,
@@ -60,7 +50,7 @@ export function WorkerPerformanceChart({ data = MOCK_TREND }: WorkerPerformanceC
             width={48}
           />
           <Tooltip
-            labelFormatter={label => `${data === MOCK_TREND ? 'Mes' : 'Fecha'}: ${String(label).replace('*', '')}`}
+            labelFormatter={label => `Fecha: ${String(label).replace('*', '')}`}
             formatter={(value, name) => [formatMoney(Number(value ?? 0)), workerName(String(name))]}
             contentStyle={{
               borderColor: 'var(--border)',

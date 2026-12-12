@@ -2,7 +2,7 @@ import type { SaleDetail } from '../types';
 import type {
   CatalogEntry, WorkdayCustomer, WorkdayExport, WorkdaySale, WorkdayVisit, WorkerProfile,
 } from '../types/workforce';
-import type { MockStore } from './mockStores';
+import type { RouteStore } from './routeStores';
 import type { WorkerStoreReport } from './workerStoreReports';
 
 export interface MobileSale {
@@ -17,7 +17,7 @@ export interface WorkdayInput {
   sales: MobileSale[];
   /** Informes de visita que todavía no se han enviado. */
   reports: WorkerStoreReport[];
-  stores: MockStore[];
+  stores: RouteStore[];
   now: Date;
 }
 

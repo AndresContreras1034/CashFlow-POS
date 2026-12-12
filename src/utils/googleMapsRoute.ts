@@ -1,11 +1,11 @@
-import type { MockStore } from './mockStores';
+import type { RouteStore } from './routeStores';
 
 const MAX_MOBILE_WAYPOINTS = 3;
 
 export interface GoogleMapsRouteSegment {
-  origin: Pick<MockStore, 'name' | 'coordinates'> | null;
-  destination: Pick<MockStore, 'name' | 'coordinates'>;
-  stores: Pick<MockStore, 'name' | 'coordinates'>[];
+  origin: Pick<RouteStore, 'name' | 'coordinates'> | null;
+  destination: Pick<RouteStore, 'name' | 'coordinates'>;
+  stores: Pick<RouteStore, 'name' | 'coordinates'>[];
   url: string;
 }
 
@@ -23,7 +23,7 @@ function formatCoordinates([latitude, longitude]: [number, number]): string {
 }
 
 export function buildGoogleMapsRouteSegments(
-  stores: Pick<MockStore, 'name' | 'coordinates'>[],
+  stores: Pick<RouteStore, 'name' | 'coordinates'>[],
 ): GoogleMapsRouteSegment[] {
   if (stores.length === 0 || stores.some(store => !isValidCoordinates(store.coordinates))) {
     return [];

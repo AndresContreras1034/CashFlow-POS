@@ -10,7 +10,7 @@
  */
 import type { CreateSaleDto, SaleDetail, VoidSaleDto } from '../types';
 import type { WorkdayExport, WorkerProfile } from '../types/workforce';
-import type { MockStore } from '../utils/mockStores';
+import type { RouteStore } from '../utils/routeStores';
 import { buildMobileWorkdays, parseInventorySnapshot } from '../utils/mobileWorkday';
 import type { WorkerStoreReport } from '../utils/workerStoreReports';
 
@@ -250,7 +250,7 @@ export async function openMobileDb(db: SqlDb) {
     return voided;
   }
 
-  async function listStores(): Promise<MockStore[]> {
+  async function listStores(): Promise<RouteStore[]> {
     const rows = await db.select<{
       id: string; name: string; address: string | null; city: string | null;
       latitude: number; longitude: number;
@@ -267,7 +267,7 @@ export async function openMobileDb(db: SqlDb) {
     }));
   }
 
-  async function saveStore(store: MockStore, workerId: string, now: Date = new Date()): Promise<void> {
+  async function saveStore(store: RouteStore, workerId: string, now: Date = new Date()): Promise<void> {
     await db.execute(
       `INSERT INTO customers (id, name, address, city, latitude, longitude, created_by, created_at)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
@@ -325,7 +325,7 @@ export async function openMobileDb(db: SqlDb) {
   async function closeWorkday(
     worker: WorkerProfile,
     reports: WorkerStoreReport[],
-    stores: MockStore[],
+    stores: RouteStore[],
     now: Date = new Date(),
   ): Promise<WorkdayExport[]> {
     const { sales, reports: unsentReports } = await pendingWork(reports);

@@ -3,7 +3,7 @@ import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 
 import { AppLayout } from '../components/layout/AppLayout';
 import { LicenseGate } from '../components/licensing/LicenseGate';
-import { MockStoreAssignmentsProvider } from '../context/MockStoreAssignments';
+import { StoreAssignmentsProvider } from '../context/StoreAssignments';
 import { TourHelpButton } from '../tour';
 import { useMobileLayout } from '../utils/mobileMode';
 
@@ -44,7 +44,7 @@ const MobileWorkerSectionRoute: React.FC = () => (
 
 export const AppRouter: React.FC = () => (
   <BrowserRouter>
-    <MockStoreAssignmentsProvider>
+    <StoreAssignmentsProvider>
       <LicenseGate>
         <AppLayout>
           <React.Suspense fallback={<p role="status" aria-live="polite">Cargando página…</p>}>
@@ -99,6 +99,6 @@ export const AppRouter: React.FC = () => (
           <TourHelpButton />
         </AppLayout>
       </LicenseGate>
-    </MockStoreAssignmentsProvider>
+    </StoreAssignmentsProvider>
   </BrowserRouter>
 );

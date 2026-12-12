@@ -1,0 +1,61 @@
+import { createContext, useCallback, useContext, useEffect, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react';
+import type { WorkerProfile } from '../types/workforce';
+import { isMobileApp } from '../utils/mobileMode';
+import { readStored, writeStored } from '../utils/mobileStorage';
+import type { RouteStore, StoreAssignments } from '../utils/routeStores';
+import { getWorkerProfile } from '../utils/workerProfile';
+import { listStores, saveStore } from '../services/mobileApp.service';
+
+const WORKERS_KEY = 'cashflow-workers:v1';
+
+interface StoreAssignmentsContextValue {
+  assignments: StoreAssignments;
+  setAssignments: Dispatch<SetStateAction<StoreAssignments>>;
+  stores: RouteStore[];
+  workers: WorkerProfile[];
+  setWorkers: Dispatch<SetStateAction<WorkerProfile[]>>;
+  addStore: (store: RouteStore, workerId: string) => Promise<void>;
+}
+
+const StoreAssignmentsContext = createContext<StoreAssignmentsContextValue | null>(null);
+
+export function StoreAssignmentsProvider({ children }: { children: ReactNode }) {
+  // El celular lee sus tiendas de la base. El escritorio parte vacío: perfiles y tiendas los crea el usuario.
+  const [assignments, setAssignments] = useState<StoreAssignments>({});
+  const [stores, setStores] = useState<RouteStore[]>([]);
+  const [workers, setWorkers] = useState<WorkerProfile[]>(() => readStored<WorkerProfile[]>(WORKERS_KEY) ?? []);
+
+  useEffect(() => {
+    writeStored(WORKERS_KEY, workers);
+  }, [workers]);
+
+  useEffect(() => {
+    if (!isMobileApp()) return;
+    const workerId = getWorkerProfile().id;
+    void listStores(workerId)
+      .then(saved => {
+        setStores(saved);
+        setAssignments(Object.fromEntries(saved.map(store => [store.id, workerId])));
+      })
+      .catch(error => console.error('No se pudieron cargar las tiendas', error));
+  }, []);
+
+  /** Si no se puede guardar, la tienda no se agrega y se propaga el error. */
+  const addStore = useCallback(async (store: RouteStore, workerId: string) => {
+    if (isMobileApp()) await saveStore(store, workerId);
+    setStores(current => [...current, store]);
+    setAssignments(current => ({ ...current, [store.id]: workerId }));
+  }, []);
+
+  return (
+    <StoreAssignmentsContext.Provider value={{ assignments, setAssignments, stores, workers, setWorkers, addStore }}>
+      {children}
+    </StoreAssignmentsContext.Provider>
+  );
+}
+
+export function useStoreAssignments(): StoreAssignmentsContextValue {
+  const context = useContext(StoreAssignmentsContext);
+  if (!context) throw new Error('useStoreAssignments debe usarse dentro de StoreAssignmentsProvider.');
+  return context;
+}

@@ -1,10 +1,10 @@
 import { useEffect, useRef } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
-import type { MockStore } from '../../utils/mockStores';
+import type { RouteStore } from '../../utils/routeStores';
 
 interface WorkerStoreLocationMapProps {
-  store: MockStore;
+  store: RouteStore;
   onLocationSelect?: (coordinates: [number, number]) => void;
 }
 

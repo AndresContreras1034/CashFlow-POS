@@ -1,4 +1,4 @@
-/** Almacenamiento del celular en modo mock. Sin localStorage (pruebas) no hace nada. */
+/** Almacenamiento del celular. Sin localStorage (pruebas) no hace nada. */
 export function readStored<T>(key: string): T | null {
   try {
     return JSON.parse(globalThis.localStorage?.getItem(key) ?? 'null') as T | null;
