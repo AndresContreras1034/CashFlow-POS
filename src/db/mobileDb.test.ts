@@ -125,4 +125,48 @@ describe('base de datos del celular', () => {
     expect(result.withoutPrice).toEqual(['Nuevo sin precio']);
     expect(await db.listProducts()).toHaveLength(1);
   });
+
+  describe('listSalesPage', () => {
+    const insert = (id: number, createdAt: string, status: string, total: number, by: string, method: string) =>
+      sql.execute('INSERT INTO sales (id, idempotency_key, data) VALUES ($1, $2, $3)', [
+        id, `k${id}`,
+        JSON.stringify({
+          status, total, created_by: by, created_at: createdAt, items: [],
+          payments: [{ method, amount: total }],
+        }),
+      ]);
+
+    beforeEach(async () => {
+      // 03:00 UTC del 12 es el 11 a las 22:00 en Colombia.
+      await insert(1, '2026-12-12T03:00:00.000Z', 'completed', 1000, 'Andrés', 'cash');
+      await insert(2, '2026-12-12T05:00:00.000Z', 'completed', 2000, 'Andrés', 'card');
+      await insert(3, '2026-12-12T15:00:00.000Z', 'cancelled', 4000, 'Andrés', 'cash');
+      await insert(4, '2026-12-12T16:00:00.000Z', 'completed', 8000, 'Laura', 'cash');
+    });
+
+    it('usa el día de Colombia para filtrar por fecha', async () => {
+      const day11 = await db.listSalesPage({ dateFrom: '2026-12-11', dateTo: '2026-12-11', page: 1, pageSize: 20 });
+      expect(day11.sales.map(sale => sale.id)).toEqual([1]);
+      const day12 = await db.listSalesPage({ dateFrom: '2026-12-12', dateTo: '2026-12-12', page: 1, pageSize: 20 });
+      expect(day12.sales.map(sale => sale.id)).toEqual([4, 3, 2]);
+    });
+
+    it('suma solo las completadas y respeta los filtros', async () => {
+      const mine = await db.listSalesPage({ createdBy: 'Andrés', page: 1, pageSize: 20 });
+      expect(mine.total).toBe(3);
+      expect(mine.totalAmount).toBe(3000);
+      const cash = await db.listSalesPage({ paymentMethod: 'cash', status: 'completed', page: 1, pageSize: 20 });
+      expect(cash.sales.map(sale => sale.id)).toEqual([4, 1]);
+      expect(cash.totalAmount).toBe(9000);
+      expect((await db.listSalesPage({ saleId: 2, page: 1, pageSize: 20 })).sales).toHaveLength(1);
+    });
+
+    it('pagina sin traer todo el historial', async () => {
+      const first = await db.listSalesPage({ page: 1, pageSize: 3 });
+      const second = await db.listSalesPage({ page: 2, pageSize: 3 });
+      expect(first.sales.map(sale => sale.id)).toEqual([4, 3, 2]);
+      expect(second.sales.map(sale => sale.id)).toEqual([1]);
+      expect(first.total).toBe(4);
+    });
+  });
 });

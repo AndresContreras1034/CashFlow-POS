@@ -10,7 +10,6 @@ import type {
 import type { WorkerProfile } from '../types/workforce';
 import type { RouteStore } from '../utils/routeStores';
 import { readStored, removeStored } from '../utils/mobileStorage';
-import { bogotaDate } from '../utils/mobileWorkday';
 import { parseWorkerStoreReports, type WorkerStoreReport } from '../utils/workerStoreReports';
 
 const LOW_STOCK = 5;
@@ -236,26 +235,25 @@ export async function voidSale(id: number, dto: VoidSaleDto): Promise<SaleDetail
 }
 
 export async function listSales(filter: SaleFilterDto = {}): Promise<SaleListResponse> {
-  const filtered = (await (await db()).listSales()).filter(sale =>
-    (!filter.status || sale.status === filter.status)
-    && (!filter.created_by || sale.created_by === filter.created_by)
-    && (!filter.date_from || bogotaDate(sale.created_at) >= filter.date_from)
-    && (!filter.date_to || bogotaDate(sale.created_at) <= filter.date_to)
-    && (filter.sale_id == null || sale.id === filter.sale_id)
-    && (!filter.payment_method || sale.payments.some(p => p.method === filter.payment_method)));
   const page = Math.max(1, filter.page ?? 1);
   const pageSize = Math.max(1, filter.page_size ?? 20);
+  const result = await (await db()).listSalesPage({
+    status: filter.status,
+    createdBy: filter.created_by,
+    dateFrom: filter.date_from,
+    dateTo: filter.date_to,
+    saleId: filter.sale_id,
+    paymentMethod: filter.payment_method,
+    page,
+    pageSize,
+  });
   return {
-    data: filtered
-      .slice((page - 1) * pageSize, page * pageSize)
-      .map(({ items: _items, payments: _payments, item_names: _names, ...sale }) => sale),
-    total: filtered.length,
+    data: result.sales.map(({ items: _items, payments: _payments, item_names: _names, ...sale }) => sale),
+    total: result.total,
     page,
     page_size: pageSize,
-    total_pages: Math.ceil(filtered.length / pageSize),
-    total_amount: filtered
-      .filter(sale => sale.status === 'completed')
-      .reduce((sum, sale) => sum + sale.total, 0),
+    total_pages: Math.ceil(result.total / pageSize),
+    total_amount: result.totalAmount,
   };
 }
 
