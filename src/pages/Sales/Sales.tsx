@@ -48,6 +48,10 @@ export default function Sales() {
   const [searchLoading, setSearchLoading] = useState(false);
   const [searchedQuery, setSearchedQuery] = useState('');
   const [cart, setCart] = useState<CartLine[]>([]);
+  const cartQuantities = useMemo(
+    () => new Map(cart.map(line => [line.variant_id, line.quantity])),
+    [cart],
+  );
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
@@ -761,7 +765,7 @@ export default function Sales() {
         {phone && scanValue.trim() === '' && (
           <ul className="sales-catalog" aria-label="Productos">
             {catalog.map(variant => {
-              const inCart = cart.find(line => line.variant_id === variant.id)?.quantity ?? 0;
+              const inCart = cartQuantities.get(variant.id) ?? 0;
               return (
                 <li key={variant.id}>
                   <button

@@ -97,6 +97,12 @@
   list-style: none;
 }
 
+.mobile-layout .sales-catalog li {
+  /* No se pinta lo que está fuera de pantalla: catálogos largos siguen fluidos. */
+  content-visibility: auto;
+  contain-intrinsic-size: auto 62px;
+}
+
 .mobile-layout .sales-catalog button {
   display: grid;
   width: 100%;

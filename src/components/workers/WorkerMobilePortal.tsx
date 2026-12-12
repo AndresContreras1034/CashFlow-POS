@@ -140,9 +140,15 @@ export default function WorkerMobilePortal() {
     const load = async () => isMobileApp()
       ? listReports(worker.id)
       : parseWorkerStoreReports(window.localStorage.getItem(reportsStorageKey()));
+    let cancelled = false;
     void load()
-      .then(loaded => setReports(filterWorkerStoreReports(loaded, worker.id, assignedStoreIds)))
-      .catch(cause => setError(`No se pudieron cargar los informes guardados: ${String(cause)}`));
+      .then(loaded => {
+        if (!cancelled) setReports(filterWorkerStoreReports(loaded, worker.id, assignedStoreIds));
+      })
+      .catch(cause => {
+        if (!cancelled) setError(`No se pudieron cargar los informes guardados: ${String(cause)}`);
+      });
+    return () => { cancelled = true; };
   }, [assignedStoreIds]);
 
   const selectedStore = assignedStores.find(store => store.id === selectedStoreId) ?? null;
@@ -154,9 +160,11 @@ export default function WorkerMobilePortal() {
   const [pending, setPending] = useState<Awaited<ReturnType<typeof getPendingSummary>> | null>(null);
   useEffect(() => {
     if (!isMobileApp()) return;
+    let cancelled = false;
     void getPendingSummary(ownReports)
-      .then(setPending)
-      .catch(cause => setError(String(cause)));
+      .then(summary => { if (!cancelled) setPending(summary); })
+      .catch(cause => { if (!cancelled) setError(String(cause)); });
+    return () => { cancelled = true; };
   }, [ownReports]);
   const section = pathname === '/worker-stores'
     ? 'stores'
