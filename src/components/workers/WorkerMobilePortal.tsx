@@ -20,7 +20,7 @@ import { formatMoney } from '../../utils/format';
 import { buildGoogleMapsRouteSegments } from '../../utils/googleMapsRoute';
 import { WorkerStoreLocationMap } from './WorkerStoreLocationMap';
 import { WorkerDayPanel } from './WorkerDayPanel';
-import { getPendingSummary, listReports, saveReports } from '../../services/mobileApp.service';
+import { getPendingSummary, listReports, listSales, saveReports } from '../../services/mobileApp.service';
 import './WorkerMobilePortal.css';
 
 const reportsStorageKey = () => `cashflow-worker-store-reports:${getWorkerProfile().id}`;
@@ -173,6 +173,40 @@ export default function WorkerMobilePortal() {
       : pathname === '/worker-json'
         ? 'json'
         : 'profile';
+
+  const [onlyPending, setOnlyPending] = useState(false);
+  const [soldTodayIds, setSoldTodayIds] = useState<Set<string>>(new Set());
+  useEffect(() => {
+    if (!isMobileApp() || section !== 'stores') return;
+    let cancelled = false;
+    const today = todayInBogota();
+    void listSales({ status: 'completed', date_from: today, date_to: today, page_size: 500 })
+      .then(result => {
+        if (cancelled) return;
+        setSoldTodayIds(new Set(result.data.flatMap(sale => sale.store_id ? [sale.store_id] : [])));
+      })
+      .catch(() => { /* El estado de visita es informativo; la lista sigue funcionando. */ });
+    return () => { cancelled = true; };
+  }, [section]);
+
+  // Estado de cada tienda hoy: venta registrada, informe de visita o pendiente.
+  const visitStatus = useMemo(() => {
+    const status = new Map<string, { label: string; tone: 'done' | 'report' | 'pending' }>();
+    for (const store of assignedStores) status.set(store.id, { label: 'Pendiente', tone: 'pending' });
+    for (const report of todayReports) {
+      if (status.has(report.store_id)) {
+        status.set(report.store_id, { label: OUTCOME_LABEL[report.outcome], tone: 'report' });
+      }
+    }
+    for (const id of soldTodayIds) {
+      if (status.has(id)) status.set(id, { label: 'Venta hoy', tone: 'done' });
+    }
+    return status;
+  }, [assignedStores, todayReports, soldTodayIds]);
+  const visitedToday = [...visitStatus.values()].filter(item => item.tone !== 'pending').length;
+  const shownStores = onlyPending
+    ? visibleStores.filter(store => visitStatus.get(store.id)?.tone === 'pending')
+    : visibleStores;
 
   const persistReports = async (nextReports: WorkerStoreReport[]) => {
     try {
@@ -362,15 +396,29 @@ export default function WorkerMobilePortal() {
             <p>Encuentra un punto de tu ruta y consulta su ubicación.</p>
           </header>
           {assignedStores.length === 0 ? (
-            <p className="worker-portal-empty">No tienes tiendas asignadas.</p>
+            <div className="worker-portal-empty" role="status">
+              <strong>Aún no tienes tiendas en tu ruta</strong>
+              <span>Crea la primera desde la pestaña Visitas con “+ Crear tienda”; luego aparecerá aquí con su mapa.</span>
+              <Link className="worker-portal-reset-filters" to="/worker-report">Ir a Visitas</Link>
+            </div>
           ) : (
             <>
               <div className="worker-portal-store-overview">
                 <div className="worker-portal-store-overview-copy">
                   <strong>{assignedStores.length} tiendas</strong>
                   <span>
-                    {assignedStores.filter(store => !store.approximate).length} verificadas
+                    {visitedToday} de {assignedStores.length} atendidas hoy
                     {routeSegments.length > 0 && ` · ${routeSegments.length} etapas`}
+                  </span>
+                  <span
+                    className="worker-portal-progress"
+                    role="progressbar"
+                    aria-label="Tiendas atendidas hoy"
+                    aria-valuemin={0}
+                    aria-valuemax={assignedStores.length}
+                    aria-valuenow={visitedToday}
+                  >
+                    <i style={{ width: `${Math.round((visitedToday / Math.max(assignedStores.length, 1)) * 100)}%` }} />
                   </span>
                 </div>
                 {routeSegments[0] && (
@@ -431,6 +479,14 @@ export default function WorkerMobilePortal() {
                 />
               </label>
               <div className="worker-portal-store-filters" role="group" aria-label="Filtrar por municipio">
+                <button
+                  type="button"
+                  className={`worker-portal-pending-chip${onlyPending ? ' is-selected' : ''}`}
+                  aria-pressed={onlyPending}
+                  onClick={() => setOnlyPending(current => !current)}
+                >
+                  Pendientes · {assignedStores.length - visitedToday}
+                </button>
                 {['Todas', ...municipalities].map(municipality => (
                   <button
                     key={municipality}
@@ -444,9 +500,9 @@ export default function WorkerMobilePortal() {
                 ))}
               </div>
               <p className="worker-portal-store-result-count" aria-live="polite">
-                Mostrando {visibleStores.length} de {assignedStores.length}
+                Mostrando {shownStores.length} de {assignedStores.length}
               </p>
-              {visibleStores.length === 0 ? (
+              {shownStores.length === 0 ? (
                 <div className="worker-portal-empty" role="status">
                   <span>No encontramos tiendas con esos filtros.</span>
                   <button
@@ -455,6 +511,7 @@ export default function WorkerMobilePortal() {
                     onClick={() => {
                       setStoreQuery('');
                       setMunicipalityFilter('Todas');
+                      setOnlyPending(false);
                     }}
                   >
                     Limpiar búsqueda y filtros
@@ -462,10 +519,11 @@ export default function WorkerMobilePortal() {
                 </div>
               ) : (
                 <div className="worker-portal-store-list">
-                  {visibleStores.map(store => (
+                  {shownStores.map(store => (
                     <StoreCard
                       key={store.id}
                       store={store}
+                      status={visitStatus.get(store.id)}
                       mapOpen={openStoreMapId === store.id}
                       onToggleMap={() => setOpenStoreMapId(current =>
                         current === store.id ? null : store.id,
@@ -675,10 +733,12 @@ export default function WorkerMobilePortal() {
 
 function StoreCard({
   store,
+  status,
   mapOpen,
   onToggleMap,
 }: {
   store: RouteStore;
+  status?: { label: string; tone: 'done' | 'report' | 'pending' };
   mapOpen: boolean;
   onToggleMap: () => void;
 }) {
@@ -686,6 +746,7 @@ function StoreCard({
     <article className="worker-portal-card worker-portal-store">
       <div className="worker-portal-store-info">
         <h2>{store.name}</h2>
+        {status && <span className={`worker-portal-visit-badge is-${status.tone}`}>{status.label}</span>}
         <p>{store.address}, {store.municipality}</p>
         <span className={`worker-portal-location-badge${store.approximate ? ' is-approximate' : ''}`}>
           {store.approximate ? 'Ubicación aproximada' : 'Ubicación verificada'}
