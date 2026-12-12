@@ -25,6 +25,7 @@ import {
   type WorkdayInvoice,
 } from '../../utils/workdayInvoicePdf';
 import type { ImportPreview, WorkerProfile, WorkdayExport } from '../../types/workforce';
+import { loadWorkdays, saveWorkdays } from '../../utils/workdayStorage';
 import { importWorkdays, summarizeImport, type ImportOutcome } from '../../services/workdayImport.service';
 
 /** El inventario real lo descuenta el sistema al importar; la vista previa no usa un catálogo local. */
@@ -94,7 +95,8 @@ function dateLabel(date: string): string {
 }
 
 export function WorkdaysPanel({ workers, selectedWorker, onSelectWorker }: WorkdaysPanelProps) {
-  const [workdays, setWorkdays] = useState<WorkdayExport[]>([]);
+  const [workdays, setWorkdays] = useState<WorkdayExport[]>(loadWorkdays);
+  useEffect(() => saveWorkdays(workdays), [workdays]);
   const [isImporting, setIsImporting] = useState(false);
   const [importOutcomes, setImportOutcomes] = useState<ImportOutcome[] | null>(null);
   const [preview, setPreview] = useState<ImportPreview | null>(null);
@@ -224,7 +226,7 @@ export function WorkdaysPanel({ workers, selectedWorker, onSelectWorker }: Workd
       </div>
       <p className="workers-demo-note">
         <span aria-hidden="true">ⓘ</span>
-        Las ventas importadas quedan guardadas en la base de datos. La lista de jornadas de abajo solo se conserva mientras la aplicación esté abierta.
+        Las ventas importadas quedan guardadas en la base de datos. La lista de jornadas de abajo se guarda en este equipo.
       </p>
 
       <section className="workers-daily-report" aria-label="Consolidado diario">
