@@ -28,7 +28,26 @@ function db() {
   return connection;
 }
 
-const products = async () => (await db()).listProducts();
+// Los productos se leen de SQLite una vez y se reusan hasta que algo cambie el stock.
+let productsCache: Promise<MobileProduct[]> | null = null;
+const products = () => {
+  productsCache ??= db().then(database => database.listProducts()).catch(error => {
+    productsCache = null;
+    throw error;
+  });
+  return productsCache;
+};
+const invalidateProducts = () => { productsCache = null; };
+
+const searchText = new WeakMap<MobileProduct, string>();
+const textOf = (product: MobileProduct) => {
+  let text = searchText.get(product);
+  if (text === undefined) {
+    text = `${product.name} ${product.barcode}`.toLocaleLowerCase('es');
+    searchText.set(product, text);
+  }
+  return text;
+};
 
 const toVariant = (product: MobileProduct): VariantWithProduct => ({
   id: product.id,
@@ -93,7 +112,7 @@ export async function listProducts(
 ): Promise<PaginatedResponse<ProductWithCategory>> {
   const query = filter.search?.trim().toLocaleLowerCase('es') ?? '';
   let found = (await products()).filter(product =>
-    (!query || `${product.name} ${product.barcode}`.toLocaleLowerCase('es').includes(query))
+    (!query || textOf(product).includes(query))
     && (!filter.stock_status || stockStatus(product.stock) === filter.stock_status));
   // Todos los productos recibidos están activos.
   if (filter.is_active === false || filter.variant_is_active === false) found = [];
@@ -137,7 +156,7 @@ export async function findByBarcode(barcode: string): Promise<VariantWithProduct
 export async function searchVariants(query: string): Promise<VariantWithProduct[]> {
   const normalized = query.trim().toLocaleLowerCase('es');
   return (await products())
-    .filter(product => `${product.name} ${product.barcode}`.toLocaleLowerCase('es').includes(normalized))
+    .filter(product => textOf(product).includes(normalized))
     .map(toVariant);
 }
 
@@ -168,9 +187,9 @@ export async function getInventoryValue(): Promise<InventoryValueDto> {
 }
 
 export async function getProductStockStats(productIds: number[]): Promise<ProductStockStatsDto[]> {
-  const list = await products();
+  const byId = new Map((await products()).map(item => [item.id, item]));
   return productIds.map(id => {
-    const product = list.find(item => item.id === id);
+    const product = byId.get(id);
     return {
       product_id: id,
       variant_count: product ? 1 : 0,
@@ -183,7 +202,9 @@ export async function getProductStockStats(productIds: number[]): Promise<Produc
 // ---------- Ventas ----------
 
 export async function createSale(dto: CreateSaleDto, storeId: string | null): Promise<SaleDetail> {
-  return (await db()).createSale(dto, storeId);
+  const sale = await (await db()).createSale(dto, storeId);
+  invalidateProducts();
+  return sale;
 }
 
 export async function getSale(id: number): Promise<SaleDetail> {
@@ -191,7 +212,9 @@ export async function getSale(id: number): Promise<SaleDetail> {
 }
 
 export async function voidSale(id: number, dto: VoidSaleDto): Promise<SaleDetail> {
-  return (await db()).voidSale(id, dto);
+  const sale = await (await db()).voidSale(id, dto);
+  invalidateProducts();
+  return sale;
 }
 
 export async function listSales(filter: SaleFilterDto = {}): Promise<SaleListResponse> {
@@ -272,9 +295,13 @@ export async function closeWorkday(
   reports: WorkerStoreReport[],
   stores: RouteStore[],
 ) {
-  return (await db()).closeWorkday(worker, reports, stores);
+  const workdays = await (await db()).closeWorkday(worker, reports, stores);
+  invalidateProducts();
+  return workdays;
 }
 
 export async function applyInventory(raw: unknown) {
-  return (await db()).applyInventory(raw);
+  const result = await (await db()).applyInventory(raw);
+  invalidateProducts();
+  return result;
 }
