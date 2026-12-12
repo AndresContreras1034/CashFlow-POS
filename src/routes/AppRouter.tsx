@@ -5,7 +5,7 @@ import { AppLayout } from '../components/layout/AppLayout';
 import { LicenseGate } from '../components/licensing/LicenseGate';
 import { StoreAssignmentsProvider } from '../context/StoreAssignments';
 import { TourHelpButton } from '../tour';
-import { useMobileLayout } from '../utils/mobileMode';
+import { isMobileApp, useMobileLayout } from '../utils/mobileMode';
 
 const Audit = React.lazy(() =>
   import('../pages/Audit/Audit').then(module => ({ default: module.Audit })),
@@ -42,8 +42,24 @@ const MobileWorkerSectionRoute: React.FC = () => (
   useMobileLayout() ? <Workers /> : <Navigate to="/inventory" replace />
 );
 
+/** En el celular baja en segundo plano las pantallas de uso diario, para que abran sin esperar. */
+const PrefetchMobileScreens: React.FC = () => {
+  React.useEffect(() => {
+    if (!isMobileApp()) return;
+    const timer = window.setTimeout(() => {
+      void import('../pages/Inventory/Inventory');
+      void import('../pages/Sales/Sales');
+      void import('../pages/SalesHistory/SalesHistory');
+      void import('../pages/Workers/Workers');
+    }, 800);
+    return () => window.clearTimeout(timer);
+  }, []);
+  return null;
+};
+
 export const AppRouter: React.FC = () => (
   <BrowserRouter>
+    <PrefetchMobileScreens />
     <StoreAssignmentsProvider>
       <LicenseGate>
         <AppLayout>

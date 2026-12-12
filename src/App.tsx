@@ -9,8 +9,15 @@ import { WorkerSetupGate } from './components/workers/WorkerSetupGate';
 
 function App() {
   useEffect(() => {
+    if (isMobileApp()) {
+      // Deja lista la base y los productos para que Inventario y Ventas abran al instante.
+      void import('./services/mobileApp.service')
+        .then(mobile => mobile.warmUp())
+        .catch((error: unknown) => console.error('No se pudo precargar la base del celular:', error));
+      return;
+    }
     // El celular no tiene backend de escritorio.
-    if (!isTauri() || isMobileApp()) return;
+    if (!isTauri()) return;
 
     void invoke('show_main_window').catch((error: unknown) => {
       console.error('No se pudo mostrar la ventana principal:', error);
