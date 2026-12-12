@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT status\n         FROM cash_sessions\n         WHERE id = $1\n         FOR UPDATE",
+  "query": "SELECT status\n         FROM cash_sessions\n         WHERE id = $1\n         FOR SHARE",
   "describe": {
     "columns": [
       {
@@ -18,5 +18,5 @@
       false
     ]
   },
-  "hash": "2210a0fe471a0a43da71aa98243664de594290cd1c3126b646ad837c847bbd67"
+  "hash": "1ecf9c22cd48cfc277ea26d33eee8749076722c716427a0d604098a7439dc8e1"
 }
