@@ -1,0 +1,19 @@
+{
+  "build": {
+    "devUrl": "http://localhost:5174",
+    "beforeDevCommand": "npm run dev -- --port 5174 --strictPort"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "CashFlow POS (móvil)",
+        "width": 420,
+        "height": 860,
+        "maximized": false,
+        "resizable": true,
+        "visible": false
+      }
+    ]
+  }
+}
