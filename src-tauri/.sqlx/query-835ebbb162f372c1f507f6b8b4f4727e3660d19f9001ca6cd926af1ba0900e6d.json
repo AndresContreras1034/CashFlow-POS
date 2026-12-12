@@ -50,7 +50,10 @@
                 "licensing",
                 "billing",
                 "system",
-                "debts"
+                "debts",
+                "customers",
+                "suppliers",
+                "backup"
               ]
             }
           }
