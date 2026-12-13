@@ -144,3 +144,40 @@ Verificación local después de la etapa: `tsc` ✅, vitest 318/318 ✅, `vite b
 | 6 | Observabilidad | 2 | 3 (falta "exportar diagnóstico", previsto para la etapa 3) |
 
 **Puntaje ponderado: 77 / 130 = 59 %** (antes 56 %). Los bloqueantes no cambian: seguridad y offline móvil.
+
+### Hallazgos que dejó la primera ejecución de la CI
+
+La CI corrió por primera vez todas las pruebas de integración contra PostgreSQL 18 en Linux y encontró tres problemas que no se veían en Windows:
+
+| Problema | Tipo | Corrección |
+|---|---|---|
+| `vite build` fallaba en Linux por dos imports de CSS con mayúsculas distintas a las del archivo | Real: rompía cualquier build fuera de Windows | `889db2f` |
+| `debt_today()` sin respaldo ante una zona horaria inválida (desde la migración 039): una zona dañada dejaba sin funcionar todo el módulo de deudas | Regresión real | `4d2c15d`, migración 041: la base rechaza zonas inválidas y corrige las existentes |
+| `r08` (cierre de caja simultáneo con una venta) esperaba la regla vieja de turno obligatorio | Prueba desactualizada tras `a617670` | `4d2c15d`; `DECISIONES_VENTAS.md` (M3) actualizado |
+
+---
+
+## 8. Avance — Etapa 2: usuarios, roles y auditoría real (rama `etapa2-usuarios`)
+
+Detalle de las decisiones en `docs/USUARIOS_Y_PERMISOS.md`.
+
+| Punto | Resultado |
+|---|---|
+| Usuarios con PIN | PIN de 4 a 8 dígitos con Argon2id; rechaza PIN triviales; bloqueo de 5 min tras 5 fallos; todo intento fallido queda auditado |
+| Roles | Cajero < supervisor < administrador |
+| Permisos en el backend | Tabla central `modules/auth/permissions.rs` aplicada antes de ejecutar cada uno de los 174 comandos; un comando sin regla queda solo para administradores; una prueba exige regla explícita para todos |
+| Autorización de supervisor | PIN del supervisor, un solo uso, ligada al comando, vence en 60 s, auditada (quién autorizó a quién) |
+| Actor de auditoría | Sale de la sesión en los 42 puntos donde antes lo mandaba el cliente |
+| Frontend | Primer administrador o restauración de backup al arrancar, entrada con PIN, cierre por inactividad (15 min), menú y rutas por rol, Ajustes → Usuarios |
+| Pruebas | 19 unitarias + 9 de integración en Rust; 11 en el frontend |
+
+Verificación local: `tsc` ✅, vitest 329/329 ✅, clippy `-D warnings` ✅, `cargo test --lib` 289 ✅ (5 requieren base de datos). **Falta probarla a mano en la app.**
+
+### Notas actualizadas
+
+| # | Dimensión | Antes | Después |
+|---|---|---|---|
+| 1 | Integridad de datos y dinero | 4 | 4 (el actor ya es confiable; queda la venta en efectivo sin turno, que es decisión del negocio) |
+| 2 | Seguridad | 2 | **4** (falta separar el rol de PostgreSQL de migraciones del de operación) |
+
+**Puntaje ponderado: 83 / 130 = 64 %.** Queda **un bloqueante**: offline móvil (etapa 4). Para un piloto de **Retail de escritorio** (sin la dimensión 3) el puntaje es 77 / 115 = **67 %**, y lo que falta es sobre todo la etapa 3 (instalación y actualización).
