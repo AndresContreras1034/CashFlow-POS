@@ -54,6 +54,8 @@ pub enum VoidSaleError {
     NotFound,
     NotCompleted(SaleStatus),
     CashSessionClosed,
+    /// El efectivo de la venta entró a una caja: devolverlo exige un turno abierto.
+    CashSessionRequired,
 }
 
 pub enum AssignCustomerError {
@@ -602,6 +604,20 @@ pub async fn void_sale(
     )
     .fetch_optional(&mut *tx)
     .await?;
+    // ¿El efectivo entró a una caja? Las ventas sin turno y las importadas
+    // del celular no tienen entrada: devolverlas no debe restar de un turno
+    // al que ese dinero nunca llegó.
+    let cash_in_drawer = cash_net > 0
+        && sqlx::query_scalar::<_, bool>(
+            "SELECT EXISTS (SELECT 1 FROM cash_movements \
+             WHERE sale_id = $1 AND movement_type = 'sale_in')",
+        )
+        .bind(id)
+        .fetch_one(&mut *tx)
+        .await?;
+    if cash_in_drawer && session_id.is_none() {
+        return Err(VoidSaleError::CashSessionRequired);
+    }
     let items = sqlx::query_as::<_, SaleItem>(
         "SELECT id, sale_id, variant_id, quantity, unit_price, unit_cost, discount, tax, subtotal \
          FROM sale_items WHERE sale_id = $1 ORDER BY id",
@@ -647,7 +663,7 @@ pub async fn void_sale(
         .await?;
     }
 
-    if cash_net > 0 {
+    if cash_in_drawer {
         if let Some(session_id) = session_id {
             let movement = cash_repo::create_movement(
                 &mut tx,
@@ -708,6 +724,9 @@ pub async fn void_sale(
             metadata: Some(json!({
                 "reason": dto.reason.trim(),
                 "cash_refunded": cash_net,
+                // false: el efectivo nunca entró a una caja (venta sin turno o
+                // del celular); la devolución no movió ningún turno.
+                "cash_from_drawer": cash_in_drawer,
                 "units": units,
                 "session_id": session_id
             })),
