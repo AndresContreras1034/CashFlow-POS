@@ -1,9 +1,15 @@
 /**
  * Base de datos SQLite del celular.
  *
- * Cada operación escribe con una sola sentencia, así que no hace falta abrir
- * transacciones (el plugin SQL de Tauri no garantiza la misma conexión entre
- * llamadas). El stock y lo "ya enviado" se calculan, no se guardan aparte.
+ * El plugin SQL de Tauri no garantiza la misma conexión entre llamadas, así
+ * que no se usan transacciones (BEGIN/COMMIT). En su lugar:
+ *   - cada escritura que importa es una sola sentencia (atómica por sí sola);
+ *   - las escrituras pasan de una en una (`serial`), así dos toques rápidos
+ *     no venden dos veces el mismo stock;
+ *   - las operaciones de varias sentencias son idempotentes (repetirlas no daña).
+ * El stock y lo "ya enviado" se calculan, no se guardan aparte.
+ *
+ * El esquema se versiona con `PRAGMA user_version` (ver MIGRATIONS).
  *
  * `customers` y `visits` usan los mismos nombres de columna que la base del
  * administrador, para que la información viaje sin traducciones.
@@ -28,7 +34,12 @@ export interface MobileProduct {
   stock: number;
 }
 
-const SCHEMA = [
+/**
+ * Migraciones del celular. La posición en la lista es la versión: la 1 es el
+ * esquema original (con IF NOT EXISTS, así los celulares que ya lo tienen la
+ * aceptan sin cambios). **Nunca edites una migración publicada: agrega otra.**
+ */
+const SCHEMA_V1 = [
   `CREATE TABLE IF NOT EXISTS products (
      id INTEGER PRIMARY KEY,
      barcode TEXT NOT NULL UNIQUE,
@@ -84,6 +95,51 @@ const SCHEMA = [
      PRIMARY KEY (worker_id, customer_id, report_date)
    )`,
 ];
+
+export const MIGRATIONS: readonly (readonly string[])[] = [SCHEMA_V1];
+
+/** Aplica las migraciones pendientes y deja `user_version` en la última. */
+export async function migrate(db: SqlDb, migrations: readonly (readonly string[])[] = MIGRATIONS): Promise<number> {
+  const [row] = await db.select<{ user_version: number }[]>('PRAGMA user_version');
+  const current = row?.user_version ?? 0;
+  if (current > migrations.length) {
+    throw new Error(
+      `Los datos de este celular son de una versión más nueva de la app (esquema ${current}). Actualiza la app antes de usarla.`,
+    );
+  }
+  for (let version = current + 1; version <= migrations.length; version += 1) {
+    for (const statement of migrations[version - 1]) await db.execute(statement);
+    // PRAGMA no admite parámetros; `version` es un entero nuestro.
+    await db.execute(`PRAGMA user_version = ${version}`);
+  }
+  return migrations.length;
+}
+
+/** Ejecuta las tareas de una en una, en orden de llegada. */
+function serialQueue() {
+  let tail: Promise<unknown> = Promise.resolve();
+  return <T>(task: () => Promise<T>): Promise<T> => {
+    const run = tail.then(task, task);
+    tail = run.catch(() => undefined);
+    return run;
+  };
+}
+
+/** Respaldo completo del celular: ventas pendientes incluidas. */
+export interface MobileBackup {
+  type: 'mobile_backup';
+  schema_version: number;
+  generated_at: string;
+  products: { id: number; barcode: string; name: string; price: number }[];
+  sales: { id: number; idempotency_key: string | null; data: string }[];
+  snapshots: { id: number; payload: string }[];
+  exports: { id: number; workdays: string; sent_sales: string; sent_reports: string }[];
+  customers: Record<string, unknown>[];
+  visits: Record<string, unknown>[];
+}
+
+/** Orden de inserción: padres antes que hijos (visits referencia customers). */
+const BACKUP_TABLES = ['products', 'sales', 'snapshots', 'exports', 'customers', 'visits'] as const;
 
 /**
  * Existencias del último inventario menos las ventas que el administrador aún no incluye.
@@ -145,7 +201,8 @@ export const reportKey = (report: WorkerStoreReport): string =>
   `${report.report_date}:${report.store_id}:${report.submitted_at}`;
 
 export async function openMobileDb(db: SqlDb) {
-  for (const statement of SCHEMA) await db.execute(statement);
+  const schemaVersion = await migrate(db);
+  const serial = serialQueue();
 
   const listProducts = () => db.select<MobileProduct[]>(PRODUCTS_WITH_STOCK);
 
@@ -213,7 +270,10 @@ export async function openMobileDb(db: SqlDb) {
     return new Set(rows.map(row => Number(row.key)));
   }
 
-  async function createSale(dto: CreateSaleDto, storeId: string | null): Promise<SaleDetail> {
+  const createSale = (dto: CreateSaleDto, storeId: string | null) =>
+    serial(() => createSaleNow(dto, storeId));
+
+  async function createSaleNow(dto: CreateSaleDto, storeId: string | null): Promise<SaleDetail> {
     const key = dto.idempotency_key?.trim() || null;
     const findByKey = async () => {
       if (!key) return null;
@@ -291,15 +351,17 @@ export async function openMobileDb(db: SqlDb) {
         item_id: line.id, product_name: line.product.name, sku: null, attributes: {},
       })),
     };
-    await db.execute(
-      'INSERT INTO sales (idempotency_key, data) VALUES ($1, $2)',
+    // RETURNING da el id de esta venta (antes MAX(id) podía dar el de otra).
+    const [row] = await db.select<{ id: number }[]>(
+      'INSERT INTO sales (idempotency_key, data) VALUES ($1, $2) RETURNING id',
       [key, JSON.stringify(sale)],
     );
-    const [row] = await db.select<{ id: number }[]>('SELECT MAX(id) AS id FROM sales');
     return getSale(row.id);
   }
 
-  async function voidSale(id: number, dto: VoidSaleDto): Promise<SaleDetail> {
+  const voidSale = (id: number, dto: VoidSaleDto) => serial(() => voidSaleNow(id, dto));
+
+  async function voidSaleNow(id: number, dto: VoidSaleDto): Promise<SaleDetail> {
     const sale = await getSale(id);
     if ((await sentSaleIds()).has(id)) {
       throw new Error('Esta venta ya se envió al administrador; pídele a él que la anule.');
@@ -334,7 +396,10 @@ export async function openMobileDb(db: SqlDb) {
     }));
   }
 
-  async function saveStore(store: RouteStore, workerId: string, now: Date = new Date()): Promise<void> {
+  const saveStore = (store: RouteStore, workerId: string, now: Date = new Date()) =>
+    serial(() => saveStoreNow(store, workerId, now));
+
+  async function saveStoreNow(store: RouteStore, workerId: string, now: Date): Promise<void> {
     await db.execute(
       `INSERT INTO customers (id, name, address, city, latitude, longitude, created_by, created_at)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
@@ -352,7 +417,9 @@ export async function openMobileDb(db: SqlDb) {
     [workerId],
   );
 
-  async function saveReports(reports: WorkerStoreReport[]): Promise<void> {
+  const saveReports = (reports: WorkerStoreReport[]) => serial(() => saveReportsNow(reports));
+
+  async function saveReportsNow(reports: WorkerStoreReport[]): Promise<void> {
     for (const report of reports) {
       await db.execute(
         `INSERT INTO visits (worker_id, customer_id, report_date, outcome, no_sale_reason,
@@ -389,7 +456,14 @@ export async function openMobileDb(db: SqlDb) {
   }
 
   /** Genera las jornadas pendientes. Quedan marcadas como enviadas al guardarse. */
-  async function closeWorkday(
+  const closeWorkday = (
+    worker: WorkerProfile,
+    reports: WorkerStoreReport[],
+    stores: RouteStore[],
+    now: Date = new Date(),
+  ) => serial(() => closeWorkdayNow(worker, reports, stores, now));
+
+  async function closeWorkdayNow(
     worker: WorkerProfile,
     reports: WorkerStoreReport[],
     stores: RouteStore[],
@@ -427,7 +501,9 @@ export async function openMobileDb(db: SqlDb) {
    * Aplica el inventario del administrador. Los productos nuevos solo se crean
    * si el archivo trae su precio.
    */
-  async function applyInventory(
+  const applyInventory = (raw: unknown) => serial(() => applyInventoryNow(raw));
+
+  async function applyInventoryNow(
     raw: unknown,
   ): Promise<{ generatedOn: string; updated: number; withoutPrice: string[] }> {
     const snapshot = parseInventorySnapshot(raw);
@@ -453,9 +529,71 @@ export async function openMobileDb(db: SqlDb) {
     return { generatedOn: snapshot.generated_on, updated, withoutPrice };
   }
 
+  /** Copia de todas las tablas, para guardarla fuera del celular. */
+  const exportBackup = (now: Date = new Date()) => serial(async (): Promise<MobileBackup> => {
+    const all = <T>(table: string) => db.select<T[]>(`SELECT * FROM ${table} ORDER BY rowid`);
+    return {
+      type: 'mobile_backup',
+      schema_version: schemaVersion,
+      generated_at: now.toISOString(),
+      products: await all('products'),
+      sales: await all('sales'),
+      snapshots: await all('snapshots'),
+      exports: await all('exports'),
+      customers: await all('customers'),
+      visits: await all('visits'),
+    };
+  });
+
+  /**
+   * Restaura un respaldo en un celular sin ventas (equipo nuevo o
+   * reinstalado). Conserva los ids de las ventas: el administrador los usa
+   * para no importar dos veces la misma venta.
+   */
+  const restoreBackup = (raw: unknown) => serial(async () => {
+    const backup = parseMobileBackup(raw, schemaVersion);
+    const [{ count }] = await db.select<{ count: number }[]>('SELECT COUNT(*) AS count FROM sales');
+    if (count > 0) {
+      throw new Error('Este celular ya tiene ventas. Solo se restaura un respaldo en un celular sin ventas.');
+    }
+    // Se vacía en orden inverso al de inserción (hijos primero).
+    for (const table of [...BACKUP_TABLES].reverse()) {
+      await db.execute(`DELETE FROM ${table}`);
+    }
+    for (const table of BACKUP_TABLES) {
+      for (const row of backup[table] as Record<string, unknown>[]) {
+        const columns = Object.keys(row);
+        if (columns.length === 0 || columns.some(column => !/^[a-z_]+$/.test(column))) {
+          throw new Error('El respaldo está dañado.');
+        }
+        await db.execute(
+          `INSERT INTO ${table} (${columns.join(', ')}) VALUES (${columns.map((_, i) => `$${i + 1}`).join(', ')})`,
+          columns.map(column => row[column]),
+        );
+      }
+    }
+    return { sales: backup.sales.length, generatedAt: backup.generated_at };
+  });
+
   return {
+    exportBackup, restoreBackup,
     listProducts, listSales, listSalesPage, getSale, createSale, voidSale,
     pendingWork, lastExport, closeWorkday, applyInventory,
     listStores, saveStore, listReports, saveReports,
   };
+}
+
+/** Valida la forma del respaldo antes de tocar la base. */
+export function parseMobileBackup(raw: unknown, currentSchema: number = MIGRATIONS.length): MobileBackup {
+  const value = raw as Partial<MobileBackup> | null;
+  if (!value || typeof value !== 'object' || value.type !== 'mobile_backup') {
+    throw new Error('El archivo no es un respaldo del celular de CashFlow.');
+  }
+  if (typeof value.schema_version !== 'number' || value.schema_version > currentSchema) {
+    throw new Error('El respaldo es de una versión más nueva de la app. Actualiza la app primero.');
+  }
+  for (const table of BACKUP_TABLES) {
+    if (!Array.isArray(value[table])) throw new Error(`El respaldo está incompleto: falta ${table}.`);
+  }
+  return value as MobileBackup;
 }

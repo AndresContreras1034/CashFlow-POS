@@ -9,7 +9,8 @@ import type {
 } from '../types';
 import type { WorkerProfile } from '../types/workforce';
 import type { RouteStore } from '../utils/routeStores';
-import { readStored, removeStored } from '../utils/mobileStorage';
+import { readStored, removeStored, writeStored } from '../utils/mobileStorage';
+import { saveJsonFile } from '../utils/saveFile';
 import { parseWorkerStoreReports, type WorkerStoreReport } from '../utils/workerStoreReports';
 
 const LOW_STOCK = 5;
@@ -318,6 +319,29 @@ export async function closeWorkday(
 
 export async function applyInventory(raw: unknown) {
   const result = await (await db()).applyInventory(raw);
+  invalidateProducts();
+  return result;
+}
+
+// ---------- Respaldo del celular ----------
+
+const LAST_BACKUP_KEY = 'cashflow.mobile.lastBackupAt';
+
+/** Fecha (ISO) del último respaldo guardado desde este celular. */
+export const lastMobileBackupAt = (): string | null => readStored<string>(LAST_BACKUP_KEY);
+
+/** Guarda un archivo con todo lo del celular. false si la persona canceló. */
+export async function exportMobileBackup(): Promise<boolean> {
+  const backup = await (await db()).exportBackup();
+  const stamp = backup.generated_at.slice(0, 16).replace(/[:T]/g, '-');
+  const saved = await saveJsonFile(`cashflow-respaldo-celular-${stamp}.json`, backup);
+  if (saved) writeStored(LAST_BACKUP_KEY, backup.generated_at);
+  return saved;
+}
+
+/** Solo en un celular sin ventas (nuevo o reinstalado). */
+export async function restoreMobileBackup(raw: unknown): Promise<{ sales: number; generatedAt: string }> {
+  const result = await (await db()).restoreBackup(raw);
   invalidateProducts();
   return result;
 }

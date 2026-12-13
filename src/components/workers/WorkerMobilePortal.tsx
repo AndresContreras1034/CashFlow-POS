@@ -21,6 +21,7 @@ import { buildGoogleMapsRouteSegments } from '../../utils/googleMapsRoute';
 import { WorkerStoreLocationMap } from './WorkerStoreLocationMap';
 import { WorkerDayPanel } from './WorkerDayPanel';
 import { getPendingSummary, listReports, listSales, saveReports } from '../../services/mobileApp.service';
+import { MobileBackupCard } from './MobileBackupCard';
 import './WorkerMobilePortal.css';
 
 const reportsStorageKey = () => `cashflow-worker-store-reports:${getWorkerProfile().id}`;
@@ -706,6 +707,7 @@ export default function WorkerMobilePortal() {
           <WorkerDayPanel worker={worker} reports={ownReports} stores={stores} />
           {error && <p className="worker-portal-message worker-portal-message--error" role="alert">{error}</p>}
           {notice && <p className="worker-portal-message" role="status">{notice}</p>}
+          {isMobileApp() && <MobileBackupCard pendingSales={pending?.sales ?? 0} />}
           <section className="worker-portal-card worker-portal-transfer">
             <div className="worker-portal-section-heading">
               <h2>Copia de mis informes</h2>
