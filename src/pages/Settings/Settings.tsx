@@ -23,10 +23,11 @@ import { BackupSettingsForm } from '../../components/backup/BackupSettingsForm';
 import { CommercialEventsSettings } from '../../components/settings/CommercialEventsSettings';
 import { AiAdvisorSettings } from '../../components/settings/AiAdvisorSettings';
 import { TourPanel } from '../../tour';
+import { UpdatePanel } from '../../components/updates/UpdatePanel';
 import { UsersSettings } from '../../components/auth/UsersSettings';
 import './Settings.css';
 
-type Section = 'users' | 'business' | 'money' | 'regional' | 'inventory' | 'ticket' | 'appearance' | 'navigation' | 'shortcuts' | 'calendar' | 'backup' | 'ai' | 'developer' | 'tutorial';
+type Section = 'users' | 'updates' | 'business' | 'money' | 'regional' | 'inventory' | 'ticket' | 'appearance' | 'navigation' | 'shortcuts' | 'calendar' | 'backup' | 'ai' | 'developer' | 'tutorial';
 
 const SECTION_GROUPS: { title: string; items: { id: Section; label: string; hint: string }[] }[] = [
   {
@@ -53,6 +54,7 @@ const SECTION_GROUPS: { title: string; items: { id: Section; label: string; hint
     items: [
       { id: 'users', label: 'Usuarios', hint: 'Acceso y contraseñas' },
       { id: 'backup', label: 'Copias de seguridad', hint: 'Protege tus datos' },
+      { id: 'updates', label: 'Actualizaciones', hint: 'Versión instalada y nuevas' },
       { id: 'ai', label: 'Asesor de IA', hint: 'Recomendaciones de ventas' },
       { id: 'tutorial', label: 'Tutoriales', hint: 'Aprende a usar la app' },
       { id: 'developer', label: 'Desarrollador', hint: 'Diagnóstico técnico' },
@@ -995,6 +997,18 @@ export const Settings: React.FC = () => {
 
         {section === 'users' && <UsersSettings onToast={addToast} />}
 
+        {section === 'updates' && (
+          <section className="settings-section">
+            <h2 className="settings-section-title">Actualizaciones</h2>
+            <p className="settings-hint">
+              Las actualizaciones vienen firmadas: la app solo instala las publicadas para esta
+              versión de CashFlow. Antes de instalar se hace un backup, que es lo que permite volver
+              a la versión anterior si algo sale mal.
+            </p>
+            <UpdatePanel />
+          </section>
+        )}
+
         {section === 'ai' && <AiAdvisorSettings />}
 
         {section === 'calendar' && <CommercialEventsSettings onToast={addToast} />}
@@ -1043,7 +1057,7 @@ export const Settings: React.FC = () => {
           </section>
         )}
 
-        {section !== 'backup' && section !== 'tutorial' && section !== 'navigation' && section !== 'users' && (
+        {section !== 'backup' && section !== 'tutorial' && section !== 'navigation' && section !== 'users' && section !== 'updates' && (
           <div className={dirty ? 'form-actions form-actions--dirty' : 'form-actions'}>
             {dirty && <span className="settings-unsaved" role="status">Tienes cambios sin guardar</span>}
             <button

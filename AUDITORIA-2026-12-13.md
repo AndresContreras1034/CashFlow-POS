@@ -222,7 +222,8 @@ Cada etapa se cierra solo cuando cumple su **criterio de salida**. El puntaje se
 > - ✅ Errores tipados en la importación de jornadas (`WorkdayImportError`): el usuario ve un mensaje claro con un código (`JOR-ARCHIVO`, `JOR-VERSION`, `JOR-FIRMA`, `JOR-DUPLICADA`, `JOR-BD`, `JOR-INTERNO`) y el detalle técnico va al log con el mismo código. Las ventas rechazadas por formato ya no muestran el error de serde. Cada importación deja en el log export_id, celular y conteos.
 > - ✅ CI traído de `etapa1-produccion` (frontend: tsc, vitest, build, npm audit; backend: clippy `-D warnings` y pruebas contra PostgreSQL 18), con las dependencias npm actualizadas (`npm audit`: 0 vulnerabilidades) y la corrección de mayúsculas en imports de CSS.
 > - ✅ Paso *Pruebas críticas* en CI: inicio de sesión, restauración de punta a punta (`tests/backup_restore.rs`, nueva: respaldo → cambios → restauración → verificación y auditoría), descifrado manual y firma/importación de jornadas. `backup_restore.rs`, `backup_service.rs` y `backup_retention.rs` estaban vacíos; el primero ya tiene contenido.
-> - ⏳ Pendiente: ver el CI en verde en GitHub (las pruebas con base no corren en el PostgreSQL local por su `pg_hba`); ensayo real de restauración sobre una copia de producción; activar la tarea programada en un equipo de tienda; `backup_service.rs` y `backup_retention.rs` siguen vacíos.
+> - ✅ CI en verde en GitHub (commit `fa7a136`): frontend y backend, incluidas las pruebas críticas con PostgreSQL 18. El primer intento falló en clippy por dos funciones que solo usa Windows; corregido.
+> - ⏳ Pendiente: ensayo real de restauración sobre una copia de producción; activar la tarea programada en un equipo de tienda; `backup_service.rs` y `backup_retention.rs` siguen vacíos.
 
 ### Etapa 4 — Entrega e instalación
 
@@ -237,6 +238,13 @@ Cada etapa se cierra solo cuando cumple su **criterio de salida**. El puntaje se
 
 **Criterio de salida:** una instalación limpia y una actualización se hacen sin abrir archivos de configuración; existe un rollback probado.
 **Notas:** Despliegue 1→3. **Puntaje:** 85/130 ≈ **65 %**.
+
+> **Avance (2026-12-13):**
+>
+> - ✅ Asistente de conexión (`src-tauri/src/db/setup.rs`, `DbSetupGate`): sin `.env` o con PostgreSQL caído, la app no se cierra; pide los datos, los prueba, crea la base si falta, guarda el `.env` y se reinicia. El motivo se explica sin jerga (servicio detenido, contraseña, base inexistente, `pg_hba`). Solo funciona sin base configurada: con la app operando, el control de comandos lo bloquea. Probado arrancando con un puerto sin servidor: la app queda abierta en modo de configuración.
+> - ✅ Actualizador firmado (`tauri-plugin-updater`) con **canal propio** `rutas-pc-estable`: la otra línea del producto usa `releases/latest` del mismo repositorio; esta usa etiquetas `rutas-pc-v*` publicadas como prerelease y una promoción explícita. Aviso al iniciar sesión y Ajustes → Actualizaciones, con backup previo.
+> - ✅ Flujo de publicación `.github/workflows/release-rutas-pc.yml` (borrador + promoción), `scripts/bump-version.mjs`, comprobación de versión en CI, `CHANGELOG.md` y `docs/PUBLICAR_VERSION.md` con el procedimiento para volver atrás.
+> - ⏳ Pendiente: certificado de firma de código de Windows (compra); secretos `TAURI_SIGNING_PRIVATE_KEY*` en GitHub (si la otra línea ya los cargó, sirven: es la misma clave); primera publicación real y **ensayo del rollback** (instalar → actualizar → volver con el backup).
 
 ### Etapa 5 — Piloto controlado y pulido
 
