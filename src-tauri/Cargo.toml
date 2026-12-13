@@ -47,7 +47,7 @@ hex = "0.4"
 reqwest = { version = "0.12", features = ["json"] }
 
 # ==========================================
-# ConfiguraciÃƒÂ³n
+# Configuración
 # ==========================================
 
 dotenvy = "0.15"
@@ -66,17 +66,17 @@ tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 tracing-appender = "0.2"
 
 # ==========================================
-# Excel / ImportaciÃƒÂ³n masiva
+# Excel / Importación masiva
 # ==========================================
 
 calamine = "0.26"
 
 # ==========================================
-# Logo / imÃƒÂ¡genes para ESC/POS
+# Logo / imágenes para ESC/POS
 # ==========================================
 #
-# Se utiliza ÃƒÂºnicamente para leer el JPG del
-# logo y convertirlo a bitmap monocromÃƒÂ¡tico.
+# Se utiliza únicamente para leer el JPG del
+# logo y convertirlo a bitmap monocromático.
 #
 
 image = { version = "0.25", default-features = false, features = ["jpeg"] }
@@ -96,7 +96,7 @@ tauri-plugin-updater = "2"
 tauri-plugin-process = "2"
 
 # ==========================================
-# ImpresiÃƒÂ³n tÃƒÂ©rmica ESC/POS
+# Impresión térmica ESC/POS
 # Windows Spooler
 # ==========================================
 

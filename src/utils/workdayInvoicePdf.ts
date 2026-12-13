@@ -1,14 +1,17 @@
 import { jsPDF } from 'jspdf';
-import logoData from '../assets/mundo-de-sabores-logo.png?inline';
+// Copia reducida del logo (450 px, JPEG): se imprime a 37 mm, y el original
+// de 442 kB inflaba la app y cada PDF.
+import logoData from '../assets/mundo-de-sabores-logo-factura.jpg?inline';
 import type { WorkdayExport, WorkdaySale } from '../types/workforce';
+import type { InvoiceOrientation, WorkdayInvoice } from './workdayInvoices';
 import { formatMoney } from './format';
 
-export type InvoiceOrientation = 'portrait' | 'landscape';
-
-export interface WorkdayInvoice {
-  workday: WorkdayExport;
-  sale: WorkdaySale;
-}
+// jsPDF pesa ~400 kB: este módulo solo se carga al generar un PDF
+// (import dinámico). Lo que no dibuja vive en ./workdayInvoices.
+export type { InvoiceOrientation, WorkdayInvoice } from './workdayInvoices';
+export {
+  collectWorkdayInvoices, filterWorkdayInvoicesByDate, invoiceFileName,
+} from './workdayInvoices';
 
 const COLORS = {
   ink: [55, 55, 55] as const,
@@ -99,7 +102,7 @@ function drawInvoice(
   for (const width of columns) columnX.push(columnX[columnX.length - 1] + width);
 
   const drawBrandHeader = () => {
-    pdf.addImage(logoData, 'PNG', margin, y, 37, 25.3);
+    pdf.addImage(logoData, 'JPEG', margin, y, 37, 25.3);
     const businessX = margin + 43;
     pdf.setFont('times', 'bolditalic');
     pdf.setFontSize(15);
@@ -257,21 +260,4 @@ export function createWorkdayInvoicesPdf(
   const pdf = createPdf(orientation);
   invoices.forEach((invoice, index) => drawInvoice(pdf, invoice, orientation, index === 0));
   return pdf;
-}
-
-export function collectWorkdayInvoices(workdays: WorkdayExport[]): WorkdayInvoice[] {
-  return workdays.flatMap(workday =>
-    workday.sales
-      .filter(sale => sale.status === 'completed')
-      .map(sale => ({ workday, sale })),
-  ).sort((a, b) => a.sale.created_at.localeCompare(b.sale.created_at));
-}
-
-export function filterWorkdayInvoicesByDate(invoices: WorkdayInvoice[], date: string | null): WorkdayInvoice[] {
-  if (!date) return invoices;
-  return invoices.filter(invoice => invoice.workday.shift.opened_at.slice(0, 10) === date);
-}
-
-export function invoiceFileName(value: string): string {
-  return value.trim().replace(/[<>:"/\\|?*\u0000-\u001f]/g, '-').replace(/\s+/g, '-').slice(0, 80) || 'facturas';
 }

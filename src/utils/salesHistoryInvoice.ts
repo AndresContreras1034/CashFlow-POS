@@ -1,6 +1,6 @@
 import type { CustomerOverview, SaleDetail } from '../types';
 import type { WorkdayExport } from '../types/workforce';
-import type { WorkdayInvoice } from './workdayInvoicePdf';
+import type { WorkdayInvoice } from './workdayInvoices';
 
 export function createSalesHistoryInvoice(
   sale: SaleDetail,
