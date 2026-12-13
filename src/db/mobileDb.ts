@@ -107,6 +107,8 @@ const SCHEMA_V2 = [
 export const MIGRATIONS: readonly (readonly string[])[] = [SCHEMA_V1, SCHEMA_V2];
 
 const RESTORE_MARKER = 'restore_in_progress';
+export const RESTORE_INCOMPLETE_MESSAGE =
+  'Una restauración del respaldo quedó a medias. Vuelve a restaurar el respaldo antes de seguir.';
 const COLUMN_NAME = /^[a-z_]+$/;
 
 /** Aplica las migraciones pendientes y deja `user_version` en la última. */
@@ -151,6 +153,7 @@ export interface MobileBackup {
 
 /** Orden de inserción: padres antes que hijos (visits referencia customers). */
 const BACKUP_TABLES = ['products', 'sales', 'snapshots', 'exports', 'customers', 'visits'] as const;
+type BackupTable = (typeof BACKUP_TABLES)[number];
 
 /**
  * Existencias del último inventario menos las ventas que el administrador aún no incluye.
@@ -281,8 +284,21 @@ export async function openMobileDb(db: SqlDb) {
     return new Set(rows.map(row => Number(row.key)));
   }
 
+  const restoreInProgress = async () =>
+    (await db.select<{ value: string }[]>('SELECT value FROM meta WHERE key = $1', [RESTORE_MARKER])).length > 0;
+
+  /**
+   * Escrituras del trabajo diario. Con una restauración a medias no se
+   * permiten: repetir la restauración borra las tablas y se llevaría lo que
+   * se hubiera hecho mientras tanto.
+   */
+  const writable = <T>(operation: () => Promise<T>) => serial(async () => {
+    if (await restoreInProgress()) throw new Error(RESTORE_INCOMPLETE_MESSAGE);
+    return operation();
+  });
+
   const createSale = (dto: CreateSaleDto, storeId: string | null) =>
-    serial(() => createSaleNow(dto, storeId));
+    writable(() => createSaleNow(dto, storeId));
 
   async function createSaleNow(dto: CreateSaleDto, storeId: string | null): Promise<SaleDetail> {
     const key = dto.idempotency_key?.trim() || null;
@@ -370,7 +386,7 @@ export async function openMobileDb(db: SqlDb) {
     return getSale(row.id);
   }
 
-  const voidSale = (id: number, dto: VoidSaleDto) => serial(() => voidSaleNow(id, dto));
+  const voidSale = (id: number, dto: VoidSaleDto) => writable(() => voidSaleNow(id, dto));
 
   async function voidSaleNow(id: number, dto: VoidSaleDto): Promise<SaleDetail> {
     const sale = await getSale(id);
@@ -408,7 +424,7 @@ export async function openMobileDb(db: SqlDb) {
   }
 
   const saveStore = (store: RouteStore, workerId: string, now: Date = new Date()) =>
-    serial(() => saveStoreNow(store, workerId, now));
+    writable(() => saveStoreNow(store, workerId, now));
 
   async function saveStoreNow(store: RouteStore, workerId: string, now: Date): Promise<void> {
     await db.execute(
@@ -428,7 +444,7 @@ export async function openMobileDb(db: SqlDb) {
     [workerId],
   );
 
-  const saveReports = (reports: WorkerStoreReport[]) => serial(() => saveReportsNow(reports));
+  const saveReports = (reports: WorkerStoreReport[]) => writable(() => saveReportsNow(reports));
 
   async function saveReportsNow(reports: WorkerStoreReport[]): Promise<void> {
     for (const report of reports) {
@@ -472,7 +488,7 @@ export async function openMobileDb(db: SqlDb) {
     reports: WorkerStoreReport[],
     stores: RouteStore[],
     now: Date = new Date(),
-  ) => serial(() => closeWorkdayNow(worker, reports, stores, now));
+  ) => writable(() => closeWorkdayNow(worker, reports, stores, now));
 
   async function closeWorkdayNow(
     worker: WorkerProfile,
@@ -512,7 +528,7 @@ export async function openMobileDb(db: SqlDb) {
    * Aplica el inventario del administrador. Los productos nuevos solo se crean
    * si el archivo trae su precio.
    */
-  const applyInventory = (raw: unknown) => serial(() => applyInventoryNow(raw));
+  const applyInventory = (raw: unknown) => writable(() => applyInventoryNow(raw));
 
   async function applyInventoryNow(
     raw: unknown,
@@ -561,23 +577,13 @@ export async function openMobileDb(db: SqlDb) {
    * reinstalado). Conserva los ids de las ventas: el administrador los usa
    * para no importar dos veces la misma venta.
    */
-  const restoreInProgress = async () =>
-    (await db.select<{ value: string }[]>('SELECT value FROM meta WHERE key = $1', [RESTORE_MARKER])).length > 0;
-
   /** true si una restauración se cortó a mitad: hay que volver a restaurar. */
   const isRestoreIncomplete = () => restoreInProgress();
 
   const restoreBackup = (raw: unknown) => serial(async () => {
     const backup = parseMobileBackup(raw, schemaVersion);
-    // Todo se valida antes de borrar nada.
-    for (const table of BACKUP_TABLES) {
-      for (const row of backup[table] as Record<string, unknown>[]) {
-        const columns = row && typeof row === 'object' ? Object.keys(row) : [];
-        if (columns.length === 0 || columns.some(column => !COLUMN_NAME.test(column))) {
-          throw new Error('El respaldo está dañado.');
-        }
-      }
-    }
+    // Todo se valida antes de borrar nada, contra las tablas reales.
+    await validateBackupRows(backup);
     // Una restauración cortada se puede repetir; si no, no se pisa trabajo
     // del celular que aún no se ha enviado.
     if (!(await restoreInProgress())) {
@@ -615,6 +621,49 @@ export async function openMobileDb(db: SqlDb) {
     await db.execute('DELETE FROM meta WHERE key = $1', [RESTORE_MARKER]);
     return { sales: backup.sales.length, generatedAt: backup.generated_at };
   });
+
+  /**
+   * Cada fila debe poder insertarse: columnas que existen, obligatorias
+   * presentes y referencias (visita → tienda) que estén en el respaldo.
+   */
+  async function validateBackupRows(backup: MobileBackup) {
+    const damaged = (detail: string) => new Error(`El respaldo está dañado (${detail}).`);
+    for (const table of BACKUP_TABLES) {
+      const info = await db.select<{ name: string; type: string; notnull: number; dflt_value: unknown; pk: number }[]>(
+        `PRAGMA table_info(${table})`,
+      );
+      const known = new Set(info.map(column => column.name));
+      // Un único INTEGER PRIMARY KEY lo asigna SQLite si falta; el resto de
+      // columnas NOT NULL sin valor por defecto debe venir en el respaldo.
+      const keyColumns = info.filter(column => column.pk > 0);
+      const autoId = keyColumns.length === 1 && keyColumns[0].type.toUpperCase() === 'INTEGER'
+        ? keyColumns[0].name
+        : null;
+      const required = info
+        .filter(column => column.name !== autoId)
+        .filter(column => (column.notnull || column.pk > 0) && column.dflt_value === null)
+        .map(column => column.name);
+      const references = await db.select<{ table: string; from: string; to: string }[]>(
+        `PRAGMA foreign_key_list(${table})`,
+      );
+      for (const row of backup[table] as Record<string, unknown>[]) {
+        const columns = row && typeof row === 'object' ? Object.keys(row) : [];
+        if (columns.length === 0) throw damaged(`fila vacía en ${table}`);
+        const unknown = columns.find(column => !COLUMN_NAME.test(column) || !known.has(column));
+        if (unknown) throw damaged(`columna ${unknown} en ${table}`);
+        const missing = required.find(column => row[column] === null || row[column] === undefined);
+        if (missing) throw damaged(`falta ${missing} en ${table}`);
+        for (const reference of references) {
+          const value = row[reference.from];
+          if (value === null || value === undefined) continue;
+          const parent = backup[reference.table as BackupTable] as Record<string, unknown>[] | undefined;
+          if (!parent?.some(parentRow => parentRow[reference.to] === value)) {
+            throw damaged(`${table}.${reference.from} = ${String(value)} no está en ${reference.table}`);
+          }
+        }
+      }
+    }
+  }
 
   return {
     exportBackup, restoreBackup, isRestoreIncomplete,
