@@ -4,6 +4,7 @@ pub mod dto;
 pub mod events;
 pub mod handlers;
 pub mod metadata;
+pub mod mirror;
 pub mod models;
 pub mod notify;
 pub mod pg_tools;

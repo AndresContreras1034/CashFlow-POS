@@ -117,6 +117,31 @@ pub async fn update_backup_settings(
 }
 
 #[tauri::command]
+pub async fn get_backup_mirror_status(
+    pool: State<'_, DbPool>,
+) -> Result<super::mirror::MirrorStatus, String> {
+    super::mirror::status(&pool)
+        .await
+        .map_err(|e| AppError::from(e).to_string())
+}
+
+/// `dir` vacío o ausente desactiva la copia.
+#[tauri::command]
+pub async fn set_backup_mirror_dir(
+    pool: State<'_, DbPool>,
+    dir: Option<String>,
+) -> Result<super::mirror::MirrorStatus, String> {
+    let status = super::mirror::set_dir(&pool, dir)
+        .await
+        .map_err(|e: AppError| e.to_string())?;
+    tracing::info!(
+        activa = status.mirror_dir.is_some(),
+        "Carpeta de copia de backups actualizada"
+    );
+    Ok(status)
+}
+
+#[tauri::command]
 pub async fn check_backup_environment(
     app: AppHandle,
     pool: State<'_, DbPool>,

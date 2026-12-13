@@ -49,6 +49,14 @@ Pone la contrasena nueva (minimo 8 caracteres), reactiva el usuario si estaba de
 
 Con la sesion iniciada, la app avisa cuando hay una version nueva ("Ver e instalar"); tambien se busca en Ajustes -> Actualizaciones. Antes de instalar hace un backup, descarga el instalador, comprueba su firma y se reinicia. Para volver a una version anterior, ver `docs/PUBLICAR_VERSION.md` -> *Volver a la version anterior*.
 
+## Copias de seguridad
+
+En Ajustes -> Backups:
+
+1. Activa "Backup con la app cerrada" para que el backup se haga aunque nadie abra la app.
+2. En "Copia fuera del equipo" elige una carpeta de OneDrive o Google Drive (o una USB o carpeta de red). Cada backup se copia alli, verificado, y se guardan los 10 mas recientes. Sin esto, si el equipo se dana o lo roban, se pierden los datos.
+3. Haz un backup de prueba y comprueba que aparezca en las dos carpetas.
+
 ## Importante
 
 - No incluyas contrasenas reales, archivos `.env`, claves privadas ni datos de clientes en la entrega.

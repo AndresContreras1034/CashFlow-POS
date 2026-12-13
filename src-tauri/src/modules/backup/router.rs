@@ -5,4 +5,5 @@ pub use super::handlers::{
     restore_backup, run_backup_now, send_backup_test_email, set_backup_encryption_password,
     set_backup_smtp_password, update_backup_recipient, update_backup_settings,
     get_backup_task_status, register_backup_task, remove_backup_task,
+    get_backup_mirror_status, set_backup_mirror_dir,
 };
