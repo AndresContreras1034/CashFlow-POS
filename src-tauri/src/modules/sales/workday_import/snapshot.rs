@@ -1,0 +1,105 @@
+//! Foto del inventario que se envía al celular antes de la jornada.
+
+use serde::Serialize;
+use sha2::{Digest, Sha256};
+use sqlx::{PgPool, Postgres, Transaction};
+
+#[derive(Debug, Serialize)]
+pub struct InventorySnapshot {
+    #[serde(rename = "type")]
+    pub kind: &'static str,
+    pub schema_version: u8,
+    /// El celular lo devuelve como `catalog_snapshot_id` en cada jornada,
+    /// para revisar los precios contra exactamente esta lista.
+    pub snapshot_id: uuid::Uuid,
+    pub generated_on: String,
+    /// Jornadas ya incluidas en estas existencias; el celular no las descuenta otra vez.
+    pub applied_shift_ids: Vec<String>,
+    pub products: Vec<SnapshotProduct>,
+    pub skipped_without_barcode: i64,
+}
+
+#[derive(Debug, Serialize, sqlx::FromRow)]
+pub struct SnapshotProduct {
+    pub barcode: String,
+    pub name: String,
+    pub stock: i32,
+    pub price: i64,
+}
+
+/// Guarda los precios enviados. Un mismo catálogo conserva el mismo id, así
+/// abrir la pantalla varias veces no crea filas nuevas.
+async fn record_snapshot_prices(
+    tx: &mut Transaction<'_, Postgres>,
+    products: &[SnapshotProduct],
+) -> Result<uuid::Uuid, sqlx::Error> {
+    let prices: std::collections::BTreeMap<&str, i64> = products
+        .iter()
+        .map(|product| (product.barcode.as_str(), product.price))
+        .collect();
+    let prices_json = serde_json::to_value(&prices).unwrap_or_default();
+    let sha = hex::encode(Sha256::digest(prices_json.to_string().as_bytes()));
+    sqlx::query(
+        "INSERT INTO inventory_snapshots (id, products_sha256, prices) VALUES ($1, $2, $3)
+         ON CONFLICT (products_sha256) DO NOTHING",
+    )
+    .bind(uuid::Uuid::new_v4())
+    .bind(&sha)
+    .bind(&prices_json)
+    .execute(&mut **tx)
+    .await?;
+    sqlx::query_scalar("SELECT id FROM inventory_snapshots WHERE products_sha256 = $1")
+        .bind(&sha)
+        .fetch_one(&mut **tx)
+        .await
+}
+
+pub async fn inventory_snapshot(pool: &PgPool) -> Result<InventorySnapshot, sqlx::Error> {
+    let mut tx = pool.begin().await?;
+    // Existencias y jornadas incluidas deben corresponder al mismo instante.
+    sqlx::query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ")
+        .execute(&mut *tx)
+        .await?;
+    let generated_on: String =
+        sqlx::query_scalar("SELECT to_char(NOW() AT TIME ZONE 'America/Bogota', 'YYYY-MM-DD')")
+            .fetch_one(&mut *tx)
+            .await?;
+    let applied_shift_ids: Vec<String> = sqlx::query_scalar(
+        "SELECT shift_id FROM workday_sales_imports
+         WHERE jsonb_array_length(COALESCE(result->'rejected', '[]'::JSONB)) = 0
+         ORDER BY id",
+    )
+    .fetch_all(&mut *tx)
+    .await?;
+    let products: Vec<SnapshotProduct> = sqlx::query_as(
+        "SELECT btrim(v.barcode) AS barcode,
+                concat_ws(' · ', p.name, NULLIF(
+                    (SELECT string_agg(value, ' ' ORDER BY key) FROM jsonb_each_text(v.attributes)),
+                    '')) AS name,
+                v.stock, v.price
+         FROM product_variants v
+         JOIN products p ON p.id = v.product_id
+         WHERE v.is_active AND p.is_active AND NULLIF(btrim(v.barcode), '') IS NOT NULL
+         ORDER BY name",
+    )
+    .fetch_all(&mut *tx)
+    .await?;
+    let skipped_without_barcode: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM product_variants v
+         JOIN products p ON p.id = v.product_id
+         WHERE v.is_active AND p.is_active AND NULLIF(btrim(v.barcode), '') IS NULL",
+    )
+    .fetch_one(&mut *tx)
+    .await?;
+    let snapshot_id = record_snapshot_prices(&mut tx, &products).await?;
+    tx.commit().await?;
+    Ok(InventorySnapshot {
+        kind: "inventory_snapshot",
+        schema_version: 1,
+        snapshot_id,
+        generated_on,
+        applied_shift_ids,
+        products,
+        skipped_without_barcode,
+    })
+}
