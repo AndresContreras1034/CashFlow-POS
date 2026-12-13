@@ -27,7 +27,7 @@ import {
   createProduct,
   updateProduct,
 } from '../../services/inventory.service';
-import './inventory.css';
+import './Inventory.css';
 
 type VariantStats = {
   count: number;
