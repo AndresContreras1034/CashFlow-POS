@@ -306,3 +306,55 @@ async fn unknown_document_customer_is_still_rejected(pool: PgPool) {
     assert!(report.imported.is_empty());
     assert_eq!(report.rejected.len(), 1);
 }
+
+/// Una venta rechazada (faltaba stock) entra al reimportar el mismo archivo
+/// después de corregir la causa, sin duplicar las que ya habían entrado.
+#[sqlx::test(migrations = "./migrations")]
+async fn reimporting_the_same_file_retries_only_rejected_sales(pool: PgPool) {
+    use_zero_tax(&pool).await;
+    seed_variant(&pool, "import-ok", 10_000, 5).await;
+    seed_variant(&pool, "import-short", 10_000, 0).await;
+    let payload = workday(
+        "export-retry",
+        vec![
+            sale("sale-ok", "import-ok", 10_000),
+            sale("sale-short", "import-short", 10_000),
+        ],
+    );
+
+    let first = workday_sales_import::import_workday_sales(&pool, payload.clone())
+        .await
+        .unwrap();
+    assert_eq!(first.imported.len(), 1);
+    assert_eq!(first.rejected.len(), 1);
+
+    sqlx::query("UPDATE product_variants SET stock = 3 WHERE barcode = 'import-short'")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let second = workday_sales_import::import_workday_sales(&pool, payload.clone())
+        .await
+        .unwrap();
+    assert!(!second.replayed);
+    assert!(second.rejected.is_empty(), "{:?}", second.rejected);
+    assert_eq!(second.imported.len(), 2);
+
+    let third = workday_sales_import::import_workday_sales(&pool, payload)
+        .await
+        .unwrap();
+    assert!(third.replayed);
+    let sales: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM sales")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(sales, 2);
+    let stock_ok: i32 =
+        sqlx::query_scalar("SELECT stock FROM product_variants WHERE barcode = 'import-ok'")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(
+        stock_ok, 4,
+        "la venta que ya había entrado no se descuenta dos veces"
+    );
+}

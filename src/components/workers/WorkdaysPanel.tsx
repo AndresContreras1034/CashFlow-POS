@@ -166,7 +166,12 @@ export function WorkdaysPanel({ workers, selectedWorker, onSelectWorker }: Workd
     setIsImporting(true);
     try {
       const outcomes = await importWorkdays(preview.accepted);
-      const saved = new Set(outcomes.filter(outcome => outcome.report).map(outcome => outcome.exportId));
+      // Solo se da por recibida la jornada que entró completa. Si hubo
+      // rechazos (p. ej. faltaba stock), se puede volver a cargar el mismo
+      // archivo: el servidor reintenta solo las ventas rechazadas.
+      const saved = new Set(outcomes
+        .filter(outcome => outcome.report && outcome.report.rejected.length === 0)
+        .map(outcome => outcome.exportId));
       setWorkdays(current => [...current, ...preview.accepted.filter(workday => saved.has(workday.export_id))]);
       setImportOutcomes(outcomes);
       setPreview(null);
@@ -644,6 +649,12 @@ function ImportResult({ outcomes, onClose }: { outcomes: ImportOutcome[]; onClos
             {summary.rejected > 0 && ` · ${summary.rejected} venta(s) rechazadas`}
             {summary.failed > 0 && ` · ${summary.failed} jornada(s) con error`}
           </p>
+          {summary.rejected > 0 && (
+            <p>
+              Corrige la causa (por ejemplo, carga el stock que faltaba) y vuelve a agregar el mismo
+              archivo: solo se reintentan las ventas rechazadas, sin duplicar las demás.
+            </p>
+          )}
         </div>
         <button type="button" className="workers-button" onClick={onClose}>Cerrar</button>
       </div>
