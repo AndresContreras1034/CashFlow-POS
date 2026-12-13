@@ -191,8 +191,9 @@ pub async fn print_variant_labels(
 #[tauri::command]
 pub async fn register_stock_entry(
     pool: State<'_, DbPool>,
-    dto: StockEntryDto,
+    mut dto: StockEntryDto,
 ) -> Result<ProductVariant, String> {
+    crate::modules::auth::session::stamp(&mut dto.created_by);
     service::register_stock_entry(&pool, dto)
         .await
         .map_err(|e| e.to_string())
@@ -201,8 +202,9 @@ pub async fn register_stock_entry(
 #[tauri::command]
 pub async fn register_initial_stock(
     pool: State<'_, DbPool>,
-    dto: StockEntryDto,
+    mut dto: StockEntryDto,
 ) -> Result<ProductVariant, String> {
+    crate::modules::auth::session::stamp(&mut dto.created_by);
     service::register_initial_stock(&pool, dto)
         .await
         .map_err(|e| e.to_string())
@@ -211,8 +213,9 @@ pub async fn register_initial_stock(
 #[tauri::command]
 pub async fn register_manual_entry(
     pool: State<'_, DbPool>,
-    dto: StockEntryDto,
+    mut dto: StockEntryDto,
 ) -> Result<ProductVariant, String> {
+    crate::modules::auth::session::stamp(&mut dto.created_by);
     service::register_manual_entry(&pool, dto)
         .await
         .map_err(|e| e.to_string())
@@ -221,8 +224,9 @@ pub async fn register_manual_entry(
 #[tauri::command]
 pub async fn register_manual_out(
     pool: State<'_, DbPool>,
-    dto: StockOutDto,
+    mut dto: StockOutDto,
 ) -> Result<ProductVariant, String> {
+    crate::modules::auth::session::stamp(&mut dto.created_by);
     service::register_manual_out(&pool, dto)
         .await
         .map_err(|e| e.to_string())
@@ -231,8 +235,9 @@ pub async fn register_manual_out(
 #[tauri::command]
 pub async fn adjust_stock(
     pool: State<'_, DbPool>,
-    dto: StockAdjustmentDto,
+    mut dto: StockAdjustmentDto,
 ) -> Result<ProductVariant, String> {
+    crate::modules::auth::session::stamp(&mut dto.created_by);
     service::adjust_stock(&pool, dto)
         .await
         .map_err(|e| e.to_string())

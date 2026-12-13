@@ -20,8 +20,9 @@ use crate::modules::cash::{
 #[tauri::command]
 pub async fn open_cash_session(
     pool: State<'_, DbPool>,
-    dto: OpenSessionDto,
+    mut dto: OpenSessionDto,
 ) -> Result<CashSession, String> {
+    crate::modules::auth::session::stamp(&mut dto.opened_by);
     let ctx = FailureContext {
         module: AuditModule::Cash,
         action: "open",
@@ -36,8 +37,9 @@ pub async fn open_cash_session(
 pub async fn close_cash_session(
     pool: State<'_, DbPool>,
     id: i32,
-    dto: CloseSessionDto,
+    mut dto: CloseSessionDto,
 ) -> Result<CashSession, String> {
+    crate::modules::auth::session::stamp(&mut dto.closed_by);
     let ctx = FailureContext {
         module: AuditModule::Cash,
         action: "close",
@@ -91,8 +93,9 @@ pub async fn list_cash_sessions(
 pub async fn register_cash_movement(
     pool: State<'_, DbPool>,
     session_id: i32,
-    dto: CreateMovementDto,
+    mut dto: CreateMovementDto,
 ) -> Result<CashMovement, String> {
+    crate::modules::auth::session::stamp(&mut dto.created_by);
     let ctx = FailureContext {
         module: AuditModule::Cash,
         action: "create",

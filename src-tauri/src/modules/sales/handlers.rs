@@ -17,8 +17,9 @@ use crate::modules::sales::{
 #[tauri::command]
 pub async fn create_sale(
     pool: State<'_, DbPool>,
-    dto: CreateSaleDto,
+    mut dto: CreateSaleDto,
 ) -> Result<SaleDetail, String> {
+    crate::modules::auth::session::stamp(&mut dto.created_by);
     let ctx = FailureContext {
         module: AuditModule::Sales,
         action: "create",
@@ -40,8 +41,9 @@ pub async fn get_sale(pool: State<'_, DbPool>, id: i32) -> Result<SaleDetail, St
 pub async fn assign_sale_customer(
     pool: State<'_, DbPool>,
     id: i32,
-    dto: AssignSaleCustomerDto,
+    mut dto: AssignSaleCustomerDto,
 ) -> Result<SaleDetail, String> {
+    crate::modules::auth::session::stamp(&mut dto.performed_by);
     let ctx = FailureContext {
         module: AuditModule::Sales,
         action: "assign_customer",
@@ -56,8 +58,9 @@ pub async fn assign_sale_customer(
 pub async fn void_sale(
     pool: State<'_, DbPool>,
     id: i32,
-    dto: VoidSaleDto,
+    mut dto: VoidSaleDto,
 ) -> Result<SaleDetail, String> {
+    crate::modules::auth::session::stamp(&mut dto.performed_by);
     let ctx = FailureContext {
         module: AuditModule::Sales,
         action: "void",

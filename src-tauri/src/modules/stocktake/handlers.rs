@@ -13,8 +13,9 @@ use super::service;
 #[tauri::command]
 pub async fn start_stocktake(
     pool: State<'_, DbPool>,
-    dto: CreateStocktakeDto,
+    mut dto: CreateStocktakeDto,
 ) -> Result<Stocktake, String> {
+    crate::modules::auth::session::stamp(&mut dto.created_by);
     service::start_stocktake(&pool, dto)
         .await
         .map_err(|error| error.to_string())
@@ -93,8 +94,9 @@ pub async fn get_stocktake_review(
 pub async fn apply_stocktake(
     pool: State<'_, DbPool>,
     stocktake_id: i32,
-    created_by: Option<String>,
+    mut created_by: Option<String>,
 ) -> Result<StocktakeApplyResultDto, String> {
+    crate::modules::auth::session::stamp(&mut created_by);
     service::apply_stocktake(&pool, stocktake_id, created_by)
         .await
         .map_err(|error| error.to_string())

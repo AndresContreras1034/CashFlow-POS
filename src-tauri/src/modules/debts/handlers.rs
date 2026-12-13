@@ -28,8 +28,9 @@ use crate::modules::debts::{
 #[tauri::command]
 pub async fn create_debt(
     pool: State<'_, DbPool>,
-    dto: CreateDebtDto,
+    mut dto: CreateDebtDto,
 ) -> Result<DebtDetail, String> {
+    crate::modules::auth::session::stamp(&mut dto.created_by);
     let ctx = FailureContext {
         module: AuditModule::Debts,
         action: "create",
@@ -44,8 +45,9 @@ pub async fn create_debt(
 pub async fn update_debt(
     pool: State<'_, DbPool>,
     id: i32,
-    dto: UpdateDebtDto,
+    mut dto: UpdateDebtDto,
 ) -> Result<DebtDetail, String> {
+    crate::modules::auth::session::stamp(&mut dto.updated_by);
     let ctx = FailureContext {
         module: AuditModule::Debts,
         action: "update",
@@ -60,8 +62,9 @@ pub async fn update_debt(
 pub async fn void_debt(
     pool: State<'_, DbPool>,
     id: i32,
-    dto: VoidDebtDto,
+    mut dto: VoidDebtDto,
 ) -> Result<DebtDetail, String> {
+    crate::modules::auth::session::stamp(&mut dto.voided_by);
     let ctx = FailureContext {
         module: AuditModule::Debts,
         action: "void",
@@ -76,8 +79,9 @@ pub async fn void_debt(
 pub async fn register_debt_payment(
     pool: State<'_, DbPool>,
     debt_id: i32,
-    dto: RegisterPaymentDto,
+    mut dto: RegisterPaymentDto,
 ) -> Result<DebtDetail, String> {
+    crate::modules::auth::session::stamp(&mut dto.created_by);
     let ctx = FailureContext {
         module: AuditModule::Debts,
         action: "create",
@@ -97,8 +101,9 @@ pub async fn register_debt_payment(
 pub async fn void_debt_payment(
     pool: State<'_, DbPool>,
     payment_id: i32,
-    dto: VoidPaymentDto,
+    mut dto: VoidPaymentDto,
 ) -> Result<DebtDetail, String> {
+    crate::modules::auth::session::stamp(&mut dto.voided_by);
     let ctx = FailureContext {
         module: AuditModule::Debts,
         action: "void",

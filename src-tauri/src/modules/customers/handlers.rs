@@ -46,8 +46,9 @@ pub async fn get_customer_names(
 #[tauri::command]
 pub async fn create_customer(
     pool: State<'_, DbPool>,
-    dto: CreateCustomerDto,
+    mut dto: CreateCustomerDto,
 ) -> Result<Customer, String> {
+    crate::modules::auth::session::stamp(&mut dto.created_by);
     let context = FailureContext {
         module: AuditModule::Customers,
         action: "create",
@@ -62,8 +63,9 @@ pub async fn create_customer(
 pub async fn update_customer(
     pool: State<'_, DbPool>,
     id: i32,
-    dto: UpdateCustomerDto,
+    mut dto: UpdateCustomerDto,
 ) -> Result<Customer, String> {
+    crate::modules::auth::session::stamp(&mut dto.updated_by);
     let context = FailureContext {
         module: AuditModule::Customers,
         action: "update",
@@ -83,8 +85,9 @@ pub async fn update_customer(
 pub async fn set_customer_active(
     pool: State<'_, DbPool>,
     id: i32,
-    dto: SetCustomerActiveDto,
+    mut dto: SetCustomerActiveDto,
 ) -> Result<Customer, String> {
+    crate::modules::auth::session::stamp(&mut dto.updated_by);
     let context = FailureContext {
         module: AuditModule::Customers,
         action: "set_active",
