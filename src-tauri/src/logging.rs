@@ -2,12 +2,14 @@
 
 use std::fmt::{self, Write as _};
 use std::io::{IsTerminal, Write as _};
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use std::time::{Duration, Instant};
 
 use tracing::field::{Field, Visit};
 use tracing::level_filters::LevelFilter;
 use tracing::{Event, Level, Subscriber};
+use tracing_appender::rolling::{RollingFileAppender, Rotation};
 use tracing_subscriber::fmt::format::Writer;
 use tracing_subscriber::fmt::{FmtContext, FormatEvent, FormatFields};
 use tracing_subscriber::layer::SubscriberExt;
@@ -639,6 +641,112 @@ fn enable_ansi() -> bool {
     true
 }
 
+// ============================================================
+// ARCHIVO DE LOG (producción)
+// ============================================================
+//
+// En release no hay consola (`windows_subsystem = "windows"`), así que
+// sin esto los logs se perderían. Un archivo por día, se conservan
+// `LOG_FILES_KEPT`. El filtro es fijo (`DEFAULT_FILTER`): un RUST_LOG de
+// desarrollo no debe inflar el archivo del cliente.
+
+const LOG_FILES_KEPT: usize = 14;
+const LOG_FILE_PREFIX: &str = "cashflow";
+const LOG_FILE_SUFFIX: &str = "log";
+
+/// `%LOCALAPPDATA%\CashFlow\logs` en Windows (junto a `tmp` de backups);
+/// `<temp>/CashFlow/logs` en otros sistemas.
+pub fn log_directory() -> Option<PathBuf> {
+    #[cfg(windows)]
+    let root = std::env::var_os("LOCALAPPDATA")
+        .filter(|value| !value.is_empty())
+        .map(PathBuf::from)?;
+
+    #[cfg(not(windows))]
+    let root = std::env::temp_dir();
+
+    Some(root.join("CashFlow").join("logs"))
+}
+
+fn file_appender(directory: &Path) -> Result<RollingFileAppender, String> {
+    std::fs::create_dir_all(directory).map_err(|error| error.to_string())?;
+    RollingFileAppender::builder()
+        .rotation(Rotation::DAILY)
+        .filename_prefix(LOG_FILE_PREFIX)
+        .filename_suffix(LOG_FILE_SUFFIX)
+        .max_log_files(LOG_FILES_KEPT)
+        .build(directory)
+        .map_err(|error| error.to_string())
+}
+
+/// Igual que la consola pero con fecha completa, sin colores y sin colapsar
+/// rachas: en el archivo interesa cada evento. Mensaje y detalles redactados.
+struct FileFormat;
+
+impl<S, N> FormatEvent<S, N> for FileFormat
+where
+    S: Subscriber + for<'a> LookupSpan<'a>,
+    N: for<'a> FormatFields<'a> + 'static,
+{
+    fn format_event(
+        &self,
+        _ctx: &FmtContext<'_, S, N>,
+        mut writer: Writer<'_>,
+        event: &Event<'_>,
+    ) -> fmt::Result {
+        let mut fields = EventFields::default();
+        event.record(&mut fields);
+        let meta = event.metadata();
+        let time = chrono::Local::now()
+            .format("%Y-%m-%d %H:%M:%S%.3f")
+            .to_string();
+        writer.write_str(&render_event(
+            &time,
+            tag_for(meta.level(), fields.ok),
+            &short_target(meta.target(), false),
+            &redact_credentials(&fields.message),
+            &fields.details,
+            false,
+        ))
+    }
+}
+
+// ============================================================
+// PÁNICOS
+// ============================================================
+
+pub fn panic_message(payload: &(dyn std::any::Any + Send)) -> String {
+    payload
+        .downcast_ref::<&str>()
+        .map(|text| text.to_string())
+        .or_else(|| payload.downcast_ref::<String>().cloned())
+        .unwrap_or_else(|| "sin mensaje".to_string())
+}
+
+/// Registra el pánico en los logs (archivo incluido) y después deja que
+/// actúe el hook anterior. El target `pos_lib::panic` pasa el filtro por defecto.
+fn install_panic_hook() {
+    let previous = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        let location = info
+            .location()
+            .map(|place| format!("{}:{}", place.file(), place.line()))
+            .unwrap_or_else(|| "desconocida".to_string());
+        let thread = std::thread::current()
+            .name()
+            .unwrap_or("sin nombre")
+            .to_string();
+        tracing::error!(
+            target: "pos_lib::panic",
+            ubicacion = %location,
+            hilo = %thread,
+            "Pánico: {}",
+            redact_credentials(&panic_message(info.payload()))
+        );
+        previous(info);
+    }));
+}
+
 pub fn init(developer: Arc<DeveloperModeState>) {
     let stdout_is_terminal = std::io::stdout().is_terminal();
     let no_color = std::env::var_os("NO_COLOR").is_some_and(|value| !value.is_empty());
@@ -669,15 +777,96 @@ pub fn init(developer: Arc<DeveloperModeState>) {
         })
         .with_filter(filter);
 
+    let log_dir = log_directory();
+    let file_result = log_dir
+        .as_deref()
+        .ok_or_else(|| "No está definida la carpeta LOCALAPPDATA".to_string())
+        .and_then(file_appender);
+    let (file_layer, file_error) = match file_result {
+        Ok(appender) => (
+            Some(
+                tracing_subscriber::fmt::layer()
+                    .with_ansi(false)
+                    .with_writer(appender)
+                    .event_format(FileFormat)
+                    .with_filter(EnvFilter::new(DEFAULT_FILTER)),
+            ),
+            None,
+        ),
+        Err(error) => (None, Some(error)),
+    };
+
     let _ = tracing_subscriber::registry()
         .with(fmt_layer)
+        .with(file_layer)
         .with(developer::layer::build(developer))
         .try_init();
+
+    install_panic_hook();
+
+    match (file_error, log_dir) {
+        (None, Some(dir)) => tracing::info!(carpeta = %dir.display(), "Logs en archivo activos"),
+        (Some(error), _) => tracing::warn!(
+            motivo = %error,
+            "No se pudo abrir el archivo de log; solo habrá logs en consola"
+        ),
+        (None, None) => {}
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn log_directory_lives_under_cashflow_logs() {
+        let dir = log_directory().expect("carpeta de logs");
+        assert!(dir.ends_with(Path::new("CashFlow").join("logs")));
+    }
+
+    #[test]
+    fn panic_message_reads_str_and_string_payloads() {
+        let text: Box<dyn std::any::Any + Send> = Box::new("se rompió");
+        assert_eq!(panic_message(text.as_ref()), "se rompió");
+        let owned: Box<dyn std::any::Any + Send> = Box::new(String::from("también"));
+        assert_eq!(panic_message(owned.as_ref()), "también");
+        let other: Box<dyn std::any::Any + Send> = Box::new(42_u8);
+        assert_eq!(panic_message(other.as_ref()), "sin mensaje");
+    }
+
+    #[test]
+    fn file_log_writes_dated_redacted_lines() {
+        let dir = std::env::temp_dir().join(format!("cashflow-log-test-{}", uuid::Uuid::new_v4()));
+        let appender = file_appender(&dir).expect("appender");
+        let subscriber = tracing_subscriber::registry().with(
+            tracing_subscriber::fmt::layer()
+                .with_ansi(false)
+                .with_writer(appender)
+                .event_format(FileFormat)
+                .with_filter(EnvFilter::new(DEFAULT_FILTER)),
+        );
+        tracing::subscriber::with_default(subscriber, || {
+            tracing::error!(target: "pos_lib::cash", "falló postgres://pos:clave@localhost/db");
+            tracing::debug!(target: "pos_lib::cash", "no debe aparecer");
+        });
+
+        let files: Vec<_> = std::fs::read_dir(&dir)
+            .expect("carpeta")
+            .map(|entry| entry.expect("entrada").path())
+            .collect();
+        assert_eq!(files.len(), 1);
+        let name = files[0].file_name().unwrap().to_string_lossy().to_string();
+        assert!(name.starts_with("cashflow.") && name.ends_with(".log"), "{name}");
+        let content = std::fs::read_to_string(&files[0]).expect("contenido");
+        let _ = std::fs::remove_dir_all(&dir);
+
+        assert!(content.contains("cash"), "{content}");
+        assert!(content.contains("postgres://***@localhost/db"), "{content}");
+        assert!(!content.contains("clave"), "{content}");
+        assert!(!content.contains("no debe aparecer"), "{content}");
+        let today = chrono::Local::now().format("%Y-%m-%d").to_string();
+        assert!(content.starts_with(&today), "{content}");
+    }
 
     #[test]
     fn short_target_strips_crate_and_modules_prefix() {
