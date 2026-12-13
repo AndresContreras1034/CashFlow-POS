@@ -223,6 +223,37 @@ describe('base de datos del celular', () => {
       expect(await db.isRestoreIncomplete()).toBe(false);
     });
 
+    it('rechaza columnas que no existen y visitas sin su tienda, sin borrar nada', async () => {
+      const backup = await db.exportBackup();
+      const wrongColumn = { ...backup, sales: [{ id: 1, data: '{}', foo_bar: 1 }] };
+      await expect(db.restoreBackup(wrongColumn)).rejects.toThrow('columna foo_bar');
+      const missingRequired = { ...backup, sales: [{ id: 1 }] };
+      await expect(db.restoreBackup(missingRequired)).rejects.toThrow('falta data');
+      const orphanVisit = {
+        ...backup,
+        visits: [{
+          worker_id: 'w1', customer_id: 'store-404', report_date: '2026-12-09',
+          outcome: 'no_sale', submitted_at: '2026-12-09T15:00:00.000Z',
+        }],
+      };
+      await expect(db.restoreBackup(orphanVisit)).rejects.toThrow('store-404');
+      expect(await db.listProducts()).toHaveLength(1);
+      expect(await db.isRestoreIncomplete()).toBe(false);
+    });
+
+    it('con una restauración a medias no deja vender ni guardar nada', async () => {
+      await sql.execute("INSERT INTO meta (key, value) VALUES ('restore_in_progress', 'x')");
+      const [product] = await db.listProducts();
+      await expect(db.createSale({
+        items: [{ variant_id: product.id, quantity: 1 }],
+        payments: [{ method: 'cash', amount: product.price }],
+      }, null)).rejects.toThrow('a medias');
+      const store = { id: 'store-9', name: 'Nueva', address: '', municipality: '', coordinates: [4.6, -74.4] as [number, number] };
+      await expect(db.saveStore(store, worker.id)).rejects.toThrow('a medias');
+      await expect(db.applyInventory(inventory(3))).rejects.toThrow('a medias');
+      expect(await db.listSales()).toHaveLength(0);
+    });
+
     it('si una restauración se cortó, deja repetirla', async () => {
       const source = await openMobileDb(memoryDb());
       await source.applyInventory(inventory(10));
