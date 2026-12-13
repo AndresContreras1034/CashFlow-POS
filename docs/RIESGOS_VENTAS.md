@@ -1,5 +1,27 @@
 # Riesgos de ventas
 
+Riesgos conocidos del módulo de ventas y caja. Cada uno indica su estado; los
+resueltos se conservan como historial.
+
+| Código | Riesgo | Estado |
+|---|---|---|
+| A5-01 | Actor de venta declarado por el cliente | ✅ Resuelto (etapa 2) |
+| A5-02 | Descuentos y cortesías sin autorización de supervisor | Abierto |
+| A5-03 | Una cortesía descuenta existencias | Abierto (por diseño) |
+| A5-04 | Posible abuso de descuentos globales y cortesías | Abierto |
+| A5-05 | Ventas sin turno de caja asociado | Vigente por regla de negocio |
+| A5-06 | La idempotencia no compara el contenido del DTO | Abierto |
+| A5-07 | Reportes de ventas sin implementación | ✅ Resuelto |
+| A5-08 | Semántica histórica de `subtotal` y `discount` en auditoría | Abierto |
+| A5-09 | Ventas en espera locales a un equipo | Abierto |
+| A5-10 | Producto eliminado en una venta en espera | Abierto (mitigado) |
+| F1-01 | Anulación y devolución sin autorización de supervisor | ✅ Resuelto (etapa 2) |
+| F1-02 | No hay devolución parcial | Abierto |
+| F1-03 | Constraint histórico creado NOT VALID | Pendiente de validar |
+| XZ-01 | Informes Z no inmutables por base de datos | Abierto |
+| XZ-02 | Hora del ticket de venta en UTC | ✅ Resuelto |
+| XZ-03 | Turnos históricos sin informe Z | Conocido (histórico) |
+
 ## A5 — diferido
 
 Los siguientes riesgos quedan diferidos para A5. Las descripciones reflejan el
@@ -16,7 +38,7 @@ no funcionalidades ya implementadas.
 - **Mitigación propuesta:** incorporar autenticación y obtener el actor desde la
   identidad de la sesión en el backend, sin confiar en el nombre enviado por el
   cliente.
-- **Estado:** diferido (A5).
+- **Estado:** **resuelto** (etapa 2, 2026-12-13). Cada persona entra con su PIN y el actor de auditoría sale de la sesión del backend; el valor que envía el cliente se ignora. Ver `docs/USUARIOS_Y_PERMISOS.md`.
 - **Referencias:** `src-tauri/src/modules/sales/dto.rs`,
   `src-tauri/src/modules/sales/handlers.rs`,
   `src-tauri/src/modules/audit/actor.rs`.
@@ -71,7 +93,7 @@ no funcionalidades ya implementadas.
 - **Mitigación propuesta:** investigar si existe evidencia fiable para un
   backfill; mantener explícitamente desconocidas las asociaciones que no puedan
   probarse y contemplar `NULL` en consultas e informes.
-- **Estado:** diferido (A5).
+- **Estado:** sigue vigente para ventas antiguas y, desde `a617670`, también para ventas nuevas: se puede vender sin turno abierto (regla M3 en `DECISIONES_VENTAS.md`). La devolución de esas ventas no toca ningún turno.
 - **Referencias:** `src-tauri/migrations/016_sales_cash_session.sql`.
 
 ### A5-06 — La idempotencia no compara el contenido del DTO
@@ -97,7 +119,7 @@ no funcionalidades ya implementadas.
   operativo o financiero.
 - **Mitigación propuesta:** implementar consultas y presentación de reportes,
   validando sus totales contra ventas, pagos y movimientos de caja.
-- **Estado:** pendiente de implementación, diferido (A5).
+- **Estado:** **resuelto**: el módulo de reportes está implementado (`docs/REPORTES.md`).
 - **Referencias:** `src-tauri/src/modules/reports/sales_report.rs`,
   `src/pages/Reports/Reports.tsx`.
 
@@ -126,7 +148,7 @@ no funcionalidades ya implementadas.
   diferenciada.
 - **Mitigación propuesta:** añadir autorización en el backend y auditoría de
   quién aprobó la operación.
-- **Estado:** abierto; permisos de supervisor quedan para F3.
+- **Estado:** **resuelto** (etapa 2). Anular o devolver exige rol supervisor; un cajero necesita el PIN de un supervisor, de un solo uso y auditado.
 
 ### F1-02 — No hay devolución parcial
 
@@ -168,7 +190,7 @@ no funcionalidades ya implementadas.
 - **Impacto:** la hora impresa puede diferir de la hora local del negocio.
 - **Mitigación propuesta:** formatear la hora de venta con la zona horaria
   configurada y cubrir la conversión con pruebas.
-- **Estado:** hallazgo pendiente; no corregido en el cambio de informes X/Z.
+- **Estado:** **resuelto**: el ticket usa la zona horaria de Ajustes (prueba `ticket_time_uses_settings_timezone_across_midnight`).
 
 ### XZ-03 — Turnos históricos sin informe Z
 
