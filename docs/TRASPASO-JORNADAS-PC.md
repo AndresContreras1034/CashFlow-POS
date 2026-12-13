@@ -88,9 +88,9 @@ reportes.
 **Pruebas:** `sale_voided_on_the_phone_is_skipped_not_rejected`,
 `invalid_sale_data_is_a_permanent_rejection`, `missing_stock_is_a_retryable_rejection`.
 
-## Prueba de compatibilidad (falta hacerla)
+## Prueba de compatibilidad (hecha en recuperacion-ayer-v1, f97670b)
 
-`src/test/data/jornada-laura.json` y `jornada-andres.json` (8 ventas cada una) son
+`src/test/data/jornada-laura.json` y `jornada-andres.json` (14 ventas cada una) son
 jornadas con el contrato actual del celular. **Nunca se han importado contra un
 servidor**: hoy solo las usan las pruebas de la interfaz. Para importarlas en tu
 PC hace falta sembrar:
