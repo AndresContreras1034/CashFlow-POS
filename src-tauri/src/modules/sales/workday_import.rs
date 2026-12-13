@@ -550,30 +550,41 @@ pub async fn import_workday_sales(
     .fetch_optional(&mut *tx)
     .await
     .map_err(|error| error.to_string())?;
+    // Reimportar el mismo archivo: si todo entró, se repite el resultado; si
+    // hubo rechazos (p. ej. faltaba stock), se reintentan solo esos. Las ya
+    // importadas no se duplican: imported_workday_sales las marca por venta.
+    let mut previously_imported: HashMap<String, ImportedSale> = HashMap::new();
     if let Some((existing_hash, result)) = existing {
         if existing_hash != payload_sha256 {
             return Err("export_id ya fue usado con un contenido diferente".to_string());
         }
         let mut report: WorkdaySalesImportReport =
             serde_json::from_value(result).map_err(|error| error.to_string())?;
-        report.replayed = true;
-        tx.rollback().await.map_err(|error| error.to_string())?;
-        return Ok(report);
-    }
-
-    sqlx::query(
-        "INSERT INTO workday_sales_imports
+        if report.rejected.is_empty() {
+            report.replayed = true;
+            tx.rollback().await.map_err(|error| error.to_string())?;
+            return Ok(report);
+        }
+        previously_imported = report
+            .imported
+            .into_iter()
+            .map(|sale| (sale.source_sale_id.clone(), sale))
+            .collect();
+    } else {
+        sqlx::query(
+            "INSERT INTO workday_sales_imports
              (device_id, export_id, worker_id, source_application, payload_sha256)
          VALUES ($1, $2, $3, $4, $5)",
-    )
-    .bind(&device_id)
-    .bind(&export_id)
-    .bind(&worker_id)
-    .bind(&source_application)
-    .bind(&payload_sha256)
-    .execute(&mut *tx)
-    .await
-    .map_err(|error| error.to_string())?;
+        )
+        .bind(&device_id)
+        .bind(&export_id)
+        .bind(&worker_id)
+        .bind(&source_application)
+        .bind(&payload_sha256)
+        .execute(&mut *tx)
+        .await
+        .map_err(|error| error.to_string())?;
+    }
 
     let (tax_rate_bps, currency_decimals): (i32, i16) =
         sqlx::query_as("SELECT tax_rate_bps, currency_decimals FROM app_settings WHERE id = 1")
@@ -617,6 +628,10 @@ pub async fn import_workday_sales(
                 source_sale_id: sale.id,
                 reason: "El id de venta está repetido dentro del archivo".to_string(),
             });
+            continue;
+        }
+        if let Some(imported) = previously_imported.remove(&sale.id) {
+            report.imported.push(imported);
             continue;
         }
 
@@ -1044,9 +1059,8 @@ async fn resolve_customer_id(
 }
 
 fn is_route_store_key(key: &str) -> bool {
-    key.split_once(':').is_some_and(|(prefix, id)| {
-        matches!(prefix, "TDA" | "local") && !id.trim().is_empty()
-    })
+    key.split_once(':')
+        .is_some_and(|(prefix, id)| matches!(prefix, "TDA" | "local") && !id.trim().is_empty())
 }
 
 async fn customer_id_by_document(
