@@ -36,6 +36,19 @@ En el repositorio: *Settings → Secrets and variables → Actions → New repos
 | `TAURI_SIGNING_PRIVATE_KEY` | El contenido completo del archivo `cashflow-pos-updater.key` |
 | `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` | La contraseña de la clave (vacío si no tiene) |
 
+### Compilar el instalador en tu equipo
+
+Como el proyecto genera los archivos del actualizador, `npm run tauri build`
+pide la clave privada. En PowerShell, antes de compilar:
+
+```powershell
+$env:TAURI_SIGNING_PRIVATE_KEY = Get-Content -Raw "$env:USERPROFILE\.tauri\cashflow-pos-updater.key"
+$env:TAURI_SIGNING_PRIVATE_KEY_PASSWORD = ""
+npm run tauri build
+```
+
+Las variables solo duran mientras esa ventana de PowerShell esté abierta.
+
 ## Publicar
 
 1. Cambia la versión en los tres archivos que la declaran:
