@@ -44,3 +44,6 @@ etapa2.diff
 
 # SonarQube
 .scannerwork/
+
+# Caché de TypeScript (tsc -p tsconfig.node.json)
+*.tsbuildinfo
