@@ -15,7 +15,8 @@ fn admin() -> Option<ConnParams> {
     ConnParams::from_env().ok()
 }
 
-async fn admin_exec(admin: &ConnParams, sql: &str) {
+/// Una sentencia por llamada: DROP DATABASE no admite ir en un bloque.
+async fn admin_exec(admin: &ConnParams, statements: &[String]) {
     let mut options = PgConnectOptions::new_without_pgpass()
         .host(&admin.host)
         .port(admin.port)
@@ -25,7 +26,9 @@ async fn admin_exec(admin: &ConnParams, sql: &str) {
         options = options.password(password);
     }
     let mut connection = options.connect().await.unwrap();
-    connection.execute(sql).await.unwrap();
+    for statement in statements {
+        connection.execute(statement.as_str()).await.unwrap();
+    }
     connection.close().await.unwrap();
 }
 
@@ -100,10 +103,11 @@ async fn second_terminal_gets_its_own_login_and_first_keeps_working() {
 
     admin_exec(
         &admin,
-        &format!(
-            "DROP DATABASE \"{database}\" WITH (FORCE); DROP ROLE \"{}\"; DROP ROLE \"{owner}\";",
-            second.username
-        ),
+        &[
+            format!("DROP DATABASE \"{database}\" WITH (FORCE)"),
+            format!("DROP ROLE \"{}\"", second.username),
+            format!("DROP ROLE \"{owner}\""),
+        ],
     )
     .await;
 }
