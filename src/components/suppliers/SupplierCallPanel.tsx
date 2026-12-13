@@ -112,75 +112,110 @@ export const SupplierCallPanel: React.FC<SupplierCallPanelProps> = ({
   return (
     <section className="supplier-call-panel" aria-label="Proveedores por contactar">
       <div className="supplier-call-filters">
-        <div className="suppliers-field supplier-call-search">
-          <label htmlFor="supplier-call-search">Buscar</label>
+        <div className="suppliers-search supplier-call-search">
+          <span className="suppliers-search-icon" aria-hidden="true">⌕</span>
           <input
             id="supplier-call-search"
-            className="suppliers-input"
+            className="suppliers-search-input"
             type="search"
             maxLength={100}
+            aria-label="Buscar producto, variante o SKU"
             value={searchInput}
             onChange={event => setSearchInput(event.target.value)}
-            placeholder="Producto, variante o SKU…"
+            onKeyDown={event => {
+              if (event.key === 'Escape' && searchInput) {
+                event.stopPropagation();
+                setSearchInput('');
+              }
+            }}
+            placeholder="Buscar producto, variante o SKU…"
           />
+          {searchInput && (
+            <button
+              type="button"
+              className="suppliers-search-clear"
+              aria-label="Borrar búsqueda"
+              onClick={() => setSearchInput('')}
+            >
+              ×
+            </button>
+          )}
         </div>
 
-        <div className="suppliers-field">
-          <label htmlFor="supplier-call-category">Categoría</label>
-          <select
-            id="supplier-call-category"
-            className="suppliers-input"
-            value={categoryId}
-            onChange={event => setCategoryId(event.target.value)}
-          >
-            <option value="">Todas</option>
-            {categories.map(category => (
-              <option key={category.id} value={category.id}>{category.name}</option>
-            ))}
-          </select>
-        </div>
+        <select
+          id="supplier-call-category"
+          className="suppliers-input supplier-call-select"
+          aria-label="Categoría"
+          value={categoryId}
+          onChange={event => setCategoryId(event.target.value)}
+        >
+          <option value="">Todas las categorías</option>
+          {categories.map(category => (
+            <option key={category.id} value={category.id}>{category.name}</option>
+          ))}
+        </select>
 
-        <label className="supplier-call-checkbox">
-          <input
-            type="checkbox"
-            checked={onlyUrgent}
-            onChange={event => setOnlyUrgent(event.target.checked)}
-          />
-          <span>Solo urgentes (agotados y críticos)</span>
-        </label>
-
-        <div className="suppliers-field">
-          <label htmlFor="supplier-call-window">Ventas de los últimos</label>
-          <select
-            id="supplier-call-window"
-            className="suppliers-input"
-            value={windowDays}
-            onChange={event => setWindowDays(Number(event.target.value))}
-          >
-            <option value={30}>30 días</option>
-            <option value={60}>60 días</option>
-            <option value={90}>90 días</option>
-          </select>
-        </div>
-
-        <div className="suppliers-field">
-          <label htmlFor="supplier-call-cover">Cubrir</label>
-          <select
-            id="supplier-call-cover"
-            className="suppliers-input"
-            value={coverDays}
-            onChange={event => setCoverDays(Number(event.target.value))}
-          >
-            <option value={7}>7 días</option>
-            <option value={14}>14 días</option>
-            <option value={30}>30 días</option>
-          </select>
-        </div>
-
-        <button type="button" className="suppliers-btn" onClick={loadOverview} disabled={loading}>
-          Actualizar
+        <button
+          type="button"
+          className="suppliers-pill suppliers-pill--urgent"
+          aria-pressed={onlyUrgent}
+          title="Solo productos agotados o en nivel crítico"
+          onClick={() => setOnlyUrgent(!onlyUrgent)}
+        >
+          Solo urgentes
         </button>
+
+        <div className="supplier-call-toolbar-end">
+          <button
+            type="button"
+            className="suppliers-btn"
+            onClick={loadOverview}
+            disabled={loading}
+            title="Volver a calcular"
+          >
+            ↻ Actualizar
+          </button>
+          <SupplierCsvButton
+            disabled={loading || restockRows === 0}
+            filename={filename}
+            buildReport={() => ({
+              table: buildRestockCsv(groups, currencyDecimals),
+            })}
+            onSuccess={notice =>
+              onNotify(notice ?? 'CSV de reposición exportado', notice ? 'warning' : 'success')
+            }
+            onError={message => onNotify(message, 'error')}
+          />
+        </div>
       </div>
+
+      <p className="supplier-call-basis">
+        Sugerencia calculada con las ventas de los últimos{' '}
+        <select
+          id="supplier-call-window"
+          className="supplier-call-inline-select"
+          aria-label="Días de ventas a considerar"
+          value={windowDays}
+          onChange={event => setWindowDays(Number(event.target.value))}
+        >
+          <option value={30}>30 días</option>
+          <option value={60}>60 días</option>
+          <option value={90}>90 días</option>
+        </select>{' '}
+        para cubrir{' '}
+        <select
+          id="supplier-call-cover"
+          className="supplier-call-inline-select"
+          aria-label="Días de stock a cubrir"
+          value={coverDays}
+          onChange={event => setCoverDays(Number(event.target.value))}
+        >
+          <option value={7}>7 días</option>
+          <option value={14}>14 días</option>
+          <option value={30}>30 días</option>
+        </select>{' '}
+        de stock.
+      </p>
 
       {categoryError && (
         <div className="supplier-call-error" role="alert">
@@ -191,22 +226,8 @@ export const SupplierCallPanel: React.FC<SupplierCallPanelProps> = ({
         </div>
       )}
 
-      <div className="supplier-call-export">
-        <SupplierCsvButton
-          disabled={loading || restockRows === 0}
-          filename={filename}
-          buildReport={() => ({
-            table: buildRestockCsv(groups, currencyDecimals),
-          })}
-          onSuccess={notice =>
-            onNotify(notice ?? 'CSV de reposición exportado', notice ? 'warning' : 'success')
-          }
-          onError={message => onNotify(message, 'error')}
-        />
-      </div>
-
       {loading ? (
-        <p className="supplier-call-status" role="status">Cargando necesidades de reposición…</p>
+        <p className="supplier-call-status" role="status">Calculando qué hay que reponer…</p>
       ) : error ? (
         <div className="supplier-call-error" role="alert">
           <span>No se pudo cargar el panel: {error}</span>
@@ -217,20 +238,40 @@ export const SupplierCallPanel: React.FC<SupplierCallPanelProps> = ({
       ) : (
         <>
           {summary && (
-            <p className="supplier-call-status" role="status" aria-live="polite">
-              {summary.suppliers_to_contact} proveedores por contactar · {summary.out_of_stock_count}{' '}
-              agotados · {summary.critical_count} críticos · {summary.unassigned_count} sin proveedor ·
-              {' '}pedido estimado {formatMoney(summary.estimated_cost)}
-              {summary.items_without_cost > 0 && ` · ${summary.items_without_cost} líneas sin costo`}
-            </p>
+            <div className="supplier-call-stats" role="status" aria-live="polite">
+              <span className="supplier-call-stat">
+                <strong>{summary.suppliers_to_contact}</strong> por contactar
+              </span>
+              <span className={`supplier-call-stat ${summary.out_of_stock_count > 0 ? 'supplier-call-stat--out' : ''}`}>
+                <strong>{summary.out_of_stock_count}</strong> agotados
+              </span>
+              <span className={`supplier-call-stat ${summary.critical_count > 0 ? 'supplier-call-stat--low' : ''}`}>
+                <strong>{summary.critical_count}</strong> críticos
+              </span>
+              <span className={`supplier-call-stat ${summary.unassigned_count > 0 ? 'supplier-call-stat--low' : ''}`}>
+                <strong>{summary.unassigned_count}</strong> sin proveedor
+              </span>
+              <span className="supplier-call-stat supplier-call-stat--money">
+                Pedido estimado <strong>{formatMoney(summary.estimated_cost)}</strong>
+                {summary.items_without_cost > 0 && (
+                  <span className="supplier-call-stat-note"> · {summary.items_without_cost} sin costo</span>
+                )}
+              </span>
+            </div>
           )}
 
           {groups.length === 0 ? (
             <div className="supplier-call-empty">
-              <p>
+              <span className="supplier-call-empty-icon" aria-hidden="true">
+                {hasFilters ? '⌕' : '✓'}
+              </span>
+              <p className="supplier-call-empty-title">
+                {hasFilters ? 'Ningún resultado con estos filtros' : 'Todo en orden'}
+              </p>
+              <p className="supplier-call-empty-text">
                 {hasFilters
-                  ? 'Ningún resultado con estos filtros.'
-                  : 'No hay productos por reponer. Todo en orden.'}
+                  ? 'Prueba con otra búsqueda, otra categoría o quita «Solo urgentes».'
+                  : 'No hay productos agotados ni por debajo del mínimo. No hace falta llamar a nadie por ahora.'}
               </p>
               {hasFilters && (
                 <button
@@ -244,7 +285,7 @@ export const SupplierCallPanel: React.FC<SupplierCallPanelProps> = ({
                     setCoverDays(14);
                   }}
                 >
-                  Limpiar
+                  Limpiar filtros
                 </button>
               )}
             </div>

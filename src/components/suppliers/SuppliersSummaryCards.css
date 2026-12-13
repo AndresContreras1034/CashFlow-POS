@@ -92,3 +92,28 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* Mismo lenguaje que las tarjetas de Inventario. */
+.suppliers-summary { margin-bottom: 0; }
+.suppliers-card { position: relative; border-radius: 12px; }
+.suppliers-card--primary { background: var(--accent); border-color: var(--accent); }
+.suppliers-card--primary .suppliers-card-label,
+.suppliers-card--primary .suppliers-card-value,
+.suppliers-card--primary .suppliers-card-sub { color: #fff; }
+.suppliers-card--primary .suppliers-card-label,
+.suppliers-card--primary .suppliers-card-sub { opacity: 0.85; }
+.suppliers-card--action::after {
+  content: '→';
+  position: absolute;
+  top: 14px;
+  right: 16px;
+  color: var(--text-muted);
+  opacity: 0;
+  transform: translateX(-4px);
+  transition: opacity var(--transition), transform var(--transition);
+}
+.suppliers-card--action:hover::after,
+.suppliers-card--action:focus-visible::after { opacity: 1; transform: none; color: var(--accent); }
+.suppliers-card--urgent { border-color: color-mix(in srgb, var(--danger) 45%, var(--border)); }
+.suppliers-card--urgent .suppliers-card-label { color: var(--danger); font-weight: 600; }
+.suppliers-card--warning { border-color: color-mix(in srgb, var(--stock-low) 45%, var(--border)); }

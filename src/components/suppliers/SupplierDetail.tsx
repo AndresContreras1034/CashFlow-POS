@@ -9,7 +9,12 @@ import {
   contactActions,
   type ContactAction,
 } from '../../utils/callPanel';
-import { priorityBadgeClass, priorityLabel } from '../../utils/suppliers';
+import {
+  pluralize,
+  priorityBadgeClass,
+  priorityLabel,
+  supplierInitials,
+} from '../../utils/suppliers';
 import { SupplierCategoriesTab } from './SupplierCategoriesTab';
 import { SupplierProductsTab } from './SupplierProductsTab';
 import { SupplierRestockTab } from './SupplierRestockTab';
@@ -26,6 +31,22 @@ const TABS = [
 ] as const;
 
 type TabKey = typeof TABS[number]['key'];
+
+const CHANNEL_ICONS: Record<string, string> = {
+  call: '☎',
+  phone: '☎',
+  whatsapp: '✆',
+  email: '✉',
+};
+
+const InfoRow: React.FC<{ label: string; value: string | null | undefined }> = ({ label, value }) => (
+  <>
+    <dt>{label}</dt>
+    <dd>
+      {value && value.trim() ? value : <span className="supplier-info-empty">Sin registrar</span>}
+    </dd>
+  </>
+);
 type InitialTab = 'data' | 'categories' | 'products' | 'restock' | 'payables';
 
 interface SupplierDetailProps {
@@ -136,29 +157,38 @@ export const SupplierDetail: React.FC<SupplierDetailProps> = ({
   const documentText =
     supplier.document_type && supplier.document_number
       ? `${supplier.document_type} ${supplier.document_number}`
-      : supplier.document_number ?? '—';
+      : supplier.document_number;
 
   const paymentText =
     supplier.payment_terms_days !== null
       ? supplier.payment_terms_days === 0
         ? '0 días (contado)'
         : `${supplier.payment_terms_days} días`
-      : '—';
+      : null;
 
   const leadText =
-    supplier.lead_time_days !== null ? `${supplier.lead_time_days} días` : '—';
+    supplier.lead_time_days !== null ? `${supplier.lead_time_days} días` : null;
   const quickActions = contactActions(supplier, '', businessName);
   const number = callNumber(supplier);
+  const headline = [supplier.contact_name, supplier.city].filter(Boolean).join(' · ');
 
   return (
     <div className="supplier-detail">
       <div className="supplier-detail-head">
+        <span
+          className={`suppliers-avatar suppliers-avatar--${supplier.priority} supplier-detail-avatar`}
+          aria-hidden="true"
+        >
+          {supplierInitials(supplier.name)}
+        </span>
         <div className="supplier-detail-title-wrap">
           <h3>{supplier.name}</h3>
           <div className="supplier-detail-badges">
-            <span className={priorityBadgeClass(supplier.priority)}>
-              {priorityLabel(supplier.priority)}
-            </span>
+            {supplier.priority !== 'normal' && (
+              <span className={priorityBadgeClass(supplier.priority)}>
+                {priorityLabel(supplier.priority)}
+              </span>
+            )}
             <span
               className={
                 supplier.is_active
@@ -168,7 +198,36 @@ export const SupplierDetail: React.FC<SupplierDetailProps> = ({
             >
               {supplier.is_active ? 'Activo' : 'Inactivo'}
             </span>
+            {headline && <span className="supplier-detail-headline">{headline}</span>}
           </div>
+        </div>
+        <div className="supplier-contact-actions" aria-label="Acciones de contacto">
+          {quickActions.map(action => (
+            <button
+              key={action.channel}
+              type="button"
+              className="suppliers-btn supplier-contact-btn"
+              disabled={action.url === null}
+              title={action.disabledReason ?? undefined}
+              aria-label={`${action.label} a ${supplier.name}`}
+              onClick={() => onAction(action)}
+            >
+              <span aria-hidden="true">{CHANNEL_ICONS[action.channel] ?? '•'}</span>
+              {action.label}
+            </button>
+          ))}
+          {number && (
+            <button
+              type="button"
+              className="suppliers-btn supplier-contact-btn"
+              title="Copiar número"
+              aria-label={`Copiar número de ${supplier.name}`}
+              onClick={() => onCopy(number, 'Número')}
+            >
+              <span aria-hidden="true">⧉</span>
+              Copiar
+            </button>
+          )}
         </div>
       </div>
 
@@ -195,6 +254,12 @@ export const SupplierDetail: React.FC<SupplierDetailProps> = ({
               onClick={() => setActiveTab(tab.key)}
             >
               {tab.label}
+              {tab.key === 'categories' && supplier.category_count > 0 && (
+                <span className="supplier-tab-count">{supplier.category_count}</span>
+              )}
+              {tab.key === 'products' && supplier.variant_count > 0 && (
+                <span className="supplier-tab-count">{supplier.variant_count}</span>
+              )}
             </button>
           );
         })}
@@ -208,71 +273,45 @@ export const SupplierDetail: React.FC<SupplierDetailProps> = ({
           aria-labelledby="supplier-tab-info"
           className="supplier-tab-panel"
         >
-          <dl className="supplier-detail-dl">
-            <dt>Persona de contacto</dt>
-            <dd>{supplier.contact_name ?? '—'}</dd>
+          <div className="supplier-info-grid">
+            <section className="supplier-info-card" aria-labelledby="supplier-info-contact">
+              <h4 id="supplier-info-contact">Contacto</h4>
+              <dl className="supplier-detail-dl">
+                <InfoRow label="Persona de contacto" value={supplier.contact_name} />
+                <InfoRow label="Teléfono" value={supplier.phone} />
+                <InfoRow label="WhatsApp" value={supplier.whatsapp} />
+                <InfoRow label="Email" value={supplier.email} />
+                <InfoRow label="Dirección" value={supplier.address} />
+                <InfoRow label="Ciudad" value={supplier.city} />
+              </dl>
+            </section>
 
-            <dt>Documento</dt>
-            <dd>{documentText}</dd>
+            <section className="supplier-info-card" aria-labelledby="supplier-info-terms">
+              <h4 id="supplier-info-terms">Condiciones comerciales</h4>
+              <dl className="supplier-detail-dl">
+                <InfoRow label="Documento" value={documentText} />
+                <InfoRow label="Plazo de pago" value={paymentText} />
+                <InfoRow label="Tiempo de entrega" value={leadText} />
+                <InfoRow label="Días de visita o pedido" value={supplier.visit_days} />
+                <InfoRow
+                  label="Catálogo"
+                  value={`${pluralize(supplier.variant_count, 'producto', 'productos')} · ${pluralize(supplier.category_count, 'categoría', 'categorías')}`}
+                />
+              </dl>
+            </section>
 
-            <dt>Teléfono</dt>
-            <dd>{supplier.phone ?? '—'}</dd>
-
-            <dt>WhatsApp</dt>
-            <dd>{supplier.whatsapp ?? '—'}</dd>
-
-            <dt>Email</dt>
-            <dd>{supplier.email ?? '—'}</dd>
-
-            <dt>Dirección</dt>
-            <dd>{supplier.address ?? '—'}</dd>
-
-            <dt>Ciudad</dt>
-            <dd>{supplier.city ?? '—'}</dd>
-
-            <dt>Plazo de pago</dt>
-            <dd>{paymentText}</dd>
-
-            <dt>Tiempo de entrega</dt>
-            <dd>{leadText}</dd>
-
-            <dt>Días de visita o pedido</dt>
-            <dd>{supplier.visit_days ?? '—'}</dd>
-
-            <dt>Notas</dt>
-            <dd>{supplier.notes ?? '—'}</dd>
-
-            <dt>Registro</dt>
-            <dd>
-              Registrado el {formatDate(supplier.created_at)} por {supplier.created_by}
-            </dd>
-          </dl>
-
-          <div className="supplier-contact-actions" aria-label="Acciones de contacto">
-            {quickActions.map(action => (
-              <button
-                key={action.channel}
-                type="button"
-                className="suppliers-btn"
-                disabled={action.url === null}
-                title={action.disabledReason ?? undefined}
-                aria-label={`${action.label} a ${supplier.name}`}
-                onClick={() => onAction(action)}
-              >
-                {action.label}
-              </button>
-            ))}
-            {number && (
-              <button
-                type="button"
-                className="suppliers-btn"
-                aria-label={`Copiar número de ${supplier.name}`}
-                onClick={() => onCopy(number, 'Número')}
-              >
-                Copiar número
-              </button>
+            {supplier.notes && (
+              <section className="supplier-info-card supplier-info-card--wide" aria-labelledby="supplier-info-notes">
+                <h4 id="supplier-info-notes">Notas</h4>
+                <p className="supplier-info-notes">{supplier.notes}</p>
+              </section>
             )}
           </div>
+
+          <p className="supplier-detail-registry">
+            Registrado el {formatDate(supplier.created_at)}
+            {supplier.created_by ? ` por ${supplier.created_by}` : ''}
+          </p>
 
           <div className="supplier-detail-actions">
             <button

@@ -168,6 +168,23 @@ export const AuditDetail: React.FC<AuditDetailProps> = ({ eventId, timeZone, onC
 
         {event?.id === currentId && (
           <div className={loading ? 'audit-results--loading' : undefined}>
+            <div className={`audit-hero audit-hero--${event.outcome}`}>
+              <div className="audit-hero-top">
+                <span className={`audit-badge audit-badge--${event.outcome}`}>
+                  <span aria-hidden="true" className="audit-badge-dot" />
+                  {OUTCOME_LABELS[event.outcome] ?? event.outcome}
+                </span>
+                <span className="audit-module-tag">{moduleLabel(event.module)}</span>
+                <span className="audit-hero-action">{actionLabel(event.module, event.action)}</span>
+              </div>
+              <p className="audit-hero-summary">{event.summary}</p>
+              <p className="audit-hero-meta">
+                <time dateTime={event.created_at}>{formatAuditDate(event.created_at, timeZone)}</time>
+                {event.actor && <> · por {formatActor(event.actor)}</>}
+                {event.entity_type && <> · {formatEntity(event)}</>}
+              </p>
+            </div>
+
             {event.error_message && (
               <div className="audit-detail-error" role="alert">
                 <strong>Mensaje de error</strong>
@@ -175,23 +192,16 @@ export const AuditDetail: React.FC<AuditDetailProps> = ({ eventId, timeZone, onC
               </div>
             )}
 
+            <h3 className="audit-detail-heading">Datos del registro</h3>
             <dl className="audit-dl">
-              <FieldRow label="Fecha">
-                {formatAuditDate(event.created_at, timeZone)}
-                <span className="audit-muted"> · UTC: {event.created_at}</span>
+              <FieldRow label="Fecha (UTC)">
+                <code className="audit-code">{event.created_at}</code>
               </FieldRow>
-              <FieldRow label="Módulo">{moduleLabel(event.module)}</FieldRow>
               <FieldRow label="Categoría">
                 {CATEGORY_LABELS[event.category] ?? event.category}
               </FieldRow>
-              <FieldRow label="Acción">
-                {actionLabel(event.module, event.action)}
-                <span className="audit-muted"> · {event.action}</span>
-              </FieldRow>
-              <FieldRow label="Resultado">
-                <span className={`audit-badge audit-badge--${event.outcome}`}>
-                  {OUTCOME_LABELS[event.outcome] ?? event.outcome}
-                </span>
+              <FieldRow label="Código de acción">
+                <code className="audit-code">{event.module}.{event.action}</code>
               </FieldRow>
               <FieldRow label="Actor">{formatActor(event.actor)}</FieldRow>
               <FieldRow label="Entidad">
@@ -239,8 +249,8 @@ export const AuditDetail: React.FC<AuditDetailProps> = ({ eventId, timeZone, onC
                       {changeRows.map(row => (
                         <tr key={row.key}>
                           <th scope="row">{row.label}</th>
-                          <td>{row.from}</td>
-                          <td>{row.to}</td>
+                          <td className="audit-change-from">{row.from}</td>
+                          <td className="audit-change-to">{row.to}</td>
                         </tr>
                       ))}
                     </tbody>

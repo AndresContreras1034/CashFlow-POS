@@ -6,7 +6,9 @@ import {
   normalizeWhatsappNumber,
   priorityBadgeClass,
   priorityLabel,
+  pluralize,
   RESTOCK_URGENCY_LABELS,
+  supplierInitials,
   telUrl,
   whatsappUrl,
 } from './suppliers';
@@ -48,5 +50,24 @@ describe('suppliers helpers', () => {
     expect(formatSupplierConditions(3, null)).toBe('Entrega 3 d');
     expect(formatSupplierConditions(null, 0)).toBe('Pago 0 d');
     expect(formatSupplierConditions(null, null)).toBe('—');
+  });
+});
+
+describe('supplierInitials', () => {
+  it('toma dos iniciales e ignora conectores y razón social', () => {
+    expect(supplierInitials('Distribuidora Dulces del Valle S.A.S.')).toBe('DD');
+    expect(supplierInitials('Panadería Don Pacho')).toBe('PD');
+    expect(supplierInitials('  colombina  ')).toBe('C');
+    expect(supplierInitials('Ñapa de la Casa')).toBe('ÑC');
+    expect(supplierInitials('"El" 3 Hermanos')).toBe('E3');
+    expect(supplierInitials('   ')).toBe('?');
+  });
+});
+
+describe('pluralize', () => {
+  it('usa singular solo con 1', () => {
+    expect(pluralize(1, 'producto', 'productos')).toBe('1 producto');
+    expect(pluralize(0, 'producto', 'productos')).toBe('0 productos');
+    expect(pluralize(1200, 'producto', 'productos')).toBe('1.200 productos');
   });
 });
