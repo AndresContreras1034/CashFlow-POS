@@ -43,7 +43,9 @@
         "base-uri": "'self'",
         "form-action": "'none'"
       },
-      "dangerousDisableAssetCspModification": ["style-src"]
+      "dangerousDisableAssetCspModification": [
+        "style-src"
+      ]
     }
   },
   "bundle": {
@@ -55,6 +57,18 @@
       "icons/128x128@2x.png",
       "icons/icon.icns",
       "icons/icon.ico"
-    ]
+    ],
+    "createUpdaterArtifacts": true
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDlEMjlFNzU5MjI0NDk4MUQKUldRZG1FUWlXZWNwblFzNU5EUURnSWlGT01qZCtOY3EwWEhrcmszejZsZVVnTGh5RGtZbFRyeHkK",
+      "endpoints": [
+        "https://github.com/AndresContreras1034/CashFlow-POS/releases/latest/download/latest.json"
+      ],
+      "windows": {
+        "installMode": "passive"
+      }
+    }
   }
 }

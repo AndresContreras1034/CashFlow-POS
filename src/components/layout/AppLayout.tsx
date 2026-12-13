@@ -1,6 +1,7 @@
 import React from 'react';
 import { Sidebar } from './Sidebar';
 import { BackupAlertBanner } from '../backup/BackupAlertBanner';
+import { UpdateBanner } from '../updates/UpdateBanner';
 import { MobileLayout } from './MobileLayout';
 import { useMobileLayout } from '../../utils/mobileMode';
 import './AppLayout.css';
@@ -14,6 +15,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
     <div className="app-layout">
       <Sidebar />
       <main className="app-main">
+        <UpdateBanner />
         <BackupAlertBanner />
         {children}
       </main>
