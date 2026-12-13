@@ -22,6 +22,7 @@ pub struct BackupTaskStatus {
 }
 
 /// Extrae el texto de una etiqueta XML simple (`<Command>…</Command>`).
+#[cfg_attr(not(windows), allow(dead_code))]
 fn xml_value(xml: &str, tag: &str) -> Option<String> {
     let open = format!("<{tag}>");
     let close = format!("</{tag}>");
@@ -37,6 +38,8 @@ fn xml_value(xml: &str, tag: &str) -> Option<String> {
     )
 }
 
+// Solo se usa en Windows (y en las pruebas, en cualquier sistema).
+#[cfg_attr(not(windows), allow(dead_code))]
 fn same_path(a: &str, b: &str) -> bool {
     a.replace('/', "\\").eq_ignore_ascii_case(&b.replace('/', "\\"))
 }
