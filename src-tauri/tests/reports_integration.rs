@@ -31,6 +31,7 @@ async fn seed_variant(pool: &PgPool) -> i32 {
     .unwrap()
 }
 
+#[allow(clippy::too_many_arguments)]
 async fn seed_inventory_variant(
     pool: &PgPool,
     category_name: &str,
@@ -75,6 +76,7 @@ async fn seed_inventory_variant(
     (category_id, product_id, variant_id)
 }
 
+#[allow(clippy::too_many_arguments)]
 async fn insert_sale(
     pool: &PgPool,
     variant_id: i32,

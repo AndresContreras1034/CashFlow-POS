@@ -1030,6 +1030,7 @@ async fn import_workday_sales_inner(
     Ok(report)
 }
 
+#[allow(clippy::too_many_arguments)]
 async fn import_one_sale(
     tx: &mut Transaction<'_, Postgres>,
     device_id: &str,
@@ -1271,7 +1272,7 @@ async fn import_one_sale(
         .await?;
 
         inventory_repository::apply_stock_out(
-            &mut **tx,
+            tx,
             StockOutDto {
                 variant_id: variant.id,
                 quantity: item.quantity,
@@ -1319,7 +1320,7 @@ async fn import_one_sale(
     .await?;
 
     audit_repository::insert_event(
-        &mut **tx,
+        tx,
         NewAuditEvent {
             correlation_id: None,
             category: AuditCategory::Business,
@@ -1561,7 +1562,7 @@ async fn resolve_variant(
     }
 }
 
-fn required_string<'a>(value: &'a Value, key: &str, path: &str) -> Result<String, String> {
+fn required_string(value: &Value, key: &str, path: &str) -> Result<String, String> {
     value
         .get(key)
         .and_then(Value::as_str)
