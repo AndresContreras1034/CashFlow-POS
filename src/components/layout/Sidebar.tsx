@@ -12,8 +12,33 @@ import {
 } from '../../utils/shortcuts';
 import { NavIcon } from './NavIcon';
 import { BackupStatusBadge } from '../backup/BackupStatusBadge';
+import { useAuth } from '../auth/AuthGate';
+import '../auth/AuthGate.css';
 import brandLogo from '../../assets/mundo-de-sabores-logo.png';
 import './Sidebar.css';
+
+const SidebarSession: React.FC = () => {
+  const { user, logout } = useAuth();
+  const [busy, setBusy] = useState(false);
+  return (
+    <div className="sidebar-session">
+      <span className="sidebar-session-user" title={`${user.display_name} (${user.username})`}>
+        👤 {user.display_name}
+      </span>
+      <button
+        type="button"
+        className="sidebar-terms-button"
+        disabled={busy}
+        onClick={() => {
+          setBusy(true);
+          void logout().finally(() => setBusy(false));
+        }}
+      >
+        Cerrar sesión
+      </button>
+    </div>
+  );
+};
 
 /** Componente aparte: así el reloj no redibuja todo el menú cada segundo. */
 const SidebarClock: React.FC<{ timezone: string }> = ({ timezone }) => {
@@ -177,6 +202,7 @@ export const Sidebar: React.FC = () => {
       <BackupStatusBadge />
 
       <footer className="sidebar-footer">
+        <SidebarSession />
         <span className="sidebar-footer-credit">Desarrollado por <strong>AFCM</strong></span>
         <a className="sidebar-footer-contact" href="tel:+573012249460">
           Contacto: 301 224 9460

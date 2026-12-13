@@ -4,7 +4,7 @@ use std::collections::HashMap;
 use uuid::Uuid;
 
 use crate::modules::audit::{
-    actor::declared_actor,
+    actor::{actor_or_system, declared_actor},
     dto::NewAuditEvent,
     models::{AuditCategory, AuditModule, AuditOutcome},
     repository as audit_repo,
@@ -150,10 +150,7 @@ pub async fn create_sale(pool: &PgPool, dto: CreateSaleDto) -> Result<SaleDetail
         }
     }
 
-    let created_by = dto
-        .created_by
-        .clone()
-        .unwrap_or_else(|| "system".to_string());
+    let created_by = actor_or_system(&dto.created_by);
     let actor = declared_actor(&dto.created_by);
     let requested_discount = dto.discount.unwrap_or(0);
     if requested_discount < 0 {
@@ -622,12 +619,8 @@ pub async fn void_sale(
     }
 
     let actor = declared_actor(&dto.performed_by);
-    let movement_actor = dto
-        .performed_by
-        .as_deref()
-        .map(str::trim)
-        .filter(|name| !name.is_empty())
-        .unwrap_or("system");
+    let movement_actor = actor_or_system(&dto.performed_by);
+    let movement_actor = movement_actor.as_str();
     let label = match dto.target_status {
         SaleStatus::Cancelled => "Anulación",
         SaleStatus::Refunded => "Devolución",

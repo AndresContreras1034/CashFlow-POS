@@ -121,10 +121,7 @@ fn validate_event(mut input: CommercialEventInput) -> Result<CommercialEventInpu
             "Los campos del evento no coinciden con la regla seleccionada",
         ));
     }
-    input.actor = input
-        .actor
-        .map(|actor| actor.trim().to_string())
-        .filter(|actor| !actor.is_empty());
+    input.actor = crate::modules::audit::actor::declared_actor(&input.actor);
     if input
         .actor
         .as_ref()

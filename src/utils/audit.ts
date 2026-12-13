@@ -25,6 +25,7 @@ export const errorMessage = (error: unknown): string =>
 export const AUDIT_MODULES: readonly AuditModule[] = [
   'sales', 'inventory', 'cash', 'stocktake', 'settings',
   'import', 'licensing', 'billing', 'system', 'debts', 'customers', 'suppliers', 'backup',
+  'auth',
 ];
 export const AUDIT_CATEGORIES: readonly AuditCategory[] = ['business', 'error'];
 export const AUDIT_OUTCOMES: readonly AuditOutcome[] = ['success', 'failure'];
@@ -43,6 +44,7 @@ export const MODULE_LABELS: Record<AuditModule, string> = {
   customers: 'Clientes',
   suppliers: 'Proveedores',
   backup: 'Backup',
+  auth: 'Usuarios y sesión',
 };
 
 export const CATEGORY_LABELS: Record<AuditCategory, string> = {
@@ -99,6 +101,14 @@ const ACTION_LABELS: Record<string, string> = {
   'backup.create': 'Generación',
   'backup.restore': 'Restauración',
   'backup.update': 'Configuración',
+  'auth.setup_admin': 'Configuración inicial',
+  'auth.login': 'Inicio de sesión',
+  'auth.logout': 'Cierre de sesión',
+  'auth.change_password': 'Cambio de contraseña',
+  'auth.reset_password': 'Contraseña restablecida',
+  'auth.create_user': 'Usuario creado',
+  'auth.activate_user': 'Usuario reactivado',
+  'auth.deactivate_user': 'Usuario desactivado',
 };
 
 const ENTITY_TYPE_LABELS: Record<string, string> = {
@@ -121,6 +131,7 @@ const ENTITY_TYPE_LABELS: Record<string, string> = {
   purchase_list_item: 'Artículo de lista',
   backup: 'Backup',
   backup_settings: 'Ajustes de backup',
+  app_user: 'Usuario',
 };
 
 const FIELD_LABELS: Record<string, string> = {

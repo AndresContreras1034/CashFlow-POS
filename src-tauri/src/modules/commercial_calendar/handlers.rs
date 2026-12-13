@@ -41,6 +41,7 @@ pub async fn delete_commercial_event(
     id: i64,
     actor: Option<String>,
 ) -> Result<(), String> {
+    let actor = crate::modules::audit::actor::declared_actor(&actor);
     service::delete_event(&pool, id, actor)
         .await
         .map_err(|error| error.to_string())

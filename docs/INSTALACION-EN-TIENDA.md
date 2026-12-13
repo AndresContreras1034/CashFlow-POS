@@ -31,7 +31,8 @@ No reutilices la contrasena del administrador de PostgreSQL para la aplicacion.
    Reemplaza `CONTRASENA_URL_ENCODED` con la contrasena del usuario PostgreSQL. Si contiene caracteres reservados para URL, codificalos para URL. Si PostgreSQL esta en otro equipo, cambia `localhost` por el nombre o IP de ese servidor.
 
 4. Inicia CashFlow POS. En el primer arranque, la aplicacion crea el esquema ejecutando sus migraciones. El usuario de PostgreSQL debe ser propietario de `pos_db`.
-5. Completa la activacion de licencia para ese equipo usando el identificador de instalacion que muestra la aplicacion. Emite la licencia con la herramienta del propietario y transfiere solo el archivo de licencia; nunca copies la clave privada al equipo de la tienda.
+5. Crea el usuario administrador en la pantalla de configuracion inicial que aparece despues de la licencia. No hay usuario ni contrasena por defecto. Desde Ajustes -> Usuarios se crean los demas usuarios.
+6. Completa la activacion de licencia para ese equipo usando el identificador de instalacion que muestra la aplicacion. Emite la licencia con la herramienta del propietario y transfiere solo el archivo de licencia; nunca copies la clave privada al equipo de la tienda.
 
 ## Importante
 
