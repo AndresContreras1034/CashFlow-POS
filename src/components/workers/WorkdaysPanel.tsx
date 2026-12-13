@@ -26,7 +26,7 @@ import {
 } from '../../utils/workdayInvoicePdf';
 import type { ImportPreview, WorkerProfile, WorkdayExport } from '../../types/workforce';
 import { loadWorkdays, saveWorkdays } from '../../utils/workdayStorage';
-import { importWorkdays, summarizeImport, type ImportOutcome } from '../../services/workdayImport.service';
+import { importWorkdays, isWorkdayReceived, summarizeImport, type ImportOutcome } from '../../services/workdayImport.service';
 
 /** El inventario real lo descuenta el sistema al importar; la vista previa no usa un catálogo local. */
 const NO_LOCAL_CATALOG: never[] = [];
@@ -166,11 +166,11 @@ export function WorkdaysPanel({ workers, selectedWorker, onSelectWorker }: Workd
     setIsImporting(true);
     try {
       const outcomes = await importWorkdays(preview.accepted);
-      // Solo se da por recibida la jornada que entró completa. Si hubo
-      // rechazos (p. ej. faltaba stock), se puede volver a cargar el mismo
-      // archivo: el servidor reintenta solo las ventas rechazadas.
+      // Una jornada con rechazos reintentables (p. ej. faltaba stock) no se da
+      // por recibida: se vuelve a cargar el mismo archivo y el servidor
+      // reintenta solo esas ventas.
       const saved = new Set(outcomes
-        .filter(outcome => outcome.report && outcome.report.rejected.length === 0)
+        .filter(outcome => outcome.report && isWorkdayReceived(outcome.report))
         .map(outcome => outcome.exportId));
       setWorkdays(current => [...current, ...preview.accepted.filter(workday => saved.has(workday.export_id))]);
       setImportOutcomes(outcomes);
@@ -647,12 +647,19 @@ function ImportResult({ outcomes, onClose }: { outcomes: ImportOutcome[]; onClos
             {summary.imported} venta(s) registradas
             {summary.replayed > 0 && ` · ${summary.replayed} jornada(s) ya estaban importadas (no se duplicó nada)`}
             {summary.rejected > 0 && ` · ${summary.rejected} venta(s) rechazadas`}
+            {summary.skipped > 0 && ` · ${summary.skipped} anulada(s) en el celular (no se importan)`}
             {summary.failed > 0 && ` · ${summary.failed} jornada(s) con error`}
           </p>
-          {summary.rejected > 0 && (
+          {summary.retryable > 0 && (
             <p>
               Corrige la causa (por ejemplo, carga el stock que faltaba) y vuelve a agregar el mismo
-              archivo: solo se reintentan las ventas rechazadas, sin duplicar las demás.
+              archivo: solo se reintentan las ventas pendientes, sin duplicar las demás.
+            </p>
+          )}
+          {summary.rejected > summary.retryable && (
+            <p>
+              Algunas ventas traen datos inválidos desde el celular y no se pueden importar
+              reintentando: revísalas con el vendedor.
             </p>
           )}
         </div>
@@ -669,7 +676,7 @@ function ImportResult({ outcomes, onClose }: { outcomes: ImportOutcome[]; onClos
             )}
             {outcome.report?.rejected.map(item => (
               <small key={item.source_sale_id} className="workers-cell-note">
-                Venta {item.source_sale_id} rechazada: {item.reason}
+                Venta {item.source_sale_id} {item.retryable ? 'pendiente' : 'rechazada'}: {item.reason}
               </small>
             ))}
           </li>

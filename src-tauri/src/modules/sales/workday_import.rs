@@ -25,6 +25,10 @@ pub struct WorkdaySalesImportReport {
     pub device_id: String,
     pub imported: Vec<ImportedSale>,
     pub rejected: Vec<RejectedSale>,
+    /// Ventas que el celular exporta pero no se importan (anuladas allá).
+    /// No son un error: la jornada se puede dar por recibida.
+    #[serde(default)]
+    pub skipped: Vec<RejectedSale>,
     #[serde(default)]
     pub replayed: bool,
 }
@@ -40,6 +44,27 @@ pub struct ImportedSale {
 pub struct RejectedSale {
     pub source_sale_id: String,
     pub reason: String,
+    /// Se puede arreglar en el servidor (stock, producto, cliente) y volver a
+    /// importar el mismo archivo. Si es false, el archivo trae un dato
+    /// inválido y reimportarlo no cambia nada.
+    #[serde(default = "retryable_by_default")]
+    pub retryable: bool,
+}
+
+/// Resultados guardados antes de existir el campo: se trataban como
+/// reintentables.
+fn retryable_by_default() -> bool {
+    true
+}
+
+impl RejectedSale {
+    fn permanent(source_sale_id: String, reason: String) -> Self {
+        Self {
+            source_sale_id,
+            reason,
+            retryable: false,
+        }
+    }
 }
 
 #[derive(Debug, Deserialize)]
@@ -210,7 +235,11 @@ struct VariantRecord {
 }
 
 enum ImportSaleError {
+    /// El archivo trae un dato inválido: reimportarlo no lo arregla.
     Rejected(String),
+    /// Falta algo en el servidor (stock, producto, cliente): se puede
+    /// corregir y reimportar el mismo archivo.
+    Pending(String),
     Database(sqlx::Error),
 }
 
@@ -550,8 +579,9 @@ pub async fn import_workday_sales(
     .fetch_optional(&mut *tx)
     .await
     .map_err(|error| error.to_string())?;
-    // Reimportar el mismo archivo: si todo entró, se repite el resultado; si
-    // hubo rechazos (p. ej. faltaba stock), se reintentan solo esos. Las ya
+    // Reimportar el mismo archivo: si no quedó nada reintentable, se repite
+    // el resultado; si hubo rechazos que dependen del servidor (p. ej.
+    // faltaba stock), se reintentan solo esos. Las ya
     // importadas no se duplican: imported_workday_sales las marca por venta.
     let mut previously_imported: HashMap<String, ImportedSale> = HashMap::new();
     if let Some((existing_hash, result)) = existing {
@@ -560,7 +590,7 @@ pub async fn import_workday_sales(
         }
         let mut report: WorkdaySalesImportReport =
             serde_json::from_value(result).map_err(|error| error.to_string())?;
-        if report.rejected.is_empty() {
+        if report.rejected.iter().all(|rejected| !rejected.retryable) {
             report.replayed = true;
             tx.rollback().await.map_err(|error| error.to_string())?;
             return Ok(report);
@@ -596,6 +626,7 @@ pub async fn import_workday_sales(
         device_id: device_id.clone(),
         imported: Vec::new(),
         rejected: Vec::new(),
+        skipped: Vec::new(),
         replayed: false,
     };
     let mut seen_sale_ids = HashSet::new();
@@ -609,25 +640,32 @@ pub async fn import_workday_sales(
         let sale = match serde_json::from_value::<WorkdaySale>(raw_sale.clone()) {
             Ok(sale) => sale,
             Err(error) => {
-                report.rejected.push(RejectedSale {
+                report.rejected.push(RejectedSale::permanent(
                     source_sale_id,
-                    reason: format!("La venta no cumple el esquema: {error}"),
-                });
+                    format!("La venta no cumple el esquema: {error}"),
+                ));
                 continue;
             }
         };
         if sale.id.trim().is_empty() || sale.invoice.trim().is_empty() {
-            report.rejected.push(RejectedSale {
-                source_sale_id: sale.id,
-                reason: "id e invoice son obligatorios".to_string(),
-            });
+            report.rejected.push(RejectedSale::permanent(
+                sale.id,
+                "id e invoice son obligatorios".to_string(),
+            ));
             continue;
         }
         if !seen_sale_ids.insert(sale.id.clone()) {
-            report.rejected.push(RejectedSale {
-                source_sale_id: sale.id,
-                reason: "El id de venta está repetido dentro del archivo".to_string(),
-            });
+            report.rejected.push(RejectedSale::permanent(
+                sale.id,
+                "El id de venta está repetido dentro del archivo".to_string(),
+            ));
+            continue;
+        }
+        if sale.status != "completed" {
+            report.skipped.push(RejectedSale::permanent(
+                sale.id,
+                "Anulada en el celular: no se importa".to_string(),
+            ));
             continue;
         }
         if let Some(imported) = previously_imported.remove(&sale.id) {
@@ -664,7 +702,12 @@ pub async fn import_workday_sales(
                     .map_err(|error| error.to_string())?;
                 report.imported.push(imported);
             }
-            Err(ImportSaleError::Rejected(reason)) => {
+            Err(error @ (ImportSaleError::Rejected(_) | ImportSaleError::Pending(_))) => {
+                let (reason, retryable) = match error {
+                    ImportSaleError::Pending(reason) => (reason, true),
+                    ImportSaleError::Rejected(reason) => (reason, false),
+                    ImportSaleError::Database(_) => unreachable!(),
+                };
                 sqlx::query("ROLLBACK TO SAVEPOINT workday_sale")
                     .execute(&mut *tx)
                     .await
@@ -676,6 +719,7 @@ pub async fn import_workday_sales(
                 report.rejected.push(RejectedSale {
                     source_sale_id: sale.id,
                     reason,
+                    retryable,
                 });
             }
             Err(ImportSaleError::Database(error)) => return Err(error.to_string()),
@@ -708,11 +752,6 @@ async fn import_one_sale(
     tax_rate_bps: i32,
     currency_decimals: u8,
 ) -> Result<ImportedSale, ImportSaleError> {
-    if sale.status != "completed" {
-        return Err(ImportSaleError::Rejected(
-            "Solo se importan ventas con estado completed".to_string(),
-        ));
-    }
     let created_at = DateTime::parse_from_rfc3339(&sale.created_at)
         .map_err(|_| {
             ImportSaleError::Rejected("created_at no es una fecha ISO válida".to_string())
@@ -877,10 +916,10 @@ async fn import_one_sale(
     }
     for (variant_id, quantity) in quantities {
         let variant = variants.get(&variant_id).ok_or_else(|| {
-            ImportSaleError::Rejected("Producto no disponible en el catálogo".into())
+            ImportSaleError::Pending("Producto no disponible en el catálogo".into())
         })?;
         if !variant.allow_negative && variant.stock < quantity {
-            return Err(ImportSaleError::Rejected(format!(
+            return Err(ImportSaleError::Pending(format!(
                 "Stock insuficiente para la variante {variant_id}: disponible {}, solicitado {quantity}",
                 variant.stock
             )));
@@ -907,7 +946,7 @@ async fn import_one_sale(
 
     for ((item, variant_id), line_tax) in resolved.iter().zip(allocated_taxes) {
         let variant = variants.get(variant_id).ok_or_else(|| {
-            ImportSaleError::Rejected("Producto no disponible en el catálogo".to_string())
+            ImportSaleError::Pending("Producto no disponible en el catálogo".to_string())
         })?;
         sqlx::query(
             "INSERT INTO sale_items
@@ -941,7 +980,7 @@ async fn import_one_sale(
         .await
         .map_err(|error| {
             if matches!(error, sqlx::Error::RowNotFound) {
-                ImportSaleError::Rejected(format!(
+                ImportSaleError::Pending(format!(
                     "No se pudo descontar el stock de {}",
                     item.barcode
                 ))
@@ -1075,7 +1114,7 @@ async fn customer_id_by_document(
         .await
         .map_err(ImportSaleError::Database)?
         .ok_or_else(|| {
-            ImportSaleError::Rejected(format!(
+            ImportSaleError::Pending(format!(
                 "El cliente {document_type}:{document_number} no existe en el servidor"
             ))
         })
@@ -1096,10 +1135,10 @@ async fn resolve_variant(
     .await?;
     match matches.as_slice() {
         [variant_id] => Ok(*variant_id),
-        [] => Err(ImportSaleError::Rejected(format!(
+        [] => Err(ImportSaleError::Pending(format!(
             "Producto inexistente para el código {barcode}"
         ))),
-        _ => Err(ImportSaleError::Rejected(format!(
+        _ => Err(ImportSaleError::Pending(format!(
             "El código {barcode} identifica más de una variante"
         ))),
     }
