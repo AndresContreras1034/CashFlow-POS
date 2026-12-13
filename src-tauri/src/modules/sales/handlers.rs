@@ -20,7 +20,9 @@ pub async fn import_workday_sales(
     pool: State<'_, DbPool>,
     payload: serde_json::Value,
 ) -> Result<WorkdaySalesImportReport, String> {
-    workday_import::import_workday_sales(&pool, payload).await
+    workday_import::import_workday_sales(&pool, payload)
+        .await
+        .map_err(|error| error.to_string())
 }
 
 /// Vista previa de la firma de un archivo de jornada, sin importarlo.

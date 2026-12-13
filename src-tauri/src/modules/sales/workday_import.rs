@@ -92,7 +92,11 @@ async fn load_price_reference(
     let current: Vec<(i32, i64)> = sqlx::query_as("SELECT id, price FROM product_variants")
         .fetch_all(&mut **tx)
         .await?;
-    let kind = if snapshot_id.is_some() { "unknown_snapshot" } else { "current_catalog" };
+    let kind = if snapshot_id.is_some() {
+        "unknown_snapshot"
+    } else {
+        "current_catalog"
+    };
     Ok((PriceReference::Current(current.into_iter().collect()), kind))
 }
 
@@ -274,6 +278,99 @@ struct VariantRecord {
     cost: i64,
     stock: i32,
     allow_negative: bool,
+}
+
+/// Por qué no se importó una jornada. `Display` es el mensaje para el
+/// usuario, sin detalle técnico; `detail()` es lo que va al log.
+#[derive(Debug)]
+pub enum WorkdayImportError {
+    /// El archivo no tiene la forma esperada (campo faltante, fecha mal escrita...).
+    InvalidFile(String),
+    /// La versión del archivo es de una app del celular más nueva o desconocida.
+    UnsupportedVersion(i64),
+    /// Rechazada por la firma o la política de celulares; el mensaje ya es para el usuario.
+    Rejected(String),
+    /// El mismo export_id llegó antes con otro contenido.
+    ExportIdReused {
+        export_id: String,
+    },
+    /// Falló al guardar una parte concreta de la jornada.
+    Store {
+        what: String,
+        source: sqlx::Error,
+    },
+    Database(sqlx::Error),
+    Internal(String),
+}
+
+impl WorkdayImportError {
+    /// Código corto que el usuario puede dictar a soporte para buscar en el log.
+    pub fn code(&self) -> &'static str {
+        match self {
+            Self::InvalidFile(_) => "JOR-ARCHIVO",
+            Self::UnsupportedVersion(_) => "JOR-VERSION",
+            Self::Rejected(_) => "JOR-FIRMA",
+            Self::ExportIdReused { .. } => "JOR-DUPLICADA",
+            Self::Store { .. } | Self::Database(_) => "JOR-BD",
+            Self::Internal(_) => "JOR-INTERNO",
+        }
+    }
+
+    pub fn detail(&self) -> String {
+        match self {
+            Self::InvalidFile(detail) | Self::Rejected(detail) | Self::Internal(detail) => {
+                detail.clone()
+            }
+            Self::UnsupportedVersion(version) => format!("schema_version no soportada: {version}"),
+            Self::ExportIdReused { export_id } => {
+                format!("export_id {export_id} ya fue usado con un contenido diferente")
+            }
+            Self::Store { what, source } => format!("No se pudo guardar {what}: {source}"),
+            Self::Database(error) => error.to_string(),
+        }
+    }
+
+    fn from_app(error: crate::errors::AppError) -> Self {
+        match error {
+            crate::errors::AppError::Database(error) => Self::Database(error),
+            other => Self::Internal(other.to_string()),
+        }
+    }
+}
+
+impl std::fmt::Display for WorkdayImportError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let message = match self {
+            Self::InvalidFile(_) => {
+                "El archivo no es una jornada válida o está incompleto. Vuelve a exportarla desde el celular."
+            }
+            Self::UnsupportedVersion(_) => {
+                "La jornada viene de una versión de la app del celular que este programa no reconoce. Actualiza CashFlow en este PC."
+            }
+            Self::Rejected(message) => return write!(f, "{message}"),
+            Self::ExportIdReused { .. } => {
+                "Esta jornada ya se importó antes con un contenido distinto. No se importó nada para no mezclar ventas; revisa con el trabajador cuál es el archivo correcto."
+            }
+            Self::Store { .. } | Self::Database(_) | Self::Internal(_) => {
+                "No se pudo guardar la jornada y no se importó nada. Inténtalo de nuevo; si se repite, contacta a soporte."
+            }
+        };
+        write!(f, "{message} (código {})", self.code())
+    }
+}
+
+impl std::error::Error for WorkdayImportError {}
+
+impl From<String> for WorkdayImportError {
+    fn from(detail: String) -> Self {
+        Self::InvalidFile(detail)
+    }
+}
+
+impl From<sqlx::Error> for WorkdayImportError {
+    fn from(error: sqlx::Error) -> Self {
+        Self::Database(error)
+    }
 }
 
 enum ImportSaleError {
@@ -640,16 +737,39 @@ pub async fn inventory_snapshot(pool: &PgPool) -> Result<InventorySnapshot, sqlx
 pub async fn import_workday_sales(
     pool: &PgPool,
     file: Value,
-) -> Result<WorkdaySalesImportReport, String> {
-    let opened = super::workday_signature::open(file)?;
+) -> Result<WorkdaySalesImportReport, WorkdayImportError> {
+    let result = import_workday_sales_inner(pool, file).await;
+    match &result {
+        Ok(report) => tracing::info!(
+            export_id = %report.export_id,
+            device_id = %report.device_id,
+            imported = report.imported.len(),
+            rejected = report.rejected.len(),
+            replayed = report.replayed,
+            "Jornada importada"
+        ),
+        Err(error) => tracing::warn!(
+            code = error.code(),
+            detail = %error.detail(),
+            "Importación de jornada rechazada"
+        ),
+    }
+    result
+}
+
+async fn import_workday_sales_inner(
+    pool: &PgPool,
+    file: Value,
+) -> Result<WorkdaySalesImportReport, WorkdayImportError> {
+    let opened = super::workday_signature::open(file).map_err(WorkdayImportError::Rejected)?;
     let decision = {
-        let mut conn = pool.acquire().await.map_err(|error| error.to_string())?;
+        let mut conn = pool.acquire().await?;
         super::workday_devices::evaluate(&mut conn, opened)
             .await
-            .map_err(|error| error.to_string())?
+            .map_err(WorkdayImportError::from_app)?
     };
     if !decision.inspection.accepted {
-        return Err(decision.inspection.message);
+        return Err(WorkdayImportError::Rejected(decision.inspection.message));
     }
     let signed = decision.inspection.signed;
     let device_fingerprint = decision.inspection.fingerprint.clone();
@@ -659,7 +779,7 @@ pub async fn import_workday_sales(
         .and_then(Value::as_i64)
         .ok_or_else(|| "schema_version falta o no es un entero".to_string())?;
     if schema_version != 1 {
-        return Err(format!("schema_version no soportada: {schema_version}"));
+        return Err(WorkdayImportError::UnsupportedVersion(schema_version));
     }
     let envelope: WorkdayEnvelope = serde_json::from_value(payload.clone())
         .map_err(|error| format!("El JSON no cumple el esquema WorkdayExport v1: {error}"))?;
@@ -699,7 +819,9 @@ pub async fn import_workday_sales(
         .ok_or_else(|| "worker.name falta o no es válido".to_string())?
         .to_string();
     if worker_name.chars().count() > 100 {
-        return Err("worker.name supera los 100 caracteres permitidos".to_string());
+        return Err("worker.name supera los 100 caracteres permitidos"
+            .to_string()
+            .into());
     }
     let customers = payload
         .get("customers_registered")
@@ -710,16 +832,15 @@ pub async fn import_workday_sales(
         .and_then(Value::as_array)
         .ok_or_else(|| "sales falta o no es una lista".to_string())?;
 
-    let canonical_payload =
-        serde_json::to_vec(&payload).map_err(|error| format!("JSON inválido: {error}"))?;
+    let canonical_payload = serde_json::to_vec(&payload)
+        .map_err(|error| WorkdayImportError::InvalidFile(format!("JSON inválido: {error}")))?;
     let payload_sha256 = hex::encode(Sha256::digest(canonical_payload));
-    let mut tx = pool.begin().await.map_err(|error| error.to_string())?;
+    let mut tx = pool.begin().await?;
     let lock_key = format!("workday-export:{device_id}:{export_id}");
     sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))")
         .bind(&lock_key)
         .execute(&mut *tx)
-        .await
-        .map_err(|error| error.to_string())?;
+        .await?;
 
     let existing: Option<(String, Value)> = sqlx::query_as(
         "SELECT payload_sha256, result FROM workday_sales_imports
@@ -728,18 +849,19 @@ pub async fn import_workday_sales(
     .bind(&device_id)
     .bind(&export_id)
     .fetch_optional(&mut *tx)
-    .await
-    .map_err(|error| error.to_string())?;
+    .await?;
     let mut previously_imported = Vec::new();
     if let Some((existing_hash, result)) = existing {
         if existing_hash != payload_sha256 {
-            return Err("export_id ya fue usado con un contenido diferente".to_string());
+            return Err(WorkdayImportError::ExportIdReused { export_id });
         }
         let mut report: WorkdaySalesImportReport =
-            serde_json::from_value(result).map_err(|error| error.to_string())?;
+            serde_json::from_value(result).map_err(|error| {
+                WorkdayImportError::Internal(format!("Reporte guardado ilegible: {error}"))
+            })?;
         if report.rejected.is_empty() {
             report.replayed = true;
-            tx.rollback().await.map_err(|error| error.to_string())?;
+            tx.rollback().await?;
             return Ok(report);
         }
         // Quedaron ventas por fuera (por ejemplo, sin stock): se reintentan solo esas.
@@ -760,37 +882,36 @@ pub async fn import_workday_sales(
         .bind(if signed { "signed" } else { "unsigned" })
         .bind(&device_fingerprint)
         .execute(&mut *tx)
-        .await
-        .map_err(|error| error.to_string())?;
+        .await?;
     }
 
     // Serializa el registro de tiendas de un mismo celular.
     sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))")
         .bind(format!("workday-device:{device_id}"))
         .execute(&mut *tx)
-        .await
-        .map_err(|error| error.to_string())?;
+        .await?;
     for customer in &envelope.customers_registered {
         register_customer(&mut tx, &device_id, &worker_name, customer)
             .await
-            .map_err(|error| {
-                format!("No se pudo registrar la tienda {}: {error}", customer.name)
+            .map_err(|error| WorkdayImportError::Store {
+                what: format!("tienda {}", customer.name),
+                source: error,
             })?;
     }
     for visit in &envelope.visits {
         insert_visit(&mut tx, &device_id, &export_id, &worker_id, visit)
             .await
-            .map_err(|error| format!("No se pudo guardar la visita {}: {error}", visit.id))?;
+            .map_err(|error| WorkdayImportError::Store {
+                what: format!("visita {}", visit.id),
+                source: error,
+            })?;
     }
 
     let (tax_rate_bps, currency_decimals): (i32, i16) =
         sqlx::query_as("SELECT tax_rate_bps, currency_decimals FROM app_settings WHERE id = 1")
             .fetch_one(&mut *tx)
-            .await
-            .map_err(|error| error.to_string())?;
-    let (price_reference, price_reference_kind) = load_price_reference(&mut tx, &payload)
-        .await
-        .map_err(|error| error.to_string())?;
+            .await?;
+    let (price_reference, price_reference_kind) = load_price_reference(&mut tx, &payload).await?;
     let mut report = WorkdaySalesImportReport {
         export_id: export_id.clone(),
         device_id: device_id.clone(),
@@ -813,9 +934,10 @@ pub async fn import_workday_sales(
         let sale = match serde_json::from_value::<WorkdaySale>(raw_sale.clone()) {
             Ok(sale) => sale,
             Err(error) => {
+                tracing::warn!(sale_id = %source_sale_id, error = %error, "Venta de jornada con formato inválido");
                 report.rejected.push(RejectedSale {
                     source_sale_id,
-                    reason: format!("La venta no cumple el esquema: {error}"),
+                    reason: "La venta está incompleta o dañada en el archivo".to_string(),
                 });
                 continue;
             }
@@ -846,13 +968,11 @@ pub async fn import_workday_sales(
         sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))")
             .bind(format!("workday-sale:{}:{}", device_id, sale.id))
             .execute(&mut *tx)
-            .await
-            .map_err(|error| error.to_string())?;
+            .await?;
 
         sqlx::query("SAVEPOINT workday_sale")
             .execute(&mut *tx)
-            .await
-            .map_err(|error| error.to_string())?;
+            .await?;
         match import_one_sale(
             &mut tx,
             &device_id,
@@ -869,30 +989,34 @@ pub async fn import_workday_sales(
             Ok((imported, warnings)) => {
                 sqlx::query("RELEASE SAVEPOINT workday_sale")
                     .execute(&mut *tx)
-                    .await
-                    .map_err(|error| error.to_string())?;
+                    .await?;
                 report.imported.push(imported);
                 report.price_warnings.extend(warnings);
             }
             Err(ImportSaleError::Rejected(reason)) => {
                 sqlx::query("ROLLBACK TO SAVEPOINT workday_sale")
                     .execute(&mut *tx)
-                    .await
-                    .map_err(|error| error.to_string())?;
+                    .await?;
                 sqlx::query("RELEASE SAVEPOINT workday_sale")
                     .execute(&mut *tx)
-                    .await
-                    .map_err(|error| error.to_string())?;
+                    .await?;
                 report.rejected.push(RejectedSale {
                     source_sale_id: sale.id,
                     reason,
                 });
             }
-            Err(ImportSaleError::Database(error)) => return Err(error.to_string()),
+            Err(ImportSaleError::Database(error)) => {
+                return Err(WorkdayImportError::Store {
+                    what: format!("venta {}", sale.id),
+                    source: error,
+                })
+            }
         }
     }
 
-    let serialized_report = serde_json::to_value(&report).map_err(|error| error.to_string())?;
+    let serialized_report = serde_json::to_value(&report).map_err(|error| {
+        WorkdayImportError::Internal(format!("Reporte no serializable: {error}"))
+    })?;
     sqlx::query(
         "UPDATE workday_sales_imports SET result = $1
          WHERE device_id = $2 AND export_id = $3",
@@ -901,9 +1025,8 @@ pub async fn import_workday_sales(
     .bind(&device_id)
     .bind(&export_id)
     .execute(&mut *tx)
-    .await
-    .map_err(|error| error.to_string())?;
-    tx.commit().await.map_err(|error| error.to_string())?;
+    .await?;
+    tx.commit().await?;
     Ok(report)
 }
 
@@ -1467,4 +1590,43 @@ fn allocate_proportionally(amount: i64, weights: &[i64]) -> Vec<i64> {
         shares[index] += 1;
     }
     shares
+}
+
+#[cfg(test)]
+mod import_error_tests {
+    use super::WorkdayImportError;
+
+    #[test]
+    fn user_messages_hide_technical_detail_and_carry_a_code() {
+        let invalid = WorkdayImportError::from(
+            "visits[3].arrived_at no es una fecha ISO con zona horaria".to_string(),
+        );
+        let shown = invalid.to_string();
+        assert!(!shown.contains("visits[3]"), "{shown}");
+        assert!(shown.contains("JOR-ARCHIVO"));
+        assert!(invalid.detail().contains("visits[3].arrived_at"));
+
+        let database = WorkdayImportError::Store {
+            what: "visita v-1".to_string(),
+            source: sqlx::Error::PoolTimedOut,
+        };
+        let shown = database.to_string();
+        assert!(
+            shown.contains("no se importó nada") && shown.contains("JOR-BD"),
+            "{shown}"
+        );
+        assert!(!shown.to_lowercase().contains("pool"), "{shown}");
+        assert!(database.detail().contains("visita v-1"));
+
+        let version = WorkdayImportError::UnsupportedVersion(2);
+        assert!(version.to_string().contains("JOR-VERSION"));
+        assert!(version.detail().contains('2'));
+    }
+
+    #[test]
+    fn signature_rejections_are_shown_as_written() {
+        let rejected = WorkdayImportError::Rejected("Este celular fue revocado.".to_string());
+        assert_eq!(rejected.to_string(), "Este celular fue revocado.");
+        assert_eq!(rejected.code(), "JOR-FIRMA");
+    }
 }

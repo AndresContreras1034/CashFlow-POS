@@ -141,7 +141,7 @@ async fn pair(pool: &PgPool, seed: u8) {
 async fn unsigned_files_are_accepted_until_the_policy_requires_signature(pool: PgPool) {
     seed(&pool, 10).await;
     workday_devices::set_require_signature(&pool, true).await.unwrap();
-    let error = import_workday_sales(&pool, workday()).await.unwrap_err();
+    let error = import_workday_sales(&pool, workday()).await.unwrap_err().to_string();
     assert!(error.contains("exige jornadas firmadas"), "{error}");
 
     workday_devices::set_require_signature(&pool, false).await.unwrap();
@@ -161,7 +161,7 @@ async fn signed_files_need_a_paired_device_with_the_same_key(pool: PgPool) {
     workday_devices::set_require_signature(&pool, true).await.unwrap();
 
     // Sin vincular: rechazado, y la vista previa muestra la huella.
-    let error = import_workday_sales(&pool, sign(7, &workday())).await.unwrap_err();
+    let error = import_workday_sales(&pool, sign(7, &workday())).await.unwrap_err().to_string();
     assert!(error.contains("no está vinculado"), "{error}");
     let preview = workday_devices::inspect(&pool, sign(7, &workday())).await.unwrap();
     assert!(preview.signed && !preview.accepted);
@@ -173,10 +173,10 @@ async fn signed_files_need_a_paired_device_with_the_same_key(pool: PgPool) {
     let mut tampered = sign(7, &workday());
     let text = tampered["payload"].as_str().unwrap().replace("\"quantity\":2", "\"quantity\":1");
     tampered["payload"] = json!(text);
-    assert!(import_workday_sales(&pool, tampered).await.unwrap_err().contains("modificado"));
+    assert!(import_workday_sales(&pool, tampered).await.unwrap_err().to_string().contains("modificado"));
 
     // Firmado con otra clave: rechazado.
-    let error = import_workday_sales(&pool, sign(8, &workday())).await.unwrap_err();
+    let error = import_workday_sales(&pool, sign(8, &workday())).await.unwrap_err().to_string();
     assert!(error.contains("no corresponde"), "{error}");
 
     // Firmado por el celular vinculado: entra.
@@ -189,7 +189,7 @@ async fn signed_files_need_a_paired_device_with_the_same_key(pool: PgPool) {
     workday_devices::revoke_device(&pool, "movil-w1").await.unwrap();
     let mut next = workday();
     next["export_id"] = json!("exp-otra");
-    let error = import_workday_sales(&pool, sign(7, &next)).await.unwrap_err();
+    let error = import_workday_sales(&pool, sign(7, &next)).await.unwrap_err().to_string();
     assert!(error.contains("revocado"), "{error}");
 
     let audited: i64 = sqlx::query_scalar(
