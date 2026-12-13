@@ -172,7 +172,7 @@ export const Sidebar: React.FC = () => {
         <a className="sidebar-footer-contact" href="tel:+573012249460">
           Contacto: 301 224 9460
         </a>
-        <span className="sidebar-footer-version">Versión 1.12</span>
+        <span className="sidebar-footer-version">Versión {__APP_VERSION__}</span>
         <span className="sidebar-footer-license">
           Licencia de uso: compra perpetua o alquiler.
         </span>
