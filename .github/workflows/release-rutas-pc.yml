@@ -29,6 +29,18 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # Sin la clave, tauri build compila 9 minutos y falla al firmar. Se
+      # comprueba antes, con un aviso que se lee sin iniciar sesión.
+      - name: Está la clave de firma del actualizador
+        shell: bash
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+        run: |
+          if [ -z "$TAURI_SIGNING_PRIVATE_KEY" ]; then
+            echo "::error title=Falta un secreto::Crea TAURI_SIGNING_PRIVATE_KEY en Settings > Secrets and variables > Actions (ver docs/PUBLICAR_VERSION.md)."
+            exit 1
+          fi
+
       - name: La etiqueta coincide con la versión del proyecto
         shell: bash
         run: node scripts/bump-version.mjs --check "${GITHUB_REF_NAME#rutas-pc-v}"
