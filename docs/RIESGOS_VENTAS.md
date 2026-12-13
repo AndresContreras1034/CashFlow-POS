@@ -10,15 +10,15 @@ resueltos se conservan como historial.
 | A5-03 | Una cortesía descuenta existencias | Abierto (por diseño) |
 | A5-04 | Posible abuso de descuentos globales y cortesías | Abierto |
 | A5-05 | Ventas sin turno de caja asociado | Vigente por regla de negocio |
-| A5-06 | La idempotencia no compara el contenido del DTO | Abierto |
+| A5-06 | La idempotencia no compara el contenido del DTO | ✅ Resuelto |
 | A5-07 | Reportes de ventas sin implementación | ✅ Resuelto |
 | A5-08 | Semántica histórica de `subtotal` y `discount` en auditoría | Abierto |
 | A5-09 | Ventas en espera locales a un equipo | Abierto |
 | A5-10 | Producto eliminado en una venta en espera | Abierto (mitigado) |
 | F1-01 | Anulación y devolución sin autorización de supervisor | ✅ Resuelto (etapa 2) |
 | F1-02 | No hay devolución parcial | Abierto |
-| F1-03 | Constraint histórico creado NOT VALID | Pendiente de validar |
-| XZ-01 | Informes Z no inmutables por base de datos | Abierto |
+| F1-03 | Constraint histórico creado NOT VALID | ✅ Resuelto |
+| XZ-01 | Informes Z no inmutables por base de datos | ✅ Resuelto |
 | XZ-02 | Hora del ticket de venta en UTC | ✅ Resuelto |
 | XZ-03 | Turnos históricos sin informe Z | Conocido (histórico) |
 
@@ -106,7 +106,7 @@ no funcionalidades ya implementadas.
   una respuesta correspondiente a un contenido distinto del que acaba de enviar.
 - **Mitigación propuesta:** guardar una huella del contenido normalizado y
   rechazar la reutilización de la clave cuando la huella no coincida.
-- **Estado:** diferido (A5).
+- **Estado:** **resuelto** (migración 045). Se guarda una huella del contenido con la clave; reutilizarla con otro contenido se rechaza con un aviso para revisar el historial. Las ventas anteriores no tienen huella y se tratan como antes. Prueba `c01b_misma_clave_con_otro_contenido_se_rechaza`.
 - **Referencias:** `src-tauri/src/modules/sales/repository.rs`,
   `src-tauri/migrations/015_sales_idempotency.sql`.
 
@@ -170,7 +170,7 @@ no funcionalidades ya implementadas.
   la restricción.
 - **Mitigación propuesta:** revisar el histórico y ejecutar
   `VALIDATE CONSTRAINT sales_void_consistency_chk` cuando sea seguro.
-- **Estado:** pendiente de validación histórica.
+- **Estado:** **resuelto** (migración 046). Se valida automáticamente si el histórico cumple la regla; si alguna venta antigua no la cumple, la app arranca igual y PostgreSQL registra un aviso con la cantidad. Prueba `void_consistency_check_is_validated`.
 
 ### XZ-01 — Informes Z no inmutables por base de datos
 
@@ -181,7 +181,7 @@ no funcionalidades ya implementadas.
   histórico que se presenta como reproducible.
 - **Mitigación propuesta:** en F4, añadir una protección append-only para los
   informes Z y una ruta explícita de corrección auditada si se requiere.
-- **Estado:** abierto, pendiente F4.
+- **Estado:** **resuelto** (migración 044). `cash_session_reports` es append-only: actualizar, borrar o truncar falla, igual que la auditoría. Prueba `r09_informe_z_no_se_puede_modificar_ni_borrar`.
 
 ### XZ-02 — Hora del ticket de venta en UTC
 

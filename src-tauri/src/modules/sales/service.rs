@@ -74,6 +74,9 @@ pub async fn create_sale(pool: &PgPool, dto: CreateSaleDto) -> Result<SaleDetail
             CreateSaleError::VariantUnavailable => {
                 AppError::validation("La variante no está disponible para la venta")
             }
+            CreateSaleError::IdempotencyConflict => AppError::validation(
+                "Esta venta ya se registró con otro contenido. Revisa el historial antes de volver a cobrar.",
+            ),
             CreateSaleError::InsufficientStock {
                 variant_id,
                 available,

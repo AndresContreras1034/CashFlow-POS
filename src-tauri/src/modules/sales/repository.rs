@@ -42,6 +42,8 @@ pub enum CreateSaleError {
     AmountOverflow,
     VariantNotFound,
     VariantUnavailable,
+    /// La clave de idempotencia ya se usó con otro contenido.
+    IdempotencyConflict,
     InsufficientStock {
         variant_id: i32,
         available: i32,
@@ -103,6 +105,30 @@ fn allocate_proportionally(amount: i64, weights: &[i64]) -> Vec<i64> {
     shares
 }
 
+/// Huella del contenido que define la venta, para comparar reintentos con la
+/// misma clave de idempotencia. No incluye el autor: lo pone la sesión.
+pub fn sale_fingerprint(dto: &CreateSaleDto) -> String {
+    use sha2::{Digest, Sha256};
+    let content = serde_json::json!({
+        "customer_id": dto.customer_id,
+        "items": dto
+            .items
+            .iter()
+            .map(|item| (item.variant_id, item.quantity, item.discount))
+            .collect::<Vec<_>>(),
+        "payments": dto
+            .payments
+            .iter()
+            .map(|payment| (payment.method, payment.amount))
+            .collect::<Vec<_>>(),
+        "discount": dto.discount,
+        "cash_received": dto.cash_received,
+        "notes": dto.notes,
+        "courtesy_reason": dto.courtesy_reason,
+    });
+    hex::encode(Sha256::digest(content.to_string().as_bytes()))
+}
+
 impl From<sqlx::Error> for CreateSaleError {
     fn from(e: sqlx::Error) -> Self {
         CreateSaleError::Db(e)
@@ -113,6 +139,8 @@ impl From<sqlx::Error> for CreateSaleError {
 /// una sola transacción. Si cualquier paso falla, todo se revierte al dropear `tx`.
 pub async fn create_sale(pool: &PgPool, dto: CreateSaleDto) -> Result<SaleDetail, CreateSaleError> {
     let mut tx = pool.begin().await?;
+    // Antes de que la venta consuma partes del DTO.
+    let fingerprint = dto.idempotency_key.map(|_| sale_fingerprint(&dto));
 
     if let Some(key) = dto.idempotency_key {
         sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))")
@@ -120,14 +148,19 @@ pub async fn create_sale(pool: &PgPool, dto: CreateSaleDto) -> Result<SaleDetail
             .execute(&mut *tx)
             .await?;
 
-        let existing: Option<i32> =
-            sqlx::query_scalar("SELECT id FROM sales WHERE idempotency_key = $1")
-                .bind(key)
-                .fetch_optional(&mut *tx)
-                .await?;
+        let existing: Option<(i32, Option<String>)> = sqlx::query_as(
+            "SELECT id, idempotency_fingerprint FROM sales WHERE idempotency_key = $1",
+        )
+        .bind(key)
+        .fetch_optional(&mut *tx)
+        .await?;
 
-        if let Some(sale_id) = existing {
+        if let Some((sale_id, stored_fingerprint)) = existing {
             tx.rollback().await?;
+            // Ventas anteriores a la huella: se devuelven como antes.
+            if stored_fingerprint.is_some_and(|stored| Some(stored) != fingerprint) {
+                return Err(CreateSaleError::IdempotencyConflict);
+            }
             return get_sale_by_id(pool, sale_id)
                 .await?
                 .ok_or(CreateSaleError::Db(sqlx::Error::RowNotFound));
@@ -372,12 +405,16 @@ pub async fn create_sale(pool: &PgPool, dto: CreateSaleDto) -> Result<SaleDetail
     .fetch_one(&mut *tx)
     .await?;
 
-    sqlx::query("UPDATE sales SET idempotency_key = $1, cash_session_id = $2 WHERE id = $3")
-        .bind(dto.idempotency_key)
-        .bind(cash_session_id)
-        .bind(sale.id)
-        .execute(&mut *tx)
-        .await?;
+    sqlx::query(
+        "UPDATE sales SET idempotency_key = $1, cash_session_id = $2, idempotency_fingerprint = $3
+         WHERE id = $4",
+    )
+    .bind(dto.idempotency_key)
+    .bind(cash_session_id)
+    .bind(&fingerprint)
+    .bind(sale.id)
+    .execute(&mut *tx)
+    .await?;
 
     // 3. Insertar sale_items y descontar stock de cada uno
     let mut items = Vec::new();

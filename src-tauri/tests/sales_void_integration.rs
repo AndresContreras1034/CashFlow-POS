@@ -585,3 +585,16 @@ async fn v14_efectivo_que_entro_a_caja_exige_turno_para_devolverse(pool: PgPool)
     assert!(error.to_string().contains("abre un turno"));
     assert_eq!(stock(&pool, variant_id).await, 4, "no se repuso nada");
 }
+
+/// F1-03: sin ventas antiguas inconsistentes, la migración 046 valida la
+/// restricción para todas las filas.
+#[sqlx::test(migrations = "./migrations")]
+async fn void_consistency_check_is_validated(pool: PgPool) {
+    let validated: bool = sqlx::query_scalar(
+        "SELECT convalidated FROM pg_constraint WHERE conname = 'sales_void_consistency_chk'",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert!(validated);
+}

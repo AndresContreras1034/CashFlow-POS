@@ -775,6 +775,38 @@ async fn c01_reintento_secuencial_devuelve_la_misma_venta(pool: PgPool) {
     );
 }
 
+/// A5-06: la misma clave con otro carrito no devuelve la venta original.
+#[sqlx::test(migrations = "./migrations")]
+async fn c01b_misma_clave_con_otro_contenido_se_rechaza(pool: PgPool) {
+    let v = seed_variant(&pool, 10_000, 10).await;
+    open_cash(&pool).await;
+    let key = Uuid::new_v4();
+    service::create_sale(
+        &pool,
+        keyed(
+            key,
+            vec![item(v, 1)],
+            vec![pay(PaymentMethod::Cash, 10_000)],
+        ),
+    )
+    .await
+    .unwrap();
+
+    let error = service::create_sale(
+        &pool,
+        keyed(
+            key,
+            vec![item(v, 2)],
+            vec![pay(PaymentMethod::Cash, 20_000)],
+        ),
+    )
+    .await
+    .expect_err("otro contenido con la misma clave se rechaza");
+    assert!(error.to_string().contains("otro contenido"), "{error}");
+    assert_eq!(count(&pool, "sales").await, 1);
+    assert_eq!(stock_of(&pool, v).await, 9);
+}
+
 #[sqlx::test(migrations = "./migrations")]
 async fn c02_reintentos_simultaneos_crean_una_sola_venta(pool: PgPool) {
     let v = seed_variant(&pool, 10_000, 10).await;
