@@ -1,5 +1,5 @@
 -- ============================================================
--- MIGRACIÓN 042: usuarios de la aplicación
+-- MIGRACIÓN 043: usuarios de la aplicación
 -- ============================================================
 -- Cada persona que usa la caja entra con su PIN. El rol decide qué puede
 -- hacer (la tabla de permisos vive en Rust: modules/auth/permissions.rs).
