@@ -62,6 +62,7 @@ pub async fn run_backup_now(
     pool: State<'_, DbPool>,
     actor: Option<String>,
 ) -> Result<BackupRecord, String> {
+    let actor = crate::modules::audit::actor::declared_actor(&actor);
     let default_dir = default_backup_dir(&app)?;
     service::run_backup(&pool, &default_dir, BackupKind::Manual, actor)
         .await
@@ -181,6 +182,7 @@ pub async fn restore_backup(
     password: Option<String>,
     actor: Option<String>,
 ) -> Result<RestoreOutcome, String> {
+    let actor = crate::modules::audit::actor::declared_actor(&actor);
     let default_dir = default_backup_dir(&app)?;
     restore::restore(
         app,

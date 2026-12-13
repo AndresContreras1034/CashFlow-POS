@@ -331,6 +331,8 @@ async fn record_stock_entry(
     movement_type: MovementType,
 ) -> Result<ProductVariant, AppError> {
     let actor = declared_actor(&dto.created_by);
+    let mut dto = dto;
+    dto.created_by = actor.clone();
     let quantity = dto.quantity;
     let unit_cost = dto.unit_cost;
     let notes = dto.notes.clone();
@@ -459,6 +461,8 @@ pub async fn register_manual_out(
     //
 
     let actor = declared_actor(&dto.created_by);
+    let mut dto = dto;
+    dto.created_by = actor.clone();
     let quantity = dto.quantity;
     let reason = dto.reason;
     let notes = dto.notes.clone();
@@ -531,6 +535,8 @@ pub async fn adjust_stock(
     }
 
     let actor = declared_actor(&dto.created_by);
+    let mut dto = dto;
+    dto.created_by = actor.clone();
     let reason = dto.reason;
     let notes = dto.notes.clone();
 

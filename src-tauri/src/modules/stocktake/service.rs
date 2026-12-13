@@ -72,12 +72,8 @@ pub async fn start_stocktake(
         .map(str::trim)
         .filter(|notes| !notes.is_empty())
         .map(str::to_string);
-    let created_by = dto
-        .created_by
-        .as_deref()
-        .map(str::trim)
-        .filter(|created_by| !created_by.is_empty())
-        .unwrap_or("system");
+    let created_by = crate::modules::audit::actor::actor_or_system(&dto.created_by);
+    let created_by = created_by.as_str();
     let actor = declared_actor(&dto.created_by);
     let notes_for_event = notes.clone();
 

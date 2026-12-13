@@ -3,7 +3,7 @@ use sqlx::{PgConnection, PgPool};
 use uuid::Uuid;
 
 use crate::modules::audit::{
-    actor::declared_actor,
+    actor::{actor_or_system, declared_actor},
     dto::NewAuditEvent,
     models::{AuditCategory, AuditModule, AuditOutcome},
     repository as audit_repo,
@@ -135,7 +135,7 @@ pub async fn open_session(pool: &PgPool, dto: OpenSessionDto) -> Result<CashSess
          RETURNING *",
         dto.opening_amount,
         dto.opening_notes,
-        dto.opened_by.unwrap_or_else(|| "system".to_string())
+        actor_or_system(&dto.opened_by)
     )
     .fetch_one(&mut *tx)
     .await?;
@@ -231,7 +231,7 @@ pub async fn close_session(
         dto.counted_amount,
         difference,
         dto.closing_notes,
-        dto.closed_by.unwrap_or_else(|| "system".to_string()),
+        actor_or_system(&dto.closed_by),
         id
     )
     .fetch_one(&mut *tx)
@@ -535,7 +535,7 @@ pub async fn create_movement(
         dto.amount,
         dto.sale_id,
         dto.notes,
-        dto.created_by.unwrap_or_else(|| "system".to_string())
+        actor_or_system(&dto.created_by)
     )
     .fetch_one(&mut *conn)
     .await?;

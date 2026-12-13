@@ -95,6 +95,7 @@ pub async fn apply_stocktake(
     stocktake_id: i32,
     created_by: Option<String>,
 ) -> Result<StocktakeApplyResultDto, String> {
+    let created_by = crate::modules::audit::actor::declared_actor(&created_by);
     service::apply_stocktake(&pool, stocktake_id, created_by)
         .await
         .map_err(|error| error.to_string())

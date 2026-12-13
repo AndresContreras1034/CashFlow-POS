@@ -10,6 +10,7 @@ pub mod types;
 use db::connection::probe_health;
 use db::init_db;
 use modules::audit::router::*;
+use modules::auth::router::*;
 use modules::backup::router::*;
 use modules::billing::router::*;
 use modules::cash::router::*;
@@ -109,6 +110,15 @@ fn load_runtime_environment(app: &tauri::AppHandle) -> Result<(), String> {
         "No se encontró DATABASE_URL. Configura {}",
         config_file.display()
     ))
+}
+
+/// Fija el tipo del manejador generado para poder envolverlo con el control
+/// de sesión.
+fn typed_handler<F>(handler: F) -> F
+where
+    F: Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Send + Sync + 'static,
+{
+    handler
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -222,8 +232,23 @@ pub fn run() {
         // =====================================================
         // Comandos Tauri
         // =====================================================
-        .invoke_handler(tauri::generate_handler![
+        // Todo comando pasa por el control de sesión antes de ejecutarse.
+        // La política (qué es público) está en `modules::auth::gate`.
+        .invoke_handler({
+            let handler = typed_handler(tauri::generate_handler![
             show_main_window,
+            // =================================================
+            // Autenticación
+            // =================================================
+            auth_status,
+            auth_setup,
+            auth_login,
+            auth_logout,
+            auth_change_password,
+            auth_list_users,
+            auth_create_user,
+            auth_set_user_active,
+            auth_reset_user_password,
             // =================================================
             // Categories
             // =================================================
@@ -447,7 +472,22 @@ pub fn run() {
             get_developer_events,
             clear_developer_events,
             get_health,
-        ])
+            ]);
+            move |invoke: tauri::ipc::Invoke<tauri::Wry>| {
+                let command = invoke.message.command().to_string();
+                let authorized = modules::auth::gate::authorize(
+                    &command,
+                    modules::auth::session::current().is_some(),
+                    modules::auth::session::is_setup_done(),
+                );
+                if let Err(message) = authorized {
+                    tracing::warn!(command = %command, "Comando rechazado: sesión no iniciada");
+                    invoke.resolver.reject(message);
+                    return true;
+                }
+                handler(invoke)
+            }
+        })
         // =====================================================
         // Ejecutar aplicación
         // =====================================================

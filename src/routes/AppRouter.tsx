@@ -2,6 +2,8 @@ import React from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 
 import { AppLayout } from '../components/layout/AppLayout';
+import { AuthGate } from '../components/auth/AuthGate';
+import { AppProvider } from '../context/AppContext';
 import { LicenseGate } from '../components/licensing/LicenseGate';
 import { MockStoreAssignmentsProvider } from '../context/MockStoreAssignments';
 import { TourHelpButton } from '../tour';
@@ -40,6 +42,8 @@ export const AppRouter: React.FC = () => (
   <BrowserRouter>
     <MockStoreAssignmentsProvider>
       <LicenseGate>
+        <AuthGate>
+        <AppProvider>
         <AppLayout>
           <React.Suspense fallback={<p role="status" aria-live="polite">Cargando página…</p>}>
             <Routes>
@@ -88,6 +92,8 @@ export const AppRouter: React.FC = () => (
           <TourHelpButton />
           <TrainingWelcome />
         </AppLayout>
+        </AppProvider>
+        </AuthGate>
       </LicenseGate>
     </MockStoreAssignmentsProvider>
   </BrowserRouter>

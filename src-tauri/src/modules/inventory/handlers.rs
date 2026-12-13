@@ -299,6 +299,7 @@ pub async fn execute_import_inventory(
     file_path: String,
     actor: Option<String>,
 ) -> Result<ImportSummaryDto, String> {
+    let actor = crate::modules::audit::actor::declared_actor(&actor);
     let default_dir = crate::modules::backup::handlers::default_backup_dir(&app)?;
     crate::modules::backup::service::run_pre_import_backup(&pool, &default_dir, actor)
         .await

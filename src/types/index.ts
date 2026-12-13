@@ -666,7 +666,8 @@ export type AuditModule =
   | 'debts'
   | 'customers'
   | 'suppliers'
-  | 'backup';
+  | 'backup'
+  | 'auth';
 
 /** Un campo que cambió: solo aparecen los campos modificados. */
 export interface AuditChange {
