@@ -412,27 +412,33 @@ async fn r08_cierre_concurrente_con_venta_conserva_un_estado_coherente(pool: PgP
     close_result.unwrap();
     let report = stored_report(&pool, session_id).await;
 
-    match sale_result {
-        Ok(_) => {
-            assert_eq!(report.sales.by_method.cash, 10_000);
-            assert_eq!(report.cash.cash_sales, 10_000);
-            assert_eq!(report.cash.expected_amount, 11_000);
-        }
-        Err(error) => {
-            assert!(error
-                .to_string()
-                .contains("No hay un turno de caja abierto"));
-            assert_eq!(report.sales.count, 0);
-            assert_eq!(report.cash.cash_sales, 0);
-            assert_eq!(report.cash.expected_amount, 1_000);
-            let stock: i32 = sqlx::query_scalar("SELECT stock FROM product_variants WHERE id = $1")
-                .bind(variant_id)
-                .fetch_one(&pool)
-                .await
-                .unwrap();
-            assert_eq!(stock, 5);
-        }
+    // Desde a617670 una venta en efectivo sin turno abierto se registra sin
+    // turno (ver a03). Gane quien gane la carrera, venta e informe coinciden.
+    let created = sale_result.expect("con la regla actual la venta no falla");
+    let linked: Option<i32> = sqlx::query_scalar("SELECT cash_session_id FROM sales WHERE id = $1")
+        .bind(created.sale.id)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+
+    if linked == Some(session_id) {
+        // La venta tomó el turno antes del cierre: entra en el informe Z.
+        assert_eq!(report.sales.by_method.cash, 10_000);
+        assert_eq!(report.cash.cash_sales, 10_000);
+        assert_eq!(report.cash.expected_amount, 11_000);
+    } else {
+        // El cierre ganó: la venta queda sin turno y fuera del informe.
+        assert_eq!(linked, None);
+        assert_eq!(report.sales.count, 0);
+        assert_eq!(report.cash.cash_sales, 0);
+        assert_eq!(report.cash.expected_amount, 1_000);
     }
+    let stock: i32 = sqlx::query_scalar("SELECT stock FROM product_variants WHERE id = $1")
+        .bind(variant_id)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(stock, 4, "la venta descontó stock en ambos casos");
 }
 
 #[sqlx::test(migrations = "./migrations")]
