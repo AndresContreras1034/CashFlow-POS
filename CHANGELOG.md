@@ -22,6 +22,7 @@ a mano al actualizar, MENOR para funciones nuevas, PARCHE para correcciones. Las
 
 ### Cambiado
 - Mensajes claros con código (`JOR-…`) al importar jornadas.
+- El PDF de facturas carga mucho más rápido (594 kB → 60 kB) y cada PDF pesa menos.
 
 ## [0.1.0]
 - Primera versión entregada.
