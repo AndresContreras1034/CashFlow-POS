@@ -179,3 +179,143 @@ async fn rejected_sale_can_be_retried_after_restocking(pool: PgPool) {
     assert_eq!(count(&pool, "sales").await, 1);
     assert_eq!(count(&pool, "workday_visits").await, 1);
 }
+
+// ---------------------------------------------------------------------------
+// Contrato acordado con la app del celular (docs/TRASPASO-JORNADAS-PC.md en
+// vmobile-rutas-comerciales-): IVA informativo, tiendas de ruta sin cliente,
+// anuladas omitidas y rechazos reintentables.
+// ---------------------------------------------------------------------------
+
+fn with_sale(mut file: Value, sale: Value) -> Value {
+    file["sales"] = json!([sale]);
+    file
+}
+
+fn sale(id: &str, customer_key: Option<&str>, quantity: i64, discount: i64, tax: i64) -> Value {
+    let gross = PRICE * quantity;
+    let total = gross - discount;
+    json!({
+        "id": id, "invoice": format!("W1-{id}"), "visit_id": null,
+        "customer_key": customer_key, "created_at": "2026-12-09T09:00:00-05:00",
+        "observations": null, "status": "completed",
+        "subtotal": gross, "discount": discount, "tax": tax, "total": total,
+        "items": [{
+            "barcode": BARCODE, "name": "Gomitas Trululu 80 g", "quantity": quantity,
+            "unit_price": PRICE, "discount": discount, "tax": tax, "subtotal": total
+        }],
+        "payments": [{ "method": "cash", "amount": total }]
+    })
+}
+
+async fn use_default_vat(pool: &PgPool) {
+    sqlx::query("UPDATE app_settings SET tax_rate_bps = 1900 WHERE id = 1")
+        .execute(pool)
+        .await
+        .unwrap();
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn phone_sale_with_line_discount_imports_with_default_vat(pool: PgPool) {
+    seed(&pool, 10).await;
+    use_default_vat(&pool).await;
+    // El celular manda un IVA que no coincide con el del servidor: es informativo.
+    let file = with_sale(workday(), sale("sale-vat", None, 2, 1_000, 123));
+
+    let report = import_workday_sales(&pool, file).await.unwrap();
+    assert_eq!(report.rejected, vec![]);
+    let (tax, items_tax): (i64, i64) = sqlx::query_as(
+        "SELECT s.tax, (SELECT SUM(tax)::BIGINT FROM sale_items WHERE sale_id = s.id) FROM sales s",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert!(tax > 0 && tax != 123, "el servidor calcula el IVA incluido");
+    assert_eq!(items_tax, tax);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn negative_tax_is_a_permanent_rejection(pool: PgPool) {
+    seed(&pool, 10).await;
+    let mut bad = sale("sale-neg", None, 1, 0, 0);
+    bad["tax"] = json!(-1);
+    let file = with_sale(workday(), bad);
+
+    let first = import_workday_sales(&pool, file.clone()).await.unwrap();
+    assert_eq!(first.rejected.len(), 1);
+    assert!(!first.rejected[0].retryable);
+    // Reimportar no cambia nada: se repite el resultado.
+    let again = import_workday_sales(&pool, file).await.unwrap();
+    assert!(again.replayed);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn sales_at_route_stores_import_without_customer(pool: PgPool) {
+    seed(&pool, 10).await;
+    let mut file = workday();
+    // Tienda asignada (`TDA:`) y tienda creada en el celular (`local:`, ya
+    // registrada en el archivo y vinculada como cliente).
+    file["sales"] = json!([
+        sale("sale-tda", Some("TDA:42"), 1, 0, 0),
+        sale("sale-local", Some("local:store-1"), 1, 0, 0),
+    ]);
+
+    let report = import_workday_sales(&pool, file).await.unwrap();
+    assert_eq!(report.rejected, vec![]);
+    assert_eq!(report.imported.len(), 2);
+    let without_customer: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM sales WHERE customer_id IS NULL")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(without_customer, 1, "solo la tienda TDA: entra sin cliente");
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn unknown_document_customer_is_still_rejected(pool: PgPool) {
+    seed(&pool, 10).await;
+    let file = with_sale(workday(), sale("sale-nit", Some("NIT:900123456"), 1, 0, 0));
+
+    let report = import_workday_sales(&pool, file).await.unwrap();
+    assert_eq!(report.imported.len(), 0);
+    assert_eq!(report.rejected.len(), 1);
+    assert!(
+        report.rejected[0].retryable,
+        "se arregla creando el cliente"
+    );
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn sale_voided_on_the_phone_is_skipped_not_rejected(pool: PgPool) {
+    seed(&pool, 10).await;
+    let mut voided = sale("sale-void", None, 1, 0, 0);
+    voided["status"] = json!("cancelled");
+    let mut file = workday();
+    file["sales"] = json!([voided, sale("sale-ok", None, 1, 0, 0)]);
+
+    let report = import_workday_sales(&pool, file.clone()).await.unwrap();
+    assert_eq!(report.rejected, vec![]);
+    assert_eq!(report.imported.len(), 1);
+    assert_eq!(report.skipped.len(), 1);
+    assert_eq!(report.skipped[0].source_sale_id, "sale-void");
+    assert!(import_workday_sales(&pool, file).await.unwrap().replayed);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn missing_stock_is_a_retryable_rejection(pool: PgPool) {
+    seed(&pool, 0).await;
+    let report = import_workday_sales(&pool, workday()).await.unwrap();
+    assert_eq!(report.rejected.len(), 1);
+    assert!(report.rejected[0].retryable);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn invalid_sale_data_is_a_permanent_rejection(pool: PgPool) {
+    seed(&pool, 10).await;
+    let mut bad = sale("sale-bad", None, 1, 0, 0);
+    bad["total"] = json!(1);
+    let report = import_workday_sales(&pool, with_sale(workday(), bad))
+        .await
+        .unwrap();
+    assert_eq!(report.rejected.len(), 1);
+    assert!(!report.rejected[0].retryable);
+}

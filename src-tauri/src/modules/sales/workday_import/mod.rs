@@ -32,6 +32,9 @@ pub struct WorkdaySalesImportReport {
     pub device_id: String,
     pub imported: Vec<ImportedSale>,
     pub rejected: Vec<RejectedSale>,
+    /// Ventas que no se importan sin ser un error (anuladas en el celular).
+    #[serde(default)]
+    pub skipped: Vec<SkippedSale>,
     #[serde(default)]
     pub replayed: bool,
     /// La jornada venía firmada por un celular vinculado.
@@ -118,6 +121,22 @@ pub struct ImportedSale {
 pub struct RejectedSale {
     pub source_sale_id: String,
     pub reason: String,
+    /// `true`: falta algo en el servidor (stock, producto, cliente); se
+    /// arregla y se vuelve a cargar el mismo archivo. `false`: el dato del
+    /// archivo es inválido y reimportarlo no cambia nada.
+    #[serde(default = "retryable_by_default")]
+    pub retryable: bool,
+}
+
+/// Los reportes guardados antes de existir el campo se reintentaban siempre.
+fn retryable_by_default() -> bool {
+    true
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SkippedSale {
+    pub source_sale_id: String,
+    pub reason: String,
 }
 
 #[derive(Debug, sqlx::FromRow)]
@@ -129,7 +148,10 @@ struct VariantRecord {
 }
 
 enum ImportSaleError {
+    /// Dato inválido en el archivo: rechazo definitivo.
     Rejected(String),
+    /// Falta algo en el servidor: se puede reintentar.
+    Retryable(String),
     Database(sqlx::Error),
 }
 
@@ -264,12 +286,13 @@ async fn import_workday_sales_inner(
             serde_json::from_value(result).map_err(|error| {
                 WorkdayImportError::Internal(format!("Reporte guardado ilegible: {error}"))
             })?;
-        if report.rejected.is_empty() {
+        if !report.rejected.iter().any(|rejected| rejected.retryable) {
             report.replayed = true;
             tx.rollback().await?;
             return Ok(report);
         }
-        // Quedaron ventas por fuera (por ejemplo, sin stock): se reintentan solo esas.
+        // Quedaron ventas por fuera que se pueden arreglar (por ejemplo, sin
+        // stock): se reintentan solo esas.
         previously_imported = report.imported;
     } else {
         sqlx::query(
@@ -322,6 +345,7 @@ async fn import_workday_sales_inner(
         device_id: device_id.clone(),
         imported: previously_imported.clone(),
         rejected: Vec::new(),
+        skipped: Vec::new(),
         replayed: false,
         signed,
         device_fingerprint: device_fingerprint.clone(),
@@ -343,22 +367,30 @@ async fn import_workday_sales_inner(
                 report.rejected.push(RejectedSale {
                     source_sale_id,
                     reason: "La venta está incompleta o dañada en el archivo".to_string(),
+                    retryable: false,
                 });
                 continue;
             }
         };
-        // Las anuladas en el celular no son ventas: se omiten sin marcarlas como error.
-        if sale.status != "completed"
-            || previously_imported
-                .iter()
-                .any(|imported| imported.source_sale_id == sale.id)
+        if previously_imported
+            .iter()
+            .any(|imported| imported.source_sale_id == sale.id)
         {
+            continue;
+        }
+        // Las anuladas en el celular no son ventas: se omiten sin marcarlas como error.
+        if sale.status != "completed" {
+            report.skipped.push(SkippedSale {
+                source_sale_id: sale.id,
+                reason: "Anulada en el celular: no se importa".to_string(),
+            });
             continue;
         }
         if sale.id.trim().is_empty() || sale.invoice.trim().is_empty() {
             report.rejected.push(RejectedSale {
                 source_sale_id: sale.id,
                 reason: "id e invoice son obligatorios".to_string(),
+                retryable: false,
             });
             continue;
         }
@@ -366,6 +398,7 @@ async fn import_workday_sales_inner(
             report.rejected.push(RejectedSale {
                 source_sale_id: sale.id,
                 reason: "El id de venta está repetido dentro del archivo".to_string(),
+                retryable: false,
             });
             continue;
         }
@@ -398,7 +431,12 @@ async fn import_workday_sales_inner(
                 report.imported.push(imported);
                 report.price_warnings.extend(warnings);
             }
-            Err(ImportSaleError::Rejected(reason)) => {
+            Err(rejection @ (ImportSaleError::Rejected(_) | ImportSaleError::Retryable(_))) => {
+                let (reason, retryable) = match rejection {
+                    ImportSaleError::Retryable(reason) => (reason, true),
+                    ImportSaleError::Rejected(reason) => (reason, false),
+                    ImportSaleError::Database(_) => unreachable!(),
+                };
                 sqlx::query("ROLLBACK TO SAVEPOINT workday_sale")
                     .execute(&mut *tx)
                     .await?;
@@ -408,6 +446,7 @@ async fn import_workday_sales_inner(
                 report.rejected.push(RejectedSale {
                     source_sale_id: sale.id,
                     reason,
+                    retryable,
                 });
             }
             Err(ImportSaleError::Database(error)) => {
@@ -569,13 +608,15 @@ async fn import_one_sale(
             "El total no coincide con subtotal − descuento".to_string(),
         ));
     }
-    let expected_tax = tax_included_in(expected_total, tax_rate_bps, currency_decimals);
-    let device_sent_tax = sale.tax != 0 || sale.items.iter().any(|item| item.tax != 0);
-    if device_sent_tax && sale.tax != expected_tax {
-        return Err(ImportSaleError::Rejected(format!(
-            "El impuesto no coincide con el IVA incluido configurado (esperado {expected_tax})"
-        )));
+    // El celular no conoce la tasa de IVA: el impuesto (incluido en el total)
+    // lo calcula el servidor con su configuración. El del archivo es
+    // informativo y no se exige (contrato WorkdayExport v1).
+    if sale.tax < 0 {
+        return Err(ImportSaleError::Rejected(
+            "El impuesto no puede ser negativo".to_string(),
+        ));
     }
+    let expected_tax = tax_included_in(expected_total, tax_rate_bps, currency_decimals);
 
     let discounts_after_global = allocate_proportionally(
         global_discount,
@@ -622,10 +663,10 @@ async fn import_one_sale(
     }
     for (variant_id, quantity) in quantities {
         let variant = variants.get(&variant_id).ok_or_else(|| {
-            ImportSaleError::Rejected("Producto no disponible en el catálogo".into())
+            ImportSaleError::Retryable("Producto no disponible en el catálogo".into())
         })?;
         if !variant.allow_negative && variant.stock < quantity {
-            return Err(ImportSaleError::Rejected(format!(
+            return Err(ImportSaleError::Retryable(format!(
                 "Stock insuficiente para la variante {variant_id}: disponible {}, solicitado {quantity}",
                 variant.stock
             )));
@@ -651,12 +692,6 @@ async fn import_one_sale(
     .await?;
 
     for ((item, variant_id), line_tax) in resolved.iter().zip(allocated_taxes) {
-        if device_sent_tax && item.tax != line_tax {
-            return Err(ImportSaleError::Rejected(format!(
-                "El impuesto de {} no coincide con el IVA recalculado",
-                item.barcode
-            )));
-        }
         let variant = variants.get(variant_id).ok_or_else(|| {
             ImportSaleError::Rejected("Producto no disponible en el catálogo".to_string())
         })?;
@@ -808,9 +843,21 @@ async fn resolve_customer_id(
                 .map(Some);
         }
     }
+    // Tiendas de ruta (asignadas `TDA:` o creadas en el celular `local:`) que
+    // no quedaron vinculadas a un cliente: la venta entra sin cliente y la
+    // tienda queda en la jornada y en la visita.
+    if is_route_store_key(key) {
+        return Ok(None);
+    }
     Err(ImportSaleError::Rejected(format!(
         "No se pudo vincular el cliente {key} con un documento registrado en el servidor"
     )))
+}
+
+fn is_route_store_key(key: &str) -> bool {
+    key.split_once(':').is_some_and(|(prefix, id)| {
+        matches!(prefix, "TDA" | "local") && !id.trim().is_empty()
+    })
 }
 
 async fn linked_customer_id(
@@ -937,7 +984,7 @@ async fn customer_id_by_document(
         .await
         .map_err(ImportSaleError::Database)?
         .ok_or_else(|| {
-            ImportSaleError::Rejected(format!(
+            ImportSaleError::Retryable(format!(
                 "El cliente {document_type}:{document_number} no existe en el servidor"
             ))
         })
@@ -958,10 +1005,10 @@ async fn resolve_variant(
     .await?;
     match matches.as_slice() {
         [variant_id] => Ok(*variant_id),
-        [] => Err(ImportSaleError::Rejected(format!(
+        [] => Err(ImportSaleError::Retryable(format!(
             "Producto inexistente para el código {barcode}"
         ))),
-        _ => Err(ImportSaleError::Rejected(format!(
+        _ => Err(ImportSaleError::Retryable(format!(
             "El código {barcode} identifica más de una variante"
         ))),
     }

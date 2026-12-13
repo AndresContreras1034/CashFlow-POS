@@ -102,6 +102,7 @@ jobs:
           --test decrypt_backup_cli
           --test workday_signing_integration
           --test workday_import_integration
+          --test workday_phone_contract
 
       - name: Pruebas
         shell: bash
