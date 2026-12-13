@@ -27,6 +27,73 @@ pub struct WorkdaySalesImportReport {
     pub rejected: Vec<RejectedSale>,
     #[serde(default)]
     pub replayed: bool,
+    /// La jornada venía firmada por un celular vinculado.
+    #[serde(default)]
+    pub signed: bool,
+    #[serde(default)]
+    pub device_fingerprint: Option<String>,
+    /// Contra qué se compararon los precios: `snapshot` (el inventario que
+    /// se envió a ese celular), `current_catalog` o `unknown_snapshot`.
+    #[serde(default)]
+    pub price_reference: Option<String>,
+    /// Líneas vendidas a un precio distinto del de referencia. No bloquean
+    /// la importación: los precios pueden cambiar y hay ventas legítimas con
+    /// otro precio, pero quedan a la vista y en la auditoría.
+    #[serde(default)]
+    pub price_warnings: Vec<PriceWarning>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PriceWarning {
+    pub source_sale_id: String,
+    pub source_invoice: String,
+    pub barcode: String,
+    pub quantity: i32,
+    /// `None` si el producto no estaba en la lista de referencia.
+    pub expected_price: Option<i64>,
+    pub received_price: i64,
+}
+
+/// Precios contra los que se revisa cada línea vendida.
+enum PriceReference {
+    /// El inventario enviado al celular, por código de barras.
+    Snapshot(HashMap<String, i64>),
+    /// El catálogo actual, por variante.
+    Current(HashMap<i32, i64>),
+}
+
+impl PriceReference {
+    fn expected(&self, barcode: &str, variant_id: i32) -> Option<i64> {
+        match self {
+            Self::Snapshot(prices) => prices.get(barcode.trim()).copied(),
+            Self::Current(prices) => prices.get(&variant_id).copied(),
+        }
+    }
+}
+
+async fn load_price_reference(
+    tx: &mut Transaction<'_, Postgres>,
+    payload: &Value,
+) -> Result<(PriceReference, &'static str), sqlx::Error> {
+    let snapshot_id = payload
+        .get("catalog_snapshot_id")
+        .and_then(Value::as_str)
+        .and_then(|id| uuid::Uuid::parse_str(id.trim()).ok());
+    if let Some(id) = snapshot_id {
+        let prices: Option<sqlx::types::Json<HashMap<String, i64>>> =
+            sqlx::query_scalar("SELECT prices FROM inventory_snapshots WHERE id = $1")
+                .bind(id)
+                .fetch_optional(&mut **tx)
+                .await?;
+        if let Some(prices) = prices {
+            return Ok((PriceReference::Snapshot(prices.0), "snapshot"));
+        }
+    }
+    let current: Vec<(i32, i64)> = sqlx::query_as("SELECT id, price FROM product_variants")
+        .fetch_all(&mut **tx)
+        .await?;
+    let kind = if snapshot_id.is_some() { "unknown_snapshot" } else { "current_catalog" };
+    Ok((PriceReference::Current(current.into_iter().collect()), kind))
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -475,6 +542,9 @@ pub struct InventorySnapshot {
     #[serde(rename = "type")]
     pub kind: &'static str,
     pub schema_version: u8,
+    /// El celular lo devuelve como `catalog_snapshot_id` en cada jornada,
+    /// para revisar los precios contra exactamente esta lista.
+    pub snapshot_id: uuid::Uuid,
     pub generated_on: String,
     /// Jornadas ya incluidas en estas existencias; el celular no las descuenta otra vez.
     pub applied_shift_ids: Vec<String>,
@@ -488,6 +558,33 @@ pub struct SnapshotProduct {
     pub name: String,
     pub stock: i32,
     pub price: i64,
+}
+
+/// Guarda los precios enviados. Un mismo catálogo conserva el mismo id, así
+/// abrir la pantalla varias veces no crea filas nuevas.
+async fn record_snapshot_prices(
+    tx: &mut Transaction<'_, Postgres>,
+    products: &[SnapshotProduct],
+) -> Result<uuid::Uuid, sqlx::Error> {
+    let prices: std::collections::BTreeMap<&str, i64> = products
+        .iter()
+        .map(|product| (product.barcode.as_str(), product.price))
+        .collect();
+    let prices_json = serde_json::to_value(&prices).unwrap_or_default();
+    let sha = hex::encode(Sha256::digest(prices_json.to_string().as_bytes()));
+    sqlx::query(
+        "INSERT INTO inventory_snapshots (id, products_sha256, prices) VALUES ($1, $2, $3)
+         ON CONFLICT (products_sha256) DO NOTHING",
+    )
+    .bind(uuid::Uuid::new_v4())
+    .bind(&sha)
+    .bind(&prices_json)
+    .execute(&mut **tx)
+    .await?;
+    sqlx::query_scalar("SELECT id FROM inventory_snapshots WHERE products_sha256 = $1")
+        .bind(&sha)
+        .fetch_one(&mut **tx)
+        .await
 }
 
 pub async fn inventory_snapshot(pool: &PgPool) -> Result<InventorySnapshot, sqlx::Error> {
@@ -527,10 +624,12 @@ pub async fn inventory_snapshot(pool: &PgPool) -> Result<InventorySnapshot, sqlx
     )
     .fetch_one(&mut *tx)
     .await?;
+    let snapshot_id = record_snapshot_prices(&mut tx, &products).await?;
     tx.commit().await?;
     Ok(InventorySnapshot {
         kind: "inventory_snapshot",
         schema_version: 1,
+        snapshot_id,
         generated_on,
         applied_shift_ids,
         products,
@@ -540,8 +639,21 @@ pub async fn inventory_snapshot(pool: &PgPool) -> Result<InventorySnapshot, sqlx
 
 pub async fn import_workday_sales(
     pool: &PgPool,
-    payload: Value,
+    file: Value,
 ) -> Result<WorkdaySalesImportReport, String> {
+    let opened = super::workday_signature::open(file)?;
+    let decision = {
+        let mut conn = pool.acquire().await.map_err(|error| error.to_string())?;
+        super::workday_devices::evaluate(&mut conn, opened)
+            .await
+            .map_err(|error| error.to_string())?
+    };
+    if !decision.inspection.accepted {
+        return Err(decision.inspection.message);
+    }
+    let signed = decision.inspection.signed;
+    let device_fingerprint = decision.inspection.fingerprint.clone();
+    let payload = decision.payload;
     let schema_version = payload
         .get("schema_version")
         .and_then(Value::as_i64)
@@ -635,8 +747,9 @@ pub async fn import_workday_sales(
     } else {
         sqlx::query(
             "INSERT INTO workday_sales_imports
-                 (device_id, export_id, shift_id, worker_id, source_application, payload_sha256)
-             VALUES ($1, $2, $3, $4, $5, $6)",
+                 (device_id, export_id, shift_id, worker_id, source_application, payload_sha256,
+                  signature_status, device_fingerprint)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
         )
         .bind(&device_id)
         .bind(&export_id)
@@ -644,6 +757,8 @@ pub async fn import_workday_sales(
         .bind(&worker_id)
         .bind(&source_application)
         .bind(&payload_sha256)
+        .bind(if signed { "signed" } else { "unsigned" })
+        .bind(&device_fingerprint)
         .execute(&mut *tx)
         .await
         .map_err(|error| error.to_string())?;
@@ -673,12 +788,19 @@ pub async fn import_workday_sales(
             .fetch_one(&mut *tx)
             .await
             .map_err(|error| error.to_string())?;
+    let (price_reference, price_reference_kind) = load_price_reference(&mut tx, &payload)
+        .await
+        .map_err(|error| error.to_string())?;
     let mut report = WorkdaySalesImportReport {
         export_id: export_id.clone(),
         device_id: device_id.clone(),
         imported: previously_imported.clone(),
         rejected: Vec::new(),
         replayed: false,
+        signed,
+        device_fingerprint: device_fingerprint.clone(),
+        price_reference: Some(price_reference_kind.to_string()),
+        price_warnings: Vec::new(),
     };
     let mut seen_sale_ids = HashSet::new();
 
@@ -740,15 +862,17 @@ pub async fn import_workday_sales(
             &sale,
             tax_rate_bps,
             currency_decimals as u8,
+            &price_reference,
         )
         .await
         {
-            Ok(imported) => {
+            Ok((imported, warnings)) => {
                 sqlx::query("RELEASE SAVEPOINT workday_sale")
                     .execute(&mut *tx)
                     .await
                     .map_err(|error| error.to_string())?;
                 report.imported.push(imported);
+                report.price_warnings.extend(warnings);
             }
             Err(ImportSaleError::Rejected(reason)) => {
                 sqlx::query("ROLLBACK TO SAVEPOINT workday_sale")
@@ -792,7 +916,9 @@ async fn import_one_sale(
     sale: &WorkdaySale,
     tax_rate_bps: i32,
     currency_decimals: u8,
-) -> Result<ImportedSale, ImportSaleError> {
+    price_reference: &PriceReference,
+) -> Result<(ImportedSale, Vec<PriceWarning>), ImportSaleError> {
+    let mut price_warnings = Vec::new();
     let created_at = DateTime::parse_from_rfc3339(&sale.created_at)
         .map_err(|_| {
             ImportSaleError::Rejected("created_at no es una fecha ISO válida".to_string())
@@ -834,6 +960,17 @@ async fn import_one_sale(
             ));
         }
         let variant_id = resolve_variant(tx, &item.barcode).await?;
+        let expected_price = price_reference.expected(&item.barcode, variant_id);
+        if expected_price != Some(item.unit_price) {
+            price_warnings.push(PriceWarning {
+                source_sale_id: sale.id.clone(),
+                source_invoice: sale.invoice.clone(),
+                barcode: item.barcode.clone(),
+                quantity: item.quantity,
+                expected_price,
+                received_price: item.unit_price,
+            });
+        }
         let imported_gross = item
             .unit_price
             .checked_mul(item.quantity as i64)
@@ -1076,17 +1213,22 @@ async fn import_one_sale(
                 "export_id": export_id,
                 "source_sale_id": sale.id,
                 "source_invoice": sale.invoice,
+                "imported_by": crate::modules::auth::session::current_actor(),
+                "price_warnings": price_warnings,
             })),
             error_message: None,
         },
     )
     .await?;
 
-    Ok(ImportedSale {
-        source_sale_id: sale.id.clone(),
-        source_invoice: sale.invoice.clone(),
-        sale_id,
-    })
+    Ok((
+        ImportedSale {
+            source_sale_id: sale.id.clone(),
+            source_invoice: sale.invoice.clone(),
+            sale_id,
+        },
+        price_warnings,
+    ))
 }
 
 async fn resolve_customer_id(

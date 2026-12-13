@@ -11,6 +11,7 @@ use crate::modules::sales::{
     dto::{AssignSaleCustomerDto, CreateSaleDto, SaleFilterDto, SaleListResponse, VoidSaleDto},
     models::SaleDetail,
     service,
+    workday_devices,
     workday_import::{self, InventorySnapshot, WorkdaySalesImportReport},
 };
 
@@ -20,6 +21,66 @@ pub async fn import_workday_sales(
     payload: serde_json::Value,
 ) -> Result<WorkdaySalesImportReport, String> {
     workday_import::import_workday_sales(&pool, payload).await
+}
+
+/// Vista previa de la firma de un archivo de jornada, sin importarlo.
+#[tauri::command]
+pub async fn inspect_workday_file(
+    pool: State<'_, DbPool>,
+    payload: serde_json::Value,
+) -> Result<workday_devices::SignatureInspection, String> {
+    workday_devices::inspect(&pool, payload)
+        .await
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub async fn list_workday_devices(
+    pool: State<'_, DbPool>,
+) -> Result<Vec<workday_devices::WorkdayDevice>, String> {
+    workday_devices::list_devices(&pool)
+        .await
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub async fn pair_workday_device(
+    pool: State<'_, DbPool>,
+    dto: workday_devices::PairDeviceDto,
+) -> Result<workday_devices::WorkdayDevice, String> {
+    workday_devices::pair_device(&pool, dto)
+        .await
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub async fn revoke_workday_device(
+    pool: State<'_, DbPool>,
+    device_id: String,
+) -> Result<workday_devices::WorkdayDevice, String> {
+    workday_devices::revoke_device(&pool, &device_id)
+        .await
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub async fn get_workday_sync_policy(
+    pool: State<'_, DbPool>,
+) -> Result<workday_devices::WorkdaySyncPolicy, String> {
+    let mut conn = pool.acquire().await.map_err(|error| error.to_string())?;
+    workday_devices::get_policy(&mut conn)
+        .await
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub async fn set_workday_sync_policy(
+    pool: State<'_, DbPool>,
+    require_signature: bool,
+) -> Result<workday_devices::WorkdaySyncPolicy, String> {
+    workday_devices::set_require_signature(&pool, require_signature)
+        .await
+        .map_err(|error| error.to_string())
 }
 
 #[tauri::command]

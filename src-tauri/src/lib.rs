@@ -343,6 +343,12 @@ pub fn run() {
             // =================================================
             create_sale,
             import_workday_sales,
+            inspect_workday_file,
+            list_workday_devices,
+            pair_workday_device,
+            revoke_workday_device,
+            get_workday_sync_policy,
+            set_workday_sync_policy,
             export_inventory_snapshot,
             get_sale,
             list_sales,

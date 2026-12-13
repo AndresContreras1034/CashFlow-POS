@@ -7,21 +7,110 @@ export interface WorkdayImportReport {
   imported: { source_sale_id: string; source_invoice: string; sale_id: number }[];
   rejected: { source_sale_id: string; reason: string }[];
   replayed: boolean;
+  signed: boolean;
+  device_fingerprint: string | null;
+  /** `snapshot`, `current_catalog` o `unknown_snapshot`. */
+  price_reference: string | null;
+  price_warnings: PriceWarning[];
 }
+
+export interface PriceWarning {
+  source_sale_id: string;
+  source_invoice: string;
+  barcode: string;
+  quantity: number;
+  /** `null` si el producto no estaba en la lista de referencia. */
+  expected_price: number | null;
+  received_price: number;
+}
+
+export type DeviceStatus = 'paired' | 'unpaired' | 'key_mismatch' | 'revoked';
+
+export interface SignatureInspection {
+  signed: boolean;
+  device_id: string | null;
+  fingerprint: string | null;
+  public_key: string | null;
+  device_status: DeviceStatus | null;
+  require_signature: boolean;
+  accepted: boolean;
+  message: string;
+}
+
+export interface WorkdayDevice {
+  device_id: string;
+  public_key: string;
+  fingerprint: string;
+  label: string | null;
+  paired_by: string;
+  paired_at: string;
+  revoked_by: string | null;
+  revoked_at: string | null;
+}
+
+export interface WorkdaySyncPolicy {
+  require_signature: boolean;
+  updated_by: string | null;
+  updated_at: string;
+}
+
+/** Archivo de jornada firmado por el celular (ver docs/FIRMA-JORNADAS.md). */
+export interface SignedWorkdayFile {
+  format: 'cashflow-signed-workday';
+  format_version: 1;
+  algorithm: 'ed25519';
+  public_key: string;
+  signature: string;
+  payload: string;
+}
+
+export const isSignedWorkdayFile = (value: unknown): value is SignedWorkdayFile =>
+  typeof value === 'object'
+  && value !== null
+  && (value as { format?: unknown }).format === 'cashflow-signed-workday'
+  && typeof (value as { payload?: unknown }).payload === 'string';
 
 /** El archivo que el celular carga en "Recibir inventario". */
 export interface InventorySnapshot {
   type: 'inventory_snapshot';
   schema_version: 1;
+  /** El celular lo devuelve como `catalog_snapshot_id` en cada jornada. */
+  snapshot_id?: string;
   generated_on: string;
   applied_shift_ids: string[];
   products: (CatalogEntry & { price: number })[];
   skipped_without_barcode: number;
 }
 
-export function importWorkdaySales(payload: WorkdayExport): Promise<WorkdayImportReport> {
+/** Acepta la jornada tal cual o el archivo firmado que la envuelve. */
+export function importWorkdaySales(
+  payload: WorkdayExport | SignedWorkdayFile,
+): Promise<WorkdayImportReport> {
   return invoke('import_workday_sales', { payload });
 }
+
+export function inspectWorkdayFile(
+  payload: WorkdayExport | SignedWorkdayFile,
+): Promise<SignatureInspection> {
+  return invoke('inspect_workday_file', { payload });
+}
+
+export const listWorkdayDevices = (): Promise<WorkdayDevice[]> => invoke('list_workday_devices');
+
+export const pairWorkdayDevice = (dto: {
+  device_id: string;
+  public_key: string;
+  label: string | null;
+}): Promise<WorkdayDevice> => invoke('pair_workday_device', { dto });
+
+export const revokeWorkdayDevice = (deviceId: string): Promise<WorkdayDevice> =>
+  invoke('revoke_workday_device', { deviceId });
+
+export const getWorkdaySyncPolicy = (): Promise<WorkdaySyncPolicy> =>
+  invoke('get_workday_sync_policy');
+
+export const setWorkdaySyncPolicy = (requireSignature: boolean): Promise<WorkdaySyncPolicy> =>
+  invoke('set_workday_sync_policy', { requireSignature });
 
 export function getInventorySnapshot(): Promise<InventorySnapshot> {
   return invoke('export_inventory_snapshot');

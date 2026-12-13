@@ -109,6 +109,10 @@ const ACTION_LABELS: Record<string, string> = {
   'auth.create_user': 'Usuario creado',
   'auth.activate_user': 'Usuario reactivado',
   'auth.deactivate_user': 'Usuario desactivado',
+  'sales.import': 'Venta del celular importada',
+  'sales.device_pair': 'Celular vinculado',
+  'sales.device_revoke': 'Celular revocado',
+  'sales.sync_policy': 'Política de firma de jornadas',
 };
 
 const ENTITY_TYPE_LABELS: Record<string, string> = {
@@ -132,6 +136,8 @@ const ENTITY_TYPE_LABELS: Record<string, string> = {
   backup: 'Backup',
   backup_settings: 'Ajustes de backup',
   app_user: 'Usuario',
+  workday_device: 'Celular',
+  workday_sync_policy: 'Política de firma',
 };
 
 const FIELD_LABELS: Record<string, string> = {

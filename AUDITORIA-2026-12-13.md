@@ -185,6 +185,16 @@ Cada etapa se cierra solo cuando cumple su **criterio de salida**. El puntaje se
 **Criterio de salida:** un archivo alterado se rechaza; un reinicio del celular a mitad de una venta no la pierde ni la duplica (probado en un dispositivo real).
 **Notas:** Offline 2→3. **Puntaje:** 72/130 ≈ **55 %**. **Sin bloqueantes → beta interna.**
 
+> **Avance (2026-12-13), lado del PC:**
+>
+> - ✅ Verificación de jornadas firmadas con Ed25519 sobre el texto exacto del archivo (`src-tauri/src/modules/sales/workday_signature.rs`). Un archivo modificado después de firmar se rechaza.
+> - ✅ Celulares vinculados por huella, con revocación y auditoría (`workday_devices.rs`, `migrations/044_workday_signing.sql`). Una firma de otra clave para el mismo `device_id` se rechaza.
+> - ✅ Política «Exigir firma»: apagada por defecto mientras el celular no firme; las jornadas sin firma quedan marcadas como tales.
+> - ✅ Precios revisados contra el inventario que se envió a ese celular (`snapshot_id` / `catalog_snapshot_id`) o, si falta, contra el catálogo actual. Las diferencias se muestran al recibir la jornada y quedan en la auditoría de cada venta, junto con quién la importó.
+> - ✅ Contrato para la app del celular: `docs/FIRMA-JORNADAS.md`. Pruebas que lo fijan: `src-tauri/tests/workday_signing_integration.rs` (compila; no ejecutada por las credenciales de PostgreSQL).
+> - ⏳ Pendiente en la app del celular (otra línea, `vmobile-rutas-comerciales`): generar y guardar la clave, firmar la exportación, mostrar la huella y devolver `catalog_snapshot_id`. Pendiente también la auditoría de su cola offline (cierre forzado, batería, reinicio) en un dispositivo real.
+> - La nota de Offline solo sube a 3 cuando el celular firme y se active «Exigir firma».
+
 ### Etapa 3 — Operación y soporte
 
 **Objetivo:** poder diagnosticar y recuperar una tienda sin estar ahí.
