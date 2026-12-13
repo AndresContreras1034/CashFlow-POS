@@ -4,21 +4,28 @@ Registro de reglas observadas en las migraciones y el código. Los nombres de
 pruebas indican cobertura existente; esta documentación no implica que las
 pruebas se hayan ejecutado en esta ronda.
 
-## M3 — Turno de caja obligatorio
+## M3 — Turno de caja (opcional desde el 2026-12-07)
 
-- **Regla:** toda venta nueva requiere que exista un turno abierto y se guarda
-  su identificador en `sales.cash_session_id`, incluso cuando el pago no es en
-  efectivo. La columna permite `NULL` para conservar ventas anteriores a la
-  migración, que no tenían turno asociado.
-- **Dónde se aplica:** `src-tauri/migrations/016_sales_cash_session.sql`;
-  `src-tauri/src/modules/sales/repository.rs` (búsqueda y bloqueo del turno
-  abierto, asociación al insertar la venta); `src-tauri/src/modules/cash/repository.rs`
-  (cálculo del esperado mediante movimientos de caja).
+- **Regla actual:** si hay un turno abierto, la venta se asocia a él
+  (`sales.cash_session_id`) y el efectivo genera un movimiento de caja de ese
+  turno. **Si no hay turno abierto, la venta se registra igual**, sin turno y
+  sin movimiento de caja (commit `a617670`, "allow sales without an open cash
+  session").
+- **Consecuencia a tener en cuenta:** el efectivo de una venta sin turno no
+  entra en ningún arqueo. Si un cierre y una venta ocurren a la vez, la venta
+  puede quedar sin turno (prueba `r08`): es coherente con la regla, pero ese
+  dinero no aparece en el informe Z.
+- **Regla anterior (hasta a617670):** toda venta nueva exigía un turno abierto.
+- **Dónde se aplica:** `src-tauri/src/modules/sales/repository.rs` (búsqueda
+  del turno abierto con `FOR SHARE`, asociación al insertar la venta);
+  `src-tauri/src/modules/cash/repository.rs` (cálculo del esperado mediante
+  movimientos de caja).
 - **Pruebas:** `a01_venta_en_efectivo_valida`,
-  `a02_venta_con_tarjeta_exige_turno`,
-  `a03_efectivo_sin_turno_revierte_todo`,
+  `a02_venta_con_tarjeta_se_registra_sin_turno`,
+  `a03_venta_en_efectivo_se_registra_sin_turno_y_sin_movimiento_de_caja`,
   `a15_venta_con_tarjeta_guarda_turno_sin_movimiento_de_caja`,
-  `d11_cortesia_sin_turno_abierto_se_rechaza`.
+  `d11_cortesia_sin_turno_abierto_se_registra`,
+  `r08_cierre_concurrente_con_venta_conserva_un_estado_coherente`.
 
 ## M5 — Cortesía
 
@@ -208,7 +215,7 @@ pruebas hayan sido ejecutadas durante la elaboración de este documento.
 
 | # | Criterio de aceptación | Resultado |
 |---|---|---|
-| 1 | M3: las ventas nuevas requieren turno y guardan `cash_session_id`; las históricas pueden quedar sin turno. | Verificado en migración, repositorio y pruebas `a01`, `a02`, `a03`, `a15`, `d11`. |
+| 1 | M3: las ventas se asocian al turno abierto si existe; desde `a617670` también se registran sin turno. | Verificado en repositorio y pruebas `a01`, `a02`, `a03`, `a15`, `d11`, `r08`. |
 | 2 | M5: cortesía derivada de total cero, motivo obligatorio de hasta 200 caracteres y bruto cero rechazado. | Verificado en migración, repositorio y pruebas `a16`, `a17`, `d05`, `d06`, `d08`, `d09`. |
 | 3 | A4: recibido y vuelto opcionales y coherentes, calculados sobre pagos netos en efectivo. | Verificado en migración, repositorio y pruebas `e01`–`e09`. |
 | 4 | M2: semántica bruta señalada por `gross_semantics`, descuentos agregados y scripts históricos. | Verificado en migración, repositorio, scripts dry-run/apply/rollback y pruebas `f01`–`f05`. |
