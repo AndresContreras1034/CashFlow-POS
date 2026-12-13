@@ -4,7 +4,9 @@ import React, {
 import { isTauri } from '@tauri-apps/api/core';
 import type { SessionUser } from '../../types/auth';
 import { getAuthStatus, login, logout, setupAdmin } from '../../services/auth.service';
-import { errorText, passwordProblem, usernameProblem } from '../../utils/auth';
+import {
+  IDLE_LOGOUT_MS, errorText, idleExpired, passwordProblem, usernameProblem,
+} from '../../utils/auth';
 import { syncDeveloperMode } from '../../utils/developerMode';
 import '../licensing/LicenseGate.css';
 import './AuthGate.css';
@@ -24,12 +26,16 @@ export function useAuth(): AuthContextValue {
 
 /** Revisa la sesión del backend cada minuto y al volver a la ventana. */
 const STATUS_INTERVAL_MS = 60_000;
+/** Cada cuánto se revisa la inactividad. */
+const IDLE_CHECK_MS = 30_000;
+const ACTIVITY_EVENTS = ['pointerdown', 'pointermove', 'keydown', 'wheel', 'touchstart'] as const;
+const IDLE_NOTICE = `La sesión se cerró tras ${IDLE_LOGOUT_MS / 60_000} minutos sin actividad.`;
 
 type Phase =
   | { kind: 'loading' }
   | { kind: 'error'; message: string }
   | { kind: 'setup' }
-  | { kind: 'login' }
+  | { kind: 'login'; notice?: string }
   | { kind: 'ready'; user: SessionUser };
 
 export const AuthGate: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -40,7 +46,9 @@ export const AuthGate: React.FC<{ children: React.ReactNode }> = ({ children }) 
     try {
       const status = await getAuthStatus();
       if (status.user) setPhase({ kind: 'ready', user: status.user });
-      else setPhase({ kind: status.setup_required ? 'setup' : 'login' });
+      else if (status.setup_required) setPhase({ kind: 'setup' });
+      // Conserva el aviso de cierre por inactividad mientras se espera el login.
+      else setPhase(previous => (previous.kind === 'login' ? previous : { kind: 'login' }));
     } catch (cause) {
       setPhase({ kind: 'error', message: `No se pudo comprobar la sesión: ${errorText(cause)}` });
     }
@@ -80,6 +88,29 @@ export const AuthGate: React.FC<{ children: React.ReactNode }> = ({ children }) 
     }
   }, [refresh]);
 
+  // Cierre por inactividad: un equipo olvidado con la sesión abierta deja
+  // todo a nombre de quien entró.
+  const ready = phase.kind === 'ready';
+  useEffect(() => {
+    if (!ready) return;
+    let lastActivity = Date.now();
+    const touch = () => {
+      lastActivity = Date.now();
+    };
+    ACTIVITY_EVENTS.forEach(name => window.addEventListener(name, touch, { passive: true }));
+    const timer = window.setInterval(() => {
+      if (!idleExpired(lastActivity, Date.now())) return;
+      window.clearInterval(timer);
+      void logout()
+        .catch(() => undefined)
+        .finally(() => setPhase({ kind: 'login', notice: IDLE_NOTICE }));
+    }, IDLE_CHECK_MS);
+    return () => {
+      window.clearInterval(timer);
+      ACTIVITY_EVENTS.forEach(name => window.removeEventListener(name, touch));
+    };
+  }, [ready]);
+
   if (phase.kind === 'ready') {
     return (
       <AuthContext.Provider value={{ user: phase.user, logout: handleLogout }}>
@@ -105,7 +136,7 @@ export const AuthGate: React.FC<{ children: React.ReactNode }> = ({ children }) 
           <SetupForm onDone={user => setPhase({ kind: 'ready', user })} />
         )}
         {phase.kind === 'login' && (
-          <LoginForm onDone={user => setPhase({ kind: 'ready', user })} />
+          <LoginForm notice={phase.notice} onDone={user => setPhase({ kind: 'ready', user })} />
         )}
       </section>
     </main>
@@ -198,7 +229,10 @@ const SetupForm: React.FC<{ onDone: (user: SessionUser) => void }> = ({ onDone }
   );
 };
 
-const LoginForm: React.FC<{ onDone: (user: SessionUser) => void }> = ({ onDone }) => {
+const LoginForm: React.FC<{ notice?: string; onDone: (user: SessionUser) => void }> = ({
+  notice,
+  onDone,
+}) => {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
@@ -225,6 +259,7 @@ const LoginForm: React.FC<{ onDone: (user: SessionUser) => void }> = ({ onDone }
   return (
     <form className="auth-form" onSubmit={submit} noValidate>
       <h1>Inicia sesión</h1>
+      {notice && <div className="license-notice" role="status">{notice}</div>}
       <label className="auth-field">
         <span className="license-field-label">Usuario</span>
         <input

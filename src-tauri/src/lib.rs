@@ -195,6 +195,94 @@ pub fn run_scheduled_backup() -> i32 {
     })
 }
 
+pub const RECOVER_ACCESS_FLAG: &str = "--recover-access";
+pub const NEW_PASSWORD_ENV: &str = "CASHFLOW_NEW_PASSWORD";
+
+/// Recuperar el acceso si se olvidó la contraseña (por ejemplo, del único
+/// administrador). Se ejecuta en el equipo de la tienda, desde CMD:
+///
+/// ```text
+/// set CASHFLOW_NEW_PASSWORD=<contraseña nueva>
+/// "CashFlow POS.exe" --recover-access <usuario>
+/// ```
+///
+/// Usa la conexión guardada del equipo; queda en la auditoría. Devuelve el
+/// código de salida.
+pub fn run_recover_access(args: &[String]) -> i32 {
+    attach_parent_console();
+    let username = args
+        .iter()
+        .position(|arg| arg == RECOVER_ACCESS_FLAG)
+        .and_then(|index| args.get(index + 1));
+    let Some(username) = username else {
+        eprintln!("Uso: {RECOVER_ACCESS_FLAG} <usuario>");
+        eprintln!("La contraseña nueva se lee de la variable de entorno {NEW_PASSWORD_ENV}.");
+        return 2;
+    };
+    let Some(password) = std::env::var(NEW_PASSWORD_ENV).ok().filter(|p| !p.is_empty()) else {
+        eprintln!("Falta la variable de entorno {NEW_PASSWORD_ENV} con la contraseña nueva.");
+        return 2;
+    };
+    let Some(config_file) = dirs::config_dir().map(|dir| dir.join(APP_IDENTIFIER).join(".env")) else {
+        eprintln!("No se pudo ubicar la carpeta de configuración (APPDATA).");
+        return 2;
+    };
+    if let Err(error) = load_runtime_environment_from(&config_file) {
+        eprintln!("{error}");
+        return 2;
+    }
+    let runtime = match tokio::runtime::Runtime::new() {
+        Ok(runtime) => runtime,
+        Err(error) => {
+            eprintln!("No se pudo iniciar: {error}");
+            return 2;
+        }
+    };
+    runtime.block_on(async move {
+        let url = std::env::var("DATABASE_URL").unwrap_or_default();
+        let pool = match sqlx::postgres::PgPoolOptions::new()
+            .max_connections(2)
+            .acquire_timeout(std::time::Duration::from_secs(10))
+            .connect(&url)
+            .await
+        {
+            Ok(pool) => pool,
+            Err(error) => {
+                eprintln!("No se pudo conectar a la base de datos: {error}");
+                return 1;
+            }
+        };
+        let code = match modules::auth::handlers::recover_access(&pool, username, password).await {
+            Ok(username) => {
+                eprintln!("Listo: «{username}» ya puede entrar con la contraseña nueva.");
+                0
+            }
+            // En la consola sí se muestra el detalle: quien la usa es soporte.
+            Err(errors::app_error::AppError::Database(error)) => {
+                let missing_table = matches!(
+                    &error,
+                    sqlx::Error::Database(db) if db.code().as_deref() == Some("42P01")
+                );
+                if missing_table {
+                    eprintln!(
+                        "No se recuperó el acceso: la base no tiene la tabla de usuarios. \
+                         Abre CashFlow POS una vez para que se actualice la base y vuelve a intentarlo."
+                    );
+                } else {
+                    eprintln!("No se recuperó el acceso: error de base de datos: {error}");
+                }
+                1
+            }
+            Err(error) => {
+                eprintln!("No se recuperó el acceso: {error}");
+                1
+            }
+        };
+        pool.close().await;
+        code
+    })
+}
+
 pub const DECRYPT_BACKUP_FLAG: &str = "--decrypt-backup";
 pub const BACKUP_PASSWORD_ENV: &str = "CASHFLOW_BACKUP_PASSWORD";
 
