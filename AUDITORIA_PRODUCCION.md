@@ -270,6 +270,18 @@ Además, al revisar el plan de contingencia apareció un fallo de la etapa 2: en
 
 Los puntos 1 a 4 significan que **la importación de jornadas del celular nunca habría funcionado en producción**: la revisión justificó su costo. La nota de la dimensión 3 se mantiene en 3 hasta un piloto real.
 
+### Segunda revisión (sobre los arreglos de la primera)
+
+Encontró 5 problemas más, todos en los arreglos nuevos, y quedaron corregidos:
+
+| # | Problema | Corrección |
+|---|---|---|
+| 1 | Una venta anulada en el celular dejaba la jornada fuera de los reportes para siempre | Las anuladas no se importan ni cuentan como rechazo |
+| 2 | Reimportar una jornada con un dato inválido la reprocesaba cada vez | Cada rechazo dice si es reintentable (stock, producto, cliente) o definitivo |
+| 3 | Restaurar el celular podía borrar ventas hechas después de una restauración cortada | Con una restauración a medias el celular no deja vender ni guardar |
+| 4 | La validación del respaldo del celular no comprobaba columnas reales ni referencias | Se valida contra las tablas antes de borrar |
+| 5 | Con un usuario por caja, restaurar un backup en el escritorio fallaba si otra caja estaba conectada | El usuario dueño recibe `pg_signal_backend` al crear la segunda caja |
+
 ---
 
 ## 12. Lo que falta para entregar
