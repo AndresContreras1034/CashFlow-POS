@@ -10,11 +10,7 @@ import { formatMoney } from '../../utils/format';
 import { actorField } from '../../utils/preferences';
 import { parseSaleNumber, presetRange, type SaleDatePreset } from '../../utils/salesFilters';
 import { errorMessage } from '../../utils/audit';
-import {
-  createWorkdayInvoicesPdf,
-  invoiceFileName,
-  type InvoiceOrientation,
-} from '../../utils/workdayInvoicePdf';
+import { invoiceFileName, type InvoiceOrientation } from '../../utils/workdayInvoices';
 import { createSalesHistoryInvoice } from '../../utils/salesHistoryInvoice';
 import './SalesHistory.css';
 
@@ -234,6 +230,7 @@ export default function SalesHistory() {
         ? null
         : await getCustomer(selected.customer_id);
       const invoice = createSalesHistoryInvoice(selected, customer);
+      const { createWorkdayInvoicesPdf } = await import('../../utils/workdayInvoicePdf');
       const pdf = createWorkdayInvoicesPdf([invoice], pdfOrientation);
       const bytes = new Uint8Array(pdf.output('arraybuffer'));
       if (bytes.length === 0 || bytes.length > 20 * 1024 * 1024) {
