@@ -1039,6 +1039,28 @@ pub async fn restore(
     password: Option<String>,
     actor: Option<String>,
 ) -> Result<RestoreOutcome, AppError> {
+    let outcome = restore_without_restart(pool, default_dir, path, password, actor).await?;
+    service::mark_restart_pending();
+    tracing::info!("Restauración completada; reiniciando la aplicación");
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(Duration::from_secs(2)).await;
+        app.restart();
+    });
+    Ok(outcome)
+}
+
+/// Todo el proceso de restauración (respaldo previo, base temporal,
+/// verificación e intercambio) sin reiniciar la aplicación. Después de esto
+/// las conexiones del `pool` apuntan a la base antigua, ya renombrada: hay
+/// que abrir un pool nuevo. La app lo resuelve reiniciándose; las pruebas
+/// de extremo a extremo (`tests/backup_restore.rs`) abren uno nuevo.
+pub async fn restore_without_restart(
+    pool: PgPool,
+    default_dir: PathBuf,
+    path: PathBuf,
+    password: Option<String>,
+    actor: Option<String>,
+) -> Result<RestoreOutcome, AppError> {
     if service::restart_pending() {
         return Err(AppError::validation(
             "La aplicación se está reiniciando tras una restauración.",
@@ -1046,25 +1068,8 @@ pub async fn restore(
     }
     let _guard = service::acquire()?;
 
-    match restore_inner(
-        pool.clone(),
-        default_dir.clone(),
-        path,
-        password.clone(),
-        actor.clone(),
-    )
-    .await
-    {
-        Ok(outcome) => {
-            service::mark_restart_pending();
-            tracing::info!("Restauración completada; reiniciando la aplicación");
-            let handle = app;
-            tauri::async_runtime::spawn(async move {
-                tokio::time::sleep(Duration::from_secs(2)).await;
-                handle.restart();
-            });
-            Ok(outcome)
-        }
+    match restore_inner(pool.clone(), default_dir, path, password, actor.clone()).await {
+        Ok(outcome) => Ok(outcome),
         Err(message) => {
             tracing::error!(error = %message, "Restauración fallida");
             events::restore_failure(&pool, &message, actor).await;

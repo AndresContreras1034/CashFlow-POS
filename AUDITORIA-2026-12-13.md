@@ -220,7 +220,9 @@ Cada etapa se cierra solo cuando cumple su **criterio de salida**. El puntaje se
 > - ✅ Recuperación de un `.dump.enc` sin la app: `--decrypt-backup` con la contraseña por variable de entorno; ensayo automático en `tests/decrypt_backup_cli.rs` (pasa sin base de datos).
 > - ✅ Procedimiento de respaldo, restauración y ensayo mensual: `docs/RESTAURACION.md`.
 > - ✅ Errores tipados en la importación de jornadas (`WorkdayImportError`): el usuario ve un mensaje claro con un código (`JOR-ARCHIVO`, `JOR-VERSION`, `JOR-FIRMA`, `JOR-DUPLICADA`, `JOR-BD`, `JOR-INTERNO`) y el detalle técnico va al log con el mismo código. Las ventas rechazadas por formato ya no muestran el error de serde. Cada importación deja en el log export_id, celular y conteos.
-> - ⏳ Pendiente: ensayo real de restauración sobre una copia de producción; pruebas de inicio de sesión y restauración en CI (no hay CI en esta rama; está en `etapa1-produccion`); la tarea programada no se ha registrado aún en un equipo de tienda.
+> - ✅ CI traído de `etapa1-produccion` (frontend: tsc, vitest, build, npm audit; backend: clippy `-D warnings` y pruebas contra PostgreSQL 18), con las dependencias npm actualizadas (`npm audit`: 0 vulnerabilidades) y la corrección de mayúsculas en imports de CSS.
+> - ✅ Paso *Pruebas críticas* en CI: inicio de sesión, restauración de punta a punta (`tests/backup_restore.rs`, nueva: respaldo → cambios → restauración → verificación y auditoría), descifrado manual y firma/importación de jornadas. `backup_restore.rs`, `backup_service.rs` y `backup_retention.rs` estaban vacíos; el primero ya tiene contenido.
+> - ⏳ Pendiente: ver el CI en verde en GitHub (las pruebas con base no corren en el PostgreSQL local por su `pg_hba`); ensayo real de restauración sobre una copia de producción; activar la tarea programada en un equipo de tienda; `backup_service.rs` y `backup_retention.rs` siguen vacíos.
 
 ### Etapa 4 — Entrega e instalación
 
