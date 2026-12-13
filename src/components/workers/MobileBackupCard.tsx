@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   exportMobileBackup,
+  isMobileRestoreIncomplete,
   lastMobileBackupAt,
   restoreMobileBackup,
 } from '../../services/mobileApp.service';
@@ -19,6 +20,11 @@ export const MobileBackupCard: React.FC<{ pendingSales: number }> = ({ pendingSa
   const [lastBackup, setLastBackup] = useState(lastMobileBackupAt);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ text: string; ok: boolean } | null>(null);
+  const [incomplete, setIncomplete] = useState(false);
+
+  useEffect(() => {
+    isMobileRestoreIncomplete().then(setIncomplete).catch(() => setIncomplete(false));
+  }, []);
 
   const stale = pendingSales > 0
     && (!lastBackup || Date.now() - new Date(lastBackup).getTime() > 4 * 60 * 60 * 1000);
@@ -40,7 +46,7 @@ export const MobileBackupCard: React.FC<{ pendingSales: number }> = ({ pendingSa
 
   const restore = async (file: File | undefined) => {
     if (!file) return;
-    if (!window.confirm('¿Restaurar este respaldo? Solo funciona en un celular sin ventas.')) return;
+    if (!window.confirm('¿Restaurar este respaldo? Solo funciona en un celular nuevo o reinstalado.')) return;
     setBusy(true);
     setMessage(null);
     try {
@@ -49,6 +55,7 @@ export const MobileBackupCard: React.FC<{ pendingSales: number }> = ({ pendingSa
         text: `Listo: se recuperaron ${result.sales} venta(s) del respaldo del ${formatDate(result.generatedAt)}.`,
         ok: true,
       });
+      setIncomplete(false);
       window.setTimeout(() => window.location.reload(), 1500);
     } catch (cause) {
       setMessage({
@@ -66,6 +73,11 @@ export const MobileBackupCard: React.FC<{ pendingSales: number }> = ({ pendingSa
         <h2>Respaldo del celular</h2>
         <span>{pendingSales > 0 ? `${pendingSales} venta(s) sin enviar` : 'Todo enviado'}</span>
       </div>
+      {incomplete && (
+        <p className="worker-portal-message worker-portal-message--error" role="alert">
+          La última restauración no terminó. Vuelve a elegir el archivo de respaldo para completarla.
+        </p>
+      )}
       <p>
         Las ventas que aún no envías solo están en este celular. Si se pierde o se daña, el respaldo
         es lo único que las recupera.
