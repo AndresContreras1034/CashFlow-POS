@@ -1,21 +1,21 @@
-const OPERATOR_KEY = 'cashflow.operator';
+// Quién opera la caja. Antes se escribía a mano y se guardaba en este equipo;
+// ahora es el usuario con sesión abierta (lo fija AuthProvider). El backend
+// ignora lo que mande el frontend y usa su propia sesión: esto solo sirve
+// para mostrar el nombre y para no cambiar la forma de los DTO existentes.
+
+let sessionActor: string | null = null;
+
+export function setSessionActor(name: string | null): void {
+  sessionActor = name?.trim() || null;
+}
 
 export function getOperator(): string {
-  return localStorage.getItem(OPERATOR_KEY)?.trim() || 'system';
+  return sessionActor ?? 'system';
 }
 
-export function setOperator(operator: string): void {
-  localStorage.setItem(OPERATOR_KEY, operator.trim());
-}
-
-/** Operador guardado, o null si no hay ninguno. Nunca lanza: el actor no debe romper una operación. */
+/** Usuario con sesión, o null si no hay. Nunca lanza. */
 export function getOperatorOrNull(): string | null {
-  try {
-    const value = localStorage.getItem(OPERATOR_KEY)?.trim();
-    return value ? value : null;
-  } catch {
-    return null;
-  }
+  return sessionActor;
 }
 
 /** Fragmento opcional para dto o argumentos de invoke. */

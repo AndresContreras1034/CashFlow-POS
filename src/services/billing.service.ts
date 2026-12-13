@@ -1,4 +1,4 @@
-import { invoke } from '@tauri-apps/api/core';
+import { invoke } from './tauri';
 
 export async function printSaleTicket(saleId: number, copy = false): Promise<void> {
   return invoke('print_sale_ticket', { saleId, copy });

@@ -3,6 +3,9 @@ import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 
 import { AppLayout } from '../components/layout/AppLayout';
 import { LicenseGate } from '../components/licensing/LicenseGate';
+import { LoginGate } from '../components/auth/LoginGate';
+import { AuthProvider } from '../context/AuthContext';
+import { RequireRole, ROUTE_ROLES } from './access';
 import { StoreAssignmentsProvider } from '../context/StoreAssignments';
 import { TourHelpButton } from '../tour';
 import { TrainingWelcome } from '../training';
@@ -64,6 +67,8 @@ export const AppRouter: React.FC = () => (
     <PrefetchMobileScreens />
     <StoreAssignmentsProvider>
       <LicenseGate>
+        <AuthProvider>
+        <LoginGate>
         <AppLayout>
           <React.Suspense fallback={<p role="status" aria-live="polite">Cargando página…</p>}>
             <Routes>
@@ -73,51 +78,53 @@ export const AppRouter: React.FC = () => (
             />
 
             {/* Inventario */}
-            <Route path="/inventory" element={<Inventory />} />
-            <Route path="/inventory/:id" element={<ProductDetail />} />
-            <Route path="/stocktake" element={<StocktakePage />} />
+            <Route path="/inventory" element={<RequireRole role={ROUTE_ROLES['/inventory']}><Inventory /></RequireRole>} />
+            <Route path="/inventory/:id" element={<RequireRole role={ROUTE_ROLES['/inventory']}><ProductDetail /></RequireRole>} />
+            <Route path="/stocktake" element={<RequireRole role={ROUTE_ROLES['/stocktake']}><StocktakePage /></RequireRole>} />
 
             {/* Ventas */}
-            <Route path="/sales" element={<Sales />} />
+            <Route path="/sales" element={<RequireRole role={ROUTE_ROLES['/sales']}><Sales /></RequireRole>} />
 
             {/* Historial de ventas */}
-            <Route path="/sales-history" element={<SalesHistory />} />
+            <Route path="/sales-history" element={<RequireRole role={ROUTE_ROLES['/sales-history']}><SalesHistory /></RequireRole>} />
 
             {/* Caja */}
-            <Route path="/cash" element={<Cash />} />
+            <Route path="/cash" element={<RequireRole role={ROUTE_ROLES['/cash']}><Cash /></RequireRole>} />
 
             {/* Clientes */}
-            <Route path="/customers" element={<Customers />} />
+            <Route path="/customers" element={<RequireRole role={ROUTE_ROLES['/customers']}><Customers /></RequireRole>} />
 
             {/* Deudas */}
-            <Route path="/debts" element={<Debts />} />
+            <Route path="/debts" element={<RequireRole role={ROUTE_ROLES['/debts']}><Debts /></RequireRole>} />
 
             {/* Proveedores */}
-            <Route path="/suppliers" element={<Suppliers />} />
+            <Route path="/suppliers" element={<RequireRole role={ROUTE_ROLES['/suppliers']}><Suppliers /></RequireRole>} />
 
             {/* Trabajadores */}
-            <Route path="/training" element={<TrainingCenter />} />
-            <Route path="/workers" element={<Workers />} />
+            <Route path="/training" element={<RequireRole role={ROUTE_ROLES['/training']}><TrainingCenter /></RequireRole>} />
+            <Route path="/workers" element={<RequireRole role={ROUTE_ROLES['/workers']}><Workers /></RequireRole>} />
             <Route path="/worker-stores" element={<MobileWorkerSectionRoute />} />
             <Route path="/worker-report" element={<MobileWorkerSectionRoute />} />
             <Route path="/worker-json" element={<MobileWorkerSectionRoute />} />
 
             {/* Reportes */}
-            <Route path="/reports" element={<Reports />} />
+            <Route path="/reports" element={<RequireRole role={ROUTE_ROLES['/reports']}><Reports /></RequireRole>} />
 
             {/* Auditoría */}
-            <Route path="/audit" element={<Audit />} />
+            <Route path="/audit" element={<RequireRole role={ROUTE_ROLES['/audit']}><Audit /></RequireRole>} />
 
             {/* Developer Mode */}
-            <Route path="/developer" element={<Developer />} />
+            <Route path="/developer" element={<RequireRole role={ROUTE_ROLES['/developer']}><Developer /></RequireRole>} />
 
             {/* Configuración */}
-            <Route path="/settings" element={<Settings />} />
+            <Route path="/settings" element={<RequireRole role={ROUTE_ROLES['/settings']}><Settings /></RequireRole>} />
             </Routes>
           </React.Suspense>
           <TourHelpButton />
           <TrainingWelcome />
         </AppLayout>
+        </LoginGate>
+        </AuthProvider>
       </LicenseGate>
     </StoreAssignmentsProvider>
   </BrowserRouter>

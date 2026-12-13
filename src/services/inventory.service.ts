@@ -1,4 +1,4 @@
-import { invoke } from '@tauri-apps/api/core';
+import { invoke } from './tauri';
 import { isMobileApp } from '../utils/mobileMode';
 import type {
   Category, CreateCategoryDto, UpdateCategoryDto,

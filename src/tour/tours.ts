@@ -412,7 +412,7 @@ export const TOURS: TourDef[] = [
         element: '#cash-operator',
         title: 'Operador de caja',
         description:
-          'Nombre de quien opera. Se guarda solo en este equipo y se registra como autor en los movimientos y la auditoría.',
+          'Es el usuario que inició sesión. Queda como autor de los movimientos y de la auditoría; para cambiarlo, cierra sesión y entra con otro usuario.',
         side: 'bottom',
       },
       {
@@ -867,7 +867,7 @@ export const TOURS: TourDef[] = [
         element: '.settings-tab:nth-child(1)',
         title: 'Negocio',
         description:
-          'Nombre, NIT/RUT, dirección, teléfono, correo, logo y el operador (quien aparece como autor en la auditoría).',
+          'Nombre, NIT/RUT, dirección, teléfono, correo y logo del negocio.',
         side: 'bottom',
       },
       {

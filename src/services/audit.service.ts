@@ -1,4 +1,4 @@
-import { invoke } from '@tauri-apps/api/core';
+import { invoke } from './tauri';
 import type { AuditEvent, AuditFilterDto, PaginatedResponse } from '../types';
 
 // Las claves de primer nivel van en camelCase; los campos dentro del filtro

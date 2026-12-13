@@ -121,7 +121,7 @@ export const GLOSSARY: GlossaryTerm[] = [
   {
     id: 'operador',
     term: 'Operador',
-    definition: 'Nombre de la persona que está usando la caja. Aparece como autor de los movimientos y de la auditoría.',
+    definition: 'El usuario que inició sesión con su PIN. Aparece como autor de los movimientos y de la auditoría. Si un cajero necesita anular una venta, un supervisor escribe su PIN para autorizarlo una sola vez.',
   },
   {
     id: 'reembolso',

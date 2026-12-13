@@ -1,4 +1,4 @@
-import { invoke } from '@tauri-apps/api/core';
+import { invoke } from './tauri';
 import type { AuditEvent, PaginatedResponse } from '../types';
 import type {
   CreateDebtDto,

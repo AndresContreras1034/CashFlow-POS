@@ -11,6 +11,8 @@ import {
   type NavigationVisibility,
 } from '../../utils/shortcuts';
 import { BackupStatusBadge } from '../backup/BackupStatusBadge';
+import { UserMenu } from '../auth/UserMenu';
+import { useRouteAccess } from '../../routes/access';
 import brandLogo from '../../assets/mundo-de-sabores-logo.jpg';
 import './Sidebar.css';
 
@@ -18,6 +20,7 @@ export const Sidebar: React.FC = () => {
   const [termsOpen, setTermsOpen] = useState(false);
   const { settings } = useSettings();
   const navigate = useNavigate();
+  const canSee = useRouteAccess();
   const [now, setNow] = useState(() => new Date());
   const [shortcuts, setShortcuts] = useState(() => {
     try {
@@ -98,14 +101,14 @@ export const Sidebar: React.FC = () => {
 
       const key = event.key.toUpperCase();
       const destination = NAVIGATION_SHORTCUTS.find(item => shortcuts[item.path] === key);
-      if (!destination) return;
+      if (!destination || !canSee(destination.path)) return;
       event.preventDefault();
       navigate(destination.path);
     };
 
     window.addEventListener('keydown', handleShortcut);
     return () => window.removeEventListener('keydown', handleShortcut);
-  }, [navigate, shortcuts]);
+  }, [navigate, shortcuts, canSee]);
 
   const dateLabel = new Intl.DateTimeFormat('es-CO', {
     weekday: 'long',
@@ -139,7 +142,9 @@ export const Sidebar: React.FC = () => {
       </time>
 
       <nav className="sidebar-nav">
-        {NAVIGATION_SHORTCUTS.filter(item => navigationVisibility[item.path] !== false).map(item => (
+        {NAVIGATION_SHORTCUTS.filter(
+          item => navigationVisibility[item.path] !== false && canSee(item.path),
+        ).map(item => (
           <NavLink
             key={item.path}
             to={item.path}
@@ -157,6 +162,8 @@ export const Sidebar: React.FC = () => {
           <span className="sidebar-link-label">Capacitación</span>
         </NavLink>
       </nav>
+
+      <UserMenu />
 
       <BackupStatusBadge />
 
