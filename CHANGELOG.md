@@ -25,5 +25,8 @@ a mano al actualizar, MENOR para funciones nuevas, PARCHE para correcciones. Las
 - Mensajes claros con código (`JOR-…`) al importar jornadas.
 - El PDF de facturas carga mucho más rápido (594 kB → 60 kB) y cada PDF pesa menos.
 
+### Seguridad
+- Dependencias de Rust al día según `cargo audit`: correo SMTP (lettre), lectura de Excel (calamine) y su zip, entre otras.
+
 ## [0.1.0]
 - Primera versión entregada.
