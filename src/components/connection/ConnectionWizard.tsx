@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { createDatabase, saveConnection, testConnection } from '../../services/connection.service';
+import { createDatabase, saveConnection, setupEmbeddedDatabase, testConnection } from '../../services/connection.service';
 import {
   describeTest,
   type ActivationResult,
@@ -11,10 +11,12 @@ import './Connection.css';
 const errorText = (error: unknown): string =>
   typeof error === 'string' ? error : error instanceof Error ? error.message : String(error);
 
-type Mode = 'connect' | 'create';
+type Mode = 'embedded' | 'connect' | 'create';
 
 interface ConnectionWizardProps {
   initial?: StoredConnection | null;
+  /** La instalación trae PostgreSQL: se ofrece la base incluida. */
+  embeddedAvailable?: boolean;
   /** Se llamó cuando la conexión quedó guardada y activa. */
   onActivated: (result: ActivationResult) => void;
 }
@@ -27,12 +29,15 @@ const DEFAULTS: StoredConnection = {
 };
 
 /**
- * Dos caminos: conectar a una base que ya existe, o crearla con la cuenta
- * de administrador de PostgreSQL (la app genera y guarda su propia clave).
+ * Tres caminos: la base incluida (PostgreSQL que trae el instalador, sin
+ * datos que escribir), crear la base en un PostgreSQL instalado aparte con
+ * su cuenta de administrador, o conectar a una base que ya existe.
  */
-export const ConnectionWizard: React.FC<ConnectionWizardProps> = ({ initial, onActivated }) => {
+export const ConnectionWizard: React.FC<ConnectionWizardProps> = ({ initial, embeddedAvailable = false, onActivated }) => {
   const start = initial ?? DEFAULTS;
-  const [mode, setMode] = useState<Mode>(initial ? 'connect' : 'create');
+  const [mode, setMode] = useState<Mode>(
+    initial && !initial.embedded ? 'connect' : embeddedAvailable ? 'embedded' : 'create',
+  );
   const [host, setHost] = useState(start.host);
   const [port, setPort] = useState(String(start.port));
   const [database, setDatabase] = useState(start.database);
@@ -76,7 +81,7 @@ export const ConnectionWizard: React.FC<ConnectionWizardProps> = ({ initial, onA
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
-    if (!portValid) {
+    if (mode !== 'embedded' && !portValid) {
       setError('El puerto debe ser un número entre 1 y 65535 (normalmente 5432).');
       return;
     }
@@ -84,7 +89,9 @@ export const ConnectionWizard: React.FC<ConnectionWizardProps> = ({ initial, onA
     setError('');
     setResult('');
     try {
-      const activation = mode === 'connect'
+      const activation = mode === 'embedded'
+        ? await setupEmbeddedDatabase()
+        : mode === 'connect'
         ? await saveConnection(form())
         : await createDatabase({
             host: host.trim(),
@@ -109,6 +116,17 @@ export const ConnectionWizard: React.FC<ConnectionWizardProps> = ({ initial, onA
   return (
     <form className="connection-wizard" onSubmit={event => void submit(event)}>
       <div className="connection-tabs" role="tablist" aria-label="Cómo conectar">
+        {embeddedAvailable && (
+          <button
+            type="button"
+            role="tab"
+            aria-selected={mode === 'embedded'}
+            className={`connection-tab ${mode === 'embedded' ? 'connection-tab--active' : ''}`}
+            onClick={() => changeMode('embedded')}
+          >
+            Base incluida
+          </button>
+        )}
         <button
           type="button"
           role="tab"
@@ -130,11 +148,14 @@ export const ConnectionWizard: React.FC<ConnectionWizardProps> = ({ initial, onA
       </div>
 
       <p className="connection-help">
-        {mode === 'create'
-          ? 'Para una instalación nueva. Usa la cuenta de administrador de PostgreSQL (la que elegiste al instalarlo); no se guarda. La app crea su propio usuario con una clave segura.'
+        {mode === 'embedded'
+          ? 'Recomendada para una tienda con una sola caja. CashFlow POS trae su propia base de datos: no hay que instalar PostgreSQL ni escribir contraseñas. Los datos quedan en este equipo; configura los backups en Ajustes → Backup.'
+          : mode === 'create'
+          ? 'Con PostgreSQL instalado aparte (varias cajas o un servidor). Usa la cuenta de administrador de PostgreSQL (la que elegiste al instalarlo); no se guarda. La app crea su propio usuario con una clave segura.'
           : 'Si la base ya existe (otra caja, reinstalación o un servidor en red).'}
       </p>
 
+      {mode !== 'embedded' && (<>
       <div className="connection-grid">
         <div className="form-field connection-grid--wide">
           <label className="form-label" htmlFor="db-host">Servidor</label>
@@ -184,6 +205,7 @@ export const ConnectionWizard: React.FC<ConnectionWizardProps> = ({ initial, onA
           <span className="connection-note">Se guarda en el Administrador de credenciales de Windows, no en un archivo.</span>
         </div>
       )}
+      </>)}
 
       {error && <p className="auth-error connection-message" role="alert">{error}</p>}
       {result && <p className="connection-result connection-message" role="status">{result}</p>}
@@ -194,9 +216,10 @@ export const ConnectionWizard: React.FC<ConnectionWizardProps> = ({ initial, onA
             {busy === 'test' ? 'Probando…' : 'Probar conexión'}
           </button>
         )}
-        <button type="submit" className="btn btn-primary" disabled={disabled || !portValid}>
+        <button type="submit" className="btn btn-primary" disabled={disabled || (mode !== 'embedded' && !portValid)}>
           {busy === 'save'
-            ? 'Preparando la base…'
+            ? 'Preparando la base… (puede tardar un minuto)'
+            : mode === 'embedded' ? 'Usar la base incluida'
             : mode === 'connect' ? 'Guardar y conectar' : 'Crear base y conectar'}
         </button>
       </div>

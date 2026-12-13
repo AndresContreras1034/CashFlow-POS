@@ -82,7 +82,7 @@ export const DatabaseSetupGate: React.FC<{ children: React.ReactNode }> = ({ chi
           status.problem && <p className="connection-problem" role="alert">{status.problem}</p>
         )}
 
-        <ConnectionWizard initial={status.current} onActivated={activated} />
+        <ConnectionWizard initial={status.current} embeddedAvailable={status.embedded_available} onActivated={activated} />
 
         <div className="connection-footer">
           <span className="connection-note">¿Necesitas ayuda? Envía el diagnóstico a soporte.</span>

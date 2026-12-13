@@ -58,7 +58,10 @@
       "icons/icon.icns",
       "icons/icon.ico"
     ],
-    "createUpdaterArtifacts": true
+    "createUpdaterArtifacts": true,
+    "resources": {
+      "pgsql/": "pgsql/"
+    }
   },
   "plugins": {
     "updater": {

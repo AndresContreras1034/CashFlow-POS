@@ -31,9 +31,9 @@ lo ignoren.
 
 | Paso | Tiempo aprox. |
 |---|---|
-| 1. En el PC de reemplazo, instalar PostgreSQL 18 (anotar la clave de `postgres`) | 10 min |
+| 1. Solo si la tienda tenía varias cajas: en el PC de reemplazo, instalar PostgreSQL 18 (anotar la clave de `postgres`) | 10 min |
 | 2. Instalar CashFlow POS (la misma versión o una más nueva) | 3 min |
-| 3. Pantalla **Conecta la base de datos** → *Crear la base* | 2 min |
+| 3. Pantalla **Conecta la base de datos** → *Base incluida* (una caja) o *Crear la base* (varias) | 2 min |
 | 4. En la pantalla de licencia → **Restaurar datos desde un backup**: elegir el último backup y escribir la contraseña de cifrado | 5–15 min |
 | 5. Importar el archivo de licencia (pedir uno nuevo para este equipo si hace falta: el identificador de instalación cambia) | 5 min |
 | 6. Entrar con un usuario administrador (los usuarios y PIN vienen en el backup) y hacer una venta de prueba | 5 min |
@@ -50,8 +50,12 @@ de pago) para ingresarlas al volver.
 
 ## Si lo que falla es PostgreSQL, no el PC
 
-Al abrir CashFlow POS aparece la pantalla de conexión con el motivo. Lo más
-común es que el servicio esté detenido: *Servicios de Windows →
+Al abrir CashFlow POS aparece la pantalla de conexión con el motivo.
+
+Con la **base incluida**, el mensaje trae las últimas líneas del registro del
+servidor; ver [BASE_INCLUIDA.md](BASE_INCLUIDA.md#problemas).
+
+Con PostgreSQL instalado aparte, lo más común es que el servicio esté detenido: *Servicios de Windows →
 postgresql-x64-18 → Iniciar*. Si no se resuelve, usar **Exportar diagnóstico**
 en esa pantalla y enviar el `.zip` a soporte.
 

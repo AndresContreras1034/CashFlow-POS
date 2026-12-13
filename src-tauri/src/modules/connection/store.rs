@@ -74,6 +74,7 @@ mod tests {
             port: 5432,
             database: "pos_db".into(),
             username: "cashflow_pos".into(),
+            embedded: false,
         };
         save(&dir, &connection).unwrap();
         assert_eq!(load(&dir).unwrap(), Some(connection));

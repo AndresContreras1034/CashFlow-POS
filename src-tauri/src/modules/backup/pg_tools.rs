@@ -192,7 +192,7 @@ fn installed_dirs() -> Vec<PathBuf> {
     found.into_iter().map(|(_, path)| path).collect()
 }
 
-/// Orden: carpeta de Ajustes -> variable PG_BIN_DIR -> instalaciones en
+/// Orden: carpeta de Ajustes -> PostgreSQL incluido -> PG_BIN_DIR -> instalaciones en
 /// Program Files -> PATH. Si el usuario fijó una carpeta y no sirve, falla
 /// con ese motivo en vez de buscar en otro sitio sin avisar.
 pub async fn locate(custom_dir: Option<&str>, server_major: u32) -> Result<PgTools, String> {
@@ -203,6 +203,10 @@ pub async fn locate(custom_dir: Option<&str>, server_major: u32) -> Result<PgToo
     }
 
     let mut dirs: Vec<PathBuf> = Vec::new();
+    // El PostgreSQL que trae el instalador (base incluida).
+    if let Some(dir) = crate::modules::connection::embedded::bin_dir() {
+        dirs.push(dir.to_path_buf());
+    }
     if let Some(dir) = std::env::var_os("PG_BIN_DIR") {
         dirs.push(PathBuf::from(dir));
     }

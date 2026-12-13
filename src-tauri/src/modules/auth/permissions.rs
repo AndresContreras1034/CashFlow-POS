@@ -148,7 +148,8 @@ fn explicit_rule(command: &str) -> Option<Access> {
         | "get_developer_status" | "get_developer_events" | "clear_developer_events"
         // Cambiar la base. Sin base configurada no pasan por aquí: los deja
         // pasar el modo configuración (connection::state).
-        | "db_test_connection" | "db_save_connection" | "db_create_database" => ADMIN,
+        | "db_test_connection" | "db_save_connection" | "db_create_database"
+        | "db_setup_embedded" => ADMIN,
 
         "inspect_backup_file" | "restore_backup" => Access::SetupOrRole(Role::Admin),
 

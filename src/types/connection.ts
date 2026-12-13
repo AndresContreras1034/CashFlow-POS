@@ -5,6 +5,8 @@ export interface StoredConnection {
   port: number;
   database: string;
   username: string;
+  /** Base incluida: la app arranca y apaga su propio PostgreSQL. */
+  embedded?: boolean;
 }
 
 export interface ConnectionStatus {
@@ -13,6 +15,8 @@ export interface ConnectionStatus {
   problem: string | null;
   current: StoredConnection | null;
   has_saved_password: boolean;
+  /** Esta instalación trae PostgreSQL: se puede usar la base incluida. */
+  embedded_available: boolean;
 }
 
 export interface ConnectionForm extends StoredConnection {

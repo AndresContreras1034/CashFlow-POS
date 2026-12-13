@@ -270,6 +270,7 @@ pub async fn create_database(form: &CreateDatabaseForm) -> Result<ConnectionForm
         database: database.to_string(),
         username: login,
         password: Some(password),
+        embedded: false,
     })
 }
 
@@ -379,6 +380,7 @@ mod tests {
             database: "pos_db".into(),
             username: "cashflow_pos".into(),
             password: password.map(str::to_string),
+            embedded: false,
         }
     }
 

@@ -65,6 +65,20 @@ async fn summary(app: &AppHandle) -> String {
         if ready { "lista" } else { "no disponible" }
     );
     let _ = writeln!(out, "Origen de la configuración: {source:?}");
+    let _ = writeln!(
+        out,
+        "Base incluida: {}",
+        match (
+            super::embedded::is_available(),
+            super::embedded::data_dir().ok()
+        ) {
+            (false, _) => "no viene en esta instalación".to_string(),
+            (true, Some(dir)) if dir.join("PG_VERSION").is_file() => {
+                format!("creada en {}", dir.display())
+            }
+            (true, _) => "disponible, sin crear".to_string(),
+        }
+    );
     if let Some(problem) = problem {
         let _ = writeln!(out, "Problema: {problem}");
     }

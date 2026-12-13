@@ -18,6 +18,9 @@ export const saveConnection = (form: ConnectionForm) =>
 export const createDatabase = (form: CreateDatabaseForm) =>
   invoke<ActivationResult>('db_create_database', { form });
 
+/** Base incluida: crea el PostgreSQL propio de la app, la base y conecta. */
+export const setupEmbeddedDatabase = () => invoke<ActivationResult>('db_setup_embedded');
+
 /** Devuelve la ruta del .zip generado. */
 export const exportDiagnostics = (destination: string) =>
   invoke<string>('export_diagnostics', { destination });
