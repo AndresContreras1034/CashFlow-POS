@@ -91,6 +91,23 @@ describe('base de datos del celular', () => {
       .rejects.toThrow('ya se envió');
   });
 
+  it('exporta con el contrato del administrador: subtotal bruto y descuento total', async () => {
+    const [product] = await db.listProducts();
+    const gross = product.price * 2;
+    await db.createSale({
+      items: [{ variant_id: product.id, quantity: 2, discount: 1000 }],
+      discount: 500,
+      payments: [{ method: 'cash', amount: gross - 1500 }],
+      created_by: worker.name,
+    }, null);
+    const [workday] = await db.closeWorkday(worker, [], MOCK_STORES);
+    const [sale] = workday.sales;
+    expect(sale).toMatchObject({ subtotal: gross, discount: 1500, total: gross - 1500, tax: 0 });
+    expect(sale.items[0]).toMatchObject({ discount: 1000, subtotal: gross - 1000 });
+    const preview = previewImport([{ fileName: 'jornada.json', raw: workday }], [], MOCK_CATALOG, { knownWorkerIds: [worker.id] });
+    expect(preview.items.flatMap(item => item.errors)).toEqual([]);
+  });
+
   it('al recibir inventario solo descuenta lo que el administrador no ha incluido', async () => {
     await sell(2);
     const [sent] = await db.closeWorkday(worker, [], MOCK_STORES);

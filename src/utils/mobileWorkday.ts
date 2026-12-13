@@ -51,7 +51,10 @@ function toWorkdaySale({ sale, barcodes }: MobileSale, shiftId: string, visitId:
     tax: item.tax,
     subtotal: item.quantity * item.unit_price - item.discount,
   }));
-  const subtotal = items.reduce((total, item) => total + item.subtotal, 0);
+  // Mismo contrato que el administrador: subtotal bruto (antes de cualquier
+  // descuento), descuento = por línea + general, total = subtotal − descuento.
+  // El IVA va incluido en el total y lo calcula el administrador.
+  const subtotal = items.reduce((total, item) => total + item.quantity * item.unit_price, 0);
   return {
     id: `sale-${shiftId}-${sale.id}`,
     invoice: `${shiftId.replace('shift-', '').toUpperCase()}-${sale.id}`,
@@ -61,8 +64,7 @@ function toWorkdaySale({ sale, barcodes }: MobileSale, shiftId: string, visitId:
     observations: sale.notes?.trim() || sale.courtesy_reason?.trim() || null,
     status: sale.status,
     subtotal,
-    // El descuento general de la venta es lo que no está ya restado en cada línea.
-    discount: subtotal + sale.tax - sale.total,
+    discount: subtotal - sale.total,
     tax: sale.tax,
     total: sale.total,
     items,

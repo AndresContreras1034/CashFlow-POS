@@ -348,8 +348,11 @@ function checkConsistency(w: WorkdayExport, errors: string[], warnings: string[]
     for (const line of sale.items) {
       if (line.quantity * line.unit_price - line.discount !== line.subtotal) errors.push(`Venta ${sale.id}: el subtotal de ${line.barcode} no cuadra`);
     }
-    if (sum(sale.items.map(line => line.subtotal)) !== sale.subtotal) errors.push(`Venta ${sale.id}: el subtotal no coincide con sus productos`);
-    if (sale.subtotal - sale.discount + sale.tax !== sale.total) errors.push(`Venta ${sale.id}: el total no cuadra (subtotal − descuento + impuesto)`);
+    // Igual que el servidor: subtotal bruto, descuento total (incluye los de
+    // línea) e IVA incluido en el total (lo recalcula el administrador).
+    if (sum(sale.items.map(line => line.quantity * line.unit_price)) !== sale.subtotal) errors.push(`Venta ${sale.id}: el subtotal no coincide con sus productos`);
+    if (sale.discount < sum(sale.items.map(line => line.discount))) errors.push(`Venta ${sale.id}: el descuento es menor que la suma de descuentos por producto`);
+    if (sale.subtotal - sale.discount !== sale.total) errors.push(`Venta ${sale.id}: el total no cuadra (subtotal − descuento)`);
     if (sale.status === 'completed' && sum(sale.payments.map(payment => payment.amount)) !== sale.total) {
       errors.push(`Venta ${sale.id}: los pagos no suman el total`);
     }

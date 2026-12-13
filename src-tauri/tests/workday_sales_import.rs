@@ -202,3 +202,50 @@ async fn repeated_export_is_idempotent_and_different_export_rejects_repeated_sal
             .unwrap();
     assert_eq!(stock, 4);
 }
+
+/// Venta como la exporta el celular: IVA 0 (no conoce la tasa), subtotal
+/// bruto y descuento total (por línea + general).
+#[sqlx::test(migrations = "./migrations")]
+async fn phone_sale_with_line_discount_imports_with_default_vat(pool: PgPool) {
+    // Sin use_zero_tax: IVA por defecto (19 %).
+    seed_variant(&pool, "import-vat", 5_000, 5).await;
+    let phone_sale = json!({
+        "id": "sale-vat",
+        "invoice": "M-sale-vat",
+        "visit_id": null,
+        "customer_key": null,
+        "created_at": "2026-12-06T10:00:00Z",
+        "observations": null,
+        "status": "completed",
+        "subtotal": 10000,
+        "discount": 1500,
+        "tax": 0,
+        "total": 8500,
+        "items": [{
+            "barcode": "import-vat",
+            "name": "Producto de prueba",
+            "quantity": 2,
+            "unit_price": 5000,
+            "discount": 1000,
+            "tax": 0,
+            "subtotal": 9000
+        }],
+        "payments": [{ "method": "cash", "amount": 8500 }]
+    });
+
+    let report =
+        workday_sales_import::import_workday_sales(&pool, workday("export-vat", vec![phone_sale]))
+            .await
+            .unwrap();
+
+    assert!(report.rejected.is_empty(), "{:?}", report.rejected);
+    let (tax, items_tax): (i64, i64) = sqlx::query_as(
+        "SELECT s.tax, (SELECT SUM(tax)::BIGINT FROM sale_items WHERE sale_id = s.id)
+         FROM sales s",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert!(tax > 0, "el servidor calcula el IVA incluido");
+    assert_eq!(items_tax, tax);
+}

@@ -807,12 +807,15 @@ async fn import_one_sale(
             "El total no coincide con subtotal − descuento".to_string(),
         ));
     }
-    let expected_tax = tax_included_in(expected_total, tax_rate_bps, currency_decimals);
-    if sale.tax != expected_tax {
-        return Err(ImportSaleError::Rejected(format!(
-            "El impuesto no coincide con el IVA incluido configurado (esperado {expected_tax})"
-        )));
+    // El celular no conoce la tasa de IVA: el impuesto (incluido en el
+    // total) lo calcula el administrador con su configuración. Los valores
+    // de impuesto del archivo son informativos y no se exigen.
+    if sale.tax < 0 {
+        return Err(ImportSaleError::Rejected(
+            "El impuesto no puede ser negativo".to_string(),
+        ));
     }
+    let expected_tax = tax_included_in(expected_total, tax_rate_bps, currency_decimals);
 
     let discounts_after_global = allocate_proportionally(
         global_discount,
@@ -878,7 +881,7 @@ async fn import_one_sale(
     )
     .bind(customer_id)
     .bind(sale.subtotal)
-    .bind(sale.tax)
+    .bind(expected_tax)
     .bind(sale.discount)
     .bind(sale.total)
     .bind(&sale.observations)
@@ -888,12 +891,6 @@ async fn import_one_sale(
     .await?;
 
     for ((item, variant_id), line_tax) in resolved.iter().zip(allocated_taxes) {
-        if item.tax != line_tax {
-            return Err(ImportSaleError::Rejected(format!(
-                "El impuesto de {} no coincide con el IVA recalculado",
-                item.barcode
-            )));
-        }
         let variant = variants.get(variant_id).ok_or_else(|| {
             ImportSaleError::Rejected("Producto no disponible en el catálogo".to_string())
         })?;
@@ -908,7 +905,7 @@ async fn import_one_sale(
         .bind(item.unit_price)
         .bind((variant.cost > 0).then_some(variant.cost))
         .bind(item.discount)
-        .bind(item.tax)
+        .bind(line_tax)
         .bind(item.subtotal)
         .execute(&mut **tx)
         .await?;
