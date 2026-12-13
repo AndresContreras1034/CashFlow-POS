@@ -32,6 +32,23 @@ async fn admin_exec(admin: &ConnParams, statements: &[String]) {
     connection.close().await.unwrap();
 }
 
+async fn connect_as(
+    admin: &ConnParams,
+    user: &str,
+    password: &str,
+    database: &str,
+) -> sqlx::PgConnection {
+    PgConnectOptions::new_without_pgpass()
+        .host(&admin.host)
+        .port(admin.port)
+        .username(user)
+        .password(password)
+        .database(database)
+        .connect()
+        .await
+        .unwrap()
+}
+
 async fn current_user(host: &str, port: u16, user: &str, password: &str, database: &str) -> String {
     let mut connection = PgConnectOptions::new_without_pgpass()
         .host(host)
@@ -100,6 +117,24 @@ async fn second_terminal_gets_its_own_login_and_first_keeps_working() {
     service::test(&second)
         .await
         .expect("la segunda caja pasa la prueba de conexión");
+
+    // Restaurar un backup desde la primera caja cierra las conexiones de la
+    // segunda (restore.rs: pg_terminate_backend).
+    let mut second_session =
+        connect_as(&admin, &second.username, &second_password, &database).await;
+    let second_pid: i32 = sqlx::query_scalar("SELECT pg_backend_pid()")
+        .fetch_one(&mut second_session)
+        .await
+        .unwrap();
+    let mut first_session = connect_as(&admin, &owner, &first_password, &database).await;
+    let terminated: bool = sqlx::query_scalar("SELECT pg_terminate_backend($1)")
+        .bind(second_pid)
+        .fetch_one(&mut first_session)
+        .await
+        .expect("la primera caja puede cerrar las conexiones de la segunda");
+    assert!(terminated);
+    first_session.close().await.unwrap();
+    drop(second_session);
 
     admin_exec(
         &admin,

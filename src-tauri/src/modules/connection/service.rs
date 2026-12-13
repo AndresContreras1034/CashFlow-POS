@@ -320,10 +320,14 @@ async fn provision(
 
     if owner.is_some() {
         // Otra caja ya usa esta base: nunca se cambia la clave del dueño.
+        // pg_signal_backend: restaurar un backup cierra las conexiones de
+        // todas las cajas, y el dueño no puede cerrar las de un usuario del
+        // que no es miembro (tampoco se puede, porque sería circular).
         let login = terminal_role_name(username, &generate_password()[..6]);
         sqlx::raw_sql(&format!(
             "CREATE ROLE \"{login}\" WITH LOGIN PASSWORD '{password}' IN ROLE \"{username}\"; \
-             ALTER ROLE \"{login}\" SET role = '{username}'"
+             ALTER ROLE \"{login}\" SET role = '{username}'; \
+             GRANT pg_signal_backend TO \"{username}\""
         ))
         .execute(connection)
         .await
