@@ -93,10 +93,13 @@ cambiar de versión:
    ventas y la auditoría del último día.
 4. Anota en la bitácora del cliente: fecha, archivo usado, quién lo hizo y resultado.
 
-Pruebas automáticas que respaldan este procedimiento:
+Pruebas automáticas que respaldan este procedimiento (se ejecutan en CI, en el paso
+*Pruebas críticas*):
 
-- `src-tauri/tests/decrypt_backup_cli.rs`: descifrado manual (sin base de datos; se ejecuta
-  en cualquier equipo).
-- `src-tauri/tests/backup_restore.rs`, `backup_service.rs`, `backup_retention.rs`,
-  `backup_rotation_path.rs` y las pruebas de `modules/backup/restore.rs`: necesitan
-  PostgreSQL de pruebas configurado.
+- `src-tauri/tests/backup_restore.rs`: ensayo de punta a punta con el código de la app.
+  Respalda con pg_dump, agrega datos, revisa el archivo, restaura (base temporal, respaldo
+  previo, intercambio) y comprueba que solo quedan los datos del respaldo y que la
+  restauración quedó en la auditoría. Necesita PostgreSQL con permiso para crear bases.
+- `src-tauri/tests/decrypt_backup_cli.rs`: descifrado manual (sin base de datos).
+- Pruebas de `modules/backup/restore.rs`: recuperación si el intercambio falla a mitad y
+  limpieza de bases temporales.

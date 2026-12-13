@@ -84,6 +84,18 @@ jobs:
       - name: Clippy
         run: cargo clippy --all-targets -- -D warnings
 
+      # Las de producción van primero y por separado, para ver su resultado
+      # de un vistazo: inicio de sesión, restauración de punta a punta,
+      # descifrado manual de respaldos y firma de jornadas.
+      - name: Pruebas críticas (login, restauración, firma de jornadas)
+        run: >-
+          cargo test
+          --test auth_integration
+          --test backup_restore
+          --test decrypt_backup_cli
+          --test workday_signing_integration
+          --test workday_import_integration
+
       - name: Pruebas
         shell: bash
         run: |
