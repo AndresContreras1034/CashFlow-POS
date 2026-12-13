@@ -16,7 +16,7 @@ use crate::modules::backup::{
     events,
     metadata::{self, BackupMetadata},
     models::{BackupDelivery, BackupKind, BackupRecipient, BackupRecord, BackupSettings},
-    notify,
+    mirror, notify,
     pg_tools::{self, ConnParams, PgTools},
     repository::{self, SuccessData},
     retention,
@@ -441,7 +441,13 @@ async fn run_backup_locked(
 
             let notify_pool = pool.clone();
             let notify_record = record.clone();
+            let mirror_this = !matches!(kind, BackupKind::PreRestore | BackupKind::PreImport);
             tokio::spawn(async move {
+                // Primero la copia (los previos a restaurar/importar no se copian:
+                // tienen su propia rotación local).
+                if mirror_this {
+                    mirror::after_success(&notify_pool, &notify_record).await;
+                }
                 notify::after_success(&notify_pool, &notify_record).await;
             });
 

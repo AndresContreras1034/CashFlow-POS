@@ -266,7 +266,8 @@ Cada etapa se cierra solo cuando cumple su **criterio de salida**. El puntaje se
 >
 > - ✅ El bloque del PDF de facturas pasó de 594 kB a 60 kB: el peso era el logo PNG de 442 kB incrustado; la factura usa una copia JPEG de 450 px (41 kB) y jsPDF se carga solo al generar un PDF. Ya no hay bloques de más de 500 kB.
 > - ✅ `workday_import.rs` y `restore.rs` divididos en carpetas (flujo, esquema, errores, foto de inventario; restauración y bases temporales). Comentarios de `Cargo.toml` con la codificación reparada.
-> - ⏳ Piloto, revisión en pantalla táctil, medición con volumen real, copia remota de respaldos y varias cajas: requieren la tienda o una decisión de negocio.
+> - ✅ Copia fuera del equipo: cada backup se copia a una segunda carpeta (OneDrive/Google Drive sincronizado, USB o red), verificada con SHA-256 y con las 10 más recientes; el estado de la última copia se ve en Ajustes. No depende del tamaño del adjunto de correo.
+> - ⏳ Piloto, revisión en pantalla táctil, medición con volumen real y varias cajas: requieren la tienda o una decisión de negocio.
 **Notas:** UX, UI, Rendimiento, Mantenibilidad, Escalabilidad y Redundancia +1 cada una; Offline 3→4. **Puntaje:** 94/130 ≈ **72 % → piloto controlado.**
 
 ### Resumen

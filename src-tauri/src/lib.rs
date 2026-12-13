@@ -695,6 +695,8 @@ pub fn run() {
             get_backup_settings,
             get_backup_status,
             update_backup_settings,
+            get_backup_mirror_status,
+            set_backup_mirror_dir,
             check_backup_environment,
             run_backup_now,
             list_backup_history,

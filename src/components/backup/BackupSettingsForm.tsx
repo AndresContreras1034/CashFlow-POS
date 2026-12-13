@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { BackupTaskSection } from './BackupTaskSection';
+import { BackupMirrorSection } from './BackupMirrorSection';
 import { open as openDialog } from '@tauri-apps/plugin-dialog';
 import {
   checkBackupEnvironment,
@@ -309,6 +310,8 @@ export const BackupSettingsForm: React.FC<Props> = ({ onToast }) => {
       </section>
 
       <BackupTaskSection onToast={onToast} />
+
+      <BackupMirrorSection onToast={onToast} />
 
       <section className="settings-section">
         <h2 className="settings-section-title">Programación</h2>

@@ -19,6 +19,7 @@ a mano al actualizar, MENOR para funciones nuevas, PARCHE para correcciones. Las
 - CI con PostgreSQL y pruebas críticas (inicio de sesión, restauración, jornadas).
 - Recuperación de acceso desde el equipo (`--recover-access`) y cierre de sesión tras 30 minutos sin actividad.
 - Política de seguridad de contenido (CSP) activada.
+- Copia de cada backup en una segunda carpeta (OneDrive, Google Drive, USB o red), verificada y con las 10 más recientes.
 
 ### Cambiado
 - Mensajes claros con código (`JOR-…`) al importar jornadas.
