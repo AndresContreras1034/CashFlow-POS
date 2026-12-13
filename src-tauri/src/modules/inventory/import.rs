@@ -915,6 +915,46 @@ mod tests {
     use super::*;
     use sqlx::PgPool;
 
+    /// Un Excel escrito con rust_xlsxwriter (como la plantilla y la
+    /// exportación) se lee con calamine: protege las actualizaciones de
+    /// ambas librerías.
+    #[test]
+    fn workbook_written_by_the_exporter_is_read_by_the_importer() {
+        use crate::modules::inventory::export::IMPORT_HEADERS;
+        use rust_xlsxwriter::Workbook;
+
+        let path = std::env::temp_dir().join(format!(
+            "cashflow-import-roundtrip-{}.xlsx",
+            std::process::id()
+        ));
+        let mut workbook = Workbook::new();
+        let sheet = workbook.add_worksheet();
+        sheet.set_name("PRODUCTOS").unwrap();
+        for (column, header) in IMPORT_HEADERS.iter().enumerate() {
+            sheet.write_string(0, column as u16, *header).unwrap();
+        }
+        let row = [
+            "Gomitas", "Trululu", "Dulces", "", "GOM-80", "7700000000043",
+        ];
+        for (column, value) in row.iter().enumerate() {
+            sheet.write_string(1, column as u16, *value).unwrap();
+        }
+        sheet.write_number(1, 6, 4200.0).unwrap();
+        sheet.write_number(1, 7, 3000.0).unwrap();
+        sheet.write_number(1, 8, 12.0).unwrap();
+        sheet.write_number(1, 9, 2.0).unwrap();
+        workbook.save(&path).unwrap();
+
+        let rows = parse_workbook(path.to_str().unwrap());
+        let _ = std::fs::remove_file(&path);
+        let rows = rows.unwrap_or_else(|error| panic!("{error}"));
+        assert_eq!(rows.len(), 1);
+        match &rows[0] {
+            RowOutcome::Ok(_) => {}
+            RowOutcome::Error { message, .. } => panic!("fila rechazada: {message}"),
+        }
+    }
+
     #[sqlx::test(migrations = "./migrations")]
     async fn import_lock_serializes_transactions_until_commit(pool: PgPool) {
         let mut first = pool.begin().await.unwrap();
