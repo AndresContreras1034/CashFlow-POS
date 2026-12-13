@@ -15,6 +15,10 @@ use modules::backup::router::*;
 use modules::billing::router::*;
 use modules::cash::router::*;
 use modules::commercial_calendar::router::*;
+use modules::connection::router::*;
+use modules::connection::state::{
+    allowed_without_database, ConfigSource, ConnectionState, NOT_READY_PREFIX,
+};
 use modules::customers::router::*;
 use modules::debts::router::*;
 use modules::developer::router::*;
@@ -36,8 +40,17 @@ fn guarded<R: tauri::Runtime>(
 ) -> impl Fn(tauri::ipc::Invoke<R>) -> bool + Send + Sync + 'static {
     move |invoke| {
         let command = invoke.message.command().to_string();
-        match modules::auth::session::AuthState::global()
-            .check(&command, std::time::Instant::now())
+        // Modo configuración: sin base solo corren el asistente y el diagnóstico.
+        if !ConnectionState::global().is_ready() {
+            if allowed_without_database(&command) {
+                return handler(invoke);
+            }
+            invoke.resolver.reject(format!(
+                "{NOT_READY_PREFIX} La base de datos todavía no está configurada."
+            ));
+            return true;
+        }
+        match modules::auth::session::AuthState::global().check(&command, std::time::Instant::now())
         {
             Ok(()) => handler(invoke),
             Err(reason) => {
@@ -53,23 +66,6 @@ fn guarded<R: tauri::Runtime>(
 fn show_main_window(window: tauri::WebviewWindow) -> Result<(), String> {
     window.show().map_err(|error| error.to_string())?;
     window.set_focus().map_err(|error| error.to_string())
-}
-
-#[cfg(windows)]
-fn show_fatal_dialog(title: &str, message: &str) {
-    use std::ptr::null_mut;
-    use winapi::um::winuser::{MessageBoxW, MB_ICONERROR, MB_OK};
-    let to_wide = |s: &str| -> Vec<u16> { s.encode_utf16().chain(std::iter::once(0)).collect() };
-    let text = to_wide(message);
-    let cap = to_wide(title);
-    unsafe {
-        MessageBoxW(
-            null_mut(),
-            text.as_ptr(),
-            cap.as_ptr(),
-            MB_OK | MB_ICONERROR,
-        );
-    }
 }
 
 #[cfg(windows)]
@@ -94,27 +90,39 @@ fn show_startup_warning(title: &str, message: &str) {
     eprintln!("{title}: {message}");
 }
 
-#[cfg(not(windows))]
-fn show_fatal_dialog(title: &str, message: &str) {
-    eprintln!("{title}: {message}");
-}
-
-fn load_runtime_environment(app: &tauri::AppHandle) -> Result<(), String> {
+/// Arma DATABASE_URL. Prioridad: variable de entorno > asistente
+/// (connection.json + credencial) > `.env` antiguo en la carpeta de
+/// configuración > `src-tauri/.env` en desarrollo.
+fn resolve_connection(app: &tauri::AppHandle) -> Result<ConfigSource, String> {
     if std::env::var_os("DATABASE_URL").is_some() {
-        return Ok(());
+        return Ok(ConfigSource::Environment);
     }
 
-    let config_file = app
-        .path()
-        .app_config_dir()
-        .map_err(|error| format!("No se pudo resolver la configuración de la aplicación: {error}"))?
-        .join(".env");
+    let config_dir = app.path().app_config_dir().map_err(|error| {
+        format!("No se pudo resolver la configuración de la aplicación: {error}")
+    })?;
 
-    if config_file.exists() {
-        dotenvy::from_path(&config_file).map_err(|error| {
+    if let Some(stored) = modules::connection::store::load(&config_dir)? {
+        let form = modules::connection::models::ConnectionForm {
+            host: stored.host,
+            port: stored.port,
+            database: stored.database,
+            username: stored.username,
+            password: modules::connection::store::password()?,
+        };
+        std::env::set_var(
+            "DATABASE_URL",
+            modules::connection::service::database_url(&form),
+        );
+        return Ok(ConfigSource::Wizard);
+    }
+
+    let legacy_file = config_dir.join(".env");
+    if legacy_file.exists() {
+        dotenvy::from_path(&legacy_file).map_err(|error| {
             format!("No se pudo leer la configuración de la aplicación: {error}")
         })?;
-        return Ok(());
+        return Ok(ConfigSource::LegacyFile);
     }
 
     #[cfg(debug_assertions)]
@@ -124,14 +132,59 @@ fn load_runtime_environment(app: &tauri::AppHandle) -> Result<(), String> {
             dotenvy::from_path(&development_file).map_err(|error| {
                 format!("No se pudo leer la configuración de desarrollo: {error}")
             })?;
-            return Ok(());
+            return Ok(ConfigSource::Development);
         }
     }
 
-    Err(format!(
-        "No se encontró DATABASE_URL. Configura {}",
-        config_file.display()
-    ))
+    Ok(ConfigSource::None)
+}
+
+/// Conecta, migra y pone en marcha lo que depende de la base. La usan el
+/// arranque y el asistente de conexión (sin reiniciar la app).
+/// Devuelve los avisos de la recuperación de una restauración interrumpida.
+pub async fn start_database(
+    handle: &tauri::AppHandle,
+    started: std::time::Instant,
+) -> Result<Vec<String>, String> {
+    let recovery_warnings = modules::backup::restore::recover_startup_state().await;
+
+    let pool = init_db().await.map_err(|error| {
+        tracing::error!(error = %error, "No se pudo inicializar la base de datos");
+        match modules::backup::pg_tools::ConnParams::from_env() {
+            Ok(conn) => modules::connection::service::humanize(&error, &conn.host, conn.port),
+            Err(_) => error.to_string(),
+        }
+    })?;
+    let health_pool = pool.clone();
+    let scheduler_pool = pool.clone();
+    if !handle.manage(pool) {
+        return Err("No se pudo registrar el pool de base de datos en la aplicación.".into());
+    }
+    modules::backup::scheduler::spawn(handle.clone(), scheduler_pool);
+    ConnectionState::global().mark_ready();
+
+    tauri::async_runtime::spawn(async move {
+        tracing::info!(ok = true, "Base de datos lista");
+        let db = probe_health(&health_pool)
+            .await
+            .map_err(|error| error.to_string());
+        logging::print_startup_panel(&logging::StartupInfo {
+            app_version: env!("CARGO_PKG_VERSION"),
+            profile: if cfg!(debug_assertions) {
+                "debug"
+            } else {
+                "release"
+            },
+            log_filter: logging::effective_filter(std::env::var("RUST_LOG").ok().as_deref()),
+            db,
+            pool_size: health_pool.size(),
+            pool_idle: health_pool.num_idle(),
+            pool_max: health_pool.options().get_max_connections(),
+            startup: started.elapsed(),
+        });
+    });
+
+    Ok(recovery_warnings)
 }
 
 pub fn run() {
@@ -160,84 +213,36 @@ pub fn run() {
         .manage(developer_state)
         .setup(move |app| {
             let handle = app.handle().clone();
+            let connection = ConnectionState::global();
 
-            if let Err(error) = load_runtime_environment(&handle) {
-                tracing::error!("{error}");
-                show_fatal_dialog(
-                    "Error de Configuración - CashFlow POS",
-                    &format!(
-                        "No se pudo cargar la configuración de la aplicación (DATABASE_URL).\n\n\
-                         Verifica que exista el archivo .env con la conexión a PostgreSQL o configura las variables de entorno del sistema.\n\n\
-                         Detalle: {error}"
-                    ),
-                );
-                handle.exit(1);
-                return Ok(());
-            }
-
-            let recovery_warnings =
-                tauri::async_runtime::block_on(modules::backup::restore::recover_startup_state());
-            if !recovery_warnings.is_empty() {
-                let message = recovery_warnings.join("\n\n");
-                tracing::warn!(%message, "Se detectaron avisos durante la recuperación inicial");
-                show_startup_warning("Aviso de recuperación - CashFlow POS", &message);
-            }
-
-            let pool = match tauri::async_runtime::block_on(init_db()) {
-                Ok(pool) => pool,
-                Err(error) => {
-                    tracing::error!(
-                        error = %error,
-                        "No se pudo inicializar la base de datos"
+            // Sin base, la app no se cierra: abre el asistente de conexión.
+            match resolve_connection(&handle) {
+                Ok(ConfigSource::None) => {
+                    tracing::warn!("No hay una base de datos configurada: modo configuración");
+                    connection.mark_unavailable(
+                        "Todavía no hay una base de datos configurada en este equipo.".into(),
                     );
-                    show_fatal_dialog(
-                        "Error de Base de Datos - CashFlow POS",
-                        &format!(
-                            "No se pudo conectar a la base de datos PostgreSQL.\n\n\
-                             Verifica que el servicio de PostgreSQL esté iniciado y accesible en este equipo, y que las credenciales en .env sean correctas.\n\n\
-                             Detalle: {error}"
-                        ),
-                    );
-                    handle.exit(1);
-                    return Ok(());
                 }
-            };
-            let health_pool = pool.clone();
-            let scheduler_pool = pool.clone();
-            if !handle.manage(pool) {
-                tracing::error!("No se pudo registrar el pool de base de datos");
-                show_fatal_dialog(
-                    "Error de Inicio - CashFlow POS",
-                    "No se pudo registrar el pool de base de datos en la aplicación.",
-                );
-                handle.exit(1);
-                return Ok(());
+                Ok(source) => {
+                    connection.set_source(source);
+                    match tauri::async_runtime::block_on(start_database(&handle, started)) {
+                        Ok(warnings) if !warnings.is_empty() => {
+                            let message = warnings.join("\n\n");
+                            tracing::warn!(%message, "Se detectaron avisos durante la recuperación inicial");
+                            show_startup_warning("Aviso de recuperación - CashFlow POS", &message);
+                        }
+                        Ok(_) => {}
+                        Err(error) => {
+                            tracing::warn!(%error, "Base no disponible: modo configuración");
+                            connection.mark_unavailable(error);
+                        }
+                    }
+                }
+                Err(error) => {
+                    tracing::error!("{error}");
+                    connection.mark_unavailable(error);
+                }
             }
-
-            modules::backup::scheduler::spawn(handle.clone(), scheduler_pool);
-
-            tauri::async_runtime::spawn(async move {
-                tracing::info!(ok = true, "Base de datos lista");
-                let db = probe_health(&health_pool)
-                    .await
-                    .map_err(|error| error.to_string());
-                logging::print_startup_panel(&logging::StartupInfo {
-                    app_version: env!("CARGO_PKG_VERSION"),
-                    profile: if cfg!(debug_assertions) {
-                        "debug"
-                    } else {
-                        "release"
-                    },
-                    log_filter: logging::effective_filter(
-                        std::env::var("RUST_LOG").ok().as_deref(),
-                    ),
-                    db,
-                    pool_size: health_pool.size(),
-                    pool_idle: health_pool.num_idle(),
-                    pool_max: health_pool.options().get_max_connections(),
-                    startup: started.elapsed(),
-                });
-            });
 
             Ok(())
         })
@@ -469,6 +474,12 @@ pub fn run() {
             clear_developer_events,
             get_health,
             // Usuarios y sesión
+            // Conexión a la base y diagnóstico
+            db_connection_status,
+            db_test_connection,
+            db_save_connection,
+            db_create_database,
+            export_diagnostics,
             auth_status,
             auth_setup,
             auth_login,

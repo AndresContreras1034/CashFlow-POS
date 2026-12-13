@@ -49,7 +49,9 @@ fn explicit_rule(command: &str) -> Option<Access> {
         | "set_developer_mode"
         | "auth_status"
         | "auth_setup"
-        | "auth_login" => Access::Public,
+        | "auth_login"
+        // Estado de la conexión (sin datos sensibles)
+        | "db_connection_status" => Access::Public,
 
         // ---------------------------------------------------------
         // Cajero: vender, caja propia, clientes, cobros y consultas
@@ -127,7 +129,9 @@ fn explicit_rule(command: &str) -> Option<Access> {
         // Auditoría (solo lectura)
         | "list_audit_events" | "get_audit_event" | "list_audit_events_by_correlation"
         // Backup manual (no restaura ni cambia ajustes)
-        | "run_backup_now" => SUPERVISOR,
+        | "run_backup_now"
+        // Diagnóstico para soporte (logs redactados, sin datos de negocio)
+        | "export_diagnostics" => SUPERVISOR,
 
         // ---------------------------------------------------------
         // Administrador: configuración, usuarios, backups, diagnóstico
@@ -141,7 +145,10 @@ fn explicit_rule(command: &str) -> Option<Access> {
         | "set_backup_encryption_password" | "set_backup_smtp_password"
         | "list_backup_recipients" | "add_backup_recipient" | "update_backup_recipient"
         | "delete_backup_recipient" | "send_backup_test_email"
-        | "get_developer_status" | "get_developer_events" | "clear_developer_events" => ADMIN,
+        | "get_developer_status" | "get_developer_events" | "clear_developer_events"
+        // Cambiar la base. Sin base configurada no pasan por aquí: los deja
+        // pasar el modo configuración (connection::state).
+        | "db_test_connection" | "db_save_connection" | "db_create_database" => ADMIN,
 
         "inspect_backup_file" | "restore_backup" => Access::SetupOrRole(Role::Admin),
 
