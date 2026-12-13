@@ -25,18 +25,7 @@ serde_json = "1"
 # Base de datos
 # ==========================================
 
-sqlx = {
-    version = "0.8",
-    features = [
-        "postgres",
-        "runtime-tokio",
-        "macros",
-        "migrate",
-        "chrono",
-        "uuid",
-        "json"
-    ]
-}
+sqlx = { version = "0.8", features = ["postgres", "runtime-tokio", "macros", "migrate", "chrono", "uuid", "json"] }
 
 tokio = { version = "1", features = ["full"] }
 
@@ -46,18 +35,12 @@ tokio = { version = "1", features = ["full"] }
 
 chrono = { version = "0.4", features = ["serde"] }
 
-uuid = {
-    version = "1",
-    features = ["v4", "serde"]
-}
+uuid = { version = "1", features = ["v4", "serde"] }
 
 thiserror = "1"
 anyhow = "1"
 
-rust_decimal = {
-    version = "1",
-    features = ["serde-with-str"]
-}
+rust_decimal = { version = "1", features = ["serde-with-str"] }
 rsa = { version = "0.9", features = ["sha2"] }
 sha2 = { version = "0.10", features = ["oid"] }
 hex = "0.4"
@@ -77,10 +60,7 @@ percent-encoding = "2"
 
 tracing = "0.1"
 
-tracing-subscriber = {
-    version = "0.3",
-    features = ["env-filter"]
-}
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 
 # Archivo de log diario en %LOCALAPPDATA%\CashFlow\logs
 tracing-appender = "0.2"
@@ -99,11 +79,7 @@ calamine = "0.26"
 # logo y convertirlo a bitmap monocromÃƒÂ¡tico.
 #
 
-image = {
-    version = "0.25",
-    default-features = false,
-    features = ["jpeg"]
-}
+image = { version = "0.25", default-features = false, features = ["jpeg"] }
 rust_xlsxwriter = "0.99.1"
 
 # ==========================================
@@ -126,21 +102,7 @@ tauri-plugin-process = "2"
 
 [target.'cfg(windows)'.dependencies]
 
-winapi = {
-    version = "0.3",
-features = [
-    "winspool",
-    "winnt",
-    "minwindef",
-    "handleapi",
-    "errhandlingapi",
-    "consoleapi",
-    "processenv",
-    "winbase",
-    "wincon",
-    "winuser"
-]
-}
+winapi = { version = "0.3", features = ["winspool", "winnt", "minwindef", "handleapi", "errhandlingapi", "consoleapi", "processenv", "winbase", "wincon", "winuser"] }
 
 [profile.dev.package."*"]
 opt-level = 3

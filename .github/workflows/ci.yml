@@ -21,6 +21,10 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      # tauri-action (publicación) lee Cargo.toml con un analizador TOML 1.0
+      # estricto: sin tablas en línea repartidas en varias líneas.
+      - name: Cargo.toml válido como TOML 1.0
+        run: python3 -c "import tomllib; tomllib.load(open('src-tauri/Cargo.toml','rb'))"
       - name: Versión coherente en package.json, Cargo.toml y tauri.conf.json
         run: node scripts/bump-version.mjs --check "$(node -p "require('./package.json').version")"
       - run: npx tsc --noEmit
