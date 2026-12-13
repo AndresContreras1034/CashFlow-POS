@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { ConnectionWizard } from '../connection/ConnectionWizard';
 import { DiagnosticsButton } from '../connection/DiagnosticsButton';
+import { UpdatePanel } from '../updates/UpdatePanel';
 import { getConnectionStatus } from '../../services/connection.service';
 import { SOURCE_LABELS, type ConnectionStatus } from '../../types/connection';
 import '../connection/Connection.css';
@@ -9,7 +10,7 @@ interface ConnectionSettingsProps {
   onToast: (message: string, type: 'success' | 'error' | 'warning' | 'info') => void;
 }
 
-/** Ajustes → Conexión y soporte: base actual, cambiarla y exportar diagnóstico. */
+/** Ajustes → Conexión y soporte: base actual, diagnóstico y actualizaciones. */
 export const ConnectionSettings: React.FC<ConnectionSettingsProps> = ({ onToast }) => {
   const [status, setStatus] = useState<ConnectionStatus | null>(null);
   const [changing, setChanging] = useState(false);
@@ -81,6 +82,9 @@ export const ConnectionSettings: React.FC<ConnectionSettingsProps> = ({ onToast 
         </>
       )}
       {restarting && <p role="status">Reiniciando…</p>}
+
+      <h3 className="settings-section-title">Actualizaciones</h3>
+      <UpdatePanel />
     </section>
   );
 };

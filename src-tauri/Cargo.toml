@@ -2,7 +2,7 @@
 name = "pos"
 version = "0.1.0"
 description = "A Tauri App"
-authors = ["you"]
+authors = ["AndresContreras1034"]
 edition = "2021"
 default-run = "pos"
 
@@ -119,6 +119,10 @@ aes-gcm = { version = "0.10", features = ["stream"] }
 argon2 = "0.5"
 zeroize = "1"
 keyring = { version = "3", features = ["windows-native"] }
+
+# Actualizaciones firmadas (GitHub Releases) y reinicio tras instalarlas
+tauri-plugin-updater = "2"
+tauri-plugin-process = "2"
 
 # "Exportar diagnóstico" (.zip con logs y resumen)
 zip = { version = "2", default-features = false, features = ["deflate"] }
