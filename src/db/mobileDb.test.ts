@@ -207,6 +207,41 @@ describe('base de datos del celular', () => {
       expect(await db.listSales()).toHaveLength(1);
     });
 
+    it('no borra visitas ni tiendas sin enviar aunque no haya ventas', async () => {
+      const backup = await db.exportBackup();
+      const store = { id: 'store-9', name: 'Nueva', address: '', municipality: '', coordinates: [4.6, -74.4] as [number, number] };
+      await db.saveStore(store, worker.id);
+      await expect(db.restoreBackup(backup)).rejects.toThrow('tiendas');
+      expect(await db.listStores()).toEqual([store]);
+    });
+
+    it('valida todo el archivo antes de borrar', async () => {
+      const backup = await db.exportBackup();
+      const damaged = { ...backup, visits: [{ 'Bad-Column': 1 }] };
+      await expect(db.restoreBackup(damaged)).rejects.toThrow('dañado');
+      expect(await db.listProducts()).toHaveLength(1);
+      expect(await db.isRestoreIncomplete()).toBe(false);
+    });
+
+    it('si una restauración se cortó, deja repetirla', async () => {
+      const source = await openMobileDb(memoryDb());
+      await source.applyInventory(inventory(10));
+      const [product] = await source.listProducts();
+      const sale = await source.createSale({
+        items: [{ variant_id: product.id, quantity: 1 }],
+        payments: [{ method: 'cash', amount: product.price }],
+      }, null);
+      const backup = await source.exportBackup();
+      // Simula un corte: quedó la marca y una venta a medias.
+      await sql.execute("INSERT INTO meta (key, value) VALUES ('restore_in_progress', 'x')");
+      await sql.execute("INSERT INTO sales (id, idempotency_key, data) VALUES (99, NULL, '{}')");
+      expect(await db.isRestoreIncomplete()).toBe(true);
+
+      await db.restoreBackup(backup);
+      expect((await db.listSales()).map(row => row.id)).toEqual([sale.id]);
+      expect(await db.isRestoreIncomplete()).toBe(false);
+    });
+
     it('rechaza archivos que no son respaldos o son de una versión más nueva', () => {
       expect(() => parseMobileBackup({ type: 'inventory_snapshot' })).toThrow('no es un respaldo');
       expect(() => parseMobileBackup({ type: 'mobile_backup', schema_version: 99 })).toThrow('más nueva');

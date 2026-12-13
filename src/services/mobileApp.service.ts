@@ -345,3 +345,8 @@ export async function restoreMobileBackup(raw: unknown): Promise<{ sales: number
   invalidateProducts();
   return result;
 }
+
+/** Una restauración anterior se cortó: hay que volver a restaurar el respaldo. */
+export async function isMobileRestoreIncomplete(): Promise<boolean> {
+  return (await db()).isRestoreIncomplete();
+}

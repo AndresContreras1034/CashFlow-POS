@@ -96,7 +96,18 @@ const SCHEMA_V1 = [
    )`,
 ];
 
-export const MIGRATIONS: readonly (readonly string[])[] = [SCHEMA_V1];
+/** 2: marcas internas (p. ej. una restauración que no terminó). */
+const SCHEMA_V2 = [
+  `CREATE TABLE IF NOT EXISTS meta (
+     key TEXT PRIMARY KEY,
+     value TEXT NOT NULL
+   )`,
+];
+
+export const MIGRATIONS: readonly (readonly string[])[] = [SCHEMA_V1, SCHEMA_V2];
+
+const RESTORE_MARKER = 'restore_in_progress';
+const COLUMN_NAME = /^[a-z_]+$/;
 
 /** Aplica las migraciones pendientes y deja `user_version` en la última. */
 export async function migrate(db: SqlDb, migrations: readonly (readonly string[])[] = MIGRATIONS): Promise<number> {
@@ -550,12 +561,44 @@ export async function openMobileDb(db: SqlDb) {
    * reinstalado). Conserva los ids de las ventas: el administrador los usa
    * para no importar dos veces la misma venta.
    */
+  const restoreInProgress = async () =>
+    (await db.select<{ value: string }[]>('SELECT value FROM meta WHERE key = $1', [RESTORE_MARKER])).length > 0;
+
+  /** true si una restauración se cortó a mitad: hay que volver a restaurar. */
+  const isRestoreIncomplete = () => restoreInProgress();
+
   const restoreBackup = (raw: unknown) => serial(async () => {
     const backup = parseMobileBackup(raw, schemaVersion);
-    const [{ count }] = await db.select<{ count: number }[]>('SELECT COUNT(*) AS count FROM sales');
-    if (count > 0) {
-      throw new Error('Este celular ya tiene ventas. Solo se restaura un respaldo en un celular sin ventas.');
+    // Todo se valida antes de borrar nada.
+    for (const table of BACKUP_TABLES) {
+      for (const row of backup[table] as Record<string, unknown>[]) {
+        const columns = row && typeof row === 'object' ? Object.keys(row) : [];
+        if (columns.length === 0 || columns.some(column => !COLUMN_NAME.test(column))) {
+          throw new Error('El respaldo está dañado.');
+        }
+      }
     }
+    // Una restauración cortada se puede repetir; si no, no se pisa trabajo
+    // del celular que aún no se ha enviado.
+    if (!(await restoreInProgress())) {
+      const pending: string[] = [];
+      for (const [table, label] of [
+        ['sales', 'ventas'], ['visits', 'visitas'], ['customers', 'tiendas'], ['exports', 'jornadas'],
+      ] as const) {
+        const [{ count }] = await db.select<{ count: number }[]>(`SELECT COUNT(*) AS count FROM ${table}`);
+        if (count > 0) pending.push(label);
+      }
+      if (pending.length > 0) {
+        throw new Error(
+          `Este celular ya tiene ${pending.join(', ')}. Solo se restaura un respaldo en un celular nuevo o reinstalado.`,
+        );
+      }
+    }
+
+    await db.execute(
+      'INSERT INTO meta (key, value) VALUES ($1, $2) ON CONFLICT (key) DO UPDATE SET value = excluded.value',
+      [RESTORE_MARKER, new Date().toISOString()],
+    );
     // Se vacía en orden inverso al de inserción (hijos primero).
     for (const table of [...BACKUP_TABLES].reverse()) {
       await db.execute(`DELETE FROM ${table}`);
@@ -563,20 +606,18 @@ export async function openMobileDb(db: SqlDb) {
     for (const table of BACKUP_TABLES) {
       for (const row of backup[table] as Record<string, unknown>[]) {
         const columns = Object.keys(row);
-        if (columns.length === 0 || columns.some(column => !/^[a-z_]+$/.test(column))) {
-          throw new Error('El respaldo está dañado.');
-        }
         await db.execute(
           `INSERT INTO ${table} (${columns.join(', ')}) VALUES (${columns.map((_, i) => `$${i + 1}`).join(', ')})`,
           columns.map(column => row[column]),
         );
       }
     }
+    await db.execute('DELETE FROM meta WHERE key = $1', [RESTORE_MARKER]);
     return { sales: backup.sales.length, generatedAt: backup.generated_at };
   });
 
   return {
-    exportBackup, restoreBackup,
+    exportBackup, restoreBackup, isRestoreIncomplete,
     listProducts, listSales, listSalesPage, getSale, createSale, voidSale,
     pendingWork, lastExport, closeWorkday, applyInventory,
     listStores, saveStore, listReports, saveReports,
