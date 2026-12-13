@@ -536,3 +536,52 @@ async fn v12_venta_de_tarjeta_se_anula_con_o_sin_turno_sin_sale_out(pool: PgPool
         .unwrap();
     assert_eq!(open_status, "open");
 }
+
+/// Hallazgo de revisión: una venta en efectivo hecha sin turno nunca entró a
+/// una caja; anularla con un turno abierto no debe restar de ese turno.
+#[sqlx::test(migrations = "./migrations")]
+async fn v13_venta_sin_turno_no_resta_del_turno_abierto_al_anular(pool: PgPool) {
+    let variant_id = seed_variant(&pool, 10_000, 5).await;
+    let sale_id = create_cash_sale(&pool, variant_id, None).await;
+    let session = open_cash(&pool).await;
+
+    sales_service::void_sale(
+        &pool,
+        sale_id,
+        void_dto(SaleStatus::Refunded, "Devolución de venta sin turno"),
+    )
+    .await
+    .unwrap();
+
+    assert_eq!(count(&pool, "cash_movements").await, 0);
+    assert_eq!(stock(&pool, variant_id).await, 5);
+    let from_drawer: bool = sqlx::query_scalar(
+        "SELECT (metadata->>'cash_from_drawer')::BOOLEAN FROM audit_events
+         WHERE module = 'sales' AND action = 'refund'",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert!(!from_drawer);
+    close_cash(&pool, session, 0).await;
+}
+
+/// Hallazgo de revisión: el efectivo que sí entró a una caja no se puede
+/// devolver sin un turno abierto (quedaría sin registro en caja).
+#[sqlx::test(migrations = "./migrations")]
+async fn v14_efectivo_que_entro_a_caja_exige_turno_para_devolverse(pool: PgPool) {
+    let variant_id = seed_variant(&pool, 10_000, 5).await;
+    let session = open_cash(&pool).await;
+    let sale_id = create_cash_sale(&pool, variant_id, None).await;
+    close_cash(&pool, session, 10_000).await;
+
+    let error = sales_service::void_sale(
+        &pool,
+        sale_id,
+        void_dto(SaleStatus::Refunded, "Devolución sin turno"),
+    )
+    .await
+    .expect_err("sin turno abierto no se devuelve efectivo que entró a caja");
+    assert!(error.to_string().contains("abre un turno"));
+    assert_eq!(stock(&pool, variant_id).await, 4, "no se repuso nada");
+}

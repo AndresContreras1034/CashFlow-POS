@@ -15,6 +15,11 @@ pruebas se hayan ejecutado en esta ronda.
   entra en ningún arqueo. Si un cierre y una venta ocurren a la vez, la venta
   puede quedar sin turno (prueba `r08`): es coherente con la regla, pero ese
   dinero no aparece en el informe Z.
+- **Anulación de ventas en efectivo:** si el efectivo entró a una caja (la
+  venta tiene movimiento `sale_in`), la devolución sale del turno abierto y,
+  sin turno abierto, se rechaza. Si nunca entró a una caja (venta sin turno o
+  importada del celular), no se mueve ningún turno y la auditoría lo marca con
+  `cash_from_drawer: false`. Pruebas `v04`, `v06`, `v13`, `v14`.
 - **Regla anterior (hasta a617670):** toda venta nueva exigía un turno abierto.
 - **Dónde se aplica:** `src-tauri/src/modules/sales/repository.rs` (búsqueda
   del turno abierto con `FOR SHARE`, asociación al insertar la venta);

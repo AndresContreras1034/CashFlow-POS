@@ -143,6 +143,9 @@ pub async fn void_sale(
             VoidSaleError::CashSessionClosed => AppError::validation(
                 "La caja se cerró durante el registro de la devolución. Intenta nuevamente.",
             ),
+            VoidSaleError::CashSessionRequired => AppError::validation(
+                "El efectivo de esta venta entró a la caja: abre un turno para devolverlo.",
+            ),
         })
 }
 
