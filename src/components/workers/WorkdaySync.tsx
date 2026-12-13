@@ -1,6 +1,11 @@
 import { useCallback, useEffect, useMemo, useState, type DragEvent } from 'react';
 import { isTauri } from '@tauri-apps/api/core';
-import { getInventorySnapshot, importWorkdaySales, type InventorySnapshot } from '../../services/workdayImport.service';
+import {
+  getInventorySnapshot, importWorkdaySales, inspectWorkdayFile, pairWorkdayDevice,
+  type InventorySnapshot, type PriceWarning, type SignatureInspection, type SignedWorkdayFile,
+} from '../../services/workdayImport.service';
+import { PRICE_REFERENCE_LABEL, unwrapSignedFiles } from '../../utils/workdaySignature';
+import { WorkdayDevices } from './WorkdayDevices';
 import type { ImportPreview, WorkerProfile } from '../../types/workforce';
 import { formatMoney } from '../../utils/format';
 import { computeWorkdayStats, previewImport, type ImportFile } from '../../utils/workday';
@@ -40,6 +45,11 @@ export function WorkdaySync({ workers, workdays, state, onChange, onOpenDay }: P
   const [notice, setNotice] = useState<string | null>(null);
   const [problems, setProblems] = useState<string[]>([]);
   const [isSaving, setIsSaving] = useState(false);
+  // Archivo firmado original por export_id, y lo que dijo el PC de cada firma.
+  const [signedFiles, setSignedFiles] = useState<Map<string, SignedWorkdayFile>>(new Map());
+  const [signatures, setSignatures] = useState<Record<string, SignatureInspection>>({});
+  const [priceNotes, setPriceNotes] = useState<string[]>([]);
+  const [devicesVersion, setDevicesVersion] = useState(0);
   // En la app las ventas van a la base de datos; en el navegador sigue la demo.
   const connected = isTauri();
   const [inventory, setInventory] = useState<InventorySnapshot | null>(null);
@@ -78,12 +88,56 @@ export function WorkdaySync({ workers, workdays, state, onChange, onOpenDay }: P
           return { fileName: file.name, raw: undefined, parseError: cause instanceof Error ? cause.message : String(cause) };
         }
       }));
-      setPreview(previewImport(expandBundles(loaded), workdays, catalog, {
+      const { files: opened, signedByExportId } = unwrapSignedFiles(expandBundles(loaded));
+      const nextPreview = previewImport(opened, workdays, catalog, {
         knownWorkerIds: workers.map(worker => worker.id),
-      }));
+      });
+      setSignedFiles(signedByExportId);
+      setSignatures({});
+      setPreview(nextPreview);
+      if (connected) await inspectSignatures(nextPreview.accepted, signedByExportId);
     } finally {
       setIsReading(false);
     }
+  };
+
+  const inspectSignatures = async (
+    accepted: WorkdayExport[],
+    signed: Map<string, SignedWorkdayFile> = signedFiles,
+  ) => {
+    const entries = await Promise.all(accepted.map(async workday => {
+      try {
+        return [workday.export_id, await inspectWorkdayFile(signed.get(workday.export_id) ?? workday)] as const;
+      } catch (cause) {
+        return [workday.export_id, {
+          signed: signed.has(workday.export_id), device_id: null, fingerprint: null, public_key: null,
+          device_status: null, require_signature: false, accepted: false, message: String(cause),
+        } satisfies SignatureInspection] as const;
+      }
+    }));
+    setSignatures(Object.fromEntries(entries));
+  };
+
+  const pairDevice = async (workday: WorkdayExport, inspection: SignatureInspection) => {
+    if (!inspection.device_id || !inspection.public_key || !preview) return;
+    try {
+      await pairWorkdayDevice({
+        device_id: inspection.device_id,
+        public_key: inspection.public_key,
+        label: `Celular de ${workday.worker.name}`,
+      });
+      setDevicesVersion(version => version + 1);
+      await inspectSignatures(preview.accepted);
+    } catch (cause) {
+      setProblems([`No se pudo vincular el celular: ${String(cause)}`]);
+    }
+  };
+
+  const describePrice = (warning: PriceWarning, reference: string | null) => {
+    const against = PRICE_REFERENCE_LABEL[reference ?? ''] ?? 'el precio de referencia';
+    return warning.expected_price === null
+      ? `Factura ${warning.source_invoice}: ${warning.barcode} no estaba en ${against}; se vendió a ${formatMoney(warning.received_price)}.`
+      : `Factura ${warning.source_invoice}: ${warning.barcode} × ${warning.quantity} a ${formatMoney(warning.received_price)}; según ${against} era ${formatMoney(warning.expected_price)}.`;
   };
 
   const markReceived = (accepted: WorkdayExport[], items: ImportPreview['items']) => {
@@ -110,14 +164,19 @@ export function WorkdaySync({ workers, workdays, state, onChange, onOpenDay }: P
     }
 
     setIsSaving(true);
+    setPriceNotes([]);
     const complete: WorkdayExport[] = [];
     const failures: string[] = [];
+    const notes: string[] = [];
     let saved = 0;
     for (const workday of preview.accepted) {
       const label = `${workday.worker.name} · ${shortDate(workdayDate(workday))}`;
       try {
-        const report = await importWorkdaySales(workday);
+        const report = await importWorkdaySales(signedFiles.get(workday.export_id) ?? workday);
         saved += report.replayed ? 0 : report.imported.length;
+        if (!report.replayed) {
+          notes.push(...report.price_warnings.map(warning => `${label} · ${describePrice(warning, report.price_reference)}`));
+        }
         if (report.rejected.length === 0) complete.push(workday);
         else failures.push(...report.rejected.map(item => `${label}: ${item.reason}`));
       } catch (cause) {
@@ -128,10 +187,16 @@ export function WorkdaySync({ workers, workdays, state, onChange, onOpenDay }: P
     markReceived(complete, preview.items);
     await loadInventory();
     setProblems(failures);
+    setPriceNotes(notes);
     setNotice(`${saved} venta(s) guardada(s) en la base de datos.${failures.length > 0 ? ' Corrige lo siguiente y vuelve a cargar el archivo.' : ''}`);
     setPreview(null);
     setIsSaving(false);
   };
+
+  const blockedBySignature = connected && preview !== null && preview.accepted.some(workday => {
+    const inspection = signatures[workday.export_id];
+    return !inspection || !inspection.accepted;
+  });
 
   const toggleAbsence = (workerId: string, date: string) => {
     const key = dayKey(workerId, date);
@@ -207,6 +272,14 @@ export function WorkdaySync({ workers, workdays, state, onChange, onOpenDay }: P
       </label>
 
       {notice && <p className="sync-notice" role="status">{notice}</p>}
+      {priceNotes.length > 0 && (
+        <section className="sync-card">
+          <header><div><h2>Precios distintos a los de referencia</h2><p>Las ventas se guardaron. Revisa si el precio fue autorizado.</p></div></header>
+          <ul className="sync-list">
+            {priceNotes.map(note => <li key={note}><small className="sync-warning">{note}</small></li>)}
+          </ul>
+        </section>
+      )}
       {problems.length > 0 && (
         <ul className="sync-list" role="alert">
           {problems.map(problem => <li key={problem}><small className="sync-error">{problem}</small></li>)}
@@ -226,6 +299,21 @@ export function WorkdaySync({ workers, workdays, state, onChange, onOpenDay }: P
                   {item.reason && <small>{item.reason}</small>}
                   {item.errors.slice(0, 3).map(message => <small className="sync-error" key={message}>{message}</small>)}
                   {item.warnings.slice(0, 3).map(message => <small className="sync-warning" key={message}>{message}</small>)}
+                  {item.workday && signatures[item.workday.export_id] && (() => {
+                    const workday = item.workday;
+                    const inspection = signatures[workday.export_id];
+                    const tone = !inspection.accepted ? 'sync-error' : inspection.signed ? 'sync-ok' : 'sync-warning';
+                    return (
+                      <>
+                        <small className={tone}>{inspection.signed ? '🔒 ' : ''}{inspection.message}</small>
+                        {inspection.device_status === 'unpaired' && (
+                          <button type="button" className="workers-button" onClick={() => void pairDevice(workday, inspection)}>
+                            Vincular este celular (huella {inspection.fingerprint})
+                          </button>
+                        )}
+                      </>
+                    );
+                  })()}
                 </div>
               </li>
             ))}
@@ -236,7 +324,7 @@ export function WorkdaySync({ workers, workdays, state, onChange, onOpenDay }: P
             </p>
           )}
           <div className="sync-actions">
-            <button type="button" className="workers-button workers-button--primary" disabled={isSaving || preview.accepted.length === 0} onClick={() => void confirm()}>{isSaving ? 'Guardando…' : `Agregar ${preview.accepted.length} jornada(s)`}</button>
+            <button type="button" className="workers-button workers-button--primary" disabled={isSaving || preview.accepted.length === 0 || blockedBySignature} onClick={() => void confirm()}>{isSaving ? 'Guardando…' : `Agregar ${preview.accepted.length} jornada(s)`}</button>
             <button type="button" className="workers-button" onClick={() => setPreview(null)}>Cancelar</button>
           </div>
         </section>
@@ -332,6 +420,8 @@ export function WorkdaySync({ workers, workdays, state, onChange, onOpenDay }: P
           </ul>
         </section>
       )}
+
+      {connected && <WorkdayDevices version={devicesVersion} />}
     </div>
   );
 }

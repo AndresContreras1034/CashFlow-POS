@@ -4,4 +4,6 @@ pub mod models;
 pub mod repository;
 pub mod router;
 pub mod service;
+pub mod workday_devices;
 pub mod workday_import;
+pub mod workday_signature;
