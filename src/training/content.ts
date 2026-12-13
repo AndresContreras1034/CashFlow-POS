@@ -61,8 +61,8 @@ export const TRAINING_MODULES: TrainingModule[] = [
       },
       {
         title: 'Datos del negocio',
-        body: 'En Ajustes → Negocio escribes el nombre, NIT o RUT, dirección, teléfono y correo. Esos datos salen en el ticket y en las facturas, y el operador que escribas aparecerá como autor en la auditoría.',
-        steps: ['Abre Ajustes → Negocio.', 'Completa los datos y escribe el nombre del operador.', 'Guarda los cambios.'],
+        body: 'En Ajustes → Negocio escribes el nombre, NIT o RUT, dirección, teléfono y correo. Esos datos salen en el ticket y en las facturas, y en la pestaña Usuarios creas a cada persona que usará la caja, con su rol y su PIN.',
+        steps: ['Abre Ajustes → Negocio.', 'Completa los datos y guarda los cambios.', 'En Ajustes → Usuarios crea un usuario para cada persona.'],
       },
       {
         title: 'Dinero e impuestos',
@@ -294,7 +294,7 @@ export const TRAINING_MODULES: TrainingModule[] = [
       {
         title: 'Abrir el turno',
         body: 'Un turno es el periodo entre abrir y cerrar la caja. Para abrirlo escribes el monto inicial con el que empiezas. Desde ese momento las ventas en efectivo suman solas al turno.',
-        steps: ['Escribe tu nombre como operador.', 'Abre el turno con el monto inicial.'],
+        steps: ['Entra con tu usuario y tu PIN.', 'Abre el turno con el monto inicial.'],
       },
       {
         title: 'Movimientos manuales',

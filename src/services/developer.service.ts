@@ -1,4 +1,4 @@
-import { invoke } from '@tauri-apps/api/core';
+import { invoke } from './tauri';
 import type { DeveloperEvent, DeveloperStatus, HealthSnapshot } from '../types/developer';
 
 export async function setDeveloperMode(enabled: boolean): Promise<void> {

@@ -1,4 +1,4 @@
-import { invoke } from '@tauri-apps/api/core';
+import { invoke } from './tauri';
 import type { PaginatedResponse } from '../types';
 import type { LinkableFilterDto } from '../types/suppliers';
 import type {

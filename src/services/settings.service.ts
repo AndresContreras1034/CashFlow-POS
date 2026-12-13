@@ -1,4 +1,4 @@
-import { invoke } from '@tauri-apps/api/core';
+import { invoke } from './tauri';
 import type { AppSettings, UpdateSettingsDto } from '../types';
 import { isMobileApp } from '../utils/mobileMode';
 

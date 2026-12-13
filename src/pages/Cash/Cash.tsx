@@ -17,7 +17,7 @@ import {
 } from '../../services/cash.service';
 import { printCashReport } from '../../services/billing.service';
 import { formatMoney, parseMoneyInput, moneyStep, MONEY_DEFAULTS } from '../../utils/format';
-import { getOperatorOrNull, setOperator } from '../../utils/preferences';
+import { useAuth } from '../../context/AuthContext';
 import CashReport from '../../components/cash/CashReport';
 import './Cash.css';
 
@@ -26,7 +26,8 @@ export default function Cash() {
   const [movements, setMovements] = useState<CashMovement[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [operator, setOperatorName] = useState(() => getOperatorOrNull() ?? '');
+  const { user } = useAuth();
+  const operator = user?.name ?? '';
   const [cashReport, setCashReport] = useState<CashSessionReport | null>(null);
   const [closedSessions, setClosedSessions] = useState<CashSession[]>([]);
   const [reportLoading, setReportLoading] = useState(false);
@@ -189,25 +190,9 @@ export default function Cash() {
       {error && <div className="form-error">{error}</div>}
 
       <div className="cash-card">
-        <div className="form-field">
-          <label htmlFor="cash-operator">Operador de caja (opcional)</label>
-          <input
-            id="cash-operator"
-            className="form-input"
-            type="text"
-            value={operator}
-            onChange={(e) => {
-              const value = e.target.value;
-              setOperatorName(value);
-              try {
-                setOperator(value);
-              } catch (storageError) {
-                setError(`No se pudo guardar el operador en este equipo: ${String(storageError)}`);
-              }
-            }}
-            maxLength={100}
-          />
-        </div>
+        <p className="cash-operator" id="cash-operator">
+          Operador de caja: <strong>{operator || '—'}</strong>
+        </p>
       </div>
 
       {!session ? (

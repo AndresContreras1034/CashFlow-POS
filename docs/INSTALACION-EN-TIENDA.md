@@ -32,6 +32,7 @@ No reutilices la contrasena del administrador de PostgreSQL para la aplicacion.
 
 4. Inicia CashFlow POS. En el primer arranque, la aplicacion crea el esquema ejecutando sus migraciones. El usuario de PostgreSQL debe ser propietario de `pos_db`.
 5. Completa la activacion de licencia para ese equipo usando el identificador de instalacion que muestra la aplicacion. Emite la licencia con la herramienta del propietario y transfiere solo el archivo de licencia; nunca copies la clave privada al equipo de la tienda.
+6. Crea el usuario administrador que pide la aplicacion (nombre y PIN de 4 a 8 digitos). Despues, en Ajustes > Usuarios, crea un usuario para cada persona que use la caja con su rol (cajero, supervisor o administrador). Ver docs/USUARIOS_Y_PERMISOS.md.
 
 ## Importante
 
