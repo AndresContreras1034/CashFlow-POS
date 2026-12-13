@@ -223,7 +223,7 @@ Cada etapa se cierra solo cuando cumple su **criterio de salida**. El puntaje se
 > - ✅ CI traído de `etapa1-produccion` (frontend: tsc, vitest, build, npm audit; backend: clippy `-D warnings` y pruebas contra PostgreSQL 18), con las dependencias npm actualizadas (`npm audit`: 0 vulnerabilidades) y la corrección de mayúsculas en imports de CSS.
 > - ✅ Paso *Pruebas críticas* en CI: inicio de sesión, restauración de punta a punta (`tests/backup_restore.rs`, nueva: respaldo → cambios → restauración → verificación y auditoría), descifrado manual y firma/importación de jornadas. `backup_restore.rs`, `backup_service.rs` y `backup_retention.rs` estaban vacíos; el primero ya tiene contenido.
 > - ✅ CI en verde en GitHub (commit `fa7a136`): frontend y backend, incluidas las pruebas críticas con PostgreSQL 18. El primer intento falló en clippy por dos funciones que solo usa Windows; corregido.
-> - ⏳ Pendiente: ensayo real de restauración sobre una copia de producción; activar la tarea programada en un equipo de tienda; `backup_service.rs` y `backup_retention.rs` siguen vacíos.
+> - ⏳ Pendiente: ensayo real de restauración sobre una copia de producción; activar la tarea programada en un equipo de tienda. Los archivos vacíos `backup_service.rs` y `backup_retention.rs` se borraron: la retención tiene 8 pruebas en `modules/backup/retention.rs` y el servicio queda cubierto por el ensayo de punta a punta.
 
 ### Etapa 4 — Entrega e instalación
 
