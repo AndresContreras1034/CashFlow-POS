@@ -27,6 +27,34 @@ pública está en `src-tauri/tauri.conf.json` (`plugins.updater.pubkey`).
   npx tauri signer generate -w "$env:USERPROFILE\.tauri\cashflow-pos-updater.key"
   ```
 
+### Respaldo de las claves (obligatorio)
+
+Las claves privadas existen solo en tu PC. Sin la del actualizador, las cajas
+instaladas **no aceptan más actualizaciones** y habría que reinstalar a mano en
+cada tienda. Sin la de licencias, no se pueden emitir licencias nuevas. GitHub no
+sirve de copia: un secreto guardado allí no se puede volver a leer.
+
+Conecta una USB (por ejemplo `E:`) y ejecuta en PowerShell, desde la raíz del
+proyecto:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\respaldar-claves.ps1 -Destino E:\
+```
+
+Pide una contraseña de al menos 12 caracteres y crea
+`cashflow-pos-claves-<fecha>.cfkeys`, cifrado con AES-256. El script comprueba
+que la copia se descifra antes de terminar. Guarda la USB en un lugar distinto
+al PC y la contraseña en un tercer lugar (gestor de contraseñas o papel en un
+sitio seguro). Repite el respaldo si alguna vez cambias de clave.
+
+Para recuperarlas en otro PC:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\recuperar-claves.ps1 -Archivo E:\cashflow-pos-claves-<fecha>.cfkeys
+```
+
+Deja cada clave en su ruta original y nunca sobrescribe una que ya exista.
+
 ### Secretos en GitHub
 
 En el repositorio: *Settings → Secrets and variables → Actions → New repository secret*.
