@@ -358,3 +358,80 @@ async fn reimporting_the_same_file_retries_only_rejected_sales(pool: PgPool) {
         "la venta que ya había entrado no se descuenta dos veces"
     );
 }
+
+/// Una venta anulada en el celular no se importa ni cuenta como rechazo: la
+/// jornada queda recibida y reimportarla repite el resultado.
+#[sqlx::test(migrations = "./migrations")]
+async fn sale_voided_on_the_phone_is_skipped_not_rejected(pool: PgPool) {
+    use_zero_tax(&pool).await;
+    seed_variant(&pool, "import-void", 10_000, 5).await;
+    let mut voided = sale("sale-voided", "import-void", 10_000);
+    voided["status"] = json!("cancelled");
+    let payload = workday(
+        "export-voided",
+        vec![sale("sale-kept", "import-void", 10_000), voided],
+    );
+
+    let first = workday_sales_import::import_workday_sales(&pool, payload.clone())
+        .await
+        .unwrap();
+    assert_eq!(first.imported.len(), 1);
+    assert!(first.rejected.is_empty(), "{:?}", first.rejected);
+    assert_eq!(first.skipped.len(), 1);
+    assert_eq!(first.skipped[0].source_sale_id, "sale-voided");
+
+    let again = workday_sales_import::import_workday_sales(&pool, payload)
+        .await
+        .unwrap();
+    assert!(again.replayed);
+    let stock: i32 =
+        sqlx::query_scalar("SELECT stock FROM product_variants WHERE barcode = 'import-void'")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(stock, 4, "solo la venta válida descuenta stock");
+}
+
+/// Un dato inválido en el archivo no se arregla reimportando: el rechazo es
+/// definitivo y el reimporte repite el resultado en vez de reprocesar.
+#[sqlx::test(migrations = "./migrations")]
+async fn invalid_sale_data_is_a_permanent_rejection(pool: PgPool) {
+    use_zero_tax(&pool).await;
+    seed_variant(&pool, "import-bad", 10_000, 5).await;
+    let payload = workday(
+        "export-bad-total",
+        vec![
+            sale("sale-good", "import-bad", 10_000),
+            sale("sale-bad-total", "import-bad", 99_999),
+        ],
+    );
+
+    let first = workday_sales_import::import_workday_sales(&pool, payload.clone())
+        .await
+        .unwrap();
+    assert_eq!(first.rejected.len(), 1);
+    assert!(!first.rejected[0].retryable, "{:?}", first.rejected);
+
+    let again = workday_sales_import::import_workday_sales(&pool, payload)
+        .await
+        .unwrap();
+    assert!(again.replayed);
+}
+
+/// Falta de stock sí es reintentable.
+#[sqlx::test(migrations = "./migrations")]
+async fn missing_stock_is_a_retryable_rejection(pool: PgPool) {
+    use_zero_tax(&pool).await;
+    seed_variant(&pool, "import-none", 10_000, 0).await;
+    let report = workday_sales_import::import_workday_sales(
+        &pool,
+        workday(
+            "export-no-stock",
+            vec![sale("sale-none", "import-none", 10_000)],
+        ),
+    )
+    .await
+    .unwrap();
+    assert_eq!(report.rejected.len(), 1);
+    assert!(report.rejected[0].retryable, "{:?}", report.rejected);
+}
