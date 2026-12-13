@@ -93,6 +93,7 @@ jobs:
         run: >-
           cargo test
           --test auth_integration
+          --test recover_access_integration
           --test backup_restore
           --test decrypt_backup_cli
           --test workday_signing_integration

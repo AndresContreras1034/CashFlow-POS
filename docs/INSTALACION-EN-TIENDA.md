@@ -33,6 +33,18 @@ No reutilices la contrasena del administrador de PostgreSQL para la aplicacion.
 
 Si mas adelante PostgreSQL deja de responder o cambia la contrasena, la app vuelve a mostrar la pantalla de conexion al arrancar, con el motivo (servicio detenido, contrasena incorrecta, base inexistente). Con la app funcionando la conexion no se puede cambiar desde la interfaz.
 
+## Si se olvida la contrasena
+
+Otro usuario con sesion puede restablecerla en Ajustes -> Usuarios. Si nadie puede entrar (por ejemplo, se olvido la del unico administrador), en el equipo de la tienda, desde CMD:
+
+```bat
+set CASHFLOW_NEW_PASSWORD=UNA_CONTRASENA_NUEVA
+"C:\Program Files\CashFlow POS\CashFlow POS.exe" --recover-access NOMBRE_DE_USUARIO
+set CASHFLOW_NEW_PASSWORD=
+```
+
+Pone la contrasena nueva (minimo 8 caracteres), reactiva el usuario si estaba desactivado y lo deja en la auditoria como "recuperacion-local". Usa la conexion guardada en el equipo: solo funciona donde ya esta configurada la base. Si el usuario no existe, muestra la lista de usuarios.
+
 ## Actualizar
 
 Con la sesion iniciada, la app avisa cuando hay una version nueva ("Ver e instalar"); tambien se busca en Ajustes -> Actualizaciones. Antes de instalar hace un backup, descarga el instalador, comprueba su firma y se reinicia. Para volver a una version anterior, ver `docs/PUBLICAR_VERSION.md` -> *Volver a la version anterior*.

@@ -31,3 +31,10 @@ export function errorText(error: unknown): string {
   if (error instanceof Error) return error.message;
   return 'Ocurrió un error inesperado.';
 }
+
+/** Sin teclado ni ratón durante este tiempo, la sesión se cierra sola. */
+export const IDLE_LOGOUT_MS = 30 * 60_000;
+
+export function idleExpired(lastActivity: number, now: number, limit = IDLE_LOGOUT_MS): boolean {
+  return now - lastActivity >= limit;
+}

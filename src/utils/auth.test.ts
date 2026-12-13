@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { passwordProblem, usernameProblem } from './auth';
+import { IDLE_LOGOUT_MS, idleExpired, passwordProblem, usernameProblem } from './auth';
 
 describe('passwordProblem', () => {
   it('exige longitud mínima y coincidencia', () => {
@@ -17,5 +17,13 @@ describe('usernameProblem', () => {
     expect(usernameProblem('ab')).not.toBeNull();
     expect(usernameProblem('josé')).not.toBeNull();
     expect(usernameProblem('con espacio')).not.toBeNull();
+  });
+});
+
+describe('idleExpired', () => {
+  it('cierra la sesión justo al cumplir el tiempo sin actividad', () => {
+    expect(idleExpired(0, IDLE_LOGOUT_MS - 1)).toBe(false);
+    expect(idleExpired(0, IDLE_LOGOUT_MS)).toBe(true);
+    expect(idleExpired(1_000, 2_000, 500)).toBe(true);
   });
 });

@@ -415,6 +415,67 @@ pub async fn reset_user_password(pool: &PgPool, dto: ResetPasswordDto) -> Result
     Ok(())
 }
 
+/// Actor que figura en la auditoría cuando se recupera el acceso desde el equipo.
+pub const LOCAL_RECOVERY_ACTOR: &str = "recuperacion-local";
+
+/// Recuperación de acceso sin sesión, desde la línea de comandos del propio
+/// equipo (`--recover-access`): pone una contraseña nueva al usuario y lo
+/// reactiva si estaba desactivado. Quien llega aquí ya tiene la configuración
+/// del equipo (y por tanto la base); queda en la auditoría.
+pub async fn recover_access(
+    pool: &PgPool,
+    username: &str,
+    new_password: String,
+) -> Result<String, AppError> {
+    let username = normalize_username(username)?;
+    validate_new_password(&new_password)?;
+    let Some(user) = repository::find_by_username(pool, &username).await? else {
+        let known: Vec<String> = repository::list_users(pool)
+            .await?
+            .into_iter()
+            .map(|row| row.username)
+            .collect();
+        return Err(AppError::not_found(&if known.is_empty() {
+            "No hay usuarios todavía: abre la app y crea el administrador.".to_string()
+        } else {
+            format!(
+                "No existe el usuario «{username}». Usuarios: {}",
+                known.join(", ")
+            )
+        }));
+    };
+    let new_hash = hash_blocking(new_password).await?;
+
+    let mut tx = pool.begin().await?;
+    let row = repository::find_by_id_for_update(&mut tx, user.id)
+        .await?
+        .ok_or_else(|| AppError::not_found("Usuario no encontrado"))?;
+    repository::update_password(&mut tx, row.id, &new_hash).await?;
+    let reactivated = !row.is_active;
+    if reactivated {
+        repository::set_active(&mut tx, row.id, true).await?;
+    }
+    audit_repository::insert_event(
+        &mut tx,
+        auth_event(
+            "recover_access",
+            AuditOutcome::Success,
+            Some(LOCAL_RECOVERY_ACTOR.to_string()),
+            Some(row.id),
+            format!(
+                "Se recuperó el acceso de «{}» desde el equipo{}",
+                row.username,
+                if reactivated { " y se reactivó" } else { "" }
+            ),
+            Some(json!({ "reactivated": reactivated })),
+        ),
+    )
+    .await?;
+    tx.commit().await?;
+    tracing::warn!(user = %row.username, reactivated, "Acceso recuperado desde la línea de comandos");
+    Ok(row.username)
+}
+
 // ============================================================
 // Comandos Tauri
 // ============================================================

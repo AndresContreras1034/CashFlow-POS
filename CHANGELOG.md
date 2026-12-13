@@ -15,6 +15,8 @@ a mano al actualizar, MENOR para funciones nuevas, PARCHE para correcciones. Las
 - Pantalla de conexión a la base de datos: ya no hace falta editar el `.env`.
 - Actualizaciones firmadas con canal propio (`rutas-pc-estable`) y backup previo.
 - CI con PostgreSQL y pruebas críticas (inicio de sesión, restauración, jornadas).
+- Recuperación de acceso desde el equipo (`--recover-access`) y cierre de sesión tras 30 minutos sin actividad.
+- Política de seguridad de contenido (CSP) activada.
 
 ### Cambiado
 - Mensajes claros con código (`JOR-…`) al importar jornadas.

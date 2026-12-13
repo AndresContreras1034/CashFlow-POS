@@ -8,6 +8,9 @@ fn main() {
         std::process::exit(pos_lib::run_scheduled_backup());
     }
     let args: Vec<String> = std::env::args().collect();
+    if args.iter().any(|arg| arg == pos_lib::RECOVER_ACCESS_FLAG) {
+        std::process::exit(pos_lib::run_recover_access(&args));
+    }
     if args.iter().any(|arg| arg == pos_lib::DECRYPT_BACKUP_FLAG) {
         std::process::exit(pos_lib::run_decrypt_backup(&args));
     }
