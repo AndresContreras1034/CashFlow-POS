@@ -81,8 +81,7 @@ El núcleo de ventas, caja y backups tiene nivel profesional, pero hay dos bloqu
   *Corrección:* definir una CSP restrictiva.
 - **No hay CI.** Las pruebas solo corren si alguien se acuerda de correrlas.
   *Corrección:* GitHub Actions con un servicio de PostgreSQL para las pruebas de integración.
-- **Privacidad.** Los "insights" de IA envían datos del negocio a `api.deepseek.com` (`src-tauri/src/modules/reports/insights/provider.rs:79`).
-  *Corrección:* pedir consentimiento explícito y documentar qué datos se envían.
+- ~~**Privacidad de la IA.**~~ *Revisado en la etapa 1: no era un hallazgo.* El asesor viene apagado por defecto (`migrations/038_ai_advice_daily.sql:19`), hay que activarlo a mano, DeepSeek solo recibe cifras agregadas y alias, la pantalla de ajustes lo explica (`src/components/settings/AiAdvisorSettings.tsx`) y hay una prueba que impide que se filtren nombres reales (`src-tauri/src/modules/reports/insights/context.rs:93`).
 
 ### Bajo
 - El usuario de la app es dueño de la base (`docs/INSTALACION-EN-TIENDA.md`) y podría desactivar los triggers de auditoría.
@@ -97,7 +96,7 @@ El núcleo de ventas, caja y backups tiene nivel profesional, pero hay dos bloqu
 | 3 | Asistente de primera configuración + credencial en keyring | Despliegue | M | 1 → 3 |
 | 4 | Instalador firmado + actualizador automático | Despliegue | M | 3 → 4 |
 | 5 | CI con pruebas de integración | Pruebas | S | 3 → 4 |
-| 6 | CSP + consentimiento para la IA | Seguridad | S | (refuerza el punto 1) |
+| 6 | CSP (el consentimiento para la IA ya existía) | Seguridad | S | (refuerza el punto 1) |
 | 7 | Móvil: transacciones, `RETURNING`, migraciones versionadas | Offline | M | 2 → 3 |
 | 8 | Móvil: respaldo o sincronización automática de ventas pendientes | Offline | L | 3 → 4 |
 | 9 | Prueba de carga con datos de un año | Rendimiento | S | 3 → 4 |
@@ -106,7 +105,7 @@ Con los puntos 1 a 6 hechos, **Retail de escritorio pasa a aproximadamente 75 %,
 
 ## 5. Lo que no se pudo verificar
 
-- **Pruebas de Rust y clippy:** aún sin resultados al cerrar este documento. Las pruebas de integración necesitan `DATABASE_URL` con permiso `CREATEDB`. Para ejecutarlas: `cd src-tauri && cargo test`.
+- **Pruebas de integración de Rust:** necesitan `DATABASE_URL` con permiso `CREATEDB`. Para ejecutarlas: `cd src-tauri && cargo test`.
 - **`cargo audit`:** no está instalado, así que no se revisaron las dependencias de Rust.
 - **La UI en pantalla** y el comportamiento con la impresora térmica real.
 - **Rendimiento** con volumen real de datos.
@@ -117,7 +116,31 @@ Con los puntos 1 a 6 hechos, **Retail de escritorio pasa a aproximadamente 75 %,
 |---|---|
 | `npx tsc --noEmit` | ✅ Sin errores |
 | `npx vitest run` | ✅ 37 archivos, 318/318 pruebas |
-| `cargo clippy --all-targets` | ⏳ Pendiente |
-| `cargo test --lib --bins` | ⏳ Pendiente |
+| `cargo clippy --all-targets` | ⚠️ 11 advertencias de estilo (corregidas en la etapa 1) |
+| `cargo test --lib --bins` | ✅ 270 pasan; 5 fallan solo por falta de `DATABASE_URL` (son `#[sqlx::test]`) |
 | `cargo test` (integración) | ⛔ No ejecutado: requiere base de datos |
 | `npm audit --omit=dev` | ⚠️ 3 vulnerabilidades (2 altas, 1 moderada) en `react-router`/`react-router-dom` y `dompurify`; se corrigen con `npm audit fix` |
+
+---
+
+## 7. Avance — Etapa 1 (rama `etapa1-produccion`)
+
+| Punto | Commit | Resultado |
+|---|---|---|
+| Vulnerabilidades npm | `574e60d` | `npm audit`: 0 vulnerabilidades (antes 10: 3 de producción y 7 de herramientas de build) |
+| Logs en archivo + pánicos | `57d5da6` | `%LOCALAPPDATA%\CashFlow\logs\cashflow.AAAA-MM-DD.log`, 14 días, credenciales redactadas; 3 pruebas nuevas |
+| CSP | `d29959d` | Política restrictiva en producción y una más permisiva para desarrollo. **Falta probarla en la app** |
+| Consentimiento IA | — | Ya existía; el hallazgo se retiró |
+| CI | `d223444` | `.github/workflows/ci.yml`; clippy con `-D warnings` pasa con 0 advertencias. **Falta la primera ejecución en GitHub** |
+
+Verificación local después de la etapa: `tsc` ✅, vitest 318/318 ✅, `vite build` ✅, clippy `-D warnings` ✅, `cargo test --lib --bins` 270 ✅ (5 requieren base de datos).
+
+### Notas actualizadas
+
+| # | Dimensión | Antes | Después |
+|---|---|---|---|
+| 2 | Seguridad | 2 | 2 (la CSP ayuda, pero sigue sin control de acceso) |
+| 5 | Pruebas automatizadas | 3 | 4 (en cuanto la CI corra en verde) |
+| 6 | Observabilidad | 2 | 3 (falta "exportar diagnóstico", previsto para la etapa 3) |
+
+**Puntaje ponderado: 77 / 130 = 59 %** (antes 56 %). Los bloqueantes no cambian: seguridad y offline móvil.
