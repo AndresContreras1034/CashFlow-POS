@@ -240,3 +240,27 @@ Pruebas contra SQLite real: 8 nuevas (sobreventa simultánea, ids distintos, mig
 | 3 | Offline y sincronización (rutas) | 2 🔴 | **3** (sube a 4 tras un piloto en celulares reales) |
 
 **Puntaje ponderado: 92 / 130 = 71 %.** Ya **no quedan dimensiones bloqueantes** (ninguna en 2 o menos entre las de peso x3). Retail de escritorio: 83 / 115 = **72 %**.
+
+---
+
+## 11. Revisión de código de las 4 etapas (`main...etapa4-movil`)
+
+Una revisión de código de toda la rama encontró 11 problemas importantes. Todos quedaron corregidos:
+
+| # | Problema | Origen | Corrección |
+|---|---|---|---|
+| 1 | Con el IVA por defecto (19 %), el administrador rechazaba **todas** las ventas del celular | Antes de las etapas | `e02c5ef`: el IVA incluido lo calcula el administrador |
+| 2 | Las ventas con descuento por línea se rechazaban (celular, vista previa y servidor usaban reglas distintas) | Antes de las etapas | `e02c5ef`: un solo contrato (subtotal bruto, descuento total) |
+| 3 | Las ventas en tiendas de ruta se rechazaban porque la tienda no es un cliente con documento | Antes de las etapas | `0a7f4dd`: entran sin cliente; la tienda queda en la jornada |
+| 4 | Una venta rechazada nunca se podía volver a enviar | Antes de las etapas | `2c0eda1`: reimportar el mismo archivo reintenta solo las rechazadas |
+| 5 | Caja desapareció del menú de escritorio (no había cómo cerrar un turno) | `bb130ac` | `29a19c5` + prueba de menú |
+| 6 | Anular una venta sin turno restaba su efectivo del turno abierto (faltante falso en el Z) | `a617670` | `813f93b` |
+| 7 | Sin turno abierto, el efectivo que sí entró a caja se devolvía sin registro | `a617670` | `813f93b` |
+| 8 | Con PostgreSQL caído, cualquiera podía cambiar la base sin PIN | Etapa 3 | `0c3b911` |
+| 9 | "Crear la base" en una segunda caja dejaba sin conexión a la primera | Etapa 3 | `e2448c9`: un usuario por caja |
+| 10 | Restaurar el respaldo del celular podía dejarlo bloqueado si fallaba a mitad | Etapa 4 | `2247e42`: validación previa y restauración repetible |
+| 11 | Restaurar borraba visitas y tiendas sin enviar | Etapa 4 | `2247e42` |
+
+Además, al revisar el plan de contingencia apareció un fallo de la etapa 2: en un equipo nuevo, "Restaurar datos desde un backup" (pantalla de licencia) se rechazaba (`e00b31e`).
+
+Los puntos 1 a 4 significan que **la importación de jornadas del celular nunca habría funcionado en producción**: la revisión justificó su costo. La nota de la dimensión 3 se mantiene en 3 hasta un piloto real.
