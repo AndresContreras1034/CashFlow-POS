@@ -5,6 +5,11 @@
 - **Alcance:** backend Rust/Tauri (PostgreSQL), frontend React/TypeScript y app Android (SQLite, rutas comerciales).
 - **Método:** revisión estática del código con evidencia `archivo:línea` y ejecución de las verificaciones disponibles sin base de datos.
 
+> **Estado actual (después de las 4 etapas y la revisión de código):** 92 / 130 = **71 %**,
+> **sin bloqueantes**. Apto para un **piloto controlado** cuando pasen las pruebas manuales
+> de la sección 12. Las secciones 1 a 6 son la foto inicial (rama `vmobile-rutas-comerciales-`)
+> y se conservan como punto de partida; el avance está en las secciones 7 a 11.
+
 ## Escala
 
 | Nota | Significado |
@@ -264,3 +269,31 @@ Una revisión de código de toda la rama encontró 11 problemas importantes. Tod
 Además, al revisar el plan de contingencia apareció un fallo de la etapa 2: en un equipo nuevo, "Restaurar datos desde un backup" (pantalla de licencia) se rechazaba (`e00b31e`).
 
 Los puntos 1 a 4 significan que **la importación de jornadas del celular nunca habría funcionado en producción**: la revisión justificó su costo. La nota de la dimensión 3 se mantiene en 3 hasta un piloto real.
+
+---
+
+## 12. Lo que falta para entregar
+
+### Pruebas manuales (no se pueden automatizar desde aquí)
+
+| # | Prueba | Dimensión que sube |
+|---|---|---|
+| 1 | Escritorio: crear la base con el asistente, crear administrador y cajero, vender, anular con PIN de supervisor, abrir y cerrar caja, backup y restauración | Seguridad, UI, despliegue |
+| 2 | Que la política de seguridad de la ventana (CSP) no bloquee mapas, PDF, capacitación ni fotos de productos | Seguridad |
+| 3 | Android: compilar, vender en una tienda de ruta, cerrar la jornada, importarla en el escritorio; respaldo y restauración del celular | Offline móvil (3 → 4) |
+| 4 | Cargar la clave del actualizador en GitHub, publicar `v0.2.0` y ver que una caja con `0.1.0` se actualice sola | Despliegue (3 → 4) |
+
+Con las cuatro sin problemas, la nota esperada es **~80 %** (piloto controlado).
+
+### Decisiones y compras
+
+- **Certificado de firma de código** para Windows (quita el aviso de SmartScreen).
+- **Piloto real** de 1 a 2 semanas en una tienda con un vendedor de ruta.
+
+Con el piloto y el certificado: **~85–90 %**, listo para clientes.
+
+### Mejoras menores pendientes
+
+- Separar el usuario de PostgreSQL de migraciones del de operación diaria.
+- Partir `Sales.tsx` y `Settings.tsx` (más de 1.100 líneas cada uno).
+- Riesgos abiertos de ventas: ver [docs/RIESGOS_VENTAS.md](docs/RIESGOS_VENTAS.md).

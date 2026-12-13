@@ -18,8 +18,11 @@ distribution, and commercial exploitation.
 
 The application includes working workflows for inventory, sales, cash management,
 customers, debts, suppliers, reports, stocktakes, backups, settings, auditing, licensing,
-and technical diagnostics. The repository does not establish a completed installer,
-signing, update, or release process, so those are not described as complete here.
+user accounts with roles, and technical diagnostics. It ships as a Windows installer with
+signed automatic updates, and includes a companion Android app for route salespeople.
+
+Production readiness is tracked in [AUDITORIA_PRODUCCION.md](AUDITORIA_PRODUCCION.md)
+(Spanish). Operator and installer documentation lives in [docs/](docs/README.md).
 
 ## Product versions
 
@@ -57,14 +60,23 @@ lines are listed for planning only; implementation has not started.
 - Developer Mode with an in-memory event buffer, startup diagnostics, PostgreSQL health
   information, and a live technical event feed.
 - Offline purchase and rental license validation.
+- User accounts with PIN sign-in, three roles (cashier, supervisor, administrator),
+  lockout, idle sign-out, and one-time supervisor authorization. Permissions are enforced
+  in the Rust backend for every command
+  ([docs/USUARIOS_Y_PERMISOS.md](docs/USUARIOS_Y_PERMISOS.md)).
+- First-run connection wizard that creates the database and a dedicated PostgreSQL role,
+  with the password stored in Windows Credential Manager, plus a diagnostics export.
+- Automatic updates through `tauri-plugin-updater`, verified with a signing key
+  ([docs/PUBLICAR_VERSION.md](docs/PUBLICAR_VERSION.md)).
+- Android route-sales app (SQLite, offline) with versioned schema migrations, local
+  backup and restore, and workday files imported by the desktop application.
 
 ### Known follow-up work
 
-- Establish a reproducible packaging, signing, update, and release process.
-- Add CI and coverage reporting if they become project requirements.
+- Windows Authenticode signing of the installer.
+- A field pilot of the Android route-sales flow.
+- Separate PostgreSQL roles for migrations and daily operation.
 - Review date/time behavior across all modules that expose date filters, not only Audit.
-- Evaluate additional remote backup destinations if local and email copies are not
-  sufficient for a deployment.
 
 ## Architecture
 
@@ -123,6 +135,9 @@ application initializes its connection pool and runs pending migrations during s
 | `audit` | Business events, technical failures, filtering, pagination, and date boundaries | Implemented |
 | `licensing` | Offline license state and signature validation | Implemented with UI-level enforcement |
 | `developer` | In-memory diagnostics, startup health, and technical event feed | Implemented |
+| `auth` | Users, PIN sign-in, roles, permission table, and supervisor authorization | Implemented |
+| `connection` | Database connection wizard, provisioning, and diagnostics export | Implemented |
+| `commercial_calendar` | Route workdays and import of sales recorded on the Android app | Implemented |
 | `customers` | Customer records and lookup | Implemented |
 | `debts` | Debt records, payments, and reporting support | Implemented |
 | `suppliers` | Supplier directory, catalog links, restocking, purchase lists, and payables | Implemented |
@@ -159,13 +174,14 @@ src/                         React application
   services/                  Tauri command clients
   utils/                     Frontend utilities
 src-tauri/
-  migrations/                PostgreSQL migrations 001 through 039
+  migrations/                PostgreSQL migrations (001 onward)
   src/db/                    Database connection and migration startup
   src/modules/               Domain modules
   src/logging.rs             Console and Developer Mode logging
   src/lib.rs                 Tauri setup and command registry
   tests/                     Rust integration tests
-scripts/                     License issuer and development helpers
+scripts/                     License issuer, version bump, and development helpers
+.github/workflows/           CI (ci.yml) and release builds (release.yml)
 public/                      Static frontend assets
 ```
 
@@ -191,7 +207,9 @@ Install frontend dependencies from the repository root:
 npm install
 ```
 
-Create `src-tauri/.env` locally. Do not commit it:
+In an installed copy, the first-run wizard configures the database (see
+[docs/INSTALACION-EN-TIENDA.md](docs/INSTALACION-EN-TIENDA.md)). For development, create
+`src-tauri/.env` locally. Do not commit it:
 
 ```dotenv
 DATABASE_URL=postgres://user:password@localhost:5432/pos_db
@@ -266,14 +284,16 @@ retrying. This is a local process-management issue, not an application migration
 
 ## Testing and Verification
 
-Rust tests cover domain rules and selected integration flows for audit, inventory,
-licensing, logging, Developer Mode, and monetary calculations. The repository also
-contains integration-test targets for audit, inventory, and sales. The frontend package
-provides a Vitest command and a TypeScript/build validation path.
+Rust unit tests cover domain rules, permissions, logging, and monetary calculations.
+Integration tests under `src-tauri/tests/` run against a real PostgreSQL database and
+cover sales, voids, cash, reports, backups and restore, auth, customers, debts,
+suppliers, stocktakes, workday imports, and database provisioning. Frontend tests use
+Vitest.
 
-No CI workflow or coverage configuration was found in the repository. Test counts,
-coverage percentages, benchmarks, and release-readiness claims should therefore be
-measured in the environment where they are needed rather than inferred from this README.
+GitHub Actions (`.github/workflows/ci.yml`) runs on every push: `clippy` with warnings
+as errors, all Rust tests against a PostgreSQL service container, the TypeScript check,
+Vitest, the production build, and `npm audit`. Locally, tests that need PostgreSQL require
+`DATABASE_URL`; the database-provisioning test runs only in CI. Coverage is not measured.
 
 A useful pre-review check is:
 
@@ -293,8 +313,9 @@ git diff --check
 
 - Keep `src-tauri/.env`, database credentials, private signing keys, and customer data
   outside version control.
-- The current ignore rules do not explicitly protect every environment-file name; verify
-  Git status before publishing and add a local ignore rule for secret files when needed.
+- The updater signing key lives outside the repository
+  (`%USERPROFILE%\.tauri\cashflow-pos-updater.key`) and in GitHub Actions secrets.
+- Verify Git status before publishing and keep secret files out of commits.
 - Logging and Developer Mode redact URL credentials before displaying technical messages.
 - Developer Mode stores up to 500 temporary events in memory and is not an audit store.
 - Business audit events are persisted in PostgreSQL and protected as append-only by
@@ -331,11 +352,18 @@ It is not tamper-proof DRM, and modifying or recompiling the application can byp
 UI-only gate. Any commercial rights beyond the permissions in [LICENSE](LICENSE) require
 a separate written agreement with the rights holder.
 
+## Releases
+
+Pushing a tag `vX.Y.Z` runs `.github/workflows/release.yml`, which builds the signed
+installer and the updater manifest and creates a draft GitHub release. Publishing that
+release makes installed copies offer the update. The full procedure, including the
+signing-key secrets, is in [docs/PUBLICAR_VERSION.md](docs/PUBLICAR_VERSION.md).
+
 ## Known Limitations and Roadmap
 
 - The license gate is enforced in the user interface and is not tamper-proof DRM.
-- A reproducible packaging, signing, update, and release process is not documented.
-- CI and coverage reporting are not configured in the repository.
+- The installer is not Authenticode-signed; Windows SmartScreen warns on first install.
+- Coverage reporting is not configured.
 - Date/time behavior should be reviewed across all modules that expose date filters.
 
 These limitations concern release and hardening work; they do not imply that the

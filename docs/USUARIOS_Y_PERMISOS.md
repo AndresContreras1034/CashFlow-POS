@@ -1,7 +1,8 @@
 # Usuarios, roles y permisos
 
-Etapa 2 del plan de producción (`AUDITORIA_PRODUCCION.md`). Este documento recoge las
-decisiones tomadas por defecto; cualquiera se puede cambiar.
+Quién puede hacer qué en el escritorio y cómo se protege. Los valores (largo del PIN,
+tiempos de bloqueo e inactividad, qué hace cada rol) son decisiones por defecto: cualquiera
+se puede cambiar.
 
 ## Cómo funciona
 
@@ -24,8 +25,8 @@ Cada rol puede todo lo del anterior.
 | Rol | Puede |
 |---|---|
 | **Cajero** | Vender, imprimir tickets, abrir y cerrar su caja, crear y editar clientes, crear deudas y registrar abonos, consultar inventario, contar en una toma de inventario, imprimir etiquetas |
-| **Supervisor** | Anular ventas, deudas y abonos; registrar entradas y salidas de dinero de la caja; crear y editar productos; mover stock; importar inventario; iniciar, aplicar y cancelar tomas de inventario; proveedores y compras; reportes; asesor de IA; ver la auditoría; backup manual; importar jornadas de vendedores |
-| **Administrador** | Ajustes del negocio, usuarios, configuración y restauración de backups, licencia de IA, modo desarrollador |
+| **Supervisor** | Anular ventas, deudas y abonos; registrar entradas y salidas de dinero de la caja; crear y editar productos; mover stock; importar inventario; iniciar, aplicar y cancelar tomas de inventario; proveedores y compras; reportes; asesor de IA; ver la auditoría; backup manual; importar jornadas de vendedores; exportar diagnóstico |
+| **Administrador** | Ajustes del negocio, usuarios, configuración y restauración de backups, conexión a la base, actualizaciones, licencia de IA, modo desarrollador |
 
 La tabla exacta, comando por comando, está en
 `src-tauri/src/modules/auth/permissions.rs`.
@@ -52,10 +53,26 @@ dato, simplemente recibe el aviso.
 - El menú y las rutas del frontend ocultan las secciones que el rol no puede usar. Es solo
   comodidad: la protección real es la del backend.
 
+## Sin base de datos (modo configuración)
+
+Si la base no está lista, la aplicación abre el asistente de conexión y **solo** acepta
+sus comandos y el diagnóstico. Sin sesión:
+
+- **Instalación nueva** (nunca hubo base): se puede crear o conectar la base.
+- **Base ya configurada pero caída:** se puede probar la conexión y exportar el
+  diagnóstico, pero **no cambiar la conexión**. Así nadie puede apuntar la caja a otro
+  servidor aprovechando una caída. Para cambiarla hace falta un administrador con sesión
+  (Ajustes → Conexión y soporte) o que un técnico borre `connection.json`.
+
+Mientras la base no tenga usuarios, también se puede **restaurar un backup** sin sesión
+(equipo nuevo tras una falla). En cuanto existe un usuario, restaurar exige ser administrador.
+
 ## Fuera de alcance (por ahora)
 
 - **App del celular (rutas comerciales):** no tiene usuarios; el vendedor se identifica
   con su propio flujo. Las ventas que llegan del celular se importan con el rol supervisor.
 - **Separar el rol de PostgreSQL** de migraciones del de operación diaria (hallazgo "bajo"
-  de la auditoría).
+  de la auditoría). Mitigado: la clave del usuario de la aplicación es aleatoria, nadie la
+  conoce y vive en el Administrador de credenciales; cada caja adicional tiene su propio
+  usuario.
 - **Varias sesiones simultáneas** en el mismo equipo: hay una sola ventana y una sola sesión.
