@@ -484,3 +484,28 @@ async fn r09_devolucion_en_efectivo_informa_sale_out_y_reduce_esperado(pool: PgP
     assert_eq!(report.cash.cash_refunds, 10_000);
     assert_eq!(report.cash.expected_amount, 5_000);
 }
+
+/// XZ-01: el informe Z guardado no se puede cambiar ni borrar.
+#[sqlx::test(migrations = "./migrations")]
+async fn r09_informe_z_no_se_puede_modificar_ni_borrar(pool: PgPool) {
+    let session_id = open_session(&pool, 1_000).await;
+    close_session(&pool, session_id, 1_000).await.unwrap();
+
+    for statement in [
+        "UPDATE cash_session_reports SET report = '{}'::jsonb WHERE session_id = $1",
+        "DELETE FROM cash_session_reports WHERE session_id = $1",
+    ] {
+        let error = sqlx::query(statement)
+            .bind(session_id)
+            .execute(&pool)
+            .await
+            .expect_err(statement);
+        assert!(error.to_string().contains("append-only"), "{error}");
+    }
+    assert!(sqlx::query("TRUNCATE cash_session_reports")
+        .execute(&pool)
+        .await
+        .is_err());
+    let stored = stored_report(&pool, session_id).await;
+    assert_eq!(stored.session_id, session_id);
+}
