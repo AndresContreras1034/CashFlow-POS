@@ -181,3 +181,35 @@ Verificación local: `tsc` ✅, vitest 329/329 ✅, clippy `-D warnings` ✅, `c
 | 2 | Seguridad | 2 | **4** (falta separar el rol de PostgreSQL de migraciones del de operación) |
 
 **Puntaje ponderado: 83 / 130 = 64 %.** Queda **un bloqueante**: offline móvil (etapa 4). Para un piloto de **Retail de escritorio** (sin la dimensión 3) el puntaje es 77 / 115 = **67 %**, y lo que falta es sobre todo la etapa 3 (instalación y actualización).
+
+La CI de las dos ramas (`4d2c15d` y `d77a4a4`) quedó en verde con estas correcciones. Con eso la dimensión 5 (Pruebas) se confirma en 4.
+
+---
+
+## 9. Avance — Etapa 3: instalación, actualización y diagnóstico (rama `etapa3-instalacion`)
+
+| Punto | Commit | Resultado |
+|---|---|---|
+| Asistente de conexión | `6f4f117`, `5e29063` | Sin base o con PostgreSQL caído, la app ya no se cierra: muestra la pantalla de conexión con el motivo. Dos caminos: **crear la base** con la cuenta `postgres` (no se guarda; la app crea su usuario con una clave aleatoria) o **conectar a una existente**. Errores traducidos («el servicio no está iniciado», «clave incorrecta»…) |
+| Credencial en el Administrador de credenciales | `6f4f117` | `connection.json` sin contraseña + contraseña en el almacén de Windows. Se acabó el `.env` escrito a mano (el antiguo sigue funcionando) |
+| Diagnóstico | `6f4f117`, `5e29063` | **Exportar diagnóstico**: `.zip` con resumen técnico (versión, origen de la conexión, esquema, pool) y logs redactados. Disponible en la pantalla de conexión, en el menú de usuario (supervisor o más) y en Ajustes |
+| Actualizador | `d3cb0ea` | `tauri-plugin-updater` con firma verificada, aviso para administradores, backup previo opcional e instalación pasiva con reinicio |
+| Publicación | `d3cb0ea` | `release.yml`: la etiqueta `vX.Y.Z` crea un release en borrador con el instalador y `latest.json`; `scripts/bump-version.mjs` mantiene coherente la versión. Pasos en `docs/PUBLICAR_VERSION.md` |
+
+Verificación local: `tsc` ✅, vitest 332/332 ✅, clippy `-D warnings` ✅, `cargo test --lib` 300 ✅ (las mismas 5 que requieren base de datos). **Falta probar el asistente y el actualizador en la app real.**
+
+### Lo que queda fuera de esta etapa
+
+- **Firma Authenticode del instalador:** requiere comprar un certificado. Sin ella, la primera instalación muestra el aviso de SmartScreen; las actualizaciones no.
+- **PostgreSQL se sigue instalando aparte:** el asistente evita el SQL y el `.env`, pero no instala el servidor.
+- **El flujo de publicación nunca se ha ejecutado:** necesita los secretos de firma en GitHub y una primera etiqueta.
+- **Rol de PostgreSQL separado para migraciones y operación:** pendiente de la etapa de seguridad.
+
+### Notas actualizadas
+
+| # | Dimensión | Antes | Después |
+|---|---|---|---|
+| 6 | Observabilidad | 3 | **4** (logs en archivo + diagnóstico exportable) |
+| 8 | Despliegue y actualización | 1 | **3** (sube a 4 con la primera publicación real y la firma Authenticode) |
+
+**Puntaje ponderado: 89 / 130 = 68 %.** Queda un bloqueante, el offline móvil (etapa 4). Para un piloto de **retail de escritorio** (sin la dimensión 3): 83 / 115 = **72 %**.
