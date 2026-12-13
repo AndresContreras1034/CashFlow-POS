@@ -70,7 +70,7 @@ hex = "0.4"
 reqwest = { version = "0.12", features = ["json"] }
 
 # ==========================================
-# ConfiguraciÃƒÂ³n
+# Configuración
 # ==========================================
 
 dotenvy = "0.15"
@@ -92,17 +92,17 @@ tracing-subscriber = {
 tracing-appender = "0.2"
 
 # ==========================================
-# Excel / ImportaciÃƒÂ³n masiva
+# Excel / Importación masiva
 # ==========================================
 
 calamine = "0.26"
 
 # ==========================================
-# Logo / imÃƒÂ¡genes para ESC/POS
+# Logo / imágenes para ESC/POS
 # ==========================================
 #
-# Se utiliza ÃƒÂºnicamente para leer el JPG del
-# logo y convertirlo a bitmap monocromÃƒÂ¡tico.
+# Se utiliza únicamente para leer el JPG del
+# logo y convertirlo a bitmap monocromático.
 #
 
 image = {
@@ -129,7 +129,7 @@ zip = { version = "2", default-features = false, features = ["deflate"] }
 lettre = { version = "0.11", features = ["tokio1", "tokio1-native-tls"] }
 
 # ==========================================
-# ImpresiÃƒÂ³n tÃƒÂ©rmica ESC/POS
+# Impresión térmica ESC/POS
 # Windows Spooler
 # ==========================================
 
