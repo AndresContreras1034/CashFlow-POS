@@ -133,15 +133,15 @@ async fn list_events_filters_paginates_and_orders(pool: PgPool) {
     let correlation_id = Uuid::new_v4();
     let mut conn = pool.acquire().await.unwrap();
     audit_repo::insert_event(
-        &mut *conn,
+        &mut conn,
         event(AuditModule::Cash, "open", Some(correlation_id)),
     )
     .await
     .unwrap();
-    audit_repo::insert_event(&mut *conn, event(AuditModule::Cash, "close", None))
+    audit_repo::insert_event(&mut conn, event(AuditModule::Cash, "close", None))
         .await
         .unwrap();
-    audit_repo::insert_event(&mut *conn, event(AuditModule::Sales, "create", None))
+    audit_repo::insert_event(&mut conn, event(AuditModule::Sales, "create", None))
         .await
         .unwrap();
     drop(conn);
@@ -174,7 +174,7 @@ async fn list_events_filters_paginates_and_orders(pool: PgPool) {
 #[sqlx::test(migrations = "./migrations")]
 async fn audit_table_is_append_only(pool: PgPool) {
     let mut conn = pool.acquire().await.unwrap();
-    audit_repo::insert_event(&mut *conn, event(AuditModule::Cash, "open", None))
+    audit_repo::insert_event(&mut conn, event(AuditModule::Cash, "open", None))
         .await
         .unwrap();
     drop(conn);
