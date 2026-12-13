@@ -119,6 +119,9 @@ aes-gcm = { version = "0.10", features = ["stream"] }
 argon2 = "0.5"
 zeroize = "1"
 keyring = { version = "3", features = ["windows-native"] }
+
+# "Exportar diagnóstico" (.zip con logs y resumen)
+zip = { version = "2", default-features = false, features = ["deflate"] }
 lettre = { version = "0.11", features = ["tokio1", "tokio1-native-tls"] }
 
 # ==========================================
