@@ -4,33 +4,23 @@
 
 - Windows 10 u 11 de 64 bits.
 - PostgreSQL 18 instalado y en ejecucion en este equipo, o una instancia PostgreSQL accesible por red.
-- Una base de datos vacia llamada `pos_db` y un usuario dedicado para la aplicacion.
+- La contrasena del administrador de PostgreSQL (usuario `postgres`), la que se eligio al instalarlo.
 - El instalador de CashFlow POS incluido en esta entrega.
-
-## Preparar PostgreSQL
-
-En SQL Shell (psql) o pgAdmin, conectado como administrador de PostgreSQL, crea un usuario y una base de datos. Cambia la contrasena de ejemplo por una contrasena segura:
-
-```sql
-CREATE ROLE cashflow_pos LOGIN PASSWORD 'CAMBIAR_POR_UNA_CLAVE_SEGURA';
-CREATE DATABASE pos_db OWNER cashflow_pos;
-```
-
-No reutilices la contrasena del administrador de PostgreSQL para la aplicacion.
 
 ## Instalar y configurar
 
-1. Ejecuta `CashFlow POS_0.1.0_x64-setup.exe` y completa la instalacion.
-2. Crea la carpeta `%APPDATA%\com.toonk.pos` si todavia no existe.
-3. Dentro de esa carpeta, crea un archivo llamado `.env` (sin extension adicional) con esta linea:
+1. Instala PostgreSQL 18 con el instalador oficial para Windows. Anota la contrasena del usuario `postgres` y deja el puerto en 5432.
+2. Ejecuta `CashFlow POS_<version>_x64-setup.exe` y completa la instalacion.
+3. Abre CashFlow POS. En el primer arranque aparece **Conecta la base de datos**:
+   - **Crear la base** (instalacion nueva): escribe la contrasena de `postgres` y pulsa *Crear base y conectar*. La aplicacion crea su propio usuario (`cashflow_pos`) con una clave aleatoria, crea la base `pos_db` y sus tablas. La contrasena de `postgres` no se guarda.
+   - **Conectar a una existente** (otra caja, reinstalacion o servidor en red): escribe servidor, base, usuario y contrasena, pulsa *Probar conexion* y despues *Guardar y conectar*.
 
-   ```dotenv
-   DATABASE_URL=postgres://cashflow_pos:CONTRASENA_URL_ENCODED@localhost:5432/pos_db
-   ```
+   Los datos de conexion quedan en `%APPDATA%\com.toonk.pos\connection.json` y la contrasena en el Administrador de credenciales de Windows (nunca en un archivo).
 
-   Reemplaza `CONTRASENA_URL_ENCODED` con la contrasena del usuario PostgreSQL. Si contiene caracteres reservados para URL, codificalos para URL. Si PostgreSQL esta en otro equipo, cambia `localhost` por el nombre o IP de ese servidor.
+4. Si PostgreSQL no responde al abrir la aplicacion, aparece la misma pantalla con el motivo (servicio detenido, clave incorrecta, base inexistente). Desde ahi tambien se puede **Exportar diagnostico** para enviarlo a soporte.
 
-4. Inicia CashFlow POS. En el primer arranque, la aplicacion crea el esquema ejecutando sus migraciones. El usuario de PostgreSQL debe ser propietario de `pos_db`.
+> Instalaciones anteriores: el archivo `%APPDATA%\com.toonk.pos\.env` con `DATABASE_URL` sigue funcionando. Si se guarda una conexion con el asistente, esa tiene prioridad.
+
 5. Completa la activacion de licencia para ese equipo usando el identificador de instalacion que muestra la aplicacion. Emite la licencia con la herramienta del propietario y transfiere solo el archivo de licencia; nunca copies la clave privada al equipo de la tienda.
 6. Crea el usuario administrador que pide la aplicacion (nombre y PIN de 4 a 8 digitos). Despues, en Ajustes > Usuarios, crea un usuario para cada persona que use la caja con su rol (cajero, supervisor o administrador). Ver docs/USUARIOS_Y_PERMISOS.md.
 

@@ -6,6 +6,7 @@ import { invoke, isTauri } from '@tauri-apps/api/core';
 import { syncDeveloperMode } from './utils/developerMode';
 import { isMobileApp } from './utils/mobileMode';
 import { WorkerSetupGate } from './components/workers/WorkerSetupGate';
+import { DatabaseSetupGate } from './components/connection/DatabaseSetupGate';
 
 function App() {
   useEffect(() => {
@@ -27,9 +28,11 @@ function App() {
 
   return (
     <WorkerSetupGate>
-      <AppProvider>
-        <AppRouter />
-      </AppProvider>
+      <DatabaseSetupGate>
+        <AppProvider>
+          <AppRouter />
+        </AppProvider>
+      </DatabaseSetupGate>
     </WorkerSetupGate>
   );
 }

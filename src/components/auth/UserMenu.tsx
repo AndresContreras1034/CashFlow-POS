@@ -3,7 +3,8 @@ import { Modal } from '../ui/Modal';
 import { PinInput } from './PinInput';
 import { useAuth } from '../../context/AuthContext';
 import { changeOwnPin } from '../../services/auth.service';
-import { ROLE_LABELS } from '../../types/auth';
+import { hasRole, ROLE_LABELS } from '../../types/auth';
+import { DiagnosticsButton } from '../connection/DiagnosticsButton';
 import './Auth.css';
 
 const errorText = (error: unknown): string =>
@@ -13,6 +14,7 @@ const errorText = (error: unknown): string =>
 export const UserMenu: React.FC = () => {
   const { user, logout } = useAuth();
   const [changing, setChanging] = useState(false);
+  const [diagnostics, setDiagnostics] = useState<{ text: string; ok: boolean } | null>(null);
   if (!user) return null;
 
   return (
@@ -25,10 +27,18 @@ export const UserMenu: React.FC = () => {
         <button type="button" className="auth-link" onClick={() => setChanging(true)}>
           Cambiar PIN
         </button>
+        {hasRole(user.role, 'supervisor') && (
+          <DiagnosticsButton className="auth-link" onDone={(text, ok) => setDiagnostics({ text, ok })} />
+        )}
         <button type="button" className="auth-link" onClick={() => void logout()}>
           Cerrar sesión
         </button>
       </div>
+      {diagnostics && (
+        <p className={diagnostics.ok ? 'auth-user-menu-role' : 'auth-error'} role={diagnostics.ok ? 'status' : 'alert'}>
+          {diagnostics.text}
+        </p>
+      )}
       {changing && <ChangePinModal onClose={() => setChanging(false)} />}
     </div>
   );

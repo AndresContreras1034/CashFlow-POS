@@ -6,6 +6,7 @@ import { updateSettings } from '../../services/settings.service';
 import type { AppSettings, UpdateSettingsDto } from '../../types';
 import { formatMoney } from '../../utils/format';
 import { UsersSettings } from '../../components/settings/UsersSettings';
+import { ConnectionSettings } from '../../components/settings/ConnectionSettings';
 import {
   formatShortcutKey,
   isSupportedShortcut,
@@ -26,7 +27,7 @@ import { AiAdvisorSettings } from '../../components/settings/AiAdvisorSettings';
 import { TourPanel } from '../../tour';
 import './Settings.css';
 
-type Section = 'users' | 'business' | 'money' | 'regional' | 'inventory' | 'ticket' | 'appearance' | 'navigation' | 'shortcuts' | 'calendar' | 'backup' | 'ai' | 'developer' | 'tutorial';
+type Section = 'users' | 'business' | 'money' | 'regional' | 'inventory' | 'ticket' | 'appearance' | 'navigation' | 'shortcuts' | 'calendar' | 'backup' | 'connection' | 'ai' | 'developer' | 'tutorial';
 
 const SECTIONS: { id: Section; label: string }[] = [
   { id: 'users', label: 'Usuarios' },
@@ -40,6 +41,7 @@ const SECTIONS: { id: Section; label: string }[] = [
   { id: 'shortcuts', label: 'Atajos' },
   { id: 'calendar', label: 'Calendario comercial' },
   { id: 'backup', label: 'Backup' },
+  { id: 'connection', label: 'Conexión y soporte' },
   { id: 'ai', label: 'Asesor de IA' },
   { id: 'developer', label: 'Desarrollador' },
   { id: 'tutorial', label: 'Tutoriales' },
@@ -971,6 +973,7 @@ export const Settings: React.FC = () => {
         {section === 'ai' && <AiAdvisorSettings />}
 
         {section === 'users' && <UsersSettings onToast={addToast} />}
+        {section === 'connection' && <ConnectionSettings onToast={addToast} />}
 
         {section === 'calendar' && <CommercialEventsSettings onToast={addToast} />}
 
