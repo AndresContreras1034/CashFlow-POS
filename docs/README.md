@@ -16,6 +16,7 @@ Guía de qué leer según lo que necesites hacer.
 
 | Documento | Para qué sirve |
 |---|---|
+| [MONITOREO.md](MONITOREO.md) | Informe técnico diario de cada tienda a tu hoja de Google, con aviso por correo si algo falla. Qué se envía y cómo instalarlo |
 | [PUBLICAR_VERSION.md](PUBLICAR_VERSION.md) | Clave de firma del actualizador, secretos de GitHub, compilar el instalador y publicar una versión que las cajas reciben solas |
 
 ## Reglas del negocio y riesgos conocidos

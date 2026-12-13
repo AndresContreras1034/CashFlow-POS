@@ -16,6 +16,7 @@
 use keyring::{Entry, Error as KeyringError};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::OnceLock;
 use tauri::{AppHandle, Manager};
 
@@ -37,6 +38,12 @@ struct Paths {
 }
 
 static PATHS: OnceLock<Paths> = OnceLock::new();
+/// Esta app arrancó la base incluida y trabaja con ella.
+static ACTIVE: AtomicBool = AtomicBool::new(false);
+
+pub fn is_active() -> bool {
+    ACTIVE.load(Ordering::Relaxed)
+}
 
 /// Se llama una vez al arrancar, antes de conectar.
 pub fn init(app: &AppHandle) {
@@ -227,6 +234,7 @@ pub fn start_blocking() -> Result<(), String> {
         ));
     }
     if is_running(bin, &data) {
+        ACTIVE.store(true, Ordering::Relaxed);
         return Ok(());
     }
     let status = command(bin, "pg_ctl")
@@ -244,6 +252,7 @@ pub fn start_blocking() -> Result<(), String> {
             log_tail()
         ));
     }
+    ACTIVE.store(true, Ordering::Relaxed);
     tracing::info!(datos = %data.display(), "Base incluida en marcha");
     Ok(())
 }

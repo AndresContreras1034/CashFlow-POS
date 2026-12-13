@@ -10,6 +10,7 @@ pub mod debts;
 pub mod developer;
 pub mod inventory;
 pub mod licensing;
+pub mod monitoring;
 pub mod reports;
 pub mod sales;
 pub mod settings; // ← agregar esta línea

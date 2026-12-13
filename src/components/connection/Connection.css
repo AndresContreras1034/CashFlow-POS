@@ -103,3 +103,14 @@
 .connection-summary dd {
   margin: 0;
 }
+
+.connection-preview {
+  max-height: 320px;
+  overflow: auto;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg-secondary, transparent);
+  font-size: 12px;
+  white-space: pre-wrap;
+}

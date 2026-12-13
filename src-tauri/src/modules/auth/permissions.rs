@@ -149,7 +149,10 @@ fn explicit_rule(command: &str) -> Option<Access> {
         // Cambiar la base. Sin base configurada no pasan por aquí: los deja
         // pasar el modo configuración (connection::state).
         | "db_test_connection" | "db_save_connection" | "db_create_database"
-        | "db_setup_embedded" => ADMIN,
+        | "db_setup_embedded"
+        // Monitoreo: informe técnico al soporte (lo puede apagar la tienda).
+        | "get_monitoring_status" | "set_monitoring_enabled" | "preview_monitoring_report"
+        | "send_monitoring_report" => ADMIN,
 
         "inspect_backup_file" | "restore_backup" => Access::SetupOrRole(Role::Admin),
 

@@ -24,6 +24,7 @@ use modules::debts::router::*;
 use modules::developer::router::*;
 use modules::inventory::router::*;
 use modules::licensing::router::*;
+use modules::monitoring::router::*;
 use modules::reports::router::*;
 use modules::sales::handlers::import_workday_sales;
 use modules::sales::router::*;
@@ -169,10 +170,12 @@ pub async fn start_database(
     }
     let health_pool = pool.clone();
     let scheduler_pool = pool.clone();
+    let monitoring_pool = pool.clone();
     if !handle.manage(pool) {
         return Err("No se pudo registrar el pool de base de datos en la aplicación.".into());
     }
     modules::backup::scheduler::spawn(handle.clone(), scheduler_pool);
+    modules::monitoring::sender::spawn(monitoring_pool);
     ConnectionState::global().mark_ready();
 
     tauri::async_runtime::spawn(async move {
@@ -498,6 +501,11 @@ pub fn run() {
             db_create_database,
             db_setup_embedded,
             export_diagnostics,
+            // Monitoreo
+            get_monitoring_status,
+            set_monitoring_enabled,
+            preview_monitoring_report,
+            send_monitoring_report,
             auth_status,
             auth_setup,
             auth_login,
