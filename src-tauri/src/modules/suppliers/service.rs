@@ -337,6 +337,8 @@ pub async fn list_suppliers(
     Ok(PaginatedResponse::new(data, total, page, page_size))
 }
 
+pub use super::restock::{get_restock_overview, get_supplier_restock};
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -471,4 +473,3 @@ mod tests {
     }
 }
 
-pub use super::restock::{get_restock_overview, get_supplier_restock};

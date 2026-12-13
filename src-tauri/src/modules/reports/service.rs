@@ -36,7 +36,8 @@ pub async fn get_dashboard_kpis(
 
     let comparison_range = if filter.compare_year_over_year {
         previous_year_range(&range)
-            .filter(|candidate| (candidate.to - candidate.from).num_days() + 1 <= MAX_RANGE_DAYS)
+            // Días inclusivos (num_days + 1) <= MAX  ⇔  num_days < MAX.
+            .filter(|candidate| (candidate.to - candidate.from).num_days() < MAX_RANGE_DAYS)
     } else {
         Some(previous_range(&range))
     };
