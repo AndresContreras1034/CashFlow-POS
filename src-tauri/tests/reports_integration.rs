@@ -586,6 +586,12 @@ async fn customer_share_includes_walk_in_sales_and_average_excludes_courtesies(p
 
 #[sqlx::test(migrations = "./migrations")]
 async fn dashboard_kpis_reject_invalid_timezone(pool: PgPool) {
+    // La migración 041 ya no deja guardar una zona inválida; se simula un
+    // dato antiguo dañado saltándose el trigger para probar la defensa.
+    sqlx::query("ALTER TABLE app_settings DISABLE TRIGGER trg_app_settings_valid_timezone")
+        .execute(&pool)
+        .await
+        .unwrap();
     sqlx::query("UPDATE app_settings SET timezone = 'Invalid/Timezone' WHERE id = 1")
         .execute(&pool)
         .await
