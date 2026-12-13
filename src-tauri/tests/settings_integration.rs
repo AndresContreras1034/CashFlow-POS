@@ -70,17 +70,27 @@ async fn timezone_exists_checks_valid_and_invalid_names(pool: PgPool) {
         .unwrap());
 }
 
+/// Desde la migración 039, debt_today() no tiene respaldo para una zona
+/// inválida (por rendimiento). La 041 garantiza que nunca se guarde una.
 #[sqlx::test(migrations = "./migrations")]
-async fn debt_today_falls_back_to_utc_for_an_invalid_stored_timezone(pool: PgPool) {
-    sqlx::query("UPDATE app_settings SET timezone = 'Not/A_Timezone' WHERE id = 1")
+async fn an_invalid_timezone_cannot_be_stored_so_debt_today_never_breaks(pool: PgPool) {
+    let error = sqlx::query("UPDATE app_settings SET timezone = 'Not/A_Timezone' WHERE id = 1")
         .execute(&pool)
         .await
-        .unwrap();
+        .expect_err("la base debe rechazar la zona inválida");
+    assert_eq!(
+        error.as_database_error().and_then(|e| e.code()).as_deref(),
+        Some("22023")
+    );
 
-    let uses_utc: bool =
-        sqlx::query_scalar("SELECT debt_today() = (NOW() AT TIME ZONE 'UTC')::DATE")
+    sqlx::query("UPDATE app_settings SET timezone = 'America/Bogota' WHERE id = 1")
+        .execute(&pool)
+        .await
+        .expect("una zona válida se guarda");
+    let uses_settings_zone: bool =
+        sqlx::query_scalar("SELECT debt_today() = (NOW() AT TIME ZONE 'America/Bogota')::DATE")
             .fetch_one(&pool)
             .await
             .unwrap();
-    assert!(uses_utc);
+    assert!(uses_settings_zone);
 }
