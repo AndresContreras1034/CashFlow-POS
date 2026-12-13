@@ -21,6 +21,77 @@ pub fn default_backup_dir(app: &AppHandle) -> Result<PathBuf, String> {
         .map_err(|e| format!("No se pudo resolver la carpeta Documentos: {e}"))
 }
 
+async fn audit_task_change(pool: &DbPool, action: &str, summary: &str) {
+    use crate::modules::audit::{
+        dto::NewAuditEvent,
+        models::{AuditCategory, AuditModule, AuditOutcome},
+        repository as audit_repository,
+    };
+    let event = NewAuditEvent {
+        correlation_id: None,
+        category: AuditCategory::Business,
+        module: AuditModule::Backup,
+        action: action.to_string(),
+        outcome: AuditOutcome::Success,
+        actor: crate::modules::auth::session::current_actor(),
+        entity_type: Some("backup_task".to_string()),
+        entity_id: Some(super::task::TASK_NAME.to_string()),
+        summary: summary.to_string(),
+        changes: None,
+        metadata: None,
+        error_message: None,
+    };
+    let result = match pool.acquire().await {
+        Ok(mut conn) => audit_repository::insert_event(&mut conn, event).await.map(|_| ()),
+        Err(error) => Err(error),
+    };
+    if let Err(error) = result {
+        tracing::error!(error = %error, "No se pudo auditar el cambio de la tarea de backup");
+    }
+}
+
+#[tauri::command]
+pub async fn get_backup_task_status() -> Result<super::task::BackupTaskStatus, String> {
+    tauri::async_runtime::spawn_blocking(super::task::status)
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(|e: AppError| e.to_string())
+}
+
+#[tauri::command]
+pub async fn register_backup_task(
+    pool: State<'_, DbPool>,
+) -> Result<super::task::BackupTaskStatus, String> {
+    let status = tauri::async_runtime::spawn_blocking(super::task::register)
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(|e: AppError| e.to_string())?;
+    audit_task_change(
+        &pool,
+        "task_register",
+        "Se activó el backup con la app cerrada (tarea programada de Windows)",
+    )
+    .await;
+    Ok(status)
+}
+
+#[tauri::command]
+pub async fn remove_backup_task(
+    pool: State<'_, DbPool>,
+) -> Result<super::task::BackupTaskStatus, String> {
+    let status = tauri::async_runtime::spawn_blocking(super::task::remove)
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(|e: AppError| e.to_string())?;
+    audit_task_change(
+        &pool,
+        "task_remove",
+        "Se desactivó el backup con la app cerrada",
+    )
+    .await;
+    Ok(status)
+}
+
 #[tauri::command]
 pub async fn get_backup_status(pool: State<'_, DbPool>) -> Result<BackupStatus, String> {
     status::get(&pool)

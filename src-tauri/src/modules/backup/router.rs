@@ -4,4 +4,5 @@ pub use super::handlers::{
     is_backup_running, list_backup_deliveries, list_backup_history, list_backup_recipients,
     restore_backup, run_backup_now, send_backup_test_email, set_backup_encryption_password,
     set_backup_smtp_password, update_backup_recipient, update_backup_settings,
+    get_backup_task_status, register_backup_task, remove_backup_task,
 };

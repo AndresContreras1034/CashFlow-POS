@@ -51,21 +51,29 @@ async fn tick(app: &AppHandle, pool: &PgPool) -> Result<(), AppError> {
     if service::restart_pending() || service::is_running() {
         return Ok(());
     }
+    let dir = default_backup_dir(app).map_err(AppError::Internal)?;
+    run_if_due(pool, &dir).await.map(|_| ())
+}
+
+/// Hace el backup si toca (hora programada, catch-up o nivel crítico).
+/// La usan el scheduler de la app y la tarea programada de Windows, para que
+/// ambos decidan exactamente igual. Devuelve el tipo de backup ejecutado.
+pub async fn run_if_due(pool: &PgPool, dir: &std::path::Path) -> Result<Option<BackupKind>, AppError> {
     notify::retry_pending(pool).await;
 
     let settings = service::get_settings(pool).await?;
     if !settings.auto_enabled || service::is_running() {
-        return Ok(());
+        return Ok(None);
     }
 
     let now_local = Local::now().naive_local();
     let Some(due_naive) =
         status::last_due(now_local, settings.schedule_time, settings.schedule_days)
     else {
-        return Ok(());
+        return Ok(None);
     };
     let Some(due) = status::local_to_utc(due_naive) else {
-        return Ok(());
+        return Ok(None);
     };
 
     let summary = repository::history_summary(pool)
@@ -83,14 +91,14 @@ async fn tick(app: &AppHandle, pool: &PgPool) -> Result<(), AppError> {
     ) == AlertLevel::Critical;
 
     if covered && !critical {
-        return Ok(());
+        return Ok(None);
     }
 
     // Reintento escalonado después de un fallo.
     if summary.last_attempt_status.as_deref() == Some("failed") {
         if let Some(at) = summary.last_attempt_at {
             if Utc::now() - at < chrono::Duration::minutes(RETRY_AFTER_MINUTES) {
-                return Ok(());
+                return Ok(None);
             }
         }
     }
@@ -102,17 +110,19 @@ async fn tick(app: &AppHandle, pool: &PgPool) -> Result<(), AppError> {
         BackupKind::CatchUp
     };
 
-    let dir = default_backup_dir(app).map_err(AppError::Internal)?;
     tracing::info!(
         kind = kind.as_str(),
         critical,
         "Iniciando backup automático"
     );
 
-    match service::run_backup(pool, &dir, kind, None).await {
-        Ok(_) => {}
-        // Si coincidió con uno manual, simplemente se omite.
-        Err(e) => tracing::warn!(error = %e, "Backup automático no completado"),
+    match service::run_backup(pool, dir, kind, None).await {
+        Ok(_) => Ok(Some(kind)),
+        // Coincidió con otro backup en curso (en este u otro proceso): se omite.
+        Err(AppError::Validation(message)) if message.contains("en curso") => {
+            tracing::info!(%message, "Backup automático omitido");
+            Ok(None)
+        }
+        Err(e) => Err(e),
     }
-    Ok(())
 }

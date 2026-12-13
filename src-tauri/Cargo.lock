@@ -3430,6 +3430,7 @@ dependencies = [
  "argon2",
  "calamine",
  "chrono",
+ "dirs",
  "dotenvy",
  "ed25519-dalek",
  "hex",
