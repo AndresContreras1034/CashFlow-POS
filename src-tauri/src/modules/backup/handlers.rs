@@ -195,7 +195,11 @@ pub async fn restore_backup(
     .await
     .inspect(|_| {
         // Los usuarios ahora son los del backup: hay que volver a entrar.
-        crate::modules::auth::session::AuthState::global().sign_out();
+        // El modo sin usuarios se cierra; auth_status lo reabre si el backup
+        // no trae ninguno.
+        let auth = crate::modules::auth::session::AuthState::global();
+        auth.sign_out();
+        auth.set_no_users(false);
     })
     .map_err(|e: AppError| e.to_string())
 }

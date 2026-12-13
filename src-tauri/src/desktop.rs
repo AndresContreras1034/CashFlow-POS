@@ -155,6 +155,14 @@ pub async fn start_database(
             Err(_) => error.to_string(),
         }
     })?;
+    // Deja listo el "modo sin usuarios" antes de que cargue la interfaz: la
+    // pantalla de licencia ofrece restaurar un backup antes de que nadie
+    // consulte auth_status (equipo nuevo tras una falla).
+    if let Err(error) =
+        modules::auth::service::status(&pool, modules::auth::session::AuthState::global()).await
+    {
+        tracing::warn!(%error, "No se pudo comprobar si hay usuarios creados");
+    }
     let health_pool = pool.clone();
     let scheduler_pool = pool.clone();
     if !handle.manage(pool) {
