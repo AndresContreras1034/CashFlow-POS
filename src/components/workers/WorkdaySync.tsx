@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type DragEvent } from 'react';
 import { isTauri } from '@tauri-apps/api/core';
 import {
-  getInventorySnapshot, importWorkdaySales, inspectWorkdayFile, pairWorkdayDevice,
+  getInventorySnapshot, importWorkdaySales, inspectWorkdayFile, isWorkdayReceived, pairWorkdayDevice,
   type InventorySnapshot, type PriceWarning, type SignatureInspection, type SignedWorkdayFile,
 } from '../../services/workdayImport.service';
 import { PRICE_REFERENCE_LABEL, unwrapSignedFiles } from '../../utils/workdaySignature';
@@ -177,8 +177,9 @@ export function WorkdaySync({ workers, workdays, state, onChange, onOpenDay }: P
         if (!report.replayed) {
           notes.push(...report.price_warnings.map(warning => `${label} · ${describePrice(warning, report.price_reference)}`));
         }
-        if (report.rejected.length === 0) complete.push(workday);
-        else failures.push(...report.rejected.map(item => `${label}: ${item.reason}`));
+        if (isWorkdayReceived(report)) complete.push(workday);
+        failures.push(...report.rejected.map(item =>
+          `${label}: ${item.reason}${item.retryable ? '' : ' (dato inválido en el archivo: corrígelo en el celular)'}`));
       } catch (cause) {
         failures.push(`${label}: ${String(cause)}`);
       }

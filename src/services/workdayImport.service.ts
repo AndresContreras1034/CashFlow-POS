@@ -5,7 +5,13 @@ export interface WorkdayImportReport {
   export_id: string;
   device_id: string;
   imported: { source_sale_id: string; source_invoice: string; sale_id: number }[];
-  rejected: { source_sale_id: string; reason: string }[];
+  /**
+   * `retryable`: falta algo en el servidor (stock, producto, cliente); se
+   * arregla y se vuelve a cargar el archivo. `false`: dato inválido.
+   */
+  rejected: { source_sale_id: string; reason: string; retryable: boolean }[];
+  /** Ventas anuladas en el celular: no se importan y no son un error. */
+  skipped: { source_sale_id: string; reason: string }[];
   replayed: boolean;
   signed: boolean;
   device_fingerprint: string | null;
@@ -81,6 +87,13 @@ export interface InventorySnapshot {
   products: (CatalogEntry & { price: number })[];
   skipped_without_barcode: number;
 }
+
+/**
+ * La jornada queda recibida si no le queda ningún rechazo que se pueda
+ * arreglar en el servidor; los definitivos no cambian al reimportar.
+ */
+export const isWorkdayReceived = (report: Pick<WorkdayImportReport, 'rejected'>): boolean =>
+  report.rejected.every(item => !item.retryable);
 
 /** Acepta la jornada tal cual o el archivo firmado que la envuelve. */
 export function importWorkdaySales(
