@@ -8,6 +8,7 @@ Guía de qué leer según lo que necesites hacer.
 |---|---|
 | [INSTALACION-EN-TIENDA.md](INSTALACION-EN-TIENDA.md) | Instalar PostgreSQL y CashFlow POS, conectar la base con el asistente, activar la licencia y crear los usuarios |
 | [USUARIOS_Y_PERMISOS.md](USUARIOS_Y_PERMISOS.md) | Roles (cajero, supervisor, administrador), PIN, bloqueo, autorización de supervisor y qué puede hacer cada uno |
+| [BASE_INCLUIDA.md](BASE_INCLUIDA.md) | La base de datos que trae el instalador para tiendas de una sola caja: dónde guarda los datos, cuándo no usarla y problemas |
 | [CONTINGENCIA.md](CONTINGENCIA.md) | Qué configurar el primer día (backups fuera del PC) y cómo montar la tienda en otro PC si el equipo falla |
 | [../public/capacitacion/videos/LEEME.md](../public/capacitacion/videos/LEEME.md) | Cómo agregar los videos de la capacitación |
 

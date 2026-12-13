@@ -11,6 +11,10 @@ pub struct ConnectionForm {
     /// Vacío o ausente: PostgreSQL sin contraseña (autenticación `trust`).
     #[serde(default)]
     pub password: Option<String>,
+    /// Base incluida: la app arranca y apaga el servidor (embedded.rs).
+    /// El asistente nunca lo envía; lo pone db_setup_embedded.
+    #[serde(default, skip_deserializing)]
+    pub embedded: bool,
 }
 
 /// Lo que se guarda en connection.json. Nunca incluye la contraseña.
@@ -20,6 +24,8 @@ pub struct StoredConnection {
     pub port: u16,
     pub database: String,
     pub username: String,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub embedded: bool,
 }
 
 impl From<&ConnectionForm> for StoredConnection {
@@ -29,6 +35,7 @@ impl From<&ConnectionForm> for StoredConnection {
             port: form.port,
             database: form.database.trim().to_string(),
             username: form.username.trim().to_string(),
+            embedded: form.embedded,
         }
     }
 }
@@ -42,6 +49,8 @@ pub struct ConnectionStatus {
     /// Conexión guardada por el asistente, si hay.
     pub current: Option<StoredConnection>,
     pub has_saved_password: bool,
+    /// Esta instalación trae PostgreSQL: el asistente ofrece la base incluida.
+    pub embedded_available: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]

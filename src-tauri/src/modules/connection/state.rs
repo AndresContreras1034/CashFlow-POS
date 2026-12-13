@@ -30,6 +30,7 @@ const WITHOUT_DATABASE: &[&str] = &[
     "db_test_connection",
     "db_save_connection",
     "db_create_database",
+    "db_setup_embedded",
     "export_diagnostics",
 ];
 
@@ -37,7 +38,11 @@ const WITHOUT_DATABASE: &[&str] = &[
 /// configurada: si la base está caída, un cajero no debe poder apuntar la
 /// caja a otro servidor. Para mover una instalación ya configurada, un
 /// técnico borra connection.json (ver docs/CONTINGENCIA.md).
-const CHANGES_DATABASE: &[&str] = &["db_save_connection", "db_create_database"];
+const CHANGES_DATABASE: &[&str] = &[
+    "db_save_connection",
+    "db_create_database",
+    "db_setup_embedded",
+];
 
 pub fn allowed_without_database(command: &str) -> bool {
     WITHOUT_DATABASE.contains(&command)

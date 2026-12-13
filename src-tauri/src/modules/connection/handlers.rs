@@ -1,5 +1,5 @@
 use super::{
-    diagnostics,
+    diagnostics, embedded,
     models::{
         ActivationResult, ConnectionForm, ConnectionStatus, ConnectionTest, CreateDatabaseForm,
         StoredConnection,
@@ -29,6 +29,7 @@ pub async fn db_connection_status(app: AppHandle) -> Result<ConnectionStatus, St
         problem,
         current,
         has_saved_password,
+        embedded_available: embedded::is_available(),
     })
 }
 
@@ -52,6 +53,25 @@ pub async fn db_create_database(
     form: CreateDatabaseForm,
 ) -> Result<ActivationResult, String> {
     let connection = service::create_database(&form).await?;
+    service::test(&connection).await?;
+    activate(&app, connection).await
+}
+
+/// Base incluida: crea el servidor local (o reutiliza el que ya existe), la
+/// base y el usuario de la app, y conecta. Sin datos que escribir.
+#[tauri::command]
+pub async fn db_setup_embedded(app: AppHandle) -> Result<ActivationResult, String> {
+    let (port, admin_password) = embedded::prepare().await?;
+    let mut connection = service::create_database(&CreateDatabaseForm {
+        host: embedded::HOST.to_string(),
+        port,
+        admin_username: embedded::ADMIN_USER.to_string(),
+        admin_password: Some(admin_password),
+        database: "pos_db".to_string(),
+        username: "cashflow_pos".to_string(),
+    })
+    .await?;
+    connection.embedded = true;
     service::test(&connection).await?;
     activate(&app, connection).await
 }

@@ -103,12 +103,16 @@ fn resolve_connection(app: &tauri::AppHandle) -> Result<ConfigSource, String> {
     })?;
 
     if let Some(stored) = modules::connection::store::load(&config_dir)? {
+        if stored.embedded {
+            tauri::async_runtime::block_on(modules::connection::embedded::start())?;
+        }
         let form = modules::connection::models::ConnectionForm {
             host: stored.host,
             port: stored.port,
             database: stored.database,
             username: stored.username,
             password: modules::connection::store::password()?,
+            embedded: stored.embedded,
         };
         std::env::set_var(
             "DATABASE_URL",
@@ -208,6 +212,8 @@ pub fn run() {
         // =====================================================
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
+        // Antes de instalar, el actualizador llama a cleanup_before_exit,
+        // que apaga la base incluida (ver embedded::init).
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
         .on_window_event(|_, event| {
@@ -224,6 +230,7 @@ pub fn run() {
         .setup(move |app| {
             let handle = app.handle().clone();
             let connection = ConnectionState::global();
+            modules::connection::embedded::init(&handle);
 
             // Sin base, la app no se cierra: abre el asistente de conexión.
             match resolve_connection(&handle) {
@@ -489,6 +496,7 @@ pub fn run() {
             db_test_connection,
             db_save_connection,
             db_create_database,
+            db_setup_embedded,
             export_diagnostics,
             auth_status,
             auth_setup,
@@ -503,6 +511,12 @@ pub fn run() {
         // =====================================================
         // Ejecutar aplicación
         // =====================================================
-        .run(tauri::generate_context!())
-        .expect("Error al iniciar la aplicación Tauri");
+        .build(tauri::generate_context!())
+        .expect("Error al iniciar la aplicación Tauri")
+        .run(|_, event| {
+            // La base incluida vive mientras la app esté abierta.
+            if let tauri::RunEvent::Exit = event {
+                modules::connection::embedded::stop();
+            }
+        });
 }

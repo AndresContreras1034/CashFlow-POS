@@ -33,7 +33,9 @@ export const ConnectionSettings: React.FC<ConnectionSettingsProps> = ({ onToast 
           {status.current && (
             <>
               <dt>Servidor</dt>
-              <dd>{status.current.host}:{status.current.port}</dd>
+              <dd>
+                {status.current.embedded ? 'Base incluida en este equipo' : `${status.current.host}:${status.current.port}`}
+              </dd>
               <dt>Base de datos</dt>
               <dd>{status.current.database}</dd>
               <dt>Usuario</dt>
@@ -67,6 +69,7 @@ export const ConnectionSettings: React.FC<ConnectionSettingsProps> = ({ onToast 
           </p>
           <ConnectionWizard
             initial={status?.current}
+            embeddedAvailable={status?.embedded_available}
             onActivated={result => {
               if (result.restarting) {
                 setRestarting(true);

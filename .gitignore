@@ -47,3 +47,7 @@ etapa2.diff
 
 # Caché de TypeScript (tsc -p tsconfig.node.json)
 *.tsbuildinfo
+
+# Binarios de PostgreSQL para la base incluida (scripts/fetch-postgres.mjs)
+src-tauri/pgsql/*
+!src-tauri/pgsql/LEEME.md

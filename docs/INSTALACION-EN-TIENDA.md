@@ -1,17 +1,27 @@
 # Instalación de CashFlow POS en la tienda
 
-Tiempo aproximado: **30 minutos** por equipo. No hace falta escribir SQL ni editar archivos.
+Tiempo aproximado: **15 minutos** con una sola caja, **30 minutos** por equipo con varias.
+No hace falta escribir SQL ni editar archivos.
+
+## ¿Una caja o varias?
+
+| Tienda | Base de datos |
+|---|---|
+| **Una sola caja** (lo más común) | **Base incluida**: viene dentro del instalador. Sáltate el paso 1 |
+| **Varias cajas** sobre los mismos datos | PostgreSQL instalado aparte en el equipo principal (paso 1) |
+
+Detalle de la base incluida: [BASE_INCLUIDA.md](BASE_INCLUIDA.md).
 
 ## Requisitos
 
 - Windows 10 u 11 de 64 bits.
-- **PostgreSQL 18**, instalado en este equipo o en un servidor de la red.
-- La contraseña del administrador de PostgreSQL (usuario `postgres`), la que se elige al instalarlo.
 - El instalador `CashFlow POS_<versión>_x64-setup.exe` y el archivo de licencia de este equipo.
+- Solo con varias cajas: **PostgreSQL 18** en el equipo principal y la contraseña de su
+  administrador (usuario `postgres`).
 
 ## Paso a paso
 
-### 1. Instalar PostgreSQL
+### 1. Instalar PostgreSQL (solo con varias cajas)
 
 Usa el instalador oficial de PostgreSQL 18 para Windows. **Anota la contraseña del usuario
 `postgres`** y deja el puerto en `5432`. El resto de opciones pueden quedar como vienen.
@@ -26,6 +36,8 @@ Ejecutar de todas formas**. Las actualizaciones posteriores no muestran este avi
 
 Al abrir CashFlow POS por primera vez aparece **Conecta la base de datos**:
 
+- **Base incluida** (una sola caja): pulsa *Usar la base incluida*. Tarda alrededor de un
+  minuto la primera vez. No hay nada que escribir.
 - **Crear la base** (primera caja de la tienda): escribe la contraseña de `postgres` y pulsa
   *Crear base y conectar*. La aplicación crea su propio usuario con una clave aleatoria, la
   base `pos_db` y todas las tablas. La contraseña de `postgres` **no se guarda**.

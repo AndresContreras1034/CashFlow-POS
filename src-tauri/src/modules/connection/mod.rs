@@ -9,6 +9,7 @@
 //! se aceptan los comandos de `state::allowed_without_database`.
 
 pub mod diagnostics;
+pub mod embedded;
 pub mod handlers;
 pub mod models;
 pub mod router;

@@ -42,6 +42,10 @@ jobs:
 
       - run: npm ci
 
+      # Base incluida: binarios oficiales de PostgreSQL (huella verificada).
+      - name: PostgreSQL para la base incluida
+        run: node scripts/fetch-postgres.mjs
+
       - uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
