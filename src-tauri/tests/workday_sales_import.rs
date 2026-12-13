@@ -249,3 +249,60 @@ async fn phone_sale_with_line_discount_imports_with_default_vat(pool: PgPool) {
     assert!(tax > 0, "el servidor calcula el IVA incluido");
     assert_eq!(items_tax, tax);
 }
+
+/// Las ventas del celular siempre van ligadas a una tienda de ruta, que no es
+/// un cliente con documento en el servidor: entran sin cliente.
+#[sqlx::test(migrations = "./migrations")]
+async fn sales_at_route_stores_import_without_customer(pool: PgPool) {
+    use_zero_tax(&pool).await;
+    seed_variant(&pool, "import-store", 10_000, 5).await;
+    let mut assigned = sale("sale-assigned", "import-store", 10_000);
+    assigned["customer_key"] = json!("TDA:jumbo-la-mesa");
+    let mut created = sale("sale-new-store", "import-store", 10_000);
+    created["customer_key"] = json!("local:store-1");
+    let mut payload = workday("export-stores", vec![assigned, created]);
+    payload["customers_registered"] = json!([{
+        "key": "local:store-1",
+        "registered_at": "2026-12-06T09:00:00Z",
+        "name": "La Esquina",
+        "document_type": null,
+        "document_number": null,
+        "phone": null,
+        "email": null,
+        "address": "Calle 4",
+        "city": "La Mesa",
+        "location": { "latitude": 4.63, "longitude": -74.45 },
+        "created_by_worker_id": "worker-test"
+    }]);
+
+    let report = workday_sales_import::import_workday_sales(&pool, payload)
+        .await
+        .unwrap();
+
+    assert!(report.rejected.is_empty(), "{:?}", report.rejected);
+    assert_eq!(report.imported.len(), 2);
+    let linked: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM sales WHERE customer_id IS NOT NULL")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(linked, 0);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn unknown_document_customer_is_still_rejected(pool: PgPool) {
+    use_zero_tax(&pool).await;
+    seed_variant(&pool, "import-doc", 10_000, 5).await;
+    let mut with_document = sale("sale-doc", "import-doc", 10_000);
+    with_document["customer_key"] = json!("CC:123456");
+
+    let report = workday_sales_import::import_workday_sales(
+        &pool,
+        workday("export-doc", vec![with_document]),
+    )
+    .await
+    .unwrap();
+
+    assert!(report.imported.is_empty());
+    assert_eq!(report.rejected.len(), 1);
+}
