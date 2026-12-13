@@ -88,6 +88,9 @@ tracing-subscriber = {
     features = ["env-filter"]
 }
 
+# Archivo de log diario en %LOCALAPPDATA%\CashFlow\logs
+tracing-appender = "0.2"
+
 # ==========================================
 # Excel / ImportaciÃƒÂ³n masiva
 # ==========================================
