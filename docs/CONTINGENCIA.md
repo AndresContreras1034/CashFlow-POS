@@ -54,3 +54,7 @@ Al abrir CashFlow POS aparece la pantalla de conexión con el motivo. Lo más
 común es que el servicio esté detenido: *Servicios de Windows →
 postgresql-x64-18 → Iniciar*. Si no se resuelve, usar **Exportar diagnóstico**
 en esa pantalla y enviar el `.zip` a soporte.
+
+Por seguridad, si la base ya estaba configurada, esa pantalla **no deja
+cambiar la conexión** sin sesión. Para apuntar el equipo a otro servidor, un
+técnico borra `%APPDATA%\com.toonk.pos\connection.json` y vuelve a abrir la app.
