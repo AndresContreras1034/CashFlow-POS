@@ -13,6 +13,19 @@ pub enum Access {
     Public,
     /// Sesión abierta con al menos este rol (o autorización puntual).
     Role(Role),
+    /// Como `Role`, pero también sin sesión mientras no exista ningún
+    /// usuario (instalación nueva que recupera un backup de otro equipo).
+    SetupOrRole(Role),
+}
+
+impl Access {
+    /// Rol mínimo, si el comando no es público.
+    pub fn required_role(self) -> Option<Role> {
+        match self {
+            Access::Public => None,
+            Access::Role(role) | Access::SetupOrRole(role) => Some(role),
+        }
+    }
 }
 
 const CASHIER: Access = Access::Role(Role::Cashier);
@@ -123,12 +136,14 @@ fn explicit_rule(command: &str) -> Option<Access> {
         | "list_users" | "create_user" | "update_user"
         | "get_ai_settings" | "update_ai_settings"
         | "get_backup_settings" | "update_backup_settings" | "check_backup_environment"
-        | "list_backup_history" | "list_backup_deliveries" | "inspect_backup_file"
-        | "restore_backup" | "get_backup_secrets_status"
+        | "list_backup_history" | "list_backup_deliveries"
+        | "get_backup_secrets_status"
         | "set_backup_encryption_password" | "set_backup_smtp_password"
         | "list_backup_recipients" | "add_backup_recipient" | "update_backup_recipient"
         | "delete_backup_recipient" | "send_backup_test_email"
         | "get_developer_status" | "get_developer_events" | "clear_developer_events" => ADMIN,
+
+        "inspect_backup_file" | "restore_backup" => Access::SetupOrRole(Role::Admin),
 
         _ => return None,
     };
@@ -190,14 +205,13 @@ mod tests {
         ] {
             assert_eq!(access_for(command), SUPERVISOR, "{command}");
         }
-        for command in [
-            "restore_backup",
-            "update_settings",
-            "create_user",
-            "update_user",
-        ] {
+        for command in ["update_settings", "create_user", "update_user"] {
             assert_eq!(access_for(command), ADMIN, "{command}");
         }
+        assert_eq!(
+            access_for("restore_backup"),
+            Access::SetupOrRole(Role::Admin)
+        );
     }
 
     #[test]

@@ -14,7 +14,7 @@ use crate::modules::audit::{
 use super::models::{
     AuthStatus, CreateUserDto, Role, SessionUser, UpdateUserDto, UserRecord, UserSummary,
 };
-use super::permissions::{access_for, Access};
+use super::permissions::access_for;
 use super::session::AuthState;
 use super::{pin, repository};
 
@@ -200,6 +200,7 @@ async fn verify_pin(
 pub async fn status(pool: &PgPool, state: &AuthState) -> Result<AuthStatus, AppError> {
     let mut conn = pool.acquire().await?;
     let needs_setup = repository::count_users(&mut conn).await? == 0;
+    state.set_no_users(needs_setup);
     let users = repository::list_users(pool, true).await?;
     Ok(AuthStatus {
         needs_setup,
@@ -249,6 +250,7 @@ pub async fn setup_first_admin(
     tx.commit().await?;
 
     let session = session_user(&user);
+    state.set_no_users(false);
     state.sign_in(session.clone());
     Ok(session)
 }
@@ -318,9 +320,8 @@ pub async fn authorize(
     authorizer_id: i32,
     pin_value: &str,
 ) -> Result<(), AppError> {
-    let required = match access_for(command) {
-        Access::Role(role) => role,
-        Access::Public => return Err(AppError::validation("Esta acción no necesita autorización")),
+    let Some(required) = access_for(command).required_role() else {
+        return Err(AppError::validation("Esta acción no necesita autorización"));
     };
     let requested_by = state
         .current()
