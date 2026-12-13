@@ -85,4 +85,31 @@ jobs:
         run: cargo clippy --all-targets -- -D warnings
 
       - name: Pruebas
-        run: cargo test --no-fail-fast
+        shell: bash
+        run: |
+          set -o pipefail
+          cargo test --no-fail-fast 2>&1 | tee "$RUNNER_TEMP/cargo-test.log"
+
+      # Los logs de Actions piden iniciar sesión; las anotaciones no. Así el
+      # resumen de qué falló se puede leer también desde la API pública.
+      - name: Resumen de pruebas fallidas
+        if: failure()
+        shell: bash
+        run: |
+          log="$RUNNER_TEMP/cargo-test.log"
+          [ -f "$log" ] || exit 0
+          # Una anotación por prueba: nombre + primeras líneas de su salida.
+          awk '
+            /^---- .* stdout ----$/ { if (name) print name " :: " body; name=$2; body=""; n=0; next }
+            name && /^(failures:|----)/ { print name " :: " body; name=""; next }
+            name && NF && n < 6 { body = body (n ? " | " : "") $0; n++ }
+            END { if (name) print name " :: " body }
+          ' "$log" | head -10 | while IFS= read -r line; do
+            line="${line//'%'/'%25'}"
+            echo "::error title=Prueba fallida::${line:0:900}"
+          done
+          total=$(grep -cE '^test .+ \.\.\. FAILED$' "$log" || true)
+          echo "::warning title=Total::${total} pruebas fallidas (se muestran hasta 10)"
+          grep -E '^test .+ \.\.\. FAILED$' "$log" | sed -E 's/^test (.+) \.\.\. FAILED$/\1/' | tr '\n' ' ' | cut -c1-900 | while IFS= read -r names; do
+            echo "::warning title=Lista::${names}"
+          done
