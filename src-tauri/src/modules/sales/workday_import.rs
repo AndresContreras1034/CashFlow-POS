@@ -1032,9 +1032,21 @@ async fn resolve_customer_id(
                 .map(Some);
         }
     }
+    // Tiendas de ruta (asignadas `TDA:` o creadas en el celular `local:`): no
+    // son clientes con documento en el servidor. La venta entra sin cliente;
+    // la tienda queda en la jornada y en la visita.
+    if is_route_store_key(key) {
+        return Ok(None);
+    }
     Err(ImportSaleError::Rejected(format!(
         "No se pudo vincular el cliente {key} con un documento registrado en el servidor"
     )))
+}
+
+fn is_route_store_key(key: &str) -> bool {
+    key.split_once(':').is_some_and(|(prefix, id)| {
+        matches!(prefix, "TDA" | "local") && !id.trim().is_empty()
+    })
 }
 
 async fn customer_id_by_document(
