@@ -4,7 +4,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { MOCK_CATALOG, MOCK_STORES } from '../test/fixtures';
 import { previewImport } from '../utils/workday';
-import { openMobileDb, type SqlDb } from './mobileDb';
+import { MIGRATIONS, migrate, openMobileDb, parseMobileBackup, type SqlDb } from './mobileDb';
 
 function memoryDb(): SqlDb {
   const sqlite = new DatabaseSync(':memory:');
@@ -124,6 +124,77 @@ describe('base de datos del celular', () => {
     });
     expect(result.withoutPrice).toEqual(['Nuevo sin precio']);
     expect(await db.listProducts()).toHaveLength(1);
+  });
+
+  it('dos ventas al mismo tiempo no venden dos veces el mismo stock', async () => {
+    const results = await Promise.allSettled([sell(6), sell(6)]);
+    expect(results.map(result => result.status).sort()).toEqual(['fulfilled', 'rejected']);
+    expect(await stock()).toBe(4);
+    expect(await db.listSales()).toHaveLength(1);
+  });
+
+  it('cada venta simultánea recibe su propio id', async () => {
+    const [a, b, c] = await Promise.all([sell(1, 'a'), sell(2, 'b'), sell(3, 'c')]);
+    expect(new Set([a.id, b.id, c.id]).size).toBe(3);
+    expect([a, b, c].map(sale => sale.items[0].quantity)).toEqual([1, 2, 3]);
+  });
+
+  describe('migraciones', () => {
+    const version = async (target: SqlDb) =>
+      (await target.select<{ user_version: number }[]>('PRAGMA user_version'))[0].user_version;
+
+    it('deja la base en la última versión y no repite migraciones', async () => {
+      expect(await version(sql)).toBe(MIGRATIONS.length);
+      await openMobileDb(sql);
+      expect(await version(sql)).toBe(MIGRATIONS.length);
+    });
+
+    it('aplica solo las migraciones nuevas sobre datos existentes', async () => {
+      await sell(1);
+      const next = [...MIGRATIONS, ['CREATE TABLE extra (id INTEGER PRIMARY KEY)']];
+      expect(await migrate(sql, next)).toBe(MIGRATIONS.length + 1);
+      expect(await version(sql)).toBe(MIGRATIONS.length + 1);
+      expect(await db.listSales()).toHaveLength(1);
+    });
+
+    it('no abre datos de una versión más nueva de la app', async () => {
+      await sql.execute(`PRAGMA user_version = ${MIGRATIONS.length + 1}`);
+      await expect(openMobileDb(sql)).rejects.toThrow('versión más nueva');
+    });
+  });
+
+  describe('respaldo', () => {
+    it('restaura las ventas pendientes con sus ids en un celular nuevo', async () => {
+      const first = await sell(2, 'k1');
+      await db.closeWorkday(worker, [], MOCK_STORES);
+      const pending = await sell(3, 'k2');
+      const backup = JSON.parse(JSON.stringify(await db.exportBackup()));
+
+      const fresh = await openMobileDb(memoryDb());
+      expect(await fresh.restoreBackup(backup)).toMatchObject({ sales: 2 });
+      expect((await fresh.listSales()).map(sale => sale.id)).toEqual([pending.id, first.id]);
+      expect((await fresh.listProducts())[0].stock).toBe(5);
+      expect((await fresh.pendingWork([])).sales.map(sale => sale.id)).toEqual([pending.id]);
+      // La venta ya enviada no se vuelve a enviar ni a anular.
+      await expect(fresh.voidSale(first.id, { target_status: 'cancelled', reason: 'x' })).rejects.toThrow('ya se envió');
+      // Reintentar la misma venta no la duplica.
+      expect((await fresh.createSale({
+        idempotency_key: 'k2', items: [{ variant_id: 1, quantity: 3 }], payments: [],
+      }, null)).id).toBe(pending.id);
+    });
+
+    it('no restaura sobre un celular con ventas', async () => {
+      await sell(1);
+      const backup = await db.exportBackup();
+      await expect(db.restoreBackup(backup)).rejects.toThrow('ya tiene ventas');
+      expect(await db.listSales()).toHaveLength(1);
+    });
+
+    it('rechaza archivos que no son respaldos o son de una versión más nueva', () => {
+      expect(() => parseMobileBackup({ type: 'inventory_snapshot' })).toThrow('no es un respaldo');
+      expect(() => parseMobileBackup({ type: 'mobile_backup', schema_version: 99 })).toThrow('más nueva');
+      expect(() => parseMobileBackup({ type: 'mobile_backup', schema_version: 1, sales: [] })).toThrow('incompleto');
+    });
   });
 
   describe('listSalesPage', () => {
