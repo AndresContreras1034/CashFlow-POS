@@ -85,13 +85,22 @@ Las variables solo duran mientras esa ventana de PowerShell esté abierta.
    node scripts/bump-version.mjs 0.2.0
    ```
 
-2. Haz commit, súbelo a `main` y crea la etiqueta:
+2. Haz commit en la rama de **esta versión** (la de la distribuidora es
+   `vmobile-rutas-comerciales-`; `main` es la versión general), súbelo y crea
+   la etiqueta:
 
    ```powershell
    git commit -am "versión 0.2.0"
    git tag v0.2.0
-   git push origin main v0.2.0
+   git push origin vmobile-rutas-comerciales- v0.2.0
    ```
+
+   > **Una sola versión por repositorio recibe actualizaciones.** Las cajas
+   > instaladas buscan el `latest.json` del último release publicado del
+   > repositorio, sin importar de qué rama salió. Si algún día la versión
+   > general también usa el actualizador, cada versión necesita su propio
+   > canal (otra URL en `plugins.updater.endpoints` de `tauri.conf.json`); si
+   > no, una tienda general podría recibir el instalador de la distribuidora.
 
 3. El flujo **Publicar versión** (`.github/workflows/release.yml`) compila en
    Windows y crea un release **en borrador** con el instalador y `latest.json`.
