@@ -275,6 +275,9 @@ pub fn run() {
         // =====================================================
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
+        // Actualizaciones firmadas (canal rutas-pc-estable) y reinicio tras instalarlas.
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_process::init())
         .on_window_event(|_, event| {
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                 if modules::backup::service::is_running() {
@@ -289,17 +292,18 @@ pub fn run() {
         .setup(move |app| {
             let handle = app.handle().clone();
 
-            if let Err(error) = load_runtime_environment(&handle) {
-                tracing::error!("{error}");
-                show_fatal_dialog(
-                    "Error de Configuración - CashFlow POS",
-                    &format!(
-                        "No se pudo cargar la configuración de la aplicación (DATABASE_URL).\n\n\
-                         Verifica que exista el archivo .env con la conexión a PostgreSQL o configura las variables de entorno del sistema.\n\n\
-                         Detalle: {error}"
-                    ),
-                );
-                return Err(std::io::Error::other(error).into());
+            // Sin conexión utilizable la app no se cierra: abre el asistente
+            // de conexión (db::setup) en lugar de pedir editar el .env.
+            let connection = match load_runtime_environment(&handle) {
+                Err(error) => {
+                    tracing::warn!("{error}");
+                    Err(db::setup::ConnectionProblem::not_configured())
+                }
+                Ok(()) => tauri::async_runtime::block_on(db::setup::probe_configured()),
+            };
+            if let Err(problem) = connection {
+                db::setup::enter_setup_mode(problem);
+                return Ok(());
             }
 
             let recovery_warnings =
@@ -376,6 +380,12 @@ pub fn run() {
         // La política (qué es público) está en `modules::auth::gate`.
         .invoke_handler({
             let handler = typed_handler(tauri::generate_handler![
+            // =================================================
+            // Asistente de conexión (solo sin base configurada)
+            // =================================================
+            db::setup::db_setup_status,
+            db::setup::db_setup_test,
+            db::setup::db_setup_save,
             show_main_window,
             // =================================================
             // Autenticación
@@ -624,6 +634,12 @@ pub fn run() {
             ]);
             move |invoke: tauri::ipc::Invoke<tauri::Wry>| {
                 let command = invoke.message.command().to_string();
+                if let Err(message) =
+                    modules::auth::gate::authorize_connection(&command, db::setup::in_setup_mode())
+                {
+                    invoke.resolver.reject(message);
+                    return true;
+                }
                 let authorized = modules::auth::gate::authorize(
                     &command,
                     modules::auth::session::current().is_some(),

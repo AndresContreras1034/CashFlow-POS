@@ -21,6 +21,8 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - name: Versión coherente en package.json, Cargo.toml y tauri.conf.json
+        run: node scripts/bump-version.mjs --check "$(node -p "require('./package.json').version")"
       - run: npx tsc --noEmit
       - run: npx vitest run
       - run: npx vite build

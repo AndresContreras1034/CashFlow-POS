@@ -20,19 +20,22 @@ No reutilices la contrasena del administrador de PostgreSQL para la aplicacion.
 
 ## Instalar y configurar
 
-1. Ejecuta `CashFlow POS_0.1.0_x64-setup.exe` y completa la instalacion.
-2. Crea la carpeta `%APPDATA%\com.toonk.pos` si todavia no existe.
-3. Dentro de esa carpeta, crea un archivo llamado `.env` (sin extension adicional) con esta linea:
+1. Ejecuta `CashFlow POS_<version>_x64-setup.exe` y completa la instalacion. Mientras el instalador no tenga firma de codigo, Windows puede mostrar "Windows protegio su PC": pulsa *Mas informacion* -> *Ejecutar de todas formas*.
+2. Inicia CashFlow POS. Como el equipo aun no tiene conexion configurada, aparece la pantalla **Conexion a la base de datos**:
+   - Servidor `localhost` (o el nombre o IP del servidor si PostgreSQL esta en otro equipo), puerto `5432`.
+   - Usuario y contrasena de PostgreSQL (los de `cashflow_pos`) y nombre de la base `pos_db`.
+   - Pulsa **Probar conexion**. Si la base no existe, la pantalla lo indica y la crea al guardar (el usuario necesita permiso para crear bases).
+   - Pulsa **Guardar y reiniciar**. La app guarda la conexion en `%APPDATA%\com.toonk.pos\.env` y se reinicia; no hace falta editar ese archivo.
+3. En el primer arranque con la base, la aplicacion crea el esquema ejecutando sus migraciones. El usuario de PostgreSQL debe ser propietario de `pos_db`.
+4. Completa la activacion de licencia para ese equipo usando el identificador de instalacion que muestra la aplicacion. Emite la licencia con la herramienta del propietario y transfiere solo el archivo de licencia; nunca copies la clave privada al equipo de la tienda.
+5. Crea el usuario administrador en la pantalla de configuracion inicial. No hay usuario ni contrasena por defecto. Desde Ajustes -> Usuarios se crean los demas usuarios.
+6. En Ajustes -> Copias de seguridad, define la contrasena de cifrado y activa **Backup con la app cerrada** (ver `docs/RESTAURACION.md`).
 
-   ```dotenv
-   DATABASE_URL=postgres://cashflow_pos:CONTRASENA_URL_ENCODED@localhost:5432/pos_db
-   ```
+Si mas adelante PostgreSQL deja de responder o cambia la contrasena, la app vuelve a mostrar la pantalla de conexion al arrancar, con el motivo (servicio detenido, contrasena incorrecta, base inexistente). Con la app funcionando la conexion no se puede cambiar desde la interfaz.
 
-   Reemplaza `CONTRASENA_URL_ENCODED` con la contrasena del usuario PostgreSQL. Si contiene caracteres reservados para URL, codificalos para URL. Si PostgreSQL esta en otro equipo, cambia `localhost` por el nombre o IP de ese servidor.
+## Actualizar
 
-4. Inicia CashFlow POS. En el primer arranque, la aplicacion crea el esquema ejecutando sus migraciones. El usuario de PostgreSQL debe ser propietario de `pos_db`.
-5. Crea el usuario administrador en la pantalla de configuracion inicial que aparece despues de la licencia. No hay usuario ni contrasena por defecto. Desde Ajustes -> Usuarios se crean los demas usuarios.
-6. Completa la activacion de licencia para ese equipo usando el identificador de instalacion que muestra la aplicacion. Emite la licencia con la herramienta del propietario y transfiere solo el archivo de licencia; nunca copies la clave privada al equipo de la tienda.
+Con la sesion iniciada, la app avisa cuando hay una version nueva ("Ver e instalar"); tambien se busca en Ajustes -> Actualizaciones. Antes de instalar hace un backup, descarga el instalador, comprueba su firma y se reinicia. Para volver a una version anterior, ver `docs/PUBLICAR_VERSION.md` -> *Volver a la version anterior*.
 
 ## Importante
 

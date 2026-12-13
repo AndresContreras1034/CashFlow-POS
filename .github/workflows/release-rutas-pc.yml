@@ -1,0 +1,92 @@
+name: Publicar versión (Rutas comerciales, PC)
+
+# Canal propio de esta línea. Las versiones se etiquetan rutas-pc-vX.Y.Z y se
+# publican como "prerelease" para no ocupar nunca el "latest" del repositorio,
+# que usa otra línea del producto. Las instalaciones de esta línea leen
+#   releases/download/rutas-pc-estable/latest.json
+# y ese archivo solo cambia al promover una versión (job "promover").
+# Ver docs/PUBLICAR_VERSION.md.
+
+on:
+  push:
+    tags: ["rutas-pc-v*.*.*"]
+  workflow_dispatch:
+    inputs:
+      promover:
+        description: "Versión ya compilada que pasa al canal estable (ej. 0.2.0)"
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  compilar:
+    name: Instalador de Windows (borrador)
+    if: github.event_name == 'push'
+    runs-on: windows-latest
+    env:
+      SQLX_OFFLINE: "true"
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: La etiqueta coincide con la versión del proyecto
+        shell: bash
+        run: node scripts/bump-version.mjs --check "${GITHUB_REF_NAME#rutas-pc-v}"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Toolchain de Rust
+        working-directory: src-tauri
+        run: rustup show
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - run: npm ci
+
+      - uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        with:
+          tagName: ${{ github.ref_name }}
+          releaseName: CashFlow POS Rutas (PC) ${{ github.ref_name }}
+          releaseBody: |
+            Instalador: CashFlow POS_<versión>_x64-setup.exe.
+            Escribe aquí los cambios: es el texto que verá quien actualice.
+            Para que llegue a las instalaciones, ejecuta el flujo "Publicar versión (Rutas comerciales, PC)" con la opción promover.
+          releaseDraft: true
+          prerelease: true
+          includeUpdaterJson: true
+          args: --bundles nsis
+
+  promover:
+    name: Promover al canal estable
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Publicar la versión y copiar su latest.json al canal
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="${{ github.event.inputs.promover }}"
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Versión no válida: $version"; exit 1; }
+          tag="rutas-pc-v$version"
+          # Publica el borrador (sus instaladores quedan descargables), siempre como prerelease.
+          gh release edit "$tag" --draft=false --prerelease
+          gh release download "$tag" --pattern latest.json --dir canal
+          grep -q "\"version\": *\"$version\"" canal/latest.json || { echo "::error::latest.json no es de $version"; exit 1; }
+          if ! gh release view rutas-pc-estable >/dev/null 2>&1; then
+            gh release create rutas-pc-estable --prerelease --title "Canal estable: Rutas comerciales (PC)" \
+              --notes "No borrar. Las instalaciones leen de aquí el latest.json de la versión vigente."
+          fi
+          gh release upload rutas-pc-estable canal/latest.json --clobber
+          echo "::notice title=Canal estable::Ahora apunta a $version"
