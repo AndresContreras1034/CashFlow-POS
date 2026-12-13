@@ -1,5 +1,6 @@
 import { Link, NavLink, Navigate, useLocation } from 'react-router-dom';
 import { useSettings } from '../../context/AppContext';
+import { useAuth } from '../../context/AuthContext';
 import { getWorkerProfile } from '../../utils/workerProfile';
 import brandLogo from '../../assets/mundo-de-sabores-logo.jpg';
 import './MobileLayout.css';
@@ -18,6 +19,8 @@ const allowedPaths = new Set([...tabs.map(tab => tab.to), '/worker-stores', '/tr
 export function MobileLayout({ children }: { children: React.ReactNode }) {
   const { pathname } = useLocation();
   const { settings } = useSettings();
+  // Solo en escritorio con ventana angosta: el celular no tiene usuarios.
+  const { user, logout } = useAuth();
 
   const initials = getWorkerProfile().name.split(/\s+/).map(part => part[0]).slice(0, 2).join('').toLocaleUpperCase();
 
@@ -39,7 +42,19 @@ export function MobileLayout({ children }: { children: React.ReactNode }) {
             <small>Portal de ruta</small>
           </span>
         </Link>
-        <span className="mobile-layout__user" aria-hidden="true">{initials}</span>
+        {user ? (
+          <button
+            type="button"
+            className="mobile-layout__user"
+            title={`Cerrar sesión de ${user.name}`}
+            aria-label={`Cerrar sesión de ${user.name}`}
+            onClick={() => void logout()}
+          >
+            {user.name.split(/\s+/).map(part => part[0]).slice(0, 2).join('').toLocaleUpperCase()}
+          </button>
+        ) : (
+          <span className="mobile-layout__user" aria-hidden="true">{initials}</span>
+        )}
       </header>
       <main className="mobile-layout__main">{children}</main>
       <nav className="mobile-layout__tabs" aria-label="Navegación principal">

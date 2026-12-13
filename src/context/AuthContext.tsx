@@ -133,8 +133,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   );
 };
 
+/** Fuera de AuthProvider (pruebas, pantallas aisladas): sin sesión. */
+const NO_SESSION: AuthContextValue = {
+  status: null,
+  user: null,
+  loading: false,
+  error: null,
+  refresh: async () => null,
+  signedIn: () => {},
+  logout: async () => {},
+};
+
 export function useAuth(): AuthContextValue {
-  const value = useContext(AuthContext);
-  if (!value) throw new Error('useAuth debe usarse dentro de AuthProvider');
-  return value;
+  return useContext(AuthContext) ?? NO_SESSION;
 }
