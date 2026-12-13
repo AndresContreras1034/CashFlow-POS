@@ -7,6 +7,8 @@ a mano al actualizar, MENOR para funciones nuevas, PARCHE para correcciones. Las
 
 ## [Sin publicar]
 
+## [0.1.1] — 2026-12-13
+
 ### Agregado
 - Inicio de sesión y usuarios; el backend rechaza todo comando sin sesión.
 - Firma de jornadas del celular, celulares vinculados y revisión de precios contra el catálogo.
