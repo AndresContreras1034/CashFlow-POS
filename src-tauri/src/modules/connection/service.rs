@@ -262,18 +262,31 @@ pub async fn create_database(form: &CreateDatabaseForm) -> Result<ConnectionForm
     let connection = connect(&admin, form.host.trim(), form.port).await?;
     let result = provision(&connection, database, username).await;
     connection.close().await;
-    let password = result?;
+    let (login, password) = result?;
 
     Ok(ConnectionForm {
         host: form.host.trim().to_string(),
         port: form.port,
         database: database.to_string(),
-        username: username.to_string(),
+        username: login,
         password: Some(password),
     })
 }
 
-async fn provision(connection: &PgPool, database: &str, username: &str) -> Result<String, String> {
+/// Usuario propio para una caja más sobre una base que ya existe: miembro
+/// del dueño y trabajando siempre como él (`SET role`), así lo que creen las
+/// migraciones sigue siendo del dueño. No cambia la clave de las demás cajas.
+pub fn terminal_role_name(owner: &str, suffix: &str) -> String {
+    let base: String = owner.chars().take(63 - 1 - suffix.len()).collect();
+    format!("{base}_{suffix}")
+}
+
+/// Devuelve el usuario con el que debe conectarse esta caja y su clave.
+async fn provision(
+    connection: &PgPool,
+    database: &str,
+    username: &str,
+) -> Result<(String, String), String> {
     let db_error = |e: sqlx::Error| format!("PostgreSQL rechazó la operación: {e}");
 
     let (can_role, can_db): (bool, bool) = sqlx::query_as(
@@ -304,6 +317,21 @@ async fn provision(connection: &PgPool, database: &str, username: &str) -> Resul
     // Los nombres ya pasaron validate_identifier y la contraseña es hex:
     // es seguro escribirlos en el SQL (CREATE ROLE no admite parámetros).
     let password = generate_password();
+
+    if owner.is_some() {
+        // Otra caja ya usa esta base: nunca se cambia la clave del dueño.
+        let login = terminal_role_name(username, &generate_password()[..6]);
+        sqlx::raw_sql(&format!(
+            "CREATE ROLE \"{login}\" WITH LOGIN PASSWORD '{password}' IN ROLE \"{username}\"; \
+             ALTER ROLE \"{login}\" SET role = '{username}'"
+        ))
+        .execute(connection)
+        .await
+        .map_err(db_error)?;
+        tracing::info!(base = database, usuario = %login, "Usuario para una caja más creado");
+        return Ok((login, password));
+    }
+
     let role_exists: bool =
         sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = $1)")
             .bind(username)
@@ -333,7 +361,7 @@ async fn provision(connection: &PgPool, database: &str, username: &str) -> Resul
         usuario = username,
         "Base de la aplicación preparada"
     );
-    Ok(password)
+    Ok((username.to_string(), password))
 }
 
 #[cfg(test)]
@@ -398,6 +426,17 @@ mod tests {
         for bad in ["", "  ", "a b", "user@host", "host/db", "http://x"] {
             assert!(validate_host(bad).is_err(), "{bad}");
         }
+    }
+
+    #[test]
+    fn terminal_roles_are_valid_identifiers_within_63_chars() {
+        assert_eq!(
+            terminal_role_name("cashflow_pos", "a1b2c3"),
+            "cashflow_pos_a1b2c3"
+        );
+        let long = terminal_role_name(&"x".repeat(63), "a1b2c3");
+        assert_eq!(long.len(), 63);
+        assert!(validate_identifier(&long, "x").is_ok());
     }
 
     #[test]
