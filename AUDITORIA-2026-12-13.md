@@ -219,7 +219,8 @@ Cada etapa se cierra solo cuando cumple su **criterio de salida**. El puntaje se
 > - ✅ Un solo backup a la vez entre procesos: bloqueo de PostgreSQL compartido por la app y la tarea.
 > - ✅ Recuperación de un `.dump.enc` sin la app: `--decrypt-backup` con la contraseña por variable de entorno; ensayo automático en `tests/decrypt_backup_cli.rs` (pasa sin base de datos).
 > - ✅ Procedimiento de respaldo, restauración y ensayo mensual: `docs/RESTAURACION.md`.
-> - ⏳ Pendiente: ensayo real de restauración sobre una copia de producción; pruebas de restauración en CI (no hay CI en esta rama); errores tipados en la importación de jornadas; la tarea programada no se ha registrado aún en un equipo de tienda.
+> - ✅ Errores tipados en la importación de jornadas (`WorkdayImportError`): el usuario ve un mensaje claro con un código (`JOR-ARCHIVO`, `JOR-VERSION`, `JOR-FIRMA`, `JOR-DUPLICADA`, `JOR-BD`, `JOR-INTERNO`) y el detalle técnico va al log con el mismo código. Las ventas rechazadas por formato ya no muestran el error de serde. Cada importación deja en el log export_id, celular y conteos.
+> - ⏳ Pendiente: ensayo real de restauración sobre una copia de producción; pruebas de inicio de sesión y restauración en CI (no hay CI en esta rama; está en `etapa1-produccion`); la tarea programada no se ha registrado aún en un equipo de tienda.
 
 ### Etapa 4 — Entrega e instalación
 
