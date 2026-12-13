@@ -10,6 +10,7 @@ pub mod types;
 use db::connection::probe_health;
 use db::init_db;
 use modules::audit::router::*;
+use modules::auth::router::*;
 use modules::backup::router::*;
 use modules::billing::router::*;
 use modules::cash::router::*;
@@ -26,6 +27,27 @@ use modules::settings::router::*;
 use modules::stocktake::router::*;
 use modules::suppliers::router::*;
 use tauri::Manager;
+
+/// Envuelve los comandos de la app: antes de ejecutar cualquiera consulta la
+/// tabla de permisos (modules/auth/permissions.rs) con la sesión actual.
+/// Los comandos de plugins (diálogos, opener) no pasan por aquí.
+fn guarded<R: tauri::Runtime>(
+    handler: impl Fn(tauri::ipc::Invoke<R>) -> bool + Send + Sync + 'static,
+) -> impl Fn(tauri::ipc::Invoke<R>) -> bool + Send + Sync + 'static {
+    move |invoke| {
+        let command = invoke.message.command().to_string();
+        match modules::auth::session::AuthState::global()
+            .check(&command, std::time::Instant::now())
+        {
+            Ok(()) => handler(invoke),
+            Err(reason) => {
+                tracing::info!(comando = %command, "Comando rechazado: falta sesión o permiso");
+                invoke.resolver.reject(reason);
+                true
+            }
+        }
+    }
+}
 
 #[tauri::command]
 fn show_main_window(window: tauri::WebviewWindow) -> Result<(), String> {
@@ -222,7 +244,7 @@ pub fn run() {
         // =====================================================
         // Comandos Tauri
         // =====================================================
-        .invoke_handler(tauri::generate_handler![
+        .invoke_handler(guarded(tauri::generate_handler![
             show_main_window,
             // =================================================
             // Categories
@@ -446,7 +468,17 @@ pub fn run() {
             get_developer_events,
             clear_developer_events,
             get_health,
-        ])
+            // Usuarios y sesión
+            auth_status,
+            auth_setup,
+            auth_login,
+            auth_logout,
+            auth_authorize,
+            auth_change_own_pin,
+            list_users,
+            create_user,
+            update_user,
+        ]))
         // =====================================================
         // Ejecutar aplicación
         // =====================================================

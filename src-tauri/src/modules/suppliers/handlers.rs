@@ -44,8 +44,9 @@ pub async fn list_suppliers(
 pub async fn set_supplier_categories(
     pool: State<'_, DbPool>,
     supplier_id: i32,
-    dto: SetSupplierCategoriesDto,
+    mut dto: SetSupplierCategoriesDto,
 ) -> Result<(), String> {
+    crate::modules::auth::session::stamp(&mut dto.updated_by);
     let context = FailureContext {
         module: AuditModule::Suppliers,
         action: "set_categories",
@@ -75,8 +76,9 @@ pub async fn list_supplier_categories(
 pub async fn link_supplier_variant(
     pool: State<'_, DbPool>,
     supplier_id: i32,
-    dto: LinkSupplierVariantDto,
+    mut dto: LinkSupplierVariantDto,
 ) -> Result<SupplierVariantLink, String> {
+    crate::modules::auth::session::stamp(&mut dto.created_by);
     let context = FailureContext {
         module: AuditModule::Suppliers,
         action: "link_variant",
@@ -96,8 +98,9 @@ pub async fn link_supplier_variant(
 pub async fn update_supplier_variant(
     pool: State<'_, DbPool>,
     link_id: i32,
-    dto: UpdateSupplierVariantDto,
+    mut dto: UpdateSupplierVariantDto,
 ) -> Result<SupplierVariantLink, String> {
+    crate::modules::auth::session::stamp(&mut dto.updated_by);
     let context = FailureContext {
         module: AuditModule::Suppliers,
         action: "update_variant",
@@ -117,8 +120,9 @@ pub async fn update_supplier_variant(
 pub async fn unlink_supplier_variant(
     pool: State<'_, DbPool>,
     link_id: i32,
-    dto: UnlinkSupplierVariantDto,
+    mut dto: UnlinkSupplierVariantDto,
 ) -> Result<(), String> {
+    crate::modules::auth::session::stamp(&mut dto.updated_by);
     let context = FailureContext {
         module: AuditModule::Suppliers,
         action: "unlink_variant",
@@ -149,8 +153,9 @@ pub async fn list_supplier_variants(
 pub async fn link_supplier_variants(
     pool: State<'_, DbPool>,
     supplier_id: i32,
-    dto: BulkLinkDto,
+    mut dto: BulkLinkDto,
 ) -> Result<BulkLinkResult, String> {
+    crate::modules::auth::session::stamp(&mut dto.updated_by);
     let context = FailureContext {
         module: AuditModule::Suppliers,
         action: "link_variants",
@@ -208,8 +213,9 @@ pub async fn get_supplier(pool: State<'_, DbPool>, id: i32) -> Result<SupplierOv
 #[tauri::command]
 pub async fn create_supplier(
     pool: State<'_, DbPool>,
-    dto: CreateSupplierDto,
+    mut dto: CreateSupplierDto,
 ) -> Result<Supplier, String> {
+    crate::modules::auth::session::stamp(&mut dto.created_by);
     let context = FailureContext {
         module: AuditModule::Suppliers,
         action: "create",
@@ -224,8 +230,9 @@ pub async fn create_supplier(
 pub async fn update_supplier(
     pool: State<'_, DbPool>,
     id: i32,
-    dto: UpdateSupplierDto,
+    mut dto: UpdateSupplierDto,
 ) -> Result<Supplier, String> {
+    crate::modules::auth::session::stamp(&mut dto.updated_by);
     let context = FailureContext {
         module: AuditModule::Suppliers,
         action: "update",
@@ -245,8 +252,9 @@ pub async fn update_supplier(
 pub async fn set_supplier_active(
     pool: State<'_, DbPool>,
     id: i32,
-    dto: SetSupplierActiveDto,
+    mut dto: SetSupplierActiveDto,
 ) -> Result<Supplier, String> {
+    crate::modules::auth::session::stamp(&mut dto.updated_by);
     let context = FailureContext {
         module: AuditModule::Suppliers,
         action: "set_active",
@@ -344,8 +352,9 @@ pub async fn save_purchase_pdf(file_path: String, bytes: Vec<u8>) -> Result<(), 
 #[tauri::command]
 pub async fn create_purchase_list(
     pool: State<'_, DbPool>,
-    dto: CreatePurchaseListDto,
+    mut dto: CreatePurchaseListDto,
 ) -> Result<PurchaseList, String> {
+    crate::modules::auth::session::stamp(&mut dto.created_by);
     let context = FailureContext {
         module: AuditModule::Suppliers,
         action: "purchase_list_create",
@@ -365,8 +374,9 @@ pub async fn create_purchase_list(
 pub async fn update_purchase_list(
     pool: State<'_, DbPool>,
     id: i32,
-    dto: UpdatePurchaseListDto,
+    mut dto: UpdatePurchaseListDto,
 ) -> Result<PurchaseList, String> {
+    crate::modules::auth::session::stamp(&mut dto.updated_by);
     let context = FailureContext {
         module: AuditModule::Suppliers,
         action: "purchase_list_update",
@@ -386,8 +396,9 @@ pub async fn update_purchase_list(
 pub async fn set_purchase_list_status(
     pool: State<'_, DbPool>,
     id: i32,
-    dto: SetListStatusDto,
+    mut dto: SetListStatusDto,
 ) -> Result<PurchaseList, String> {
+    crate::modules::auth::session::stamp(&mut dto.updated_by);
     let context = FailureContext {
         module: AuditModule::Suppliers,
         action: "purchase_list_status",
@@ -407,8 +418,9 @@ pub async fn set_purchase_list_status(
 pub async fn receive_purchase_list(
     pool: State<'_, DbPool>,
     list_id: i32,
-    dto: ReceiveListDto,
+    mut dto: ReceiveListDto,
 ) -> Result<ReceiveResult, String> {
+    crate::modules::auth::session::stamp(&mut dto.updated_by);
     let context = FailureContext {
         module: AuditModule::Suppliers,
         action: "purchase_list_receive",
@@ -428,8 +440,9 @@ pub async fn receive_purchase_list(
 pub async fn add_purchase_items(
     pool: State<'_, DbPool>,
     list_id: i32,
-    dto: AddItemsDto,
+    mut dto: AddItemsDto,
 ) -> Result<AddItemsResult, String> {
+    crate::modules::auth::session::stamp(&mut dto.updated_by);
     let context = FailureContext {
         module: AuditModule::Suppliers,
         action: "purchase_list_add_items",
@@ -449,8 +462,9 @@ pub async fn add_purchase_items(
 pub async fn add_recommended_to_list(
     pool: State<'_, DbPool>,
     list_id: i32,
-    dto: AddRecommendedDto,
+    mut dto: AddRecommendedDto,
 ) -> Result<AddItemsResult, String> {
+    crate::modules::auth::session::stamp(&mut dto.updated_by);
     let context = FailureContext {
         module: AuditModule::Suppliers,
         action: "purchase_list_add_items",
@@ -470,8 +484,9 @@ pub async fn add_recommended_to_list(
 pub async fn update_purchase_item(
     pool: State<'_, DbPool>,
     item_id: i32,
-    dto: UpdateItemDto,
+    mut dto: UpdateItemDto,
 ) -> Result<purchase_lists::PurchaseItem, String> {
+    crate::modules::auth::session::stamp(&mut dto.updated_by);
     let context = FailureContext {
         module: AuditModule::Suppliers,
         action: "purchase_item_update",
