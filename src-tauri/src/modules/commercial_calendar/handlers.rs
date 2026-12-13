@@ -17,8 +17,9 @@ pub async fn list_commercial_events(
 #[tauri::command]
 pub async fn create_commercial_event(
     pool: State<'_, DbPool>,
-    dto: CommercialEventInput,
+    mut dto: CommercialEventInput,
 ) -> Result<super::dto::CommercialEvent, String> {
+    crate::modules::auth::session::stamp(&mut dto.actor);
     service::create_event(&pool, dto)
         .await
         .map_err(|error| error.to_string())
@@ -28,8 +29,9 @@ pub async fn create_commercial_event(
 pub async fn update_commercial_event(
     pool: State<'_, DbPool>,
     id: i64,
-    dto: CommercialEventInput,
+    mut dto: CommercialEventInput,
 ) -> Result<super::dto::CommercialEvent, String> {
+    crate::modules::auth::session::stamp(&mut dto.actor);
     service::update_event(&pool, id, dto)
         .await
         .map_err(|error| error.to_string())
@@ -39,8 +41,9 @@ pub async fn update_commercial_event(
 pub async fn delete_commercial_event(
     pool: State<'_, DbPool>,
     id: i64,
-    actor: Option<String>,
+    mut actor: Option<String>,
 ) -> Result<(), String> {
+    crate::modules::auth::session::stamp(&mut actor);
     service::delete_event(&pool, id, actor)
         .await
         .map_err(|error| error.to_string())

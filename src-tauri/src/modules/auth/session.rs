@@ -29,6 +29,9 @@ struct Grant {
 struct Inner {
     user: Option<SessionUser>,
     grant: Option<Grant>,
+    /// La base no tiene ningún usuario. Lo fija `auth_status` leyendo la
+    /// base; nunca lo decide el frontend.
+    no_users: bool,
 }
 
 #[derive(Debug, Default)]
@@ -76,6 +79,10 @@ impl AuthState {
         }
     }
 
+    pub fn set_no_users(&self, no_users: bool) {
+        self.lock().no_users = no_users;
+    }
+
     /// Autorización de un solo uso para `command`, válida `GRANT_TTL`.
     pub fn grant(&self, command: &str, now: Instant) {
         self.lock().grant = Some(Grant {
@@ -87,11 +94,14 @@ impl AuthState {
     /// Decide si `command` puede ejecutarse ahora. Si lo permite una
     /// autorización puntual, la consume.
     pub fn check(&self, command: &str, now: Instant) -> Result<(), String> {
-        let required = match access_for(command) {
-            Access::Public => return Ok(()),
-            Access::Role(role) => role,
+        let access = access_for(command);
+        let Some(required) = access.required_role() else {
+            return Ok(());
         };
         let mut inner = self.lock();
+        if matches!(access, Access::SetupOrRole(_)) && inner.no_users {
+            return Ok(());
+        }
         let Some(user) = inner.user.as_ref() else {
             return Err(format!(
                 "{SESSION_REQUIRED_PREFIX} Inicia sesión para continuar."
@@ -187,6 +197,21 @@ mod tests {
         assert!(state.check("adjust_stock", now).is_err(), "otro comando");
         assert!(state.check("void_sale", now).is_ok(), "primer uso");
         assert!(state.check("void_sale", now).is_err(), "segundo uso");
+    }
+
+    #[test]
+    fn setup_commands_open_only_while_there_are_no_users() {
+        let state = AuthState::default();
+        let now = Instant::now();
+        assert!(state.check("restore_backup", now).is_err());
+        state.set_no_users(true);
+        assert!(state.check("restore_backup", now).is_ok());
+        assert!(
+            state.check("update_settings", now).is_err(),
+            "solo los de instalación"
+        );
+        state.set_no_users(false);
+        assert!(state.check("restore_backup", now).is_err());
     }
 
     #[test]

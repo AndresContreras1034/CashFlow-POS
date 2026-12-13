@@ -60,8 +60,9 @@ pub async fn check_backup_environment(
 pub async fn run_backup_now(
     app: AppHandle,
     pool: State<'_, DbPool>,
-    actor: Option<String>,
+    mut actor: Option<String>,
 ) -> Result<BackupRecord, String> {
+    crate::modules::auth::session::stamp(&mut actor);
     let default_dir = default_backup_dir(&app)?;
     service::run_backup(&pool, &default_dir, BackupKind::Manual, actor)
         .await
@@ -179,8 +180,9 @@ pub async fn restore_backup(
     pool: State<'_, DbPool>,
     path: String,
     password: Option<String>,
-    actor: Option<String>,
+    mut actor: Option<String>,
 ) -> Result<RestoreOutcome, String> {
+    crate::modules::auth::session::stamp(&mut actor);
     let default_dir = default_backup_dir(&app)?;
     restore::restore(
         app,
@@ -191,5 +193,9 @@ pub async fn restore_backup(
         actor,
     )
     .await
+    .inspect(|_| {
+        // Los usuarios ahora son los del backup: hay que volver a entrar.
+        crate::modules::auth::session::AuthState::global().sign_out();
+    })
     .map_err(|e: AppError| e.to_string())
 }
