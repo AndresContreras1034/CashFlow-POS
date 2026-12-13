@@ -83,6 +83,12 @@ fn load_runtime_environment(app: &tauri::AppHandle) -> Result<(), String> {
         .app_config_dir()
         .map_err(|error| format!("No se pudo resolver la configuración de la aplicación: {error}"))?
         .join(".env");
+    load_runtime_environment_from(&config_file)
+}
+
+/// Igual que la app: `DATABASE_URL` del entorno, del `.env` de desarrollo
+/// (solo en debug) o del `.env` en la carpeta de configuración.
+fn load_runtime_environment_from(config_file: &std::path::Path) -> Result<(), String> {
 
     if std::env::var_os("DATABASE_URL").is_none() {
         #[cfg(debug_assertions)]
@@ -96,7 +102,7 @@ fn load_runtime_environment(app: &tauri::AppHandle) -> Result<(), String> {
         }
 
         if config_file.exists() {
-            dotenvy::from_path(&config_file).map_err(|error| {
+            dotenvy::from_path(config_file).map_err(|error| {
                 format!("No se pudo leer la configuración de la aplicación: {error}")
             })?;
         }
@@ -119,6 +125,140 @@ where
     F: Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Send + Sync + 'static,
 {
     handler
+}
+
+/// Identificador de la app en `tauri.conf.json`; Tauri guarda la
+/// configuración en `%APPDATA%\\<identificador>`.
+const APP_IDENTIFIER: &str = "com.toonk.pos";
+
+/// Modo sin ventana para la tarea programada de Windows
+/// (`--scheduled-backup`). Hace el backup si toca y termina.
+/// Devuelve el código de salida del proceso.
+pub fn run_scheduled_backup() -> i32 {
+    logging::init(modules::developer::state::shared());
+    tracing::info!("Tarea programada de backup: inicio");
+
+    let config_file = match dirs::config_dir() {
+        Some(dir) => dir.join(APP_IDENTIFIER).join(".env"),
+        None => {
+            tracing::error!("No se pudo ubicar la carpeta de configuración (APPDATA)");
+            return 2;
+        }
+    };
+    if let Err(error) = load_runtime_environment_from(&config_file) {
+        tracing::error!("{error}");
+        return 2;
+    }
+    let Some(documents) = dirs::document_dir() else {
+        tracing::error!("No se pudo ubicar la carpeta Documentos");
+        return 2;
+    };
+    let default_dir = documents.join("CashFlow-Backups");
+
+    let runtime = match tokio::runtime::Runtime::new() {
+        Ok(runtime) => runtime,
+        Err(error) => {
+            tracing::error!(error = %error, "No se pudo iniciar el runtime");
+            return 2;
+        }
+    };
+    runtime.block_on(async move {
+        let url = std::env::var("DATABASE_URL").unwrap_or_default();
+        let pool = match sqlx::postgres::PgPoolOptions::new()
+            .max_connections(3)
+            .acquire_timeout(std::time::Duration::from_secs(10))
+            .connect(&url)
+            .await
+        {
+            Ok(pool) => pool,
+            Err(error) => {
+                tracing::error!(error = %error, "Tarea programada de backup: sin conexión a PostgreSQL");
+                return 1;
+            }
+        };
+        let code = match modules::backup::scheduler::run_if_due(&pool, &default_dir).await {
+            Ok(Some(kind)) => {
+                tracing::info!(kind = kind.as_str(), "Tarea programada de backup: backup realizado");
+                0
+            }
+            Ok(None) => {
+                tracing::info!("Tarea programada de backup: no hacía falta");
+                0
+            }
+            Err(error) => {
+                tracing::error!(error = %error, "Tarea programada de backup: falló");
+                1
+            }
+        };
+        pool.close().await;
+        code
+    })
+}
+
+pub const DECRYPT_BACKUP_FLAG: &str = "--decrypt-backup";
+pub const BACKUP_PASSWORD_ENV: &str = "CASHFLOW_BACKUP_PASSWORD";
+
+/// En release el programa no tiene consola propia; si se lanzó desde CMD o
+/// PowerShell, se engancha a la de ese proceso para poder mostrar mensajes.
+fn attach_parent_console() {
+    #[cfg(windows)]
+    unsafe {
+        winapi::um::wincon::AttachConsole(winapi::um::wincon::ATTACH_PARENT_PROCESS);
+    }
+}
+
+/// Recuperación a mano de un backup cifrado cuando la app no arranca:
+///
+/// ```text
+/// set CASHFLOW_BACKUP_PASSWORD=<contraseña de cifrado>
+/// "CashFlow POS.exe" --decrypt-backup cashflow_....dump.enc salida.dump
+/// ```
+///
+/// La contraseña va por variable de entorno y no como argumento, para que
+/// no quede en el historial de la consola ni en la lista de procesos.
+/// El resultado es un `.dump` que se restaura con `pg_restore`
+/// (ver `docs/RESTAURACION.md`). Devuelve el código de salida.
+pub fn run_decrypt_backup(args: &[String]) -> i32 {
+    attach_parent_console();
+    let position = args.iter().position(|arg| arg == DECRYPT_BACKUP_FLAG);
+    let (Some(source), Some(target)) = (
+        position.and_then(|index| args.get(index + 1)),
+        position.and_then(|index| args.get(index + 2)),
+    ) else {
+        eprintln!("Uso: {DECRYPT_BACKUP_FLAG} <archivo.dump.enc> <salida.dump>");
+        eprintln!("La contraseña se lee de la variable de entorno {BACKUP_PASSWORD_ENV}.");
+        return 2;
+    };
+    let Some(password) = std::env::var(BACKUP_PASSWORD_ENV).ok().filter(|p| !p.is_empty()) else {
+        eprintln!("Falta la variable de entorno {BACKUP_PASSWORD_ENV} con la contraseña de cifrado.");
+        return 2;
+    };
+    let target_path = std::path::PathBuf::from(target);
+    if target_path.exists() {
+        eprintln!("{target} ya existe; elige otro nombre para no sobrescribirlo.");
+        return 2;
+    }
+    let runtime = match tokio::runtime::Runtime::new() {
+        Ok(runtime) => runtime,
+        Err(error) => {
+            eprintln!("No se pudo iniciar: {error}");
+            return 2;
+        }
+    };
+    match runtime.block_on(modules::backup::crypto::decrypt_file(
+        std::path::PathBuf::from(source),
+        target_path,
+        password,
+    )) {
+        Ok(()) => {
+            eprintln!("Listo: {target} descifrado. Restáuralo con pg_restore.");
+            0
+        }
+        Err(error) => {
+            eprintln!("No se pudo descifrar: {error}");
+            1
+        }
+    }
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -461,6 +601,9 @@ pub fn run() {
             run_backup_now,
             list_backup_history,
             is_backup_running,
+            get_backup_task_status,
+            register_backup_task,
+            remove_backup_task,
             get_backup_secrets_status,
             set_backup_encryption_password,
             set_backup_smtp_password,

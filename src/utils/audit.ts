@@ -101,6 +101,8 @@ const ACTION_LABELS: Record<string, string> = {
   'backup.create': 'Generación',
   'backup.restore': 'Restauración',
   'backup.update': 'Configuración',
+  'backup.task_register': 'Backup con la app cerrada activado',
+  'backup.task_remove': 'Backup con la app cerrada desactivado',
   'auth.setup_admin': 'Configuración inicial',
   'auth.login': 'Inicio de sesión',
   'auth.logout': 'Cierre de sesión',
@@ -137,6 +139,7 @@ const ENTITY_TYPE_LABELS: Record<string, string> = {
   backup_settings: 'Ajustes de backup',
   app_user: 'Usuario',
   workday_device: 'Celular',
+  backup_task: 'Tarea programada de backup',
   workday_sync_policy: 'Política de firma',
 };
 

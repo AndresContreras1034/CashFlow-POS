@@ -211,6 +211,16 @@ Cada etapa se cierra solo cuando cumple su **criterio de salida**. El puntaje se
 **Criterio de salida:** con solo los logs y la auditoría se puede reconstruir un cuadre de caja de un día pasado; la restauración se ensayó y quedó documentada.
 **Notas:** Observabilidad 2→3, Respaldo 3→4, Errores 3→4, Pruebas 3→4. **Puntaje:** 81/130 ≈ **62 %**.
 
+> **Avance (2026-12-13):**
+>
+> - ✅ Logs en archivo `%LOCALAPPDATA%\CashFlow\logs`, uno por día, 14 días, con registro de pánicos (traído de `etapa1-produccion`, commit `57d5da6`).
+> - ✅ Inicio, cierre y fallos de sesión quedan en el log con el usuario, para cruzar el log técnico con la auditoría.
+> - ✅ Backup con la app cerrada: tarea programada de Windows que abre el programa con `--scheduled-backup` cada hora y decide con la misma regla que la app (`modules/backup/task.rs`, `scheduler::run_if_due`). Se activa desde Ajustes y queda en la auditoría. Probado en este equipo: el modo sin ventana arranca, conecta, decide y escribe en el log.
+> - ✅ Un solo backup a la vez entre procesos: bloqueo de PostgreSQL compartido por la app y la tarea.
+> - ✅ Recuperación de un `.dump.enc` sin la app: `--decrypt-backup` con la contraseña por variable de entorno; ensayo automático en `tests/decrypt_backup_cli.rs` (pasa sin base de datos).
+> - ✅ Procedimiento de respaldo, restauración y ensayo mensual: `docs/RESTAURACION.md`.
+> - ⏳ Pendiente: ensayo real de restauración sobre una copia de producción; pruebas de restauración en CI (no hay CI en esta rama); errores tipados en la importación de jornadas; la tarea programada no se ha registrado aún en un equipo de tienda.
+
 ### Etapa 4 — Entrega e instalación
 
 **Objetivo:** instalar y actualizar una tienda sin intervención técnica.

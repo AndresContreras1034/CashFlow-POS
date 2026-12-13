@@ -171,6 +171,7 @@ pub async fn setup(pool: &PgPool, dto: SetupDto) -> Result<SessionUser, AppError
     session::set_setup_done(true);
     let user = SessionUser::from(&row);
     session::set(user.clone());
+    tracing::info!(user = %user.username, "Configuración inicial: administrador creado y sesión iniciada");
     Ok(user)
 }
 
@@ -202,6 +203,7 @@ pub async fn login(pool: &PgPool, dto: LoginDto) -> Result<SessionUser, AppError
         other => {
             let locked =
                 with_throttle(|throttle| throttle.record_failure(&username, Instant::now()));
+            tracing::warn!(user = %username, locked, "Inicio de sesión fallido");
             let reason = match &other {
                 None => "unknown_user",
                 Some(row) if !row.is_active && password_ok => "inactive_user",
@@ -228,6 +230,7 @@ pub async fn login(pool: &PgPool, dto: LoginDto) -> Result<SessionUser, AppError
     let session_user = SessionUser::from(&user);
     session::set(session_user.clone());
     session::set_setup_done(true);
+    tracing::info!(user = %user.username, "Sesión iniciada");
     audit_standalone(
         pool,
         auth_event(
@@ -246,6 +249,7 @@ pub async fn login(pool: &PgPool, dto: LoginDto) -> Result<SessionUser, AppError
 pub async fn logout(pool: &PgPool) {
     if let Some(user) = session::current() {
         session::clear();
+        tracing::info!(user = %user.username, "Sesión cerrada");
         audit_standalone(
             pool,
             auth_event(

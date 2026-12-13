@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { BackupTaskSection } from './BackupTaskSection';
 import { open as openDialog } from '@tauri-apps/plugin-dialog';
 import {
   checkBackupEnvironment,
@@ -306,6 +307,8 @@ export const BackupSettingsForm: React.FC<Props> = ({ onToast }) => {
           </button>
         </div>
       </section>
+
+      <BackupTaskSection onToast={onToast} />
 
       <section className="settings-section">
         <h2 className="settings-section-title">Programación</h2>

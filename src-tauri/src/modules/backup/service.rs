@@ -43,8 +43,12 @@ RESTAURAR CON LA APLICACION (lo recomendado)
   PUEDE RECUPERAR. Guardala fuera de este equipo.
 
 RESTAURAR A MANO (si la aplicacion no arranca)
-  Solo para archivos .dump (sin cifrar). Un .dump.enc solo se abre con la aplicacion.
-  Desde una consola (CMD), con la ruta de PostgreSQL de tu version:
+  Si el archivo es .dump.enc, primero descifralo con el mismo programa de CashFlow:
+
+    set CASHFLOW_BACKUP_PASSWORD=TU_CONTRASENA_DE_CIFRADO
+    \"C:\\RUTA\\DE\\CashFlow POS.exe\" --decrypt-backup \"ARCHIVO.dump.enc\" \"ARCHIVO.dump\"
+
+  Con el .dump, desde una consola (CMD), con la ruta de PostgreSQL de tu version:
 
     \"C:\\Program Files\\PostgreSQL\\18\\bin\\createdb.exe\" -U postgres pos_db_recuperada
     \"C:\\Program Files\\PostgreSQL\\18\\bin\\pg_restore.exe\" -U postgres --no-owner --no-privileges -d pos_db_recuperada \"RUTA\\AL\\ARCHIVO.dump\"
@@ -364,6 +368,42 @@ pub async fn run_pre_import_backup(
 
 /// Cuerpo del backup. El llamador ya tiene el bloqueo (`acquire`).
 pub(crate) async fn run_backup_inner(
+    pool: &PgPool,
+    default_dir: &Path,
+    kind: BackupKind,
+    actor: Option<String>,
+) -> Result<BackupRecord, AppError> {
+    let _process_lock = acquire_process_lock(pool).await?;
+    run_backup_locked(pool, default_dir, kind, actor).await
+}
+
+/// Clave del bloqueo de PostgreSQL que comparten la app y la tarea
+/// programada de Windows (`--scheduled-backup`), que corren en procesos
+/// distintos y no ven el `BACKUP_LOCK` del otro.
+const PROCESS_LOCK_SQL: &str = "SELECT pg_try_advisory_lock(hashtextextended('cashflow.backup', 0))";
+
+/// Conexión que sostiene el bloqueo. Está separada del pool: al soltarla se
+/// cierra y PostgreSQL libera el bloqueo aunque el proceso muera a mitad.
+pub(crate) struct ProcessLock {
+    _connection: sqlx::PgConnection,
+}
+
+pub(crate) async fn acquire_process_lock(pool: &PgPool) -> Result<ProcessLock, AppError> {
+    let mut connection = pool.acquire().await?.detach();
+    let acquired: bool = sqlx::query_scalar(PROCESS_LOCK_SQL)
+        .fetch_one(&mut connection)
+        .await?;
+    if !acquired {
+        return Err(AppError::validation(
+            "Ya hay un backup en curso en otro proceso (la app o la tarea programada). Espera a que termine.",
+        ));
+    }
+    Ok(ProcessLock {
+        _connection: connection,
+    })
+}
+
+async fn run_backup_locked(
     pool: &PgPool,
     default_dir: &Path,
     kind: BackupKind,
