@@ -426,7 +426,7 @@ export const PurchasePanel: React.FC<PurchasePanelProps> = ({
         </div>
         <div id="purchase-sidebar-content" className="purchase-sidebar-content">
           <button type="button" className="suppliers-btn suppliers-btn-primary purchase-new-button" onClick={openCreate}>
-            Nueva lista
+            + Nueva lista
           </button>
           {creating && (
             <form
@@ -473,7 +473,9 @@ export const PurchasePanel: React.FC<PurchasePanelProps> = ({
               <button type="button" className="suppliers-btn" onClick={reloadSummaries}>Reintentar</button>
             </div>
           ) : summaries.length === 0 ? (
-            <p className="purchase-muted">Aún no tienes listas. Crea la primera para armar tu próxima compra.</p>
+            <p className="purchase-muted">
+              {scope === 'all' ? 'No hay listas guardadas.' : 'No hay listas abiertas.'}
+            </p>
           ) : (
             <nav className="purchase-list-nav" aria-label="Listas guardadas">
               {summaries.map(summary => (
@@ -513,12 +515,28 @@ export const PurchasePanel: React.FC<PurchasePanelProps> = ({
             <button type="button" className="suppliers-btn suppliers-btn-primary" onClick={refreshDetail}>Reintentar</button>
           </div>
         ) : !detail ? (
-          <div className="purchase-empty">
-            <p>Aún no tienes listas. Crea la primera para armar tu próxima compra.</p>
-            <button type="button" className="suppliers-btn suppliers-btn-primary" onClick={openCreate}>
-              Nueva lista
-            </button>
-          </div>
+          summaries.length > 0 ? (
+            <div className="purchase-empty">
+              <span className="purchase-empty-icon" aria-hidden="true">←</span>
+              <p className="purchase-empty-title">Elige una lista</p>
+              <p className="purchase-empty-text">Selecciona una lista a la izquierda para verla, editarla o imprimirla.</p>
+            </div>
+          ) : (
+            <div className="purchase-empty">
+              <span className="purchase-empty-icon" aria-hidden="true">🛒</span>
+              <p className="purchase-empty-title">Arma tu próxima compra</p>
+              <ol className="purchase-empty-steps">
+                <li>Crea una lista con un nombre, por ejemplo «Pedido del lunes».</li>
+                <li>Agrega los productos que necesitas, agrupados por proveedor.</li>
+                <li>Imprímela o envíala, y márcala como recibida cuando llegue.</li>
+              </ol>
+              {!creating && (
+                <button type="button" className="suppliers-btn suppliers-btn-primary" onClick={openCreate}>
+                  + Crear mi primera lista
+                </button>
+              )}
+            </div>
+          )
         ) : (
           <>
             <header className="purchase-detail-header">

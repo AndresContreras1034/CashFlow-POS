@@ -541,3 +541,98 @@ export const buildMetadataRows = (
     value: formatAuditValue(event.module, key, value, formatMoney),
   }));
 };
+// ============================================================
+// Días, horas y rangos rápidos (en la zona horaria del negocio)
+// ============================================================
+
+/** ISO UTC -> "YYYY-MM-DD" del día en la zona indicada, o null si no se puede. */
+export const dayKeyInZone = (iso: string | Date, timeZone: string): string | null => {
+  const date = iso instanceof Date ? iso : new Date(iso);
+  if (Number.isNaN(date.getTime())) return null;
+  try {
+    // en-CA formatea como YYYY-MM-DD.
+    return new Intl.DateTimeFormat('en-CA', {
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      timeZone,
+    }).format(date);
+  } catch {
+    return null;
+  }
+};
+
+/** Suma días a una fecha "YYYY-MM-DD" sin depender de la zona local. */
+export const shiftDay = (day: string, days: number): string => {
+  const date = new Date(`${day}T00:00:00Z`);
+  date.setUTCDate(date.getUTCDate() + days);
+  return date.toISOString().slice(0, 10);
+};
+
+/** ISO UTC -> "14:05:09" en la zona indicada. */
+export const formatAuditTime = (iso: string, timeZone: string): string => {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return iso;
+  try {
+    return new Intl.DateTimeFormat('es-CO', {
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+      hour12: false,
+      timeZone,
+    }).format(date);
+  } catch {
+    return iso;
+  }
+};
+
+/** "YYYY-MM-DD" -> "Hoy", "Ayer" o "lunes, 7 de diciembre de 2026". */
+export const formatDayHeading = (day: string, today: string | null): string => {
+  if (today && day === today) return 'Hoy';
+  if (today && day === shiftDay(today, -1)) return 'Ayer';
+  const date = new Date(`${day}T12:00:00Z`);
+  if (Number.isNaN(date.getTime())) return day;
+  const text = new Intl.DateTimeFormat('es-CO', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+    timeZone: 'UTC',
+  }).format(date);
+  return text.charAt(0).toUpperCase() + text.slice(1);
+};
+
+export type DatePreset = 'today' | '7d' | '30d';
+
+export const DATE_PRESETS: readonly { id: DatePreset; label: string; days: number }[] = [
+  { id: 'today', label: 'Hoy', days: 0 },
+  { id: '7d', label: '7 días', days: 6 },
+  { id: '30d', label: '30 días', days: 29 },
+];
+
+/** Rango inclusivo que termina hoy (en la zona del negocio). */
+export const presetRange = (
+  preset: DatePreset,
+  today: string,
+): { dateFrom: string; dateTo: string } => {
+  const days = DATE_PRESETS.find(item => item.id === preset)?.days ?? 0;
+  return { dateFrom: shiftDay(today, -days), dateTo: today };
+};
+
+/** Preset que coincide exactamente con el rango actual, si alguno. */
+export const activePreset = (
+  state: Pick<AuditFilterState, 'dateFrom' | 'dateTo'>,
+  today: string | null,
+): DatePreset | null => {
+  if (!today) return null;
+  const match = DATE_PRESETS.find(item => {
+    const range = presetRange(item.id, today);
+    return range.dateFrom === state.dateFrom && range.dateTo === state.dateTo;
+  });
+  return match?.id ?? null;
+};
+
+/** Filtros que viven en "Más filtros". */
+export const countAdvancedFilters = (state: AuditFilterState): number =>
+  [state.category, state.action, state.entityType, state.entityId]
+    .filter(value => value.trim() !== '').length + (state.sortDir === 'asc' ? 1 : 0);

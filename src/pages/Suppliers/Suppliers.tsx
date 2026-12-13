@@ -30,14 +30,29 @@ import { openExternal } from '../../utils/openExternal';
 import { errorMessage } from '../../utils/audit';
 import {
   formatSupplierConditions,
+  pluralize,
   priorityBadgeClass,
   priorityLabel,
+  supplierInitials,
 } from '../../utils/suppliers';
 import './Suppliers.css';
 
 const PAGE_SIZE = 20;
 type ActiveFilter = 'active' | 'inactive' | 'all';
 type SupplierView = 'directory' | 'call' | 'purchases';
+
+const ACTIVE_OPTIONS: { value: ActiveFilter; label: string }[] = [
+  { value: 'active', label: 'Activos' },
+  { value: 'inactive', label: 'Inactivos' },
+  { value: 'all', label: 'Todos' },
+];
+
+const PRIORITY_OPTIONS: { value: SupplierPriority | ''; label: string }[] = [
+  { value: '', label: 'Todas' },
+  { value: 'urgent', label: 'Urgente' },
+  { value: 'preferred', label: 'Preferido' },
+  { value: 'normal', label: 'Normal' },
+];
 
 type Dialog =
   | { kind: 'none' }
@@ -278,7 +293,7 @@ export default function Suppliers() {
     search !== '' || activeFilter !== 'active' || priorityFilter !== '';
 
   let statusText = '';
-  if (loading) statusText = 'Cargando…';
+  if (loading) statusText = 'Cargando proveedores…';
   else if (error) statusText = 'No se pudieron cargar los proveedores';
   else if (result) {
     statusText = `${result.total.toLocaleString('es-CO')} proveedor${
@@ -306,7 +321,7 @@ export default function Suppliers() {
           className="suppliers-btn suppliers-btn-primary"
           onClick={() => setDialog({ kind: 'create' })}
         >
-          Nuevo proveedor
+          + Nuevo proveedor
         </button>
       </header>
 
@@ -406,76 +421,94 @@ export default function Suppliers() {
           />
         </div>
       ) : (
-      <div id="suppliers-view-panel" role="tabpanel" aria-labelledby="suppliers-view-directory">
-      <div className="suppliers-export-row">
-        <SupplierCsvButton
-          disabled={loading || error !== null || result === null || result.total === 0}
-          filename={directoryExportFilename}
-          buildReport={buildDirectoryExport}
-          onSuccess={notice =>
-            notify(notice ?? 'CSV del directorio exportado', notice ? 'warning' : 'success')
-          }
-          onError={(message) => notify(message, 'error')}
-        />
-      </div>
-      <section className="suppliers-filters" aria-label="Filtros de proveedores">
-        <div className="suppliers-field suppliers-field-grow">
-          <label htmlFor="suppliers-search">Buscar</label>
+      <div
+        id="suppliers-view-panel"
+        role="tabpanel"
+        aria-labelledby="suppliers-view-directory"
+        className="suppliers-directory"
+      >
+      <section className="suppliers-toolbar" aria-label="Filtros de proveedores">
+        <div className="suppliers-search">
+          <span className="suppliers-search-icon" aria-hidden="true">⌕</span>
           <input
             id="suppliers-search"
-            className="suppliers-input"
-            type="text"
+            className="suppliers-search-input"
+            type="search"
             maxLength={100}
-            placeholder="Nombre, contacto, documento, teléfono o email…"
+            aria-label="Buscar proveedores"
+            placeholder="Buscar por nombre, contacto, documento, teléfono o email…"
             value={searchInput}
             onChange={event => setSearchInput(event.target.value)}
+            onKeyDown={event => {
+              if (event.key === 'Escape' && searchInput) {
+                event.stopPropagation();
+                setSearchInput('');
+              }
+            }}
+          />
+          {searchInput && (
+            <button
+              type="button"
+              className="suppliers-search-clear"
+              aria-label="Borrar búsqueda"
+              onClick={() => setSearchInput('')}
+            >
+              ×
+            </button>
+          )}
+        </div>
+
+        <div className="suppliers-segmented" role="group" aria-label="Estado">
+          {ACTIVE_OPTIONS.map(option => (
+            <button
+              key={option.value}
+              type="button"
+              className="suppliers-segment"
+              aria-pressed={activeFilter === option.value}
+              onClick={() => setActiveFilter(option.value)}
+            >
+              {option.label}
+            </button>
+          ))}
+        </div>
+
+        <div className="suppliers-pills" role="group" aria-label="Prioridad">
+          {PRIORITY_OPTIONS.map(option => (
+            <button
+              key={option.value || 'all'}
+              type="button"
+              className={`suppliers-pill suppliers-pill--${option.value || 'all'}`}
+              aria-pressed={priorityFilter === option.value}
+              onClick={() => setPriorityFilter(option.value)}
+            >
+              {option.label}
+            </button>
+          ))}
+        </div>
+
+        <div className="suppliers-toolbar-end">
+          <SupplierCsvButton
+            disabled={loading || error !== null || result === null || result.total === 0}
+            filename={directoryExportFilename}
+            buildReport={buildDirectoryExport}
+            onSuccess={notice =>
+              notify(notice ?? 'CSV del directorio exportado', notice ? 'warning' : 'success')
+            }
+            onError={(message) => notify(message, 'error')}
           />
         </div>
-
-        <div className="suppliers-field">
-          <label htmlFor="suppliers-active">Estado</label>
-          <select
-            id="suppliers-active"
-            className="suppliers-input"
-            value={activeFilter}
-            onChange={event => setActiveFilter(event.target.value as ActiveFilter)}
-          >
-            <option value="active">Activos</option>
-            <option value="inactive">Inactivos</option>
-            <option value="all">Todos</option>
-          </select>
-        </div>
-
-        <div className="suppliers-field">
-          <label htmlFor="suppliers-priority">Prioridad</label>
-          <select
-            id="suppliers-priority"
-            className="suppliers-input"
-            value={priorityFilter}
-            onChange={event =>
-              setPriorityFilter(event.target.value as SupplierPriority | '')
-            }
-          >
-            <option value="">Todas</option>
-            <option value="normal">Normal</option>
-            <option value="preferred">Preferido</option>
-            <option value="urgent">Urgente</option>
-          </select>
-        </div>
-
-        <button
-          type="button"
-          className="suppliers-btn"
-          disabled={!filtersActive}
-          onClick={handleClearFilters}
-        >
-          Limpiar
-        </button>
       </section>
 
-      <p className="suppliers-status" role="status" aria-live="polite">
-        {statusText}
-      </p>
+      <div className="suppliers-status-row">
+        <p className="suppliers-status" role="status" aria-live="polite">
+          {statusText}
+        </p>
+        {filtersActive && (
+          <button type="button" className="suppliers-clear-link" onClick={handleClearFilters}>
+            Limpiar filtros
+          </button>
+        )}
+      </div>
 
       {error && (
         <div className="suppliers-error" role="alert">
@@ -490,19 +523,43 @@ export default function Suppliers() {
         </div>
       )}
 
+      {loading && !result && !error && (
+        <div className="suppliers-table-wrap suppliers-skeleton" aria-hidden="true">
+          {Array.from({ length: 6 }, (_, index) => (
+            <div key={index} className="suppliers-skeleton-row">
+              <span className="suppliers-skeleton-avatar" />
+              <span style={{ width: '28%' }} />
+              <span style={{ width: '18%' }} />
+              <span style={{ width: '12%' }} />
+              <span style={{ flex: 1 }} />
+            </div>
+          ))}
+        </div>
+      )}
+
       {!error && !loading && suppliers.length === 0 && (
         <div className="suppliers-empty">
+          <span className="suppliers-empty-icon" aria-hidden="true">🚚</span>
           {filtersActive ? (
-            'Ningún proveedor coincide con los filtros.'
+            <>
+              <p className="suppliers-empty-title">Ningún proveedor coincide con los filtros</p>
+              <p className="suppliers-empty-text">Prueba con otra búsqueda o quita algún filtro.</p>
+              <button type="button" className="suppliers-btn" onClick={handleClearFilters}>
+                Limpiar filtros
+              </button>
+            </>
           ) : (
             <>
-              <p>Aún no hay proveedores registrados.</p>
+              <p className="suppliers-empty-title">Aún no hay proveedores registrados</p>
+              <p className="suppliers-empty-text">
+                Registra a quién le compras para saber a quién llamar cuando algo se agote.
+              </p>
               <button
                 type="button"
                 className="suppliers-btn suppliers-btn-primary"
                 onClick={() => setDialog({ kind: 'create' })}
               >
-                Registrar el primer proveedor
+                + Registrar el primer proveedor
               </button>
             </>
           )}
@@ -516,18 +573,18 @@ export default function Suppliers() {
               ? 'suppliers-results suppliers-results--loading'
               : 'suppliers-results'
           }
+          aria-busy={loading}
         >
           <div className="suppliers-table-wrap">
             <table className="suppliers-table">
               <thead>
                 <tr>
-                  <th>Proveedor</th>
-                  <th>Contacto</th>
-                  <th>Prioridad</th>
-                  <th>Productos</th>
-                  <th>Stock</th>
-                  <th>Condiciones</th>
-                  <th>Estado</th>
+                  <th scope="col">Proveedor</th>
+                  <th scope="col">Contacto</th>
+                  <th scope="col">Catálogo</th>
+                  <th scope="col">Stock</th>
+                  <th scope="col">Condiciones</th>
+                  <th scope="col"><span className="suppliers-sr-only">Abrir</span></th>
                 </tr>
               </thead>
               <tbody>
@@ -536,9 +593,21 @@ export default function Suppliers() {
                   if (supplier.email) subContactParts.push(supplier.email);
                   if (supplier.city) subContactParts.push(supplier.city);
                   const subContact = subContactParts.join(' · ');
-
+                  const conditions = formatSupplierConditions(
+                    supplier.lead_time_days,
+                    supplier.payment_terms_days,
+                  );
+                  const hasCatalog = supplier.variant_count > 0 || supplier.category_count > 0;
                   const hasStockAlerts =
                     supplier.out_of_stock_count > 0 || supplier.low_stock_count > 0;
+                  const subName = [
+                    supplier.contact_name,
+                    supplier.document_type && supplier.document_number
+                      ? `${supplier.document_type} ${supplier.document_number}`
+                      : null,
+                  ]
+                    .filter(Boolean)
+                    .join(' · ');
 
                   return (
                     <tr
@@ -551,46 +620,63 @@ export default function Suppliers() {
                       onClick={() => setDialog({ kind: 'detail', id: supplier.id })}
                     >
                       <td>
-                        <button
-                          type="button"
-                          className="suppliers-link"
-                          onClick={event => {
-                            event.stopPropagation();
-                            setDialog({ kind: 'detail', id: supplier.id });
-                          }}
-                        >
-                          {supplier.name}
-                        </button>
-                        {(supplier.contact_name ||
-                          (supplier.document_type && supplier.document_number)) && (
-                          <span className="suppliers-sub">
-                            {[
-                              supplier.contact_name,
-                              supplier.document_type && supplier.document_number
-                                ? `${supplier.document_type} ${supplier.document_number}`
-                                : null,
-                            ]
-                              .filter(Boolean)
-                              .join(' · ')}
+                        <div className="suppliers-identity">
+                          <span
+                            className={`suppliers-avatar suppliers-avatar--${supplier.priority}`}
+                            aria-hidden="true"
+                          >
+                            {supplierInitials(supplier.name)}
+                          </span>
+                          <div className="suppliers-identity-text">
+                            <div className="suppliers-name-line">
+                              <button
+                                type="button"
+                                className="suppliers-link"
+                                onClick={event => {
+                                  event.stopPropagation();
+                                  setDialog({ kind: 'detail', id: supplier.id });
+                                }}
+                              >
+                                {supplier.name}
+                              </button>
+                              {supplier.priority !== 'normal' && (
+                                <span className={priorityBadgeClass(supplier.priority)}>
+                                  {priorityLabel(supplier.priority)}
+                                </span>
+                              )}
+                              {!supplier.is_active && (
+                                <span className="suppliers-badge">Inactivo</span>
+                              )}
+                            </div>
+                            {subName && <span className="suppliers-sub">{subName}</span>}
+                          </div>
+                        </div>
+                      </td>
+
+                      <td>
+                        {supplier.phone ? (
+                          <span className="suppliers-phone">{supplier.phone}</span>
+                        ) : (
+                          <span className="suppliers-none">Sin teléfono</span>
+                        )}
+                        {subContact && (
+                          <span className="suppliers-sub suppliers-ellipsis" title={subContact}>
+                            {subContact}
                           </span>
                         )}
                       </td>
 
                       <td>
-                        {supplier.phone ?? '—'}
-                        {subContact && (
-                          <span className="suppliers-sub">{subContact}</span>
+                        {hasCatalog ? (
+                          <>
+                            {pluralize(supplier.variant_count, 'producto', 'productos')}
+                            <span className="suppliers-sub">
+                              {pluralize(supplier.category_count, 'categoría', 'categorías')}
+                            </span>
+                          </>
+                        ) : (
+                          <span className="suppliers-none">Sin productos vinculados</span>
                         )}
-                      </td>
-
-                      <td>
-                        <span className={priorityBadgeClass(supplier.priority)}>
-                          {priorityLabel(supplier.priority)}
-                        </span>
-                      </td>
-
-                      <td>
-                        {supplier.variant_count} var · {supplier.category_count} cat
                       </td>
 
                       <td>
@@ -599,9 +685,7 @@ export default function Suppliers() {
                             {supplier.out_of_stock_count > 0 && (
                               <span className="suppliers-badge suppliers-badge-out">
                                 {supplier.out_of_stock_count}{' '}
-                                {supplier.out_of_stock_count === 1
-                                  ? 'agotado'
-                                  : 'agotados'}
+                                {supplier.out_of_stock_count === 1 ? 'agotado' : 'agotados'}
                               </span>
                             )}
                             {supplier.low_stock_count > 0 && (
@@ -611,29 +695,22 @@ export default function Suppliers() {
                               </span>
                             )}
                           </div>
+                        ) : hasCatalog ? (
+                          <span className="suppliers-ok">✓ Al día</span>
                         ) : (
-                          '—'
+                          <span className="suppliers-none">—</span>
                         )}
                       </td>
 
                       <td>
-                        {formatSupplierConditions(
-                          supplier.lead_time_days,
-                          supplier.payment_terms_days,
+                        {conditions && conditions !== '—' ? (
+                          conditions
+                        ) : (
+                          <span className="suppliers-none">Sin definir</span>
                         )}
                       </td>
 
-                      <td>
-                        <span
-                          className={
-                            supplier.is_active
-                              ? 'suppliers-badge suppliers-badge-ok'
-                              : 'suppliers-badge'
-                          }
-                        >
-                          {supplier.is_active ? 'Activo' : 'Inactivo'}
-                        </span>
-                      </td>
+                      <td className="suppliers-chevron" aria-hidden="true">›</td>
                     </tr>
                   );
                 })}
@@ -643,27 +720,29 @@ export default function Suppliers() {
         </div>
       )}
 
-      <nav className="suppliers-pagination" aria-label="Paginación">
-        <button
-          type="button"
-          className="suppliers-btn"
-          disabled={loading || page <= 1}
-          onClick={() => setPage(current => current - 1)}
-        >
-          ← Anterior
-        </button>
-        <span>
-          Página {page} de {totalPages}
-        </span>
-        <button
-          type="button"
-          className="suppliers-btn"
-          disabled={loading || !result || page >= totalPages}
-          onClick={() => setPage(current => current + 1)}
-        >
-          Siguiente →
-        </button>
-      </nav>
+      {result && totalPages > 1 && (
+        <nav className="suppliers-pagination" aria-label="Paginación">
+          <button
+            type="button"
+            className="suppliers-btn"
+            disabled={loading || page <= 1}
+            onClick={() => setPage(current => current - 1)}
+          >
+            ← Anterior
+          </button>
+          <span>
+            Página {page} de {totalPages}
+          </span>
+          <button
+            type="button"
+            className="suppliers-btn"
+            disabled={loading || page >= totalPages}
+            onClick={() => setPage(current => current + 1)}
+          >
+            Siguiente →
+          </button>
+        </nav>
+      )}
       </div>
       )}
 
@@ -684,7 +763,7 @@ export default function Suppliers() {
 
       {dialog.kind === 'edit' && (
         <Modal
-          title={`Editar proveedor #${dialog.supplier.id}`}
+          title={`Editar «${dialog.supplier.name}»`}
           onClose={closeDialog}
           width={720}
         >
@@ -704,7 +783,7 @@ export default function Suppliers() {
 
       {dialog.kind === 'detail' && (
         <Modal
-          title={`Proveedor #${dialog.id}`}
+          title="Detalle del proveedor"
           onClose={closeDialog}
           width={960}
         >

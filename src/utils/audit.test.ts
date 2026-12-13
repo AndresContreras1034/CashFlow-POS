@@ -2,6 +2,13 @@ import { describe, expect, it } from 'vitest';
 import type { AuditEvent } from '../types';
 import {
   actionLabel,
+  activePreset,
+  countAdvancedFilters,
+  dayKeyInZone,
+  formatAuditTime,
+  formatDayHeading,
+  presetRange,
+  shiftDay,
   buildAuditFilter,
   buildChangeRows,
   buildMetadataRows,
@@ -300,5 +307,44 @@ describe('buildMetadataRows', () => {
 
   it('devuelve [] sin metadata', () => {
     expect(buildMetadataRows(baseEvent, money)).toStrictEqual([]);
+  });
+});
+describe('días y rangos rápidos', () => {
+  it('dayKeyInZone usa la zona del negocio', () => {
+    // 03:00 UTC del 10 de dic. todavía es 9 de dic. en Bogotá (UTC-5).
+    expect(dayKeyInZone('2026-12-10T03:00:00Z', 'America/Bogota')).toBe('2026-12-09');
+    expect(dayKeyInZone('2026-12-10T03:00:00Z', 'UTC')).toBe('2026-12-10');
+    expect(dayKeyInZone('no-es-fecha', 'UTC')).toBeNull();
+    expect(dayKeyInZone('2026-12-10T03:00:00Z', 'Zona/Inexistente')).toBeNull();
+  });
+
+  it('shiftDay cruza meses y años', () => {
+    expect(shiftDay('2026-01-01', -1)).toBe('2025-12-31');
+    expect(shiftDay('2024-02-28', 1)).toBe('2024-02-29');
+  });
+
+  it('formatAuditTime muestra la hora local en 24 h', () => {
+    expect(formatAuditTime('2026-12-10T19:05:09Z', 'America/Bogota')).toBe('14:05:09');
+  });
+
+  it('formatDayHeading dice Hoy, Ayer o la fecha larga', () => {
+    expect(formatDayHeading('2026-12-10', '2026-12-10')).toBe('Hoy');
+    expect(formatDayHeading('2026-12-09', '2026-12-10')).toBe('Ayer');
+    expect(formatDayHeading('2026-12-07', '2026-12-10')).toMatch(/^Lunes, 7 de diciembre de 2026$/);
+  });
+
+  it('presetRange y activePreset son inversos', () => {
+    expect(presetRange('today', '2026-12-10')).toEqual({ dateFrom: '2026-12-10', dateTo: '2026-12-10' });
+    expect(presetRange('7d', '2026-12-10')).toEqual({ dateFrom: '2026-12-04', dateTo: '2026-12-10' });
+    expect(activePreset(presetRange('30d', '2026-12-10'), '2026-12-10')).toBe('30d');
+    expect(activePreset({ dateFrom: '2026-12-01', dateTo: '2026-12-10' }, '2026-12-10')).toBeNull();
+    expect(activePreset({ dateFrom: '', dateTo: '' }, null)).toBeNull();
+  });
+
+  it('countAdvancedFilters cuenta solo los filtros avanzados', () => {
+    expect(countAdvancedFilters(EMPTY_FILTER)).toBe(0);
+    expect(
+      countAdvancedFilters({ ...EMPTY_FILTER, module: 'sales', action: 'open', sortDir: 'asc' }),
+    ).toBe(2);
   });
 });

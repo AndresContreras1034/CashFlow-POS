@@ -84,3 +84,22 @@ export const buildRestockMessage = ({
   const urgencyText = RESTOCK_URGENCY_LABELS[urgency];
   return `Solicitar ${productName}${variantText}${supplierText}: ${urgencyText} · ${suggestedQty} unidades.`;
 };
+
+// Palabras que no aportan a las iniciales ("Distribuidora de Dulces S.A.S." -> "DD").
+const INITIALS_STOPWORDS = new Set(['de', 'del', 'la', 'las', 'el', 'los', 'y', 'e', 'sas', 's.a.s.', 'sa', 's.a.', 'ltda', 'ltda.']);
+
+/** Hasta dos iniciales para el avatar del proveedor. */
+export const supplierInitials = (name: string): string => {
+  const words = name
+    .trim()
+    .split(/\s+/)
+    .filter(word => word && !INITIALS_STOPWORDS.has(word.toLowerCase()));
+  const letters = words
+    .map(word => word.match(/[\p{L}\p{N}]/u)?.[0] ?? '')
+    .filter(Boolean);
+  return letters.slice(0, 2).join('').toUpperCase() || '?';
+};
+
+/** "1 producto" / "12 productos". */
+export const pluralize = (count: number, singular: string, plural: string): string =>
+  `${count.toLocaleString('es-CO')} ${count === 1 ? singular : plural}`;
