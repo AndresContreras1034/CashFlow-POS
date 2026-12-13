@@ -213,3 +213,30 @@ Verificación local: `tsc` ✅, vitest 332/332 ✅, clippy `-D warnings` ✅, `c
 | 8 | Despliegue y actualización | 1 | **3** (sube a 4 con la primera publicación real y la firma Authenticode) |
 
 **Puntaje ponderado: 89 / 130 = 68 %.** Queda un bloqueante, el offline móvil (etapa 4). Para un piloto de **retail de escritorio** (sin la dimensión 3): 83 / 115 = **72 %**.
+
+---
+
+## 10. Avance — Etapa 4: app móvil de rutas (rama `etapa4-movil`)
+
+| Hallazgo original | Corrección (`c3990be`) |
+|---|---|
+| Venta sin transacción: dos toques rápidos podían vender dos veces el mismo stock | Escrituras en fila (una a la vez). El plugin SQL no garantiza la misma conexión, así que `BEGIN/COMMIT` no es fiable; cada escritura es una sola sentencia y las de varios pasos son idempotentes |
+| Id de la venta con `SELECT MAX(id)` | `INSERT … RETURNING id` |
+| Esquema solo con `CREATE IF NOT EXISTS`, sin migraciones | `PRAGMA user_version` + lista de migraciones; la 1 es el esquema actual (los celulares instalados no cambian). Datos de una versión más nueva no se abren |
+| Si se pierde el celular, se pierden las ventas no enviadas | **Respaldo del celular** en *Mi jornada*: archivo con todo (ventas pendientes incluidas) para Drive/correo, aviso si hay ventas sin enviar y el último respaldo tiene más de 4 horas, y restauración en un celular nuevo conservando los ids |
+
+Pruebas contra SQLite real: 8 nuevas (sobreventa simultánea, ids distintos, migraciones nuevas y rechazadas, respaldo y restauración). Vitest 340/340 ✅, `tsc` ✅.
+
+### Lo que queda
+
+- **No se ha probado en un celular real:** compilación Android, guardar el archivo con el selector del sistema y restaurar.
+- **El respaldo es manual:** sin internet no hay sincronización automática. Es el diseño actual (envío por archivo de jornada); una sincronización en línea sería un proyecto aparte.
+- **El README todavía lo describe como prototipo (*mock*):** cambiarlo es decisión del negocio después de un piloto.
+
+### Notas actualizadas
+
+| # | Dimensión | Antes | Después |
+|---|---|---|---|
+| 3 | Offline y sincronización (rutas) | 2 🔴 | **3** (sube a 4 tras un piloto en celulares reales) |
+
+**Puntaje ponderado: 92 / 130 = 71 %.** Ya **no quedan dimensiones bloqueantes** (ninguna en 2 o menos entre las de peso x3). Retail de escritorio: 83 / 115 = **72 %**.
