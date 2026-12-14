@@ -43,6 +43,9 @@ async function keyStatus() {
 }
 
 async function issue({ kind, installationId, licensee, expires }) {
+  // Una licencia firmada con otra clave no la acepta la app: mejor no crearla.
+  const key = await keyStatus();
+  if (!key.ok) throw new Error(key.message);
   const id = String(installationId ?? '').trim();
   const name = String(licensee ?? '').trim();
   if (!id) throw new Error('Escribe el ID de instalación.');
