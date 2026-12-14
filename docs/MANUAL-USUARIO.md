@@ -1,219 +1,586 @@
-# Manual del vendedor — app del celular
+# Manual del vendedor de la aplicación móvil CashFlow POS
 
-Para vendedores de ruta. La app sirve para vender en las tiendas, anotar las
-visitas y enviarle el día al administrador. **Funciona sin internet.**
+## Acerca de este manual
 
-> **Importante:** la app todavía **no se ha probado en un celular real**. Lo
-> principal se probó en un celular simulado en un computador. Lo marcado con
-> ⚠️ no se probó ni siquiera ahí: si algo no sale como dice, avisa.
+Este manual es para vendedores de ruta. La aplicación sirve para vender en las tiendas, anotar las visitas, llevar las existencias que carga cada vendedor y entregar el trabajo del día al administrador. Funciona sin internet.
 
-## Lo más importante, en corto
+Describe la versión del código del 14 de diciembre de 2026. La aplicación **todavía no se ha probado en un celular real**. Una parte se probó en un celular simulado en un computador. Las funciones marcadas con la palabra *Sin probar:* no se han ejecutado ni siquiera ahí: se describen según lo que hace el programa, y si algo no sale como dice, avisa al administrador.
 
-1. Carga el inventario que te manda el administrador.
-2. Vende desde **Vender**.
-3. Al terminar, en **Jornada**, toca **Cerrar jornada y guardar** y **envía el
-   archivo** al administrador antes de cerrar otra jornada.
-4. Guarda un respaldo seguido: tus ventas sin enviar solo están en tu celular.
-5. **No desinstales la app ni borres sus datos**: se pierde todo lo que no hayas
-   enviado.
+Los textos en **negrita** son los que aparecen en la pantalla. Los valores de los ejemplos son inventados.
 
-## 1. La primera vez
+### Lo más importante
 
-Antes de empezar, pide tu **ID de vendedor** al administrador.
+1. Carga el inventario que te manda el administrador antes de salir.
+2. Antes de confirmar una venta, revisa la tienda.
+3. Al terminar el día, cierra la jornada, guarda el archivo y **envíalo**. La aplicación no lo envía sola.
+4. Guarda respaldos seguido: las ventas sin enviar solo están en tu celular.
+5. No desinstales la aplicación ni borres sus datos sin hablar con el administrador.
 
-En la pantalla **Configura tu celular**:
+### Lo que la aplicación no hace
 
-1. Escribe **Tu nombre**.
-2. Escribe **Tu ID de vendedor**, exactamente igual al que creó el administrador.
-3. Toca **Empezar**.
+Tabla: Funciones que el vendedor no tiene en el celular
 
-**Revisa bien antes de tocar Empezar:** la app no tiene una opción para cambiar
-el nombre o el ID después.
-
-La app te ofrece una capacitación. Toca **Empezar capacitación** o **Más
-tarde**; puedes abrirla después desde **Inicio**.
-
-### Los botones de abajo
-
-| Botón | Para qué |
+| Función | Qué hacer en su lugar |
 |---|---|
-| **Inicio** | Resumen: ventas por enviar, tiendas y visitas de hoy |
-| **Vender** | Hacer una venta |
-| **Inventario** | Ver productos y cuántos te quedan |
-| **Historial** | Ver ventas hechas y sacar facturas |
-| **Visitas** | Crear tiendas y anotar cómo te fue |
-| **Jornada** | Enviar el día, recibir inventario y hacer respaldos |
+| Dar descuentos | Consulta al administrador antes de vender |
+| Anular o devolver una venta | Anota el número de la venta y avísale al administrador |
+| Ventas de cortesía | Requieren autorización del responsable |
+| Imprimir tiquetes | Saca la factura en PDF desde **Historial** |
+| Elegir o registrar el cliente de una venta | La venta queda como **Consumidor final** |
+| Cambiar precios o crear productos | Llegan con el inventario del administrador |
+| Editar o borrar una tienda | Revisa bien los datos antes de crearla |
+| Enviar archivos | Envíalos tú por el medio que te indiquen |
 
-## 2. Cargar el inventario
+## Antes de empezar
 
-El administrador te envía un archivo (en su computador: **Trabajadores →
-Enviar inventario → Descargar inventario**). Guárdalo en tu celular, por
-ejemplo en Descargas.
+### Qué necesitas
 
-1. Entra a **Jornada**.
-2. En **Recibir inventario**, toca **Elegir archivo de inventario**.
-3. Escoge el archivo.
+- La aplicación instalada en tu celular Android.
+- Tu **ID de vendedor**, que te da el administrador.
+- El archivo de inventario que genera el administrador.
+- Una forma de enviarle archivos, por ejemplo correo o mensajería.
 
-Debe salir: *«Inventario del (fecha) aplicado a (número) producto(s).»* Si además
-dice *«Sin precio, no se agregaron: …»*, avísale al administrador: esos
-productos no se pueden vender.
+### Cuándo se necesita internet
 
-Carga el inventario cada vez que te manden uno nuevo, idealmente **antes de
-empezar a vender**.
+Tabla: Uso de internet según la tarea
 
-## 3. Crear una tienda ⚠️
+| Tarea | Necesita internet |
+|---|---|
+| Vender, ver el inventario y el historial | No |
+| Registrar visitas y cerrar la jornada | No |
+| Ver el mapa de una tienda | Sí |
+| Abrir la ruta en Google Maps | Sí |
+| Enviar el archivo o subir un respaldo | Sí |
+
+## Primer uso
+
+### Configurar el celular
+
+La primera vez aparece la pantalla **Configura tu celular**.
+
+Tabla: Campos de la pantalla de configuración
+
+| Campo o botón | Qué significa |
+|---|---|
+| **Tu nombre** | Tu nombre completo. Aparece en el saludo y en tus jornadas. Máximo 120 caracteres |
+| **Tu ID de vendedor** | El código que creó el administrador para ti, por ejemplo `w1`. Máximo 60 caracteres |
+| **Empezar** | Guarda los datos y abre la aplicación |
+
+1. Escribe tu nombre.
+2. Escribe tu ID exactamente como te lo dieron, respetando mayúsculas y minúsculas.
+3. Revisa los dos datos.
+4. Toca **Empezar**.
+
+**La aplicación no ofrece cambiar el nombre ni el ID después.** Si te equivocas de ID, el administrador no podrá relacionar tu jornada con tu perfil: avísale antes de empezar a vender.
+
+Si falta un dato aparece **Escribe tu ID y tu nombre.** Si aparece **El celular no pudo guardar tus datos.**, libera espacio en el celular e intenta otra vez.
+
+### La invitación a la capacitación
+
+Después aparece **Bienvenido a CashFlow POS**.
+
+- **Empezar capacitación** abre las lecciones.
+- **Más tarde** cierra el aviso. Puedes abrir la capacitación desde **Inicio**.
+
+## Cómo está organizada la aplicación
+
+Arriba aparece el nombre del negocio con el texto **Portal de ruta**; al tocarlo vuelves a **Inicio**. A la derecha están tus iniciales. Abajo hay seis botones.
+
+Tabla: Botones de la barra inferior
+
+| Botón | Para qué sirve |
+|---|---|
+| **Inicio** | Resumen de lo pendiente y accesos rápidos |
+| **Vender** | Registrar una venta |
+| **Inventario** | Consultar productos, precios y existencias |
+| **Historial** | Consultar ventas y guardar facturas |
+| **Visitas** | Crear tiendas y anotar el resultado de una visita |
+| **Jornada** | Cerrar el día, recibir inventario y hacer respaldos |
+
+### La pantalla de inicio
+
+Tabla: Elementos de la pantalla de inicio
+
+| Elemento | Qué muestra o hace |
+|---|---|
+| **Hola, (tu nombre)** | Saludo con tu primer nombre |
+| **Ventas por enviar** | Dinero de las ventas que todavía no has entregado |
+| **venta(s)** e **informe(s)** | Cuántas ventas y visitas están pendientes |
+| **+ Nueva venta** | Abre **Vender** |
+| **Cerrar jornada** | Abre **Jornada**. Solo aparece si hay algo pendiente |
+| **Tiendas en tu ruta** | Número de tiendas; al tocarlo abre **Mis tiendas** |
+| **Visitas de hoy** | Informes de visita de hoy |
+| **Registrar visita** | Abre **Visitas** |
+| **Mis tiendas** | Ubicaciones y ruta del día |
+| **Capacitación** | Lecciones y glosario |
+
+Al final se lee tu nombre, tu cargo y tu ID.
+
+Al abrir la aplicación, las cifras pueden tardar unos segundos en aparecer.
+
+## Tiendas y ruta
 
 Para vender necesitas al menos una tienda.
 
-1. Entra a **Visitas** y toca **+ Crear tienda**.
-2. Llena **Nombre**, **Dirección** y **Municipio**.
-3. Toca el mapa para marcar dónde queda. El mapa necesita internet para verse.
-4. Toca **Crear y asignar a mi ruta**.
+### Crear una tienda
 
-Revisa los datos: la app no permite editar ni borrar una tienda.
+*Sin probar:* la creación de tiendas.
 
-## 4. Vender (sirve sin internet)
+1. Toca **Visitas**.
+2. Toca **+ Crear tienda**. Para arrepentirte toca **Cancelar nueva tienda**.
+3. Llena los campos.
+4. Toca el mapa en el lugar donde está la tienda. Debajo aparecen las coordenadas.
+5. Toca **Crear y asignar a mi ruta**.
 
-1. Entra a **Vender**.
-2. Arriba, en **Vender en**, escoge la tienda. **Revísala siempre.**
-3. Toca cada producto para agregarlo; cada toque suma una unidad. También puedes
-   escribir en **Buscar producto…**. Un producto **Agotado** no se puede vender.
-4. Toca **Ver carrito**.
-   - Cambia cantidades con **−** y **+**.
-   - Quita un producto con **✕**.
-   - **Vaciar carrito** pide tocar otra vez (**¿Seguro?**).
-5. En **Pago**:
-   - Escoge **Efectivo**, **Tarjeta** o **Transferencia**.
-   - Toca **Llenar con el total**, o escribe el valor.
-   - Si paga de dos formas, toca **+ Agregar forma de pago**.
-   - En efectivo, puedes llenar **Recibido en efectivo** (o **Exacto**) para ver
-     el **Vuelto**.
-6. **No marques «Imprimir al confirmar»**: el celular no imprime.
-7. Toca **Confirmar venta**. El botón solo funciona cuando los pagos están
-   completos.
-8. Espera el mensaje **«Venta #… registrada correctamente»**. Para la siguiente,
-   toca **Nueva venta**.
+Tabla: Campos de una tienda nueva
 
-**Descuentos y anulaciones:** desde tu celular no se pueden hacer. Si te
-equivocaste en una venta, anota el número y avísale al administrador.
+| Campo | Qué escribir | Límite |
+|---|---|---|
+| **Nombre** | Nombre con el que reconoces la tienda | 100 caracteres |
+| **Dirección** | Dirección o señas para llegar | 160 caracteres |
+| **Municipio** | Municipio; sirve para filtrar la lista | 80 caracteres |
+| **Ubicación** | Punto marcado en el mapa. Dice **Ubicación sin marcar** hasta que lo toques | Obligatorio |
 
-## 5. Ver ventas y sacar factura
+Al guardar aparece **(nombre) se creó y quedó asignada a tu ruta.**
 
-En **Historial** puedes ver **Hoy**, **Ayer**, **7 días** o **Todo**, y buscar
-con **Filtros**.
+Tabla: Errores al crear una tienda
 
-Toca una venta para ver el detalle. **Descargar factura PDF** ⚠️ guarda la
-factura en el celular (puedes escoger **Vertical** u **Horizontal**); después la
-compartes desde tus archivos.
-
-## 6. Visitas ⚠️
-
-Anota las visitas **sin venta**. Las ventas ya quedan registradas solas.
-
-1. Entra a **Visitas**.
-2. Escoge la **Tienda asignada** y la **Fecha de visita**.
-3. En **Resultado**: **Local cerrado**, **Sin venta**, **No encontrado** o
-   **Reagendar visita**.
-4. Si es **Sin venta**, escoge el **Motivo**: Local cerrado, Tiene inventario,
-   Precio, Dueño ausente u Otro motivo.
-5. Si quieres, escribe **Observaciones**.
-6. Toca **Guardar informe**.
-
-Si guardas otro informe de la misma tienda el mismo día, reemplaza al anterior.
-
-### Tu ruta ⚠️
-
-En **Inicio → Mis tiendas** ves cuáles están **Pendientes** y cuáles ya tienen
-**Venta hoy** o informe. **Hacer ruta** abre Google Maps (necesita internet). Si
-hay varias etapas, ábrelas en orden.
-
-## 7. Cerrar la jornada y enviar
-
-Hazlo al terminar el día.
-
-1. Entra a **Jornada**. Revisa la línea que dice cuántas ventas e informes vas a
-   enviar y por cuánto.
-2. Toca **Cerrar jornada y guardar**.
-3. El celular abre su pantalla para guardar archivos. Escoge la carpeta (por
-   ejemplo Descargas) y toca **Guardar** (puede decir **Save**).
-4. Debe salir: *«Se guardó jornada-….json. Envíalo a tu administrador.»*
-5. **La app no lo envía sola.** Mándale el archivo al administrador por
-   WhatsApp, correo o como él te indique.
-
-Cuidados:
-
-- Si saliste sin guardar (*«No guardaste el archivo»*), toca **Volver a guardar
-  la última**.
-- **Envía el archivo antes de cerrar otra jornada.** «Volver a guardar la última»
-  solo recupera la más reciente.
-- Si tienes varios días sin enviar, salen todos en un solo archivo.
-- Si el archivo quedó en **0 bytes** (vacío), vuelve a guardarlo antes de
-  enviarlo.
-- No cambies nada dentro del archivo: va firmado y el computador lo rechaza.
-
-## 8. Vincular tu celular con el computador ⚠️
-
-Solo se hace una vez, **la primera vez que envías una jornada**.
-
-1. En **Jornada** busca **Huella de este celular** (algo como
-   `AB12-CD34-EF56-7890`).
-2. Díctasela al administrador o mándale una foto.
-3. Él abre tu archivo en el computador, comprueba que la huella es la misma y
-   toca **Vincular este celular**. Después agrega la jornada.
-
-Si reinstalas la app o cambias de celular, **la huella cambia**. Avísale al
-administrador: primero debe quitar el vínculo anterior y luego vincular el nuevo.
-
-## 9. Respaldo
-
-El respaldo es una copia de todo lo que tienes en la app. Sirve si el celular se
-daña o se pierde.
-
-### Guardarlo
-
-1. **Jornada → Respaldo del celular → Guardar respaldo**.
-2. Escoge dónde guardarlo y toca **Guardar**.
-3. **Sácalo del celular:** súbelo a Drive o envíatelo por correo. Si se queda
-   solo en el celular y el celular se pierde, no sirve.
-
-Haz uno al menos cada día que vendas. La app te avisa (**Guarda uno ahora**) si
-tienes ventas sin enviar y llevas más de 4 horas sin respaldo.
-
-### Restaurarlo en un celular nuevo ⚠️
-
-Solo funciona en un celular nuevo o con la app recién instalada, **sin ventas,
-visitas ni tiendas**.
-
-1. Abre la app y escribe **el mismo nombre y el mismo ID** de antes.
-2. **No hagas ventas ni crees tiendas todavía.**
-3. **Jornada → Respaldo del celular → Restaurar en un celular nuevo**.
-4. Escoge el archivo de respaldo y acepta.
-5. Debe salir: *«Listo: se recuperaron … venta(s) del respaldo del …»*.
-6. Vincula el celular otra vez (sección 8).
-
-Lo que vendiste **después** del último respaldo no se recupera.
-
-## 10. Problemas frecuentes
-
-| Lo que pasa | Qué hacer |
+| Mensaje | Qué hacer |
 |---|---|
-| **No hay tiendas asignadas** al vender | Crea una en **Visitas → + Crear tienda** |
+| **Completa el nombre, la dirección y el municipio.** | Llena los tres campos |
+| **Marca la ubicación de la tienda en el mapa.** | Toca el mapa |
+| **No se pudo guardar la tienda** | Revisa el espacio del celular y vuelve a intentar |
+
+La tienda no se puede editar ni borrar después.
+
+### Consultar tus tiendas
+
+*Sin probar:* los filtros, el mapa y la ruta.
+
+Entra por **Inicio** y toca **Mis tiendas**. Si no tienes tiendas aparece **Aún no tienes tiendas en tu ruta** y un botón **Ir a Visitas**.
+
+Tabla: Elementos de la pantalla Mis tiendas
+
+| Elemento | Qué significa |
+|---|---|
+| **(número) tiendas** | Total de tu ruta |
+| **(n) de (m) atendidas hoy** | Tiendas con venta o informe de hoy, con su barra de avance |
+| **Hacer ruta** | Abre la primera etapa del recorrido en Google Maps |
+| **Ruta completa** | Lista de etapas; cada una tiene un botón **Abrir** |
+| **Buscar tienda o municipio** | Filtra la lista al escribir |
+| **Pendientes** | Muestra solo las que no has atendido hoy |
+| **Todas** y los municipios | Filtran por municipio |
+| **Mostrando (n) de (m)** | Cuántas tiendas deja ver el filtro |
+| **Ver mapa** y **Ocultar** | Muestran u ocultan el mapa de esa tienda |
+
+Google Maps en el celular admite cinco lugares por tramo. Si tienes más tiendas, abre las etapas en orden. Si no hay coincidencias aparece **No encontramos tiendas con esos filtros.**; toca **Limpiar búsqueda y filtros**. Si aparece **No se pudo crear la ruta. Revisa las coordenadas de las tiendas asignadas.**, avisa al administrador.
+
+### Estados de una tienda
+
+Tabla: Estados que puede mostrar cada tienda
+
+| Estado | Qué significa |
+|---|---|
+| **Pendiente** | Hoy no tiene venta ni informe |
+| **Venta hoy** | Hoy le registraste al menos una venta |
+| **Local cerrado** | Informaste que estaba cerrada |
+| **Sin venta** | La visitaste y no compró |
+| **No encontrado** | No encontraste la tienda o a quien atiende |
+| **Reagendar visita** | Quedó para otro día |
+
+Cada tienda muestra además **Ubicación verificada** o **Ubicación aproximada**, según la precisión del punto guardado.
+
+## Inventario
+
+### De dónde salen las existencias
+
+Las existencias son las del último inventario que cargaste, menos las ventas que has hecho y que el administrador todavía no ha incluido. Por eso bajan apenas vendes. En el celular no se ven los costos.
+
+Ejemplo: el inventario dice que llevas 50 unidades de un dulce y vendes 4. El celular muestra 46. Cuando el administrador reciba tu jornada y te mande un inventario nuevo, esas 4 ya vendrán descontadas y no se restan otra vez.
+
+### Recibir un inventario nuevo
+
+El administrador lo genera en su computador, en **Trabajadores**, sección **Enviar inventario**, con el botón **Descargar inventario (JSON)**.
+
+1. Guarda en tu celular el archivo que te mandó, por ejemplo en Descargas.
+2. Toca **Jornada**.
+3. En **Recibir inventario**, toca **Elegir archivo de inventario**.
+4. Escoge el archivo.
+
+Debe aparecer **Inventario del (fecha) aplicado a (número) producto(s).**
+
+Tabla: Mensajes al recibir un inventario
+
+| Mensaje | Qué significa y qué hacer |
+|---|---|
+| **Sin precio, no se agregaron:** y los nombres | Esos productos son nuevos y llegaron sin precio. Avisa al administrador |
+| **El archivo no es un JSON válido.** | Escogiste otro archivo o llegó dañado. Pídelo otra vez |
+| **Este archivo no es un inventario enviado por el administrador.** | Es otro tipo de archivo. Escoge el de inventario |
+| **El inventario tiene datos incompletos o inválidos.** | Pide al administrador que lo genere de nuevo |
+
+Si el archivo se rechaza, tus existencias no cambian. Carga cada inventario nuevo que te manden y no vuelvas a cargar uno viejo: el último que cargues es el que manda.
+
+### Consultar el inventario
+
+Toca **Inventario**. Arriba hay dos contadores: **Stock bajo** y **Agotadas**. Si hay productos con pocas unidades aparece además un aviso.
+
+Para buscar, escribe en **Buscar producto…** el nombre o el código de barras. El botón **Filtros** abre las opciones y **Ocultar** las cierra.
+
+Tabla: Filtros del inventario
+
+| Filtro | Opciones |
+|---|---|
+| Categoría | **Todas las categorías** o **General** |
+| Existencias | **Todo el stock**, **Stock normal**, **Stock bajo**, **Agotados** |
+| Variantes | **Todas las variantes**, **Variantes activas**, **Variantes inactivas** |
+| Orden | **Nombre (A–Z)** o **Nombre (Z–A)** |
+| Pestañas | **Todos**, **Activos**, **Inactivos** |
+
+Todos los productos que recibe el celular están activos, así que las opciones de inactivos aparecen vacías. Para volver a ver todo usa **Limpiar filtros**.
+
+Cada producto muestra su categoría, el número de variantes, el total de unidades y si está activo. Junto al número aparece **OK**, **Bajo** (cinco unidades o menos) o **Agotado** (cero). Toca **Ver 1 variante** para ver el precio, las unidades, el mínimo y el código; **Ocultar variantes** lo cierra. Abajo puedes cambiar de página y escoger cuántos productos mostrar.
+
+## Vender
+
+### Registrar una venta
+
+1. Toca **Vender**.
+2. En **Vender en**, escoge la tienda.
+3. Toca los productos. Cada toque suma una unidad y el número aparece junto al producto.
+4. Toca **Ver carrito**.
+5. Revisa las cantidades.
+6. En **Pago**, escoge la forma y el valor.
+7. Toca **Confirmar venta**.
+8. Espera el mensaje **Venta #(número) registrada correctamente en (tienda).**
+9. Toca **Nueva venta** para continuar.
+
+### Buscar y agregar productos
+
+Sin escribir nada aparece la lista completa. Cada producto muestra su nombre, **(número) disponibles** o **Agotado**, y el precio. Los agotados no se pueden tocar.
+
+Para buscar, escribe en **Buscar producto…**. Con menos de tres caracteres dice **Escribe 3 caracteres para ver opciones.** Después aparecen las coincidencias con precio y existencias. Si no hay, dice **No se encontraron productos con ese texto.**
+
+### El carrito
+
+Tabla: Controles del carrito
+
+| Control | Qué hace |
+|---|---|
+| **Ver carrito** | Abre el carrito y muestra el total |
+| **Seguir vendiendo** | Vuelve a la lista sin perder lo agregado |
+| Botones de restar y sumar | Cambian la cantidad de un producto |
+| Botón con una equis | Quita ese producto |
+| **Vaciar carrito** | Borra todo. Pide un segundo toque en **¿Seguro?** |
+
+El carrito muestra el precio de cada unidad, la cantidad, el subtotal y las existencias.
+
+### El pago
+
+Tabla: Campos y botones del pago
+
+| Elemento | Qué significa |
+|---|---|
+| **Total a pagar** | Valor de la venta |
+| **Efectivo**, **Tarjeta**, **Transferencia** | Forma de pago |
+| Valor del pago | Cuánto se paga con esa forma |
+| **Llenar con el total** | Escribe el valor que falta en la primera forma de pago |
+| **+ Agregar forma de pago** | Permite repartir el pago |
+| **Recibido en efectivo** | Billetes que entrega la tienda, para calcular el vuelto |
+| **Exacto** y botones de billetes | Llenan el efectivo recibido con un toque |
+| **Vuelto** | Lo que debes devolver |
+
+Tabla: Estados del pago
+
+| Estado | Qué hacer |
+|---|---|
+| **Falta (valor)** | Completa los pagos |
+| **Sobran (valor)** | Baja alguno de los pagos |
+| **Pagos completos** | Ya puedes confirmar |
+
+El botón **Confirmar venta** solo funciona cuando los pagos suman el total y el efectivo recibido alcanza. Mientras guarda dice **Registrando...**: no salgas de la pantalla.
+
+### Ejemplos de pago
+
+Ejemplo de pago en efectivo: el total es $ 18.500. Toca **Llenar con el total**. En **Recibido en efectivo** escribe 20000. Aparece **Vuelto: $ 1.500**. Confirma.
+
+Ejemplo de pago repartido: el total es $ 30.000 y la tienda paga $ 10.000 en efectivo y el resto por transferencia. En la primera línea deja **Efectivo** y escribe 10000. Toca **+ Agregar forma de pago**, escoge **Transferencia** y escribe 20000. Debe decir **Pagos completos**.
+
+### Mensajes al vender
+
+Tabla: Mensajes de la pantalla de venta
+
+| Mensaje | Qué hacer |
+|---|---|
+| **No hay tiendas asignadas** | Crea una tienda desde **Visitas** |
+| **Selecciona una tienda asignada antes de registrar la venta.** | Escoge la tienda |
+| **Agrega al menos un producto al carrito** | Toca un producto |
+| **Hay productos que superan el stock disponible; baja la cantidad.** | Reduce la cantidad |
+| **Stock insuficiente para (producto).** | Reduce la cantidad o carga un inventario nuevo |
+| **Faltan (valor) por cubrir en los pagos** | Completa los pagos |
+| **Los pagos exceden el total en (valor)** | Ajusta los pagos |
+| **El efectivo recibido es menor al efectivo por cubrir** | Escribe el efectivo que de verdad recibiste |
+| **Ingresa un valor válido para el efectivo recibido** | Corrige el número |
+| **Los precios cambiaron** y el detalle | Revisa el total y los pagos, y confirma otra vez |
+
+Si la aplicación se traba después de confirmar, **no repitas la venta sin mirar primero el Historial**.
+
+## Historial de ventas
+
+### Consultar
+
+Toca **Historial**. Abre mostrando las ventas de hoy. Arriba aparecen **Mis ventas** (cuántas) y **Vendido (completadas)** (cuánto dinero).
+
+Tabla: Botones para escoger el período
+
+| Botón | Qué muestra |
+|---|---|
+| **Hoy** | Ventas de hoy |
+| **Ayer** | Ventas de ayer |
+| **7 días** | La última semana |
+| **Todo** | Todas las ventas guardadas |
+| **Filtros** | Más opciones; el número indica cuántos filtros hay puestos |
+
+Tabla: Filtros del historial
+
+| Filtro | Qué escribir o escoger |
+|---|---|
+| **Estado** | **Todos**, **Completada**, **Cancelada** o **Reembolsada** |
+| **Desde** y **Hasta** | Fechas del período |
+| **N° venta** | El número de la venta, por ejemplo `12` |
+| **Método de pago** | **Todos**, **Efectivo**, **Tarjeta** o **Transferencia** |
+
+Toca **Filtrar** para aplicar y **Limpiar** para quitarlos.
+
+Las ventas se agrupan por día, con la cantidad y el valor de cada día. Cada una muestra número, fecha, tienda, estado y total. Si hay varias páginas usa **Anterior** y **Siguiente**.
+
+Si no hay resultados aparece **No hay ventas para este filtro**, con el botón **Quitar filtros** cuando hay filtros puestos.
+
+### Detalle de una venta
+
+Toca una venta. Verás la fecha, el estado, la tienda, los productos, los totales y los pagos. Ciérrala con la equis.
+
+### Factura en PDF
+
+*Sin probar:* la generación y el guardado de la factura.
+
+1. Abre una venta **Completada**.
+2. En **PDF** escoge **Vertical** u **Horizontal**.
+3. Toca **Descargar factura PDF**.
+4. Escoge dónde guardar y toca **Guardar**.
+5. Aparece **Factura PDF guardada.**
+
+La aplicación guarda el archivo; envíalo tú. La factura sale con el nombre y los teléfonos del negocio escritos dentro del programa, y la dirección en blanco: revísalos antes de entregarla y avisa si están mal. Si aparece **No se pudo guardar la factura PDF**, revisa el espacio del celular.
+
+## Visitas
+
+*Sin probar:* el registro de informes en el celular.
+
+Las ventas quedan registradas solas. Usa **Visitas** para contar lo que pasó cuando **no hubo venta**.
+
+### Registrar una visita
+
+1. Toca **Visitas**.
+2. Escoge la **Tienda asignada**. Debajo aparece su dirección.
+3. Escoge la **Fecha de visita**; no puede ser posterior a hoy.
+4. Escoge el **Resultado**.
+5. Si escogiste **Sin venta**, escoge el **Motivo**.
+6. Si hace falta, escribe **Observaciones** (máximo 500 caracteres).
+7. Toca **Guardar informe**.
+
+Tabla: Resultados de una visita
+
+| Resultado | Cuándo usarlo |
+|---|---|
+| **Local cerrado** | La tienda estaba cerrada |
+| **Sin venta** | Te atendieron y no compraron |
+| **No encontrado** | No encontraste la tienda o a la persona |
+| **Reagendar visita** | Hay que volver otro día |
+
+Tabla: Motivos de una visita sin venta
+
+| Motivo | Cuándo usarlo |
+|---|---|
+| **Local cerrado** | No estaban atendiendo |
+| **Tiene inventario** | Todavía tiene producto |
+| **Precio** | No compró por el precio |
+| **Dueño ausente** | No estaba quien decide |
+| **Otro motivo** | Explícalo en observaciones |
+
+Al guardar aparece **Informe guardado para (tienda).** Abajo, **Mis informes recientes** muestra los últimos diez. Si guardas otro informe de la misma tienda y la misma fecha, reemplaza al anterior.
+
+Tabla: Errores al guardar un informe
+
+| Mensaje | Qué hacer |
+|---|---|
+| **Selecciona una tienda que tengas asignada.** | Escoge una tienda de la lista |
+| **Selecciona el resultado de la visita.** | Escoge el resultado |
+| **Selecciona el motivo de la visita sin venta.** | Escoge el motivo |
+| **No se pudieron guardar los informes** | Revisa el espacio y vuelve a intentar |
+
+## Cerrar la jornada
+
+### Qué se entrega
+
+El archivo de la jornada lleva tus ventas y visitas pendientes de enviar, y las tiendas que creaste y aparecen en ellas. Va **firmado**: si alguien cambia algo dentro, el computador lo rechaza.
+
+### Cerrar y guardar
+
+1. Toca **Jornada**.
+2. Revisa el resumen, por ejemplo **3 venta(s) · $ 29.600 · 1 informe(s)**.
+3. Toca **Cerrar jornada y guardar**.
+4. En la pantalla de archivos, escoge la carpeta y toca **Guardar** (según el idioma puede decir **Save**).
+5. Lee **Se guardó jornada-(tu ID)-(fecha).json. Envíalo a tu administrador.**
+6. Envía ese archivo al administrador.
+
+Si no tienes nada pendiente dice **No tienes nada pendiente por enviar** y el botón no se puede tocar. Si hay varios días atrasados, salen todos en un solo archivo.
+
+### Si el archivo no se guardó
+
+Al cerrar, las ventas quedan marcadas como entregadas aunque canceles la pantalla de guardar. En ese caso aparece **No guardaste el archivo.**
+
+1. Toca **Volver a guardar la última**.
+2. Guarda el archivo y envíalo.
+
+**Envía el archivo antes de cerrar otra jornada.** Ese botón solo recupera el cierre más reciente.
+
+Después de guardar, comprueba en tus archivos que no pese **0 bytes**. Si está vacío, vuelve a guardarlo.
+
+### Errores al cerrar
+
+Tabla: Errores al cerrar la jornada
+
+| Mensaje | Qué hacer |
+|---|---|
+| **No hay ventas ni visitas nuevas para enviar.** | Ya está cerrada. Usa **Volver a guardar la última** |
+| **La clave de firma de este celular está dañada** | No desinstales. Avisa al administrador |
+| **No se pudo crear la clave de firma** o **guardar la clave de firma** | Libera espacio y vuelve a intentar |
+
+Si falla la firma no se guarda ningún archivo; tus ventas siguen en el celular y puedes usar **Volver a guardar la última**.
+
+## Vincular el celular con el computador
+
+*Sin probar:* la vinculación en el computador.
+
+El computador solo acepta jornadas firmadas de celulares que el administrador haya autorizado. Se hace una vez, al recibir tu primera jornada.
+
+La **huella** identifica tu celular. La ves en **Jornada**, como **Huella de este celular:** seguida de cuatro grupos, por ejemplo `AB12-CD34-EF56-7890`.
+
+1. Envía tu primera jornada.
+2. Dale tu huella al administrador, dictada o en una foto.
+3. El administrador abre tu archivo, compara la huella y toca **Vincular este celular**.
+4. Luego agrega la jornada.
+
+Si reinstalas la aplicación o cambias de celular, **la huella cambia**. Avisa: el administrador debe quitar el vínculo anterior antes de vincular el nuevo.
+
+## Respaldo
+
+El respaldo es una copia de los datos de la aplicación: productos, ventas, inventarios, jornadas, tiendas y visitas. Sirve si el celular se daña, se pierde o hay que reinstalar.
+
+No incluye tu nombre, tu ID ni la clave con que se firma.
+
+### Guardar un respaldo
+
+1. Toca **Jornada**.
+2. En **Respaldo del celular**, toca **Guardar respaldo**.
+3. Escoge la carpeta y toca **Guardar**.
+4. Aparece **Respaldo guardado. Súbelo a Drive o envíatelo por correo.**
+5. Saca una copia fuera del celular.
+
+La tarjeta muestra cuántas ventas están sin enviar, o **Todo enviado**, y la fecha del **Último respaldo**. Si hay ventas sin enviar y pasan más de cuatro horas, aparece **Guarda uno ahora.**
+
+Justo después de cerrar una jornada, esa cifra puede seguir mostrando ventas sin enviar; sal de **Jornada** y vuelve a entrar.
+
+Haz al menos un respaldo cada día que vendas. Si no se puede guardar, aparece **No se pudo guardar el respaldo** y la causa.
+
+### Restaurar en un celular nuevo
+
+*Sin probar:* la restauración en un celular.
+
+Solo funciona en un celular nuevo o con la aplicación recién instalada, sin ventas, visitas, tiendas ni jornadas.
+
+1. Abre la aplicación y escribe **el mismo nombre y el mismo ID** de antes.
+2. No vendas ni crees tiendas todavía.
+3. Toca **Jornada**.
+4. Toca **Restaurar en un celular nuevo** y escoge el respaldo.
+5. Acepta la pregunta **¿Restaurar este respaldo?**
+6. Espera **Listo: se recuperaron (número) venta(s) del respaldo del (fecha).** La aplicación se recarga.
+7. Vincula otra vez el celular con la huella nueva.
+
+Lo que hiciste después del último respaldo no se recupera.
+
+Tabla: Errores al restaurar un respaldo
+
+| Mensaje | Qué hacer |
+|---|---|
+| **El archivo no es un respaldo válido.** o **no es un respaldo del celular de CashFlow** | Escoge el archivo de respaldo, no el de jornada ni el de inventario |
+| **El respaldo está incompleto** o **está dañado** | Usa otro respaldo |
+| **El respaldo es de una versión más nueva de la app** | Actualiza la aplicación |
+| **Este celular ya tiene** ventas, visitas, tiendas o jornadas | No se restaura encima. Consulta antes de borrar nada |
+| **La última restauración no terminó** | Vuelve a escoger el mismo archivo |
+| **Una restauración del respaldo quedó a medias** | Termina la restauración antes de vender |
+
+### Copia de mis informes
+
+Es opcional y no reemplaza la jornada ni el respaldo. **Exportar mis informes** guarda solo tus informes de visita. **Importar JSON de mis informes** los trae de vuelta, siempre que sean tuyos y de tiendas de tu ruta.
+
+## Capacitación
+
+*Sin probar:* las lecciones en el celular.
+
+Se abre desde **Inicio**, en **Capacitación**. Tiene seis módulos: el celular del vendedor, vender en la ruta, el inventario, tiendas y visitas, cerrar la jornada y el historial.
+
+En cada módulo lee las lecciones y toca **Marcar como entendido**, usa **Ir a la pantalla** para practicar y responde la evaluación con **Comprobar respuestas**. Hay un glosario de términos. Si tu celular no permite la lectura en voz alta, no aparecen los botones de voz.
+
+Al practicar en la pantalla real se registran datos de verdad: **no confirmes ventas de práctica**, porque no las puedes anular.
+
+## Ejemplo de un día de trabajo
+
+1. Por la mañana recibes el inventario del administrador y lo cargas en **Jornada**.
+2. Revisas en **Mis tiendas** cuáles están **Pendientes**.
+3. En la primera tienda vendes 4 bolsas de gomitas: escoges la tienda, agregas el producto, cobras y confirmas.
+4. La segunda tienda está cerrada: registras en **Visitas** el resultado **Local cerrado**.
+5. A medio día guardas un respaldo.
+6. Al terminar, revisas el resumen en **Jornada**, cierras, guardas el archivo y lo envías.
+7. Guardas un último respaldo.
+
+## Problemas frecuentes
+
+Tabla: Problemas y soluciones
+
+| Problema | Qué hacer |
+|---|---|
 | Un producto sale **Agotado** y sí lo tienes | Pide un inventario nuevo y cárgalo |
-| **Stock insuficiente para …** | Baja la cantidad, o pide un inventario nuevo |
-| **Confirmar venta** no se deja tocar | Revisa los pagos: debe decir **Pagos completos** |
-| **Los precios cambiaron** | Revisa el total y los pagos, y confirma de nuevo |
-| **Venta registrada, pero no se pudo imprimir** | La venta sí quedó. **No la repitas.** Deja sin marcar «Imprimir al confirmar» |
-| **El archivo no es un JSON válido** / **no es un inventario enviado por el administrador** | Escogiste otro archivo, o llegó dañado. Pídelo de nuevo |
-| **No hay ventas ni visitas nuevas para enviar** | Ya se cerró. Usa **Volver a guardar la última** |
-| **No tienes nada pendiente**, pero acabas de abrir | Espera unos segundos a que cargue |
-| El respaldo aún dice **venta(s) sin enviar** después de cerrar | Sal de **Jornada** y vuelve a entrar |
-| **La última restauración no terminó** | Vuelve a elegir el mismo archivo de respaldo |
-| **Este celular ya tiene …** al restaurar | Solo se restaura en un celular sin datos. Habla con el administrador; **no desinstales** sin preguntar |
-| **Los datos de este celular son de una versión más nueva** | Actualiza la app |
-| El computador dice que el celular **no está vinculado** o que la firma no corresponde | Sección 8 |
-| La app va lenta o no responde | Ciérrala y ábrela. Antes de confirmar otra vez una venta, mira en **Historial** si ya quedó |
+| Un producto no aparece | Carga el último inventario; si sigue igual, avisa |
+| Vendiste a la tienda equivocada | Anota el número de la venta y avisa; no la puedes anular |
+| Registraste una venta dos veces | Avisa al administrador con los dos números |
+| Aparece **No tienes nada pendiente** justo al abrir | Espera unos segundos a que cargue |
+| El administrador no recibió el archivo | Usa **Volver a guardar la última** y envíalo otra vez |
+| El computador dice que el celular no está vinculado | Sigue la sección de vinculación |
+| La firma no corresponde | Avisa: puede que reinstalaste o que el archivo se modificó |
+| **Los datos de este celular son de una versión más nueva** | Actualiza la aplicación |
+| La aplicación va lenta o no responde | Ciérrala y ábrela; antes de repetir una venta mira el **Historial** |
+| Se perdió o dañó el celular | Avisa de inmediato y restaura el respaldo en otro celular |
 
-### Copia de mis informes (opcional)
+## Qué falta por probar
 
-Al final de **Jornada** puedes exportar o importar solo tus informes de visita.
-**No hace falta** para enviar tu día: el archivo de la jornada ya los lleva.
+Ninguna función se ha probado en un celular real. En un celular simulado se comprobó cargar un inventario, vender sin internet, cerrar la jornada, comprobar la firma del archivo y guardar el respaldo. La restauración de ese respaldo se comprobó en un computador.
+
+*Sin probar:* crear tiendas, el mapa y la ruta, los informes de visita, la factura en PDF, la capacitación, la restauración en un celular, la importación y vinculación en el computador, y los cambios de pantalla hechos después de la prueba.
+
+## Glosario
+
+Tabla: Términos usados en el manual
+
+| Término | Significado |
+|---|---|
+| **Jornada** | El trabajo de un día que se entrega al administrador |
+| **Informe de visita** | Nota de lo que pasó en una tienda sin venta |
+| **Inventario** | Lista de productos, precios y existencias |
+| **Existencias** o **stock** | Unidades disponibles para vender |
+| **Variante** | Presentación de un producto |
+| **Huella** | Código corto que identifica tu celular |
+| **Firma** | Sello digital que demuestra que el archivo no se cambió |
+| **Respaldo** | Copia de los datos para recuperarlos |
+| **Restaurar** | Volver a cargar un respaldo |
+| **Vuelto** | Dinero que devuelves cuando pagan con más efectivo |
+| **ID de vendedor** | Código con el que el administrador te identifica |
