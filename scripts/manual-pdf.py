@@ -49,7 +49,8 @@ MONTHS = ("enero febrero marzo abril mayo junio julio agosto septiembre "
 
 
 def inline(text):
-    text = escape(text.strip())
+    # Signos de ancho completo que Times New Roman no tiene.
+    text = escape(text.strip().replace("\uff0b", "+"))
     text = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", text)
     text = re.sub(r"`([^`]+)`", r'<font face="Courier" size="10">\1</font>', text)
     text = re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", text)
