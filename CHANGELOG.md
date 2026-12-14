@@ -7,6 +7,19 @@ a mano al actualizar, MENOR para funciones nuevas, PARCHE para correcciones. Las
 
 ## [Sin publicar]
 
+## [0.1.2] — 2026-12-13
+
+### Cambiado
+- Pantallas de auditoría y proveedores renovadas.
+- Clave pública nueva para las actualizaciones: un equipo instalado con una versión anterior debe reinstalarse una vez con este instalador.
+
+### Corregido
+- Jornadas del celular: ya se aceptan las ventas con IVA y las de tiendas de ruta; las anuladas no cuentan como error y los rechazos que se pueden reintentar quedan señalados.
+- Clave pública de licencias: corresponde al emisor vigente.
+
+### Seguridad
+- Dependencias de Rust sin vulnerabilidades corregibles.
+
 ## [0.1.1] — 2026-12-13
 
 ### Agregado
