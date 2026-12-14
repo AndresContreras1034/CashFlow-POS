@@ -8,7 +8,7 @@
 //! que corre en escritorio, revise este código.
 
 use std::fs;
-use std::io;
+use std::io::{self, Write};
 use std::path::Path;
 use std::sync::Mutex;
 
@@ -56,16 +56,28 @@ fn load_or_create_key(data_dir: &Path) -> Result<SigningKey, String> {
             let mut seed = [0u8; 32];
             getrandom::fill(&mut seed)
                 .map_err(|error| format!("No se pudo crear la clave de firma: {error}"))?;
-            // Se escribe aparte y se renombra: un corte no deja media clave.
-            let temporary = dir.join(format!("{KEY_FILE}.tmp"));
-            fs::create_dir_all(&dir)
-                .and_then(|()| fs::write(&temporary, seed))
-                .and_then(|()| fs::rename(&temporary, &path))
+            store_key(&dir, &seed)
                 .map_err(|error| format!("No se pudo guardar la clave de firma: {error}"))?;
             Ok(SigningKey::from_bytes(&seed))
         }
         Err(error) => Err(format!("No se pudo leer la clave de firma: {error}")),
     }
+}
+
+/// Guarda la clave de forma que un apagón no la deje vacía ni a medias: se
+/// escribe aparte, se asegura en disco y solo entonces toma su nombre.
+fn store_key(dir: &Path, seed: &[u8; 32]) -> io::Result<()> {
+    fs::create_dir_all(dir)?;
+    let temporary = dir.join(format!("{KEY_FILE}.tmp"));
+    let mut file = fs::File::create(&temporary)?;
+    file.write_all(seed)?;
+    file.sync_all()?;
+    drop(file);
+    fs::rename(&temporary, dir.join(KEY_FILE))?;
+    // El nombre nuevo vive en la carpeta: en Android hay que asegurarla también.
+    #[cfg(unix)]
+    fs::File::open(dir)?.sync_all()?;
+    Ok(())
 }
 
 /// Huella que se compara al vincular: 16 hex del SHA-256 en grupos de 4.
@@ -146,6 +158,24 @@ mod tests {
 
         assert_eq!(first.to_bytes(), second.to_bytes());
         assert!(dir.join(KEY_DIR).join(KEY_FILE).is_file());
+        fs::remove_dir_all(&dir).expect("limpiar");
+    }
+
+    /// Un apagón antes de renombrar deja el temporal; no debe estorbar.
+    #[test]
+    fn an_interrupted_write_is_recovered() {
+        let dir = scratch("interrupted");
+        let temporary = dir.join(KEY_DIR).join(format!("{KEY_FILE}.tmp"));
+        fs::create_dir_all(dir.join(KEY_DIR)).expect("carpeta");
+        fs::write(&temporary, b"media").expect("escribir");
+
+        let key = load_or_create_key(&dir).expect("crear");
+
+        assert_eq!(
+            fs::read(dir.join(KEY_DIR).join(KEY_FILE)).expect("leer"),
+            key.to_bytes()
+        );
+        assert!(!temporary.exists());
         fs::remove_dir_all(&dir).expect("limpiar");
     }
 
