@@ -22,7 +22,7 @@ export const GLOSSARY: GlossaryTerm[] = [
   {
     id: 'anulacion',
     term: 'Anulación',
-    definition: 'Cancelar una venta registrada por error. Repone el stock y, si hubo efectivo, lo devuelve del turno actual. Exige escribir el motivo y no se puede deshacer.',
+    definition: 'Cancelar una venta registrada por error. Repone el stock y, si hubo efectivo, lo devuelve al cliente. Exige escribir el motivo y no se puede deshacer.',
   },
   {
     id: 'auditoria',
@@ -132,11 +132,6 @@ export const GLOSSARY: GlossaryTerm[] = [
     id: 'toma-inventario',
     term: 'Toma de inventario',
     definition: 'Conteo físico de la mercancía comparado con el sistema. Cuentas sin ver el stock del sistema; al final se aplican todas las diferencias juntas.',
-  },
-  {
-    id: 'turno',
-    term: 'Turno de caja',
-    definition: 'Periodo entre abrir y cerrar la caja, con un monto inicial. Todo el efectivo de ese periodo se controla dentro del turno.',
   },
   {
     id: 'variante',

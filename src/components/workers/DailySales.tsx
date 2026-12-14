@@ -75,7 +75,6 @@ export function DailySales({ workers, workdays, state, view, onViewChange, onGoT
   );
   const totals = useMemo(() => consolidate(dayWorkdays), [dayWorkdays]);
   const invoices = useMemo(() => collectWorkdayInvoices(dayWorkdays), [dayWorkdays]);
-  const hasCash = dayWorkdays.some(item => item.cash);
   const selected = worker ? dayWorkdays[0] ?? null : null;
   const selectedStats = useMemo(() => selected ? computeWorkdayStats(selected) : null, [selected]);
   const topProducts = totals.topProducts.slice(0, 5);
@@ -170,11 +169,6 @@ export function DailySales({ workers, workdays, state, view, onViewChange, onGoT
             <article className="sales-kpi--hero"><span>Vendido</span><strong>{formatMoney(totals.salesTotal)}</strong><small>{totals.salesCount} facturas · promedio {formatMoney(totals.avgTicket)}</small></article>
             <article><span>Tiendas visitadas</span><strong>{totals.visits}</strong><small>{totals.invoicedVisits} compraron ({formatPercent(totals.conversion)})</small></article>
             <article><span>Clientes nuevos</span><strong>{totals.newCustomers}</strong><small>registrados en la calle</small></article>
-            <article className={!hasCash || totals.cashDifference === 0 ? '' : totals.cashDifference < 0 ? 'sales-kpi--bad' : 'sales-kpi--warn'}>
-              <span>Cuadre de caja</span>
-              <strong>{!hasCash ? '—' : totals.cashDifference === 0 ? '✓ Cuadra' : formatMoney(Math.abs(totals.cashDifference))}</strong>
-              <small>{!hasCash ? 'sin datos de caja' : totals.cashDifference === 0 ? 'sin diferencias' : totals.cashDifference < 0 ? '▼ falta efectivo' : '▲ sobra efectivo'}</small>
-            </article>
           </div>
 
           {!worker && (

@@ -797,7 +797,7 @@ export const Settings: React.FC = () => {
             </div>
             <span className="settings-hint">
               Elige una de la lista o escribe otra en formato Región/Ciudad. Se valida al guardar.
-              Define cuándo empieza y termina el día para cortes de caja y reportes.
+              Define cuándo empieza y termina el día para los reportes.
             </span>
           </section>
         )}

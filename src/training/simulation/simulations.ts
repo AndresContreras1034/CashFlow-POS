@@ -3,42 +3,6 @@ import type { Simulation } from './engine';
 export const SIMULATIONS: Simulation[] = [
   /* ============================================================ ESCRITORIO */
   {
-    id: 'sim-pc-ventas',
-    moduleId: 'pc-ventas',
-    title: 'Cobrar una venta en efectivo',
-    summary: 'Busca un producto, cóbralo y entrega el vuelto.',
-    frame: 'pc',
-    screens: [
-      {
-        id: 'sales',
-        title: 'Ventas',
-        elements: [
-          { id: 'scan', kind: 'field', label: 'Escáner o búsqueda', sub: 'Código, nombre o SKU…' },
-          { id: 'res1', kind: 'row', label: 'Gomitas Trululu 80 g', sub: '$ 4.200 · 38 en stock', hidden: true },
-          { id: 'cart1', kind: 'row', label: 'Carrito: Gomitas Trululu 80 g × 1', sub: '$ 4.200', hidden: true },
-          { id: 'total', kind: 'tile', label: 'Total', value: '$ 0' },
-          { id: 'cust', kind: 'field', label: 'Cliente', sub: 'Consumidor final' },
-          { id: 'pay-cash', kind: 'chip', label: 'Efectivo' },
-          { id: 'pay-card', kind: 'chip', label: 'Tarjeta' },
-          { id: 'pay-transfer', kind: 'chip', label: 'Transferencia' },
-          { id: 'received', kind: 'field', label: 'Efectivo recibido', sub: '$ 0' },
-          { id: 'change', kind: 'tile', label: 'Vuelto', value: '$ 0' },
-          { id: 'confirm', kind: 'button', label: 'Confirmar venta (F9)', primary: true },
-          { id: 'ok', kind: 'text', label: '✓ Venta registrada. El stock bajó y quedó en el historial.', hidden: true },
-        ],
-      },
-    ],
-    steps: [
-      { screen: 'sales', target: 'scan', type: 'gomitas', say: 'Escribe el nombre del producto, o escanea su código de barras, y pulsa Enter.', show: ['res1'] },
-      { screen: 'sales', target: 'res1', say: 'Toca el producto para agregarlo al carrito. Aparece abajo con su cantidad.', show: ['cart1'], set: { total: '$ 4.200' } },
-      { screen: 'sales', target: 'cust', say: 'Si quieres, elige un cliente. Si lo dejas vacío, la venta queda como Consumidor final.' },
-      { screen: 'sales', target: 'pay-cash', say: 'Escoge la forma de pago. Puedes usar efectivo, tarjeta o transferencia. Aquí, efectivo.' },
-      { screen: 'sales', target: 'received', type: '$ 5.000', say: 'Escribe cuánto entrega el cliente. Por ejemplo, cinco mil pesos.', set: { change: '$ 800' } },
-      { screen: 'sales', target: 'change', say: 'El sistema calcula el vuelto por ti: ochocientos pesos. No tienes que hacer la cuenta.' },
-      { screen: 'sales', target: 'confirm', say: 'Cuando el pago cubre el total, pulsa Confirmar venta, o la tecla F9. Y listo: la venta quedó registrada.', show: ['ok'] },
-    ],
-  },
-  {
     id: 'sim-pc-inventario',
     moduleId: 'pc-inventario',
     title: 'Crear un producto con su variante',
