@@ -7,6 +7,7 @@ import { printSaleTicket } from '../../services/billing.service';
 import { getCustomer } from '../../services/customers.service';
 import { CustomerPicker, type CustomerRef } from '../../components/customers/CustomerPicker';
 import { isMobileApp } from '../../utils/mobileMode';
+import { oversellQuestion } from '../../utils/oversell';
 import { formatMoney, parseMoneyInput, minorToInput, moneyStep } from '../../utils/format';
 import { actorField } from '../../utils/preferences';
 import { useMobileLayout } from '../../utils/mobileMode';
@@ -593,6 +594,15 @@ export default function Sales() {
           ? { created_by: getWorkerProfile().name }
           : actorField('created_by')),
       };
+      // En el celular se puede vender sin existencias, preguntando antes.
+      let allowOversell = false;
+      if (phone && oversold) {
+        const question = oversellQuestion(cart);
+        if (question) {
+          if (!window.confirm(question)) return;
+          allowOversell = true;
+        }
+      }
       const fingerprint = retryFingerprint(payload);
       if (attemptRef.current?.fingerprint !== fingerprint) {
         attemptRef.current = { fingerprint, key: crypto.randomUUID() };
@@ -600,7 +610,7 @@ export default function Sales() {
 
       const attempt = attemptRef.current;
       const sale = await createSale(
-        { ...payload, idempotency_key: attempt.key },
+        { ...payload, idempotency_key: attempt.key, ...(allowOversell ? { allow_oversell: true } : {}) },
         phone ? selectedStore?.id ?? null : null,
       );
       attemptRef.current = null;
@@ -773,7 +783,7 @@ export default function Sales() {
                     type="button"
                     className={inCart > 0 ? 'is-in-cart' : ''}
                     onClick={() => addToCart(variant)}
-                    disabled={variant.stock <= 0}
+                    disabled={!phone && variant.stock <= 0}
                   >
                     <span className="m-avatar" data-tone={variant.id % 5} aria-hidden="true">
                       {variant.product_name.charAt(0).toLocaleUpperCase()}
@@ -1122,8 +1132,8 @@ export default function Sales() {
 
           {oversold && (
             <div className="sales-stock-warning">
-              {isMobileApp()
-                ? 'Hay productos que superan el stock disponible; baja la cantidad.'
+              {phone
+                ? 'Vas a vender más de lo que dice el sistema; te preguntaremos al confirmar.'
                 : 'Hay productos que superan el stock mostrado; el servidor confirmará.'}
             </div>
           )}

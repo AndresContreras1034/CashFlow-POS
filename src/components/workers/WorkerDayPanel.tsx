@@ -4,8 +4,10 @@ import type { WorkdayExport, WorkerProfile } from '../../types/workforce';
 import { formatMoney } from '../../utils/format';
 import { isMobileApp } from '../../utils/mobileMode';
 import type { RouteStore } from '../../utils/routeStores';
-import { saveJsonFile } from '../../utils/saveFile';
-import { signWorkdays, workdayKeyFingerprint } from '../../utils/signedWorkday';
+import { workdayKeyFingerprint } from '../../utils/signedWorkday';
+import { staleWarning, staleWorkdays } from '../../utils/unconfirmed';
+import { WorkdayHistory } from './WorkdayHistory';
+import { getAdminEmail, isEmail, saveAdminEmail, saveWorkdays, shareWorkdays } from '../../utils/workdayFile';
 import type { WorkerStoreReport } from '../../utils/workerStoreReports';
 
 interface Props {
@@ -22,14 +24,15 @@ const message = (cause: unknown) => cause instanceof Error ? cause.message : Str
 
 /** Un solo archivo aunque haya varios días: el administrador acepta `{ workdays: [...] }`. */
 async function exportWorkdays(workdays: WorkdayExport[]): Promise<string> {
-  const last = workdays[workdays.length - 1];
-  // Con la hora: si el nombre se repite, Android guarda "….json (1)", sin extensión.
-  const savedAt = new Date().toLocaleTimeString('en-GB').replace(/:/g, '');
-  const fileName = `jornada-${last.worker.id}-${last.shift.opened_at.slice(0, 10)}-${savedAt}.json`;
-  const saved = await saveJsonFile(fileName, await signWorkdays(workdays));
-  return saved
+  const fileName = await saveWorkdays(workdays);
+  return fileName
     ? `Se guardó ${fileName}. Envíalo a tu administrador.`
     : 'No guardaste el archivo. Toca "Volver a guardar la última".';
+}
+
+async function sendWorkdays(workdays: WorkdayExport[]): Promise<string> {
+  await shareWorkdays(workdays);
+  return 'Elige la app para enviar y revisa que el archivo salga adjunto.';
 }
 
 export function WorkerDayPanel({ worker, reports, stores, onSummary }: Props) {
@@ -38,6 +41,7 @@ export function WorkerDayPanel({ worker, reports, stores, onSummary }: Props) {
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [fingerprint, setFingerprint] = useState<string | null>(null);
+  const [email, setEmail] = useState(getAdminEmail);
 
   useEffect(() => {
     if (!isMobileApp()) return;
@@ -55,6 +59,8 @@ export function WorkerDayPanel({ worker, reports, stores, onSummary }: Props) {
     }
   }, [reports, onSummary]);
   useEffect(() => { void refresh(); }, [refresh]);
+
+  const stale = staleWorkdays(summary?.unconfirmed ?? []).length;
 
   const run = async (action: () => Promise<string>) => {
     setBusy(true);
@@ -106,6 +112,7 @@ export function WorkerDayPanel({ worker, reports, stores, onSummary }: Props) {
           <h2>Cerrar jornada</h2>
           <span>Para el administrador</span>
         </div>
+        {stale > 0 && <p className="worker-portal-message worker-portal-message--error">{staleWarning(stale)}</p>}
         <strong>
           {nothingPending
             ? 'No tienes nada pendiente por enviar'
@@ -129,6 +136,16 @@ export function WorkerDayPanel({ worker, reports, stores, onSummary }: Props) {
             Volver a guardar la última
           </button>
         )}
+        {summary && summary.lastExport.length > 0 && (
+          <button
+            type="button"
+            className="worker-portal-primary"
+            disabled={busy}
+            onClick={() => void run(() => sendWorkdays(summary.lastExport))}
+          >
+            Compartir la última jornada
+          </button>
+        )}
         {summary && olderUnconfirmed && (
           <button
             type="button"
@@ -139,10 +156,38 @@ export function WorkerDayPanel({ worker, reports, stores, onSummary }: Props) {
             Guardar todas las sin confirmar ({summary.unconfirmed.length})
           </button>
         )}
+        {summary && olderUnconfirmed && (
+          <button
+            type="button"
+            className="worker-portal-file"
+            disabled={busy}
+            onClick={() => void run(() => sendWorkdays(summary.unconfirmed))}
+          >
+            Compartir todas las sin confirmar ({summary.unconfirmed.length})
+          </button>
+        )}
+        <label className="worker-portal-email">
+          <span>Correo del administrador (opcional)</span>
+          <input
+            type="email"
+            inputMode="email"
+            autoCapitalize="none"
+            maxLength={120}
+            value={email}
+            placeholder="administrador@ejemplo.com"
+            onChange={event => {
+              setEmail(event.target.value);
+              saveAdminEmail(event.target.value);
+            }}
+          />
+          {email.trim() !== '' && !isEmail(email) && <small>Revisa el correo: no parece completo.</small>}
+        </label>
         {fingerprint && (
           <small>Huella de este celular: <strong>{fingerprint}</strong></small>
         )}
       </section>
+      {isMobileApp() && <WorkdayHistory version={summary} />}
+
       <section className="worker-portal-card worker-portal-transfer">
         <div className="worker-portal-section-heading">
           <h2>Recibir inventario</h2>

@@ -6,6 +6,14 @@ Antes de hacer otra cosa, lee esto y `PENDIENTES.md`.
 **Lo primero:** respaldar la clave nueva del actualizador (solo está en un PC),
 probar la app en un celular real y liberar disco en el PC (quedaba 1,5 GB).
 
+## Aviso: el celular necesita un PC nuevo
+
+El celular permite **vender sin existencias** (con confirmación) y envía esas
+ventas en la jornada. El PC 0.1.3 y los anteriores las dejan por fuera con «Stock
+insuficiente» si el producto no permite stock negativo. Antes de usar este APK
+con ventas reales, instalar en el PC la versión que acepta las ventas de jornada
+en negativo.
+
 ## Probado en el emulador (2026-12-14, x86_64, `3cfe101`, sin red)
 
 | Prueba | Resultado |

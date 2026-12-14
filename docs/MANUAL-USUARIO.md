@@ -29,7 +29,7 @@ Tabla: Funciones que el vendedor no tiene en el celular
 | Elegir o registrar el cliente de una venta | La venta queda como **Consumidor final** |
 | Cambiar precios o crear productos | Llegan con el inventario del administrador |
 | Editar o borrar una tienda | Revisa bien los datos antes de crearla |
-| Enviar archivos | Envíalos tú por el medio que te indiquen |
+| Enviar archivos por sí sola | Comparte la jornada y envíala tú |
 
 ## Antes de empezar
 
@@ -56,7 +56,30 @@ Tabla: Uso de internet según la tarea
 
 ### Configurar el celular
 
-La primera vez aparece la pantalla **Configura tu celular**.
+La primera vez aparece la pantalla **Configura tu celular**. Puedes cargar un archivo del administrador o escribir tus datos.
+
+### Con el archivo de configuración
+
+*Sin probar:* esto en un celular real.
+
+1. Guarda en tu celular el archivo que te mandó el administrador.
+2. Toca **Cargar archivo de configuración** y escógelo.
+3. En **Revisa tus datos**, confirma el negocio, tu nombre, tu ID y el correo del administrador.
+4. Toca **Son correctos, guardar**. Si algo está mal, toca **Cancelar** y pide otro archivo.
+
+El correo queda puesto para **Compartir la última jornada**.
+
+Tabla: Errores al cargar la configuración
+
+| Mensaje | Qué hacer |
+|---|---|
+| **El archivo llegó vacío (0 bytes).** | Descárgalo otra vez |
+| **Este archivo no es una configuración de celular.** | Escogiste otro archivo |
+| **La configuración es de una versión más nueva.** | Actualiza la aplicación |
+| **Datos incompletos o inválidos** | Pide al administrador que lo genere de nuevo |
+| **Este celular tiene ventas sin confirmar del ID** y el código | Usa ese ID o avisa al administrador |
+
+### Escribiendo los datos
 
 Tabla: Campos de la pantalla de configuración
 
@@ -256,9 +279,23 @@ Cada producto muestra su categoría, el número de variantes, el total de unidad
 
 ### Buscar y agregar productos
 
-Sin escribir nada aparece la lista completa. Cada producto muestra su nombre, **(número) disponibles** o **Agotado**, y el precio. Los agotados no se pueden tocar.
+Sin escribir nada aparece la lista completa. Cada producto muestra su nombre, **(número) disponibles** o **Agotado**, y el precio. Los agotados también se pueden vender, con confirmación.
 
 Para buscar, escribe en **Buscar producto…**. Con menos de tres caracteres dice **Escribe 3 caracteres para ver opciones.** Después aparecen las coincidencias con precio y existencias. Si no hay, dice **No se encontraron productos con ese texto.**
+
+### Vender más de lo que dice el sistema
+
+*Sin probar:* esto en un celular real.
+
+A veces el producto está en tu carga aunque la aplicación diga que no. Puedes venderlo:
+
+1. Agrega el producto al carrito, aunque diga **Agotado**.
+2. Aparece el aviso **Vas a vender más de lo que dice el sistema**.
+3. Completa el pago y toca **Confirmar venta**.
+4. Lee la pregunta, por ejemplo **Gomitas: el sistema dice 0, ¿vender 5?**
+5. Acepta solo si de verdad vas a entregar esas unidades. Si cancelas, no se registra nada.
+
+Las existencias quedan en negativo y el computador las registra así. El administrador las corregirá. Esto necesita que el computador del administrador tenga una versión que acepte ventas en negativo: pregunta antes de usarlo.
 
 ### El carrito
 
@@ -314,8 +351,8 @@ Tabla: Mensajes de la pantalla de venta
 | **No hay tiendas asignadas** | Crea una tienda desde **Visitas** |
 | **Selecciona una tienda asignada antes de registrar la venta.** | Escoge la tienda |
 | **Agrega al menos un producto al carrito** | Toca un producto |
-| **Hay productos que superan el stock disponible; baja la cantidad.** | Reduce la cantidad |
-| **Stock insuficiente para (producto).** | Reduce la cantidad o carga un inventario nuevo |
+| **Vas a vender más de lo que dice el sistema** | Revisa las cantidades; al confirmar se te preguntará |
+| **Stock insuficiente para (producto).** | Vuelve a confirmar la venta y responde la pregunta |
 | **Faltan (valor) por cubrir en los pagos** | Completa los pagos |
 | **Los pagos exceden el total en (valor)** | Ajusta los pagos |
 | **El efectivo recibido es menor al efectivo por cubrir** | Escribe el efectivo que de verdad recibiste |
@@ -433,6 +470,46 @@ El archivo de la jornada lleva tus ventas y visitas pendientes de enviar, y las 
 6. Envía ese archivo al administrador.
 
 Si no tienes nada pendiente dice **No tienes nada pendiente por enviar** y el botón no se puede tocar. Si hay varios días atrasados, salen todos en un solo archivo.
+
+### Compartir la jornada
+
+*Sin probar:* el envío desde un celular real.
+
+En vez de guardar el archivo y adjuntarlo a mano, puedes mandarlo desde la aplicación.
+
+1. Opcional: en **Jornada**, escribe el **Correo del administrador**. Queda guardado en tu celular.
+2. Cierra la jornada como siempre.
+3. Toca **Compartir la última jornada**.
+4. En el menú de Android escoge la aplicación: correo, Drive, WhatsApp u otra.
+5. Antes de enviar, revisa que el archivo salga adjunto.
+
+El correo aparece ya escrito solo en las aplicaciones de correo. La aplicación no envía nada por sí sola ni te pide contraseñas. Compartir no marca la jornada como recibida: eso ocurre cuando cargas un inventario nuevo del administrador.
+
+Si aparece **No se pudo compartir el archivo**, usa **Volver a guardar la última** y adjunta el archivo tú mismo.
+
+### Historial de jornadas
+
+*Sin probar:* esta lista en un celular real.
+
+En **Jornada**, la tarjeta **Historial de jornadas** guarda la lista de lo que has cerrado. Toca **Ver jornadas**.
+
+Tabla: Datos y botones del historial de jornadas
+
+| Elemento | Qué significa |
+|---|---|
+| Fecha | Día de la jornada |
+| **venta(s)** y valor | Ventas completadas de esa jornada |
+| **Confirmada por el PC** | El último inventario que cargaste ya la incluye |
+| **Sin confirmar** | Todavía no aparece en el inventario del administrador |
+| **Compartir** | Abre el menú de Android para enviar otra vez esa jornada |
+| **Anterior** y **Siguiente** | Cambian de página |
+| **Ver todas** | Muestra también las de hace más de 90 días |
+
+La lista empieza con los últimos 90 días. No se borra ninguna jornada.
+
+### Aviso de jornadas sin confirmar
+
+Si una jornada lleva 3 días o más sin confirmar, aparece un aviso en **Inicio** y en **Jornada**. Envíala otra vez. Si ya la habías enviado, pide al administrador un inventario nuevo y cárgalo. Si sigue igual, puede que alguna de sus ventas no haya entrado en el computador.
 
 ### Si el archivo no se guardó
 
@@ -556,7 +633,7 @@ Tabla: Problemas y soluciones
 
 | Problema | Qué hacer |
 |---|---|
-| Un producto sale **Agotado** y sí lo tienes | Pide un inventario nuevo y cárgalo |
+| Un producto sale **Agotado** y sí lo tienes | Véndelo y confirma la pregunta; avisa al administrador |
 | Un producto no aparece | Carga el último inventario; si sigue igual, avisa |
 | Vendiste a la tienda equivocada | Anota el número de la venta y avisa; no la puedes anular |
 | Registraste una venta dos veces | Avisa al administrador con los dos números |

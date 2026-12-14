@@ -6,6 +6,8 @@ include!("desktop.rs");
 
 #[cfg(any(target_os = "android", test))]
 mod workday_signing;
+#[cfg(any(target_os = "android", test))]
+mod share;
 
 #[cfg(target_os = "android")]
 #[tauri::mobile_entry_point]
@@ -15,7 +17,9 @@ pub fn run() {
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
+        .plugin(share::plugin())
         .invoke_handler(tauri::generate_handler![
+            share::share_file,
             workday_signing::sign_workday,
             workday_signing::workday_key_fingerprint
         ])

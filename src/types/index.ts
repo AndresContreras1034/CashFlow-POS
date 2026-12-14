@@ -535,6 +535,8 @@ export interface CreateSaleDto {
   courtesy_reason?: string | null;
   created_by?: string | null;
   idempotency_key?: string | null;
+  /** Solo celular: el vendedor confirmó vender más de lo que dice el sistema. */
+  allow_oversell?: boolean;
 }
 
 export interface VoidSaleDto {

@@ -21,6 +21,7 @@ import { formatMoney } from '../../utils/format';
 import { buildGoogleMapsRouteSegments } from '../../utils/googleMapsRoute';
 import { WorkerStoreLocationMap } from './WorkerStoreLocationMap';
 import { WorkerDayPanel } from './WorkerDayPanel';
+import { staleWarning, staleWorkdays } from '../../utils/unconfirmed';
 import { canSpeak } from '../../training/narration';
 import { getPendingSummary, listReports, listSales, saveReports } from '../../services/mobileApp.service';
 import { MobileBackupCard } from './MobileBackupCard';
@@ -169,6 +170,7 @@ export default function WorkerMobilePortal() {
       .catch(cause => { if (!cancelled) setError(errorMessage(cause)); });
     return () => { cancelled = true; };
   }, [ownReports]);
+  const staleCount = staleWorkdays(pending?.unconfirmed ?? []).length;
   const section = pathname === '/worker-stores'
     ? 'stores'
     : pathname === '/worker-report'
@@ -366,6 +368,11 @@ export default function WorkerMobilePortal() {
               )}
             </div>
           </section>
+          {staleCount > 0 && (
+            <Link to="/worker-json" className="worker-portal-message worker-portal-message--error" role="alert">
+              {staleWarning(staleCount)}
+            </Link>
+          )}
           <div className="m-tiles">
             <Link to="/worker-stores" className="m-tile">
               <strong>{assignedStores.length}</strong>

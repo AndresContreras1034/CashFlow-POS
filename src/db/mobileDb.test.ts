@@ -103,11 +103,60 @@ describe('base de datos del celular', () => {
     expect(await db.unconfirmedExports()).toEqual([second]);
   });
 
+  it('lista las jornadas cerradas por páginas, con su estado, sin borrar ninguna', async () => {
+    await sell(1);
+    const [first] = await db.closeWorkday(worker, [], MOCK_STORES, new Date('2026-12-09T20:00:00Z'));
+    await sell(2);
+    const [second] = await db.closeWorkday(worker, [], MOCK_STORES, new Date('2026-12-10T20:00:00Z'));
+    await db.applyInventory(inventory(8, [first.shift.id]));
+
+    const page = await db.listExports({ page: 1, pageSize: 1 });
+    expect(page.total).toBe(2);
+    expect(page.items).toEqual([expect.objectContaining({
+      exportId: second.export_id, sales: 1, amount: second.summary?.sales_total, confirmed: false,
+    })]);
+
+    const older = await db.listExports({ page: 2, pageSize: 1 });
+    expect(older.items[0]).toMatchObject({ exportId: first.export_id, confirmed: true });
+
+    const day = second.shift.opened_at.slice(0, 10);
+    expect((await db.listExports({ from: day, page: 1, pageSize: 20 })).total).toBe(2);
+    expect((await db.listExports({ from: '9999-01-01', page: 1, pageSize: 20 }))).toEqual({ total: 0, items: [] });
+    expect(await db.getExport(first.export_id)).toEqual(first);
+    await expect(db.getExport('no-existe')).rejects.toThrow('No se encontró');
+  });
+
+  it('no deja cambiar el ID del vendedor con ventas sin confirmar', async () => {
+    expect(await db.workerIdConflict('w2')).toBeNull();
+    await db.rememberWorkerId('w1');
+    await sell(1);
+    expect(await db.workerIdConflict('w2')).toBe('w1');
+    expect(await db.workerIdConflict('w1')).toBeNull();
+
+    const [workday] = await db.closeWorkday(worker, [], MOCK_STORES, new Date('2026-12-09T20:00:00Z'));
+    expect(await db.workerIdConflict('w2')).toBe('w1');
+    await db.applyInventory(inventory(9, [workday.shift.id]));
+    expect(await db.workerIdConflict('w2')).toBeNull();
+  });
+
   it('conserva los datos al volver a abrir la app', async () => {
     await sell(2);
     const reopened = await openMobileDb(sql);
     expect(await reopened.listSales()).toHaveLength(1);
     expect((await reopened.listProducts())[0].stock).toBe(8);
+  });
+
+  it('vende sin existencias solo con confirmación y deja el stock en negativo', async () => {
+    const [product] = await db.listProducts();
+    await db.createSale({
+      items: [{ variant_id: product.id, quantity: 13 }],
+      payments: [{ method: 'cash', amount: product.price * 13 }],
+      allow_oversell: true,
+    }, null);
+
+    expect((await db.listProducts())[0].stock).toBe(product.stock - 13);
+    const [workday] = await db.closeWorkday(worker, [], MOCK_STORES, new Date('2026-12-09T20:00:00Z'));
+    expect(workday.sales[0].items[0].quantity).toBe(13);
   });
 
   it('rechaza vender más de lo disponible o con pagos incompletos', async () => {
