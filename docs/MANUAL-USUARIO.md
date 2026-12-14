@@ -520,6 +520,7 @@ Tabla: Errores al restaurar un respaldo
 |---|---|
 | **El archivo no es un respaldo válido.** o **no es un respaldo del celular de CashFlow** | Escoge el archivo de respaldo, no el de jornada ni el de inventario |
 | **El respaldo está incompleto** o **está dañado** | Usa otro respaldo |
+| **El archivo llegó vacío (0 bytes).** | Elige otro respaldo y avisa al administrador |
 | **El respaldo es de una versión más nueva de la app** | Actualiza la aplicación |
 | **Este celular ya tiene** ventas, visitas, tiendas o jornadas | No se restaura encima. Consulta antes de borrar nada |
 | **La última restauración no terminó** | Vuelve a escoger el mismo archivo |

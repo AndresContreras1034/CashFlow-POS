@@ -13,6 +13,10 @@ export async function saveFile(fileName: string, content: Blob): Promise<boolean
     const path = await save({ defaultPath: fileName });
     if (!path) return false;
     await writeFile(path, new Uint8Array(await content.arrayBuffer()));
+    // Android mide el archivo al abrirlo, antes de escribir, y el selector lo
+    // entrega como 0 bytes. Reabrirlo sin añadir nada hace que lo mida otra vez.
+    // Si falla, el archivo ya está escrito.
+    await writeFile(path, new Uint8Array(0), { append: true }).catch(() => undefined);
     return true;
   }
 
