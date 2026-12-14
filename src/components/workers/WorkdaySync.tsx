@@ -264,7 +264,7 @@ export function WorkdaySync({ workers, workdays, state, onReload, onToggleAbsenc
                     return (
                       <>
                         <small className={tone}>{inspection.signed ? '🔒 ' : ''}{inspection.message}</small>
-                        {inspection.device_status === 'unpaired' && (
+                        {(inspection.device_status === 'unpaired' || inspection.device_status === 'revoked') && (
                           <button type="button" className="workers-button" onClick={() => void pairDevice(workday, inspection)}>
                             Vincular este celular (huella {inspection.fingerprint})
                           </button>

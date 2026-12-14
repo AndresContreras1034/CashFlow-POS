@@ -131,11 +131,11 @@ Tabla: Mensajes de firma
 | *El celular … no está vinculado* | Es la primera jornada de ese celular | Comparar la huella y vincular |
 | *Jornada sin firma* | Se acepta, pero no se puede comprobar que no fue modificada | Actualizar la app del celular cuando sea posible |
 | *Este equipo exige jornadas firmadas* | El archivo no trae firma | Actualizar la app del celular y generar el archivo de nuevo |
-| *La firma no corresponde a la clave vinculada* | El celular se reinstaló o cambió, o el archivo puede ser falso | No importarlo ni revocar todavía; avisar a soporte |
+| *La firma no corresponde a la clave vinculada* | El celular se reinstaló o cambió, o el archivo puede ser falso | Si sabes que se reinstaló o cambió, pulsar **Revocar** y vincular el nuevo comparando la huella. Si no, no importarlo y avisar a soporte |
 | *La firma no coincide* | El archivo se modificó después de salir del celular | No usarlo y pedir el original |
-| *El celular … fue revocado* | Se retiró su autorización | Avisar a soporte |
+| *El celular … fue revocado* | Se retiró su autorización | Si vuelve a estar autorizado, pulsar **Vincular este celular** comparando la huella. Si no, no importar el archivo |
 
-**Importante:** cada vendedor puede tener un solo celular vinculado. En esta versión, después de pulsar **Revocar** no vuelve a aparecer el botón para vincular, y las jornadas firmadas de ese vendedor quedan rechazadas. No revoques sin hablar antes con soporte.
+**Importante:** cada vendedor puede tener un solo celular vinculado. Después de pulsar **Revocar**, vuelve a cargar el archivo del celular nuevo y aparecerá el botón **Vincular este celular**. Vincúlalo solo si la huella coincide con la que muestra ese celular.
 
 En el recuadro **Celulares vinculados**, al final de la pantalla, puedes ver cada celular, su huella, quién lo vinculó y cuándo. **Revocar** pide confirmación con **Sí, revocar**. La casilla **Exigir firma en todas las jornadas** rechaza los archivos sin firma: actívala solo cuando todos los celulares tengan la app que firma.
 
