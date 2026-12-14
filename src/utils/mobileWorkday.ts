@@ -72,21 +72,34 @@ function toWorkdaySale({ sale, barcodes }: MobileSale, shiftId: string, visitId:
   };
 }
 
+/** Agrupa conservando el orden original dentro de cada grupo. */
+function groupBy<T>(items: T[], key: (item: T) => string): Map<string, T[]> {
+  const groups = new Map<string, T[]>();
+  for (const item of items) {
+    const name = key(item);
+    const group = groups.get(name);
+    if (group) group.push(item);
+    else groups.set(name, [item]);
+  }
+  return groups;
+}
+
 /**
  * Arma una jornada por cada día con ventas o visitas pendientes,
  * en el formato que lee "Recepción de jornadas" del administrador.
  */
 export function buildMobileWorkdays({ worker, sales, reports, stores, now }: WorkdayInput): WorkdayExport[] {
   const stamp = bogotaIso(now).slice(0, 19).replace(/\D/g, '');
-  const dates = [...new Set([
-    ...sales.map(item => bogotaDate(item.sale.created_at)),
-    ...reports.map(report => report.report_date),
-  ])].sort();
+  // Se agrupa por día en una sola pasada: con ventas atrasadas, filtrar todas
+  // las ventas una vez por día volvía lento el cierre.
+  const salesByDate = groupBy(sales, item => bogotaDate(item.sale.created_at));
+  const reportsByDate = groupBy(reports, report => report.report_date);
+  const dates = [...new Set([...salesByDate.keys(), ...reportsByDate.keys()])].sort();
 
   return dates.map((date): WorkdayExport => {
     const shiftId = `shift-${worker.id}-${date.replace(/-/g, '')}-${stamp}`;
-    const daySales = sales.filter(item => bogotaDate(item.sale.created_at) === date);
-    const dayReports = reports.filter(report => report.report_date === date);
+    const daySales = salesByDate.get(date) ?? [];
+    const dayReports = reportsByDate.get(date) ?? [];
     const events = [
       ...daySales.map(item => ({ storeId: item.sale.store_id ?? null, at: bogotaIso(item.sale.created_at) })),
       ...dayReports.map(report => ({ storeId: report.store_id, at: reportTime(report) })),
