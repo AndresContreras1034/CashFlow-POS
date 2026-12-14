@@ -1,3 +1,4 @@
+import { similarWorkerId } from './workerSetup';
 import type { PaymentMethod } from '../types';
 import type {
   CatalogEntry,
@@ -600,6 +601,8 @@ export interface ImportFile {
 export interface ImportOptions {
   expectedWorkerId?: string;
   knownWorkerIds?: string[];
+  /** Todos los registrados, también los de baja: para avisar de un ID casi igual. */
+  registeredWorkerIds?: string[];
 }
 
 export function previewImport(
@@ -646,6 +649,10 @@ export function previewImport(
     const clash = workday.sales.find(sale => seenSales.has(sale.id));
     if (clash) {
       return { ...base, workday, status: 'duplicate', reason: `La venta ${clash.id} ya existe en otra jornada`, errors, warnings };
+    }
+    const similar = similarWorkerId(workday.worker.id, options.registeredWorkerIds ?? []);
+    if (similar !== null) {
+      warnings.unshift(`El ID «${workday.worker.id}» no existe, pero se parece a «${similar}». Se creará otro vendedor: revisa el ID en el celular antes de agregar.`);
     }
     const newCustomers = workday.customers_registered.filter(customer => !seenCustomers.has(customer.key));
     if (newCustomers.length < workday.customers_registered.length) warnings.push('Algunos clientes ya estaban registrados; no se duplicarán');

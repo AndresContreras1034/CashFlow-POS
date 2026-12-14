@@ -161,6 +161,7 @@ export default function Workers() {
       {activeSection === 'sync' && syncState.today && (
         <WorkdaySync
           workers={workers}
+          registeredIds={team.map(worker => worker.id)}
           workdays={workdays}
           state={syncState}
           onReload={reload}
