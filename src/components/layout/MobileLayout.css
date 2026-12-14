@@ -2,7 +2,8 @@
   --mobile-header-height: 70px;
   --mobile-tabs-height: calc(72px + env(safe-area-inset-bottom));
   display: grid;
-  grid-template-rows: var(--mobile-header-height) minmax(0, 1fr) var(--mobile-tabs-height);
+  /* Android dibuja la app bajo la barra de estado: la cabecera le deja sitio. */
+  grid-template-rows: calc(var(--mobile-header-height) + env(safe-area-inset-top)) minmax(0, 1fr) var(--mobile-tabs-height);
   position: relative;
   width: min(100%, 768px);
   height: 100vh;
@@ -20,7 +21,7 @@
   align-items: center;
   justify-content: flex-start;
   gap: 12px;
-  padding: 0 20px;
+  padding: env(safe-area-inset-top) 20px 0;
   border-bottom: 1px solid var(--border-subtle);
   background: color-mix(in srgb, var(--bg-surface) 94%, var(--bg-base));
 }
