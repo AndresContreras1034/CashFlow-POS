@@ -46,6 +46,10 @@ export const MobileBackupCard: React.FC<{ pendingSales: number }> = ({ pendingSa
 
   const restore = async (file: File | undefined) => {
     if (!file) return;
+    if (file.size === 0) {
+      setMessage({ text: 'El archivo llegó vacío (0 bytes). Elige otro respaldo.', ok: false });
+      return;
+    }
     if (!window.confirm('¿Restaurar este respaldo? Solo funciona en un celular nuevo o reinstalado.')) return;
     setBusy(true);
     setMessage(null);

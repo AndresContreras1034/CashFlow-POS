@@ -28,10 +28,7 @@ Encontrado al probar, **sin cambiar** (decidir si se quiere así):
   `!workerMobile`).
 - El vendedor **no puede anular** una venta desde el celular
   (`SalesHistory.tsx`, `!workerView`).
-- El celular muestra «Imprimir al confirmar», pero no hay impresión en Android
-  (visto en el código, no probado): convendría ocultar la casilla.
-- Tras cerrar la jornada, la tarjeta de respaldo sigue diciendo «N venta(s) sin
-  enviar» hasta salir de la pantalla.
+- No hay impresión en Android; la casilla «Imprimir al confirmar» ya no aparece.
 - En `Download` del emulador había una jornada del 9 de diciembre con 0 bytes.
   La de hoy se guardó completa; comprobar el tamaño en el celular real.
 
@@ -47,7 +44,11 @@ cp src-tauri/target/x86_64-linux-android/debug/libpos_lib.so \
 cd src-tauri/gen/android && ./gradlew assembleX86_64Debug -x rustBuildX86_64Debug
 ```
 
-Usar JDK 17 o 21. El APK arm64 **no** se ha generado, por falta de disco.
+Usar JDK 17 o 21.
+
+**APK de depuración para el celular real (arm64):**
+`src-tauri/gen/android/app/build/outputs/apk/arm64/debug/app-arm64-debug.apk`
+(30 MB, en el PC donde se compiló; no está en el repositorio).
 
 ## Qué se hizo
 
