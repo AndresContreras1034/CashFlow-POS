@@ -870,9 +870,7 @@ export default function Sales() {
           )}
         </div>
         <div className="form-field">
-          {workerMobile ? (
-            <p className="sales-meta">El cliente se podrá incluir al generar la factura.</p>
-          ) : (
+          {!workerMobile && (
             <>
               <label>Cliente (opcional)</label>
               <CustomerPicker value={customer} onChange={setCustomer} disabled={confirming} />
@@ -964,7 +962,7 @@ export default function Sales() {
       {cart.length > 0 && (
         <div className="sales-card">
           <h2>Pago</h2>
-          <label className="sales-auto-print">
+          {!isMobileApp() && <label className="sales-auto-print">
             <input
               type="checkbox"
               checked={autoPrint}
@@ -978,7 +976,7 @@ export default function Sales() {
               }}
             />
             Imprimir al confirmar
-          </label>
+          </label>}
           {!workerMobile && (
             <>
               <label className="sales-courtesy-toggle">
@@ -1123,7 +1121,9 @@ export default function Sales() {
 
           {oversold && (
             <div className="sales-stock-warning">
-              Hay productos que superan el stock mostrado; el servidor confirmará.
+              {isMobileApp()
+                ? 'Hay productos que superan el stock disponible; baja la cantidad.'
+                : 'Hay productos que superan el stock mostrado; el servidor confirmará.'}
             </div>
           )}
           {hasInvalidDiscount && (

@@ -78,7 +78,7 @@ export default function TrainingCenter() {
         <div>
           <h1>Capacitación</h1>
           <p>
-            Aprende a usar CashFlow POS paso a paso: lecciones cortas, voz que las explica,
+            Aprende a usar CashFlow POS paso a paso: lecciones cortas,{canSpeak() ? ' voz que las explica,' : ''}{' '}
             práctica sobre la pantalla real, una evaluación por módulo y un glosario.
           </p>
         </div>

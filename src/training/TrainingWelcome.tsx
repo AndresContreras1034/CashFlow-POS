@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useMobileLayout } from '../utils/mobileMode';
 import { modulesFor } from './content';
+import { canSpeak } from './narration';
 import { recordWelcomeChoice, shouldShowWelcome } from './progress';
 
 const totalMinutes = (audience: 'pc' | 'movil') =>
@@ -51,7 +52,7 @@ export function TrainingWelcome() {
         <span className="training-welcome__icon" aria-hidden="true">🎓</span>
         <h2 id="training-welcome-title">Bienvenido a CashFlow POS</h2>
         <p>
-          ¿Quieres hacer la <strong>capacitación</strong>? Son lecciones cortas con voz, práctica
+          ¿Quieres hacer la <strong>capacitación</strong>? Son lecciones cortas{canSpeak() ? ' con voz' : ''}, práctica
           sobre la pantalla real, una evaluación y un glosario. Dura unos {totalMinutes(phone ? 'movil' : 'pc')} minutos y puedes pausarla cuando quieras.
         </p>
         <ul>
