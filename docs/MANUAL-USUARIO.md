@@ -114,7 +114,7 @@ Tabla: Estados de cada archivo en la revisión
 
 El botón **Agregar** no se activa mientras alguna firma no se acepte.
 
-Al terminar, la aplicación informa cuántas ventas se guardaron. Las ventas que tuvieron problemas se listan con su motivo; corrige lo indicado y **vuelve a cargar el mismo archivo**: solo se agregan las que faltaban.
+Al terminar, la aplicación informa cuántas ventas se guardaron. Las ventas que tuvieron problemas se listan con su motivo y quedan en la pestaña **Ventas por resolver**.
 
 ### Firma y vinculación de celulares
 
@@ -143,28 +143,30 @@ En el recuadro **Celulares vinculados**, al final de la pantalla, puedes ver cad
 
 Si una venta tiene un precio distinto al que tenía el inventario enviado al celular, la venta **se guarda igual** y aparece en *Precios distintos a los de referencia*, con la factura, el producto, el precio cobrado y el esperado. Comprueba con el vendedor que ese precio estaba autorizado. Anota lo que necesites antes de salir: el aviso aparece al terminar de agregar.
 
-### Ventas rechazadas
+### Ventas sin existencias
 
-Tabla: Motivos frecuentes de rechazo al importar
+Las ventas de una jornada **ya ocurrieron**, así que entran aunque no haya existencias, incluso si la variante tiene **Permitir stock negativo** en *No*. Las existencias quedan en negativo, el kardex guarda el antes y el después, y al terminar aparece el recuadro *Productos en negativo*. Registra la entrada que falta o haz un **Ajuste**. Las demás salidas de inventario siguen sin poder bajar de cero.
+
+### La misma venta enviada dos veces
+
+Si en el celular se restaura un respaldo anterior y se vuelve a cerrar el día, el computador reconoce las ventas que ya tenía (misma hora, total, número y productos) y no las guarda otra vez.
+
+### Ventas por resolver
+
+La pestaña **Trabajadores → Ventas por resolver** reúne las ventas de jornadas recibidas que no se guardaron, con vendedor, fecha y hora, tienda, total, productos, motivo y qué hacer.
+
+1. Corrige lo que indica el motivo.
+2. Pulsa **Reintentar**. No hace falta volver a cargar el archivo; se prueban todas las pendientes de ese día.
+3. Si la venta no se debe contar, pulsa **Descartar…**, escribe el motivo (obligatorio) y pulsa **Descartar venta**. No se borra nada, queda en **Auditoría** y la venta no descuenta inventario.
+
+Tabla: Motivos frecuentes de ventas por resolver
 | Motivo | Qué hacer |
 |---|---|
-| *Producto inexistente para el código* | Crear el producto con ese código de barras y volver a cargar el archivo |
-| *El código … identifica más de una variante* | Corregir los códigos repetidos y volver a cargar |
-| *Stock insuficiente para la variante* | Registrar la entrada que faltaba y volver a cargar |
-| *Esta venta ya fue importada desde el dispositivo* | Nada: ya está guardada |
-| *Los pagos no suman el total de la venta* | El dato del archivo es inválido: corregirlo en el celular |
+| *Producto inexistente para el código* | Crear el producto con ese código de barras y reintentar |
+| *El código … identifica más de una variante* | Dejar el código en una sola variante y reintentar |
+| *Los pagos no suman el total de la venta* | El dato del archivo no es válido: se corrige en el celular o se descarta |
 
-#### Ventas sin existencias
-
-Si un vendedor vendió más unidades de las que el computador tiene registradas, lo que pasa depende del campo **Permitir stock negativo** de la variante:
-
-Tabla: Ventas sin existencias al importar
-| Permitir stock negativo | Qué pasa |
-|---|---|
-| No | La venta completa queda por fuera con *Stock insuficiente* y no descuenta nada. Las demás ventas del archivo entran. Registra la entrada que faltaba, o cambia el campo, y vuelve a cargar el archivo |
-| Sí | La venta entra y las existencias quedan en negativo |
-
-El inventario que envías al celular indica qué jornadas ya están incluidas. Una jornada solo se incluye cuando **ninguna** de sus ventas quedó por fuera.
+El inventario que envías al celular indica qué jornadas ya están completas. Una jornada solo se incluye cuando no le queda **ninguna venta por resolver**.
 
 ### Seguimiento por día y pendientes
 
@@ -263,7 +265,7 @@ Tabla: Campos de una variante
 | Stock | Existencias iniciales; después solo cambia con movimientos y ventas |
 | Stock mínimo | Cantidad a partir de la cual se avisa que hay que reponer |
 | Atributos | Lo que distingue la variante, una línea `Clave: Valor`, por ejemplo `Color: Azul` |
-| Permitir stock negativo | Permite vender aunque no haya existencias |
+| Permitir stock negativo | Permite sacar unidades aunque no haya existencias. Las ventas de jornadas entran siempre |
 | Estado | Activo o inactivo |
 
 Cada variante de un mismo producto necesita al menos un atributo que la distinga. Si el costo es mayor que el precio, la aplicación advierte que se vendería con pérdida.
@@ -601,8 +603,8 @@ Tabla: Problemas frecuentes y soluciones
 | La jornada dice que el celular no está vinculado | Comparar la huella y vincular |
 | El botón **Agregar** de una jornada no se activa | Revisar el mensaje de firma del archivo |
 | Faltan productos en el celular | Ponerles código de barras y enviar el inventario de nuevo |
-| Ventas rechazadas al importar | Corregir el motivo y cargar el mismo archivo |
-| Un producto queda en negativo | Registrar la entrada que faltaba o hacer un ajuste |
+| Ventas rechazadas al importar | Resolverlas en **Trabajadores → Ventas por resolver** |
+| Un producto queda en negativo | Se vendió más de lo registrado: registrar la entrada que faltaba o hacer un ajuste |
 | La utilidad parece baja o incompleta | Registrar el costo de las variantes |
 | Aviso de días sin respaldo | Pulsar **Hacer ahora** y revisar la configuración |
 | No imprime | Revisar la sección *Impresora de tickets* |

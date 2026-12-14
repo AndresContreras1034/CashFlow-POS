@@ -825,6 +825,24 @@ pub async fn apply_stock_out(
     dto: StockOutDto,
     movement_type: MovementType,
 ) -> Result<ProductVariant, sqlx::Error> {
+    stock_out(conn, dto, movement_type, false).await
+}
+
+/// Venta de una jornada de ruta: ya ocurrió, así que entra aunque deje las
+/// existencias en negativo. Ninguna otra salida debe usar esta función.
+pub async fn apply_route_sale_out(
+    conn: &mut PgConnection,
+    dto: StockOutDto,
+) -> Result<ProductVariant, sqlx::Error> {
+    stock_out(conn, dto, MovementType::Sale, true).await
+}
+
+async fn stock_out(
+    conn: &mut PgConnection,
+    dto: StockOutDto,
+    movement_type: MovementType,
+    already_sold: bool,
+) -> Result<ProductVariant, sqlx::Error> {
     // 1. Bloquear la variante y obtener el stock actual
     let row = sqlx::query!(
         "SELECT stock, allow_negative
@@ -842,7 +860,7 @@ pub async fn apply_stock_out(
         .ok_or_else(|| sqlx::Error::Protocol("stock overflow on stock out".into()))?;
 
     // 2. Validar stock negativo
-    if stock_after < 0 && !row.allow_negative {
+    if stock_after < 0 && !row.allow_negative && !already_sold {
         return Err(sqlx::Error::RowNotFound);
     }
 

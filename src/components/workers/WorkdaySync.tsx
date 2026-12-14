@@ -49,6 +49,7 @@ export function WorkdaySync({ workers, workdays, state, onReload, onToggleAbsenc
   const [signedFiles, setSignedFiles] = useState<Map<string, SignedWorkdayFile>>(new Map());
   const [signatures, setSignatures] = useState<Record<string, SignatureInspection>>({});
   const [priceNotes, setPriceNotes] = useState<string[]>([]);
+  const [negative, setNegative] = useState<string[]>([]);
   const [devicesVersion, setDevicesVersion] = useState(0);
   const [inventory, setInventory] = useState<InventorySnapshot | null>(null);
   const loadInventory = useCallback(async () => {
@@ -141,14 +142,19 @@ export function WorkdaySync({ workers, workdays, state, onReload, onToggleAbsenc
     setNotice(null);
     setIsSaving(true);
     setPriceNotes([]);
+    setNegative([]);
     const failures: string[] = [];
     const notes: string[] = [];
     let saved = 0;
+    const belowZero = new Map<string, string>();
     for (const workday of preview.accepted) {
       const label = `${workday.worker.name} · ${shortDate(workdayDate(workday))}`;
       try {
         const report = await importWorkdaySales(signedFiles.get(workday.export_id) ?? workday);
         saved += report.replayed ? 0 : report.imported.length;
+        if (!report.replayed) {
+          report.negative_stock.forEach(item => belowZero.set(item.barcode, `${item.name}: ${item.stock}`));
+        }
         if (!report.replayed) {
           notes.push(...report.price_warnings.map(warning => `${label} · ${describePrice(warning, report.price_reference)}`));
         }
@@ -163,7 +169,8 @@ export function WorkdaySync({ workers, workdays, state, onReload, onToggleAbsenc
     await loadInventory();
     setProblems(failures);
     setPriceNotes(notes);
-    setNotice(`${saved} venta(s) guardada(s) en la base de datos.${failures.length > 0 ? ' Corrige lo siguiente y vuelve a cargar el archivo.' : ''}`);
+    setNegative([...belowZero.values()]);
+    setNotice(`${saved} venta(s) guardada(s) en la base de datos.${failures.length > 0 ? ' Lo pendiente queda en la pestaña «Ventas por resolver».' : ''}`);
     setPreview(null);
     setIsSaving(false);
   };
@@ -230,6 +237,14 @@ export function WorkdaySync({ workers, workdays, state, onReload, onToggleAbsenc
       </label>
 
       {notice && <p className="sync-notice" role="status">{notice}</p>}
+      {negative.length > 0 && (
+        <section className="sync-card" role="alert">
+          <header><div><h2>Productos en negativo</h2><p>Las ventas se guardaron. Registra la entrada que falta o haz un ajuste.</p></div></header>
+          <ul className="sync-list">
+            {negative.map(line => <li key={line}><small className="sync-warning">{line}</small></li>)}
+          </ul>
+        </section>
+      )}
       {priceNotes.length > 0 && (
         <section className="sync-card">
           <header><div><h2>Precios distintos a los de referencia</h2><p>Las ventas se guardaron. Revisa si el precio fue autorizado.</p></div></header>

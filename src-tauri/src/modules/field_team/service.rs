@@ -1,3 +1,5 @@
+use std::collections::HashSet;
+
 use chrono::NaiveDate;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -10,6 +12,8 @@ use crate::modules::audit::{
     repository as audit_repository,
 };
 use crate::modules::auth::session;
+
+use crate::modules::sales::workday_import::{ALREADY_RECEIVED, DISMISSED};
 
 #[derive(Debug, PartialEq, Serialize, sqlx::FromRow)]
 pub struct FieldWorker {
@@ -252,6 +256,64 @@ pub async fn set_absence(
     Ok(())
 }
 
+#[derive(sqlx::FromRow)]
+struct BoardRow {
+    device_id: String,
+    payload: Value,
+    result: Value,
+    received_on: NaiveDate,
+    complete: bool,
+}
+
+fn field<'a>(value: &'a Value, key: &str) -> &'a str {
+    value.get(key).and_then(Value::as_str).unwrap_or_default()
+}
+
+/// Quita del panel las ventas descartadas o ya recibidas en otro cierre, y las
+/// visitas repetidas que se quedan sin ventas, para no contarlas dos veces.
+fn without_left_out(rows: Vec<BoardRow>) -> Vec<ReceivedWorkday> {
+    let mut seen_visits = HashSet::new();
+    rows.into_iter()
+        .map(|row| {
+            let mut payload = row.payload;
+            let left_out: HashSet<&str> = row.result["skipped"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter(|item| {
+                    let reason = field(item, "reason");
+                    reason.starts_with(ALREADY_RECEIVED) || reason.starts_with(DISMISSED)
+                })
+                .map(|item| field(item, "source_sale_id"))
+                .collect();
+            if let Some(sales) = payload.get_mut("sales").and_then(Value::as_array_mut) {
+                sales.retain(|sale| !left_out.contains(field(sale, "id")));
+            }
+            let with_sales: HashSet<String> = payload["sales"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .map(|sale| field(sale, "visit_id").to_string())
+                .collect();
+            if let Some(visits) = payload.get_mut("visits").and_then(Value::as_array_mut) {
+                visits.retain(|visit| {
+                    let new = seen_visits.insert((
+                        row.device_id.clone(),
+                        field(visit, "customer_key").to_string(),
+                        field(visit, "arrived_at").to_string(),
+                    ));
+                    new || with_sales.contains(field(visit, "id"))
+                });
+            }
+            ReceivedWorkday {
+                payload,
+                received_on: row.received_on,
+                complete: row.complete,
+            }
+        })
+        .collect()
+}
+
 /// Jornadas cuyo turno abrió entre `from` y `to`. Si un turno llegó en más de
 /// un archivo, vale el último.
 pub async fn workday_board(
@@ -265,20 +327,24 @@ pub async fn workday_board(
     let today = sqlx::query_scalar("SELECT (NOW() AT TIME ZONE 'America/Bogota')::DATE")
         .fetch_one(pool)
         .await?;
-    let workdays = sqlx::query_as(
-        "SELECT DISTINCT ON (device_id, shift_id)
-                payload,
-                (created_at AT TIME ZONE 'America/Bogota')::DATE AS received_on,
-                NOT jsonb_path_exists(result, '$.rejected[*] ? (@.retryable != false)') AS complete
-         FROM workday_sales_imports
-         WHERE payload IS NOT NULL
-           AND left(payload -> 'shift' ->> 'opened_at', 10) BETWEEN $1 AND $2
-         ORDER BY device_id, shift_id, id DESC",
+    // En orden de llegada: de dos cierres de la misma venta vale el primero.
+    let rows: Vec<BoardRow> = sqlx::query_as(
+        "SELECT * FROM (
+             SELECT DISTINCT ON (device_id, shift_id)
+                    id, device_id, payload, result,
+                    (created_at AT TIME ZONE 'America/Bogota')::DATE AS received_on,
+                    NOT jsonb_path_exists(result, '$.rejected[*] ? (@.retryable != false)') AS complete
+             FROM workday_sales_imports
+             WHERE payload IS NOT NULL
+               AND left(payload -> 'shift' ->> 'opened_at', 10) BETWEEN $1 AND $2
+             ORDER BY device_id, shift_id, id DESC
+         ) latest ORDER BY id",
     )
     .bind(from.to_string())
     .bind(to.to_string())
     .fetch_all(pool)
     .await?;
+    let workdays = without_left_out(rows);
     let absences = sqlx::query_as(
         "SELECT worker_id, day FROM field_absences WHERE day BETWEEN $1 AND $2 ORDER BY day",
     )

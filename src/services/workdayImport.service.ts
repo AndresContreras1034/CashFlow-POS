@@ -18,7 +18,32 @@ export interface WorkdayImportReport {
   /** `snapshot`, `current_catalog` o `unknown_snapshot`. */
   price_reference: string | null;
   price_warnings: PriceWarning[];
+  /** Productos de este archivo que quedaron con existencias negativas. */
+  negative_stock: { barcode: string; name: string; stock: number }[];
 }
+
+export interface PendingSale {
+  device_id: string;
+  export_id: string;
+  source_sale_id: string;
+  invoice: string | null;
+  worker_name: string;
+  created_at: string | null;
+  store_name: string | null;
+  total: number | null;
+  items: string[];
+  reason: string;
+  retryable: boolean;
+}
+
+export const listPendingSales = (): Promise<PendingSale[]> => invoke('list_pending_workday_sales');
+
+export const retryWorkdayImport = (deviceId: string, exportId: string): Promise<WorkdayImportReport> =>
+  invoke('retry_workday_import', { deviceId, exportId });
+
+export const dismissWorkdaySale = (
+  deviceId: string, exportId: string, sourceSaleId: string, reason: string,
+): Promise<void> => invoke('dismiss_workday_sale', { deviceId, exportId, sourceSaleId, reason });
 
 export interface PriceWarning {
   source_sale_id: string;

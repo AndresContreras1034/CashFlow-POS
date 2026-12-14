@@ -1,0 +1,243 @@
+//! «Ventas por resolver»: las que una jornada ya recibida dejó por fuera.
+
+use std::collections::HashMap;
+
+use serde::Serialize;
+use serde_json::{json, Value};
+use sqlx::PgPool;
+
+use super::{
+    process_workday, SkippedSale, WorkdayImportError, WorkdaySalesImportReport, DISMISSED,
+};
+use crate::modules::audit::{
+    dto::NewAuditEvent,
+    models::{AuditCategory, AuditModule, AuditOutcome},
+    repository as audit_repository,
+};
+
+#[derive(Debug, Serialize)]
+pub struct PendingSale {
+    pub device_id: String,
+    pub export_id: String,
+    pub source_sale_id: String,
+    pub invoice: Option<String>,
+    pub worker_name: String,
+    pub created_at: Option<String>,
+    pub store_name: Option<String>,
+    pub total: Option<i64>,
+    /// «Producto × cantidad».
+    pub items: Vec<String>,
+    pub reason: String,
+    pub retryable: bool,
+}
+
+fn text(value: &Value, key: &str) -> Option<String> {
+    value.get(key).and_then(Value::as_str).map(str::to_string)
+}
+
+fn list<'a>(value: &'a Value, key: &str) -> &'a [Value] {
+    value
+        .get(key)
+        .and_then(Value::as_array)
+        .map_or(&[], Vec::as_slice)
+}
+
+/// Tienda de la venta: la nueva que trae el archivo o la de su visita.
+fn store_name(payload: &Value, sale: &Value) -> Option<String> {
+    let key = text(sale, "customer_key")?;
+    list(payload, "customers_registered")
+        .iter()
+        .find(|customer| text(customer, "key").as_deref() == Some(&key))
+        .and_then(|customer| text(customer, "name"))
+        .or_else(|| {
+            list(payload, "visits")
+                .iter()
+                .find(|visit| text(visit, "customer_key").as_deref() == Some(&key))
+                .and_then(|visit| text(visit, "customer_name"))
+        })
+        .or(Some(key))
+}
+
+pub async fn list_pending_sales(pool: &PgPool) -> Result<Vec<PendingSale>, WorkdayImportError> {
+    let rows: Vec<(String, String, String, Option<Value>, Value)> = sqlx::query_as(
+        "SELECT i.device_id, i.export_id, COALESCE(w.name, i.worker_id), i.payload, i.result
+         FROM workday_sales_imports i
+         LEFT JOIN field_workers w ON w.id = i.worker_id
+         WHERE jsonb_array_length(COALESCE(i.result -> 'rejected', '[]'::JSONB)) > 0
+         ORDER BY i.id",
+    )
+    .fetch_all(pool)
+    .await?;
+    let mut pending = Vec::new();
+    for (device_id, export_id, worker_name, payload, result) in rows {
+        let payload = payload.unwrap_or(Value::Null);
+        let sales: HashMap<String, &Value> = list(&payload, "sales")
+            .iter()
+            .filter_map(|sale| Some((text(sale, "id")?, sale)))
+            .collect();
+        for rejected in list(&result, "rejected") {
+            let source_sale_id = text(rejected, "source_sale_id").unwrap_or_default();
+            let sale = sales.get(&source_sale_id).copied();
+            pending.push(PendingSale {
+                device_id: device_id.clone(),
+                export_id: export_id.clone(),
+                invoice: sale.and_then(|sale| text(sale, "invoice")),
+                worker_name: worker_name.clone(),
+                created_at: sale.and_then(|sale| text(sale, "created_at")),
+                store_name: sale.and_then(|sale| store_name(&payload, sale)),
+                total: sale.and_then(|sale| sale.get("total").and_then(Value::as_i64)),
+                items: sale.map_or_else(Vec::new, |sale| {
+                    list(sale, "items")
+                        .iter()
+                        .map(|item| {
+                            format!(
+                                "{} × {}",
+                                text(item, "name").unwrap_or_else(|| "Producto".into()),
+                                item.get("quantity").and_then(Value::as_i64).unwrap_or(0)
+                            )
+                        })
+                        .collect()
+                }),
+                reason: text(rejected, "reason").unwrap_or_default(),
+                retryable: rejected
+                    .get("retryable")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(true),
+                source_sale_id,
+            });
+        }
+    }
+    Ok(pending)
+}
+
+/// Vuelve a probar con el archivo guardado. La firma ya se comprobó al
+/// recibirlo y el contenido no ha cambiado.
+pub async fn retry_import(
+    pool: &PgPool,
+    device_id: &str,
+    export_id: &str,
+) -> Result<WorkdaySalesImportReport, WorkdayImportError> {
+    let row: Option<(Option<Value>, String, String, Option<String>)> = sqlx::query_as(
+        "SELECT payload, payload_sha256, signature_status, device_fingerprint
+         FROM workday_sales_imports WHERE device_id = $1 AND export_id = $2",
+    )
+    .bind(device_id)
+    .bind(export_id)
+    .fetch_optional(pool)
+    .await?;
+    let Some((payload, sha256, signature_status, fingerprint)) = row else {
+        return Err("La jornada no existe".to_string().into());
+    };
+    let Some(payload) = payload else {
+        return Err(
+            "Esta jornada se recibió antes de guardar su contenido: vuelve a cargar el archivo"
+                .to_string()
+                .into(),
+        );
+    };
+    process_workday(
+        pool,
+        payload,
+        signature_status == "signed",
+        fingerprint,
+        Some(sha256),
+    )
+    .await
+}
+
+/// La venta deja de estar pendiente sin importarse. Queda el motivo en la
+/// jornada y en la auditoría.
+pub async fn dismiss_sale(
+    pool: &PgPool,
+    device_id: &str,
+    export_id: &str,
+    source_sale_id: &str,
+    reason: &str,
+) -> Result<(), WorkdayImportError> {
+    let reason = reason.trim();
+    if reason.is_empty() || reason.chars().count() > 200 {
+        return Err("Escribe el motivo (hasta 200 caracteres)"
+            .to_string()
+            .into());
+    }
+    let actor =
+        crate::modules::auth::session::current_actor().unwrap_or_else(|| "sistema".to_string());
+    let mut tx = pool.begin().await?;
+    // El mismo candado que la importación: no descartar mientras se reintenta.
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))")
+        .bind(format!("workday-export:{device_id}:{export_id}"))
+        .execute(&mut *tx)
+        .await?;
+    let result: Option<Value> = sqlx::query_scalar(
+        "SELECT result FROM workday_sales_imports
+         WHERE device_id = $1 AND export_id = $2 FOR UPDATE",
+    )
+    .bind(device_id)
+    .bind(export_id)
+    .fetch_optional(&mut *tx)
+    .await?;
+    let not_pending = || WorkdayImportError::from("Esa venta ya no está pendiente".to_string());
+    let mut report: WorkdaySalesImportReport =
+        serde_json::from_value(result.ok_or_else(not_pending)?).map_err(|error| {
+            WorkdayImportError::Internal(format!("Reporte guardado ilegible: {error}"))
+        })?;
+    let before = report.rejected.len();
+    report
+        .rejected
+        .retain(|rejected| rejected.source_sale_id != source_sale_id);
+    if report.rejected.len() == before {
+        return Err(not_pending());
+    }
+    report.skipped.push(SkippedSale {
+        source_sale_id: source_sale_id.to_string(),
+        reason: format!("{DISMISSED}: {reason}"),
+    });
+    sqlx::query(
+        "INSERT INTO workday_sale_dismissals
+             (device_id, source_sale_id, export_id, reason, dismissed_by)
+         VALUES ($1, $2, $3, $4, $5)
+         ON CONFLICT (device_id, source_sale_id) DO NOTHING",
+    )
+    .bind(device_id)
+    .bind(source_sale_id)
+    .bind(export_id)
+    .bind(reason)
+    .bind(&actor)
+    .execute(&mut *tx)
+    .await?;
+    sqlx::query(
+        "UPDATE workday_sales_imports SET result = $3
+         WHERE device_id = $1 AND export_id = $2",
+    )
+    .bind(device_id)
+    .bind(export_id)
+    .bind(serde_json::to_value(&report).map_err(|error| {
+        WorkdayImportError::Internal(format!("Reporte no serializable: {error}"))
+    })?)
+    .execute(&mut *tx)
+    .await?;
+    audit_repository::insert_event(
+        &mut tx,
+        NewAuditEvent {
+            correlation_id: None,
+            category: AuditCategory::Business,
+            module: AuditModule::Sales,
+            action: "dismiss_mobile_sale".to_string(),
+            outcome: AuditOutcome::Success,
+            actor: Some(actor),
+            entity_type: Some("sale".to_string()),
+            entity_id: Some(source_sale_id.to_string()),
+            summary: format!("Venta móvil {source_sale_id} descartada: {reason}"),
+            changes: None,
+            metadata: Some(json!({
+                "device_id": device_id,
+                "export_id": export_id,
+                "reason": reason,
+            })),
+            error_message: None,
+        },
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(())
+}

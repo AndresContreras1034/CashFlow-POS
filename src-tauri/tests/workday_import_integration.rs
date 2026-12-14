@@ -1,7 +1,16 @@
 //! Recepción de una jornada tal como la genera el celular.
 //! Cada test usa una base temporal con las migraciones del repositorio.
 
-use pos_lib::modules::sales::workday_import::{import_workday_sales, inventory_snapshot};
+use pos_lib::modules::{
+    field_team::service::workday_board,
+    sales::{
+        workday_devices::set_require_signature,
+        workday_import::{
+            dismiss_sale, import_workday_sales, inventory_snapshot, list_pending_sales,
+            retry_import,
+        },
+    },
+};
 use serde_json::{json, Value};
 use sqlx::PgPool;
 
@@ -155,9 +164,20 @@ async fn mobile_workday_creates_store_visit_and_sale_once(pool: PgPool) {
     assert_eq!(snapshot.products[0].stock, 8);
 }
 
+/// Cambia el código de la variante para que la venta quede pendiente.
+async fn set_barcode(pool: &PgPool, variant_id: i32, barcode: &str) {
+    sqlx::query("UPDATE product_variants SET barcode = $2 WHERE id = $1")
+        .bind(variant_id)
+        .bind(barcode)
+        .execute(pool)
+        .await
+        .unwrap();
+}
+
 #[sqlx::test(migrations = "./migrations")]
-async fn rejected_sale_can_be_retried_after_restocking(pool: PgPool) {
-    let variant_id = seed(&pool, 1).await;
+async fn rejected_sale_can_be_retried_after_fixing_the_product(pool: PgPool) {
+    let variant_id = seed(&pool, 5).await;
+    set_barcode(&pool, variant_id, "otro").await;
 
     let first = import_workday_sales(&pool, workday()).await.unwrap();
     assert_eq!(first.imported.len(), 0);
@@ -168,11 +188,7 @@ async fn rejected_sale_can_be_retried_after_restocking(pool: PgPool) {
         .applied_shift_ids
         .is_empty());
 
-    sqlx::query("UPDATE product_variants SET stock = 5 WHERE id = $1")
-        .bind(variant_id)
-        .execute(&pool)
-        .await
-        .unwrap();
+    set_barcode(&pool, variant_id, BARCODE).await;
     let second = import_workday_sales(&pool, workday()).await.unwrap();
     assert_eq!(second.rejected, vec![]);
     assert_eq!(second.imported.len(), 1);
@@ -301,8 +317,7 @@ async fn sale_voided_on_the_phone_is_skipped_not_rejected(pool: PgPool) {
 }
 
 #[sqlx::test(migrations = "./migrations")]
-async fn missing_stock_is_a_retryable_rejection(pool: PgPool) {
-    seed(&pool, 0).await;
+async fn unknown_product_is_a_retryable_rejection(pool: PgPool) {
     let report = import_workday_sales(&pool, workday()).await.unwrap();
     assert_eq!(report.rejected.len(), 1);
     assert!(report.rejected[0].retryable);
@@ -339,43 +354,49 @@ async fn stock_and_confirmed(pool: &PgPool) -> (i32, Vec<String>) {
 }
 
 #[sqlx::test(migrations = "./migrations")]
-async fn selling_without_stock_is_rejected_unless_the_product_allows_it(pool: PgPool) {
+async fn route_sales_enter_without_stock_and_leave_it_negative(pool: PgPool) {
     use_default_vat(&pool).await;
     let variant_id = seed(&pool, 1).await;
 
-    // «Permitir stock negativo: No»: esa venta queda por fuera, no descuenta
-    // y la jornada no se da por confirmada. Lo que sí cabía entra.
-    let report = import_workday_sales(&pool, another_shift(1, 3))
-        .await
-        .unwrap();
-    assert_eq!(report.imported.len(), 0);
-    assert!(report.rejected[0].retryable);
-    assert!(report.rejected[0].reason.contains("Stock insuficiente"));
-    let report = import_workday_sales(&pool, another_shift(2, 1))
-        .await
-        .unwrap();
-    assert_eq!(report.rejected, vec![]);
-    assert_eq!(
-        stock_and_confirmed(&pool).await,
-        (0, vec!["shift-2".to_string()])
-    );
-
-    // «Permitir stock negativo: Sí»: el mismo archivo entra al reintentarlo,
-    // el inventario sale en negativo y la jornada queda confirmada.
-    sqlx::query("UPDATE product_variants SET allow_negative = TRUE WHERE id = $1")
-        .bind(variant_id)
-        .execute(&pool)
-        .await
-        .unwrap();
+    // La variante no permite negativos, pero la venta de ruta ya ocurrió.
     let report = import_workday_sales(&pool, another_shift(1, 3))
         .await
         .unwrap();
     assert_eq!(report.rejected, vec![]);
     assert_eq!(report.imported.len(), 1);
+    assert_eq!(report.negative_stock.len(), 1);
+    assert_eq!(report.negative_stock[0].stock, -2);
     assert_eq!(
         stock_and_confirmed(&pool).await,
-        (-3, vec!["shift-1".to_string(), "shift-2".to_string()])
+        (-2, vec!["shift-1".to_string()])
     );
+    let movement: (i32, i32, i32) = sqlx::query_as(
+        "SELECT quantity, stock_before, stock_after FROM inventory_movements
+         WHERE variant_id = $1 ORDER BY id DESC LIMIT 1",
+    )
+    .bind(variant_id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(movement, (3, 1, -2));
+
+    // El resto de salidas sigue sin poder bajar de cero.
+    let set_stock = |value: i32| {
+        sqlx::query("UPDATE product_variants SET stock = $2 WHERE id = $1")
+            .bind(variant_id)
+            .bind(value)
+            .execute(&pool)
+    };
+    assert!(set_stock(-3).await.is_err());
+    // Una entrada que aún no alcanza y editar la variante sí se permiten.
+    set_stock(-1).await.unwrap();
+    sqlx::query("UPDATE product_variants SET price = price + 1, stock = stock WHERE id = $1")
+        .bind(variant_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    set_stock(5).await.unwrap();
+    assert!(set_stock(-1).await.is_err());
 }
 
 #[sqlx::test(migrations = "./migrations")]
@@ -392,4 +413,182 @@ async fn a_shift_with_any_sale_left_out_is_not_confirmed(pool: PgPool) {
     assert_eq!(report.imported.len(), 1);
     assert!(!report.rejected[0].retryable);
     assert_eq!(stock_and_confirmed(&pool).await, (9, vec![]));
+}
+
+// ---------------------------------------------------------------------------
+// La misma venta con otro id: se restaura en el celular un respaldo anterior
+// al cierre y se vuelve a cerrar. La jornada, el id y la factura llevan la
+// hora del cierre; la hora de la venta, el número local y el contenido no.
+// ---------------------------------------------------------------------------
+
+/// Cierre hecho a la hora `stamp` con las ventas locales `(id, hora, cantidad)`.
+fn closing(stamp: &str, sales: &[(u32, &str, i64)]) -> Value {
+    let shift = format!("shift-w1-20261209-{stamp}");
+    let mut file = workday();
+    file["export_id"] = json!(format!("exp-{shift}"));
+    file["shift"]["id"] = json!(shift);
+    file["sales"] = sales
+        .iter()
+        .map(|(local, time, quantity)| {
+            let mut sale = sale("x", None, *quantity, 0, 0);
+            sale["id"] = json!(format!("sale-{shift}-{local}"));
+            sale["invoice"] = json!(format!("W1-20261209-{stamp}-{local}"));
+            sale["created_at"] = json!(format!("2026-12-09T{time}-05:00"));
+            sale
+        })
+        .collect();
+    file
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn closing_again_after_a_restore_does_not_duplicate_sales(pool: PgPool) {
+    use_default_vat(&pool).await;
+    seed(&pool, 20).await;
+    let first = closing("20261209170000", &[(1, "10:00:00", 2)]);
+    import_workday_sales(&pool, first).await.unwrap();
+
+    // Mismo número local y contenido, otro cierre; además, dos ventas reales:
+    // otra hora y otro número a la misma hora.
+    let again = closing(
+        "20261209190000",
+        &[(1, "10:00:00", 2), (2, "10:00:00", 2), (3, "11:00:00", 2)],
+    );
+    let report = import_workday_sales(&pool, again).await.unwrap();
+
+    assert_eq!(report.rejected, vec![]);
+    assert_eq!(report.imported.len(), 2);
+    assert_eq!(report.skipped.len(), 1);
+    assert!(report.skipped[0].reason.starts_with("Ya recibida"));
+    assert_eq!(count(&pool, "sales").await, 3);
+    let (stock, confirmed) = stock_and_confirmed(&pool).await;
+    assert_eq!(stock, 14);
+    assert_eq!(confirmed.len(), 2, "las dos jornadas quedan confirmadas");
+
+    // El número local se reutiliza para una venta distinta: entra.
+    let other = closing("20261209200000", &[(1, "10:00:00", 3)]);
+    assert_eq!(
+        import_workday_sales(&pool, other)
+            .await
+            .unwrap()
+            .imported
+            .len(),
+        1
+    );
+}
+
+// ---------------------------------------------------------------------------
+// «Ventas por resolver»: reintentar sin el archivo o descartar con motivo.
+// ---------------------------------------------------------------------------
+
+/// Una venta que entra, una que espera un producto y una con datos inválidos.
+fn mixed_shift() -> Value {
+    let mut file = another_shift(1, 2);
+    let mut unknown = sale("sin-producto", None, 1, 0, 0);
+    unknown["items"][0]["barcode"] = json!("999");
+    let mut invalid = sale("invalida", None, 1, 0, 0);
+    invalid["total"] = json!(1);
+    let sales = file["sales"].as_array_mut().unwrap();
+    sales.push(unknown);
+    sales.push(invalid);
+    file
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn pending_sales_are_retried_or_dismissed_and_the_shift_gets_confirmed(pool: PgPool) {
+    use_default_vat(&pool).await;
+    let variant_id = seed(&pool, 10).await;
+    import_workday_sales(&pool, mixed_shift()).await.unwrap();
+
+    let pending = list_pending_sales(&pool).await.unwrap();
+    assert_eq!(pending.len(), 2);
+    assert_eq!(pending[0].source_sale_id, "sin-producto");
+    assert!(pending[0].retryable && !pending[1].retryable);
+    assert_eq!(pending[0].total, Some(PRICE));
+    assert_eq!(pending[0].items, vec!["Gomitas Trululu 80 g × 1"]);
+    let (device, export) = (pending[0].device_id.clone(), pending[0].export_id.clone());
+
+    // Reintentar usa el archivo guardado, aunque ahora se exija firma.
+    set_require_signature(&pool, true).await.unwrap();
+    let report = retry_import(&pool, &device, &export).await.unwrap();
+    assert_eq!(report.rejected.len(), 2);
+    assert_eq!(count(&pool, "sales").await, 1);
+    set_barcode(&pool, variant_id, "999").await;
+    let report = retry_import(&pool, &device, &export).await.unwrap();
+    assert_eq!(report.imported.len(), 2);
+    set_barcode(&pool, variant_id, BARCODE).await;
+    assert_eq!(stock_and_confirmed(&pool).await, (7, vec![]));
+
+    // Descartar exige motivo, no descuenta y confirma la jornada.
+    assert!(dismiss_sale(&pool, &device, &export, "invalida", "  ")
+        .await
+        .is_err());
+    dismiss_sale(&pool, &device, &export, "invalida", "Se cobró dos veces")
+        .await
+        .unwrap();
+    assert!(
+        dismiss_sale(&pool, &device, &export, "invalida", "otra vez")
+            .await
+            .is_err()
+    );
+    assert!(list_pending_sales(&pool).await.unwrap().is_empty());
+    // El celular toma estas existencias y ya no resta ninguna venta de la jornada.
+    assert_eq!(
+        stock_and_confirmed(&pool).await,
+        (7, vec!["shift-1".to_string()])
+    );
+    assert_eq!(count(&pool, "workday_sale_dismissals").await, 1);
+    let audited: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM audit_events WHERE action = 'dismiss_mobile_sale'",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(audited, 1);
+
+    // La descartada sale del panel; la jornada guardada no se toca.
+    let day = "2026-12-09".parse().unwrap();
+    let board = workday_board(&pool, day, day).await.unwrap();
+    assert_eq!(
+        board.workdays[0].payload["sales"].as_array().unwrap().len(),
+        2
+    );
+    let stored: i32 = sqlx::query_scalar(
+        "SELECT jsonb_array_length(payload -> 'sales') FROM workday_sales_imports",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(stored, 3);
+
+    // Cargar el archivo otra vez no la recupera.
+    set_require_signature(&pool, false).await.unwrap();
+    assert!(
+        import_workday_sales(&pool, mixed_shift())
+            .await
+            .unwrap()
+            .replayed
+    );
+    assert_eq!(count(&pool, "sales").await, 2);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn a_repeated_closing_is_not_counted_twice_in_the_board(pool: PgPool) {
+    use_default_vat(&pool).await;
+    seed(&pool, 20).await;
+    for stamp in ["20261209170000", "20261209190000"] {
+        let mut file = closing(stamp, &[(1, "10:00:00", 2)]);
+        file["visits"][0]["id"] = json!(format!("visit-{stamp}"));
+        import_workday_sales(&pool, file).await.unwrap();
+    }
+    let day = "2026-12-09".parse().unwrap();
+    let board = workday_board(&pool, day, day).await.unwrap();
+    let total = |key: &str| {
+        board
+            .workdays
+            .iter()
+            .map(|workday| workday.payload[key].as_array().unwrap().len())
+            .sum::<usize>()
+    };
+    assert_eq!(total("sales"), 1);
+    assert_eq!(total("visits"), 1);
 }

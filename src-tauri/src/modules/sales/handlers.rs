@@ -24,6 +24,39 @@ pub async fn import_workday_sales(
         .map_err(|error| error.to_string())
 }
 
+#[tauri::command]
+pub async fn list_pending_workday_sales(
+    pool: State<'_, DbPool>,
+) -> Result<Vec<workday_import::PendingSale>, String> {
+    workday_import::list_pending_sales(&pool)
+        .await
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub async fn retry_workday_import(
+    pool: State<'_, DbPool>,
+    device_id: String,
+    export_id: String,
+) -> Result<WorkdaySalesImportReport, String> {
+    workday_import::retry_import(&pool, &device_id, &export_id)
+        .await
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub async fn dismiss_workday_sale(
+    pool: State<'_, DbPool>,
+    device_id: String,
+    export_id: String,
+    source_sale_id: String,
+    reason: String,
+) -> Result<(), String> {
+    workday_import::dismiss_sale(&pool, &device_id, &export_id, &source_sale_id, &reason)
+        .await
+        .map_err(|error| error.to_string())
+}
+
 /// Vista previa de la firma de un archivo de jornada, sin importarlo.
 #[tauri::command]
 pub async fn inspect_workday_file(

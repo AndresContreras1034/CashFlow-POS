@@ -13,18 +13,31 @@ use crate::{
             models::{AuditCategory, AuditModule, AuditOutcome},
             repository as audit_repository,
         },
-        inventory::{dto::StockOutDto, models::MovementType, repository as inventory_repository},
+        inventory::{dto::StockOutDto, repository as inventory_repository},
     },
     types::money::tax_included_in,
 };
 
 mod error;
+mod pending;
 mod schema;
 mod snapshot;
 
 pub use error::WorkdayImportError;
+pub use pending::{dismiss_sale, list_pending_sales, retry_import, PendingSale};
 use schema::*;
 pub use snapshot::{inventory_snapshot, InventorySnapshot, SnapshotProduct};
+
+/// Inicio de los motivos de `skipped` que además sacan la venta del panel.
+pub const ALREADY_RECEIVED: &str = "Ya recibida en otra jornada";
+pub const DISMISSED: &str = "Descartada en el computador";
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, sqlx::FromRow)]
+pub struct NegativeStock {
+    pub barcode: String,
+    pub name: String,
+    pub stock: i32,
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct WorkdaySalesImportReport {
@@ -51,6 +64,9 @@ pub struct WorkdaySalesImportReport {
     /// otro precio, pero quedan a la vista y en la auditoría.
     #[serde(default)]
     pub price_warnings: Vec<PriceWarning>,
+    /// Productos de las ventas recién guardadas que quedaron en negativo.
+    #[serde(default)]
+    pub negative_stock: Vec<NegativeStock>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -143,8 +159,6 @@ pub struct SkippedSale {
 struct VariantRecord {
     id: i32,
     cost: i64,
-    stock: i32,
-    allow_negative: bool,
 }
 
 enum ImportSaleError {
@@ -152,6 +166,8 @@ enum ImportSaleError {
     Rejected(String),
     /// Falta algo en el servidor: se puede reintentar.
     Retryable(String),
+    /// Ya entró con otro id (el celular volvió a cerrar tras restaurar).
+    AlreadyReceived(String),
     Database(sqlx::Error),
 }
 
@@ -199,8 +215,19 @@ async fn import_workday_sales_inner(
         return Err(WorkdayImportError::Rejected(decision.inspection.message));
     }
     let signed = decision.inspection.signed;
-    let device_fingerprint = decision.inspection.fingerprint.clone();
-    let payload = decision.payload;
+    let fingerprint = decision.inspection.fingerprint.clone();
+    process_workday(pool, decision.payload, signed, fingerprint, None).await
+}
+
+/// Importa una jornada cuyo origen ya se aceptó. `stored_sha256` llega al
+/// reintentar: la base no conserva el orden de claves del archivo.
+async fn process_workday(
+    pool: &PgPool,
+    payload: Value,
+    signed: bool,
+    device_fingerprint: Option<String>,
+    stored_sha256: Option<String>,
+) -> Result<WorkdaySalesImportReport, WorkdayImportError> {
     let schema_version = payload
         .get("schema_version")
         .and_then(Value::as_i64)
@@ -261,8 +288,13 @@ async fn import_workday_sales_inner(
 
     let canonical_payload = serde_json::to_vec(&payload)
         .map_err(|error| WorkdayImportError::InvalidFile(format!("JSON inválido: {error}")))?;
-    let payload_sha256 = hex::encode(Sha256::digest(canonical_payload));
+    let payload_sha256 =
+        stored_sha256.unwrap_or_else(|| hex::encode(Sha256::digest(canonical_payload)));
     let mut tx = pool.begin().await?;
+    // Solo en esta transacción: las ventas de ruta pueden dejar stock negativo.
+    sqlx::query("SELECT set_config('cashflow.route_import', 'on', TRUE)")
+        .execute(&mut *tx)
+        .await?;
     let lock_key = format!("workday-export:{device_id}:{export_id}");
     sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))")
         .bind(&lock_key)
@@ -366,7 +398,17 @@ async fn import_workday_sales_inner(
         device_fingerprint: device_fingerprint.clone(),
         price_reference: Some(price_reference_kind.to_string()),
         price_warnings: Vec::new(),
+        negative_stock: Vec::new(),
     };
+    let dismissed: HashMap<String, String> = sqlx::query_as(
+        "SELECT source_sale_id, reason FROM workday_sale_dismissals WHERE device_id = $1",
+    )
+    .bind(&device_id)
+    .fetch_all(&mut *tx)
+    .await?
+    .into_iter()
+    .collect();
+    let mut new_sale_ids: Vec<i32> = Vec::new();
     let mut seen_sale_ids = HashSet::new();
 
     for raw_sale in sales {
@@ -398,6 +440,13 @@ async fn import_workday_sales_inner(
             report.skipped.push(SkippedSale {
                 source_sale_id: sale.id,
                 reason: "Anulada en el celular: no se importa".to_string(),
+            });
+            continue;
+        }
+        if let Some(reason) = dismissed.get(&sale.id) {
+            report.skipped.push(SkippedSale {
+                source_sale_id: sale.id,
+                reason: format!("{DISMISSED}: {reason}"),
             });
             continue;
         }
@@ -438,6 +487,7 @@ async fn import_workday_sales_inner(
                 sqlx::query("RELEASE SAVEPOINT workday_sale")
                     .execute(&mut *tx)
                     .await?;
+                new_sale_ids.push(imported.sale_id);
                 report.imported.push(imported);
                 report.price_warnings.extend(warnings);
             }
@@ -445,7 +495,9 @@ async fn import_workday_sales_inner(
                 let (reason, retryable) = match rejection {
                     ImportSaleError::Retryable(reason) => (reason, true),
                     ImportSaleError::Rejected(reason) => (reason, false),
-                    ImportSaleError::Database(_) => unreachable!(),
+                    ImportSaleError::AlreadyReceived(_) | ImportSaleError::Database(_) => {
+                        unreachable!()
+                    }
                 };
                 sqlx::query("ROLLBACK TO SAVEPOINT workday_sale")
                     .execute(&mut *tx)
@@ -459,6 +511,18 @@ async fn import_workday_sales_inner(
                     retryable,
                 });
             }
+            Err(ImportSaleError::AlreadyReceived(reason)) => {
+                sqlx::query("ROLLBACK TO SAVEPOINT workday_sale")
+                    .execute(&mut *tx)
+                    .await?;
+                sqlx::query("RELEASE SAVEPOINT workday_sale")
+                    .execute(&mut *tx)
+                    .await?;
+                report.skipped.push(SkippedSale {
+                    source_sale_id: sale.id,
+                    reason,
+                });
+            }
             Err(ImportSaleError::Database(error)) => {
                 return Err(WorkdayImportError::Store {
                     what: format!("venta {}", sale.id),
@@ -467,6 +531,18 @@ async fn import_workday_sales_inner(
             }
         }
     }
+
+    report.negative_stock = sqlx::query_as(
+        "SELECT DISTINCT btrim(COALESCE(v.barcode, '')) AS barcode, p.name, v.stock
+         FROM sale_items i
+         JOIN product_variants v ON v.id = i.variant_id
+         JOIN products p ON p.id = v.product_id
+         WHERE i.sale_id = ANY($1) AND v.stock < 0
+         ORDER BY p.name, barcode",
+    )
+    .bind(&new_sale_ids)
+    .fetch_all(&mut *tx)
+    .await?;
 
     let serialized_report = serde_json::to_value(&report).map_err(|error| {
         WorkdayImportError::Internal(format!("Reporte no serializable: {error}"))
@@ -598,11 +674,19 @@ async fn import_one_sale(
         resolved.push((item, variant_id));
     }
 
+    if let Some(invoice) =
+        received_before(tx, device_id, export_id, sale, created_at, &resolved).await?
+    {
+        return Err(ImportSaleError::AlreadyReceived(format!(
+            "{ALREADY_RECEIVED} (factura {invoice}): no se importa dos veces"
+        )));
+    }
+
     let mut variant_ids: Vec<i32> = resolved.iter().map(|(_, variant_id)| *variant_id).collect();
     variant_ids.sort_unstable();
     variant_ids.dedup();
     let locked_variants: Vec<VariantRecord> = sqlx::query_as(
-        "SELECT id, cost, stock, allow_negative
+        "SELECT id, cost
          FROM product_variants WHERE id = ANY($1) ORDER BY id FOR UPDATE",
     )
     .bind(&variant_ids)
@@ -685,25 +769,6 @@ async fn import_one_sale(
         ));
     }
 
-    let mut quantities: HashMap<i32, i32> = HashMap::new();
-    for (item, variant_id) in &resolved {
-        let quantity = quantities.entry(*variant_id).or_default();
-        *quantity = quantity.checked_add(item.quantity).ok_or_else(|| {
-            ImportSaleError::Rejected("Cantidad de producto fuera de rango".into())
-        })?;
-    }
-    for (variant_id, quantity) in quantities {
-        let variant = variants.get(&variant_id).ok_or_else(|| {
-            ImportSaleError::Retryable("Producto no disponible en el catálogo".into())
-        })?;
-        if !variant.allow_negative && variant.stock < quantity {
-            return Err(ImportSaleError::Retryable(format!(
-                "Stock insuficiente para la variante {variant_id}: disponible {}, solicitado {quantity}",
-                variant.stock
-            )));
-        }
-    }
-
     let sale_id: i32 = sqlx::query_scalar(
         "INSERT INTO sales
              (customer_id, subtotal, tax, discount, total, status, notes,
@@ -742,7 +807,7 @@ async fn import_one_sale(
         .execute(&mut **tx)
         .await?;
 
-        inventory_repository::apply_stock_out(
+        inventory_repository::apply_route_sale_out(
             tx,
             StockOutDto {
                 variant_id: variant.id,
@@ -753,7 +818,6 @@ async fn import_one_sale(
                 created_by: Some(worker_name.to_string()),
                 sale_id: Some(sale_id),
             },
-            MovementType::Sale,
         )
         .await
         .map_err(|error| {
@@ -824,6 +888,53 @@ async fn import_one_sale(
         },
         price_warnings,
     ))
+}
+
+/// La factura de una venta de este celular, recibida en otra jornada, con la
+/// misma hora, total, número local y productos. Al restaurar un respaldo y
+/// volver a cerrar, el id y la factura cambian (llevan la hora del cierre),
+/// pero eso no.
+async fn received_before(
+    tx: &mut Transaction<'_, Postgres>,
+    device_id: &str,
+    export_id: &str,
+    sale: &WorkdaySale,
+    created_at: DateTime<Utc>,
+    resolved: &[(&WorkdaySaleItem, i32)],
+) -> Result<Option<String>, sqlx::Error> {
+    let candidates: Vec<(i32, String)> = sqlx::query_as(
+        "SELECT s.id, i.source_invoice
+         FROM imported_workday_sales i
+         JOIN sales s ON s.id = i.sale_id
+         WHERE i.device_id = $1 AND i.source_export_id <> $2
+           AND s.created_at = $3 AND s.total = $4
+           AND regexp_replace(i.source_sale_id, '^.*-', '') = regexp_replace($5, '^.*-', '')",
+    )
+    .bind(device_id)
+    .bind(export_id)
+    .bind(created_at)
+    .bind(sale.total)
+    .bind(&sale.id)
+    .fetch_all(&mut **tx)
+    .await?;
+    let mut lines: Vec<(i32, i32, i64, i64)> = resolved
+        .iter()
+        .map(|(item, variant_id)| (*variant_id, item.quantity, item.unit_price, item.discount))
+        .collect();
+    lines.sort_unstable();
+    for (sale_id, invoice) in candidates {
+        let stored: Vec<(i32, i32, i64, i64)> = sqlx::query_as(
+            "SELECT variant_id, quantity, unit_price, discount FROM sale_items
+             WHERE sale_id = $1 ORDER BY 1, 2, 3, 4",
+        )
+        .bind(sale_id)
+        .fetch_all(&mut **tx)
+        .await?;
+        if stored == lines {
+            return Ok(Some(invoice));
+        }
+    }
+    Ok(None)
 }
 
 async fn resolve_customer_id(
