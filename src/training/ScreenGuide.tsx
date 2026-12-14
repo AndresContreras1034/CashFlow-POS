@@ -102,7 +102,7 @@ export function ScreenGuide({ title, steps, initialMode, onFinish, onClose }: Pr
   const [left, top, width, height] = step.spot;
   const centerX = percent(left + width / 2, SHOT_WIDTH);
   const centerY = percent(top + height / 2, SHOT_HEIGHT);
-  const zoom = mode === 'watch' && height < 140 ? 1.14 : 1;
+  const zoom = mode === 'watch' && height < 140 ? 1.05 : 1;
   const revealed = mode === 'watch' || locked || misses >= 2;
   const score = steps.length ? Math.round((firstTry / steps.length) * 100) : 0;
 
