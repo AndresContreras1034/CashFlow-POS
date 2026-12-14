@@ -20,6 +20,7 @@ import { formatMoney } from '../../utils/format';
 import { buildGoogleMapsRouteSegments } from '../../utils/googleMapsRoute';
 import { WorkerStoreLocationMap } from './WorkerStoreLocationMap';
 import { WorkerDayPanel } from './WorkerDayPanel';
+import { canSpeak } from '../../training/narration';
 import { getPendingSummary, listReports, listSales, saveReports } from '../../services/mobileApp.service';
 import { MobileBackupCard } from './MobileBackupCard';
 import './WorkerMobilePortal.css';
@@ -387,7 +388,7 @@ export default function WorkerMobilePortal() {
             </Link>
             <Link to="/training">
               <span className="m-list-icon" aria-hidden="true">🎓</span>
-              <span><strong>Capacitación</strong><small>Lecciones, voz y glosario</small></span>
+              <span><strong>Capacitación</strong><small>{canSpeak() ? 'Lecciones, voz y glosario' : 'Lecciones y glosario'}</small></span>
               <b aria-hidden="true">›</b>
             </Link>
           </nav>

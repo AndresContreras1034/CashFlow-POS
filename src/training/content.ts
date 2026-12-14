@@ -617,7 +617,7 @@ export const TRAINING_MODULES: TrainingModule[] = [
       {
         title: 'Si no guardaste el archivo',
         body: 'Si cerraste el aviso sin guardar o necesitas el archivo otra vez, usa “Volver a guardar la última”. No pierdes nada.',
-        tip: 'Cierra la jornada cada día: así el administrador puede actualizar el stock con tus ventas.',
+        tip: 'Envía el archivo antes de cerrar otra jornada: ese botón solo recupera la última.',
       },
     ],
     quiz: [

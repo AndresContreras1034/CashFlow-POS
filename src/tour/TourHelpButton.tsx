@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import { useLocation } from 'react-router-dom'
+import { useMobileLayout } from '../utils/mobileMode'
 import { getTourByRoute } from './tours'
 import { useTour } from './useTour'
 import { syncTourTheme } from './tourTheme'
@@ -10,6 +11,9 @@ export function TourHelpButton() {
   const { pathname } = useLocation()
   const { startTour } = useTour()
   const tour = getTourByRoute(pathname)
+  // Los recorridos describen las pantallas del escritorio (descuentos,
+  // cortesías, Excel…), que la vista de vendedor no tiene.
+  const phone = useMobileLayout()
 
   // Mantiene los colores del botón alineados con el tema activo
   useEffect(() => {
@@ -29,7 +33,7 @@ export function TourHelpButton() {
     }
   }, [pathname])
 
-  if (!tour) return null
+  if (!tour || phone) return null
 
   return (
     <button
