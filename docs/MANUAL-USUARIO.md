@@ -79,6 +79,14 @@ Tabla: Errores al cargar la configuración
 | **Datos incompletos o inválidos** | Pide al administrador que lo genere de nuevo |
 | **Este celular tiene ventas sin confirmar del ID** y el código | Usa ese ID o avisa al administrador |
 
+### Entrar con tu PIN
+
+La aplicación no muestra nada hasta que entras. La primera vez, después de cargar la configuración, **crea tu PIN** de cuatro números y repítelo. Desde entonces lo pide cada vez que abres la aplicación, y también si la dejaste más de cinco minutos en segundo plano.
+
+Tras cinco intentos errados hay que esperar 30 segundos. Si olvidaste el PIN, toca **Olvidé mi PIN: cargar mi configuración** y escoge tu archivo de configuración; no se borra ninguna venta.
+
+El PIN evita que otra persona abra la aplicación, pero no cifra los datos del celular.
+
 ### La invitación a la capacitación
 
 Después aparece **Bienvenido a CashFlow POS**.

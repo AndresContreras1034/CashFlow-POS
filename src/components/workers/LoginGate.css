@@ -1,0 +1,36 @@
+.login-gate {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  height: 100dvh;
+  overflow-y: auto;
+  box-sizing: border-box;
+  padding: calc(28px + env(safe-area-inset-top)) 24px calc(24px + env(safe-area-inset-bottom));
+  background: var(--bg-base);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  text-align: center;
+}
+.login-gate img { width: 110px; margin-top: auto; }
+.login-gate h1 { margin: 0; font-size: 22px; overflow-wrap: anywhere; }
+.login-gate p { margin: 0; color: var(--text-secondary); font-size: 14px; }
+.login-gate__dots { display: flex; gap: 18px; padding: 14px 0 4px; }
+.login-gate__dots i { width: 16px; height: 16px; border: 2px solid var(--accent); border-radius: 50%; }
+.login-gate__dots i.is-on { background: var(--accent); }
+.login-gate p.login-gate__error { min-height: 20px; color: var(--danger); }
+.login-gate__pad { display: grid; grid-template-columns: repeat(3, 72px); gap: 14px 22px; }
+.login-gate__pad button {
+  display: grid; place-items: center; width: 72px; height: 72px; border: 1px solid var(--border); border-radius: 50%;
+  background: var(--bg-elevated); color: var(--text-primary); font: inherit; font-size: 26px;
+}
+.login-gate__pad button:active { background: var(--accent); color: #fff; }
+.login-gate__pad button:disabled { opacity: .4; }
+.login-gate__forgot { position: relative; margin-top: auto; padding: 12px; color: var(--accent); font-size: 14px; font-weight: 650; }
+.login-gate__forgot input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+
+@media (max-height: 640px) {
+  .login-gate img { width: 72px; }
+  .login-gate__pad { grid-template-columns: repeat(3, 60px); gap: 8px 18px; }
+  .login-gate__pad button { width: 60px; height: 60px; }
+}
