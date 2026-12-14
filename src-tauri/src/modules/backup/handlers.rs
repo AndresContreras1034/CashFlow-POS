@@ -42,7 +42,9 @@ async fn audit_task_change(pool: &DbPool, action: &str, summary: &str) {
         error_message: None,
     };
     let result = match pool.acquire().await {
-        Ok(mut conn) => audit_repository::insert_event(&mut conn, event).await.map(|_| ()),
+        Ok(mut conn) => audit_repository::insert_event(&mut conn, event)
+            .await
+            .map(|_| ()),
         Err(error) => Err(error),
     };
     if let Err(error) = result {

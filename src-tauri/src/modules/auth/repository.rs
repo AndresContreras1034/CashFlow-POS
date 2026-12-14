@@ -21,10 +21,12 @@ pub async fn find_by_username(
     pool: &PgPool,
     username: &str,
 ) -> Result<Option<UserRow>, sqlx::Error> {
-    sqlx::query_as(&format!("SELECT {COLUMNS} FROM app_users WHERE username = $1"))
-        .bind(username)
-        .fetch_optional(pool)
-        .await
+    sqlx::query_as(&format!(
+        "SELECT {COLUMNS} FROM app_users WHERE username = $1"
+    ))
+    .bind(username)
+    .fetch_optional(pool)
+    .await
 }
 
 pub async fn find_by_id(conn: &mut PgConnection, id: i32) -> Result<Option<UserRow>, sqlx::Error> {
@@ -38,10 +40,12 @@ pub async fn find_by_id_for_update(
     conn: &mut PgConnection,
     id: i32,
 ) -> Result<Option<UserRow>, sqlx::Error> {
-    sqlx::query_as(&format!("SELECT {COLUMNS} FROM app_users WHERE id = $1 FOR UPDATE"))
-        .bind(id)
-        .fetch_optional(conn)
-        .await
+    sqlx::query_as(&format!(
+        "SELECT {COLUMNS} FROM app_users WHERE id = $1 FOR UPDATE"
+    ))
+    .bind(id)
+    .fetch_optional(conn)
+    .await
 }
 
 pub async fn list_users(pool: &PgPool) -> Result<Vec<UserRow>, sqlx::Error> {

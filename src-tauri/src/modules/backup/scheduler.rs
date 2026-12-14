@@ -58,7 +58,10 @@ async fn tick(app: &AppHandle, pool: &PgPool) -> Result<(), AppError> {
 /// Hace el backup si toca (hora programada, catch-up o nivel crítico).
 /// La usan el scheduler de la app y la tarea programada de Windows, para que
 /// ambos decidan exactamente igual. Devuelve el tipo de backup ejecutado.
-pub async fn run_if_due(pool: &PgPool, dir: &std::path::Path) -> Result<Option<BackupKind>, AppError> {
+pub async fn run_if_due(
+    pool: &PgPool,
+    dir: &std::path::Path,
+) -> Result<Option<BackupKind>, AppError> {
     notify::retry_pending(pool).await;
 
     let settings = service::get_settings(pool).await?;

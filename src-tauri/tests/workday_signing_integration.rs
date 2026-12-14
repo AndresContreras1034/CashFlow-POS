@@ -121,7 +121,11 @@ fn sign(seed: u8, payload: &Value) -> Value {
 }
 
 fn public_key(seed: u8) -> String {
-    hex::encode(SigningKey::from_bytes(&[seed; 32]).verifying_key().to_bytes())
+    hex::encode(
+        SigningKey::from_bytes(&[seed; 32])
+            .verifying_key()
+            .to_bytes(),
+    )
 }
 
 async fn pair(pool: &PgPool, seed: u8) {
@@ -140,11 +144,18 @@ async fn pair(pool: &PgPool, seed: u8) {
 #[sqlx::test(migrations = "./migrations")]
 async fn unsigned_files_are_accepted_until_the_policy_requires_signature(pool: PgPool) {
     seed(&pool, 10).await;
-    workday_devices::set_require_signature(&pool, true).await.unwrap();
-    let error = import_workday_sales(&pool, workday()).await.unwrap_err().to_string();
+    workday_devices::set_require_signature(&pool, true)
+        .await
+        .unwrap();
+    let error = import_workday_sales(&pool, workday())
+        .await
+        .unwrap_err()
+        .to_string();
     assert!(error.contains("exige jornadas firmadas"), "{error}");
 
-    workday_devices::set_require_signature(&pool, false).await.unwrap();
+    workday_devices::set_require_signature(&pool, false)
+        .await
+        .unwrap();
     let report = import_workday_sales(&pool, workday()).await.unwrap();
     assert_eq!(report.imported.len(), 1);
     assert!(!report.signed);
@@ -158,12 +169,19 @@ async fn unsigned_files_are_accepted_until_the_policy_requires_signature(pool: P
 #[sqlx::test(migrations = "./migrations")]
 async fn signed_files_need_a_paired_device_with_the_same_key(pool: PgPool) {
     seed(&pool, 10).await;
-    workday_devices::set_require_signature(&pool, true).await.unwrap();
+    workday_devices::set_require_signature(&pool, true)
+        .await
+        .unwrap();
 
     // Sin vincular: rechazado, y la vista previa muestra la huella.
-    let error = import_workday_sales(&pool, sign(7, &workday())).await.unwrap_err().to_string();
+    let error = import_workday_sales(&pool, sign(7, &workday()))
+        .await
+        .unwrap_err()
+        .to_string();
     assert!(error.contains("no está vinculado"), "{error}");
-    let preview = workday_devices::inspect(&pool, sign(7, &workday())).await.unwrap();
+    let preview = workday_devices::inspect(&pool, sign(7, &workday()))
+        .await
+        .unwrap();
     assert!(preview.signed && !preview.accepted);
     assert_eq!(preview.public_key.as_deref(), Some(public_key(7).as_str()));
 
@@ -171,25 +189,42 @@ async fn signed_files_need_a_paired_device_with_the_same_key(pool: PgPool) {
 
     // Alterado después de firmar: rechazado.
     let mut tampered = sign(7, &workday());
-    let text = tampered["payload"].as_str().unwrap().replace("\"quantity\":2", "\"quantity\":1");
+    let text = tampered["payload"]
+        .as_str()
+        .unwrap()
+        .replace("\"quantity\":2", "\"quantity\":1");
     tampered["payload"] = json!(text);
-    assert!(import_workday_sales(&pool, tampered).await.unwrap_err().to_string().contains("modificado"));
+    assert!(import_workday_sales(&pool, tampered)
+        .await
+        .unwrap_err()
+        .to_string()
+        .contains("modificado"));
 
     // Firmado con otra clave: rechazado.
-    let error = import_workday_sales(&pool, sign(8, &workday())).await.unwrap_err().to_string();
+    let error = import_workday_sales(&pool, sign(8, &workday()))
+        .await
+        .unwrap_err()
+        .to_string();
     assert!(error.contains("no corresponde"), "{error}");
 
     // Firmado por el celular vinculado: entra.
-    let report = import_workday_sales(&pool, sign(7, &workday())).await.unwrap();
+    let report = import_workday_sales(&pool, sign(7, &workday()))
+        .await
+        .unwrap();
     assert!(report.signed);
     assert_eq!(report.imported.len(), 1);
     assert!(report.device_fingerprint.is_some());
 
     // Revocado: ya no entra nada nuevo de ese celular.
-    workday_devices::revoke_device(&pool, "movil-w1").await.unwrap();
+    workday_devices::revoke_device(&pool, "movil-w1")
+        .await
+        .unwrap();
     let mut next = workday();
     next["export_id"] = json!("exp-otra");
-    let error = import_workday_sales(&pool, sign(7, &next)).await.unwrap_err().to_string();
+    let error = import_workday_sales(&pool, sign(7, &next))
+        .await
+        .unwrap_err()
+        .to_string();
     assert!(error.contains("revocado"), "{error}");
 
     let audited: i64 = sqlx::query_scalar(
@@ -206,7 +241,10 @@ async fn prices_are_checked_against_the_inventory_sent_to_the_phone(pool: PgPool
     let variant_id = seed(&pool, 10).await;
     let snapshot = inventory_snapshot(&pool).await.unwrap();
     // El mismo catálogo conserva el mismo id.
-    assert_eq!(inventory_snapshot(&pool).await.unwrap().snapshot_id, snapshot.snapshot_id);
+    assert_eq!(
+        inventory_snapshot(&pool).await.unwrap().snapshot_id,
+        snapshot.snapshot_id
+    );
 
     // Después de enviar el inventario, el precio sube en el PC.
     sqlx::query("UPDATE product_variants SET price = price + 1000 WHERE id = $1")

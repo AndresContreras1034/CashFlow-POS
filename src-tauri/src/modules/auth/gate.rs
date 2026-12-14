@@ -20,7 +20,9 @@ pub fn access_for(command: &str) -> Access {
         | "auth_setup" | "auth_login" | "auth_logout" => Access::Public,
         // Los limita `authorize_connection`: solo sirven sin base configurada.
         "db_setup_status" | "db_setup_test" | "db_setup_save" => Access::Public,
-        "inspect_backup_file" | "restore_backup" | "is_backup_running"
+        "inspect_backup_file"
+        | "restore_backup"
+        | "is_backup_running"
         | "check_backup_environment" => Access::SetupOnly,
         _ => Access::Authenticated,
     }
@@ -61,10 +63,22 @@ mod tests {
     #[test]
     fn connection_setup_is_only_available_without_a_database() {
         assert_eq!(authorize_connection("db_setup_save", true), Ok(()));
-        assert_eq!(authorize_connection("db_setup_save", false), Err(DB_SETUP_LOCKED));
-        assert_eq!(authorize_connection("db_setup_test", false), Err(DB_SETUP_LOCKED));
-        assert_eq!(authorize_connection("auth_login", true), Err(DB_NOT_CONFIGURED));
-        assert_eq!(authorize_connection("get_license_status", true), Err(DB_NOT_CONFIGURED));
+        assert_eq!(
+            authorize_connection("db_setup_save", false),
+            Err(DB_SETUP_LOCKED)
+        );
+        assert_eq!(
+            authorize_connection("db_setup_test", false),
+            Err(DB_SETUP_LOCKED)
+        );
+        assert_eq!(
+            authorize_connection("auth_login", true),
+            Err(DB_NOT_CONFIGURED)
+        );
+        assert_eq!(
+            authorize_connection("get_license_status", true),
+            Err(DB_NOT_CONFIGURED)
+        );
         assert_eq!(authorize_connection("auth_login", false), Ok(()));
         assert_eq!(authorize_connection("db_setup_status", false), Ok(()));
         assert_eq!(authorize_connection("show_main_window", true), Ok(()));
@@ -72,7 +86,12 @@ mod tests {
 
     #[test]
     fn unknown_and_business_commands_require_a_session() {
-        for command in ["create_sale", "void_sale", "list_audit_events", "comando_nuevo"] {
+        for command in [
+            "create_sale",
+            "void_sale",
+            "list_audit_events",
+            "comando_nuevo",
+        ] {
             assert_eq!(authorize(command, false, true), Err(NOT_AUTHENTICATED));
             assert_eq!(authorize(command, false, false), Err(NOT_AUTHENTICATED));
             assert_eq!(authorize(command, true, true), Ok(()));
@@ -81,7 +100,12 @@ mod tests {
 
     #[test]
     fn auth_and_license_commands_are_public() {
-        for command in ["auth_login", "auth_setup", "auth_status", "get_license_status"] {
+        for command in [
+            "auth_login",
+            "auth_setup",
+            "auth_status",
+            "get_license_status",
+        ] {
             assert_eq!(authorize(command, false, true), Ok(()));
         }
     }
@@ -89,7 +113,10 @@ mod tests {
     #[test]
     fn restore_without_session_only_before_the_first_user_exists() {
         assert_eq!(authorize("restore_backup", false, false), Ok(()));
-        assert_eq!(authorize("restore_backup", false, true), Err(NOT_AUTHENTICATED));
+        assert_eq!(
+            authorize("restore_backup", false, true),
+            Err(NOT_AUTHENTICATED)
+        );
         assert_eq!(authorize("restore_backup", true, true), Ok(()));
     }
 

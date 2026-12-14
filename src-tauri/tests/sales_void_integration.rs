@@ -1,9 +1,7 @@
-use pos_lib::modules::{
-    sales::{
-        dto::{CreateSaleDto, CreateSaleItemDto, CreateSalePaymentDto, SaleFilterDto, VoidSaleDto},
-        models::{PaymentMethod, SaleStatus},
-        service as sales_service,
-    },
+use pos_lib::modules::sales::{
+    dto::{CreateSaleDto, CreateSaleItemDto, CreateSalePaymentDto, SaleFilterDto, VoidSaleDto},
+    models::{PaymentMethod, SaleStatus},
+    service as sales_service,
 };
 use sqlx::PgPool;
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -126,7 +124,6 @@ async fn v01_efectivo_con_vuelto_anula_y_cierra_en_cero(pool: PgPool) {
     .await
     .unwrap();
     assert_eq!(return_type, "sale_return");
-
 }
 
 #[sqlx::test(migrations = "./migrations")]

@@ -61,7 +61,9 @@ fn auth_event(
 /// Evento que debe quedar aunque la operación falle: conexión aparte.
 async fn audit_standalone(pool: &PgPool, event: NewAuditEvent) {
     let result = match pool.acquire().await {
-        Ok(mut conn) => audit_repository::insert_event(&mut conn, event).await.map(|_| ()),
+        Ok(mut conn) => audit_repository::insert_event(&mut conn, event)
+            .await
+            .map(|_| ()),
         Err(error) => Err(error),
     };
     if let Err(error) = result {
@@ -78,7 +80,9 @@ async fn hash_blocking(password: String) -> Result<String, AppError> {
 async fn verify_blocking(password: String, hash: String) -> Result<bool, AppError> {
     tokio::task::spawn_blocking(move || verify_password(&password, &hash))
         .await
-        .map_err(|error| AppError::internal(&format!("Tarea de verificación interrumpida: {error}")))
+        .map_err(|error| {
+            AppError::internal(&format!("Tarea de verificación interrumpida: {error}"))
+        })
 }
 
 fn require_session() -> Result<SessionUser, AppError> {
@@ -161,7 +165,10 @@ pub async fn setup(pool: &PgPool, dto: SetupDto) -> Result<SessionUser, AppError
             AuditOutcome::Success,
             Some(row.username.clone()),
             Some(row.id),
-            format!("Configuración inicial: se creó el administrador «{}»", row.username),
+            format!(
+                "Configuración inicial: se creó el administrador «{}»",
+                row.username
+            ),
             None,
         ),
     )
@@ -340,7 +347,10 @@ pub async fn create_user(pool: &PgPool, dto: CreateUserDto) -> Result<UserView, 
             AuditOutcome::Success,
             Some(current.username.clone()),
             Some(row.id),
-            format!("Se creó el usuario «{}» ({})", row.username, row.display_name),
+            format!(
+                "Se creó el usuario «{}» ({})",
+                row.username, row.display_name
+            ),
             None,
         ),
     )
@@ -352,7 +362,9 @@ pub async fn create_user(pool: &PgPool, dto: CreateUserDto) -> Result<UserView, 
 pub async fn set_user_active(pool: &PgPool, dto: SetUserActiveDto) -> Result<UserView, AppError> {
     let current = require_session()?;
     if dto.id == current.id && !dto.is_active {
-        return Err(AppError::validation("No puedes desactivar tu propio usuario"));
+        return Err(AppError::validation(
+            "No puedes desactivar tu propio usuario",
+        ));
     }
 
     let mut tx = pool.begin().await?;
@@ -365,13 +377,23 @@ pub async fn set_user_active(pool: &PgPool, dto: SetUserActiveDto) -> Result<Use
     }
     let row = repository::set_active(&mut tx, dto.id, dto.is_active).await?;
     if repository::count_active_users(&mut tx).await? == 0 {
-        return Err(AppError::validation("Debe quedar al menos un usuario activo"));
+        return Err(AppError::validation(
+            "Debe quedar al menos un usuario activo",
+        ));
     }
-    let verb = if dto.is_active { "reactivó" } else { "desactivó" };
+    let verb = if dto.is_active {
+        "reactivó"
+    } else {
+        "desactivó"
+    };
     audit_repository::insert_event(
         &mut tx,
         auth_event(
-            if dto.is_active { "activate_user" } else { "deactivate_user" },
+            if dto.is_active {
+                "activate_user"
+            } else {
+                "deactivate_user"
+            },
             AuditOutcome::Success,
             Some(current.username.clone()),
             Some(row.id),

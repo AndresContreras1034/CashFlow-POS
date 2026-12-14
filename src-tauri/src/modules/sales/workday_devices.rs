@@ -97,10 +97,12 @@ pub async fn find_device(
     conn: &mut PgConnection,
     device_id: &str,
 ) -> Result<Option<WorkdayDevice>, sqlx::Error> {
-    sqlx::query_as(&format!("SELECT {COLUMNS} FROM workday_devices WHERE device_id = $1"))
-        .bind(device_id)
-        .fetch_optional(conn)
-        .await
+    sqlx::query_as(&format!(
+        "SELECT {COLUMNS} FROM workday_devices WHERE device_id = $1"
+    ))
+    .bind(device_id)
+    .fetch_optional(conn)
+    .await
 }
 
 pub fn device_status(device: Option<&WorkdayDevice>, public_key_hex: &str) -> DeviceStatus {
@@ -259,8 +261,13 @@ pub async fn pair_device(pool: &PgPool, dto: PairDeviceDto) -> Result<WorkdayDev
         .label
         .map(|label| label.trim().to_string())
         .filter(|label| !label.is_empty());
-    if label.as_ref().is_some_and(|label| label.chars().count() > 100) {
-        return Err(AppError::validation("El nombre del celular no puede superar 100 caracteres"));
+    if label
+        .as_ref()
+        .is_some_and(|label| label.chars().count() > 100)
+    {
+        return Err(AppError::validation(
+            "El nombre del celular no puede superar 100 caracteres",
+        ));
     }
     let print = fingerprint(&key_bytes);
 
@@ -398,9 +405,18 @@ mod tests {
     #[test]
     fn device_status_covers_every_case() {
         assert_eq!(device_status(None, "aa"), DeviceStatus::Unpaired);
-        assert_eq!(device_status(Some(&device("aa", false)), "aa"), DeviceStatus::Paired);
-        assert_eq!(device_status(Some(&device("aa", false)), "bb"), DeviceStatus::KeyMismatch);
-        assert_eq!(device_status(Some(&device("aa", true)), "aa"), DeviceStatus::Revoked);
+        assert_eq!(
+            device_status(Some(&device("aa", false)), "aa"),
+            DeviceStatus::Paired
+        );
+        assert_eq!(
+            device_status(Some(&device("aa", false)), "bb"),
+            DeviceStatus::KeyMismatch
+        );
+        assert_eq!(
+            device_status(Some(&device("aa", true)), "aa"),
+            DeviceStatus::Revoked
+        );
     }
 
     #[test]
@@ -410,7 +426,11 @@ mod tests {
         assert!(!accepted(false, None, true));
         assert!(accepted(true, Some(DeviceStatus::Paired), true));
         assert!(accepted(true, Some(DeviceStatus::Paired), false));
-        for status in [DeviceStatus::Unpaired, DeviceStatus::KeyMismatch, DeviceStatus::Revoked] {
+        for status in [
+            DeviceStatus::Unpaired,
+            DeviceStatus::KeyMismatch,
+            DeviceStatus::Revoked,
+        ] {
             assert!(!accepted(true, Some(status), false));
             assert!(!accepted(true, Some(status), true));
         }

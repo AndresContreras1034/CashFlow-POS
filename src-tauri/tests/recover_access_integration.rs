@@ -36,7 +36,9 @@ async fn forgotten_password_is_recovered_from_the_machine(pool: PgPool) {
         .unwrap();
 
     // Contraseña nueva demasiado corta: no cambia nada.
-    assert!(auth::recover_access(&pool, "dueno", "corta".into()).await.is_err());
+    assert!(auth::recover_access(&pool, "dueno", "corta".into())
+        .await
+        .is_err());
     // Usuario inexistente: el mensaje lista los que hay.
     let error = auth::recover_access(&pool, "nadie", "clave-nueva-123".into())
         .await
@@ -49,8 +51,12 @@ async fn forgotten_password_is_recovered_from_the_machine(pool: PgPool) {
         .unwrap();
     assert_eq!(recovered, "dueno");
 
-    assert!(auth::login(&pool, login("dueno", "clave-olvidada-1")).await.is_err());
-    let user = auth::login(&pool, login("dueno", "clave-nueva-123")).await.unwrap();
+    assert!(auth::login(&pool, login("dueno", "clave-olvidada-1"))
+        .await
+        .is_err());
+    let user = auth::login(&pool, login("dueno", "clave-nueva-123"))
+        .await
+        .unwrap();
     assert_eq!(user.username, "dueno");
 
     let (actor, summary): (Option<String>, String) = sqlx::query_as(

@@ -16,7 +16,11 @@ fn encrypted_backup_can_be_recovered_from_the_command_line() {
 
     tokio::runtime::Runtime::new()
         .unwrap()
-        .block_on(encrypt_file(plain.clone(), encrypted.clone(), "clave-de-ensayo".into()))
+        .block_on(encrypt_file(
+            plain.clone(),
+            encrypted.clone(),
+            "clave-de-ensayo".into(),
+        ))
         .unwrap();
 
     let args = |out: &std::path::Path| {

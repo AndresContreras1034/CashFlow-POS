@@ -78,7 +78,9 @@ mod tests {
         }
         assert!(throttle.record_failure("ana", t0));
         assert!(throttle.check("ana", t0).is_err());
-        assert!(throttle.check("ana", t0 + LOCK_DURATION - Duration::from_secs(1)).is_err());
+        assert!(throttle
+            .check("ana", t0 + LOCK_DURATION - Duration::from_secs(1))
+            .is_err());
         assert!(throttle.check("ana", t0 + LOCK_DURATION).is_ok());
         // Tras desbloquearse, el contador vuelve a empezar.
         assert!(!throttle.record_failure("ana", t0 + LOCK_DURATION));
