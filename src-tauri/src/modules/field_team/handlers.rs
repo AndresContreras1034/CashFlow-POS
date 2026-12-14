@@ -1,0 +1,59 @@
+use chrono::NaiveDate;
+use tauri::State;
+
+use crate::db::DbPool;
+use crate::modules::field_team::service::{
+    self, FieldWorker, RouteStore, SaveFieldWorkerDto, WorkdayBoard,
+};
+
+#[tauri::command]
+pub async fn list_field_workers(pool: State<'_, DbPool>) -> Result<Vec<FieldWorker>, String> {
+    service::list_workers(&pool).await.map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn save_field_worker(
+    pool: State<'_, DbPool>,
+    dto: SaveFieldWorkerDto,
+) -> Result<FieldWorker, String> {
+    service::save_worker(&pool, dto).await.map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn list_route_stores(pool: State<'_, DbPool>) -> Result<Vec<RouteStore>, String> {
+    service::list_route_stores(&pool).await.map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn assign_route_store(
+    pool: State<'_, DbPool>,
+    customer_id: i32,
+    worker_id: Option<String>,
+) -> Result<(), String> {
+    service::assign_store(&pool, customer_id, worker_id)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn set_field_absence(
+    pool: State<'_, DbPool>,
+    worker_id: String,
+    day: NaiveDate,
+    absent: bool,
+) -> Result<(), String> {
+    service::set_absence(&pool, &worker_id, day, absent)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn get_workday_board(
+    pool: State<'_, DbPool>,
+    from: NaiveDate,
+    to: NaiveDate,
+) -> Result<WorkdayBoard, String> {
+    service::workday_board(&pool, from, to)
+        .await
+        .map_err(|e| e.to_string())
+}

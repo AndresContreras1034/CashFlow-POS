@@ -1,0 +1,207 @@
+use chrono::NaiveDate;
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use sqlx::PgPool;
+
+use crate::errors::app_error::AppError;
+
+#[derive(Debug, Serialize, sqlx::FromRow)]
+pub struct FieldWorker {
+    pub id: String,
+    pub name: String,
+    pub role: String,
+    pub is_active: bool,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct SaveFieldWorkerDto {
+    pub id: String,
+    pub name: String,
+    pub role: String,
+    pub is_active: bool,
+}
+
+/// Cliente activo visto como parada de ruta.
+#[derive(Debug, Serialize, sqlx::FromRow)]
+pub struct RouteStore {
+    pub customer_id: i32,
+    pub name: String,
+    pub address: Option<String>,
+    pub latitude: Option<f64>,
+    pub longitude: Option<f64>,
+    pub worker_id: Option<String>,
+}
+
+#[derive(Debug, Serialize, sqlx::FromRow)]
+pub struct Absence {
+    pub worker_id: String,
+    pub day: NaiveDate,
+}
+
+#[derive(Debug, Serialize, sqlx::FromRow)]
+pub struct ReceivedWorkday {
+    pub payload: Value,
+    /// Día (Bogotá) en que se cargó el archivo.
+    pub received_on: NaiveDate,
+    /// `false`: quedaron ventas por fuera que se pueden reintentar.
+    pub complete: bool,
+}
+
+#[derive(Debug, Serialize)]
+pub struct WorkdayBoard {
+    /// Fecha de hoy en Bogotá, según la base de datos.
+    pub today: NaiveDate,
+    pub workdays: Vec<ReceivedWorkday>,
+    pub absences: Vec<Absence>,
+}
+
+const MAX_RANGE_DAYS: i64 = 400;
+
+fn required(value: &str, label: &str, max: usize) -> Result<String, AppError> {
+    let value = value.trim();
+    if value.is_empty() || value.chars().count() > max {
+        return Err(AppError::validation(&format!(
+            "{label} es obligatorio y admite hasta {max} caracteres"
+        )));
+    }
+    Ok(value.to_string())
+}
+
+pub async fn list_workers(pool: &PgPool) -> Result<Vec<FieldWorker>, AppError> {
+    Ok(sqlx::query_as(
+        "SELECT id, name, role, is_active FROM field_workers ORDER BY NOT is_active, name, id",
+    )
+    .fetch_all(pool)
+    .await?)
+}
+
+/// Crea el trabajador o actualiza el que ya tenga ese ID.
+pub async fn save_worker(pool: &PgPool, dto: SaveFieldWorkerDto) -> Result<FieldWorker, AppError> {
+    let id = required(&dto.id, "El ID", 100)?;
+    let name = required(&dto.name, "El nombre", 100)?;
+    let role = required(&dto.role, "El cargo", 100)?;
+    Ok(sqlx::query_as(
+        "INSERT INTO field_workers (id, name, role, is_active) VALUES ($1, $2, $3, $4)
+         ON CONFLICT (id) DO UPDATE SET
+             name = EXCLUDED.name, role = EXCLUDED.role,
+             is_active = EXCLUDED.is_active, updated_at = NOW()
+         RETURNING id, name, role, is_active",
+    )
+    .bind(id)
+    .bind(name)
+    .bind(role)
+    .bind(dto.is_active)
+    .fetch_one(pool)
+    .await?)
+}
+
+pub async fn list_route_stores(pool: &PgPool) -> Result<Vec<RouteStore>, AppError> {
+    Ok(sqlx::query_as(
+        "SELECT c.id AS customer_id, c.name, c.address, l.latitude, l.longitude, a.worker_id
+         FROM customers c
+         LEFT JOIN route_assignments a ON a.customer_id = c.id
+         LEFT JOIN LATERAL (
+             SELECT latitude, longitude FROM workday_customers
+             WHERE customer_id = c.id AND latitude IS NOT NULL AND longitude IS NOT NULL
+             ORDER BY created_at DESC LIMIT 1
+         ) l ON TRUE
+         WHERE c.is_active
+         ORDER BY c.name, c.id",
+    )
+    .fetch_all(pool)
+    .await?)
+}
+
+/// `worker_id = None` deja la tienda sin asignar.
+pub async fn assign_store(
+    pool: &PgPool,
+    customer_id: i32,
+    worker_id: Option<String>,
+) -> Result<(), AppError> {
+    let Some(worker_id) = worker_id else {
+        sqlx::query("DELETE FROM route_assignments WHERE customer_id = $1")
+            .bind(customer_id)
+            .execute(pool)
+            .await?;
+        return Ok(());
+    };
+    let result = sqlx::query(
+        "INSERT INTO route_assignments (customer_id, worker_id)
+         SELECT c.id, w.id FROM customers c, field_workers w
+         WHERE c.id = $1 AND c.is_active AND w.id = $2 AND w.is_active
+         ON CONFLICT (customer_id) DO UPDATE SET
+             worker_id = EXCLUDED.worker_id, assigned_at = NOW()",
+    )
+    .bind(customer_id)
+    .bind(worker_id)
+    .execute(pool)
+    .await?;
+    if result.rows_affected() == 0 {
+        return Err(AppError::validation(
+            "La tienda o el trabajador no existen o están inactivos",
+        ));
+    }
+    Ok(())
+}
+
+pub async fn set_absence(
+    pool: &PgPool,
+    worker_id: &str,
+    day: NaiveDate,
+    absent: bool,
+) -> Result<(), AppError> {
+    let sql = if absent {
+        "INSERT INTO field_absences (worker_id, day)
+         SELECT id, $2 FROM field_workers WHERE id = $1
+         ON CONFLICT DO NOTHING"
+    } else {
+        "DELETE FROM field_absences WHERE worker_id = $1 AND day = $2"
+    };
+    sqlx::query(sql)
+        .bind(worker_id)
+        .bind(day)
+        .execute(pool)
+        .await?;
+    Ok(())
+}
+
+/// Jornadas cuyo turno abrió entre `from` y `to`. Si un turno llegó en más de
+/// un archivo, vale el último.
+pub async fn workday_board(
+    pool: &PgPool,
+    from: NaiveDate,
+    to: NaiveDate,
+) -> Result<WorkdayBoard, AppError> {
+    if to < from || (to - from).num_days() > MAX_RANGE_DAYS {
+        return Err(AppError::validation("Rango de fechas no válido"));
+    }
+    let today = sqlx::query_scalar("SELECT (NOW() AT TIME ZONE 'America/Bogota')::DATE")
+        .fetch_one(pool)
+        .await?;
+    let workdays = sqlx::query_as(
+        "SELECT DISTINCT ON (device_id, shift_id)
+                payload,
+                (created_at AT TIME ZONE 'America/Bogota')::DATE AS received_on,
+                NOT jsonb_path_exists(result, '$.rejected[*] ? (@.retryable != false)') AS complete
+         FROM workday_sales_imports
+         WHERE payload IS NOT NULL
+           AND left(payload -> 'shift' ->> 'opened_at', 10) BETWEEN $1 AND $2
+         ORDER BY device_id, shift_id, id DESC",
+    )
+    .bind(from.to_string())
+    .bind(to.to_string())
+    .fetch_all(pool)
+    .await?;
+    let absences = sqlx::query_as(
+        "SELECT worker_id, day FROM field_absences WHERE day BETWEEN $1 AND $2 ORDER BY day",
+    )
+    .bind(from)
+    .bind(to)
+    .fetch_all(pool)
+    .await?;
+    Ok(WorkdayBoard {
+        today,
+        workdays,
+        absences,
+    })
+}
