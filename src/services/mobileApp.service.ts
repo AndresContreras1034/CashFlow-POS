@@ -11,7 +11,8 @@ import type {
 import type { WorkerProfile } from '../types/workforce';
 import type { RouteStore } from '../utils/routeStores';
 import { readStored, removeStored, writeStored } from '../utils/mobileStorage';
-import { saveJsonFile } from '../utils/saveFile';
+import { saveInParts } from '../utils/saveFile';
+import { encodeBackup, openBackupFile, writeParts } from '../utils/backupFile';
 import { parseWorkerStoreReports, type WorkerStoreReport } from '../utils/workerStoreReports';
 
 const LOW_STOCK = 5;
@@ -279,14 +280,19 @@ export async function saveStore(store: RouteStore, workerId: string): Promise<vo
   await (await db()).saveStore(store, workerId);
 }
 
-export async function listReports(workerId: string): Promise<WorkerStoreReport[]> {
+/** Con `since`, lo reciente y lo que falta por enviar; sin él, todo. */
+export async function listReports(workerId: string, since?: string): Promise<WorkerStoreReport[]> {
   const database = await db();
   const legacy = readStored<unknown>(legacyReports(workerId));
   if (legacy) {
     await database.saveReports(parseWorkerStoreReports(JSON.stringify(legacy)));
     removeStored(legacyReports(workerId));
   }
-  return database.listReports(workerId);
+  return database.listReports(workerId, since);
+}
+
+export async function countReports(workerId: string): Promise<number> {
+  return (await db()).countReports(workerId);
 }
 
 export async function saveReports(reports: WorkerStoreReport[]): Promise<void> {
@@ -350,18 +356,30 @@ const LAST_BACKUP_KEY = 'cashflow.mobile.lastBackupAt';
 /** Fecha (ISO) del último respaldo guardado desde este celular. */
 export const lastMobileBackupAt = (): string | null => readStored<string>(LAST_BACKUP_KEY);
 
-/** Guarda un archivo con todo lo del celular. false si la persona canceló. */
+/** Guarda un archivo comprimido con todo lo del celular. false si la persona canceló. */
 export async function exportMobileBackup(): Promise<boolean> {
-  const backup = await (await db()).exportBackup(new Date(), getWorkerProfile().id);
-  const stamp = backup.generated_at.slice(0, 19).replace(/[:T]/g, '-');
-  const saved = await saveJsonFile(`cashflow-respaldo-celular-${stamp}.json`, backup);
-  if (saved) writeStored(LAST_BACKUP_KEY, backup.generated_at);
+  const database = await db();
+  const now = new Date();
+  const stamp = now.toISOString().slice(0, 19).replace(/[:T]/g, '-');
+  // El destino se pide antes: así nunca se arma el respaldo entero en memoria.
+  const saved = await saveInParts(`cashflow-respaldo-celular-${stamp}.json.gz`, write =>
+    database.streamBackup(
+      (header, rows) => writeParts(encodeBackup(header, rows), write),
+      now,
+      getWorkerProfile().id,
+    ));
+  if (saved) writeStored(LAST_BACKUP_KEY, now.toISOString());
   return saved;
 }
 
-/** Solo en un celular sin ventas (nuevo o reinstalado). */
-export async function restoreMobileBackup(raw: unknown): Promise<{ sales: number; generatedAt: string }> {
-  const result = await (await db()).restoreBackup(raw, getWorkerProfile().id);
+/** Solo en un celular sin ventas (nuevo o reinstalado). Acepta también los .json antiguos. */
+export async function restoreMobileBackup(file: Blob): Promise<{ sales: number; generatedAt: string }> {
+  const database = await db();
+  const source = await openBackupFile(file);
+  const workerId = getWorkerProfile().id;
+  const result = 'legacy' in source
+    ? await database.restoreBackup(source.legacy, workerId)
+    : await database.restoreFrom(source, workerId);
   invalidateProducts();
   return result;
 }

@@ -14,6 +14,7 @@
  * `customers` y `visits` usan los mismos nombres de columna que la base del
  * administrador, para que la información viaje sin traducciones.
  */
+import type { BackupHeader, BackupRow, BackupSource } from '../utils/backupFile';
 import type { CreateSaleDto, SaleDetail, VoidSaleDto } from '../types';
 import type { WorkdayExport, WorkerProfile } from '../types/workforce';
 import type { RouteStore } from '../utils/routeStores';
@@ -104,7 +105,84 @@ const SCHEMA_V2 = [
    )`,
 ];
 
-export const MIGRATIONS: readonly (readonly string[])[] = [SCHEMA_V1, SCHEMA_V2];
+const SHIFT_COLUMNS = `w.key,
+  COALESCE(json_extract(w.value, '$.shift.id'), ''),
+  COALESCE(json_extract(w.value, '$.export_id'), ''),
+  COALESCE(substr(json_extract(w.value, '$.shift.opened_at'), 1, 10), ''),
+  COALESCE(json_extract(w.value, '$.shift.closed_at'), ''),
+  COALESCE(json_extract(w.value, '$.summary.sales_count'), 0),
+  COALESCE(json_extract(w.value, '$.summary.sales_total'), 0)`;
+
+/**
+ * 3: con varios años, casi cada pantalla leía la base entera. Se agrega un
+ * índice de ventas por día y un resumen de las jornadas enviadas, que los
+ * disparadores mantienen al cerrar y al restaurar. Los datos siguen en
+ * `exports`; el resumen se puede rehacer a partir de él y no va en el respaldo.
+ */
+const SCHEMA_V3 = [
+  `CREATE INDEX IF NOT EXISTS sales_day ON sales (
+     date(json_extract(data, '$.created_at'), '-5 hours'),
+     json_extract(data, '$.status'),
+     json_extract(data, '$.total')
+   )`,
+  `CREATE TABLE IF NOT EXISTS sent_sales (
+     sale_id INTEGER PRIMARY KEY,
+     shift_id TEXT NOT NULL,
+     export_row INTEGER NOT NULL
+   )`,
+  'CREATE INDEX IF NOT EXISTS sent_sales_shift ON sent_sales (shift_id)',
+  'CREATE INDEX IF NOT EXISTS sent_sales_export ON sent_sales (export_row)',
+  `CREATE TABLE IF NOT EXISTS sent_reports (
+     key TEXT NOT NULL,
+     export_row INTEGER NOT NULL,
+     PRIMARY KEY (key, export_row)
+   )`,
+  'CREATE INDEX IF NOT EXISTS sent_reports_export ON sent_reports (export_row)',
+  `CREATE TABLE IF NOT EXISTS shifts (
+     export_row INTEGER NOT NULL,
+     position INTEGER NOT NULL,
+     shift_id TEXT NOT NULL,
+     export_id TEXT NOT NULL,
+     opened_on TEXT NOT NULL,
+     closed_at TEXT NOT NULL,
+     sales INTEGER NOT NULL,
+     amount INTEGER NOT NULL,
+     PRIMARY KEY (export_row, position)
+   )`,
+  'CREATE INDEX IF NOT EXISTS shifts_export_id ON shifts (export_id)',
+  'CREATE INDEX IF NOT EXISTS shifts_opened ON shifts (opened_on)',
+  `CREATE TRIGGER IF NOT EXISTS exports_summary AFTER INSERT ON exports BEGIN
+     INSERT OR REPLACE INTO sent_sales
+       SELECT CAST(key AS INTEGER), value, NEW.id FROM json_each(NEW.sent_sales);
+     INSERT OR IGNORE INTO sent_reports SELECT value, NEW.id FROM json_each(NEW.sent_reports);
+     INSERT OR REPLACE INTO shifts SELECT NEW.id, ${SHIFT_COLUMNS} FROM json_each(NEW.workdays) w;
+   END`,
+  `CREATE TRIGGER IF NOT EXISTS exports_summary_removed AFTER DELETE ON exports BEGIN
+     DELETE FROM sent_sales WHERE export_row = OLD.id;
+     DELETE FROM sent_reports WHERE export_row = OLD.id;
+     DELETE FROM shifts WHERE export_row = OLD.id;
+   END`,
+  `INSERT OR REPLACE INTO sent_sales
+     SELECT CAST(j.key AS INTEGER), j.value, e.id FROM exports e, json_each(e.sent_sales) j`,
+  `INSERT OR IGNORE INTO sent_reports
+     SELECT j.value, e.id FROM exports e, json_each(e.sent_reports) j`,
+  `INSERT OR REPLACE INTO shifts
+     SELECT e.id, ${SHIFT_COLUMNS} FROM exports e, json_each(e.workdays) w`,
+];
+
+export const MIGRATIONS: readonly (readonly string[])[] = [SCHEMA_V1, SCHEMA_V2, SCHEMA_V3];
+
+/** Ventas sin enviar. Con el índice no hace falta leer las demás ventas. */
+const UNSENT_IDS = `SELECT id FROM sales INDEXED BY sales_day
+  WHERE id NOT IN (SELECT sale_id FROM sent_sales)`;
+/** Jornadas que el último inventario del PC ya incluye. */
+const APPLIED_SHIFTS = `SELECT a.value
+  FROM json_each((SELECT payload FROM snapshots ORDER BY id DESC LIMIT 1), '$.applied_shift_ids') a`;
+/** El archivo de una jornada dentro de su fila de `exports`. */
+const WORKDAY_JSON = `SELECT json_extract(e.workdays, '$[' || s.position || ']') AS workday
+  FROM shifts s JOIN exports e ON e.id = s.export_row`;
+/** La misma clave que `reportKey`, calculada en SQLite. */
+const REPORT_KEY = "report_date || ':' || customer_id || ':' || submitted_at";
 
 const RESTORE_MARKER = 'restore_in_progress';
 export const RESTORE_INCOMPLETE_MESSAGE =
@@ -176,17 +254,18 @@ const PRODUCTS_WITH_STOCK = `
   applied AS MATERIALIZED (
     SELECT a.value AS shift_id FROM latest, json_each(latest.payload, '$.applied_shift_ids') a
   ),
-  included AS MATERIALIZED (
-    SELECT DISTINCT sent.key AS sale_id
-    FROM exports e, json_each(e.sent_sales) sent
-    JOIN applied ON applied.shift_id = sent.value
+  -- Lo que el inventario del PC aún no descuenta: sin enviar, o en una jornada sin aplicar.
+  uncounted AS MATERIALIZED (
+    ${UNSENT_IDS}
+    UNION ALL
+    SELECT sale_id FROM sent_sales WHERE shift_id NOT IN (SELECT shift_id FROM applied)
   ),
   pending AS MATERIALIZED (
     SELECT json_extract(i.value, '$.variant_id') AS variant_id,
            SUM(json_extract(i.value, '$.quantity')) AS quantity
     FROM sales s, json_each(s.data, '$.items') i
-    WHERE json_extract(s.data, '$.status') = 'completed'
-      AND CAST(s.id AS TEXT) NOT IN (SELECT sale_id FROM included)
+    WHERE s.id IN (SELECT id FROM uncounted)
+      AND json_extract(s.data, '$.status') = 'completed'
     GROUP BY 1
   )
   SELECT p.id, p.barcode, p.name, p.price,
@@ -279,12 +358,8 @@ export async function openMobileDb(db: SqlDb) {
     return toSale(row);
   }
 
-  async function sentSaleIds(): Promise<Set<number>> {
-    const rows = await db.select<{ key: string }[]>(
-      'SELECT sent.key AS key FROM exports e, json_each(e.sent_sales) sent',
-    );
-    return new Set(rows.map(row => Number(row.key)));
-  }
+  const wasSent = async (id: number) =>
+    (await db.select<{ sale_id: number }[]>('SELECT sale_id FROM sent_sales WHERE sale_id = $1', [id])).length > 0;
 
   const restoreInProgress = async () =>
     (await db.select<{ value: string }[]>('SELECT value FROM meta WHERE key = $1', [RESTORE_MARKER])).length > 0;
@@ -395,7 +470,7 @@ export async function openMobileDb(db: SqlDb) {
 
   async function voidSaleNow(id: number, dto: VoidSaleDto): Promise<SaleDetail> {
     const sale = await getSale(id);
-    if ((await sentSaleIds()).has(id)) {
+    if (await wasSent(id)) {
       throw new Error('Esta venta ya se envió al administrador; pídele a él que la anule.');
     }
     if (sale.status !== 'completed') throw new Error('Solo se pueden anular ventas completadas.');
@@ -442,43 +517,72 @@ export async function openMobileDb(db: SqlDb) {
     );
   }
 
-  const listReports = (workerId: string) => db.select<WorkerStoreReport[]>(
+  /**
+   * Con `since`, solo los informes desde esa fecha, los que no se han enviado
+   * y los diez últimos: son los que usa el portal. Cargar varios años de
+   * informes en cada pantalla tardaba segundos.
+   */
+  const listReports = (workerId: string, since?: string) => db.select<WorkerStoreReport[]>(
     `SELECT worker_id, customer_id AS store_id, report_date, outcome, no_sale_reason,
             sales_total, notes, submitted_at
-     FROM visits WHERE worker_id = $1 ORDER BY report_date, submitted_at`,
-    [workerId],
+     FROM visits WHERE worker_id = $1
+     ${since === undefined ? '' : `AND (report_date >= $2
+       OR ${REPORT_KEY} NOT IN (SELECT key FROM sent_reports)
+       OR rowid IN (SELECT rowid FROM visits WHERE worker_id = $1
+                    ORDER BY report_date DESC, submitted_at DESC LIMIT 10))`}
+     ORDER BY report_date, submitted_at`,
+    since === undefined ? [workerId] : [workerId, since],
   );
+
+  const countReports = async (workerId: string) => {
+    const [row] = await db.select<{ total: number }[]>(
+      'SELECT COUNT(*) AS total FROM visits WHERE worker_id = $1', [workerId],
+    );
+    return row?.total ?? 0;
+  };
 
   const saveReports = (reports: WorkerStoreReport[]) => writable(() => saveReportsNow(reports));
 
   async function saveReportsNow(reports: WorkerStoreReport[]): Promise<void> {
-    for (const report of reports) {
-      await db.execute(
-        `INSERT INTO visits (worker_id, customer_id, report_date, outcome, no_sale_reason,
-                             sales_total, notes, submitted_at)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-         ON CONFLICT (worker_id, customer_id, report_date) DO UPDATE SET
-           outcome = excluded.outcome, no_sale_reason = excluded.no_sale_reason,
-           sales_total = excluded.sales_total, notes = excluded.notes,
-           submitted_at = excluded.submitted_at`,
-        [report.worker_id, report.store_id, report.report_date, report.outcome,
-          report.no_sale_reason, report.sales_total, report.notes, report.submitted_at],
-      );
+    for (const batch of insertBatches(reports.map(report => ({
+      worker_id: report.worker_id,
+      customer_id: report.store_id,
+      report_date: report.report_date,
+      outcome: report.outcome,
+      no_sale_reason: report.no_sale_reason,
+      sales_total: report.sales_total,
+      notes: report.notes,
+      submitted_at: report.submitted_at,
+    })))) {
+      await insertRows('visits', batch, `ON CONFLICT (worker_id, customer_id, report_date) DO UPDATE SET
+        outcome = excluded.outcome, no_sale_reason = excluded.no_sale_reason,
+        sales_total = excluded.sales_total, notes = excluded.notes,
+        submitted_at = excluded.submitted_at`);
     }
+  }
+
+  /** Varias filas con las mismas columnas en una sola instrucción. */
+  async function insertRows(table: string, rows: Record<string, unknown>[], suffix = '') {
+    const columns = Object.keys(rows[0]);
+    let next = 0;
+    const groups = rows.map(() => `(${columns.map(() => `$${++next}`).join(', ')})`);
+    await db.execute(
+      `INSERT INTO ${table} (${columns.join(', ')}) VALUES ${groups.join(', ')} ${suffix}`,
+      rows.flatMap(row => columns.map(column => row[column])),
+    );
   }
 
   /** Ventas e informes que todavía no se han enviado. */
   async function pendingWork(reports: WorkerStoreReport[]) {
     // Se filtra en SQLite: traer todas las ventas para descartarlas tarda con un año de datos.
     const unsent = await db.select<{ id: number; data: string }[]>(
-      `SELECT id, data FROM sales
-       WHERE id NOT IN (SELECT CAST(sent.key AS INTEGER) FROM exports e, json_each(e.sent_sales) sent)
-       ORDER BY id DESC`,
+      `SELECT id, data FROM sales WHERE id IN (${UNSENT_IDS}) ORDER BY id DESC`,
     );
-    const rows = await db.select<{ value: string }[]>(
-      'SELECT r.value AS value FROM exports e, json_each(e.sent_reports) r',
+    const rows = await db.select<{ key: string }[]>(
+      'SELECT key FROM sent_reports WHERE key IN (SELECT value FROM json_each($1))',
+      [JSON.stringify(reports.map(reportKey))],
     );
-    const sentReports = new Set(rows.map(row => row.value));
+    const sentReports = new Set(rows.map(row => row.key));
     return {
       sales: unsent.map(toSale),
       reports: reports.filter(report => !sentReports.has(reportKey(report))),
@@ -506,12 +610,9 @@ export async function openMobileDb(db: SqlDb) {
    */
   async function unconfirmedExports(): Promise<WorkdayExport[]> {
     const rows = await db.select<{ workday: string }[]>(
-      `SELECT w.value AS workday FROM exports e, json_each(e.workdays) w
-       WHERE json_extract(w.value, '$.shift.id') NOT IN (
-         SELECT a.value
-         FROM json_each((SELECT payload FROM snapshots ORDER BY id DESC LIMIT 1), '$.applied_shift_ids') a
-       )
-       ORDER BY e.id, w.key`,
+      `${WORKDAY_JSON}
+       WHERE s.shift_id NOT IN (${APPLIED_SHIFTS})
+       ORDER BY s.export_row, s.position`,
     );
     return rows.map(row => JSON.parse(row.workday) as WorkdayExport);
   }
@@ -522,23 +623,17 @@ export async function openMobileDb(db: SqlDb) {
    * se borra.
    */
   async function listExports(query: { from?: string; page: number; pageSize: number }) {
-    const rows = `FROM exports e, json_each(e.workdays) w
-       WHERE substr(json_extract(w.value, '$.shift.opened_at'), 1, 10) >= $1`;
     const from = query.from ?? '';
-    const [count] = await db.select<{ total: number }[]>(`SELECT COUNT(*) AS total ${rows}`, [from]);
+    const [count] = await db.select<{ total: number }[]>(
+      'SELECT COUNT(*) AS total FROM shifts WHERE opened_on >= $1', [from],
+    );
     const items = await db.select<{
       export_id: string; date: string; closed_at: string; sales: number; amount: number; confirmed: number;
     }[]>(
-      `SELECT json_extract(w.value, '$.export_id') AS export_id,
-              substr(json_extract(w.value, '$.shift.opened_at'), 1, 10) AS date,
-              json_extract(w.value, '$.shift.closed_at') AS closed_at,
-              COALESCE(json_extract(w.value, '$.summary.sales_count'), 0) AS sales,
-              COALESCE(json_extract(w.value, '$.summary.sales_total'), 0) AS amount,
-              json_extract(w.value, '$.shift.id') IN (
-                SELECT a.value
-                FROM json_each((SELECT payload FROM snapshots ORDER BY id DESC LIMIT 1), '$.applied_shift_ids') a
-              ) AS confirmed
-       ${rows} ORDER BY e.id DESC, w.key DESC LIMIT $2 OFFSET $3`,
+      `SELECT export_id, opened_on AS date, closed_at, sales, amount,
+              shift_id IN (${APPLIED_SHIFTS}) AS confirmed
+       FROM shifts WHERE opened_on >= $1
+       ORDER BY export_row DESC, position DESC LIMIT $2 OFFSET $3`,
       [from, query.pageSize, (query.page - 1) * query.pageSize],
     );
     return {
@@ -557,8 +652,7 @@ export async function openMobileDb(db: SqlDb) {
   /** Una jornada cerrada completa, para volver a enviarla. */
   async function getExport(exportId: string): Promise<WorkdayExport> {
     const [row] = await db.select<{ workday: string }[]>(
-      `SELECT w.value AS workday FROM exports e, json_each(e.workdays) w
-       WHERE json_extract(w.value, '$.export_id') = $1 LIMIT 1`,
+      `${WORKDAY_JSON} WHERE s.export_id = $1 LIMIT 1`,
       [exportId],
     );
     if (!row) throw new Error('No se encontró esa jornada en el celular.');
@@ -571,9 +665,7 @@ export async function openMobileDb(db: SqlDb) {
    */
   async function workerIdConflict(workerId: string): Promise<string | null> {
     const unsent = await db.select<{ id: number }[]>(
-      `SELECT id FROM sales
-       WHERE id NOT IN (SELECT CAST(sent.key AS INTEGER) FROM exports e, json_each(e.sent_sales) sent)
-       LIMIT 1`,
+      `${UNSENT_IDS} LIMIT 1`,
     );
     const unconfirmed = await unconfirmedExports();
     if (unsent.length === 0 && unconfirmed.length === 0) return null;
@@ -670,23 +762,44 @@ export async function openMobileDb(db: SqlDb) {
     return { generatedOn: snapshot.generated_on, updated, withoutPrice };
   }
 
-  /** Copia de todas las tablas, para guardarla fuera del celular. */
-  const exportBackup = (now: Date = new Date(), workerId?: string) => serial(async (): Promise<MobileBackup> => {
-    const all = <T>(table: string) => db.select<T[]>(`SELECT * FROM ${table} ORDER BY rowid`);
-    return {
-      type: 'mobile_backup',
-      schema_version: schemaVersion,
-      generated_at: now.toISOString(),
-      // Sin informes ni jornadas, es lo único que dice de quién son las ventas.
-      ...(workerId ? { worker_id: workerId } : {}),
-      products: await all('products'),
-      sales: await all('sales'),
-      snapshots: await all('snapshots'),
-      exports: await all('exports'),
-      customers: await all('customers'),
-      visits: await all('visits'),
-    };
+  /** Las filas de cada tabla, por páginas: nunca está todo el respaldo en memoria. */
+  async function* tableRows(): AsyncGenerator<BackupRow> {
+    for (const table of BACKUP_TABLES) {
+      let after = 0;
+      for (;;) {
+        const rows = await db.select<(Record<string, unknown> & { _rowid: number })[]>(
+          `SELECT rowid AS _rowid, * FROM ${table} WHERE rowid > $1 ORDER BY rowid LIMIT $2`,
+          [after, PAGE_ROWS[table]],
+        );
+        if (rows.length === 0) break;
+        after = rows[rows.length - 1]._rowid;
+        for (const { _rowid, ...row } of rows) yield [table, row];
+      }
+    }
+  }
+
+  const backupHeader = (now: Date, workerId?: string): BackupHeader => ({
+    type: 'mobile_backup',
+    schema_version: schemaVersion,
+    generated_at: now.toISOString(),
+    // Sin informes ni jornadas, es lo único que dice de quién son las ventas.
+    ...(workerId ? { worker_id: workerId } : {}),
   });
+
+  /** Entrega las filas a `consume` sin que nadie escriba mientras tanto. */
+  const streamBackup = <T>(
+    consume: (header: BackupHeader, rows: AsyncIterable<BackupRow>) => Promise<T>,
+    now: Date = new Date(),
+    workerId?: string,
+  ) => serial(() => consume(backupHeader(now, workerId), tableRows()));
+
+  /** El respaldo entero en un objeto (formato anterior, en JSON). */
+  const exportBackup = (now: Date = new Date(), workerId?: string) =>
+    streamBackup(async (header, rows): Promise<MobileBackup> => {
+      const tables = Object.fromEntries(BACKUP_TABLES.map(table => [table, [] as unknown[]]));
+      for await (const [table, row] of rows) tables[table].push(row);
+      return { ...header, ...tables } as unknown as MobileBackup;
+    }, now, workerId);
 
   /**
    * Restaura un respaldo en un celular sin ventas (equipo nuevo o
@@ -696,12 +809,30 @@ export async function openMobileDb(db: SqlDb) {
   /** true si una restauración se cortó a mitad: hay que volver a restaurar. */
   const isRestoreIncomplete = () => restoreInProgress();
 
-  const restoreBackup = (raw: unknown, workerId?: string) => serial(async () => {
+  /** Restaura un respaldo en formato anterior, ya leído. */
+  const restoreBackup = async (raw: unknown, workerId?: string) => {
     const backup = parseMobileBackup(raw, schemaVersion);
-    // Todo se valida antes de borrar nada, contra las tablas reales.
-    await validateBackupRows(backup);
+    const { products, sales, snapshots, exports, customers, visits, ...header } = backup;
+    const tables = { products, sales, snapshots, exports, customers, visits };
+    return restoreFrom({
+      header,
+      async *rows() {
+        for (const table of BACKUP_TABLES) {
+          for (const row of tables[table] as Record<string, unknown>[]) yield [table, row] as BackupRow;
+        }
+      },
+    }, workerId);
+  };
+
+  /**
+   * Restaura leyendo el archivo dos veces: la primera solo comprueba (un
+   * archivo dañado o cortado no toca nada) y la segunda escribe.
+   */
+  const restoreFrom = (source: BackupSource, workerId?: string) => serial(async () => {
+    checkHeader(source.header, schemaVersion);
+    const { sales, owners } = await validateBackupRows(source);
     // Las ventas sin enviar saldrían a nombre de quien usa este celular.
-    const other = workerId && backupOwners(backup).find(id => id !== workerId);
+    const other = workerId && [...owners].find(id => id !== workerId);
     if (other) {
       throw new Error(
         `Este respaldo es del vendedor con ID "${other}" y este celular está configurado como "${workerId}". `
@@ -733,75 +864,139 @@ export async function openMobileDb(db: SqlDb) {
     for (const table of [...BACKUP_TABLES].reverse()) {
       await db.execute(`DELETE FROM ${table}`);
     }
-    for (const table of BACKUP_TABLES) {
-      // De una en una, un año de ventas tardaba minuto y medio en el celular.
-      for (const rows of insertBatches(backup[table] as Record<string, unknown>[])) {
-        const columns = Object.keys(rows[0]);
-        let next = 0;
-        const groups = rows.map(() => `(${columns.map(() => `$${++next}`).join(', ')})`);
-        await db.execute(
-          `INSERT INTO ${table} (${columns.join(', ')}) VALUES ${groups.join(', ')}`,
-          rows.flatMap(row => columns.map(column => row[column])),
-        );
+    let table: BackupTable | null = null;
+    let buffer: Record<string, unknown>[] = [];
+    let chars = 0;
+    // De una en una, un año de ventas tardaba minuto y medio en el celular.
+    const flush = async () => {
+      for (const rows of insertBatches(buffer)) await insertRows(table!, rows);
+      buffer = [];
+      chars = 0;
+    };
+    for await (const [next, row] of source.rows()) {
+      if (next !== table || buffer.length >= BATCH_ROWS || chars >= BATCH_CHARS) {
+        await flush();
+        table = next as BackupTable;
       }
+      buffer.push(row);
+      chars += rowChars(row);
     }
+    await flush();
     await db.execute('DELETE FROM meta WHERE key = $1', [RESTORE_MARKER]);
-    return { sales: backup.sales.length, generatedAt: backup.generated_at };
+    return { sales, generatedAt: source.header.generated_at };
   });
 
   /**
    * Cada fila debe poder insertarse: columnas que existen, obligatorias
-   * presentes y referencias (visita → tienda) que estén en el respaldo.
+   * presentes, textos JSON legibles y referencias (visita → tienda) que estén
+   * en el respaldo. Devuelve además de quién son los datos.
    */
-  async function validateBackupRows(backup: MobileBackup) {
+  async function validateBackupRows(source: BackupSource) {
     const damaged = (detail: string) => new Error(`El respaldo está dañado (${detail}).`);
+    const schemas = new Map<string, {
+      known: Set<string>; required: string[]; references: { table: string; from: string; to: string }[];
+    }>();
     for (const table of BACKUP_TABLES) {
       const info = await db.select<{ name: string; type: string; notnull: number; dflt_value: unknown; pk: number }[]>(
         `PRAGMA table_info(${table})`,
       );
-      const known = new Set(info.map(column => column.name));
       // Un único INTEGER PRIMARY KEY lo asigna SQLite si falta; el resto de
       // columnas NOT NULL sin valor por defecto debe venir en el respaldo.
       const keyColumns = info.filter(column => column.pk > 0);
       const autoId = keyColumns.length === 1 && keyColumns[0].type.toUpperCase() === 'INTEGER'
         ? keyColumns[0].name
         : null;
-      const required = info
-        .filter(column => column.name !== autoId)
-        .filter(column => (column.notnull || column.pk > 0) && column.dflt_value === null)
-        .map(column => column.name);
-      const references = await db.select<{ table: string; from: string; to: string }[]>(
-        `PRAGMA foreign_key_list(${table})`,
-      );
-      for (const row of backup[table] as Record<string, unknown>[]) {
-        const columns = row && typeof row === 'object' ? Object.keys(row) : [];
-        if (columns.length === 0) throw damaged(`fila vacía en ${table}`);
-        const unknown = columns.find(column => !COLUMN_NAME.test(column) || !known.has(column));
-        if (unknown) throw damaged(`columna ${unknown} en ${table}`);
-        const missing = required.find(column => row[column] === null || row[column] === undefined);
-        if (missing) throw damaged(`falta ${missing} en ${table}`);
-        for (const reference of references) {
-          const value = row[reference.from];
-          if (value === null || value === undefined) continue;
-          const parent = backup[reference.table as BackupTable] as Record<string, unknown>[] | undefined;
-          if (!parent?.some(parentRow => parentRow[reference.to] === value)) {
-            throw damaged(`${table}.${reference.from} = ${String(value)} no está en ${reference.table}`);
-          }
-        }
+      schemas.set(table, {
+        known: new Set(info.map(column => column.name)),
+        required: info
+          .filter(column => column.name !== autoId)
+          .filter(column => (column.notnull || column.pk > 0) && column.dflt_value === null)
+          .map(column => column.name),
+        references: await db.select<{ table: string; from: string; to: string }[]>(`PRAGMA foreign_key_list(${table})`),
+      });
+    }
+
+    const owners = new Set<string>();
+    if (source.header.worker_id) owners.add(source.header.worker_id);
+    // «tabla.columna» → valores presentes, y los que se necesitan.
+    const present = new Map<string, Set<unknown>>();
+    const needed = new Map<string, { from: string; values: Set<unknown> }>();
+    for (const [table, schema] of schemas) {
+      for (const reference of schema.references) {
+        const target = `${reference.table}.${reference.to}`;
+        present.set(target, new Set());
+        needed.set(target, { from: `${table}.${reference.from}`, values: new Set() });
       }
     }
+    const json = (table: string, column: string, value: unknown) => {
+      try {
+        return JSON.parse(value as string) as unknown;
+      } catch {
+        throw damaged(`${column} ilegible en ${table}`);
+      }
+    };
+
+    let sales = 0;
+    for await (const [table, row] of source.rows()) {
+      const schema = schemas.get(table);
+      if (!schema) throw damaged(`tabla desconocida ${table}`);
+      const columns = row && typeof row === 'object' ? Object.keys(row) : [];
+      if (columns.length === 0) throw damaged(`fila vacía en ${table}`);
+      const unknown = columns.find(column => !COLUMN_NAME.test(column) || !schema.known.has(column));
+      if (unknown) throw damaged(`columna ${unknown} en ${table}`);
+      const missing = schema.required.find(column => row[column] === null || row[column] === undefined);
+      if (missing) throw damaged(`falta ${missing} en ${table}`);
+      for (const [target, values] of present) {
+        const [parent, column] = target.split('.');
+        if (parent === table) values.add(row[column]);
+      }
+      for (const reference of schema.references) {
+        const value = row[reference.from];
+        if (value !== null && value !== undefined) needed.get(`${reference.table}.${reference.to}`)!.values.add(value);
+      }
+      if (table === 'sales') {
+        json(table, 'data', row.data);
+        sales += 1;
+      } else if (table === 'snapshots') {
+        json(table, 'payload', row.payload);
+      } else if (table === 'exports') {
+        const workdays = json(table, 'workdays', row.workdays);
+        json(table, 'sent_sales', row.sent_sales);
+        json(table, 'sent_reports', row.sent_reports);
+        if (!Array.isArray(workdays)) throw damaged('jornada ilegible');
+        for (const workday of workdays as WorkdayExport[]) owners.add(workday?.worker?.id);
+      } else if (table === 'visits') {
+        owners.add(row.worker_id as string);
+      } else if (table === 'customers') {
+        owners.add(row.created_by as string);
+      }
+    }
+    for (const [target, { from, values }] of needed) {
+      const missing = [...values].find(value => !present.get(target)!.has(value));
+      if (missing !== undefined) throw damaged(`${from} = ${String(missing)} no está en ${target.split('.')[0]}`);
+    }
+    owners.delete('');
+    owners.delete(undefined as unknown as string);
+    owners.delete(null as unknown as string);
+    return { sales, owners };
   }
 
   return {
-    exportBackup, restoreBackup, isRestoreIncomplete,
+    exportBackup, streamBackup, restoreBackup, restoreFrom, isRestoreIncomplete,
     listProducts, listSales, listSalesPage, getSale, createSale, voidSale,
     pendingWork, lastExport, unconfirmedExports, listExports, getExport, workerIdConflict, rememberWorkerId, closeWorkday, applyInventory,
-    listStores, saveStore, listReports, saveReports,
+    listStores, saveStore, listReports, countReports, saveReports,
   };
 }
 
 const BATCH_ROWS = 200;
 const BATCH_CHARS = 400_000;
+/** Filas que se leen de una vez al hacer el respaldo. */
+const PAGE_ROWS: Record<BackupTable, number> = {
+  products: 500, sales: 200, snapshots: 5, exports: 20, customers: 500, visits: 1000,
+};
+const rowChars = (row: Record<string, unknown>) =>
+  Object.values(row).reduce<number>((sum, value) => sum + String(value).length, 0);
 
 /**
  * Filas seguidas con las mismas columnas, en grupos que caben en una sola
@@ -813,7 +1008,7 @@ export function insertBatches(rows: Record<string, unknown>[]): Record<string, u
   let size = 0;
   for (const row of rows) {
     const columns = Object.keys(row).join();
-    const chars = Object.values(row).reduce<number>((sum, value) => sum + String(value).length, 0);
+    const chars = rowChars(row);
     const batch = batches[batches.length - 1];
     if (batch && columns === shape && batch.length < BATCH_ROWS && size + chars <= BATCH_CHARS) {
       batch.push(row);
@@ -827,35 +1022,22 @@ export function insertBatches(rows: Record<string, unknown>[]): Record<string, u
   return batches;
 }
 
-/** IDs de vendedor que aparecen en un respaldo ya validado. */
-function backupOwners(backup: MobileBackup): string[] {
-  const rows = <T>(table: BackupTable) => backup[table] as T[];
-  const exported = rows<{ workdays: string }>('exports').flatMap(row => {
-    try {
-      return (JSON.parse(row.workdays) as WorkdayExport[]).map(workday => workday.worker.id);
-    } catch {
-      throw new Error('El respaldo está dañado (jornada ilegible).');
-    }
-  });
-  return [
-    backup.worker_id,
-    ...exported,
-    ...rows<{ worker_id: string }>('visits').map(row => row.worker_id),
-    ...rows<{ created_by: string | null }>('customers').map(row => row.created_by),
-  ].filter((id): id is string => Boolean(id));
-}
-
-/** Valida la forma del respaldo antes de tocar la base. */
-export function parseMobileBackup(raw: unknown, currentSchema: number = MIGRATIONS.length): MobileBackup {
-  const value = raw as Partial<MobileBackup> | null;
+/** Comprueba que sea un respaldo del celular y de una versión que se conozca. */
+function checkHeader(value: Partial<BackupHeader> | null | undefined, currentSchema: number): void {
   if (!value || typeof value !== 'object' || value.type !== 'mobile_backup') {
     throw new Error('El archivo no es un respaldo del celular de CashFlow.');
   }
   if (typeof value.schema_version !== 'number' || value.schema_version > currentSchema) {
     throw new Error('El respaldo es de una versión más nueva de la app. Actualiza la app primero.');
   }
+}
+
+/** Valida la forma del respaldo antes de tocar la base. */
+export function parseMobileBackup(raw: unknown, currentSchema: number = MIGRATIONS.length): MobileBackup {
+  const value = raw as Partial<MobileBackup> | null;
+  checkHeader(value, currentSchema);
   for (const table of BACKUP_TABLES) {
-    if (!Array.isArray(value[table])) throw new Error(`El respaldo está incompleto: falta ${table}.`);
+    if (!Array.isArray(value![table])) throw new Error(`El respaldo está incompleto: falta ${table}.`);
   }
   return value as MobileBackup;
 }

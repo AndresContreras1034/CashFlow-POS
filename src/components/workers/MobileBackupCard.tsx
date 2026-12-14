@@ -46,15 +46,11 @@ export const MobileBackupCard: React.FC<{ pendingSales: number }> = ({ pendingSa
 
   const restore = async (file: File | undefined) => {
     if (!file) return;
-    if (file.size === 0) {
-      setMessage({ text: 'El archivo llegó vacío (0 bytes). Elige otro respaldo.', ok: false });
-      return;
-    }
     if (!window.confirm('¿Restaurar este respaldo? Solo funciona en un celular nuevo o reinstalado.')) return;
     setBusy(true);
     setMessage(null);
     try {
-      const result = await restoreMobileBackup(JSON.parse(await file.text()));
+      const result = await restoreMobileBackup(file);
       setMessage({
         text: `Listo: se recuperaron ${result.sales} venta(s) del respaldo del ${formatDate(result.generatedAt)}.`,
         ok: true,
@@ -62,10 +58,7 @@ export const MobileBackupCard: React.FC<{ pendingSales: number }> = ({ pendingSa
       setIncomplete(false);
       window.setTimeout(() => window.location.reload(), 1500);
     } catch (cause) {
-      setMessage({
-        text: cause instanceof SyntaxError ? 'El archivo no es un respaldo válido.' : errorText(cause),
-        ok: false,
-      });
+      setMessage({ text: errorText(cause), ok: false });
     } finally {
       setBusy(false);
     }
@@ -97,7 +90,7 @@ export const MobileBackupCard: React.FC<{ pendingSales: number }> = ({ pendingSa
         <span>Restaurar en un celular nuevo</span>
         <input
           type="file"
-          accept=".json,application/json"
+          accept=".gz,.json,application/gzip,application/x-gzip,application/json"
           disabled={busy}
           onChange={event => {
             void restore(event.currentTarget.files?.[0]);

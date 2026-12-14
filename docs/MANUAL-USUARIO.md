@@ -559,7 +559,9 @@ No incluye tu nombre, tu ID ni la clave con que se firma.
 4. Aparece **Respaldo guardado. Súbelo a Drive o envíatelo por correo.**
 5. Saca una copia fuera del celular.
 
-Con un año de ventas el respaldo pesa unos 50 MB: no cabe como adjunto de correo, súbelo a Drive. Puede tardar medio minuto o más; espera el mensaje antes de salir de la aplicación.
+El archivo se llama **cashflow-respaldo-celular-(fecha y hora).json.gz** y va comprimido. No lo abras ni le cambies el nombre.
+
+Crece unos pocos MB por cada año de ventas: si tu correo no lo admite como adjunto, súbelo a Drive. Con varios años puede tardar medio minuto o más; espera el mensaje antes de salir de la aplicación.
 
 La tarjeta muestra cuántas ventas están sin enviar, o **Todo enviado**, y la fecha del **Último respaldo**. Si hay ventas sin enviar y pasan más de cuatro horas, aparece **Guarda uno ahora.**
 
@@ -572,7 +574,7 @@ Solo funciona en un celular nuevo o con la aplicación recién instalada, sin ve
 1. Abre la aplicación y escribe **el mismo nombre y el mismo ID** de antes.
 2. No vendas ni crees tiendas todavía.
 3. Toca **Jornada**.
-4. Toca **Restaurar en un celular nuevo** y escoge el respaldo.
+4. Toca **Restaurar en un celular nuevo** y escoge el respaldo. Sirven los **.json.gz** y los **.json** guardados con versiones anteriores.
 5. Acepta la pregunta **¿Restaurar este respaldo?**
 6. Espera **Listo: se recuperaron (número) venta(s) del respaldo del (fecha).** La aplicación se recarga.
 7. Vincula otra vez el celular con la huella nueva.
@@ -583,8 +585,8 @@ Tabla: Errores al restaurar un respaldo
 
 | Mensaje | Qué hacer |
 |---|---|
-| **El archivo no es un respaldo válido.** o **no es un respaldo del celular de CashFlow** | Escoge el archivo de respaldo, no el de jornada ni el de inventario |
-| **El respaldo está incompleto** o **está dañado** | Usa otro respaldo |
+| **El archivo no es un respaldo del celular de CashFlow** | Escoge el archivo de respaldo, no el de jornada ni el de inventario |
+| **El respaldo está incompleto** o **está dañado** | El archivo se cortó o se alteró al copiarlo. No se cambió nada en el celular. Cópialo otra vez o usa otro respaldo |
 | **El archivo llegó vacío (0 bytes).** | Elige otro respaldo y avisa al administrador |
 | **El respaldo es de una versión más nueva de la app** | Actualiza la aplicación |
 | **Este celular ya tiene** ventas, visitas, tiendas o jornadas | No se restaura encima. Consulta antes de borrar nada |

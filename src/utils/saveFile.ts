@@ -13,21 +13,45 @@ const LOCAL_PROVIDERS = /^content:\/\/(com\.android\.(providers\.(downloads|medi
  */
 const CHUNK = 512 * 1024;
 
-async function writeInChunks(path: string, content: Blob): Promise<void> {
-  const { open } = await import('@tauri-apps/plugin-fs');
+type Write = (bytes: Uint8Array) => Promise<void>;
+
+/** Abre el archivo elegido y deja que `produce` lo escriba por partes. */
+async function writeToPath(path: string, produce: (write: Write) => Promise<void>): Promise<void> {
+  const { open, writeFile } = await import('@tauri-apps/plugin-fs');
   const file = await open(path, { write: true, create: true, truncate: true });
   try {
-    for (let offset = 0; offset < content.size; offset += CHUNK) {
-      let rest = new Uint8Array(await content.slice(offset, offset + CHUNK).arrayBuffer());
+    await produce(async bytes => {
+      let rest = bytes;
       while (rest.length > 0) {
         const written = await file.write(rest);
         if (written <= 0) throw new Error('No se pudo escribir el archivo completo.');
         rest = rest.subarray(written);
       }
-    }
+    });
   } finally {
     await file.close();
   }
+  // Android mide el archivo al abrirlo, antes de escribir, y el selector lo
+  // entrega como 0 bytes. Reabrirlo sin añadir nada hace que lo mida otra vez.
+  // Si falla, el archivo ya está escrito.
+  if (LOCAL_PROVIDERS.test(path)) {
+    await writeFile(path, new Uint8Array(0), { append: true }).catch(() => undefined);
+  }
+}
+
+/**
+ * En el celular, pide dónde guardar y entrega a `produce` una función para ir
+ * escribiendo (partes de 512 KB como mucho). Devuelve false si se canceló.
+ */
+export async function saveInParts(
+  fileName: string,
+  produce: (write: Write) => Promise<void>,
+): Promise<boolean> {
+  const { save } = await import('@tauri-apps/plugin-dialog');
+  const path = await save({ defaultPath: fileName });
+  if (!path) return false;
+  await writeToPath(path, produce);
+  return true;
 }
 
 /**
@@ -36,20 +60,11 @@ async function writeInChunks(path: string, content: Blob): Promise<void> {
  */
 export async function saveFile(fileName: string, content: Blob): Promise<boolean> {
   if (isMobileApp()) {
-    const [{ save }, { writeFile }] = await Promise.all([
-      import('@tauri-apps/plugin-dialog'),
-      import('@tauri-apps/plugin-fs'),
-    ]);
-    const path = await save({ defaultPath: fileName });
-    if (!path) return false;
-    await writeInChunks(path, content);
-    // Android mide el archivo al abrirlo, antes de escribir, y el selector lo
-    // entrega como 0 bytes. Reabrirlo sin añadir nada hace que lo mida otra vez.
-    // Si falla, el archivo ya está escrito.
-    if (LOCAL_PROVIDERS.test(path)) {
-      await writeFile(path, new Uint8Array(0), { append: true }).catch(() => undefined);
-    }
-    return true;
+    return saveInParts(fileName, async write => {
+      for (let offset = 0; offset < content.size; offset += CHUNK) {
+        await write(new Uint8Array(await content.slice(offset, offset + CHUNK).arrayBuffer()));
+      }
+    });
   }
 
   const url = URL.createObjectURL(content);
