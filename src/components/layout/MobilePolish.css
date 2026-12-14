@@ -432,7 +432,7 @@
 
 .mobile-layout .mobile-layout__header {
   justify-content: space-between;
-  padding: 0 16px;
+  padding: env(safe-area-inset-top) 16px 0;
   border: 0;
   background: linear-gradient(115deg, #C9141B, #8F1218);
   color: #fff;
