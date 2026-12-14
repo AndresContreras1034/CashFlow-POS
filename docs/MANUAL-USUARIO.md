@@ -186,7 +186,7 @@ Tabla: Marcas del seguimiento por día
 
 En **Pendientes** puedes pedir el archivo o pulsar **No trabajó**. Para deshacerlo, toca ese día en el seguimiento.
 
-**Registro de recepción** muestra qué archivo entró, de qué día y cuándo; **Ver día** abre sus ventas.
+**Registro de recepción** muestra qué jornada llegó, de qué día y cuándo; **Ver día** abre sus ventas.
 
 ### Enviar el inventario al celular
 

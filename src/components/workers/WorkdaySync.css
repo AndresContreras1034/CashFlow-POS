@@ -59,7 +59,7 @@
 .sync-list li > div { display: grid; flex: 1; min-width: 0; gap: 2px; font-size: 13px; }
 .sync-list small { color: var(--text-muted); font-size: 11px; }
 .sync-stock li { display: flex; justify-content: space-between; padding: 6px 0; border-top: 1px solid var(--border-subtle); font-size: 13px; }
-.sync-pill { min-width: 76px; padding: 4px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; text-align: center; text-transform: capitalize; }
+.sync-pill { min-width: 76px; padding: 4px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; text-align: center; }
 .sync-pill--ready { background: var(--success-dim); color: var(--success); }
 .sync-pill--duplicate { background: var(--warning-dim); color: var(--warning); }
 .sync-pill--invalid { background: var(--danger-dim); color: var(--danger); }

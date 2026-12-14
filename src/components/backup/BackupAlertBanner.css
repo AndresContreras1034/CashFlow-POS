@@ -25,3 +25,20 @@
 .backup-banner-detail {
   opacity: 0.85;
 }
+
+/* El aviso sale en todas las pantallas: no depende del CSS de una página. */
+.backup-banner .btn {
+  flex-shrink: 0;
+  padding: 6px 14px;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: var(--accent);
+  color: #fff;
+  font: 600 13px var(--font-sans);
+  cursor: pointer;
+}
+
+.backup-banner .btn:disabled {
+  opacity: 0.6;
+  cursor: default;
+}

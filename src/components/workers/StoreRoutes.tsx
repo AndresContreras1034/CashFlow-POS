@@ -97,7 +97,7 @@ export function StoreRoutes({ workers, workdays, stores, onAssign, filter, onFil
                       <i style={{ backgroundColor: owner ? getWorkerRouteColor(owner, index) : '#64748b' }} />
                       <span>
                         <strong>{store.name}</strong>
-                        <small>{store.municipality} · {store.address}</small>
+                        <small>{store.address || 'Sin dirección'}</small>
                       </span>
                       <em className={!visit ? 'routes-tag' : visit.bought ? 'routes-tag routes-tag--ok' : 'routes-tag routes-tag--warn'}>
                         {!visit ? 'Sin visitas' : visit.bought ? 'Compró' : visit.outcome}
