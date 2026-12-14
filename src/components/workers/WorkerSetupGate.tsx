@@ -4,7 +4,7 @@ import { claimWorkerId } from '../../services/mobileApp.service';
 import { errorMessage } from '../../utils/audit';
 import { isMobileApp } from '../../utils/mobileMode';
 import { hasWorkerProfile, saveWorkerProfile } from '../../utils/workerProfile';
-import { parseWorkerSetup, type WorkerSetup } from '../../utils/workerSetupFile';
+import { MAX_WORKER_ID, MAX_WORKER_NAME, parseWorkerSetup, type WorkerSetup } from '../../utils/workerSetupFile';
 import { saveAdminEmail } from '../../utils/workdayFile';
 import './WorkerSetupGate.css';
 
@@ -99,14 +99,14 @@ export function WorkerSetupGate({ children }: { children: ReactNode }) {
           </label>
           <label>
             <span>Tu nombre</span>
-            <input value={name} onChange={event => setName(event.target.value)} maxLength={120} required />
+            <input value={name} onChange={event => setName(event.target.value)} maxLength={MAX_WORKER_NAME} required />
           </label>
           <label>
             <span>Tu ID de vendedor</span>
             <input
               value={id}
               onChange={event => setId(event.target.value)}
-              maxLength={60}
+              maxLength={MAX_WORKER_ID}
               autoCapitalize="none"
               placeholder="Ej. w1"
               required

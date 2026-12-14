@@ -1,6 +1,12 @@
 import { isMobileApp } from './mobileMode';
 
 /**
+ * Almacenamiento del propio teléfono. En un proveedor en la nube (Drive) abrir
+ * en modo «añadir» sin datos podría dejar el archivo vacío: allí no se hace.
+ */
+const LOCAL_PROVIDERS = /^content:\/\/(com\.android\.(providers\.(downloads|media)|externalstorage)\.documents|media)\//;
+
+/**
  * Guarda un archivo. En Android el WebView no descarga enlaces, así que se usa
  * el selector del sistema. Devuelve false si la persona canceló.
  */
@@ -16,7 +22,9 @@ export async function saveFile(fileName: string, content: Blob): Promise<boolean
     // Android mide el archivo al abrirlo, antes de escribir, y el selector lo
     // entrega como 0 bytes. Reabrirlo sin añadir nada hace que lo mida otra vez.
     // Si falla, el archivo ya está escrito.
-    await writeFile(path, new Uint8Array(0), { append: true }).catch(() => undefined);
+    if (LOCAL_PROVIDERS.test(path)) {
+      await writeFile(path, new Uint8Array(0), { append: true }).catch(() => undefined);
+    }
     return true;
   }
 
