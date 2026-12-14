@@ -7,6 +7,11 @@ a mano al actualizar, MENOR para funciones nuevas, PARCHE para correcciones. Las
 
 ## [Sin publicar]
 
+## [0.1.3] — 2026-12-13
+
+### Corregido
+- Clave pública de licencias: la del emisor actual. Las licencias firmadas con la clave anterior (la de la 0.1.2) dejan de servir.
+
 ## [0.1.2] — 2026-12-13
 
 ### Cambiado
