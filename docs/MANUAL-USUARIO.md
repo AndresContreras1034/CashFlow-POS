@@ -1,156 +1,592 @@
-# Manual de usuario — CashFlow POS en el computador
+# Manual de usuario de CashFlow POS para el computador
 
-Para quien administra el negocio. El computador **no vende ni lleva caja**: las
-ventas las hacen los vendedores con el celular, y aquí se reciben, se revisan y se
-administran el inventario, los clientes, las deudas y los informes.
+## Antes de empezar
 
-> Este manual describe la versión que viene después de la 0.1.3. **Las pantallas
-> todavía no se han probado con la app abierta**; si algo no coincide, anótalo.
-> El celular tiene su propio manual.
+Este manual es para quien administra el negocio. El computador **no vende ni lleva caja**: las ventas las hacen los vendedores con el celular, y aquí se reciben, se revisan y se administran el inventario, los clientes, las deudas, los proveedores y los informes. El celular tiene su propio manual.
 
-## 1. La primera vez
+El manual describe la versión posterior a la 0.1.3. Se redactó revisando el código de la aplicación. **Las pantallas todavía no se han probado con la app abierta**: si algo no coincide, anótalo y avisa a soporte.
 
-1. **Licencia.** Aparece *Activa CashFlow POS*. Pulsa **Copiar** junto al
-   *Identificador de instalación*, envíalo a quien emite tu licencia y luego pulsa
-   **Importar archivo de licencia**.
-2. **Administrador.** En *Crea el administrador* escribe usuario, nombre y la
-   contraseña dos veces (mínimo 8 caracteres) y pulsa **Crear administrador y
-   entrar**.
-3. **Respaldos.** Antes de cargar datos, configura la copia de seguridad (§9).
+### Cómo leer este manual
 
-Si vienes de otro equipo, pulsa primero **Restaurar datos desde un backup** en la
-pantalla de licencia, y después importa la licencia.
+- Los nombres en **negrita** son botones, pestañas o campos tal como aparecen en la pantalla.
+- Los textos en *cursiva* son mensajes o títulos que muestra la aplicación.
+- Los campos marcados con un asterisco en la aplicación son obligatorios.
 
-La sesión se cierra sola tras **30 minutos** sin actividad.
+### Palabras que se usan
 
-## 2. El menú
+Tabla: Términos usados en el manual
+| Término | Significado |
+|---|---|
+| Jornada | Archivo que envía un vendedor con sus visitas, ventas y tiendas nuevas de un día |
+| Variante | Cada presentación de un producto (color, talla, sabor, tamaño), con su propio precio y existencias |
+| Kardex | Historial de entradas, salidas y ajustes de un producto |
+| Huella | Código corto, como `3F9A-0C21-B7D4-88E1`, que identifica la clave de un celular |
+| Vincular | Autorizar un celular para que el computador acepte sus jornadas firmadas |
+| Respaldo | Copia de seguridad de todos los datos (*backup*) |
 
+## La primera vez
+
+### Conectar la base de datos
+
+Si la aplicación no sabe dónde está la base de datos, muestra *Conexión a la base de datos*. La base es PostgreSQL y debe estar instalada en el equipo.
+
+1. Completa **Servidor**, **Puerto** (un número entre 1 y 65535), **Usuario de PostgreSQL**, **Contraseña de PostgreSQL** y **Nombre de la base**, con los datos elegidos al instalar PostgreSQL.
+2. Pulsa **Probar conexión**. Si sale bien verás *Conexión correcta*, junto con un aviso: la base ya existe y se usará con sus datos, o no existe y se creará vacía.
+3. Pulsa **Guardar y reiniciar**. El botón solo se activa después de una prueba correcta.
+
+### Activar la licencia
+
+1. En *Activa CashFlow POS* pulsa **Copiar** junto al **Identificador de instalación**.
+2. Envía ese identificador a quien emite tu licencia.
+3. Cuando recibas el archivo, pulsa **Importar archivo de licencia** y selecciónalo (es un archivo `.json`).
+
+Si cambiaste de equipo, pulsa primero **Restaurar datos desde un backup** y después importa la licencia: la licencia no viaja dentro del respaldo.
+
+La licencia puede ser de compra perpetua o de alquiler. Cuando hay un aviso de renovación, puedes pulsar **Importar renovación** o **Más tarde**. Si el alquiler vence, la aplicación muestra *El alquiler venció* y queda bloqueada hasta importar una licencia renovada.
+
+### Crear el administrador
+
+1. En *Crea el administrador* escribe el **Usuario**: de 3 a 50 caracteres, con letras sin tilde, números, punto, guion o guion bajo.
+2. Escribe el **Nombre** de la persona responsable.
+3. Escribe la **Contraseña** y repítela. Debe tener entre 8 y 128 caracteres y no puede ser solo espacios.
+4. Pulsa **Crear administrador y entrar**.
+
+Guarda la contraseña en un lugar seguro. Todas las acciones quedan registradas a nombre de quien inicie sesión.
+
+### Qué hacer después
+
+1. Configura las copias de seguridad antes de cargar datos (sección *Copias de seguridad*).
+2. Completa los datos del negocio en **Ajustes → Negocio**.
+3. Carga el inventario, uno a uno o desde Excel.
+4. Crea los trabajadores y envíales el inventario.
+
+## Entrar, salir y moverse
+
+### Iniciar y cerrar sesión
+
+En *Inicia sesión* escribe usuario y contraseña y pulsa **Entrar**. Para salir, pulsa **Cerrar sesión** en la parte de abajo del menú. La sesión también se cierra sola tras **30 minutos** sin usar el teclado ni el ratón.
+
+Si olvidaste la contraseña, pide a otro usuario que la restablezca en **Ajustes → Usuarios**. Si nadie puede entrar, contacta a soporte.
+
+### El menú lateral
+
+Tabla: Secciones del menú lateral
 | Sección | Para qué sirve |
 |---|---|
 | Inventario | Productos, categorías y existencias |
-| Historial ventas | Ventas recibidas: consultar, anular, reimprimir |
-| Clientes | Directorio, mapa y zonas |
-| Deudas | Lo que hay por pagar o cobrar |
-| Proveedores | Directorio y reposición de stock |
-| Trabajadores | Jornadas del celular, equipo y rutas |
+| Historial ventas | Ventas recibidas: consultar, anular y reimprimir |
+| Clientes | Directorio de clientes y tiendas, y mapa por zonas |
+| Deudas | Cuentas por pagar del negocio |
+| Proveedores | Directorio, reposición y listas de compras |
+| Trabajadores | Jornadas del celular, equipo, tiendas y ventas por día |
 | Reportes | Informes del negocio |
-| Auditoría | Quién hizo qué y cuándo |
-| Ajustes | Negocio, usuarios, respaldos y actualizaciones |
-| Capacitación | Ayuda para aprender a usar la app |
+| Auditoría | Registro de todo lo que pasa en el sistema |
+| Ajustes | Negocio, apariencia, usuarios, respaldos y actualizaciones |
+| Capacitación | Lecciones, prácticas y glosario |
 
-## 3. Cada día: recibir las jornadas
+El menú muestra además la fecha, la hora y el estado del último respaldo. Puedes ocultar secciones y asignarles teclas en **Ajustes → Menú lateral** y **Ajustes → Atajos**.
 
-En **Trabajadores → Recepción de jornadas**:
+## Recibir las jornadas
 
-1. Arrastra los archivos que envían los vendedores, o haz clic para elegirlos.
-   Puedes cargar varios, de cualquier fecha; los repetidos no se duplican.
-2. En **Revisa antes de agregar** mira cada archivo: vendedor, día, visitas,
-   total, avisos y cómo quedará el inventario.
-3. Pulsa **Agregar N jornada(s)**. El botón no se activa mientras alguna firma
-   no se acepte.
+Es la tarea de todos los días. Está en **Trabajadores → Recepción de jornadas**.
 
-### Vincular un celular (solo la primera vez)
+### Indicadores de la parte superior
 
-Los celulares firman sus jornadas. La primera vez aparece el botón **Vincular este
-celular (huella …)**. Compara esa huella con la que muestra el celular en
-*Cerrar jornada* y vincúlalo solo si son iguales.
+Tabla: Indicadores de recepción
+| Indicador | Qué muestra |
+|---|---|
+| Al día | Porcentaje de jornadas recibidas sobre las esperadas |
+| Pendientes | Días sin archivo |
+| Llegaron tarde | Jornadas recibidas después del día siguiente a la venta |
 
-- Cada vendedor puede tener un solo celular vinculado.
-- Si reinstalan la app, o el vendedor cambia de celular, el PC dirá que la firma no
-  corresponde a la clave vinculada. **Todavía no pulses *Revocar*:** en esta
-  versión, después de revocar no vuelve a aparecer el botón para vincular, y las
-  jornadas firmadas de ese vendedor quedan rechazadas. Avisa a soporte.
-- **Exigir firma en todas las jornadas:** actívalo solo cuando todos los celulares
-  tengan la app que firma; desde entonces los archivos sin firma se rechazan.
+### Cargar los archivos
 
-### Revisar el resultado
+1. Arrastra los archivos `.json` al recuadro, o haz clic en él para elegirlos. Puedes cargar varios a la vez, de cualquier trabajador y fecha.
+2. Revisa la lista **Revisa antes de agregar**: vendedor, día, visitas, total, avisos y la línea *Inventario*, que indica cuántas unidades se descontarán.
+3. Si todo está bien, pulsa **Agregar N jornada(s)**. Para no agregar nada, pulsa **Cancelar**.
 
-- **Seguimiento por día:** los últimos 10 días de cada vendedor. Toca un día
-  recibido para ver su recorrido y ventas.
-- **Pendientes:** días sin archivo (los domingos no cuentan). Pide el archivo, o
-  pulsa **No trabajó**. Para deshacerlo, toca ese día en el seguimiento.
-- **Precios distintos a los de referencia:** la venta se guardó; comprueba que ese
-  precio estaba autorizado.
-- **Registro de recepción:** qué archivo entró y cuándo.
+Tabla: Estados de cada archivo en la revisión
+| Estado | Significado | Qué hacer |
+|---|---|---|
+| Lista | Se puede agregar | Revisar los datos y agregar |
+| Ya estaba | Esa jornada ya se recibió | Nada: no se duplica |
+| Con errores | El archivo tiene datos que no se pueden leer | Leer el mensaje y pedir el archivo de nuevo |
 
-### Devolver el inventario al celular
+El botón **Agregar** no se activa mientras alguna firma no se acepte.
 
-En **Enviar inventario** pulsa **Descargar inventario (JSON)** y envía el archivo al
-vendedor. Si faltan jornadas, el stock real puede ser menor que el que sale.
+Al terminar, la aplicación informa cuántas ventas se guardaron. Las ventas que tuvieron problemas se listan con su motivo; corrige lo indicado y **vuelve a cargar el mismo archivo**: solo se agregan las que faltaban.
 
-## 4. Equipo, tiendas y ventas por día
+### Firma y vinculación de celulares
 
-- **Equipo:** **＋ Crear trabajador** (**ID**, nombre y cargo) o **Editar**, donde
-  también se puede dar de baja. El ID no se cambia después y debe ser
-  **exactamente** el que usa el celular. Un vendedor nuevo también se registra solo
-  al recibir su primera jornada.
-- **Tiendas y rutas:** las tiendas son los clientes. Elige el **Vendedor encargado**
-  de cada una; **Abrir en Google Maps** aparece si la tienda tiene ubicación.
-- **Ventas por día:** toca un día de la gráfica para ver lo vendido, las tiendas
-  visitadas, los productos más vendidos, las formas de pago y las facturas en PDF.
-  Para ver el recorrido, toca además el nombre de una persona.
+Los celulares firman sus jornadas para que el computador detecte archivos modificados. La primera vez que llega una jornada firmada de un celular aparece el botón **Vincular este celular (huella …)**.
 
-## 5. Inventario
+1. En el celular, abre la tarjeta *Cerrar jornada* y busca *Huella de este celular*.
+2. Compárala con la huella que muestra el computador.
+3. Solo si son **iguales**, pulsa **Vincular este celular**.
 
-- **+ Nuevo producto** lo crea. Al abrir un producto, cada variante tiene
-  **Entrada** (llegó mercancía), **Salida** (sacar unidades) y **Ajuste** (corregir
-  la cantidad).
-- **Categorías** para organizarlos.
-- **Importar desde Excel** y **Exportar a Excel** para trabajar con muchos a la vez.
-- En esta versión no hay toma de inventario (conteo) en el menú: las diferencias se
-  corrigen con **Ajuste**.
+Tabla: Mensajes de firma
+| Mensaje | Significado | Qué hacer |
+|---|---|---|
+| *Firmada por el celular vinculado* | Todo correcto | Agregar la jornada |
+| *El celular … no está vinculado* | Es la primera jornada de ese celular | Comparar la huella y vincular |
+| *Jornada sin firma* | Se acepta, pero no se puede comprobar que no fue modificada | Actualizar la app del celular cuando sea posible |
+| *Este equipo exige jornadas firmadas* | El archivo no trae firma | Actualizar la app del celular y generar el archivo de nuevo |
+| *La firma no corresponde a la clave vinculada* | El celular se reinstaló o cambió, o el archivo puede ser falso | No importarlo ni revocar todavía; avisar a soporte |
+| *La firma no coincide* | El archivo se modificó después de salir del celular | No usarlo y pedir el original |
+| *El celular … fue revocado* | Se retiró su autorización | Avisar a soporte |
 
-El código de barras de cada producto es el que une el celular con el computador.
+**Importante:** cada vendedor puede tener un solo celular vinculado. En esta versión, después de pulsar **Revocar** no vuelve a aparecer el botón para vincular, y las jornadas firmadas de ese vendedor quedan rechazadas. No revoques sin hablar antes con soporte.
 
-## 6. Historial de ventas
+En el recuadro **Celulares vinculados**, al final de la pantalla, puedes ver cada celular, su huella, quién lo vinculó y cuándo. **Revocar** pide confirmación con **Sí, revocar**. La casilla **Exigir firma en todas las jornadas** rechaza los archivos sin firma: actívala solo cuando todos los celulares tengan la app que firma.
 
-Filtra por fecha, estado, número de venta, método de pago o cliente y pulsa
-**Filtrar**. Abre una venta para ver el detalle, **Descargar factura PDF**,
-**Reimprimir (COPIA)** el ticket o usar **Anular / devolver** (elige la operación y
-escribe el motivo). El PDF y la anulación son solo para ventas completadas.
+### Precios distintos a los de referencia
 
-## 7. Clientes, deudas y proveedores
+Si una venta tiene un precio distinto al que tenía el inventario enviado al celular, la venta **se guarda igual** y aparece en *Precios distintos a los de referencia*, con la factura, el producto, el precio cobrado y el esperado. Comprueba con el vendedor que ese precio estaba autorizado. Anota lo que necesites antes de salir: el aviso aparece al terminar de agregar.
 
-- **Clientes:** *Nuevo cliente*, directorio con filtros y **Mapa y zonas**.
-- **Deudas:** *Nueva deuda* para registrar una obligación y llevar sus pagos.
-- **Proveedores:** pestañas **Directorio**, **Para llamar** y **Compras**, con
-  filtro por prioridad.
+### Ventas rechazadas
 
-## 8. Reportes y auditoría
+Tabla: Motivos frecuentes de rechazo al importar
+| Motivo | Qué hacer |
+|---|---|
+| *Producto inexistente para el código* | Crear el producto con ese código de barras y volver a cargar el archivo |
+| *El código … identifica más de una variante* | Corregir los códigos repetidos y volver a cargar |
+| *Stock insuficiente para la variante* | Registrar la entrada que faltaba y volver a cargar |
+| *Esta venta ya fue importada desde el dispositivo* | Nada: ya está guardada |
+| *Los pagos no suman el total de la venta* | El dato del archivo es inválido: corregirlo en el celular |
 
-**Reportes** tiene las pestañas Resumen, Productos, Inventario, Obligaciones y
-Trabajadores, con filtros por período. **Auditoría** muestra cada cambio con su
-autor; *Ver solo fallidos* sirve para revisar problemas.
+### Seguimiento por día y pendientes
 
-## 9. Copias de seguridad
+El recuadro **Seguimiento por día** muestra los últimos 10 días de cada trabajador. Toca un día recibido para ver sus ventas.
 
-En **Ajustes → Copias de seguridad**:
+Tabla: Marcas del seguimiento por día
+| Marca | Significado |
+|---|---|
+| Recibida | La jornada llegó a tiempo |
+| Llegó tarde | Llegó después del día siguiente |
+| Falta | No hay archivo de ese día |
+| No trabajó | Se marcó como día no laborado |
+| Domingo | No se espera jornada |
+| Hoy, en curso | El día todavía no termina |
 
-1. En **Cifrado**, escribe la **contraseña de cifrado**, pulsa **Guardar** y
-   **anótala fuera del computador**. Sin ella el respaldo no se puede abrir y no hay
-   forma de recuperarla.
-2. En **Programación** y **Destino y retención** elige hora, días y carpeta, y pulsa
-   **Guardar ajustes de backup**.
-3. En **Backup con la app cerrada** pulsa **Activar**.
-4. En **Copia fuera del equipo** elige una carpeta (USB, red, OneDrive o Google
-   Drive) con **Examinar…** y pulsa **Guardar carpeta**.
-5. Pulsa **Hacer backup ahora** y comprueba que aparece en el **Historial**.
+En **Pendientes** puedes pedir el archivo o pulsar **No trabajó**. Para deshacerlo, toca ese día en el seguimiento.
 
-Para recuperar: **Restaurar desde un backup…**, elige el archivo y escribe la
-contraseña si la pide. La app muestra cuántos registros trae y cuántos hay ahora;
-escribe **RESTAURAR** y pulsa **Restaurar**. Antes intenta guardar una copia de lo
-actual y al terminar se reinicia. Detalle en [`RESTAURACION.md`](RESTAURACION.md).
+**Registro de recepción** muestra qué archivo entró, de qué día y cuándo; **Ver día** abre sus ventas.
 
-## 10. Problemas frecuentes
+### Enviar el inventario al celular
 
+1. Revisa antes los pendientes: si faltan jornadas, el stock real puede ser menor que el que sale.
+2. En **Enviar inventario** pulsa **Descargar inventario (JSON)**. Se genera un archivo llamado `inventario-AAAA-MM-DD.json`.
+3. Envíalo a tus trabajadores para que lo carguen en el celular.
+
+Los productos sin código de barras **no se incluyen**; la aplicación indica cuántos quedaron fuera.
+
+## Equipo, tiendas y ventas por día
+
+### Equipo
+
+En **Trabajadores → Equipo**:
+
+1. Pulsa **＋ Crear trabajador**.
+2. Escribe **ID del trabajador**, **Nombre completo** y **Cargo**.
+3. Pulsa **Crear perfil**.
+
+El ID debe ser **exactamente** el que usa el celular y no se puede cambiar después. Un vendedor nuevo también se registra solo al recibir su primera jornada.
+
+Cada tarjeta muestra lo vendido en 7 días, las visitas, las visitas con venta y los días recientes. Desde ella puedes **Ver recorrido**, **Ver sus tiendas** o **Editar**. Para dar de baja a alguien, edítalo, desmarca **Activo** y pulsa **Guardar**. Para reactivarlo, pulsa su nombre en *Dados de baja*.
+
+### Tiendas y rutas
+
+Las tiendas son los clientes registrados. En **Trabajadores → Tiendas y rutas**:
+
+- Filtra por **Todas**, por vendedor o **Sin vendedor**.
+- Busca por tienda o municipio.
+- Marca **Solo por recuperar** para ver las que no compraron en su última visita o no tienen visitas.
+- Abre una tienda para elegir su **Vendedor encargado**. El cambio se guarda al elegirlo.
+- **Abrir en Google Maps** aparece si la tienda tiene ubicación; la ubicación llega con las jornadas.
+
+### Ventas por día
+
+En **Trabajadores → Ventas por día**:
+
+1. Elige **Todo el equipo** o una persona.
+2. Toca un día en la gráfica de los últimos 10 días. Un día marcado como incompleto tiene jornadas sin recibir.
+3. Revisa lo vendido, las tiendas visitadas, los clientes nuevos, los productos más vendidos, las formas de pago y los motivos de no compra.
+4. Para ver el horario y el recorrido en el mapa, toca el nombre de una persona.
+5. En **Facturas** usa **PDF** para una sola o **Descargar todas en PDF**.
+
+## Inventario
+
+### La pantalla principal
+
+Arriba aparecen el **Valor del inventario** a costo, el **Valor potencial de venta** y dos tarjetas: **Por reponer** (existencias en el mínimo o por debajo) y **Agotados**. Toca una tarjeta para ver solo esos productos y vuelve a tocarla para quitar el filtro.
+
+Puedes buscar por nombre, marca, SKU o código de barras; ordenar por nombre, marca, categoría o fecha; filtrar por **Activos**, **Inactivos**, **Todos** y por categoría; y cambiar cuántos productos se muestran por página. **Limpiar filtros** vuelve a la vista completa.
+
+### Categorías
+
+1. Pulsa **Categorías**.
+2. Escribe el nombre y pulsa **Crear**.
+3. Para cambiar un nombre, pulsa **Renombrar**, edítalo y pulsa **Guardar**.
+
+### Crear un producto
+
+1. Pulsa **+ Nuevo producto**.
+2. Completa **Nombre** y **Categoría** (obligatorios) y, si quieres, **Marca**, **URL de imagen** y **Descripción**.
+3. Pulsa **Crear producto**.
+4. Abre el producto y agrega al menos una variante: sin variantes no tiene precio ni existencias.
+
+Para dejar de usar un producto, pulsa **Editar** y cambia **Estado** a *Inactivo*.
+
+### Variantes
+
+En el producto pulsa **+ Nueva variante**.
+
+Tabla: Campos de una variante
+| Campo | Qué significa |
+|---|---|
+| SKU | Código interno propio (opcional) |
+| Código de barras | Une el producto del computador con el del celular. **Generar código interno** crea uno |
+| Precio | Precio de venta; debe ser mayor que 0 |
+| Costo | Cuánto te cuesta; sirve para calcular el margen |
+| Stock | Existencias iniciales; después solo cambia con movimientos y ventas |
+| Stock mínimo | Cantidad a partir de la cual se avisa que hay que reponer |
+| Atributos | Lo que distingue la variante, una línea `Clave: Valor`, por ejemplo `Color: Azul` |
+| Permitir stock negativo | Permite vender aunque no haya existencias |
+| Estado | Activo o inactivo |
+
+Cada variante de un mismo producto necesita al menos un atributo que la distinga. Si el costo es mayor que el precio, la aplicación advierte que se vendería con pérdida.
+
+### Entrada, salida y ajuste
+
+Tabla: Tipos de movimiento
+| Botón | Cuándo usarlo | Qué pide |
+|---|---|---|
+| Entrada | Llegó mercancía | Cantidad y, opcional, costo y notas |
+| Salida | Sacar unidades que no son una venta | Cantidad y motivo |
+| Ajuste | El conteo físico no coincide | Stock real contado y motivo |
+
+1. Pulsa el botón en la variante.
+2. Completa los datos. La cantidad máxima por movimiento es 1.000.000.
+3. En salida y ajuste pulsa **Continuar**, revisa y pulsa **Confirmar**. En entrada pulsa **Registrar entrada**.
+
+Los motivos son: *Dañado*, *Perdido*, *Vencido*, *Robo*, *Uso interno*, *Corrección de conteo* y *Otro*. Si un ajuste **sube** las existencias, solo se admiten *Corrección de conteo* u *Otro*. Con *Otro* debes escribir una nota.
+
+**Ejemplo.** El sistema dice que hay 12 unidades y al contar encuentras 10. Pulsa **Ajuste**, escribe `10` en **Stock real**, elige *Corrección de conteo* y confirma. El kardex guarda el antes (12), el después (10), quién lo hizo y cuándo.
+
+En esta versión **no hay toma de inventario en el menú**: las diferencias se corrigen con **Ajuste**.
+
+### Etiquetas y kardex
+
+**Etiqueta** imprime de 1 a 100 copias con el código de barras. La variante debe tener código de barras. Cada etiqueta sale como una tira de la impresora de tickets.
+
+El **Kardex de movimientos**, al final del producto, muestra fecha, tipo, cantidad, stock antes y después, costo, motivo, notas y usuario.
+
+### Importar desde Excel
+
+1. Pulsa **Importar desde Excel** y luego **Descargar plantilla**.
+2. Llena la hoja `PRODUCTOS` sin cambiar los encabezados.
+3. Pulsa **Seleccionar archivo .xlsx**. La aplicación analiza el archivo y muestra categorías, productos y variantes nuevas, filas omitidas y errores.
+4. Si hay errores, corrige el archivo y usa **Cambiar archivo**. No se puede confirmar con errores.
+5. Pulsa **Confirmar importación**. Antes de importar se guarda una copia de seguridad. No cierres la aplicación.
+
+Tabla: Columnas de la plantilla de Excel
+| Columna | Obligatoria | Regla |
+|---|---|---|
+| Producto | Sí | Nombre del producto |
+| Marca | No | Texto |
+| Categoría | Sí | Texto |
+| Descripción | No | Texto |
+| SKU | No | Las filas con SKU repetido se omiten |
+| Código de barras | No | Necesario para enviarlo al celular |
+| Precio | Sí | Número, 0 o mayor |
+| Costo | No | Número, 0 o mayor |
+| Stock | Sí | Entero, 0 o mayor |
+| Stock mínimo | No | Entero, 0 o mayor |
+| Atributos | No | `Clave: Valor`, separados por punto y coma |
+| Permitir stock negativo | No | `Sí` o `No` |
+
+**Exportar a Excel** genera un archivo con las variantes activas, inactivas y con stock bajo.
+
+## Historial de ventas
+
+### Buscar una venta
+
+Usa **Hoy**, **Ayer** o **7 días**, o filtra por **Estado**, **Desde**, **Hasta**, **N° venta** (por ejemplo `#12`), **Método de pago** y **Cliente**, y pulsa **Filtrar**. **Limpiar** quita los filtros. Arriba se muestra cuántas ventas hay y el total de las completadas.
+
+Los estados son **Completada**, **Cancelada** y **Reembolsada**. Las ventas sin cobro aparecen como *Cortesía*.
+
+### Ver el detalle
+
+Toca una venta para ver sus productos, descuentos, pagos y cliente. Puedes:
+
+- **Descargar factura PDF**, en vertical u horizontal (solo ventas completadas).
+- **Reimprimir (COPIA)** el ticket en la impresora.
+- **Asignar a cliente** o **Cambiar cliente**, y luego **Guardar cliente**. Sin cliente queda como *Consumidor final*.
+
+### Anular o devolver
+
+1. Abre la venta completada y pulsa **Anular / devolver**.
+2. En **Operación** elige *Anulación* o *Devolución*.
+3. Escribe el **Motivo** (hasta 200 caracteres).
+4. Lee el aviso: el stock se repone y, si hubo pago en efectivo, indica cuánto devolver.
+5. Pulsa **Confirmar**.
+
+Una venta anulada o devuelta no se puede volver a anular.
+
+## Clientes
+
+### Registrar un cliente
+
+1. Pulsa **Nuevo cliente**.
+2. Escribe el **Nombre** (obligatorio, hasta 150 caracteres).
+3. Opcionalmente completa **Tipo de documento** y **Número de documento** (van juntos), **Teléfono**, **Email**, **Dirección** y **Notas**.
+4. Pulsa **Registrar cliente**.
+
+### Consultar y editar
+
+En **Directorio** puedes buscar por nombre, documento, teléfono o email y filtrar por estado. La lista muestra compras, total comprado y última compra. Al abrir un cliente puedes **Editar**, **Desactivar** o **Reactivar**, y ver sus compras. Un cliente desactivado conserva su historial.
+
+### Mapa y zonas
+
+La pestaña **Mapa y zonas** muestra las tiendas y zonas (San Antonio del Tequendama, La Mesa, El Colegio, Anapoima y Tena). El color identifica al vendedor asignado. Toca un punto para ver sus clientes, ventas acumuladas y última compra. Un cliente aparece en un municipio cuando su dirección menciona su nombre.
+
+## Deudas
+
+Aquí se registran las **cuentas por pagar** del negocio.
+
+### Registrar una deuda
+
+1. Pulsa **Nueva deuda**.
+2. Completa **Acreedor**, **Concepto**, **Categoría**, **Naturaleza**, **Importe original** y **Fecha de emisión** (no puede ser futura).
+3. Opcionalmente agrega **Subcategoría**, **Fecha de vencimiento**, **Factura, contrato o referencia** y **Observaciones**.
+4. Pulsa **Registrar deuda**.
+
+Tabla: Categorías de deuda
+| Categoría | Subcategorías sugeridas |
+|---|---|
+| Mantenimiento | Reparaciones, instalaciones, equipos, conservación del local |
+| Operación del negocio | Mercancía, insumos, obligaciones operativas |
+| Servicios y gastos fijos | Arriendo, electricidad, agua, internet, otros servicios |
+| Otras obligaciones | Préstamos, compromisos varios |
+
+Las naturalezas son *Operativa*, *Préstamo financiero*, *Impuestos* y *Otra*.
+
+### Registrar pagos
+
+1. Pulsa **Abonar**, o abre la deuda con **Ver** y pulsa **Registrar pago**.
+2. Escribe el **Importe del pago** (o pulsa **Saldo total**), la **Fecha del pago**, entre la emisión y hoy, y el **Método de pago**: *Efectivo*, *Tarjeta*, *Transferencia*, *Cheque* u *Otro*.
+3. Pulsa **Registrar pago**.
+
+### Estados, edición y anulación
+
+Tabla: Estados de una deuda
+| Estado | Significado |
+|---|---|
+| Pendiente | Sin pagos |
+| Pago parcial | Tiene abonos y saldo |
+| Vencida | Pasó la fecha de vencimiento y queda saldo |
+| Pagada | Saldo en cero |
+| Anulada | Se anuló; queda en el historial |
+
+- **Editar** permite corregir la deuda. El importe no se puede cambiar si hay pagos vigentes.
+- Para anular un pago, usa **Anular** en su fila y escribe el motivo.
+- **Anular deuda** solo se activa cuando no quedan pagos vigentes.
+- **Historial de modificaciones y anulaciones** muestra lo ocurrido con la deuda.
+
+La pantalla muestra además **Total pendiente**, **Vencido**, lo que está por vencer y las obligaciones activas, con filtros por texto, categoría, naturaleza, estado, vencimiento y fechas.
+
+## Proveedores
+
+### Registrar un proveedor
+
+1. Pulsa **+ Nuevo proveedor**.
+2. Escribe el **Nombre** (obligatorio) y, si quieres, persona de contacto, **Prioridad** (*Normal*, *Preferido* o *Urgente*), documento, teléfono, **WhatsApp**, email, ciudad, dirección, **Plazo de pago (días)** (0 es de contado), **Tiempo de entrega (días)**, **Días de visita o pedido** y **Notas**.
+3. Pulsa **Registrar proveedor**.
+
+### La ficha del proveedor
+
+Tabla: Pestañas de la ficha de un proveedor
+| Pestaña | Qué permite |
+|---|---|
+| Datos | Ver contacto y condiciones; editar, desactivar o reactivar |
+| Categorías | Marcar qué categorías vende y pulsar **Guardar categorías** |
+| Productos | **+ Enlazar productos**, marcar el preferido, guardar su SKU y notas, o **Quitar** el enlace |
+| Reposición | Ver qué pedirle según las ventas y copiar el pedido |
+| Deudas | Ver saldos con ese proveedor y abrirlos en **Deudas** |
+
+Las deudas se relacionan por el nombre: el **Acreedor** de la deuda debe coincidir con el nombre del proveedor.
+
+### Para llamar
+
+La pestaña **Para llamar** agrupa por proveedor los productos que necesitan reposición. Elige cuántos días de ventas considerar (30, 60 o 90) y cuántos días cubrir (7, 14 o 30). **Solo urgentes** muestra agotados y críticos. En cada tarjeta puedes contactar al proveedor, **Copiar número**, **Copiar pedido** o **Ver ficha**. **Exportar CSV** guarda la tabla.
+
+Tabla: Urgencia de reposición
+| Urgencia | Cuándo |
+|---|---|
+| Agotado | No quedan existencias |
+| Crítico | Al ritmo de ventas, lo que queda no alcanza para el tiempo de entrega (3 días si no se indicó) |
+| Bajo | Hay que reponer, pero con menos prisa |
+
+La cantidad sugerida busca cubrir el tiempo de entrega más los días elegidos, y como mínimo el doble del stock mínimo. Es una sugerencia: revísala.
+
+Los productos sin proveedor enlazado aparecen como *Sin proveedor asignado*.
+
+### Compras
+
+En **Compras** se arman listas de pedido.
+
+1. Pulsa **+ Nueva lista**, escribe el **Título** (por ejemplo, *Pedido del lunes*) y pulsa **Crear**.
+2. Usa **Agregar productos** o **Agregar todo lo recomendado**. Ajusta las cantidades.
+3. Si quieres, escribe un **Texto libre** y pulsa **Guardar texto**.
+4. Usa **Guardar PDF** (no incluye precios) o **Copiar pedido** para enviarlo.
+
+Cuando llegue la mercancía:
+
+1. Pulsa **Registrar compra recibida**.
+2. Escribe la cantidad **Recibido** y el **Costo unitario pagado** de cada producto. El costo aparece con el actual: corrígelo con lo que pagaste.
+3. Pulsa **Revisar** y luego **Confirmar recepción**.
+
+Esto **suma al inventario y actualiza los costos, y no se puede deshacer**.
+
+## Reportes
+
+### Elegir el período
+
+Usa los períodos rápidos (**Últimos 7 días**, **Últimos 30 días**, **Últimos 90 días**, **Últimos 12 meses**, **Año actual**, **Año anterior**) o las fechas **Desde** y **Hasta**. La casilla **Comparar** muestra la diferencia con el período o el año anterior.
+
+### Pestañas
+
+Tabla: Contenido de cada pestaña de reportes
+| Pestaña | Qué muestra |
+|---|---|
+| Resumen | Ventas, utilidad, margen, tickets, ticket promedio, unidades, métodos de pago, actividad por día y hora, cortesías, anuladas, reembolsadas y el recuadro de recomendaciones de IA |
+| Productos | Más vendidos, ventas por categoría y productos sin movimiento |
+| Inventario | Valorización, valor por categoría, rotación y alertas de stock |
+| Obligaciones | Saldo por pagar, vencido, antigüedad, categorías, acreedores y próximos vencimientos |
+| Trabajadores | Ventas del equipo y rendimiento por trabajador de los últimos 12 meses |
+
+Varias tablas tienen **Exportar CSV**, que se abre con Excel.
+
+Si aparece que hay tickets o productos *sin costo*, la utilidad y el valor del inventario están incompletos: registra el costo en cada variante. Si una sección falla, pulsa **Reintentar**.
+
+## Auditoría
+
+Es un registro de solo lectura. Toca un evento para ver quién lo hizo, cuándo, qué cambió (antes y después) y, si falló, el mensaje de error.
+
+- Filtra por texto, **Módulo**, **Resultado** y **Periodo**; en **Más filtros**, por categoría, acción, tipo e id de entidad y orden.
+- **Ver solo fallidos** aparece cuando hay eventos fallidos.
+- **Actualizar** recarga la lista.
+- En el detalle, **Ver operación completa** muestra los demás eventos de la misma operación.
+
+## Ajustes
+
+En las secciones del negocio, al cambiar algo aparece *Tienes cambios sin guardar*: pulsa **Guardar ajustes** o **Descartar cambios**.
+
+### Mi negocio
+
+Tabla: Ajustes del negocio
+| Sección | Qué se configura |
+|---|---|
+| Negocio | Nombre (obligatorio), NIT o RUT, dirección, teléfono, correo y URL del logo |
+| Dinero e impuestos | Moneda, decimales (0 o 2), nombre y tasa del impuesto |
+| Ticket | Encabezado, pie y qué datos se imprimen |
+| Inventario | Umbral de stock bajo |
+| Regional | Zona horaria, que define cuándo empieza y termina el día |
+| Calendario comercial | Quincenas, primas, festivos y fechas especiales |
+
+Los precios **ya incluyen el impuesto**: la tasa solo calcula cuánto del total corresponde a impuesto. Cambiar la moneda o los decimales no modifica los importes guardados, solo cómo se muestran.
+
+En el calendario comercial, cada evento tiene nombre, tipo, repetición (una vez, cada año, cada mes o día de semana del mes) y días de preparación. Usa `-1` como día del mes para el último día.
+
+### Apariencia
+
+- **Temas:** cambia los colores en este equipo.
+- **Menú lateral:** oculta las secciones que no usas. **Ajustes** siempre queda visible.
+- **Atajos:** pulsa **Asignar tecla** y presiona una letra, un número o de F1 a F12. No se activan mientras escribes.
+
+### Usuarios
+
+Todos los usuarios tienen el mismo acceso.
+
+- **Cambiar mi contraseña:** escribe la actual y la nueva dos veces.
+- **Crear usuario:** usuario, nombre y contraseña inicial.
+- **Restablecer contraseña:** define una nueva para otra persona y entrégasela en persona.
+- **Desactivar** y **Reactivar:** un usuario desactivado no puede entrar, pero su historial se conserva.
+
+### Actualizaciones
+
+1. Pulsa **Buscar actualizaciones**.
+2. Si hay una, deja marcado **Hacer un backup antes de actualizar**.
+3. Instala. La aplicación se cerrará unos segundos y se reiniciará.
+
+Las actualizaciones vienen firmadas. Si falla, la versión actual sigue instalada.
+
+### Asesor de IA
+
+Es experimental y opcional. Actívalo, guarda la **Clave API de DeepSeek** y, si quieres, cambia el **Tope diario de tokens** (entre 1.000 y 1.000.000). Se envían cifras agregadas y alias, no nombres de productos, clientes ni acreedores. El consejo se pide en **Reportes → Resumen**, en el recuadro *Recomendaciones de IA*; puedes valorarlo como **Útil** o **No aplica**.
+
+### Tutoriales y desarrollador
+
+**Tutoriales** abre la capacitación. **Desarrollador** activa herramientas de diagnóstico técnico; úsalas solo si soporte lo pide.
+
+## Impresora de tickets
+
+La aplicación imprime tickets y etiquetas en una impresora térmica instalada en Windows con el nombre exacto `DIG58IIA` y el controlador *Generic / Text Only*. En esta versión **no hay un campo en Ajustes para cambiar ese nombre**. Si la impresión falla con *No se pudo abrir la impresora*, comprueba que esté encendida, conectada y con ese nombre, o contacta a soporte.
+
+## Copias de seguridad
+
+Está en **Ajustes → Copias de seguridad**. Si no la configuras, puedes perder todo si el equipo se daña.
+
+### Configuración inicial
+
+1. En **Cifrado**, escribe la **Contraseña de cifrado** (mínimo 8 caracteres) y pulsa **Guardar**. **Anótala fuera del computador**: sin ella el respaldo cifrado no se puede recuperar. Si la cambias, los respaldos anteriores siguen necesitando la anterior.
+2. En **Programación**, activa **Backup automático** y elige hora y días.
+3. En **Destino y retención**, elige la carpeta (vacía usa `Documentos\CashFlow-Backups`) y cuántas copias diarias, semanales y mensuales conservar.
+4. Pulsa **Guardar ajustes de backup**.
+5. En **Backup con la app cerrada** pulsa **Activar**. Windows hará el respaldo aunque la app esté cerrada, mientras tu usuario tenga la sesión iniciada.
+6. En **Copia fuera del equipo**, pulsa **Examinar…**, elige una USB, carpeta de red, OneDrive o Google Drive y pulsa **Guardar carpeta**. Se conservan las 10 copias más recientes.
+7. Pulsa **Hacer backup ahora** y comprueba que aparece como *Correcto* en el **Historial**.
+
+Si el equipo está apagado a la hora programada, el respaldo se hace poco después de abrir la aplicación.
+
+### Envío por correo
+
+Es opcional y usa Gmail.
+
+1. Escribe la cuenta que envía y su **Contraseña de aplicación** (no es la contraseña normal de Gmail; se crea en la cuenta de Google, en *Seguridad*, con la verificación en dos pasos activada).
+2. Activa el envío al terminar cada respaldo y, si quieres, el aviso cuando falle.
+3. Guarda los ajustes, añade destinatarios con **Añadir destinatario** y pulsa **Enviar correo de prueba**.
+
+### Restaurar
+
+Restaurar **reemplaza los datos actuales** por los del respaldo.
+
+1. Pulsa **Restaurar desde un backup…** y luego **Elegir archivo de backup…** (`.dump` o `.dump.enc`).
+2. Si está cifrado, escribe la contraseña y pulsa **Continuar**.
+3. Compara las columnas *En el backup* y *Ahora* (ventas, productos, clientes y deudas).
+4. Escribe `RESTAURAR` y pulsa **Restaurar**. No cierres la aplicación.
+
+Antes de reemplazar, se intenta guardar una copia de lo actual, y al terminar la aplicación se reinicia. Hay más detalle en el documento `RESTAURACION.md`.
+
+## Problemas frecuentes
+
+Tabla: Problemas frecuentes y soluciones
 | Lo que pasa | Qué hacer |
 |---|---|
-| *El alquiler venció* o *Licencia no válida* | Pide la renovación y pulsa **Importar archivo de licencia** |
-| La jornada dice que el celular no está vinculado | Compara la huella y vincúlalo (§3) |
-| *La firma no corresponde a la clave vinculada* | No importes el archivo ni revoques todavía (§3); avisa a soporte |
-| Ventas rechazadas porque falta un producto | Crea el producto con el mismo código de barras y vuelve a cargar el mismo archivo |
-| Ventas rechazadas por *Stock insuficiente* | Registra la entrada que faltaba y vuelve a cargar el mismo archivo |
-| Un producto queda en negativo (si lo permite) | Registra la entrada que faltaba o haz un ajuste |
-| Se cerró la sesión sola | Vuelve a entrar; ocurre a los 30 minutos sin actividad |
+| *El alquiler venció* o *Licencia no válida* | Pedir la renovación e importar el archivo de licencia |
+| No conecta con la base de datos | Comprobar que PostgreSQL esté encendido y revisar usuario y contraseña |
+| La sesión se cerró sola | Volver a entrar; ocurre tras 30 minutos sin actividad |
+| La jornada dice que el celular no está vinculado | Comparar la huella y vincular |
+| El botón **Agregar** de una jornada no se activa | Revisar el mensaje de firma del archivo |
+| Faltan productos en el celular | Ponerles código de barras y enviar el inventario de nuevo |
+| Ventas rechazadas al importar | Corregir el motivo y cargar el mismo archivo |
+| Un producto queda en negativo | Registrar la entrada que faltaba o hacer un ajuste |
+| La utilidad parece baja o incompleta | Registrar el costo de las variantes |
+| Aviso de días sin respaldo | Pulsar **Hacer ahora** y revisar la configuración |
+| No imprime | Revisar la sección *Impresora de tickets* |
+
+## Soporte
 
 Contacto de soporte: 301 224 9460.
+
+Al pedir ayuda, indica qué estabas haciendo, el texto exacto del mensaje y la fecha y hora. La **Auditoría** ayuda a encontrar lo ocurrido.
