@@ -24,6 +24,7 @@ import { WorkerStoreLocationMap } from './WorkerStoreLocationMap';
 import { WorkerDayPanel } from './WorkerDayPanel';
 import { staleWarning, staleWorkdays } from '../../utils/unconfirmed';
 import { canSpeak } from '../../training/narration';
+import { Icon } from '../../training/icons';
 import { countReports, getPendingSummary, listReports, listSales, saveReports } from '../../services/mobileApp.service';
 import { MobileBackupCard } from './MobileBackupCard';
 import { exportName, unusedName } from '../../utils/exportName';
@@ -407,18 +408,18 @@ export default function WorkerMobilePortal() {
           </div>
           <nav className="m-list" aria-label="Accesos rápidos">
             <Link to="/worker-report">
-              <span className="m-list-icon m-list-icon--green" aria-hidden="true">✓</span>
+              <span className="m-list-icon m-list-icon--green" aria-hidden="true"><Icon name="check" /></span>
               <span><strong>Registrar visita</strong><small>Anota cómo te fue en una tienda</small></span>
               <b aria-hidden="true">›</b>
             </Link>
             <Link to="/worker-stores">
-              <span className="m-list-icon" aria-hidden="true">⌖</span>
+              <span className="m-list-icon" aria-hidden="true"><Icon name="pin" /></span>
               <span><strong>Mis tiendas</strong><small>Ubicaciones y ruta del día</small></span>
               <b aria-hidden="true">›</b>
             </Link>
             <Link to="/training">
-              <span className="m-list-icon" aria-hidden="true">🎓</span>
-              <span><strong>Capacitación</strong><small>{canSpeak() ? 'Lecciones, voz y glosario' : 'Lecciones y glosario'}</small></span>
+              <span className="m-list-icon" aria-hidden="true"><Icon name="cap" /></span>
+              <span><strong>Capacitación</strong><small>{canSpeak() ? 'Recorridos, práctica y voz' : 'Recorridos y práctica'}</small></span>
               <b aria-hidden="true">›</b>
             </Link>
           </nav>
@@ -797,7 +798,7 @@ function StoreCard({
         aria-label={`${mapOpen ? 'Ocultar' : 'Ver'} mapa de ${store.name}`}
         onClick={onToggleMap}
       >
-        <span aria-hidden="true">⌖</span>
+        <span aria-hidden="true"><Icon name="pin" /></span>
         {mapOpen ? 'Ocultar' : 'Ver mapa'}
       </button>
       {mapOpen && <WorkerStoreLocationMap store={store} />}

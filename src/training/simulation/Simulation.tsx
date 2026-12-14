@@ -4,6 +4,7 @@ import {
   readTimeMs, stateAt, stateDuring,
   type SimElement, type SimState, type Simulation,
 } from './engine';
+import { Icon } from '../icons';
 
 export type SimMode = 'watch' | 'try';
 
@@ -190,8 +191,8 @@ export function SimulationPlayer({ sim, initialMode, rate, voiceName, onFinish, 
       </header>
 
       <div className="sim__modes" role="group" aria-label="Modo">
-        <button type="button" aria-pressed={mode === 'watch'} onClick={() => restart('watch')}>👀 Mírame</button>
-        <button type="button" aria-pressed={mode === 'try'} onClick={() => restart('try')}>✋ Hazlo tú</button>
+        <button type="button" aria-pressed={mode === 'watch'} onClick={() => restart('watch')}><Icon name="eye" size={16} /> Mírame</button>
+        <button type="button" aria-pressed={mode === 'try'} onClick={() => restart('try')}><Icon name="hand" size={16} /> Hazlo tú</button>
       </div>
 
       <div className={`sim-frame sim-frame--${sim.frame}`}>
@@ -273,11 +274,11 @@ export function SimulationPlayer({ sim, initialMode, rate, voiceName, onFinish, 
 
       {finished && (
         <div className="sim-done" role="status">
-          <strong>🎉 {mode === 'watch' ? '¡Así se hace!' : '¡Lo lograste!'}</strong>
+          <strong>{mode === 'watch' ? '¡Así se hace!' : '¡Lo lograste!'}</strong>
           <p>{mode === 'watch' ? 'Ahora inténtalo tú para que se te quede.' : 'Ya sabes hacerlo. Repítelo en la pantalla real.'}</p>
           <div className="training-practice__actions">
             <button type="button" className="training-primary" onClick={() => restart(mode === 'watch' ? 'try' : 'watch')}>
-              {mode === 'watch' ? '✋ Hazlo tú' : '👀 Verlo otra vez'}
+              {mode === 'watch' ? 'Hazlo tú' : 'Verlo otra vez'}
             </button>
             <button type="button" className="training-secondary" onClick={() => restart(mode)}>Repetir</button>
           </div>
@@ -285,16 +286,16 @@ export function SimulationPlayer({ sim, initialMode, rate, voiceName, onFinish, 
       )}
 
       <div className="sim__controls">
-        <button type="button" onClick={() => go(-1)} disabled={index === 0} aria-label="Paso anterior">⏮</button>
+        <button type="button" onClick={() => go(-1)} disabled={index === 0} aria-label="Paso anterior"><Icon name="prev" size={16} /></button>
         {mode === 'watch' && !finished && (
           <button type="button" onClick={() => setPlaying(current => !current)} aria-label={playing ? 'Pausar' : 'Reanudar'}>
-            {playing ? '⏸' : '▶'}
+            <Icon name={playing ? 'pause' : 'play'} size={16} />
           </button>
         )}
-        <button type="button" onClick={() => go(1)} disabled={finished} aria-label="Paso siguiente">⏭</button>
+        <button type="button" onClick={() => go(1)} disabled={finished} aria-label="Paso siguiente"><Icon name="next" size={16} /></button>
         {canSpeak() && (
           <button type="button" aria-pressed={voiceOn} onClick={() => { stopSpeaking(); setVoiceOn(current => !current); }}>
-            {voiceOn ? '🔊 Voz' : '🔇 Sin voz'}
+            <Icon name={voiceOn ? 'sound' : 'mute'} size={16} /> {voiceOn ? 'Voz' : 'Sin voz'}
           </button>
         )}
         <span className="sim__dots" aria-hidden="true">

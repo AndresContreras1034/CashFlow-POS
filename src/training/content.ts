@@ -1,3 +1,5 @@
+import type { IconName } from './icons';
+
 export type Audience = 'pc' | 'movil';
 
 export interface Lesson {
@@ -20,7 +22,7 @@ export interface QuizQuestion {
 export interface TrainingModule {
   id: string;
   audience: Audience;
-  icon: string;
+  icon: IconName;
   title: string;
   minutes: number;
   goal: string;
@@ -41,7 +43,7 @@ export const TRAINING_MODULES: TrainingModule[] = [
   {
     id: 'pc-inicio',
     audience: 'pc',
-    icon: '🚀',
+    icon: 'rocket',
     title: 'Primeros pasos',
     minutes: 8,
     goal: 'Dejar el programa listo para vender: licencia, datos del negocio, impuestos y copia de seguridad.',
@@ -95,7 +97,7 @@ export const TRAINING_MODULES: TrainingModule[] = [
   {
     id: 'pc-inventario',
     audience: 'pc',
-    icon: '📦',
+    icon: 'box',
     title: 'Productos e inventario',
     minutes: 10,
     goal: 'Crear productos con sus variantes y mantener el catálogo ordenado.',
@@ -148,7 +150,7 @@ export const TRAINING_MODULES: TrainingModule[] = [
   {
     id: 'pc-stock',
     audience: 'pc',
-    icon: '🧮',
+    icon: 'calc',
     title: 'Control del stock',
     minutes: 8,
     goal: 'Mover y corregir el stock sin perder la trazabilidad, y hacer un conteo físico.',
@@ -196,7 +198,7 @@ export const TRAINING_MODULES: TrainingModule[] = [
   {
     id: 'pc-ventas',
     audience: 'pc',
-    icon: '🛒',
+    icon: 'cart',
     title: 'Vender',
     minutes: 10,
     goal: 'Cobrar una venta de principio a fin, con varias formas de pago y sin errores.',
@@ -248,7 +250,7 @@ export const TRAINING_MODULES: TrainingModule[] = [
   {
     id: 'pc-historial',
     audience: 'pc',
-    icon: '🧾',
+    icon: 'receipt',
     title: 'Historial, anulaciones y devoluciones',
     minutes: 6,
     goal: 'Encontrar cualquier venta, reimprimirla y corregir errores de forma segura.',
@@ -283,7 +285,7 @@ export const TRAINING_MODULES: TrainingModule[] = [
   {
     id: 'pc-caja',
     audience: 'pc',
-    icon: '💵',
+    icon: 'cash',
     title: 'Caja y turnos',
     minutes: 8,
     goal: 'Abrir y cerrar la caja con el arqueo cuadrado.',
@@ -329,7 +331,7 @@ export const TRAINING_MODULES: TrainingModule[] = [
   {
     id: 'pc-clientes',
     audience: 'pc',
-    icon: '👥',
+    icon: 'users',
     title: 'Clientes y deudas',
     minutes: 7,
     goal: 'Llevar el directorio de clientes y controlar lo que el negocio debe pagar.',
@@ -361,7 +363,7 @@ export const TRAINING_MODULES: TrainingModule[] = [
   {
     id: 'pc-proveedores',
     audience: 'pc',
-    icon: '🚚',
+    icon: 'truck',
     title: 'Proveedores y reposición',
     minutes: 6,
     goal: 'Saber a quién pedirle cada producto y qué falta reponer.',
@@ -392,7 +394,7 @@ export const TRAINING_MODULES: TrainingModule[] = [
   {
     id: 'pc-reportes',
     audience: 'pc',
-    icon: '📊',
+    icon: 'chart',
     title: 'Reportes y auditoría',
     minutes: 7,
     goal: 'Leer cómo va el negocio y revisar quién hizo qué.',
@@ -427,7 +429,7 @@ export const TRAINING_MODULES: TrainingModule[] = [
   {
     id: 'pc-trabajadores',
     audience: 'pc',
-    icon: '🧭',
+    icon: 'compass',
     title: 'Trabajadores y rutas (administrador)',
     minutes: 6,
     goal: 'Crear los perfiles de tus vendedores, asignarles tiendas y revisar sus jornadas.',
@@ -460,7 +462,7 @@ export const TRAINING_MODULES: TrainingModule[] = [
   {
     id: 'movil-inicio',
     audience: 'movil',
-    icon: '📱',
+    icon: 'phone',
     title: 'Tu celular de vendedor',
     minutes: 4,
     goal: 'Registrarte y conocer las pestañas de la app.',
@@ -469,8 +471,8 @@ export const TRAINING_MODULES: TrainingModule[] = [
     lessons: [
       {
         title: 'Registro inicial',
-        body: 'La primera vez te pide tu ID y tu nombre. Usa exactamente el ID que te dio tu administrador: con él se reconocen tus ventas y tus informes.',
-        tip: 'Si te equivocas de ID, tu administrador no podrá relacionar tu jornada con tu perfil.',
+        body: 'La primera vez cargas el archivo de configuración que te manda tu administrador. Trae tu ID y tu nombre, con los que se reconocen tus ventas y tus informes.',
+        tip: 'Revisa tus datos antes de guardar: después no se pueden cambiar desde la app.',
       },
       {
         title: 'Las pestañas',
@@ -490,7 +492,7 @@ export const TRAINING_MODULES: TrainingModule[] = [
   {
     id: 'movil-vender',
     audience: 'movil',
-    icon: '🛒',
+    icon: 'cart',
     title: 'Vender en la ruta',
     minutes: 6,
     goal: 'Registrar una venta en una tienda desde el celular.',
@@ -528,7 +530,7 @@ export const TRAINING_MODULES: TrainingModule[] = [
   {
     id: 'movil-inventario',
     audience: 'movil',
-    icon: '📦',
+    icon: 'box',
     title: 'El inventario en el celular',
     minutes: 4,
     goal: 'Entender de dónde sale tu stock y cómo actualizarlo.',
@@ -562,7 +564,7 @@ export const TRAINING_MODULES: TrainingModule[] = [
   {
     id: 'movil-visitas',
     audience: 'movil',
-    icon: '📍',
+    icon: 'pin',
     title: 'Tiendas y visitas',
     minutes: 6,
     goal: 'Recorrer tu ruta y dejar constancia de cada visita.',
@@ -597,7 +599,7 @@ export const TRAINING_MODULES: TrainingModule[] = [
   {
     id: 'movil-cierre',
     audience: 'movil',
-    icon: '📤',
+    icon: 'send',
     title: 'Cerrar la jornada',
     minutes: 4,
     goal: 'Entregar tu día de trabajo al administrador sin perder nada.',
@@ -633,7 +635,7 @@ export const TRAINING_MODULES: TrainingModule[] = [
   {
     id: 'movil-historial',
     audience: 'movil',
-    icon: '🕑',
+    icon: 'clock',
     title: 'Tu historial de ventas',
     minutes: 3,
     goal: 'Consultar tus ventas del día y de días anteriores.',
