@@ -17,7 +17,7 @@ import {
   ProductFilterDto,
 } from '../../types';
 import { formatAttributes, formatMoney } from '../../utils/format';
-import { useMobileLayout } from '../../utils/mobileMode';
+import { isMobileApp, useMobileLayout } from '../../utils/mobileMode';
 import { StockSummaryCards } from '../../components/inventory/StockSummaryCards';
 import {
   listCategories,
@@ -50,6 +50,9 @@ const SORT_OPTIONS: { value: SortOption; label: string }[] = [
   { value: 'created_at:desc', label: 'Más recientes' },
   { value: 'created_at:asc', label: 'Más antiguos' },
 ];
+
+/** La base del celular solo ordena por nombre. */
+const PHONE_SORT_OPTIONS = SORT_OPTIONS.filter(option => option.value.startsWith('name:'));
 
 const STOCK_FILTER_LABELS: Record<StockFilter, string> = {
   '': 'Todo el stock',
@@ -419,7 +422,7 @@ export const Inventory: React.FC = () => {
           value={sort}
           onChange={e => setSort(e.target.value as SortOption)}
         >
-          {SORT_OPTIONS.map(option => (
+          {(isMobileApp() ? PHONE_SORT_OPTIONS : SORT_OPTIONS).map(option => (
             <option key={option.value} value={option.value}>{option.label}</option>
           ))}
         </select>
