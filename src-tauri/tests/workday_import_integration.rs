@@ -319,3 +319,77 @@ async fn invalid_sale_data_is_a_permanent_rejection(pool: PgPool) {
     assert_eq!(report.rejected.len(), 1);
     assert!(!report.rejected[0].retryable);
 }
+
+// ---------------------------------------------------------------------------
+// Venta sin existencias desde el celular (con confirmación del vendedor) y la
+// marca «Confirmada por el PC», que sale de `applied_shift_ids`.
+// ---------------------------------------------------------------------------
+
+/// Otra jornada del mismo celular con una sola venta de `quantity` unidades.
+fn another_shift(number: u32, quantity: i64) -> Value {
+    let mut file = with_sale(workday(), sale(&format!("s{number}"), None, quantity, 0, 0));
+    file["export_id"] = json!(format!("exp-{number}"));
+    file["shift"]["id"] = json!(format!("shift-{number}"));
+    file
+}
+
+async fn stock_and_confirmed(pool: &PgPool) -> (i32, Vec<String>) {
+    let snapshot = inventory_snapshot(pool).await.unwrap();
+    (snapshot.products[0].stock, snapshot.applied_shift_ids)
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn selling_without_stock_is_rejected_unless_the_product_allows_it(pool: PgPool) {
+    use_default_vat(&pool).await;
+    let variant_id = seed(&pool, 1).await;
+
+    // «Permitir stock negativo: No»: esa venta queda por fuera, no descuenta
+    // y la jornada no se da por confirmada. Lo que sí cabía entra.
+    let report = import_workday_sales(&pool, another_shift(1, 3))
+        .await
+        .unwrap();
+    assert_eq!(report.imported.len(), 0);
+    assert!(report.rejected[0].retryable);
+    assert!(report.rejected[0].reason.contains("Stock insuficiente"));
+    let report = import_workday_sales(&pool, another_shift(2, 1))
+        .await
+        .unwrap();
+    assert_eq!(report.rejected, vec![]);
+    assert_eq!(
+        stock_and_confirmed(&pool).await,
+        (0, vec!["shift-2".to_string()])
+    );
+
+    // «Permitir stock negativo: Sí»: el mismo archivo entra al reintentarlo,
+    // el inventario sale en negativo y la jornada queda confirmada.
+    sqlx::query("UPDATE product_variants SET allow_negative = TRUE WHERE id = $1")
+        .bind(variant_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let report = import_workday_sales(&pool, another_shift(1, 3))
+        .await
+        .unwrap();
+    assert_eq!(report.rejected, vec![]);
+    assert_eq!(report.imported.len(), 1);
+    assert_eq!(
+        stock_and_confirmed(&pool).await,
+        (-3, vec!["shift-1".to_string(), "shift-2".to_string()])
+    );
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn a_shift_with_any_sale_left_out_is_not_confirmed(pool: PgPool) {
+    use_default_vat(&pool).await;
+    seed(&pool, 10).await;
+    let mut file = another_shift(1, 1);
+    let mut invalid = sale("s2", None, 1, 0, 0);
+    invalid["total"] = json!(1);
+    file["sales"].as_array_mut().unwrap().push(invalid);
+
+    // Un rechazo definitivo (dato inválido) también deja la venta por fuera.
+    let report = import_workday_sales(&pool, file).await.unwrap();
+    assert_eq!(report.imported.len(), 1);
+    assert!(!report.rejected[0].retryable);
+    assert_eq!(stock_and_confirmed(&pool).await, (9, vec![]));
+}

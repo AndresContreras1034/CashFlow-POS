@@ -154,6 +154,18 @@ Tabla: Motivos frecuentes de rechazo al importar
 | *Esta venta ya fue importada desde el dispositivo* | Nada: ya está guardada |
 | *Los pagos no suman el total de la venta* | El dato del archivo es inválido: corregirlo en el celular |
 
+#### Ventas sin existencias
+
+Si un vendedor vendió más unidades de las que el computador tiene registradas, lo que pasa depende del campo **Permitir stock negativo** de la variante:
+
+Tabla: Ventas sin existencias al importar
+| Permitir stock negativo | Qué pasa |
+|---|---|
+| No | La venta completa queda por fuera con *Stock insuficiente* y no descuenta nada. Las demás ventas del archivo entran. Registra la entrada que faltaba, o cambia el campo, y vuelve a cargar el archivo |
+| Sí | La venta entra y las existencias quedan en negativo |
+
+El inventario que envías al celular indica qué jornadas ya están incluidas. Una jornada solo se incluye cuando **ninguna** de sus ventas quedó por fuera.
+
 ### Seguimiento por día y pendientes
 
 El recuadro **Seguimiento por día** muestra los últimos 10 días de cada trabajador. Toca un día recibido para ver sus ventas.
