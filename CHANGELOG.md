@@ -20,6 +20,7 @@ a mano al actualizar, MENOR para funciones nuevas, PARCHE para correcciones. Las
 
 ### Corregido
 - Un celular revocado se puede volver a vincular.
+- La recepción de jornadas ya no marca «Con errores» una venta con descuento en una línea (usa la misma regla que al guardarla).
 - Las jornadas importadas antes de esta versión aparecen en el panel con el nombre real del trabajador.
 
 ### Rendimiento
