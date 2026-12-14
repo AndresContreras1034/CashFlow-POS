@@ -58,10 +58,14 @@ pub async fn get_workday_board(
     pool: State<'_, DbPool>,
     from: NaiveDate,
     to: NaiveDate,
+    summary: bool,
 ) -> Result<WorkdayBoard, String> {
-    service::workday_board(&pool, from, to)
-        .await
-        .map_err(|e| e.to_string())
+    let board = if summary {
+        service::workday_board_summary(&pool, from, to).await
+    } else {
+        service::workday_board(&pool, from, to).await
+    };
+    board.map_err(|e| e.to_string())
 }
 
 #[tauri::command]

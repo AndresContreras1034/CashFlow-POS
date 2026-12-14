@@ -59,11 +59,16 @@ export const setFieldAbsence = (workerId: string, day: string, absent: boolean):
 /** La fecha del equipo, solo para pedir el rango: "hoy" lo dice la base. */
 const localDate = (): string => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Bogota' });
 
+/**
+ * Las jornadas llegan resumidas: ventas sin `items` ni `payments` y tiendas
+ * nuevas solo con su `key`. Lo demás se pide con `loadWorkdayDay`.
+ */
 export async function loadWorkdayBoard(): Promise<SyncState> {
   const to = localDate();
   const board = await invoke<WorkdayBoard>('get_workday_board', {
     from: addDays(to, -HISTORY_DAYS),
     to: addDays(to, 1),
+    summary: true,
   });
   // Las que quedaron con ventas por reintentar siguen pendientes.
   const complete = board.workdays.filter(item => item.complete);
@@ -76,6 +81,12 @@ export async function loadWorkdayBoard(): Promise<SyncState> {
     ])),
     absences: board.absences.map(item => `${item.worker_id}|${item.day}`),
   };
+}
+
+/** Las jornadas completas de un día, para abrir su detalle. */
+export async function loadWorkdayDay(date: string): Promise<WorkdayExport[]> {
+  const board = await invoke<WorkdayBoard>('get_workday_board', { from: date, to: date, summary: false });
+  return board.workdays.filter(item => item.complete).map(item => item.payload);
 }
 
 export const getWorkerSales = (months: number): Promise<WorkerSalesRow[]> =>

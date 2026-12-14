@@ -1,5 +1,5 @@
-//! Medición de rendimiento con el volumen de un año: 3 vendedores, 30 tiendas
-//! de 10 líneas al día, 300 días, cargados por el camino real de importación.
+//! Medición de rendimiento: 3 vendedores, 30 tiendas de 10 líneas al día,
+//! 300 días por año, cargados por el camino real de importación.
 //! No corre en la CI (tarda varios minutos). Ver `docs/RENDIMIENTO.md`.
 //!
 //! ```text
@@ -8,8 +8,9 @@
 //! ```
 //!
 //! Variables opcionales:
-//! - `CF_PERF_DB`: nombre de la base (debe empezar por `cf_perf_`). Si ya
-//!   tiene los datos, no se vuelven a cargar.
+//! - `CF_PERF_DB`: nombre de la base (debe empezar por `cf_perf_`). Solo se
+//!   cargan las jornadas que le falten.
+//! - `CF_PERF_DAYS`: jornadas por vendedor (300 = un año, 900 = tres).
 //! - `CF_PERF_KEEP=1`: no la borra al acabar.
 //! - `CF_PERF_BACKUP=1`: mide también respaldo y restauración.
 //!
@@ -33,7 +34,7 @@ use sqlx::{postgres::PgPoolOptions, Connection, PgConnection, PgPool};
 const VENDORS: usize = 3;
 const STORES_PER_DAY: usize = 30;
 const LINES: usize = 10;
-const DAYS: usize = 300;
+const DAYS_PER_YEAR: usize = 300;
 /// Cada vendedor rota entre seis rutas de 30 tiendas.
 const ROUTES: usize = 6;
 const PRODUCTS: usize = 500;
@@ -47,7 +48,7 @@ fn price(product: usize) -> i64 {
 }
 
 /// Jornada con la forma que exporta el celular. `run` distingue las jornadas
-/// extra de las del año cargado.
+/// extra de las de los años cargados.
 fn workday(vendor: usize, day: usize, date: NaiveDate, run: &str) -> Value {
     let worker = format!("w{vendor}");
     let shift = format!("shift-{worker}-{run}{day}");
@@ -266,7 +267,13 @@ async fn measure_screens(pool: &PgPool, today: NaiveDate) {
         .await;
     }
 
-    for (name, from) in [("30 días", month), ("un año", year)] {
+    // Dos años es el rango más largo que admiten los reportes.
+    let two_years = today - Duration::days(729);
+    for (name, from) in [
+        ("30 días", month),
+        ("un año", year),
+        ("dos años", two_years),
+    ] {
         let value = json!({ "date_from": from, "date_to": today, "compare_previous": true });
         macro_rules! report {
             ($label:literal, $function:ident) => {
@@ -336,8 +343,14 @@ async fn measure_screens(pool: &PgPool, today: NaiveDate) {
     })
     .await;
 
+    measure("trabajadores: detalle de un día", 3, || async {
+        team::workday_board(pool, today - Duration::days(2), today - Duration::days(2))
+            .await
+            .unwrap()
+    })
+    .await;
     let board = measure("trabajadores: panel de 60 días", 3, || async {
-        team::workday_board(pool, today - Duration::days(60), today + Duration::days(1))
+        team::workday_board_summary(pool, today - Duration::days(60), today + Duration::days(1))
             .await
             .unwrap()
     })
@@ -487,34 +500,50 @@ async fn one_year_of_workdays() {
         .fetch_one(&pool)
         .await
         .unwrap();
-    let loaded: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM workday_sales_imports")
-        .fetch_one(&pool)
-        .await
-        .unwrap();
-    if loaded < (VENDORS * DAYS) as i64 {
-        assert_eq!(loaded, 0, "carga a medias: borra la base y repite");
+    let days: usize = std::env::var("CF_PERF_DAYS")
+        .map(|value| value.parse().expect("CF_PERF_DAYS es un número"))
+        .unwrap_or(DAYS_PER_YEAR);
+    // Las jornadas extra de las mediciones llevan `-x` en el id.
+    let loaded: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM workday_sales_imports WHERE export_id NOT LIKE '%-x%'",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let loaded = loaded as usize;
+    assert_eq!(
+        loaded % VENDORS,
+        0,
+        "carga a medias: borra la base y repite"
+    );
+    if loaded == 0 {
         seed_catalog(&pool).await;
         measure_import(&pool, "importar una jornada (base vacía)", today).await;
         println!("--- base vacía (una jornada por vendedor) ---");
         measure_screens(&pool, today).await;
-        let start = Instant::now();
-        for day in 0..DAYS {
-            let date = today - Duration::days((DAYS - day) as i64);
-            for vendor in 0..VENDORS {
-                workday_import::import_workday_sales(&pool, workday(vendor, day, date, ""))
-                    .await
-                    .unwrap();
-            }
-            if day % 25 == 24 {
-                println!("{} días en {:.0?}", day + 1, start.elapsed());
-            }
+    }
+    let start = Instant::now();
+    let first = loaded / VENDORS;
+    for day in first..days {
+        // 300 jornadas repartidas en cada año, de la más reciente a la más vieja.
+        let date = today - Duration::days((day * 365 / DAYS_PER_YEAR + 1) as i64);
+        for vendor in 0..VENDORS {
+            workday_import::import_workday_sales(&pool, workday(vendor, day, date, ""))
+                .await
+                .unwrap();
         }
+        if day % 100 == 99 {
+            println!("{} días en {:.0?}", day + 1, start.elapsed());
+        }
+    }
+    if first < days {
         println!(
-            "PERF | carga de un año | {:.0} s",
+            "PERF | carga de {} jornadas | {:.0} s",
+            (days - first) * VENDORS,
             start.elapsed().as_secs_f64()
         );
     }
-    // Lo que el autovacuum habría hecho a lo largo del año.
+    // Lo que el autovacuum habría hecho a lo largo del tiempo.
     sqlx::query("VACUUM ANALYZE").execute(&pool).await.unwrap();
 
     let (sales, lines, size): (i64, i64, String) = sqlx::query_as(

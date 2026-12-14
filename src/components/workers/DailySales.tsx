@@ -1,8 +1,9 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { save } from '@tauri-apps/plugin-dialog';
 import type { PaymentMethod } from '../../types';
 import type { WorkerProfile, WorkdayExport } from '../../types/workforce';
 import { useSettings } from '../../context/AppContext';
+import { loadWorkdayDay } from '../../services/fieldTeam.service';
 import { savePurchasePdf } from '../../services/purchases.service';
 import { errorMessage } from '../../utils/audit';
 import { dailyTotals } from '../../utils/dailySales';
@@ -12,7 +13,7 @@ import { clockTime, computeWorkdayStats, consolidate, formatDuration, formatPerc
 import {
   collectWorkdayInvoices, invoiceFileName, type WorkdayInvoice,
 } from '../../utils/workdayInvoices';
-import { workdayDate, type SyncState } from '../../utils/workdaySync';
+import type { SyncState } from '../../utils/workdaySync';
 import { WorkdayRouteSummary } from './WorkdayRouteSummary';
 import './DailySales.css';
 
@@ -71,9 +72,23 @@ export function DailySales({ workers, workdays, state, view, onViewChange, onGoT
   const day = days.find(item => item.date === date)!;
   const peak = Math.max(...days.map(item => item.total), 1);
 
+  // El panel trae las jornadas resumidas; el detalle se pide al abrir cada día.
+  const [detail, setDetail] = useState<{ date: string; workdays: WorkdayExport[] } | null>(null);
+  const [detailError, setDetailError] = useState<string | null>(null);
+  useEffect(() => {
+    let current = true;
+    setDetailError(null);
+    loadWorkdayDay(date).then(
+      loaded => { if (current) setDetail({ date, workdays: loaded }); },
+      cause => { if (current) setDetailError(`No se pudo leer el detalle del día: ${errorMessage(cause)}`); },
+    );
+    return () => { current = false; };
+  }, [date, workdays]);
+  const isLoadingDay = detail?.date !== date;
+
   const dayWorkdays = useMemo(
-    () => workdays.filter(item => workdayDate(item) === date && scope.some(person => person.id === item.worker.id)),
-    [date, scope, workdays],
+    () => isLoadingDay ? [] : detail!.workdays.filter(item => scope.some(person => person.id === item.worker.id)),
+    [detail, isLoadingDay, scope],
   );
   const totals = useMemo(() => consolidate(dayWorkdays), [dayWorkdays]);
   const invoices = useMemo(() => collectWorkdayInvoices(dayWorkdays), [dayWorkdays]);
@@ -160,7 +175,13 @@ export function DailySales({ workers, workdays, state, view, onViewChange, onGoT
         )}
       </div>
 
-      {dayWorkdays.length === 0 ? (
+      {isLoadingDay ? (
+        <div className="sales-card sales-empty">
+          {detailError
+            ? <p className="workers-form-error" role="alert">{detailError}</p>
+            : <span role="status">Cargando el día…</span>}
+        </div>
+      ) : dayWorkdays.length === 0 ? (
         <div className="sales-card sales-empty">
           <strong>No hay jornadas de este día.</strong>
           <span>Elige otro día en la gráfica, o agrega el archivo cuando llegue.</span>

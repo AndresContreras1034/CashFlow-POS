@@ -314,12 +314,65 @@ fn without_left_out(rows: Vec<BoardRow>) -> Vec<ReceivedWorkday> {
         .collect()
 }
 
-/// Jornadas cuyo turno abrió entre `from` y `to`. Si un turno llegó en más de
-/// un archivo, vale el último.
+/// Lo que la pantalla usa de todas las jornadas del panel. Sin las líneas ni
+/// los pagos de cada venta, que solo hacen falta al abrir un día: con ellos
+/// viajaban más de 10 MB. Conserva la forma de la jornada.
+const SUMMARY_PAYLOAD: &str = "payload || jsonb_build_object(
+    'route', NULL,
+    'cash', NULL,
+    'customers_registered', (
+        SELECT COALESCE(jsonb_agg(jsonb_build_object('key', c -> 'key')), '[]'::JSONB)
+        FROM jsonb_array_elements(payload -> 'customers_registered') AS c),
+    'visits', (
+        SELECT COALESCE(jsonb_agg(jsonb_build_object(
+            'id', v -> 'id',
+            'sequence', v -> 'sequence',
+            'planned_stop', v -> 'planned_stop',
+            'customer_key', v -> 'customer_key',
+            'customer_name', v -> 'customer_name',
+            'arrived_at', v -> 'arrived_at',
+            'departed_at', v -> 'departed_at',
+            'outcome', v -> 'outcome',
+            'no_sale_reason', v -> 'no_sale_reason',
+            'location', NULL) ORDER BY n), '[]'::JSONB)
+        FROM jsonb_array_elements(payload -> 'visits') WITH ORDINALITY AS x(v, n)),
+    'sales', (
+        SELECT COALESCE(jsonb_agg(jsonb_build_object(
+            'id', s -> 'id',
+            'visit_id', s -> 'visit_id',
+            'customer_key', s -> 'customer_key',
+            'created_at', s -> 'created_at',
+            'status', s -> 'status',
+            'total', s -> 'total',
+            'items', '[]'::JSONB,
+            'payments', '[]'::JSONB) ORDER BY n), '[]'::JSONB)
+        FROM jsonb_array_elements(payload -> 'sales') WITH ORDINALITY AS x(s, n))
+)";
+
+/// Jornadas cuyo turno abrió entre `from` y `to`, completas. Si un turno llegó
+/// en más de un archivo, vale el último.
 pub async fn workday_board(
     pool: &PgPool,
     from: NaiveDate,
     to: NaiveDate,
+) -> Result<WorkdayBoard, AppError> {
+    board(pool, from, to, "payload").await
+}
+
+/// Las mismas jornadas, resumidas (ver `SUMMARY_PAYLOAD`).
+pub async fn workday_board_summary(
+    pool: &PgPool,
+    from: NaiveDate,
+    to: NaiveDate,
+) -> Result<WorkdayBoard, AppError> {
+    board(pool, from, to, SUMMARY_PAYLOAD).await
+}
+
+async fn board(
+    pool: &PgPool,
+    from: NaiveDate,
+    to: NaiveDate,
+    payload: &str,
 ) -> Result<WorkdayBoard, AppError> {
     if to < from || (to - from).num_days() > MAX_RANGE_DAYS {
         return Err(AppError::validation("Rango de fechas no válido"));
@@ -328,8 +381,8 @@ pub async fn workday_board(
         .fetch_one(pool)
         .await?;
     // En orden de llegada: de dos cierres de la misma venta vale el primero.
-    let rows: Vec<BoardRow> = sqlx::query_as(
-        "SELECT * FROM (
+    let query = format!(
+        "SELECT device_id, {payload} AS payload, result, received_on, complete FROM (
              SELECT DISTINCT ON (device_id, shift_id)
                     id, device_id, payload, result,
                     (created_at AT TIME ZONE 'America/Bogota')::DATE AS received_on,
@@ -338,12 +391,13 @@ pub async fn workday_board(
              WHERE payload IS NOT NULL
                AND left(payload -> 'shift' ->> 'opened_at', 10) BETWEEN $1 AND $2
              ORDER BY device_id, shift_id, id DESC
-         ) latest ORDER BY id",
-    )
-    .bind(from.to_string())
-    .bind(to.to_string())
-    .fetch_all(pool)
-    .await?;
+         ) latest ORDER BY id"
+    );
+    let rows: Vec<BoardRow> = sqlx::query_as(&query)
+        .bind(from.to_string())
+        .bind(to.to_string())
+        .fetch_all(pool)
+        .await?;
     let workdays = without_left_out(rows);
     let absences = sqlx::query_as(
         "SELECT worker_id, day FROM field_absences WHERE day BETWEEN $1 AND $2 ORDER BY day",
