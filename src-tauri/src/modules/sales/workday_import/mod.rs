@@ -325,7 +325,9 @@ async fn import_workday_sales_inner(
         .await?;
     }
 
-    // Serializa el registro de tiendas de un mismo celular.
+    // Serializa las importaciones de un mismo celular (tiendas y ventas) hasta
+    // el final de la transacción. No se toma un candado por venta: se acumulan
+    // y un archivo grande agota la tabla de candados de PostgreSQL.
     sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))")
         .bind(format!("workday-device:{device_id}"))
         .execute(&mut *tx)
@@ -415,11 +417,6 @@ async fn import_workday_sales_inner(
             });
             continue;
         }
-
-        sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))")
-            .bind(format!("workday-sale:{}:{}", device_id, sale.id))
-            .execute(&mut *tx)
-            .await?;
 
         sqlx::query("SAVEPOINT workday_sale")
             .execute(&mut *tx)
