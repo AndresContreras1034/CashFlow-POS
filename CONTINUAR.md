@@ -89,6 +89,15 @@ PostgreSQL puede quedarse sin tabla de candados.
 6. Después: acelerar la importación grande y los reportes de 12 meses; registrar en
    auditoría las altas y asignaciones de trabajadores.
 
+## Cambios del 2026-12-14
+
+- Altas, cambios y asignaciones de trabajadores quedan en la auditoría (`3e0f6c7`,
+  CI en verde). Las ausencias no se registran.
+- El celular ya firma las jornadas (`e6a4afd`, rama del celular). **Vincular cada
+  celular en Ajustes antes de importar su primera jornada**, aunque «Exigir firma»
+  esté apagado. Al reinstalar la app o cambiar de celular, revocar el vínculo
+  anterior.
+
 ## Lo que solo puede hacer el usuario
 
 - Revisar el borrador del release en GitHub y **promover** la versión al canal
