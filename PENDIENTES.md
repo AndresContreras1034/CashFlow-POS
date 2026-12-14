@@ -85,6 +85,16 @@ Bloquea el piloto (visto en el código; aprobado arreglarlo).
 - [ ] 🔴 Quitar `SEED_HISTORY` y los demás datos ficticios, incluidos el gráfico de
   desempeño de Reportes y el mapa de Clientes.
 
+### El PC no lleva caja ni vende 🔴
+
+Decisión del usuario: sin cajas, turnos, arqueos ni informes X/Z; el PC no vende.
+
+- [x] Pantallas de caja y ayuda de caja fuera — `39d843a`.
+- [x] Pantalla Ventas fuera y arqueo de las jornadas sin mostrar — `6d0d474`.
+  El historial conserva anular, reimprimir y factura.
+- [ ] 🔴 Backend: quitar el enlace venta–turno, el módulo `cash`, sus comandos y
+  pruebas. Se conservan tablas, migraciones, columnas y etiquetas de auditoría.
+
 ## 5. Rendimiento con el volumen de la distribuidora
 
 **No hay cifras medidas del PC.** Nunca se probó con volumen real ni sintético.
