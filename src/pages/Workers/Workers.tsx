@@ -1,70 +1,108 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { TeamCards } from '../../components/workers/TeamCards';
 import { WorkdaySync } from '../../components/workers/WorkdaySync';
 import { DailySales, type SalesView } from '../../components/workers/DailySales';
 import { StoreRoutes, type StoreFilter } from '../../components/workers/StoreRoutes';
-import { useMockStoreAssignments } from '../../context/MockStoreAssignments';
-import type { WorkerProfile } from '../../types/workforce';
-import { MOCK_WORKER_PROFILES } from '../../utils/mockWorkforce';
-import { loadSyncState, saveSyncState, SEED_HISTORY } from '../../utils/workdaySync';
+import {
+  assignRouteStore, listFieldWorkers, listRouteStores, loadWorkdayBoard, saveFieldWorker,
+  setFieldAbsence, type FieldWorker,
+} from '../../services/fieldTeam.service';
+import type { RouteStore } from '../../utils/routes';
+import { dayKey, EMPTY_SYNC_STATE, type SyncState } from '../../utils/workdaySync';
 import './Workers.css';
 
-const EMPTY_FORM = { id: '', name: '', role: '' };
+const EMPTY_FORM = { id: '', name: '', role: '', is_active: true };
 type WorkersSection = 'sync' | 'team' | 'stores' | 'consolidated';
 
 export default function Workers() {
-  const [workers, setWorkers] = useState<WorkerProfile[]>(MOCK_WORKER_PROFILES);
-  const { assignments: storeAssignments, setAssignments: setStoreAssignments } = useMockStoreAssignments();
+  const [team, setTeam] = useState<FieldWorker[]>([]);
+  const [stores, setStores] = useState<RouteStore[]>([]);
+  const [syncState, setSyncState] = useState<SyncState>(EMPTY_SYNC_STATE);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [activeSection, setActiveSection] = useState<WorkersSection>('sync');
-  const [syncState, setSyncState] = useState(loadSyncState);
   const [salesView, setSalesView] = useState<SalesView>({ date: null, workerId: null });
   const [storeFilter, setStoreFilter] = useState<StoreFilter>('all');
-  const workdays = useMemo(() => [...SEED_HISTORY, ...syncState.imported], [syncState.imported]);
-  useEffect(() => saveSyncState(syncState), [syncState]);
   const [form, setForm] = useState(EMPTY_FORM);
+  const [editingId, setEditingId] = useState<string | null>(null);
   const [showForm, setShowForm] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+  const workers = useMemo(() => team.filter(worker => worker.is_active), [team]);
+  const workdays = syncState.imported;
+
+  const reload = useCallback(async () => {
+    try {
+      const [nextTeam, nextStores, board] = await Promise.all([
+        listFieldWorkers(), listRouteStores(), loadWorkdayBoard(),
+      ]);
+      setTeam(nextTeam);
+      setStores(nextStores);
+      setSyncState(board);
+      setLoadError(null);
+    } catch (cause) {
+      setLoadError(`No se pudo leer la información del equipo: ${String(cause)}`);
+    }
+  }, []);
+  useEffect(() => { void reload(); }, [reload]);
+
+  const persist = async (action: () => Promise<unknown>) => {
+    try {
+      await action();
+      await reload();
+    } catch (cause) {
+      setLoadError(String(cause));
+    }
+  };
+
+  const openForm = (worker?: FieldWorker) => {
+    setForm(worker ? { ...worker } : EMPTY_FORM);
+    setEditingId(worker?.id ?? null);
+    setFormError(null);
+    setShowForm(true);
+    setActiveSection('team');
+  };
+
   const openDay = (workerId: string, date: string) => {
     setSalesView({ date, workerId });
     setActiveSection('consolidated');
   };
 
-  const createWorker = (event: FormEvent<HTMLFormElement>) => {
+  const submitWorker = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const worker = {
       id: form.id.trim(),
       name: form.name.trim(),
       role: form.role.trim(),
+      is_active: form.is_active,
     };
     if (!worker.id || !worker.name || !worker.role) {
       setFormError('Completa el ID, el nombre y el cargo.');
       return;
     }
-    if (workers.some(item => item.id.toLocaleLowerCase() === worker.id.toLocaleLowerCase())) {
+    if (!editingId && team.some(item => item.id === worker.id)) {
       setFormError('Ya existe un trabajador con ese ID.');
       return;
     }
-    setWorkers(current => [...current, worker]);
-    setForm(EMPTY_FORM);
-    setFormError(null);
-    setShowForm(false);
+    try {
+      await saveFieldWorker(worker);
+      setShowForm(false);
+      await reload();
+    } catch (cause) {
+      setFormError(String(cause));
+    }
   };
 
   return (
     <div className="workers-page">
       <header className="workers-header">
         <div>
-          <h1>Trabajadores <span className="workers-demo-badge">Demo</span></h1>
+          <h1>Trabajadores</h1>
           <p>Recibe las jornadas del equipo y revisa qué pasó cada día.</p>
         </div>
         {activeSection === 'team' && (
           <button
             type="button"
             className="workers-button workers-button--primary"
-            onClick={() => {
-              setShowForm(current => !current);
-              setFormError(null);
-            }}
+            onClick={() => (showForm ? setShowForm(false) : openForm())}
           >
             {showForm ? 'Cancelar' : '＋ Crear trabajador'}
           </button>
@@ -106,12 +144,17 @@ export default function Workers() {
         </button>
       </nav>
 
-      {activeSection === 'sync' && (
+      {loadError && <p className="workers-form-error" role="alert">{loadError}</p>}
+
+      {activeSection === 'sync' && syncState.today && (
         <WorkdaySync
           workers={workers}
           workdays={workdays}
           state={syncState}
-          onChange={setSyncState}
+          onReload={reload}
+          onToggleAbsence={(workerId, date) => void persist(() => setFieldAbsence(
+            workerId, date, !syncState.absences.includes(dayKey(workerId, date)),
+          ))}
           onOpenDay={openDay}
         />
       )}
@@ -119,9 +162,9 @@ export default function Workers() {
       {activeSection === 'team' && (
         <section className="workers-team-section" aria-label="Directorio del equipo">
           {showForm && (
-            <form className="workers-create-form" onSubmit={createWorker}>
+            <form className="workers-create-form" onSubmit={event => void submitWorker(event)}>
               <div className="workers-section-heading">
-                <div><h2>Nuevo trabajador</h2><p>El ID debe coincidir exactamente con el ID incluido en sus archivos JSON.</p></div>
+                <div><h2>{editingId ? 'Editar trabajador' : 'Nuevo trabajador'}</h2><p>El ID debe coincidir exactamente con el ID incluido en sus archivos JSON.</p></div>
               </div>
               <div className="workers-create-fields">
                 <label>
@@ -129,7 +172,8 @@ export default function Workers() {
                   <input
                     autoFocus
                     required
-                    maxLength={60}
+                    readOnly={editingId !== null}
+                    maxLength={100}
                     value={form.id}
                     onChange={event => setForm(current => ({ ...current, id: event.target.value }))}
                     placeholder="Ej. w1"
@@ -139,7 +183,7 @@ export default function Workers() {
                   <span>Nombre completo</span>
                   <input
                     required
-                    maxLength={120}
+                    maxLength={100}
                     value={form.name}
                     onChange={event => setForm(current => ({ ...current, name: event.target.value }))}
                     placeholder="Ej. Andrés Rojas"
@@ -149,33 +193,55 @@ export default function Workers() {
                   <span>Cargo</span>
                   <input
                     required
-                    maxLength={80}
+                    maxLength={100}
                     value={form.role}
                     onChange={event => setForm(current => ({ ...current, role: event.target.value }))}
                     placeholder="Ej. Vendedor de ruta"
                   />
                 </label>
               </div>
+              {editingId && (
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={form.is_active}
+                    onChange={event => setForm(current => ({ ...current, is_active: event.target.checked }))}
+                  />
+                  {' '}Activo (desmarcar para darlo de baja)
+                </label>
+              )}
               {formError && <p className="workers-form-error" role="alert">{formError}</p>}
               <div className="workers-import-actions">
-                <button type="submit" className="workers-button workers-button--primary">Crear perfil</button>
+                <button type="submit" className="workers-button workers-button--primary">{editingId ? 'Guardar' : 'Crear perfil'}</button>
                 <button type="button" className="workers-button" onClick={() => { setShowForm(false); setFormError(null); }}>Cancelar</button>
               </div>
             </form>
           )}
 
-          <TeamCards
+          {team.some(worker => !worker.is_active) && (
+            <p>
+              Dados de baja:{' '}
+              {team.filter(worker => !worker.is_active).map(worker => (
+                <button type="button" className="workers-link-button" key={worker.id} onClick={() => openForm(worker)}>
+                  {worker.name}
+                </button>
+              ))}
+            </p>
+          )}
+
+          {syncState.today && <TeamCards
             workers={workers}
             workdays={workdays}
             state={syncState}
-            assignments={storeAssignments}
+            stores={stores}
             onOpenDay={openDay}
+            onEdit={workerId => openForm(team.find(worker => worker.id === workerId))}
             onManageStores={workerId => {
               setStoreFilter(workerId);
               setActiveSection('stores');
             }}
-            onCreate={() => setShowForm(true)}
-          />
+            onCreate={() => openForm()}
+          />}
 
         </section>
       )}
@@ -184,14 +250,14 @@ export default function Workers() {
         <StoreRoutes
           workers={workers}
           workdays={workdays}
-          assignments={storeAssignments}
-          onAssign={(storeId, workerId) => setStoreAssignments(current => ({ ...current, [storeId]: workerId }))}
+          stores={stores}
+          onAssign={(storeId, workerId) => void persist(() => assignRouteStore(storeId, workerId))}
           filter={storeFilter}
           onFilterChange={setStoreFilter}
         />
       )}
 
-      {activeSection === 'consolidated' && (
+      {activeSection === 'consolidated' && syncState.today && (
         <DailySales
           workers={workers}
           workdays={workdays}

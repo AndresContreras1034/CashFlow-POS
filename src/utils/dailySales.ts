@@ -1,6 +1,6 @@
 import type { WorkerProfile, WorkdayExport } from '../types/workforce';
-import type { MockStore } from './mockStores';
-import { addDays, buildCoverage, DEMO_TODAY, workdayDate, type SyncState } from './workdaySync';
+import type { RouteStore } from './routes';
+import { addDays, buildCoverage, workdayDate, type SyncState } from './workdaySync';
 
 export interface DayTotal {
   date: string;
@@ -19,13 +19,13 @@ const completedTotal = (workdays: WorkdayExport[]): number => workdays
 export function dailyTotals(
   workers: WorkerProfile[],
   workdays: WorkdayExport[],
-  state: Pick<SyncState, 'receipts' | 'absences'>,
+  state: Pick<SyncState, 'receipts' | 'absences' | 'today'>,
   length = 10,
 ): DayTotal[] {
-  const rows = buildCoverage(workers, workdays, state, DEMO_TODAY, length + 1);
+  const rows = buildCoverage(workers, workdays, state, state.today, length + 1);
   const ids = new Set(workers.map(worker => worker.id));
   return Array.from({ length }, (_, index) => {
-    const date = addDays(DEMO_TODAY, index - length);
+    const date = addDays(state.today, index - length);
     const own = workdays.filter(item => workdayDate(item) === date && ids.has(item.worker.id));
     return {
       date,
@@ -49,7 +49,7 @@ const normalize = (value: string): string =>
   value.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
 
 /** Los JSON identifican la tienda por nombre; a veces incluyen municipio y dirección. */
-const storeAliases = (store: MockStore): string[] => [
+const storeAliases = (store: RouteStore): string[] => [
   store.name,
   `${store.name} ${store.municipality}`,
   `${store.name} ${store.municipality} ${store.address}`,
@@ -63,7 +63,7 @@ const OUTCOME_TEXT: Record<string, string> = {
   rescheduled: 'Pidió volver',
 };
 
-export function lastVisitByStore(stores: MockStore[], workdays: WorkdayExport[]): Map<string, StoreVisit> {
+export function lastVisitByStore(stores: RouteStore[], workdays: WorkdayExport[]): Map<string, StoreVisit> {
   const byAlias = new Map<string, string>();
   // El nombre completo gana: "Ara" a secas es ambiguo entre varias sucursales.
   for (let level = 0; level < 3; level++) {

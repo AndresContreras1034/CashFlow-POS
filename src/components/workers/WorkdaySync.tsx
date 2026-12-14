@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type DragEvent } from 'react';
-import { isTauri } from '@tauri-apps/api/core';
 import {
-  getInventorySnapshot, importWorkdaySales, inspectWorkdayFile, isWorkdayReceived, pairWorkdayDevice,
+  getInventorySnapshot, importWorkdaySales, inspectWorkdayFile, pairWorkdayDevice,
   type InventorySnapshot, type PriceWarning, type SignatureInspection, type SignedWorkdayFile,
 } from '../../services/workdayImport.service';
 import { PRICE_REFERENCE_LABEL, unwrapSignedFiles } from '../../utils/workdaySignature';
@@ -10,7 +9,7 @@ import type { ImportPreview, WorkerProfile } from '../../types/workforce';
 import { formatMoney } from '../../utils/format';
 import { computeWorkdayStats, previewImport, type ImportFile } from '../../utils/workday';
 import {
-  buildCoverage, currentCatalog, dayKey, DEMO_TODAY, expandBundles, workdayDate,
+  buildCoverage, dayKey, expandBundles, workdayDate,
   type DayCell, type DayStatus, type SyncState,
 } from '../../utils/workdaySync';
 import type { WorkdayExport } from '../../types/workforce';
@@ -34,11 +33,12 @@ interface Props {
   workers: WorkerProfile[];
   workdays: WorkdayExport[];
   state: SyncState;
-  onChange: (update: (current: SyncState) => SyncState) => void;
+  onReload: () => Promise<void>;
+  onToggleAbsence: (workerId: string, date: string) => void;
   onOpenDay: (workerId: string, date: string) => void;
 }
 
-export function WorkdaySync({ workers, workdays, state, onChange, onOpenDay }: Props) {
+export function WorkdaySync({ workers, workdays, state, onReload, onToggleAbsence, onOpenDay }: Props) {
   const [preview, setPreview] = useState<ImportPreview | null>(null);
   const [isReading, setIsReading] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
@@ -50,22 +50,18 @@ export function WorkdaySync({ workers, workdays, state, onChange, onOpenDay }: P
   const [signatures, setSignatures] = useState<Record<string, SignatureInspection>>({});
   const [priceNotes, setPriceNotes] = useState<string[]>([]);
   const [devicesVersion, setDevicesVersion] = useState(0);
-  // En la app las ventas van a la base de datos; en el navegador sigue la demo.
-  const connected = isTauri();
   const [inventory, setInventory] = useState<InventorySnapshot | null>(null);
   const loadInventory = useCallback(async () => {
-    if (!connected) return;
     try {
       setInventory(await getInventorySnapshot());
     } catch (cause) {
       setProblems([`No se pudo leer el inventario: ${String(cause)}`]);
     }
-  }, [connected]);
+  }, []);
   useEffect(() => { void loadInventory(); }, [loadInventory]);
 
-  const rows = useMemo(() => buildCoverage(workers, workdays, state, DEMO_TODAY), [workers, workdays, state]);
-  const demoCatalog = useMemo(() => currentCatalog(state.imported), [state.imported]);
-  const catalog = connected ? inventory?.products ?? [] : demoCatalog;
+  const rows = useMemo(() => buildCoverage(workers, workdays, state, state.today), [workers, workdays, state]);
+  const catalog = inventory?.products ?? [];
   const cells = rows.flatMap(row => row.cells);
   const received = cells.filter(cell => cell.status === 'on_time' || cell.status === 'late').length;
   const late = cells.filter(cell => cell.status === 'late').length;
@@ -89,13 +85,12 @@ export function WorkdaySync({ workers, workdays, state, onChange, onOpenDay }: P
         }
       }));
       const { files: opened, signedByExportId } = unwrapSignedFiles(expandBundles(loaded));
-      const nextPreview = previewImport(opened, workdays, catalog, {
-        knownWorkerIds: workers.map(worker => worker.id),
-      });
+      // Un vendedor nuevo no se rechaza: queda registrado al guardar su jornada.
+      const nextPreview = previewImport(opened, workdays, catalog);
       setSignedFiles(signedByExportId);
       setSignatures({});
       setPreview(nextPreview);
-      if (connected) await inspectSignatures(nextPreview.accepted, signedByExportId);
+      await inspectSignatures(nextPreview.accepted, signedByExportId);
     } finally {
       setIsReading(false);
     }
@@ -140,32 +135,12 @@ export function WorkdaySync({ workers, workdays, state, onChange, onOpenDay }: P
       : `Factura ${warning.source_invoice}: ${warning.barcode} × ${warning.quantity} a ${formatMoney(warning.received_price)}; según ${against} era ${formatMoney(warning.expected_price)}.`;
   };
 
-  const markReceived = (accepted: WorkdayExport[], items: ImportPreview['items']) => {
-    const ids = new Set(accepted.map(workday => workday.shift.id));
-    const receipts = Object.fromEntries(items
-      .filter(item => item.status === 'ready' && item.workday && ids.has(item.workday.shift.id))
-      .map(item => [item.workday!.shift.id, { receivedOn: DEMO_TODAY, fileName: item.fileName }]));
-    onChange(current => ({
-      ...current,
-      imported: [...current.imported, ...accepted],
-      receipts: { ...current.receipts, ...receipts },
-    }));
-  };
-
   const confirm = async () => {
     if (!preview || preview.accepted.length === 0) return;
     setProblems([]);
     setNotice(null);
-    if (!connected) {
-      markReceived(preview.accepted, preview.items);
-      setNotice(`${preview.accepted.length} jornada(s) agregada(s). El inventario y los consolidados ya están actualizados.`);
-      setPreview(null);
-      return;
-    }
-
     setIsSaving(true);
     setPriceNotes([]);
-    const complete: WorkdayExport[] = [];
     const failures: string[] = [];
     const notes: string[] = [];
     let saved = 0;
@@ -177,15 +152,14 @@ export function WorkdaySync({ workers, workdays, state, onChange, onOpenDay }: P
         if (!report.replayed) {
           notes.push(...report.price_warnings.map(warning => `${label} · ${describePrice(warning, report.price_reference)}`));
         }
-        if (isWorkdayReceived(report)) complete.push(workday);
         failures.push(...report.rejected.map(item =>
           `${label}: ${item.reason}${item.retryable ? '' : ' (dato inválido en el archivo: corrígelo en el celular)'}`));
       } catch (cause) {
         failures.push(`${label}: ${String(cause)}`);
       }
     }
-    // Las que tuvieron problemas no se marcan como recibidas, para poder cargarlas de nuevo.
-    markReceived(complete, preview.items);
+    // Las que tuvieron problemas siguen pendientes, para poder cargarlas de nuevo.
+    await onReload();
     await loadInventory();
     setProblems(failures);
     setPriceNotes(notes);
@@ -194,38 +168,21 @@ export function WorkdaySync({ workers, workdays, state, onChange, onOpenDay }: P
     setIsSaving(false);
   };
 
-  const blockedBySignature = connected && preview !== null && preview.accepted.some(workday => {
+  const blockedBySignature = preview !== null && preview.accepted.some(workday => {
     const inspection = signatures[workday.export_id];
     return !inspection || !inspection.accepted;
   });
 
-  const toggleAbsence = (workerId: string, date: string) => {
-    const key = dayKey(workerId, date);
-    onChange(current => ({
-      ...current,
-      absences: current.absences.includes(key)
-        ? current.absences.filter(item => item !== key)
-        : [...current.absences, key],
-    }));
-  };
-
   const clickCell = (workerId: string, cell: DayCell) => {
     if (cell.workdays.length > 0) onOpenDay(workerId, cell.date);
-    else if (cell.status === 'excused') toggleAbsence(workerId, cell.date);
+    else if (cell.status === 'excused') onToggleAbsence(workerId, cell.date);
   };
 
   const downloadInventory = async () => {
     setProblems([]);
     let snapshot;
     try {
-      snapshot = connected ? await getInventorySnapshot() : {
-        type: 'inventory_snapshot',
-        schema_version: 1,
-        generated_on: DEMO_TODAY,
-        // El celular usa esta lista para no descontar dos veces ventas que ya están incluidas.
-        applied_shift_ids: workdays.map(workday => workday.shift.id),
-        products: catalog,
-      };
+      snapshot = await getInventorySnapshot();
     } catch (cause) {
       setProblems([`No se pudo generar el inventario: ${String(cause)}`]);
       return;
@@ -237,7 +194,7 @@ export function WorkdaySync({ workers, workdays, state, onChange, onOpenDay }: P
     link.download = fileName;
     link.click();
     window.setTimeout(() => URL.revokeObjectURL(url), 1_000);
-    const skipped = 'skipped_without_barcode' in snapshot ? snapshot.skipped_without_barcode : 0;
+    const skipped = snapshot.skipped_without_barcode;
     setNotice(`Se generó ${fileName}. Envíalo a tus trabajadores.${skipped ? ` ${skipped} producto(s) sin código de barras no se incluyeron.` : ''}`);
   };
 
@@ -383,7 +340,7 @@ export function WorkdaySync({ workers, workdays, state, onChange, onOpenDay }: P
                 <li key={dayKey(worker.id, date)}>
                   <span className="sync-pill sync-pill--invalid">{weekday(date)} {shortDate(date)}</span>
                   <div><strong>{worker.name}</strong></div>
-                  <button type="button" className="workers-link-button" onClick={() => toggleAbsence(worker.id, date)}>No trabajó</button>
+                  <button type="button" className="workers-link-button" onClick={() => onToggleAbsence(worker.id, date)}>No trabajó</button>
                 </li>
               ))}
             </ul>
@@ -408,7 +365,6 @@ export function WorkdaySync({ workers, workdays, state, onChange, onOpenDay }: P
         <section className="sync-card">
           <header>
             <div><h2>Registro de recepción</h2><p>Qué archivo entró, de qué día y cuándo.</p></div>
-            <button type="button" className="workers-link-button" onClick={() => { onChange(() => ({ imported: [], receipts: {}, absences: [] })); setNotice(null); }}>Reiniciar demo</button>
           </header>
           <ul className="sync-list">
             {log.map(({ workday, receipt }) => (
@@ -422,7 +378,7 @@ export function WorkdaySync({ workers, workdays, state, onChange, onOpenDay }: P
         </section>
       )}
 
-      {connected && <WorkdayDevices version={devicesVersion} />}
+      <WorkdayDevices version={devicesVersion} />
     </div>
   );
 }

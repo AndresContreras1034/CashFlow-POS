@@ -6,7 +6,6 @@ import { AuthGate } from '../components/auth/AuthGate';
 import { AppProvider } from '../context/AppContext';
 import { LicenseGate } from '../components/licensing/LicenseGate';
 import { DbSetupGate } from '../components/setup/DbSetupGate';
-import { MockStoreAssignmentsProvider } from '../context/MockStoreAssignments';
 import { TourHelpButton } from '../tour';
 import { TrainingWelcome } from '../training';
 
@@ -40,7 +39,6 @@ const TrainingCenter = React.lazy(() => import('../training/TrainingCenter'));
 export const AppRouter: React.FC = () => (
   <BrowserRouter>
     <DbSetupGate>
-    <MockStoreAssignmentsProvider>
       <LicenseGate>
         <AuthGate>
         <AppProvider>
@@ -92,7 +90,6 @@ export const AppRouter: React.FC = () => (
         </AppProvider>
         </AuthGate>
       </LicenseGate>
-    </MockStoreAssignmentsProvider>
     </DbSetupGate>
   </BrowserRouter>
 );
