@@ -72,6 +72,19 @@ Detalle técnico y notas por dimensión: `AUDITORIA-2026-12-13.md`.
 - [ ] 🔴 Importar en el PC una jornada generada por un celular real (ver §3.1 del
   pendiente del celular).
 
+### Pantalla Trabajadores todavía es demo 🔴
+
+Bloquea el piloto (visto en el código; aprobado arreglarlo).
+
+- [ ] 🔴 Trabajadores, tiendas de ruta y asignaciones en PostgreSQL. Hoy solo
+  existen `w1` y `w2` (una jornada de otro `worker.id` se rechaza) y lo que se
+  agregue se pierde al salir.
+- [ ] 🔴 Jornadas recibidas en PostgreSQL. Las ventas sí se guardan, pero el panel
+  guarda la jornada completa en `localStorage` (poco espacio y el error se ignora).
+- [ ] 🔴 Fecha real en vez de `DEMO_TODAY` (fija en 2026-12-09).
+- [ ] 🔴 Quitar `SEED_HISTORY` y los demás datos ficticios, incluidos el gráfico de
+  desempeño de Reportes y el mapa de Clientes.
+
 ## 5. Rendimiento con el volumen de la distribuidora
 
 **No hay cifras medidas del PC.** Nunca se probó con volumen real ni sintético.
