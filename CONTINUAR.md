@@ -1,10 +1,51 @@
-# ⚠️ URGENTE: continuar donde se dejó
+# ⚠️ Continuar donde se dejó
 
-Traspaso del 2026-12-13 (noche). App del celular, rama `vmobile-rutas-comerciales-`.
+Actualizado el 2026-12-14. App del celular, rama `vmobile-rutas-comerciales-`.
 Antes de hacer otra cosa, lee esto y `PENDIENTES.md`.
 
-**Lo primero:** respaldar la clave nueva del actualizador (solo está en un PC) y
-probar la app en un celular real (nunca se ha hecho).
+**Lo primero:** respaldar la clave nueva del actualizador (solo está en un PC),
+probar la app en un celular real y liberar disco en el PC (quedaba 1,5 GB).
+
+## Probado en el emulador (2026-12-14, x86_64, `3cfe101`, sin red)
+
+| Prueba | Resultado |
+|---|---|
+| Abrir, cargar inventario con `snapshot_id` | Bien |
+| Vender en una tienda de ruta | Bien: descuenta stock y vacía el carrito |
+| Cerrar jornada y guardar con el selector del sistema | Bien: 5.602 bytes, dos días firmados |
+| Firma y huella | Válidas (comprobadas con `node:crypto`) |
+| Validador de jornadas del PC (`recuperacion-ayer-v1`) | Las 2 jornadas `ready`, 0 errores |
+| Guardar respaldo | Bien |
+| Restaurar ese respaldo | Bien **en el PC** con SQLite, no en el dispositivo |
+
+Sin probar: importar en la aplicación del PC (vinculando el celular),
+restaurar en el dispositivo, cortar la restauración a la mitad y medir tiempos
+(el emulador iba tan lento que no sirve para medir).
+
+Encontrado al probar, **sin cambiar** (decidir si se quiere así):
+
+- El celular **no permite descuentos**: la columna está oculta (`Sales.tsx`,
+  `!workerMobile`).
+- El vendedor **no puede anular** una venta desde el celular
+  (`SalesHistory.tsx`, `!workerView`).
+- Tras cerrar la jornada, la tarjeta de respaldo sigue diciendo «N venta(s) sin
+  enviar» hasta salir de la pantalla.
+- En `Download` del emulador había una jornada del 9 de diciembre con 0 bytes.
+  La de hoy se guardó completa; comprobar el tamaño en el celular real.
+
+## Generar el APK sin el Modo de desarrollador
+
+El CLI compila Rust y falla al crear el enlace simbólico. Se puede terminar así
+(para un celular real cambiar `x86_64` por `aarch64` / `arm64-v8a` / `Arm64`):
+
+```bash
+npm run tauri -- android build --debug --apk --target x86_64   # falla al enlazar
+cp src-tauri/target/x86_64-linux-android/debug/libpos_lib.so \
+   src-tauri/gen/android/app/src/main/jniLibs/x86_64/
+cd src-tauri/gen/android && ./gradlew assembleX86_64Debug -x rustBuildX86_64Debug
+```
+
+Usar JDK 17 o 21. El APK arm64 **no** se ha generado, por falta de disco.
 
 ## Qué se hizo
 
@@ -37,12 +78,11 @@ actualizador no se pudo recuperar; se generó otra y está en el secreto
 
 ## Qué NO está probado
 
-- **La app en un celular o en el emulador.** El APK no se llegó a generar.
+- **La app en un celular real** (en el emulador, ver arriba).
 - El instalador 0.1.3 no se ha instalado en ningún equipo.
 - Actualizar y volver a la versión anterior.
 - El tiempo de registrar una venta: en el PC de pruebas salió muy variable.
 - Importar en el PC una jornada hecha en un celular real.
-- La CI de `e86475c` estaba en curso al escribir esto: revisarla (`gh run list --limit 3`).
 
 ## Pendientes, en orden
 
@@ -135,9 +175,8 @@ real algo pasa de unos 300 ms**:
 - Stock: una columna `settled` en `sales`, que se recalcule al aplicar el
   inventario del PC, para sumar solo las ventas pendientes.
 
-Faltan además: enviar `catalog_snapshot_id` en la jornada, firmar las jornadas
-(`docs/FIRMA-JORNADAS.md`, rama del PC; hasta entonces «Exigir firma» apagado) y la
-clave de firma de Android para el APK final.
+Ya se envía `catalog_snapshot_id` y se firman las jornadas. Falta la clave de
+firma de Android para el APK final.
 
 ## Qué NO hacer
 

@@ -47,8 +47,9 @@ npm run tauri android build -- --debug --apk --target aarch64
 ```
 
 APK debug arm64 ≈ 80–150 MB; se instala sin firmar. Comprobar:
-- [ ] Abre, carga el catálogo y vende sin internet.
-- [ ] Venta con descuento por línea, en tienda de ruta, y anulación.
+- [ ] Abre, carga el catálogo y vende sin internet (en emulador: bien).
+- [ ] Venta en tienda de ruta (en emulador: bien). El celular no ofrece
+  descuento ni anulación: decidir si hacen falta.
 - [ ] Cerrar la jornada y guardar el archivo con el selector del sistema.
 - [ ] Ese archivo se importa en el PC (`recuperacion-ayer-v1`) con 0 rechazos.
 - [ ] Respaldo del celular y restauración (incluido cortar la app a la mitad).
@@ -76,8 +77,8 @@ Plan:
   stock guardado en vez de recalculado, y limpieza de ventas ya enviadas al PC.
 
 ### 3.3 Firma de jornadas 🟡
-- [ ] El celular firma cada jornada (ed25519), según `docs/FIRMA-JORNADAS.md` de
-  la rama del PC.
+- [x] El celular firma cada jornada (ed25519), según `docs/FIRMA-JORNADAS.md` de
+  la rama del PC (`e6a4afd`, `3cfe101`). Diferencias en `CONTINUAR.md`.
 - [ ] Avisar al agente del PC para activar `require_signature`. **Hasta entonces,
   apagado.**
 
