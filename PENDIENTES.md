@@ -47,11 +47,9 @@ Detalle técnico y notas por dimensión: `AUDITORIA-2026-12-13.md`.
 
 ## 3. Versión y actualizaciones
 
-- [ ] 🔴 **Etiqueta nueva.** `rutas-pc-v0.1.1` apunta a `17a62dc`: no tiene los
-  arreglos de jornadas (`f97670b`), ni la clave de licencias correcta
-  (`ba325ca`), ni las dependencias (`294e52d`). Publicar `rutas-pc-v0.1.2` (o mover
-  la 0.1.1, que nunca se publicó) desde el último commit. Pasos en
-  `docs/PUBLICAR_VERSION.md`.
+- [ ] 🔴 **Publicar 0.1.4** con lo de la rama `trabajadores-sin-demo` (ver
+  `CONTINUAR.md`). `rutas-pc-v0.1.3` está en borrador y no lo incluye. **No
+  promover `rutas-pc-v0.1.2`** (clave de licencias anterior).
 - [ ] 🔴 Verificar el borrador del release (instalador `.exe`, `.sig`, `latest.json`).
 - [ ] 🔴 **Ensayo de actualización y vuelta atrás en un equipo de prueba** (no en el
   de trabajo): instalar 0.1.0 → actualizar → volver con el backup previo.
@@ -96,17 +94,15 @@ Decisión del usuario: sin cajas, turnos, arqueos ni informes X/Z; el PC no vend
 
 ## 5. Rendimiento con el volumen de la distribuidora
 
-**No hay cifras medidas del PC.** Nunca se probó con volumen real ni sintético.
+Medido el 2026-12-13 con datos inventados (tabla en `CONTINUAR.md`).
 Volumen esperado: 1–2 jornadas al día por vendedor durante meses (p. ej. 5
 vendedores × 60 ventas × 5 productos ≈ 1.500 líneas al día, ≈ 135.000 en 3 meses).
 
-- [ ] 🟡 Sembrar una base de prueba con ~3 meses de ese volumen y medir:
-  importar una jornada, el panel de jornadas, el historial y los reportes de
-  ventas, la foto de inventario para el celular, y el backup/restauración.
-- [ ] 🟡 Revisar con `EXPLAIN ANALYZE` las consultas que pasen de ~300 ms y agregar
-  índices donde falten.
-- [ ] 🟡 Medir el tamaño y la duración del backup con ese volumen (el adjunto por
-  correo tiene límite; la copia fuera del equipo no).
+- [x] Base de prueba de hasta 12 meses (114.000 ventas): reportes, historial, foto
+  de inventario, copia y restauración medidos y verificados.
+- [ ] 🟡 Importar jornadas muy grandes es lento (2.000 ventas, 37 s) y el coste por
+  venta crece; falta confirmar la causa.
+- [ ] 🟡 Reportes por categoría y por producto pasan de 3 s con 12 meses.
 
 ## 6. Funciones que se pueden agregar
 
