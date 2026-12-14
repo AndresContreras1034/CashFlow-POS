@@ -6,6 +6,7 @@ import { invoke, isTauri } from '@tauri-apps/api/core';
 import { syncDeveloperMode } from './utils/developerMode';
 import { isMobileApp } from './utils/mobileMode';
 import { WorkerSetupGate } from './components/workers/WorkerSetupGate';
+import { LoginGate } from './components/workers/LoginGate';
 import { DatabaseSetupGate } from './components/connection/DatabaseSetupGate';
 
 function App() {
@@ -28,11 +29,13 @@ function App() {
 
   return (
     <WorkerSetupGate>
-      <DatabaseSetupGate>
-        <AppProvider>
-          <AppRouter />
-        </AppProvider>
-      </DatabaseSetupGate>
+      <LoginGate>
+        <DatabaseSetupGate>
+          <AppProvider>
+            <AppRouter />
+          </AppProvider>
+        </DatabaseSetupGate>
+      </LoginGate>
     </WorkerSetupGate>
   );
 }

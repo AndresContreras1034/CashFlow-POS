@@ -1,0 +1,163 @@
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import brandLogo from '../../assets/mundo-de-sabores-logo.jpg';
+import { errorMessage } from '../../utils/audit';
+import { isMobileApp } from '../../utils/mobileMode';
+import { PIN_LENGTH, clearPin, hasPin, savePin, verifyPin } from '../../utils/pin';
+import { getWorkerProfile } from '../../utils/workerProfile';
+import { parseWorkerSetup } from '../../utils/workerSetupFile';
+import './LoginGate.css';
+
+/** Fuera más de este tiempo, se vuelve a pedir el PIN. */
+const RELOCK_MS = 5 * 60_000;
+const MAX_TRIES = 5;
+const WAIT_MS = 30_000;
+const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0', 'back'];
+
+/**
+ * Nada de la app se monta hasta entrar con el PIN. Al volver tras un rato se
+ * tapa sin desmontar, para no perder una venta a medias.
+ */
+export function LoginGate({ children }: { children: ReactNode }) {
+  const [entered, setEntered] = useState(() => !isMobileApp());
+  const [locked, setLocked] = useState(() => isMobileApp());
+  const hiddenAt = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (!isMobileApp()) return undefined;
+    const onVisibility = () => {
+      if (document.visibilityState === 'hidden') {
+        hiddenAt.current = Date.now();
+      } else if (hiddenAt.current !== null && Date.now() - hiddenAt.current > RELOCK_MS) {
+        setLocked(true);
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => document.removeEventListener('visibilitychange', onVisibility);
+  }, []);
+
+  return (
+    <>
+      {entered && <div style={{ display: locked ? 'none' : 'contents' }}>{children}</div>}
+      {locked && <PinScreen onUnlock={() => { setEntered(true); setLocked(false); }} />}
+    </>
+  );
+}
+
+function PinScreen({ onUnlock }: { onUnlock: () => void }) {
+  const [creating, setCreating] = useState(() => !hasPin());
+  const [first, setFirst] = useState<string | null>(null);
+  const [pin, setPin] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [tries, setTries] = useState(0);
+  const [waiting, setWaiting] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const profile = getWorkerProfile();
+
+  useEffect(() => {
+    if (!waiting) return undefined;
+    const timer = window.setTimeout(() => { setWaiting(false); setTries(0); setError(null); }, WAIT_MS);
+    return () => window.clearTimeout(timer);
+  }, [waiting]);
+
+  const complete = async (value: string) => {
+    setBusy(true);
+    setError(null);
+    try {
+      if (creating) {
+        if (first === null) {
+          setFirst(value);
+        } else if (first !== value) {
+          setFirst(null);
+          setError('No coinciden. Escríbelo otra vez.');
+        } else {
+          await savePin(value);
+          onUnlock();
+          return;
+        }
+      } else if (await verifyPin(value)) {
+        onUnlock();
+        return;
+      } else {
+        navigator.vibrate?.(120);
+        const next = tries + 1;
+        setTries(next);
+        if (next >= MAX_TRIES) {
+          setWaiting(true);
+          setError('Demasiados intentos. Espera 30 segundos.');
+        } else {
+          setError('PIN incorrecto.');
+        }
+      }
+    } catch (cause) {
+      setError(errorMessage(cause));
+    }
+    setPin('');
+    setBusy(false);
+  };
+
+  const press = (key: string) => {
+    if (busy || waiting) return;
+    if (key === 'back') {
+      setPin(current => current.slice(0, -1));
+      return;
+    }
+    const next = (pin + key).slice(0, PIN_LENGTH);
+    setPin(next);
+    if (next.length === PIN_LENGTH) void complete(next).finally(() => { setPin(''); setBusy(false); });
+  };
+
+  /* Sin PIN se entra cargando otra vez la configuración del mismo vendedor. */
+  const recover = async (file: File | undefined) => {
+    if (!file) return;
+    try {
+      const setup = parseWorkerSetup(file.size === 0 ? '' : await file.text());
+      if (setup.worker.id !== profile.id) throw new Error('Esa configuración es de otro vendedor.');
+      clearPin();
+      setCreating(true);
+      setFirst(null);
+      setTries(0);
+      setWaiting(false);
+      setError(null);
+    } catch (cause) {
+      setError(errorMessage(cause));
+    }
+  };
+
+  const title = !creating ? `Hola, ${profile.name}` : first === null ? 'Crea tu PIN' : 'Repite tu PIN';
+
+  return (
+    <main className="login-gate">
+      <img src={brandLogo} alt="Mundo de Sabores" />
+      <h1>{title}</h1>
+      <p>{creating ? 'Cuatro números que solo tú sepas.' : 'Escribe tu PIN para entrar.'}</p>
+      <div className="login-gate__dots" role="status" aria-label={`${pin.length} de ${PIN_LENGTH} números`}>
+        {Array.from({ length: PIN_LENGTH }, (_, index) => <i key={index} className={index < pin.length ? 'is-on' : ''} />)}
+      </div>
+      <p className="login-gate__error" role="alert">{error}</p>
+      <div className="login-gate__pad">
+        {KEYS.map(key => key === '' ? <span key="empty" /> : (
+          <button key={key} type="button" onClick={() => press(key)} disabled={busy || waiting} aria-label={key === 'back' ? 'Borrar' : key}>
+            {key === 'back' ? (
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+                <path d="M9 5h11v14H9l-6-7zM12 9l5 6M17 9l-5 6" />
+              </svg>
+            ) : key}
+          </button>
+        ))}
+      </div>
+      {!creating && (
+        <label className="login-gate__forgot">
+          Olvidé mi PIN: cargar mi configuración
+          <input
+            type="file"
+            accept=".json,application/json"
+            onChange={event => {
+              void recover(event.currentTarget.files?.[0]);
+              event.currentTarget.value = '';
+            }}
+          />
+        </label>
+      )}
+    </main>
+  );
+}
