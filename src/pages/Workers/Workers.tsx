@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { TeamCards } from '../../components/workers/TeamCards';
 import { WorkdaySync } from '../../components/workers/WorkdaySync';
+import { PendingSales } from '../../components/workers/PendingSales';
+import { listPendingSales, type PendingSale } from '../../services/workdayImport.service';
 import { DailySales, type SalesView } from '../../components/workers/DailySales';
 import { StoreRoutes, type StoreFilter } from '../../components/workers/StoreRoutes';
 import {
@@ -12,12 +14,13 @@ import { dayKey, EMPTY_SYNC_STATE, type SyncState } from '../../utils/workdaySyn
 import './Workers.css';
 
 const EMPTY_FORM = { id: '', name: '', role: '', is_active: true };
-type WorkersSection = 'sync' | 'team' | 'stores' | 'consolidated';
+type WorkersSection = 'sync' | 'pending' | 'team' | 'stores' | 'consolidated';
 
 export default function Workers() {
   const [team, setTeam] = useState<FieldWorker[]>([]);
   const [stores, setStores] = useState<RouteStore[]>([]);
   const [syncState, setSyncState] = useState<SyncState>(EMPTY_SYNC_STATE);
+  const [pending, setPending] = useState<PendingSale[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [activeSection, setActiveSection] = useState<WorkersSection>('sync');
   const [salesView, setSalesView] = useState<SalesView>({ date: null, workerId: null });
@@ -31,9 +34,10 @@ export default function Workers() {
 
   const reload = useCallback(async () => {
     try {
-      const [nextTeam, nextStores, board] = await Promise.all([
-        listFieldWorkers(), listRouteStores(), loadWorkdayBoard(),
+      const [nextTeam, nextStores, board, nextPending] = await Promise.all([
+        listFieldWorkers(), listRouteStores(), loadWorkdayBoard(), listPendingSales(),
       ]);
+      setPending(nextPending);
       setTeam(nextTeam);
       setStores(nextStores);
       setSyncState(board);
@@ -120,6 +124,14 @@ export default function Workers() {
         </button>
         <button
           type="button"
+          className={activeSection === 'pending' ? 'workers-section-tab workers-section-tab--active' : 'workers-section-tab'}
+          aria-pressed={activeSection === 'pending'}
+          onClick={() => setActiveSection('pending')}
+        >
+          Ventas por resolver{pending.length > 0 ? ` (${pending.length})` : ''}
+        </button>
+        <button
+          type="button"
           className={activeSection === 'team' ? 'workers-section-tab workers-section-tab--active' : 'workers-section-tab'}
           aria-pressed={activeSection === 'team'}
           onClick={() => setActiveSection('team')}
@@ -158,6 +170,8 @@ export default function Workers() {
           onOpenDay={openDay}
         />
       )}
+
+      {activeSection === 'pending' && <PendingSales sales={pending} onReload={reload} />}
 
       {activeSection === 'team' && (
         <section className="workers-team-section" aria-label="Directorio del equipo">

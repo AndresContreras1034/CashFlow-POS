@@ -580,6 +580,9 @@ pub fn run() {
             // =================================================
             create_sale,
             import_workday_sales,
+            list_pending_workday_sales,
+            retry_workday_import,
+            dismiss_workday_sale,
             inspect_workday_file,
             list_workday_devices,
             pair_workday_device,
