@@ -1,15 +1,16 @@
 import type { WorkerProfile, WorkdayExport } from '../../types/workforce';
 import { formatMoney } from '../../utils/format';
-import { getWorkerRouteColor, MOCK_STORES, type StoreAssignments } from '../../utils/mockStores';
+import { getWorkerRouteColor, storesOf, type RouteStore } from '../../utils/routes';
 import { consolidate, formatPercent } from '../../utils/workday';
-import { addDays, buildCoverage, DEMO_TODAY, workdayDate, type SyncState } from '../../utils/workdaySync';
+import { addDays, buildCoverage, workdayDate, type SyncState } from '../../utils/workdaySync';
 import './TeamCards.css';
 
 interface Props {
   workers: WorkerProfile[];
   workdays: WorkdayExport[];
   state: SyncState;
-  assignments: StoreAssignments;
+  stores: RouteStore[];
+  onEdit: (workerId: string) => void;
   onOpenDay: (workerId: string, date: string) => void;
   onManageStores: (workerId: string) => void;
   onCreate: () => void;
@@ -21,7 +22,7 @@ const DAY_LABEL = {
   on_time: 'recibida', late: 'llegó tarde', missing: 'falta', excused: 'no trabajó', off: 'domingo', today: 'en curso',
 } as const;
 
-export function TeamCards({ workers, workdays, state, assignments, onOpenDay, onManageStores, onCreate }: Props) {
+export function TeamCards({ workers, workdays, state, stores, onEdit, onOpenDay, onManageStores, onCreate }: Props) {
   if (workers.length === 0) {
     return (
       <div className="workers-empty">
@@ -30,8 +31,8 @@ export function TeamCards({ workers, workdays, state, assignments, onOpenDay, on
       </div>
     );
   }
-  const rows = buildCoverage(workers, workdays, state, DEMO_TODAY, 8);
-  const since = addDays(DEMO_TODAY, -7);
+  const rows = buildCoverage(workers, workdays, state, state.today, 8);
+  const since = addDays(state.today, -7);
 
   return (
     <div className="team">
@@ -39,7 +40,7 @@ export function TeamCards({ workers, workdays, state, assignments, onOpenDay, on
         const own = workdays.filter(item => item.worker.id === worker.id);
         const week = consolidate(own.filter(item => workdayDate(item) >= since));
         const lastDate = own.map(workdayDate).sort().pop();
-        const stores = MOCK_STORES.filter(store => assignments[store.id] === worker.id).length;
+        const storeCount = storesOf(stores, worker.id).length;
         const isNew = own.length === 0;
         return (
           <article className="team-card" key={worker.id}>
@@ -47,7 +48,7 @@ export function TeamCards({ workers, workdays, state, assignments, onOpenDay, on
               <span className="team-avatar" style={{ backgroundColor: getWorkerRouteColor(worker, index) }}>{initials(worker.name)}</span>
               <div>
                 <h2>{worker.name}</h2>
-                <p>{worker.role} · {stores} tiendas</p>
+                <p>{worker.role} · {storeCount} tiendas</p>
               </div>
               <span className={`team-status ${isNew ? 'team-status--new' : missing.length > 0 ? 'team-status--pending' : ''}`}>
                 {isNew ? 'Sin jornadas' : missing.length > 0 ? `${missing.length} día(s) pendiente(s)` : 'Al día'}
@@ -88,6 +89,7 @@ export function TeamCards({ workers, workdays, state, assignments, onOpenDay, on
               <button type="button" className="workers-button" onClick={() => onManageStores(worker.id)}>
                 Ver sus tiendas
               </button>
+              <button type="button" className="workers-button" onClick={() => onEdit(worker.id)}>Editar</button>
             </footer>
           </article>
         );

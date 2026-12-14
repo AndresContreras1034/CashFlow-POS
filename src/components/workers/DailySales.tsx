@@ -6,7 +6,7 @@ import { savePurchasePdf } from '../../services/purchases.service';
 import { errorMessage } from '../../utils/audit';
 import { dailyTotals } from '../../utils/dailySales';
 import { formatMoney } from '../../utils/format';
-import { getWorkerRouteColor } from '../../utils/mockStores';
+import { getWorkerRouteColor } from '../../utils/routes';
 import { clockTime, computeWorkdayStats, consolidate, formatDuration, formatPercent } from '../../utils/workday';
 import {
   collectWorkdayInvoices, invoiceFileName, type WorkdayInvoice,
