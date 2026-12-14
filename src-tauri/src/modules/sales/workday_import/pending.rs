@@ -14,6 +14,7 @@ use crate::modules::audit::{
     models::{AuditCategory, AuditModule, AuditOutcome},
     repository as audit_repository,
 };
+use crate::modules::sales::workday_devices::{find_device, get_policy};
 
 #[derive(Debug, Serialize)]
 pub struct PendingSale {
@@ -110,8 +111,36 @@ pub async fn list_pending_sales(pool: &PgPool) -> Result<Vec<PendingSale>, Workd
     Ok(pending)
 }
 
-/// Vuelve a probar con el archivo guardado. La firma ya se comprobó al
-/// recibirlo y el contenido no ha cambiado.
+/// El origen se aceptó al recibir el archivo, pero desde entonces pudo
+/// cambiar: celular revocado o vinculado de nuevo, o firma obligatoria.
+async fn check_origin(
+    pool: &PgPool,
+    device_id: &str,
+    signed: bool,
+    fingerprint: Option<&str>,
+) -> Result<(), WorkdayImportError> {
+    let mut conn = pool.acquire().await?;
+    let refused = |message: &str| Err(WorkdayImportError::Pending(message.to_string()));
+    if !signed {
+        return if get_policy(&mut conn).await?.require_signature {
+            refused("Este equipo exige jornadas firmadas y esta llegó sin firma: no se puede reintentar")
+        } else {
+            Ok(())
+        };
+    }
+    match find_device(&mut conn, device_id).await? {
+        Some(device) if device.revoked_at.is_some() => refused(
+            "El celular de esta jornada está revocado: vuelve a vincularlo antes de reintentar",
+        ),
+        Some(device) if Some(device.fingerprint.as_str()) == fingerprint => Ok(()),
+        _ => refused(
+            "La jornada se firmó con una clave que ya no está vinculada: no se puede reintentar",
+        ),
+    }
+}
+
+/// Vuelve a probar con el archivo guardado, cuya firma ya se comprobó al
+/// recibirlo, si el celular sigue siendo de confianza.
 pub async fn retry_import(
     pool: &PgPool,
     device_id: &str,
@@ -126,23 +155,19 @@ pub async fn retry_import(
     .fetch_optional(pool)
     .await?;
     let Some((payload, sha256, signature_status, fingerprint)) = row else {
-        return Err("La jornada no existe".to_string().into());
+        return Err(WorkdayImportError::Pending(
+            "La jornada no existe".to_string(),
+        ));
     };
     let Some(payload) = payload else {
-        return Err(
+        return Err(WorkdayImportError::Pending(
             "Esta jornada se recibió antes de guardar su contenido: vuelve a cargar el archivo"
-                .to_string()
-                .into(),
-        );
+                .to_string(),
+        ));
     };
-    process_workday(
-        pool,
-        payload,
-        signature_status == "signed",
-        fingerprint,
-        Some(sha256),
-    )
-    .await
+    let signed = signature_status == "signed";
+    check_origin(pool, device_id, signed, fingerprint.as_deref()).await?;
+    process_workday(pool, payload, signed, fingerprint, Some(sha256)).await
 }
 
 /// La venta deja de estar pendiente sin importarse. Queda el motivo en la
@@ -156,9 +181,9 @@ pub async fn dismiss_sale(
 ) -> Result<(), WorkdayImportError> {
     let reason = reason.trim();
     if reason.is_empty() || reason.chars().count() > 200 {
-        return Err("Escribe el motivo (hasta 200 caracteres)"
-            .to_string()
-            .into());
+        return Err(WorkdayImportError::Pending(
+            "Escribe el motivo (hasta 200 caracteres)".to_string(),
+        ));
     }
     let actor =
         crate::modules::auth::session::current_actor().unwrap_or_else(|| "sistema".to_string());
@@ -176,7 +201,7 @@ pub async fn dismiss_sale(
     .bind(export_id)
     .fetch_optional(&mut *tx)
     .await?;
-    let not_pending = || WorkdayImportError::from("Esa venta ya no está pendiente".to_string());
+    let not_pending = || WorkdayImportError::Pending("Esa venta ya no está pendiente".to_string());
     let mut report: WorkdaySalesImportReport =
         serde_json::from_value(result.ok_or_else(not_pending)?).map_err(|error| {
             WorkdayImportError::Internal(format!("Reporte guardado ilegible: {error}"))

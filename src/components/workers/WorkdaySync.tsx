@@ -1,3 +1,4 @@
+import { knownSalesNotice } from '../../utils/pendingSales';
 import { useCallback, useEffect, useMemo, useState, type DragEvent } from 'react';
 import {
   getInventorySnapshot, importWorkdaySales, inspectWorkdayFile, pairWorkdayDevice,
@@ -149,12 +150,14 @@ export function WorkdaySync({ workers, registeredIds, workdays, state, onReload,
     const notes: string[] = [];
     let saved = 0;
     const belowZero = new Map<string, string>();
+    const known: { reason: string }[] = [];
     for (const workday of preview.accepted) {
       const label = `${workday.worker.name} · ${shortDate(workdayDate(workday))}`;
       try {
         const report = await importWorkdaySales(signedFiles.get(workday.export_id) ?? workday);
         saved += report.replayed ? 0 : report.imported.length;
         if (!report.replayed) {
+          known.push(...report.skipped);
           report.negative_stock.forEach(item => belowZero.set(item.barcode, `${item.name}: ${item.stock}`));
         }
         if (!report.replayed) {
@@ -172,7 +175,7 @@ export function WorkdaySync({ workers, registeredIds, workdays, state, onReload,
     setProblems(failures);
     setPriceNotes(notes);
     setNegative([...belowZero.values()]);
-    setNotice(`${saved} venta(s) guardada(s) en la base de datos.${failures.length > 0 ? ' Lo pendiente queda en la pestaña «Ventas por resolver».' : ''}`);
+    setNotice(`${saved} venta(s) guardada(s) en la base de datos. ${knownSalesNotice(known)}${failures.length > 0 ? ' Lo pendiente queda en la pestaña «Ventas por resolver».' : ''}`);
     setPreview(null);
     setIsSaving(false);
   };

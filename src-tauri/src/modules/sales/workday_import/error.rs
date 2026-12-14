@@ -10,6 +10,9 @@ pub enum WorkdayImportError {
     UnsupportedVersion(i64),
     /// Rechazada por la firma o la política de celulares; el mensaje ya es para el usuario.
     Rejected(String),
+    /// Una acción sobre «Ventas por resolver» que no se puede hacer; el mensaje
+    /// ya es para el usuario.
+    Pending(String),
     /// El mismo export_id llegó antes con otro contenido.
     ExportIdReused {
         export_id: String,
@@ -30,6 +33,7 @@ impl WorkdayImportError {
             Self::InvalidFile(_) => "JOR-ARCHIVO",
             Self::UnsupportedVersion(_) => "JOR-VERSION",
             Self::Rejected(_) => "JOR-FIRMA",
+            Self::Pending(_) => "JOR-PENDIENTE",
             Self::ExportIdReused { .. } => "JOR-DUPLICADA",
             Self::Store { .. } | Self::Database(_) => "JOR-BD",
             Self::Internal(_) => "JOR-INTERNO",
@@ -38,9 +42,10 @@ impl WorkdayImportError {
 
     pub fn detail(&self) -> String {
         match self {
-            Self::InvalidFile(detail) | Self::Rejected(detail) | Self::Internal(detail) => {
-                detail.clone()
-            }
+            Self::InvalidFile(detail)
+            | Self::Rejected(detail)
+            | Self::Pending(detail)
+            | Self::Internal(detail) => detail.clone(),
             Self::UnsupportedVersion(version) => format!("schema_version no soportada: {version}"),
             Self::ExportIdReused { export_id } => {
                 format!("export_id {export_id} ya fue usado con un contenido diferente")
@@ -67,7 +72,7 @@ impl std::fmt::Display for WorkdayImportError {
             Self::UnsupportedVersion(_) => {
                 "La jornada viene de una versión de la app del celular que este programa no reconoce. Actualiza CashFlow en este PC."
             }
-            Self::Rejected(message) => return write!(f, "{message}"),
+            Self::Rejected(message) | Self::Pending(message) => return write!(f, "{message}"),
             Self::ExportIdReused { .. } => {
                 "Esta jornada ya se importó antes con un contenido distinto. No se importó nada para no mezclar ventas; revisa con el trabajador cuál es el archivo correcto."
             }

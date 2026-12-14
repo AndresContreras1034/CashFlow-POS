@@ -114,6 +114,9 @@ vendedores × 60 ventas × 5 productos ≈ 1.500 líneas al día, ≈ 135.000 en
 
 - [x] Nombre de la impresora de tickets en Ajustes → Ticket (sin probar
   imprimiendo).
+- Si algún día vuelve la toma de inventario: con ventas de jornadas importadas entre el conteo
+  y el aplicar, `stocktake/service.rs` calcula un stock negativo y el trigger de existencias
+  (migración 048) rechaza el conteo completo con un error genérico.
 - La **toma de inventario** se retiró a propósito (`git log --grep "retirar la toma"`):
   no hay que restaurarla. Las diferencias se corrigen con Ajuste.
 - [ ] ⚪ **Roles en el PC** (el dueño los permite; no bloquean el piloto). Hoy hay

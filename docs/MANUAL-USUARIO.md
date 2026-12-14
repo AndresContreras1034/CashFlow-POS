@@ -149,14 +149,14 @@ Las ventas de una jornada **ya ocurrieron**, así que entran aunque no haya exis
 
 ### La misma venta enviada dos veces
 
-Si en el celular se restaura un respaldo anterior y se vuelve a cerrar el día, el computador reconoce las ventas que ya tenía (misma hora, total, número y productos) y no las guarda otra vez.
+Si en el celular se restaura un respaldo anterior y se vuelve a cerrar el día, el computador reconoce las ventas que ya tenía (misma hora, total, número y productos) y no las guarda otra vez. Lo mismo ocurre con las que descartaste. Al agregar la jornada indica cuántas eran y sus facturas, y queda registrado en **Auditoría**.
 
 ### Ventas por resolver
 
 La pestaña **Trabajadores → Ventas por resolver** reúne las ventas de jornadas recibidas que no se guardaron, con vendedor, fecha y hora, tienda, total, productos, motivo y qué hacer.
 
 1. Corrige lo que indica el motivo.
-2. Pulsa **Reintentar**. No hace falta volver a cargar el archivo; se prueban todas las pendientes de ese día.
+2. Pulsa **Reintentar**. No hace falta volver a cargar el archivo; se prueban todas las pendientes de ese día. No se puede reintentar si el celular está revocado, si cambió su vínculo, o si la jornada llegó sin firma y ahora se exige.
 3. Si la venta no se debe contar, pulsa **Descartar…**, escribe el motivo (obligatorio) y pulsa **Descartar venta**. No se borra nada, queda en **Auditoría** y la venta no descuenta inventario.
 
 Tabla: Motivos frecuentes de ventas por resolver
