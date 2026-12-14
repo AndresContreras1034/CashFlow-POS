@@ -348,7 +348,8 @@ function checkConsistency(w: WorkdayExport, errors: string[], warnings: string[]
     for (const line of sale.items) {
       if (line.quantity * line.unit_price - line.discount !== line.subtotal) errors.push(`Venta ${sale.id}: el subtotal de ${line.barcode} no cuadra`);
     }
-    if (sum(sale.items.map(line => line.subtotal)) !== sale.subtotal) errors.push(`Venta ${sale.id}: el subtotal no coincide con sus productos`);
+    // Como el backend: el subtotal de la venta es bruto; el de cada línea, neto de su descuento.
+    if (sum(sale.items.map(line => line.quantity * line.unit_price)) !== sale.subtotal) errors.push(`Venta ${sale.id}: el subtotal no coincide con sus productos`);
     if (sale.subtotal - sale.discount + sale.tax !== sale.total) errors.push(`Venta ${sale.id}: el total no cuadra (subtotal − descuento + impuesto)`);
     if (sale.status === 'completed' && sum(sale.payments.map(payment => payment.amount)) !== sale.total) {
       errors.push(`Venta ${sale.id}: los pagos no suman el total`);
