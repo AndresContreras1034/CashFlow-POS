@@ -479,7 +479,6 @@ export function computeWorkdayStats(w: WorkdayExport): WorkdayStats {
       adherence: stops.length > 0 ? (stops.length - missedStops.length) / stops.length : null,
       missedStops,
     },
-    cashDifference: w.cash ? w.cash.closing_counted - w.cash.closing_expected : null,
     visitStats,
   };
 }
@@ -526,7 +525,6 @@ export function consolidate(workdays: WorkdayExport[]): ConsolidatedStats {
       avgTravelMs: average(own.flatMap(item => item.travelGapsMs)),
       avgVisitMs: average(own.flatMap(item => item.visitStats.map(visit => visit.durationMs).filter((value): value is number => value !== null))),
       planAdherence: planned > 0 ? sum(own.map(item => item.plan.visitedPlanned)) / planned : null,
-      cashDifference: sum(own.map(item => item.cashDifference ?? 0)),
     };
   }).sort((a, b) => b.salesTotal - a.salesTotal);
 
@@ -553,7 +551,6 @@ export function consolidate(workdays: WorkdayExport[]): ConsolidatedStats {
     maxTravelMs: gaps.length > 0 ? Math.max(...gaps) : null,
     avgVisitMs: average(stats.flatMap(item => item.visitStats.map(visit => visit.durationMs).filter((value): value is number => value !== null))),
     planAdherence: planned > 0 ? sum(stats.map(item => item.plan.visitedPlanned)) / planned : null,
-    cashDifference: sum(stats.map(item => item.cashDifference ?? 0)),
     byWorker,
     topProducts: [...products.values()].sort((a, b) => b.revenue - a.revenue).slice(0, 10),
   };

@@ -180,7 +180,6 @@ export interface WorkdayStats {
     adherence: number | null;
     missedStops: PlannedStop[];
   };
-  cashDifference: number | null;
   visitStats: VisitStat[];
 }
 
@@ -196,7 +195,6 @@ export interface WorkerRow {
   avgTravelMs: number | null;
   avgVisitMs: number | null;
   planAdherence: number | null;
-  cashDifference: number;
 }
 
 export interface ProductRow {
@@ -223,7 +221,6 @@ export interface ConsolidatedStats {
   maxTravelMs: number | null;
   avgVisitMs: number | null;
   planAdherence: number | null;
-  cashDifference: number;
   byWorker: WorkerRow[];
   topProducts: ProductRow[];
 }
