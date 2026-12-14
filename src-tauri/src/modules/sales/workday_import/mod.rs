@@ -1042,14 +1042,28 @@ async fn linked_customer_id(
     device_id: &str,
     key: &str,
 ) -> Result<Option<i32>, sqlx::Error> {
-    sqlx::query_scalar(
+    let linked: Option<i32> = sqlx::query_scalar(
         "SELECT customer_id FROM workday_customers
          WHERE device_id = $1 AND customer_key = $2",
     )
     .bind(device_id)
     .bind(key)
     .fetch_optional(&mut **tx)
-    .await
+    .await?;
+    if linked.is_some() {
+        return Ok(linked);
+    }
+    // Tienda que el PC mandó en la ruta: la clave lleva el ID del cliente.
+    let Some(id) = key
+        .strip_prefix("TDA:")
+        .and_then(|id| id.parse::<i32>().ok())
+    else {
+        return Ok(None);
+    };
+    sqlx::query_scalar("SELECT id FROM customers WHERE id = $1")
+        .bind(id)
+        .fetch_optional(&mut **tx)
+        .await
 }
 
 /// Crea el cliente de una tienda nueva, o lo reutiliza si ya llegó antes.

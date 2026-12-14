@@ -732,3 +732,42 @@ async fn retrying_a_signed_workday_respects_revocation(pool: PgPool) {
         .to_string();
     assert!(refusal.contains("revocado"), "{refusal}");
 }
+
+#[sqlx::test(migrations = "./migrations")]
+async fn assigned_stores_travel_to_the_phone_and_link_back(pool: PgPool) {
+    seed(&pool, 10).await;
+    let customer: i32 = sqlx::query_scalar(
+        "INSERT INTO customers (name, address, created_by)
+         VALUES ('Tienda de la ruta', 'Calle 1, Tena', 'admin') RETURNING id",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    sqlx::query("INSERT INTO field_workers (id, name, role) VALUES ('w1', 'Andrés', 'Vendedor')")
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query("INSERT INTO route_assignments (customer_id, worker_id) VALUES ($1, 'w1')")
+        .bind(customer)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    let snapshot = pos_lib::modules::sales::workday_import::inventory_snapshot(&pool)
+        .await
+        .unwrap();
+    assert_eq!(snapshot.route_stores.len(), 1);
+    assert_eq!(snapshot.route_stores[0].customer_id, customer);
+    assert_eq!(snapshot.route_stores[0].worker_id, "w1");
+
+    let key = format!("TDA:{customer}");
+    let file = with_sale(workday(), sale("sale-ruta", Some(&key), 1, 0, 0));
+    let report = import_workday_sales(&pool, file).await.unwrap();
+    assert_eq!(report.rejected, vec![]);
+    let linked: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM sales WHERE customer_id = $1")
+        .bind(customer)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert!(linked >= 1, "la venta queda a nombre de la tienda del PC");
+}

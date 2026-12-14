@@ -111,6 +111,11 @@ export interface InventorySnapshot {
   applied_shift_ids: string[];
   products: (CatalogEntry & { price: number })[];
   skipped_without_barcode: number;
+  /** Tiendas asignadas; el celular toma las de su vendedor. */
+  route_stores?: {
+    customer_id: number; worker_id: string; name: string; address: string | null;
+    latitude: number | null; longitude: number | null;
+  }[];
 }
 
 /**
