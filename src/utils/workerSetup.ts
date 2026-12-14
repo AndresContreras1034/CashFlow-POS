@@ -5,18 +5,22 @@ export interface WorkerSetupFile {
   worker: { id: string; name: string };
   admin_email: string | null;
   business_name: string;
+  /** Solo si Ajustes tiene teléfono. */
+  business_phone?: string;
 }
 
 export function buildWorkerSetup(
   worker: { id: string; name: string },
-  business: { email: string | null; business_name: string },
+  business: { email: string | null; business_name: string; phone?: string | null },
 ): WorkerSetupFile {
+  const phone = business.phone?.trim();
   return {
     format: 'cashflow-worker-setup',
     format_version: 1,
     worker: { id: worker.id, name: worker.name },
     admin_email: business.email?.trim() || null,
     business_name: business.business_name,
+    ...(phone ? { business_phone: phone } : {}),
   };
 }
 
