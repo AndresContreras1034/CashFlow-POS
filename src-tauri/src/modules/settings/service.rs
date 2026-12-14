@@ -9,6 +9,21 @@ fn clean(value: Option<String>) -> Option<String> {
         .filter(|text| !text.is_empty())
 }
 
+/// El nombre vacío se conserva como "" para poder quitar la impresora
+/// (`clean` lo volvería `None`, que significa "no cambiar").
+fn normalize_printer_name(value: Option<String>) -> Result<Option<String>, AppError> {
+    let value = value.map(|name| name.trim().to_string());
+    if value
+        .as_ref()
+        .is_some_and(|name| name.chars().count() > 100)
+    {
+        return Err(AppError::validation(
+            "El nombre de la impresora admite hasta 100 caracteres",
+        ));
+    }
+    Ok(value)
+}
+
 pub async fn get_settings(pool: &PgPool) -> Result<AppSettings, AppError> {
     repository::get_settings(pool)
         .await
@@ -94,9 +109,29 @@ pub async fn update_settings(
     dto.ticket_header = clean(dto.ticket_header);
     dto.ticket_footer = clean(dto.ticket_footer);
     dto.logo_url = clean(dto.logo_url);
+    dto.printer_name = normalize_printer_name(dto.printer_name)?;
 
     repository::update_settings(pool, dto)
         .await
         .map_err(AppError::from)?
         .ok_or_else(|| AppError::internal("Ajustes no inicializados. Revisa la migración 004."))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::normalize_printer_name;
+
+    #[test]
+    fn el_nombre_de_impresora_se_recorta_se_puede_quitar_y_se_limita() {
+        let normalize = |name: &str| normalize_printer_name(Some(name.to_string()));
+
+        assert_eq!(
+            normalize("  POS-58 USB ").unwrap().as_deref(),
+            Some("POS-58 USB")
+        );
+        assert_eq!(normalize("   ").unwrap().as_deref(), Some(""));
+        assert_eq!(normalize_printer_name(None).unwrap(), None);
+        assert!(normalize(&"ñ".repeat(100)).is_ok());
+        assert!(normalize(&"ñ".repeat(101)).is_err());
+    }
 }

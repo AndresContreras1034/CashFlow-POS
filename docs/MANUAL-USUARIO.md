@@ -489,7 +489,7 @@ Tabla: Ajustes del negocio
 |---|---|
 | Negocio | Nombre (obligatorio), NIT o RUT, dirección, teléfono, correo y URL del logo |
 | Dinero e impuestos | Moneda, decimales (0 o 2), nombre y tasa del impuesto |
-| Ticket | Encabezado, pie y qué datos se imprimen |
+| Ticket | Nombre de la impresora, encabezado, pie y qué datos se imprimen |
 | Inventario | Umbral de stock bajo |
 | Regional | Zona horaria, que define cuándo empieza y termina el día |
 | Calendario comercial | Quincenas, primas, festivos y fechas especiales |
@@ -531,7 +531,17 @@ Es experimental y opcional. Actívalo, guarda la **Clave API de DeepSeek** y, si
 
 ## Impresora de tickets
 
-La aplicación imprime tickets y etiquetas en una impresora térmica instalada en Windows con el nombre exacto `DIG58IIA` y el controlador *Generic / Text Only*. En esta versión **no hay un campo en Ajustes para cambiar ese nombre**. Si la impresión falla con *No se pudo abrir la impresora*, comprueba que esté encendida, conectada y con ese nombre, o contacta a soporte.
+La aplicación imprime tickets y etiquetas en una impresora térmica instalada en Windows con el controlador *Generic / Text Only*. El nombre inicial es `DIG58IIA`.
+
+Para usar otra impresora:
+
+1. En Windows, abre **Impresoras y escáneres** y copia el nombre exacto de la impresora.
+2. En la aplicación, ve a **Ajustes → Ticket**.
+3. Escribe el nombre en **Nombre de la impresora de tickets** (hasta 100 caracteres).
+4. Pulsa **Guardar ajustes**.
+5. Comprueba con **Reimprimir (COPIA)** en una venta del **Historial ventas**.
+
+Si aparece *No se pudo abrir la impresora*, revisa que esté encendida, conectada y que el nombre coincida letra por letra. Si aparece *No hay una impresora configurada*, el campo está vacío. Al restaurar un respaldo de otro equipo, la impresora guardada se quita: escribe la de este.
 
 ## Copias de seguridad
 
