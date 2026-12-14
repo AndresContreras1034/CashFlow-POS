@@ -87,6 +87,10 @@ Tras cinco intentos errados hay que esperar 30 segundos. Si olvidaste el PIN, to
 
 El PIN evita que otra persona abra la aplicación, pero no cifra los datos del celular.
 
+### Las tiendas de tu ruta
+
+Las tiendas que te asigna el administrador llegan con el archivo de inventario: cárgalo desde **Jornada**, en **Recibir inventario**. Si tu ruta cambia, al recibir el nuevo archivo se agregan las tiendas nuevas y se quitan las que ya no son tuyas. Las tiendas que creaste en el celular se conservan.
+
 ### La invitación a la capacitación
 
 Después aparece **Bienvenido a CashFlow POS**.

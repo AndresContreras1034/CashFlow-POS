@@ -97,7 +97,8 @@ export default function WorkerMobilePortal() {
     [assignedStores],
   );
   const routeSegments = useMemo(
-    () => buildGoogleMapsRouteSegments(assignedStores),
+    // Una tienda sin ubicación llega en 0,0: no entra en la ruta del mapa.
+    () => buildGoogleMapsRouteSegments(assignedStores.filter(store => store.coordinates[0] !== 0 || store.coordinates[1] !== 0)),
     [assignedStores],
   );
   const visibleStores = useMemo(() => {

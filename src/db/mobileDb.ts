@@ -18,7 +18,7 @@ import type { BackupHeader, BackupRow, BackupSource } from '../utils/backupFile'
 import type { CreateSaleDto, SaleDetail, VoidSaleDto } from '../types';
 import type { WorkdayExport, WorkerProfile } from '../types/workforce';
 import type { RouteStore } from '../utils/routeStores';
-import { buildMobileWorkdays, parseInventorySnapshot } from '../utils/mobileWorkday';
+import { buildMobileWorkdays, parseInventorySnapshot, type SnapshotStore } from '../utils/mobileWorkday';
 import type { WorkerStoreReport } from '../utils/workerStoreReports';
 
 /** Coincide con `Database` de `@tauri-apps/plugin-sql`. */
@@ -734,10 +734,12 @@ export async function openMobileDb(db: SqlDb) {
    * Aplica el inventario del administrador. Los productos nuevos solo se crean
    * si el archivo trae su precio.
    */
-  const applyInventory = (raw: unknown) => writable(() => applyInventoryNow(raw));
+  const applyInventory = (raw: unknown, workerId?: string) =>
+    writable(() => applyInventoryNow(raw, workerId));
 
   async function applyInventoryNow(
     raw: unknown,
+    workerId?: string,
   ): Promise<{ generatedOn: string; updated: number; withoutPrice: string[] }> {
     const snapshot = parseInventorySnapshot(raw);
     const known = new Set((await listProducts()).map(product => product.barcode));
@@ -758,8 +760,37 @@ export async function openMobileDb(db: SqlDb) {
       }
       updated += 1;
     }
-    await db.execute('INSERT INTO snapshots (payload) VALUES ($1)', [JSON.stringify(snapshot)]);
+    // Las tiendas de los demás vendedores no se guardan en este celular.
+    const { route_stores: routeStores, ...stored } = snapshot;
+    if (workerId && Array.isArray(routeStores)) await applyRoute(routeStores, workerId);
+    await db.execute('INSERT INTO snapshots (payload) VALUES ($1)', [JSON.stringify(stored)]);
     return { generatedOn: snapshot.generated_on, updated, withoutPrice };
+  }
+
+  /**
+   * Deja las tiendas del PC como están hoy. Las del PC se identifican por el
+   * número de cliente; las creadas en el celular (`store-…`) no se tocan.
+   */
+  async function applyRoute(all: SnapshotStore[], workerId: string): Promise<void> {
+    const mine = all.filter(store => store?.worker_id === workerId
+      && Number.isSafeInteger(store.customer_id) && typeof store.name === 'string' && store.name.trim());
+    await db.execute(
+      "UPDATE customers SET is_active = 0 WHERE id <> '' AND id NOT GLOB '*[^0-9]*'",
+    );
+    for (const store of mine) {
+      // El PC guarda «dirección, municipio» en un solo campo.
+      const parts = (store.address ?? '').split(',').map(part => part.trim()).filter(Boolean);
+      const city = parts.length > 1 ? parts.pop()! : '';
+      await db.execute(
+        `INSERT INTO customers (id, name, address, city, latitude, longitude, created_by, created_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+         ON CONFLICT (id) DO UPDATE SET name = excluded.name, address = excluded.address,
+           city = excluded.city, latitude = excluded.latitude, longitude = excluded.longitude,
+           is_active = 1`,
+        [String(store.customer_id), store.name.trim(), parts.join(', '), city,
+          store.latitude ?? 0, store.longitude ?? 0, workerId, new Date().toISOString()],
+      );
+    }
   }
 
   /** Las filas de cada tabla, por páginas: nunca está todo el respaldo en memoria. */
