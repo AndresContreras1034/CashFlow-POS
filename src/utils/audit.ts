@@ -58,6 +58,10 @@ export const OUTCOME_LABELS: Record<AuditOutcome, string> = {
 };
 
 const ACTION_LABELS: Record<string, string> = {
+  'field_worker.create': 'Alta de trabajador',
+  'field_worker.update': 'Cambio de trabajador',
+  'route_store.assign': 'Asignación de tienda',
+  'route_store.unassign': 'Tienda sin asignar',
   'cash.open': 'Apertura de caja',
   'cash.close': 'Cierre de caja',
   'cash.create': 'Movimiento de caja',
@@ -139,6 +143,8 @@ const ENTITY_TYPE_LABELS: Record<string, string> = {
   backup_settings: 'Ajustes de backup',
   app_user: 'Usuario',
   workday_device: 'Celular',
+  field_worker: 'Trabajador',
+  route_store: 'Tienda de ruta',
   backup_task: 'Tarea programada de backup',
   workday_sync_policy: 'Política de firma',
 };
