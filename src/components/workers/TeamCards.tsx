@@ -1,3 +1,6 @@
+import { useState } from 'react';
+import { useSettings } from '../../context/AppContext';
+import { buildWorkerSetup, workerSetupFileName } from '../../utils/workerSetup';
 import type { WorkerProfile, WorkdayExport } from '../../types/workforce';
 import { formatMoney } from '../../utils/format';
 import { getWorkerRouteColor, storesOf, type RouteStore } from '../../utils/routes';
@@ -23,6 +26,21 @@ const DAY_LABEL = {
 } as const;
 
 export function TeamCards({ workers, workdays, state, stores, onEdit, onOpenDay, onManageStores, onCreate }: Props) {
+  const { settings } = useSettings();
+  const [setupNotice, setSetupNotice] = useState<string | null>(null);
+
+  const downloadSetup = (worker: { id: string; name: string }) => {
+    if (!settings) return;
+    const content = JSON.stringify(buildWorkerSetup(worker, settings), null, 2);
+    const url = URL.createObjectURL(new Blob([content], { type: 'application/json' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = workerSetupFileName(worker.id);
+    link.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1_000);
+    setSetupNotice(`Se generó ${link.download}. Envíaselo a ${worker.name} para que lo cargue en su celular.`);
+  };
+
   if (workers.length === 0) {
     return (
       <div className="workers-empty">
@@ -36,6 +54,7 @@ export function TeamCards({ workers, workdays, state, stores, onEdit, onOpenDay,
 
   return (
     <div className="team">
+      {setupNotice && <p className="sync-notice" role="status" style={{ gridColumn: '1 / -1' }}>{setupNotice}</p>}
       {rows.map(({ worker, cells, missing }, index) => {
         const own = workdays.filter(item => item.worker.id === worker.id);
         const week = consolidate(own.filter(item => workdayDate(item) >= since));
@@ -90,6 +109,7 @@ export function TeamCards({ workers, workdays, state, stores, onEdit, onOpenDay,
                 Ver sus tiendas
               </button>
               <button type="button" className="workers-button" onClick={() => onEdit(worker.id)}>Editar</button>
+              <button type="button" className="workers-button" onClick={() => downloadSetup(worker)}>Generar archivo de configuración</button>
             </footer>
           </article>
         );

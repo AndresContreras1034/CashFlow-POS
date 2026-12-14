@@ -13,6 +13,7 @@ a mano al actualizar, MENOR para funciones nuevas, PARCHE para correcciones. Las
 - Trabajadores, tiendas, asignaciones, ausencias y jornadas con datos reales guardados en PostgreSQL, sin datos de demostración.
 - Ventas recibidas por vendedor en Reportes, y registro en Auditoría de altas, cambios y asignaciones de trabajadores.
 - Ajustes → Ticket: nombre de la impresora de tickets.
+- Trabajadores → Equipo: archivo de configuración para el celular de cada vendedor, y aviso de IDs casi iguales al recibir jornadas.
 - Trabajadores → Ventas por resolver: reintentar sin volver a cargar el archivo, o descartar con motivo.
 - Manual de usuario del PC, también en PDF.
 

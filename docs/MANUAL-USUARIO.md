@@ -206,6 +206,16 @@ En **Trabajadores → Equipo**:
 
 El ID debe ser **exactamente** el que usa el celular y no se puede cambiar después. Un vendedor nuevo también se registra solo al recibir su primera jornada.
 
+### Configurar el celular de un vendedor
+
+1. Revisa en **Ajustes → Negocio** el nombre del negocio y el correo.
+2. En la tarjeta del trabajador pulsa **Generar archivo de configuración**. Se guarda `configuracion-<ID>.json`.
+3. Envíaselo al vendedor para que lo cargue en su celular.
+
+El archivo lleva el ID y el nombre del vendedor, el nombre del negocio y el correo del administrador. No contiene claves ni contraseñas. Así el ID del celular coincide exactamente con el del computador.
+
+Si llega una jornada con un ID que no existe pero solo se diferencia de uno registrado en mayúsculas, espacios o ceros, la revisión lo avisa. La jornada no se rechaza: si la agregas, se crea otro vendedor.
+
 Cada tarjeta muestra lo vendido en 7 días, las visitas, las visitas con venta y los días recientes. Desde ella puedes **Ver recorrido**, **Ver sus tiendas** o **Editar**. Para dar de baja a alguien, edítalo, desmarca **Activo** y pulsa **Guardar**. Para reactivarlo, pulsa su nombre en *Dados de baja*.
 
 ### Tiendas y rutas

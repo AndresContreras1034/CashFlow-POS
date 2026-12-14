@@ -31,6 +31,8 @@ const weekday = (date: string) => new Intl.DateTimeFormat('es-CO', { weekday: 's
 
 interface Props {
   workers: WorkerProfile[];
+  /** IDs de todo el equipo, incluidos los dados de baja. */
+  registeredIds: string[];
   workdays: WorkdayExport[];
   state: SyncState;
   onReload: () => Promise<void>;
@@ -38,7 +40,7 @@ interface Props {
   onOpenDay: (workerId: string, date: string) => void;
 }
 
-export function WorkdaySync({ workers, workdays, state, onReload, onToggleAbsence, onOpenDay }: Props) {
+export function WorkdaySync({ workers, registeredIds, workdays, state, onReload, onToggleAbsence, onOpenDay }: Props) {
   const [preview, setPreview] = useState<ImportPreview | null>(null);
   const [isReading, setIsReading] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
@@ -87,7 +89,7 @@ export function WorkdaySync({ workers, workdays, state, onReload, onToggleAbsenc
       }));
       const { files: opened, signedByExportId } = unwrapSignedFiles(expandBundles(loaded));
       // Un vendedor nuevo no se rechaza: queda registrado al guardar su jornada.
-      const nextPreview = previewImport(opened, workdays, catalog);
+      const nextPreview = previewImport(opened, workdays, catalog, { registeredWorkerIds: registeredIds });
       setSignedFiles(signedByExportId);
       setSignatures({});
       setPreview(nextPreview);
