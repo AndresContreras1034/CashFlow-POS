@@ -33,3 +33,38 @@
 
 .worker-setup button { border: 0; background: var(--accent); color: #fff; font-weight: 700; }
 .worker-setup p[role="alert"] { color: var(--danger); }
+
+.worker-setup-file {
+  display: grid;
+  min-height: 44px;
+  place-items: center;
+  border: 1px dashed var(--border);
+  border-radius: var(--radius-sm);
+  color: var(--accent);
+  font-weight: 650;
+}
+
+.worker-setup-file input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+
+.worker-setup dl {
+  margin: 0;
+  display: grid;
+  gap: 2px;
+  text-align: left;
+}
+
+.worker-setup dd {
+  margin: 0 0 8px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.worker-setup .worker-setup-secondary {
+  background: transparent;
+  color: var(--accent);
+}

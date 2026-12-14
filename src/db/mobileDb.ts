@@ -323,7 +323,10 @@ export async function openMobileDb(db: SqlDb) {
       }
       const quantity = (requested.get(product.id) ?? 0) + item.quantity;
       requested.set(product.id, quantity);
-      if (quantity > product.stock) throw new Error(`Stock insuficiente para ${product.name}.`);
+      // Con confirmación el stock queda en negativo y el PC lo registra así.
+      if (quantity > product.stock && !dto.allow_oversell) {
+        throw new Error(`Stock insuficiente para ${product.name}.`);
+      }
       const discount = item.discount ?? 0;
       const subtotal = product.price * item.quantity - discount;
       if (discount < 0 || subtotal < 0) throw new Error('El descuento no es válido.');
@@ -510,6 +513,84 @@ export async function openMobileDb(db: SqlDb) {
     );
     return rows.map(row => JSON.parse(row.workday) as WorkdayExport);
   }
+
+  /**
+   * Jornadas ya cerradas, de la más reciente a la más antigua. Solo lee el
+   * resumen de cada una; el archivo completo se pide con `getExport`. Ninguna
+   * se borra.
+   */
+  async function listExports(query: { from?: string; page: number; pageSize: number }) {
+    const rows = `FROM exports e, json_each(e.workdays) w
+       WHERE substr(json_extract(w.value, '$.shift.opened_at'), 1, 10) >= $1`;
+    const from = query.from ?? '';
+    const [count] = await db.select<{ total: number }[]>(`SELECT COUNT(*) AS total ${rows}`, [from]);
+    const items = await db.select<{
+      export_id: string; date: string; closed_at: string; sales: number; amount: number; confirmed: number;
+    }[]>(
+      `SELECT json_extract(w.value, '$.export_id') AS export_id,
+              substr(json_extract(w.value, '$.shift.opened_at'), 1, 10) AS date,
+              json_extract(w.value, '$.shift.closed_at') AS closed_at,
+              COALESCE(json_extract(w.value, '$.summary.sales_count'), 0) AS sales,
+              COALESCE(json_extract(w.value, '$.summary.sales_total'), 0) AS amount,
+              json_extract(w.value, '$.shift.id') IN (
+                SELECT a.value
+                FROM json_each((SELECT payload FROM snapshots ORDER BY id DESC LIMIT 1), '$.applied_shift_ids') a
+              ) AS confirmed
+       ${rows} ORDER BY e.id DESC, w.key DESC LIMIT $2 OFFSET $3`,
+      [from, query.pageSize, (query.page - 1) * query.pageSize],
+    );
+    return {
+      total: count?.total ?? 0,
+      items: items.map(item => ({
+        exportId: item.export_id,
+        date: item.date,
+        closedAt: item.closed_at,
+        sales: item.sales,
+        amount: item.amount,
+        confirmed: Boolean(item.confirmed),
+      })),
+    };
+  }
+
+  /** Una jornada cerrada completa, para volver a enviarla. */
+  async function getExport(exportId: string): Promise<WorkdayExport> {
+    const [row] = await db.select<{ workday: string }[]>(
+      `SELECT w.value AS workday FROM exports e, json_each(e.workdays) w
+       WHERE json_extract(w.value, '$.export_id') = $1 LIMIT 1`,
+      [exportId],
+    );
+    if (!row) throw new Error('No se encontró esa jornada en el celular.');
+    return JSON.parse(row.workday) as WorkdayExport;
+  }
+
+  /**
+   * ID del vendedor dueño de lo que todavía no está confirmado, si es distinto
+   * de `workerId`. Cambiarlo dejaría esas ventas a nombre de otro.
+   */
+  async function workerIdConflict(workerId: string): Promise<string | null> {
+    const unsent = await db.select<{ id: number }[]>(
+      `SELECT id FROM sales
+       WHERE id NOT IN (SELECT CAST(sent.key AS INTEGER) FROM exports e, json_each(e.sent_sales) sent)
+       LIMIT 1`,
+    );
+    const unconfirmed = await unconfirmedExports();
+    if (unsent.length === 0 && unconfirmed.length === 0) return null;
+    const owners = await db.select<{ id: string }[]>(
+      `SELECT value AS id FROM meta WHERE key = 'worker_id'
+       UNION SELECT worker_id FROM visits
+       UNION SELECT created_by FROM customers WHERE created_by IS NOT NULL`,
+    );
+    const known = [...unconfirmed.map(workday => workday.worker.id), ...owners.map(row => row.id)];
+    return known.find(id => id !== workerId) ?? null;
+  }
+
+  const rememberWorkerId = (workerId: string) => writable(async () => {
+    await db.execute(
+      `INSERT INTO meta (key, value) VALUES ('worker_id', $1)
+       ON CONFLICT (key) DO UPDATE SET value = excluded.value`,
+      [workerId],
+    );
+  });
 
   /** Genera las jornadas pendientes. Quedan marcadas como enviadas al guardarse. */
   const closeWorkday = (
@@ -699,7 +780,7 @@ export async function openMobileDb(db: SqlDb) {
   return {
     exportBackup, restoreBackup, isRestoreIncomplete,
     listProducts, listSales, listSalesPage, getSale, createSale, voidSale,
-    pendingWork, lastExport, unconfirmedExports, closeWorkday, applyInventory,
+    pendingWork, lastExport, unconfirmedExports, listExports, getExport, workerIdConflict, rememberWorkerId, closeWorkday, applyInventory,
     listStores, saveStore, listReports, saveReports,
   };
 }

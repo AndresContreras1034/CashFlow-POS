@@ -308,6 +308,24 @@ export async function getPendingSummary(reports: WorkerStoreReport[]) {
   };
 }
 
+export async function listWorkdayExports(query: { from?: string; page: number; pageSize: number }) {
+  return (await db()).listExports(query);
+}
+
+export async function getWorkdayExport(exportId: string) {
+  return (await db()).getExport(exportId);
+}
+
+/** Guarda quién usa el celular, si no deja ventas de otro vendedor sin confirmar. */
+export async function claimWorkerId(workerId: string): Promise<void> {
+  const database = await db();
+  const other = await database.workerIdConflict(workerId);
+  if (other) {
+    throw new Error(`Este celular tiene ventas sin confirmar del ID "${other}". Usa ese ID o avisa al administrador.`);
+  }
+  await database.rememberWorkerId(workerId);
+}
+
 export async function closeWorkday(
   worker: WorkerProfile,
   reports: WorkerStoreReport[],

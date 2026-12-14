@@ -19,3 +19,6 @@
 # If you keep the line number information, uncomment this to
 # hide the original source file name.
 #-renamesourcefileattribute SourceFile
+# El complemento «Compartir» se crea por nombre desde Rust.
+-keep class com.toonk.pos.SharePlugin { *; }
+-keep class com.toonk.pos.ShareArgs { *; }
