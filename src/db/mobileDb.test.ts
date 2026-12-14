@@ -1,7 +1,7 @@
 // Corre contra un SQLite real: el que trae Node.
 // @ts-expect-error El proyecto no incluye los tipos de Node.
 import { DatabaseSync } from 'node:sqlite';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { MOCK_CATALOG, MOCK_STORES } from '../test/fixtures';
 import { previewImport } from '../utils/workday';
 import { MIGRATIONS, migrate, openMobileDb, parseMobileBackup, type SqlDb } from './mobileDb';
@@ -54,6 +54,26 @@ describe('base de datos del celular', () => {
     expect((await sell(3, 'intento-1')).id).toBe(sale.id);
     expect(await db.listSales()).toHaveLength(1);
     expect(await stock()).toBe(7);
+  });
+
+  it('al cerrar varios días atrasados marca cada venta con su jornada', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      vi.setSystemTime(new Date('2026-12-07T15:00:00Z'));
+      const first = await sell(1);
+      vi.setSystemTime(new Date('2026-12-08T15:00:00Z'));
+      const second = await sell(2);
+      const workdays = await db.closeWorkday(worker, [], MOCK_STORES);
+      expect(workdays).toHaveLength(2);
+      const [row] = await sql.select<{ sent_sales: string }[]>('SELECT sent_sales FROM exports');
+      expect(JSON.parse(row.sent_sales)).toEqual({
+        [first.id]: workdays[0].shift.id,
+        [second.id]: workdays[1].shift.id,
+      });
+      expect((await db.pendingWork([])).sales).toHaveLength(0);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('conserva los datos al volver a abrir la app', async () => {

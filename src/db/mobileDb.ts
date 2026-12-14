@@ -510,11 +510,12 @@ export async function openMobileDb(db: SqlDb) {
     if (workdays.length === 0) throw new Error('No hay ventas ni visitas nuevas para enviar.');
 
     const sentSales: Record<number, string> = {};
+    // El id de cada venta exportada es `sale-<jornada>-<id local>`: se recorre
+    // una sola vez, sin cruzar todas las ventas con todas las jornadas.
     for (const workday of workdays) {
-      for (const sale of sales) {
-        if (workday.sales.some(item => item.id === `sale-${workday.shift.id}-${sale.id}`)) {
-          sentSales[sale.id] = workday.shift.id;
-        }
+      const prefix = `sale-${workday.shift.id}-`;
+      for (const item of workday.sales) {
+        sentSales[Number(item.id.slice(prefix.length))] = workday.shift.id;
       }
     }
     await db.execute(
