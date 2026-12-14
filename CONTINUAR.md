@@ -82,6 +82,28 @@ Luego, en el celular: vender sin internet, venta con descuento en tienda de ruta
 anulación, cerrar la jornada, respaldo y restauración. Importar el archivo en el
 PC: debe entrar con 0 rechazos.
 
+**Vincular el celular antes de la primera importación.** La app ya firma las
+jornadas, y el PC rechaza un archivo firmado por un celular sin vincular, aunque
+«Exigir firma» esté apagado. Al importar la primera, comparar la huella de la
+vista previa con la que muestra el celular en «Cerrar jornada» y vincularlo.
+
+**Al reinstalar la app** se crea otra clave, pero `source.device_id` sigue siendo
+`movil-<id del vendedor>`: el PC dirá que la clave no coincide hasta revocar el
+vínculo anterior y vincular de nuevo. Lo mismo pasa si el mismo vendedor usa otro
+celular (no puede tener dos vinculados a la vez).
+
+**Diferencias de la firma frente a `FIRMA-JORNADAS.md`** (anotadas, sin cambiar):
+
+- `source.device_id` es `movil-<id del vendedor>`, no uno por instalación como
+  pide el contrato. Cambiarlo afecta cómo el PC evita duplicados: hay que
+  acordarlo antes con el lado del PC.
+- La semilla de la clave queda sin cifrar en el almacenamiento privado de la app
+  (`no_backup`); el contrato pide Android Keystore o almacenamiento cifrado.
+- `catalog_snapshot_id` es el del inventario cargado **al cerrar** la jornada.
+  Si se recibe un inventario nuevo después de vender y antes de cerrar, el PC
+  compara contra precios distintos a los de la venta y muestra avisos (no
+  bloquea la importación).
+
 ### 3. Publicar el PC (hace falta el usuario)
 
 Probar el `.exe` del borrador 0.1.3 en un equipo de prueba, ensayar actualización y
