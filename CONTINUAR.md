@@ -28,6 +28,8 @@ Encontrado al probar, **sin cambiar** (decidir si se quiere así):
   `!workerMobile`).
 - El vendedor **no puede anular** una venta desde el celular
   (`SalesHistory.tsx`, `!workerView`).
+- El celular muestra «Imprimir al confirmar», pero no hay impresión en Android
+  (visto en el código, no probado): convendría ocultar la casilla.
 - Tras cerrar la jornada, la tarjeta de respaldo sigue diciendo «N venta(s) sin
   enviar» hasta salir de la pantalla.
 - En `Download` del emulador había una jornada del 9 de diciembre con 0 bytes.
