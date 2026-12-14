@@ -86,6 +86,10 @@ export function WorkerDayPanel({ worker, reports, stores }: Props) {
   }
 
   const nothingPending = !summary || (summary.sales === 0 && summary.reports === 0);
+  // «La última» no basta si quedó atrás una jornada que el PC no ha confirmado.
+  const olderUnconfirmed = summary?.unconfirmed.some(
+    workday => !summary.lastExport.some(last => last.export_id === workday.export_id),
+  );
 
   return (
     <>
@@ -117,6 +121,16 @@ export function WorkerDayPanel({ worker, reports, stores }: Props) {
             onClick={() => void run(() => exportWorkdays(summary.lastExport))}
           >
             Volver a guardar la última
+          </button>
+        )}
+        {summary && olderUnconfirmed && (
+          <button
+            type="button"
+            className="worker-portal-file"
+            disabled={busy}
+            onClick={() => void run(() => exportWorkdays(summary.unconfirmed))}
+          >
+            Guardar todas las sin confirmar ({summary.unconfirmed.length})
           </button>
         )}
         {fingerprint && (

@@ -489,6 +489,23 @@ export async function openMobileDb(db: SqlDb) {
     return row?.snapshot_id ?? undefined;
   }
 
+  /**
+   * Jornadas cerradas que el último inventario del PC todavía no incluye, para
+   * volver a guardarlas si un archivo no llegó. Repetirlas no duplica ventas:
+   * el PC reconoce cada jornada.
+   */
+  async function unconfirmedExports(): Promise<WorkdayExport[]> {
+    const applied = await db.select<{ shift_id: string }[]>(
+      `SELECT value AS shift_id
+       FROM json_each((SELECT payload FROM snapshots ORDER BY id DESC LIMIT 1), '$.applied_shift_ids')`,
+    );
+    const confirmed = new Set(applied.map(row => row.shift_id));
+    const rows = await db.select<{ workdays: string }[]>('SELECT workdays FROM exports ORDER BY id');
+    return rows
+      .flatMap(row => JSON.parse(row.workdays) as WorkdayExport[])
+      .filter(workday => !confirmed.has(workday.shift.id));
+  }
+
   /** Genera las jornadas pendientes. Quedan marcadas como enviadas al guardarse. */
   const closeWorkday = (
     worker: WorkerProfile,
@@ -677,7 +694,7 @@ export async function openMobileDb(db: SqlDb) {
   return {
     exportBackup, restoreBackup, isRestoreIncomplete,
     listProducts, listSales, listSalesPage, getSale, createSale, voidSale,
-    pendingWork, lastExport, closeWorkday, applyInventory,
+    pendingWork, lastExport, unconfirmedExports, closeWorkday, applyInventory,
     listStores, saveStore, listReports, saveReports,
   };
 }

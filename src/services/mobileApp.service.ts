@@ -304,6 +304,7 @@ export async function getPendingSummary(reports: WorkerStoreReport[]) {
       .reduce((sum, sale) => sum + sale.total, 0),
     reports: pending.reports.length,
     lastExport: await database.lastExport(),
+    unconfirmed: await database.unconfirmedExports(),
   };
 }
 
