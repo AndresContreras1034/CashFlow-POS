@@ -14,6 +14,19 @@ insuficiente» si el producto no permite stock negativo. Antes de usar este APK
 con ventas reales, instalar en el PC la versión que acepta las ventas de jornada
 en negativo.
 
+## Probado en el emulador después (2026-12-14, `f6a5817`, con 11.000 ventas)
+
+Bien: restaurar un respaldo en el dispositivo, instalar encima sin perder datos,
+crear tienda, informe de visita, jornadas sin confirmar, compartir (el menú abre
+con el adjunto de 19 kB), historial (65 ms con 365 jornadas), aviso de 3 días,
+venta sin existencias y configuración por archivo. Jornada unos 250 ms e Inicio
+unos 300 ms con un año de datos.
+
+Sin probar: el correo precargado dentro de Gmail (el emulador no tiene cuenta),
+un celular real y la importación en el PC.
+
+El emulador `Pixel_4` ya no existía; se creó `CashFlowPrueba`.
+
 ## Probado en el emulador (2026-12-14, x86_64, `3cfe101`, sin red)
 
 | Prueba | Resultado |
