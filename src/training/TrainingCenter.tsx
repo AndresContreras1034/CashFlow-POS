@@ -16,6 +16,8 @@ import {
   PASS_SCORE, completedCount, isModuleDone, loadProgress, markLessonRead, modulePercent,
   recordQuiz, resetProgress, saveProgress, scorePercent, type TrainingProgress,
 } from './progress';
+import { Icon } from './icons';
+import { MobileTrainingHome, MobileTrainingModule } from './MobileTraining';
 import './training.css';
 
 type Tab = 'path' | 'glossary';
@@ -53,6 +55,40 @@ export default function TrainingCenter() {
   };
 
   useEffect(() => () => stopSpeaking(), []);
+
+  if (phone) {
+    const record = (score: number) => update(recordQuiz(progress, current!.id, current!.lessons.length, score));
+    return (
+      <div className="training-page">
+        {current && current.audience === 'movil' ? (
+          <MobileTrainingModule
+            key={current.id}
+            module={current}
+            progress={progress}
+            onProgress={update}
+            onBack={() => openModule(null)}
+            quiz={(
+              <Quiz
+                key={current.id}
+                questions={current.quiz}
+                previousBest={progress[current.id]?.score ?? null}
+                onFinish={record}
+                allRead={(progress[current.id]?.lessons.length ?? 0) >= current.lessons.length}
+              />
+            )}
+          />
+        ) : (
+          <MobileTrainingHome
+            progress={progress}
+            onOpen={openModule}
+            showGlossary={tab === 'glossary'}
+            onTab={setTab}
+            glossary={<Glossary query={glossaryQuery} onQuery={setGlossaryQuery} />}
+          />
+        )}
+      </div>
+    );
+  }
 
   if (current) {
     return (
@@ -92,7 +128,7 @@ export default function TrainingCenter() {
       </header>
 
       <div className="training-switch" role="tablist" aria-label="Dónde vas a usar el programa">
-        {([['pc', '💻 En el computador'], ['movil', '📱 En el celular']] as const).map(([value, label]) => (
+        {([['pc', 'En el computador'], ['movil', 'En el celular']] as const).map(([value, label]) => (
           <button
             key={value}
             type="button"
@@ -124,9 +160,9 @@ export default function TrainingCenter() {
               return (
                 <li key={module.id}>
                   <button type="button" className={`training-card${finished ? ' is-done' : ''}`} onClick={() => openModule(module.id)}>
-                    <span className="training-card__num" aria-hidden="true">{finished ? '✓' : index + 1}</span>
+                    <span className="training-card__num" aria-hidden="true">{finished ? <Icon name="check" size={18} /> : index + 1}</span>
                     <span className="training-card__body">
-                      <strong>{module.icon} {module.title}</strong>
+                      <strong><Icon name={module.icon} size={17} /> {module.title}</strong>
                       <small>{module.goal}</small>
                       <span className="training-card__meta">
                         {module.lessons.length} lecciones · {module.minutes} min
@@ -169,7 +205,7 @@ function Glossary({ query, onQuery }: { query: string; onQuery: (value: string) 
   return (
     <section className="training-glossary" aria-label="Glosario">
       <label className="training-search">
-        <span aria-hidden="true">⌕</span>
+        <Icon name="search" size={18} />
         <input
           type="search"
           value={query}
@@ -268,12 +304,12 @@ function ModuleView({ module, progress, onProgress, onBack, onTerm, phone }: Mod
 
   return (
     <article className="training-module">
-      <button type="button" className="training-back" onClick={onBack}>← Todos los módulos</button>
+      <button type="button" className="training-back" onClick={onBack}><Icon name="prev" size={16} /> Todos los módulos</button>
       <header className="training-module__head">
-        <h1>{module.icon} {module.title}</h1>
+        <h1><Icon name={module.icon} size={24} /> {module.title}</h1>
         <p>{module.goal}</p>
         <span className="training-card__meta">
-          {module.lessons.length} lecciones · {module.minutes} min · {finished ? 'Completado ✓' : `${modulePercent(progress, module.id, module.lessons.length)} %`}
+          {module.lessons.length} lecciones · {module.minutes} min · {finished ? 'Completado' : `${modulePercent(progress, module.id, module.lessons.length)} %`}
         </span>
       </header>
 
@@ -311,12 +347,12 @@ function ModuleView({ module, progress, onProgress, onBack, onTerm, phone }: Mod
                   <strong>{sim.title}</strong>
                   <small>{sim.summary}</small>
                   <span className="training-sim-card__status">
-                    {simProgress[sim.id]?.watched ? '✓ Visto' : ''}{simProgress[sim.id]?.watched && simProgress[sim.id]?.practiced ? ' · ' : ''}{simProgress[sim.id]?.practiced ? '✓ Practicado' : ''}
+                    {simProgress[sim.id]?.watched ? 'Visto' : ''}{simProgress[sim.id]?.watched && simProgress[sim.id]?.practiced ? ' · ' : ''}{simProgress[sim.id]?.practiced ? 'Practicado' : ''}
                   </span>
                 </div>
                 <div className="training-practice__actions">
-                  <button type="button" className="training-primary" onClick={() => setOpenSim({ id: sim.id, mode: 'watch' })}>👀 Mírame</button>
-                  <button type="button" className="training-secondary" onClick={() => setOpenSim({ id: sim.id, mode: 'try' })}>✋ Hazlo tú</button>
+                  <button type="button" className="training-primary" onClick={() => setOpenSim({ id: sim.id, mode: 'watch' })}><Icon name="eye" size={16} /> Mírame</button>
+                  <button type="button" className="training-secondary" onClick={() => setOpenSim({ id: sim.id, mode: 'try' })}><Icon name="hand" size={16} /> Hazlo tú</button>
                 </div>
               </div>
             )
@@ -326,14 +362,14 @@ function ModuleView({ module, progress, onProgress, onBack, onTerm, phone }: Mod
 
       {canSpeak() && (
         <div className="training-voice">
-          <span>🔊 Voz</span>
+          <span><Icon name="sound" size={16} /> Voz</span>
           {voices.length > 0 && (
             <label>
               Voz
               <select value={voiceName ?? ''} onChange={event => chooseVoice(event.target.value)}>
                 <option value="">Automática (la más natural)</option>
                 {voices.map(voice => (
-                  <option key={voice.name} value={voice.name}>{isNaturalVoice(voice) ? '★ ' : ''}{voice.name}</option>
+                  <option key={voice.name} value={voice.name}>{isNaturalVoice(voice) ? '* ' : ''}{voice.name}</option>
                 ))}
               </select>
             </label>
@@ -349,7 +385,7 @@ function ModuleView({ module, progress, onProgress, onBack, onTerm, phone }: Mod
           <button type="button" className="training-secondary" onClick={testVoice}>Probar voz</button>
           <small>
             {voices.some(isNaturalVoice)
-              ? 'Las voces con ★ suenan más naturales.'
+              ? 'Las voces con * suenan más naturales.'
               : 'Tu equipo solo tiene voces básicas. En Windows 11 puedes añadir voces naturales en Configuración → Accesibilidad → Narrador.'}
           </small>
         </div>
@@ -367,7 +403,7 @@ function ModuleView({ module, progress, onProgress, onBack, onTerm, phone }: Mod
                   aria-pressed={speaking === index}
                   onClick={() => toggleSpeech(index)}
                 >
-                  {speaking === index ? '⏹ Detener' : '▶ Escuchar'}
+                  {speaking === index ? 'Detener' : 'Escuchar'}
                 </button>
               )}
             </div>
@@ -385,7 +421,7 @@ function ModuleView({ module, progress, onProgress, onBack, onTerm, phone }: Mod
               onClick={() => markRead(index)}
               disabled={read.includes(index)}
             >
-              {read.includes(index) ? '✓ Entendido' : 'Marcar como entendido'}
+              {read.includes(index) ? 'Entendido' : 'Marcar como entendido'}
             </button>
           </li>
         ))}
@@ -397,7 +433,7 @@ function ModuleView({ module, progress, onProgress, onBack, onTerm, phone }: Mod
         <div className="training-practice__actions">
           {module.tourId && !phone && getTour(module.tourId) && (
             <button type="button" className="training-primary" onClick={() => void startTour(module.tourId!)}>
-              ▶ Tutorial guiado sobre la pantalla
+              Tutorial guiado sobre la pantalla
             </button>
           )}
           {(module.audience === 'pc' || isMobileApp() || phone) && (

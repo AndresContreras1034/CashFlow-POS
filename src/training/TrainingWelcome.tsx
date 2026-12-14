@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useMobileLayout } from '../utils/mobileMode';
 import { modulesFor } from './content';
+import { Icon } from './icons';
 import { canSpeak } from './narration';
 import { recordWelcomeChoice, shouldShowWelcome } from './progress';
 
@@ -49,7 +50,7 @@ export function TrainingWelcome() {
   return (
     <div className="training-welcome" role="dialog" aria-modal="true" aria-labelledby="training-welcome-title">
       <div className="training-welcome__panel">
-        <span className="training-welcome__icon" aria-hidden="true">🎓</span>
+        <span className="training-welcome__icon"><Icon name="cap" size={40} /></span>
         <h2 id="training-welcome-title">Bienvenido a CashFlow POS</h2>
         <p>
           ¿Quieres hacer la <strong>capacitación</strong>? Son lecciones cortas{canSpeak() ? ' con voz' : ''}, práctica

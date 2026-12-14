@@ -36,7 +36,7 @@ Tabla: Funciones que el vendedor no tiene en el celular
 ### Qué necesitas
 
 - La aplicación instalada en tu celular Android.
-- Tu **ID de vendedor**, que te da el administrador.
+- Tu **archivo de configuración**: el administrador te crea como vendedor en el PC y te lo manda.
 - El archivo de inventario que genera el administrador.
 - Una forma de enviarle archivos, por ejemplo correo o mensajería.
 
@@ -56,9 +56,9 @@ Tabla: Uso de internet según la tarea
 
 ### Configurar el celular
 
-La primera vez aparece la pantalla **Configura tu celular**. Puedes cargar un archivo del administrador o escribir tus datos.
+La primera vez aparece la pantalla **Configura tu celular**. La aplicación no funciona hasta que cargas el archivo que genera el administrador; no se pueden escribir los datos a mano.
 
-### Con el archivo de configuración
+### Cargar el archivo de configuración
 
 1. Guarda en tu celular el archivo que te mandó el administrador.
 2. Toca **Cargar archivo de configuración** y escógelo.
@@ -67,7 +67,7 @@ La primera vez aparece la pantalla **Configura tu celular**. Puedes cargar un ar
 
 El correo queda puesto para **Compartir la última jornada**. El nombre y el teléfono del negocio salen en tus facturas en PDF.
 
-Si escribes los datos a mano, o el archivo no trae teléfono, las facturas salen sin teléfono. Los datos del negocio no van en el respaldo: en un celular nuevo carga otra vez el archivo de configuración.
+**La aplicación no ofrece cambiar el nombre ni el ID después.** Si vienen mal, avisa al administrador antes de empezar a vender. Si el archivo no trae teléfono, las facturas salen sin teléfono. Los datos del negocio no van en el respaldo: en un celular nuevo carga otra vez el archivo de configuración.
 
 Tabla: Errores al cargar la configuración
 
@@ -78,25 +78,6 @@ Tabla: Errores al cargar la configuración
 | **La configuración es de una versión más nueva.** | Actualiza la aplicación |
 | **Datos incompletos o inválidos** | Pide al administrador que lo genere de nuevo |
 | **Este celular tiene ventas sin confirmar del ID** y el código | Usa ese ID o avisa al administrador |
-
-### Escribiendo los datos
-
-Tabla: Campos de la pantalla de configuración
-
-| Campo o botón | Qué significa |
-|---|---|
-| **Tu nombre** | Tu nombre completo. Aparece en el saludo y en tus jornadas. Máximo 100 caracteres |
-| **Tu ID de vendedor** | El código que creó el administrador para ti, por ejemplo `w1`. Máximo 100 caracteres |
-| **Empezar** | Guarda los datos y abre la aplicación |
-
-1. Escribe tu nombre.
-2. Escribe tu ID exactamente como te lo dieron, respetando mayúsculas y minúsculas.
-3. Revisa los dos datos.
-4. Toca **Empezar**.
-
-**La aplicación no ofrece cambiar el nombre ni el ID después.** Si te equivocas de ID, el administrador no podrá relacionar tu jornada con tu perfil: avísale antes de empezar a vender.
-
-Si falta un dato aparece **Escribe tu ID y tu nombre.** Si aparece **El celular no pudo guardar tus datos.**, libera espacio en el celular e intenta otra vez.
 
 ### La invitación a la capacitación
 
@@ -585,7 +566,7 @@ Haz al menos un respaldo cada día que vendas. Si no se puede guardar, aparece *
 
 Solo funciona en un celular nuevo o con la aplicación recién instalada, sin ventas, visitas, tiendas ni jornadas.
 
-1. Abre la aplicación y escribe **el mismo nombre y el mismo ID** de antes.
+1. Abre la aplicación y carga tu archivo de configuración, con **el mismo ID** de antes.
 2. No vendas ni crees tiendas todavía.
 3. Toca **Jornada**.
 4. Toca **Restaurar en un celular nuevo** y escoge el respaldo. Sirven los **.json.gz** y los **.json** guardados con versiones anteriores.
