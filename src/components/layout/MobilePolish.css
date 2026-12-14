@@ -126,7 +126,7 @@
 }
 
 .mobile-layout .sales-catalog button:disabled { cursor: not-allowed; opacity: .5; }
-.mobile-layout .sales-catalog-info { display: grid; gap: 3px; }
+.mobile-layout .sales-catalog-info { display: grid; grid-template-columns: minmax(0, 1fr); gap: 3px; overflow-wrap: anywhere; }
 .mobile-layout .sales-catalog-info strong { font-size: 14px; }
 .mobile-layout .sales-catalog-info small { color: var(--text-muted); font-size: 12px; }
 .mobile-layout .sales-catalog-price { font-size: 14px; font-weight: 700; white-space: nowrap; }
@@ -666,8 +666,9 @@
 /* Sin más páginas, la paginación sobra. */
 .mobile-layout .sales-history-pagination:not(:has(button:not(:disabled))) { display: none; }
 
-/* El carrito cubre la app: no necesita un margen superior extra. */
+/* El carrito cubre la app: su cabecera deja libre la barra de estado. */
 .mobile-layout .sales-page .sales-mobile-cart { padding-top: 0; }
+.mobile-layout .sales-page .sales-mobile-cart-header { padding-top: env(safe-area-inset-top); min-height: calc(56px + env(safe-area-inset-top)); }
 
 .mobile-layout .sales-page .sales-mobile-cart { padding-bottom: 0; }
 
@@ -684,3 +685,45 @@
   color: var(--success);
   font-weight: 700;
 }
+
+/* ---------- Pantallas angostas o letra grande ---------- */
+
+/* El precio baja: al lado, el nombre del producto quedaba en una columna mínima. */
+@media (max-width: 420px) {
+  .mobile-layout .sales-page .sales-catalog button { grid-template-columns: 44px minmax(0, 1fr) 34px; row-gap: 4px; }
+  .mobile-layout .sales-page .sales-catalog button > .m-avatar { grid-area: 1 / 1 / span 2; }
+  .mobile-layout .sales-page .sales-catalog-info { grid-area: 1 / 2; }
+  .mobile-layout .sales-page .sales-catalog-price { grid-area: 2 / 2; justify-self: start; }
+  .mobile-layout .sales-page .sales-catalog-add { grid-area: 1 / 3 / span 2; }
+}
+
+.mobile-layout .inventory-page button[aria-expanded] { min-height: 40px; }
+
+.mobile-layout .sales-history-chip { white-space: nowrap; }
+
+/* Detalle de venta: un nombre largo empujaba los precios fuera de la pantalla. */
+.mobile-layout .sales-history-modal { padding-bottom: calc(24px + env(safe-area-inset-bottom)); }
+.mobile-layout .sales-history-page--worker .sales-history-modal .sales-history-table td:first-child { overflow-wrap: anywhere; }
+.mobile-layout .sales-history-page--worker .sales-history-modal .sales-history-table td:not(:first-child) { white-space: nowrap; }
+/* El total de descuentos sale debajo: en pantallas angostas la columna sobra. */
+@media (max-width: 420px) {
+  .mobile-layout .sales-history-page--worker .sales-history-modal .sales-history-table :is(th, td):nth-child(4) { display: none; }
+}
+
+/* El borde lo pone la caja: el del campo quedaba doble. */
+.mobile-layout .worker-portal-store-search input { border: 0; }
+
+.mobile-layout .training-footer :is(a, button) { display: inline-flex; min-height: 40px; align-items: center; }
+
+/* Inventario: una palabra larga no cabe en su columna. */
+.mobile-layout .product-info { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
+.mobile-layout td.cell-product, .mobile-layout td.cell-product > * { min-width: 0; }
+
+/* Seis pestañas en 320 px: los nombres se montaban unos sobre otros. */
+@media (max-width: 340px) {
+  .mobile-layout .mobile-layout__tabs { padding-inline: 0; }
+  .mobile-layout .mobile-layout__tabs .mobile-layout__tab { font-size: 8.5px; letter-spacing: -.01em; }
+}
+
+/* La huella se dicta al administrador: que no se parta a la mitad. */
+.mobile-layout .worker-portal-transfer small > strong { white-space: nowrap; }

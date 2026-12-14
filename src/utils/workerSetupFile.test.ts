@@ -13,9 +13,14 @@ const file = (patch: Record<string, unknown> = {}) => JSON.stringify({
 describe('parseWorkerSetup', () => {
   it('lee el archivo del PC, con o sin correo', () => {
     expect(parseWorkerSetup(file())).toEqual({
-      worker: { id: 'w1', name: 'Andrés Rojas' }, adminEmail: 'a@b.com', businessName: 'Negocio',
+      worker: { id: 'w1', name: 'Andrés Rojas' }, adminEmail: 'a@b.com', businessName: 'Negocio', businessPhone: '',
     });
     expect(parseWorkerSetup(file({ admin_email: null })).adminEmail).toBeNull();
+  });
+
+  it('el teléfono del negocio es opcional', () => {
+    expect(parseWorkerSetup(file({ business_phone: ' 601 000 0000 ' })).businessPhone).toBe('601 000 0000');
+    expect(parseWorkerSetup(file({ business_phone: null })).businessPhone).toBe('');
   });
 
   it('rechaza lo que no es una configuración válida', () => {

@@ -14,3 +14,16 @@ export function saveWorkerProfile(id: string, name: string): void {
   if (!profile.id || !profile.name) throw new Error('Escribe tu ID y tu nombre.');
   if (!writeStored(KEY, profile)) throw new Error('El celular no pudo guardar tus datos.');
 }
+
+const BUSINESS_KEY = 'cashflow.mobile.business';
+
+export interface MobileBusiness {
+  name: string;
+  phone: string;
+}
+
+/** Datos del negocio que llegan en el archivo de configuración. */
+export const getMobileBusiness = (): MobileBusiness =>
+  readStored<MobileBusiness>(BUSINESS_KEY) ?? { name: '', phone: '' };
+
+export const saveMobileBusiness = (business: MobileBusiness): boolean => writeStored(BUSINESS_KEY, business);

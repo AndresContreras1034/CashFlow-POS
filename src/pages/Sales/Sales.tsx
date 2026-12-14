@@ -707,7 +707,7 @@ export default function Sales() {
                 ))}
             </select>
             {assignedStores.length === 0 && (
-              <small>Asigna o crea una tienda desde Visitas antes de vender.</small>
+              <small>Antes de vender, crea una tienda en Visitas.</small>
             )}
           </label>
         )}

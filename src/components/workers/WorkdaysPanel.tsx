@@ -6,6 +6,7 @@ import { WorkerPerformanceChart, type WorkerTrendPoint } from '../reports/Worker
 import { WorkdayRouteSummary } from './WorkdayRouteSummary';
 import '../../components/reports/ReportsComponents.css';
 import { savePurchasePdf } from '../../services/purchases.service';
+import { getSettings } from '../../services/settings.service';
 import { errorMessage } from '../../utils/audit';
 import { formatMoney, MONEY_DEFAULTS } from '../../utils/format';
 import {
@@ -185,7 +186,7 @@ export function WorkdaysPanel({ workers, selectedWorker, onSelectWorker }: Workd
     setIsSavingPdf(true);
     setPdfError(null);
     try {
-      const pdf = createWorkdayInvoicesPdf(documents, invoiceOrientation);
+      const pdf = createWorkdayInvoicesPdf(documents, invoiceOrientation, await getSettings());
       const bytes = new Uint8Array(pdf.output('arraybuffer'));
       if (bytes.length === 0 || bytes.length > 20 * 1024 * 1024) {
         throw new Error('El PDF está vacío o supera el límite de 20 MB.');

@@ -1,15 +1,19 @@
 .worker-setup {
-  display: grid;
-  min-height: 100dvh;
-  place-items: center;
+  /* La app no desplaza el documento: sin esto, con pantalla pequeña o letra
+     grande, el botón de guardar quedaba fuera y no se podía alcanzar. */
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  overflow-y: auto;
   box-sizing: border-box;
-  padding: 24px;
+  /* Sin quedar debajo de la barra de estado ni de la de gestos. */
+  padding: calc(24px + env(safe-area-inset-top)) 24px calc(32px + env(safe-area-inset-bottom));
   background: var(--bg-base);
   color: var(--text-primary);
   font-family: var(--font-sans);
 }
 
-.worker-setup form { display: grid; width: min(100%, 360px); gap: 14px; }
+.worker-setup form { display: grid; width: min(100%, 360px); margin: auto; gap: 14px; }
 .worker-setup img { width: 140px; justify-self: center; }
 .worker-setup h1 { margin: 0; font-size: 24px; text-align: center; }
 .worker-setup p { margin: 0; color: var(--text-secondary); font-size: 14px; text-align: center; }

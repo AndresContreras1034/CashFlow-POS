@@ -6,6 +6,8 @@ export interface WorkerSetup {
   worker: { id: string; name: string };
   adminEmail: string | null;
   businessName: string;
+  /** Opcional: sin él, la factura no imprime teléfono. */
+  businessPhone: string;
 }
 
 const invalid = () => new Error('El archivo de configuración tiene datos incompletos o inválidos.');
@@ -26,6 +28,7 @@ export function parseWorkerSetup(raw: string): WorkerSetup {
     worker?: { id?: unknown; name?: unknown };
     admin_email?: unknown;
     business_name?: unknown;
+    business_phone?: unknown;
   } | null;
   try {
     value = JSON.parse(raw);
@@ -49,5 +52,6 @@ export function parseWorkerSetup(raw: string): WorkerSetup {
     },
     adminEmail: typeof email === 'string' ? email.trim() : null,
     businessName: typeof value.business_name === 'string' ? value.business_name.trim().slice(0, 120) : '',
+    businessPhone: typeof value.business_phone === 'string' ? value.business_phone.trim().slice(0, 60) : '',
   };
 }
