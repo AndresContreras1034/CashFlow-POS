@@ -318,6 +318,12 @@ async fn import_workday_sales_inner(
         .bind(format!("workday-device:{device_id}"))
         .execute(&mut *tx)
         .await?;
+    // Un vendedor nuevo queda registrado con el nombre que trae su celular.
+    sqlx::query("INSERT INTO field_workers (id, name) VALUES ($1, $2) ON CONFLICT (id) DO NOTHING")
+        .bind(&worker_id)
+        .bind(&worker_name)
+        .execute(&mut *tx)
+        .await?;
     for customer in &envelope.customers_registered {
         register_customer(&mut tx, &device_id, &worker_name, customer)
             .await
@@ -462,12 +468,13 @@ async fn import_workday_sales_inner(
         WorkdayImportError::Internal(format!("Reporte no serializable: {error}"))
     })?;
     sqlx::query(
-        "UPDATE workday_sales_imports SET result = $1
+        "UPDATE workday_sales_imports SET result = $1, payload = $4
          WHERE device_id = $2 AND export_id = $3",
     )
     .bind(serialized_report)
     .bind(&device_id)
     .bind(&export_id)
+    .bind(&payload)
     .execute(&mut *tx)
     .await?;
     tx.commit().await?;

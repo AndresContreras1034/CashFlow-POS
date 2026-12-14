@@ -21,6 +21,7 @@ use modules::developer::router::*;
 use modules::inventory::router::*;
 use modules::licensing::router::*;
 use modules::reports::router::*;
+use modules::field_team::handlers::*;
 use modules::sales::router::*;
 use modules::settings::router::*;
 use modules::stocktake::router::*;
@@ -588,6 +589,12 @@ pub fn run() {
             get_workday_sync_policy,
             set_workday_sync_policy,
             export_inventory_snapshot,
+            list_field_workers,
+            save_field_worker,
+            list_route_stores,
+            assign_route_store,
+            set_field_absence,
+            get_workday_board,
             get_sale,
             list_sales,
             void_sale,
