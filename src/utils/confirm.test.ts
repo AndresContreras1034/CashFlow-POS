@@ -4,7 +4,8 @@ import { askConfirm, runIfConfirmed } from './confirm';
 const dialog = vi.hoisted(() => ({ confirm: vi.fn() }));
 vi.mock('@tauri-apps/plugin-dialog', () => dialog);
 
-beforeEach(() => dialog.confirm.mockReset());
+// Con llaves: si se devuelve el mock, Vitest lo llama al terminar.
+beforeEach(() => { dialog.confirm.mockReset(); });
 
 describe('confirmaciones', () => {
   it('al cancelar no ejecuta la acción', async () => {
