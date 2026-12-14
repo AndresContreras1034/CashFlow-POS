@@ -1,4 +1,5 @@
 /** Datos de la app Android: todo sale de la base SQLite del celular. */
+import { getWorkerProfile } from '../utils/workerProfile';
 import Database from '@tauri-apps/plugin-sql';
 import { openMobileDb, type MobileProduct } from '../db/mobileDb';
 import type {
@@ -351,7 +352,7 @@ export const lastMobileBackupAt = (): string | null => readStored<string>(LAST_B
 
 /** Guarda un archivo con todo lo del celular. false si la persona canceló. */
 export async function exportMobileBackup(): Promise<boolean> {
-  const backup = await (await db()).exportBackup();
+  const backup = await (await db()).exportBackup(new Date(), getWorkerProfile().id);
   const stamp = backup.generated_at.slice(0, 19).replace(/[:T]/g, '-');
   const saved = await saveJsonFile(`cashflow-respaldo-celular-${stamp}.json`, backup);
   if (saved) writeStored(LAST_BACKUP_KEY, backup.generated_at);
@@ -360,7 +361,7 @@ export async function exportMobileBackup(): Promise<boolean> {
 
 /** Solo en un celular sin ventas (nuevo o reinstalado). */
 export async function restoreMobileBackup(raw: unknown): Promise<{ sales: number; generatedAt: string }> {
-  const result = await (await db()).restoreBackup(raw);
+  const result = await (await db()).restoreBackup(raw, getWorkerProfile().id);
   invalidateProducts();
   return result;
 }

@@ -83,8 +83,8 @@ Tabla: Campos de la pantalla de configuración
 
 | Campo o botón | Qué significa |
 |---|---|
-| **Tu nombre** | Tu nombre completo. Aparece en el saludo y en tus jornadas. Máximo 120 caracteres |
-| **Tu ID de vendedor** | El código que creó el administrador para ti, por ejemplo `w1`. Máximo 60 caracteres |
+| **Tu nombre** | Tu nombre completo. Aparece en el saludo y en tus jornadas. Máximo 100 caracteres |
+| **Tu ID de vendedor** | El código que creó el administrador para ti, por ejemplo `w1`. Máximo 100 caracteres |
 | **Empezar** | Guarda los datos y abre la aplicación |
 
 1. Escribe tu nombre.
@@ -588,6 +588,7 @@ Tabla: Errores al restaurar un respaldo
 | **Este celular ya tiene** ventas, visitas, tiendas o jornadas | No se restaura encima. Consulta antes de borrar nada |
 | **La última restauración no terminó** | Vuelve a escoger el mismo archivo |
 | **Una restauración del respaldo quedó a medias** | Termina la restauración antes de vender |
+| **Este respaldo es del vendedor con ID…** | Borra los datos de la aplicación, configúrala con ese ID y restaura otra vez |
 
 ### Copia de mis informes
 

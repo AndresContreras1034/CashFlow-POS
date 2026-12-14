@@ -141,6 +141,8 @@ function serialQueue() {
 /** Respaldo completo del celular: ventas pendientes incluidas. */
 export interface MobileBackup {
   type: 'mobile_backup';
+  /** Falta en los respaldos hechos antes de esta comprobación. */
+  worker_id?: string;
   schema_version: number;
   generated_at: string;
   products: { id: number; barcode: string; name: string; price: number }[];
@@ -669,12 +671,14 @@ export async function openMobileDb(db: SqlDb) {
   }
 
   /** Copia de todas las tablas, para guardarla fuera del celular. */
-  const exportBackup = (now: Date = new Date()) => serial(async (): Promise<MobileBackup> => {
+  const exportBackup = (now: Date = new Date(), workerId?: string) => serial(async (): Promise<MobileBackup> => {
     const all = <T>(table: string) => db.select<T[]>(`SELECT * FROM ${table} ORDER BY rowid`);
     return {
       type: 'mobile_backup',
       schema_version: schemaVersion,
       generated_at: now.toISOString(),
+      // Sin informes ni jornadas, es lo único que dice de quién son las ventas.
+      ...(workerId ? { worker_id: workerId } : {}),
       products: await all('products'),
       sales: await all('sales'),
       snapshots: await all('snapshots'),
@@ -692,10 +696,18 @@ export async function openMobileDb(db: SqlDb) {
   /** true si una restauración se cortó a mitad: hay que volver a restaurar. */
   const isRestoreIncomplete = () => restoreInProgress();
 
-  const restoreBackup = (raw: unknown) => serial(async () => {
+  const restoreBackup = (raw: unknown, workerId?: string) => serial(async () => {
     const backup = parseMobileBackup(raw, schemaVersion);
     // Todo se valida antes de borrar nada, contra las tablas reales.
     await validateBackupRows(backup);
+    // Las ventas sin enviar saldrían a nombre de quien usa este celular.
+    const other = workerId && backupOwners(backup).find(id => id !== workerId);
+    if (other) {
+      throw new Error(
+        `Este respaldo es del vendedor con ID "${other}" y este celular está configurado como "${workerId}". `
+        + 'Borra los datos de la aplicación, configúrala con el ID del respaldo y restaura otra vez.',
+      );
+    }
     // Una restauración cortada se puede repetir; si no, no se pisa trabajo
     // del celular que aún no se ha enviado.
     if (!(await restoreInProgress())) {
@@ -783,6 +795,24 @@ export async function openMobileDb(db: SqlDb) {
     pendingWork, lastExport, unconfirmedExports, listExports, getExport, workerIdConflict, rememberWorkerId, closeWorkday, applyInventory,
     listStores, saveStore, listReports, saveReports,
   };
+}
+
+/** IDs de vendedor que aparecen en un respaldo ya validado. */
+function backupOwners(backup: MobileBackup): string[] {
+  const rows = <T>(table: BackupTable) => backup[table] as T[];
+  const exported = rows<{ workdays: string }>('exports').flatMap(row => {
+    try {
+      return (JSON.parse(row.workdays) as WorkdayExport[]).map(workday => workday.worker.id);
+    } catch {
+      throw new Error('El respaldo está dañado (jornada ilegible).');
+    }
+  });
+  return [
+    backup.worker_id,
+    ...exported,
+    ...rows<{ worker_id: string }>('visits').map(row => row.worker_id),
+    ...rows<{ created_by: string | null }>('customers').map(row => row.created_by),
+  ].filter((id): id is string => Boolean(id));
 }
 
 /** Valida la forma del respaldo antes de tocar la base. */

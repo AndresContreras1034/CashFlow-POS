@@ -1,6 +1,6 @@
-/** Límites de los campos de «Configura tu celular». */
-export const MAX_WORKER_ID = 60;
-export const MAX_WORKER_NAME = 120;
+/** Límites de «Configura tu celular»: los mismos que acepta el PC. */
+export const MAX_WORKER_ID = 100;
+export const MAX_WORKER_NAME = 100;
 
 export interface WorkerSetup {
   worker: { id: string; name: string };

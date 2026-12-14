@@ -23,7 +23,9 @@ describe('parseWorkerSetup', () => {
     expect(() => parseWorkerSetup('{')).toThrow('No se pudo leer');
     expect(() => parseWorkerSetup(file({ format: 'otro' }))).toThrow('no es una configuración');
     expect(() => parseWorkerSetup(file({ format_version: 2 }))).toThrow('más nueva');
-    expect(() => parseWorkerSetup(file({ worker: { id: 'x'.repeat(61), name: 'A' } }))).toThrow('inválidos');
+    expect(parseWorkerSetup(file({ worker: { id: 'x'.repeat(100), name: 'A' } })).worker.id).toHaveLength(100);
+    expect(() => parseWorkerSetup(file({ worker: { id: 'x'.repeat(101), name: 'A' } }))).toThrow('inválidos');
+    expect(() => parseWorkerSetup(file({ worker: { id: 'w1', name: 'x'.repeat(101) } }))).toThrow('inválidos');
     expect(() => parseWorkerSetup(file({ worker: { id: 'w1', name: ' ' } }))).toThrow('inválidos');
     expect(() => parseWorkerSetup(file({ admin_email: 'admin' }))).toThrow('inválidos');
   });

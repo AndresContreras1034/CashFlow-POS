@@ -296,6 +296,20 @@ describe('base de datos del celular', () => {
       }, null)).id).toBe(pending.id);
     });
 
+    it('no mezcla el respaldo de otro vendedor', async () => {
+      await sell(1);
+      const fresh = await openMobileDb(memoryDb());
+      // Solo ventas sin enviar: el dueño viene escrito en el respaldo.
+      const unsent = JSON.parse(JSON.stringify(await db.exportBackup(new Date(), worker.id)));
+      await expect(fresh.restoreBackup(unsent, 'w-otro')).rejects.toThrow(`ID "${worker.id}"`);
+      // Respaldo antiguo, sin ese dato: se reconoce por la jornada cerrada.
+      await db.closeWorkday(worker, [], MOCK_STORES);
+      const old = JSON.parse(JSON.stringify(await db.exportBackup()));
+      await expect(fresh.restoreBackup(old, 'w-otro')).rejects.toThrow(`ID "${worker.id}"`);
+      expect(await fresh.listSales()).toHaveLength(0);
+      expect(await fresh.restoreBackup(old, worker.id)).toMatchObject({ sales: 1 });
+    });
+
     it('no restaura sobre un celular con ventas', async () => {
       await sell(1);
       const backup = await db.exportBackup();

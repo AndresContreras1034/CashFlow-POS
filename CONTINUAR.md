@@ -14,6 +14,18 @@ insuficiente» si el producto no permite stock negativo. Antes de usar este APK
 con ventas reales, instalar en el PC la versión que acepta las ventas de jornada
 en negativo.
 
+## Por probar en un celular real: guardar en Drive
+
+Android entregaba como 0 bytes los archivos recién guardados en el teléfono, y
+`saveFile.ts` los reabre en modo «añadir» para que los mida. Esa reapertura
+solo se hace en el almacenamiento del propio teléfono: en la nube podría vaciar
+el archivo. **Guardar el respaldo y una jornada directamente en Drive y
+comprobar que no pesen 0 bytes**; no se ha probado.
+
+Los respaldos hechos antes del 2026-12-14 que solo tengan ventas sin enviar (sin
+jornadas, visitas ni tiendas) no dicen de qué vendedor son y se restauran sin
+esa comprobación.
+
 ## Probado en el emulador después (2026-12-14, `f6a5817`, con 11.000 ventas)
 
 Bien: restaurar un respaldo en el dispositivo, instalar encima sin perder datos,
