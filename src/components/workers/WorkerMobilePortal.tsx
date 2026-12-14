@@ -24,7 +24,7 @@ import { WorkerStoreLocationMap } from './WorkerStoreLocationMap';
 import { WorkerDayPanel } from './WorkerDayPanel';
 import { staleWarning, staleWorkdays } from '../../utils/unconfirmed';
 import { canSpeak } from '../../training/narration';
-import { getPendingSummary, listReports, listSales, saveReports } from '../../services/mobileApp.service';
+import { countReports, getPendingSummary, listReports, listSales, saveReports } from '../../services/mobileApp.service';
 import { MobileBackupCard } from './MobileBackupCard';
 import './WorkerMobilePortal.css';
 
@@ -143,7 +143,7 @@ export default function WorkerMobilePortal() {
 
   useEffect(() => {
     const load = async () => isMobileApp()
-      ? listReports(worker.id)
+      ? listReports(worker.id, todayInBogota())
       : parseWorkerStoreReports(window.localStorage.getItem(reportsStorageKey()));
     let cancelled = false;
     void load()
@@ -161,6 +161,21 @@ export default function WorkerMobilePortal() {
     () => filterWorkerStoreReports(reports, worker.id, assignedStoreIds),
     [reports, worker.id, assignedStoreIds],
   );
+  // En el celular `ownReports` no trae todo el historial; el total se cuenta aparte.
+  const [storedReports, setStoredReports] = useState(0);
+  useEffect(() => {
+    if (!isMobileApp()) return;
+    let cancelled = false;
+    void countReports(worker.id)
+      .then(total => { if (!cancelled) setStoredReports(total); })
+      .catch(() => undefined);
+    return () => { cancelled = true; };
+  }, [reports, worker.id]);
+  const reportCount = isMobileApp() ? storedReports : ownReports.length;
+  /** Todos los informes propios, para exportarlos o combinarlos. */
+  const allOwnReports = async () => isMobileApp()
+    ? filterWorkerStoreReports(await listReports(worker.id), worker.id, assignedStoreIds)
+    : ownReports;
   // La fecha se calcula una vez: hacerlo por informe tardaba segundos con un año de visitas.
   const today = todayInBogota();
   const todayReports = useMemo(
@@ -219,9 +234,10 @@ export default function WorkerMobilePortal() {
     ? visibleStores.filter(store => visitStatus.get(store.id)?.tone === 'pending')
     : visibleStores;
 
-  const persistReports = async (nextReports: WorkerStoreReport[]) => {
+  /** En el celular solo se escriben los informes que cambiaron. */
+  const persistReports = async (nextReports: WorkerStoreReport[], changed: WorkerStoreReport[]) => {
     try {
-      if (isMobileApp()) await saveReports(nextReports);
+      if (isMobileApp()) await saveReports(changed);
       else window.localStorage.setItem(reportsStorageKey(), JSON.stringify(nextReports));
       setReports(nextReports);
       return true;
@@ -264,7 +280,7 @@ export default function WorkerMobilePortal() {
       ),
       report,
     ];
-    if (!(await persistReports(next))) return;
+    if (!(await persistReports(next, [report]))) return;
     setNotice(`Informe guardado para ${selectedStore.name}.`);
     setOutcome('');
     setNoSaleReason('');
@@ -316,7 +332,7 @@ export default function WorkerMobilePortal() {
         business_name: settings.business_name,
         exported_at: new Date().toISOString(),
         worker: { id: worker.id, name: worker.name },
-        reports: ownReports.map(report => {
+        reports: (await allOwnReports()).map(report => {
           const store = assignedStores.find(item => item.id === report.store_id)!;
           return {
             ...report,
@@ -339,14 +355,14 @@ export default function WorkerMobilePortal() {
       const parsed: unknown = JSON.parse(await file.text());
       const imported = parseWorkerStoreReportExport(parsed, worker.id, assignedStoreIds);
       const byDayAndStore = new Map(
-        ownReports.map(report => [`${report.report_date}:${report.store_id}`, report]),
+        (await allOwnReports()).map(report => [`${report.report_date}:${report.store_id}`, report]),
       );
       imported.forEach(report => byDayAndStore.set(
         `${report.report_date}:${report.store_id}`,
         report,
       ));
       const next = [...byDayAndStore.values()];
-      if (!(await persistReports(next))) return;
+      if (!(await persistReports(next, imported))) return;
       setNotice(`${imported.length} informe(s) propios importados.`);
     } catch (cause) {
       setError(`No se pudo importar el archivo: ${errorMessage(cause)}`);
@@ -725,8 +741,8 @@ export default function WorkerMobilePortal() {
               <h2>Copia de mis informes</h2>
               <span>Opcional</span>
             </div>
-            <strong>{ownReports.length} informe(s) propios disponibles</strong>
-            <button type="button" className="worker-portal-primary" onClick={() => void exportReports()} disabled={ownReports.length === 0}>
+            <strong>{reportCount} informe(s) propios disponibles</strong>
+            <button type="button" className="worker-portal-primary" onClick={() => void exportReports()} disabled={reportCount === 0}>
               Exportar mis informes
             </button>
             <label className="worker-portal-file">
