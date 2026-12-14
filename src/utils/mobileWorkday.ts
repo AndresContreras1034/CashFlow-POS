@@ -19,6 +19,8 @@ export interface WorkdayInput {
   reports: WorkerStoreReport[];
   stores: RouteStore[];
   now: Date;
+  /** `snapshot_id` del último inventario cargado, si lo trae. */
+  catalogSnapshotId?: string;
 }
 
 /** Las tiendas que crea el trabajador llevan este prefijo. */
@@ -88,7 +90,9 @@ function groupBy<T>(items: T[], key: (item: T) => string): Map<string, T[]> {
  * Arma una jornada por cada día con ventas o visitas pendientes,
  * en el formato que lee "Recepción de jornadas" del administrador.
  */
-export function buildMobileWorkdays({ worker, sales, reports, stores, now }: WorkdayInput): WorkdayExport[] {
+export function buildMobileWorkdays(
+  { worker, sales, reports, stores, now, catalogSnapshotId }: WorkdayInput,
+): WorkdayExport[] {
   const stamp = bogotaIso(now).slice(0, 19).replace(/\D/g, '');
   // Se agrupa por día en una sola pasada: con ventas atrasadas, filtrar todas
   // las ventas una vez por día volvía lento el cierre.
@@ -183,6 +187,8 @@ export function buildMobileWorkdays({ worker, sales, reports, stores, now }: Wor
         sales_count: completed.length,
         sales_total: completed.reduce((total, sale) => total + sale.total, 0),
       },
+      // El PC revisa los precios contra esa lista y no contra la de hoy.
+      ...(catalogSnapshotId ? { catalog_snapshot_id: catalogSnapshotId } : {}),
     };
   });
 }
@@ -190,6 +196,8 @@ export function buildMobileWorkdays({ worker, sales, reports, stores, now }: Wor
 export interface InventorySnapshot {
   type: 'inventory_snapshot';
   schema_version: 1;
+  /** Lo envían los PC desde la firma de jornadas; los anteriores no. */
+  snapshot_id?: string;
   generated_on: string;
   applied_shift_ids: string[];
   products: CatalogEntry[];

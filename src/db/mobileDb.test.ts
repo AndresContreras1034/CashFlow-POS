@@ -76,6 +76,20 @@ describe('base de datos del celular', () => {
     }
   });
 
+  it('devuelve en la jornada el id del último inventario cargado', async () => {
+    await db.applyInventory({ ...inventory(10), snapshot_id: 'viejo' });
+    await db.applyInventory({ ...inventory(10), snapshot_id: 'nuevo' });
+    await sell(1);
+    const [workday] = await db.closeWorkday(worker, [], MOCK_STORES);
+    expect(workday.catalog_snapshot_id).toBe('nuevo');
+  });
+
+  it('sin id en el inventario no agrega el campo a la jornada', async () => {
+    await sell(1);
+    const [workday] = await db.closeWorkday(worker, [], MOCK_STORES);
+    expect(workday).not.toHaveProperty('catalog_snapshot_id');
+  });
+
   it('conserva los datos al volver a abrir la app', async () => {
     await sell(2);
     const reopened = await openMobileDb(sql);

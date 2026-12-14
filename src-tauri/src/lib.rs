@@ -4,6 +4,9 @@
 #[cfg(not(target_os = "android"))]
 include!("desktop.rs");
 
+#[cfg(any(target_os = "android", test))]
+mod workday_signing;
+
 #[cfg(target_os = "android")]
 #[tauri::mobile_entry_point]
 pub fn run() {
@@ -12,6 +15,10 @@ pub fn run() {
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
+        .invoke_handler(tauri::generate_handler![
+            workday_signing::sign_workday,
+            workday_signing::workday_key_fingerprint
+        ])
         .run(tauri::generate_context!())
         .expect("No se pudo iniciar la aplicación");
 }
