@@ -4,7 +4,7 @@
 use pos_lib::modules::{
     field_team::service::workday_board,
     sales::{
-        workday_devices::set_require_signature,
+        workday_devices::{revoke_device, set_require_signature},
         workday_import::{
             dismiss_sale, import_workday_sales, inventory_snapshot, list_pending_sales,
             retry_import,
@@ -507,8 +507,13 @@ async fn pending_sales_are_retried_or_dismissed_and_the_shift_gets_confirmed(poo
     assert_eq!(pending[0].items, vec!["Gomitas Trululu 80 g × 1"]);
     let (device, export) = (pending[0].device_id.clone(), pending[0].export_id.clone());
 
-    // Reintentar usa el archivo guardado, aunque ahora se exija firma.
+    // Si ahora se exige firma, un archivo sin firmar no se puede reintentar.
     set_require_signature(&pool, true).await.unwrap();
+    assert!(retry_import(&pool, &device, &export).await.is_err());
+    assert_eq!(count(&pool, "sales").await, 1);
+    set_require_signature(&pool, false).await.unwrap();
+
+    // Reintentar usa el archivo guardado.
     let report = retry_import(&pool, &device, &export).await.unwrap();
     assert_eq!(report.rejected.len(), 2);
     assert_eq!(count(&pool, "sales").await, 1);
@@ -561,7 +566,6 @@ async fn pending_sales_are_retried_or_dismissed_and_the_shift_gets_confirmed(poo
     assert_eq!(stored, 3);
 
     // Cargar el archivo otra vez no la recupera.
-    set_require_signature(&pool, false).await.unwrap();
     assert!(
         import_workday_sales(&pool, mixed_shift())
             .await
@@ -591,4 +595,140 @@ async fn a_repeated_closing_is_not_counted_twice_in_the_board(pool: PgPool) {
     };
     assert_eq!(total("sales"), 1);
     assert_eq!(total("visits"), 1);
+}
+
+async fn audited_skips(pool: &PgPool) -> i64 {
+    sqlx::query_scalar(
+        "SELECT COUNT(*) FROM audit_events WHERE action = 'skip_duplicate_mobile_sale'",
+    )
+    .fetch_one(pool)
+    .await
+    .unwrap()
+}
+
+/// Cierre con ventas que quedan pendientes: un producto que falta (id 1) y un
+/// total dañado (id 2).
+fn broken_closing(stamp: &str) -> Value {
+    let mut file = closing(stamp, &[(1, "10:00:00", 1), (2, "10:05:00", 2)]);
+    file["sales"][0]["items"][0]["barcode"] = json!("999");
+    file["sales"][1]["total"] = json!("dañado");
+    file
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn a_dismissed_sale_stays_dismissed_after_closing_again(pool: PgPool) {
+    use_default_vat(&pool).await;
+    let variant_id = seed(&pool, 20).await;
+    import_workday_sales(&pool, broken_closing("20261209170000"))
+        .await
+        .unwrap();
+    for pending in list_pending_sales(&pool).await.unwrap() {
+        dismiss_sale(
+            &pool,
+            &pending.device_id,
+            &pending.export_id,
+            &pending.source_sale_id,
+            "No se entregó",
+        )
+        .await
+        .unwrap();
+    }
+
+    // Otro cierre de las mismas ventas, ahora con el producto ya creado.
+    set_barcode(&pool, variant_id, "999").await;
+    let report = import_workday_sales(&pool, broken_closing("20261209190000"))
+        .await
+        .unwrap();
+    assert_eq!(report.imported.len(), 0);
+    assert_eq!(report.rejected, vec![]);
+    assert_eq!(report.skipped.len(), 2);
+    assert!(report.skipped[0]
+        .reason
+        .starts_with("Descartada en el computador"));
+    assert_eq!(count(&pool, "sales").await, 0);
+    assert_eq!(audited_skips(&pool).await, 2);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn a_damaged_dismissed_sale_does_not_come_back_on_retry(pool: PgPool) {
+    use_default_vat(&pool).await;
+    let variant_id = seed(&pool, 20).await;
+    import_workday_sales(&pool, broken_closing("20261209170000"))
+        .await
+        .unwrap();
+    let pending = list_pending_sales(&pool).await.unwrap();
+    let damaged = &pending[1];
+    dismiss_sale(
+        &pool,
+        &damaged.device_id,
+        &damaged.export_id,
+        &damaged.source_sale_id,
+        "Dañada",
+    )
+    .await
+    .unwrap();
+
+    set_barcode(&pool, variant_id, "999").await;
+    let report = retry_import(&pool, &damaged.device_id, &damaged.export_id)
+        .await
+        .unwrap();
+    assert_eq!(report.imported.len(), 1);
+    assert_eq!(report.rejected, vec![]);
+    assert!(list_pending_sales(&pool).await.unwrap().is_empty());
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn a_repeated_sale_is_audited_once(pool: PgPool) {
+    use_default_vat(&pool).await;
+    seed(&pool, 20).await;
+    import_workday_sales(&pool, closing("20261209170000", &[(1, "10:00:00", 2)]))
+        .await
+        .unwrap();
+    let mut again = closing("20261209190000", &[(1, "10:00:00", 2), (2, "11:00:00", 1)]);
+    again["sales"][1]["items"][0]["barcode"] = json!("999");
+    import_workday_sales(&pool, again.clone()).await.unwrap();
+    assert_eq!(audited_skips(&pool).await, 1);
+    // Reintentar el mismo archivo no repite el evento.
+    import_workday_sales(&pool, again).await.unwrap();
+    assert_eq!(audited_skips(&pool).await, 1);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn retrying_a_signed_workday_respects_revocation(pool: PgPool) {
+    use_default_vat(&pool).await;
+    seed(&pool, 20).await;
+    let mut file = another_shift(1, 1);
+    file["sales"][0]["items"][0]["barcode"] = json!("999");
+    import_workday_sales(&pool, file).await.unwrap();
+    let pending = list_pending_sales(&pool).await.unwrap();
+    let (device, export) = (pending[0].device_id.clone(), pending[0].export_id.clone());
+
+    // La jornada llegó firmada por un celular vinculado que luego se revocó.
+    sqlx::query(
+        "UPDATE workday_sales_imports SET signature_status = 'signed', device_fingerprint = 'AAAA'",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let refusal = retry_import(&pool, &device, &export)
+        .await
+        .unwrap_err()
+        .to_string();
+    assert!(refusal.contains("ya no está vinculada"), "{refusal}");
+    sqlx::query(
+        "INSERT INTO workday_devices (device_id, public_key, fingerprint, paired_by)
+         VALUES ($1, $2, 'AAAA', 'admin')",
+    )
+    .bind(&device)
+    .bind("a".repeat(64))
+    .execute(&pool)
+    .await
+    .unwrap();
+    assert!(retry_import(&pool, &device, &export).await.is_ok());
+    revoke_device(&pool, &device).await.unwrap();
+    let refusal = retry_import(&pool, &device, &export)
+        .await
+        .unwrap_err()
+        .to_string();
+    assert!(refusal.contains("revocado"), "{refusal}");
 }

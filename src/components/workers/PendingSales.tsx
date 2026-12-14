@@ -40,6 +40,8 @@ export function PendingSales({ sales, onReload }: Props) {
     const report = await retryWorkdayImport(sale.device_id, sale.export_id);
     const still = report.rejected.find(item => item.source_sale_id === sale.source_sale_id);
     if (still) return `Sigue pendiente: ${still.reason}`;
+    const known = report.skipped.find(item => item.source_sale_id === sale.source_sale_id);
+    if (known) return `No se guardó: ${known.reason}`;
     const negative = report.negative_stock.map(item => `${item.name} (${item.stock})`).join(', ');
     return `Resuelta.${negative ? ` Quedaron en negativo: ${negative}.` : ''}`;
   });

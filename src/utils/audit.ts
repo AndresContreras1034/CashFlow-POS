@@ -120,6 +120,7 @@ const ACTION_LABELS: Record<string, string> = {
   'sales.device_revoke': 'Celular revocado',
   'sales.sync_policy': 'Política de firma de jornadas',
   'sales.dismiss_mobile_sale': 'Venta del celular descartada',
+  'sales.skip_duplicate_mobile_sale': 'Venta del celular ya conocida, no guardada',
 };
 
 const ENTITY_TYPE_LABELS: Record<string, string> = {

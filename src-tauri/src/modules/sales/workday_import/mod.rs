@@ -18,6 +18,7 @@ use crate::{
     types::money::tax_included_in,
 };
 
+mod dismissed;
 mod error;
 mod pending;
 mod schema;
@@ -310,6 +311,7 @@ async fn process_workday(
     .fetch_optional(&mut *tx)
     .await?;
     let mut previously_imported = Vec::new();
+    let mut previously_skipped = HashSet::new();
     if let Some((existing_hash, result)) = existing {
         if existing_hash != payload_sha256 {
             return Err(WorkdayImportError::ExportIdReused { export_id });
@@ -338,6 +340,11 @@ async fn process_workday(
         // Quedaron ventas por fuera que se pueden arreglar (por ejemplo, sin
         // stock): se reintentan solo esas.
         previously_imported = report.imported;
+        previously_skipped = report
+            .skipped
+            .into_iter()
+            .map(|item| item.source_sale_id)
+            .collect();
     } else {
         sqlx::query(
             "INSERT INTO workday_sales_imports
@@ -400,14 +407,7 @@ async fn process_workday(
         price_warnings: Vec::new(),
         negative_stock: Vec::new(),
     };
-    let dismissed: HashMap<String, String> = sqlx::query_as(
-        "SELECT source_sale_id, reason FROM workday_sale_dismissals WHERE device_id = $1",
-    )
-    .bind(&device_id)
-    .fetch_all(&mut *tx)
-    .await?
-    .into_iter()
-    .collect();
+    let dismissed = dismissed::Dismissed::load(&mut tx, &device_id).await?;
     let mut new_sale_ids: Vec<i32> = Vec::new();
     let mut seen_sale_ids = HashSet::new();
 
@@ -417,6 +417,23 @@ async fn process_workday(
             .and_then(Value::as_str)
             .unwrap_or("[sin id]")
             .to_string();
+        if previously_imported
+            .iter()
+            .any(|imported| imported.source_sale_id == source_sale_id)
+        {
+            continue;
+        }
+        if let Some(found) = dismissed.find(&export_id, raw_sale) {
+            let reason = format!("{DISMISSED}: {}", found.reason);
+            if found.by_content && !previously_skipped.contains(&source_sale_id) {
+                audit_skipped(&mut tx, &device_id, &export_id, &source_sale_id, &reason).await?;
+            }
+            report.skipped.push(SkippedSale {
+                source_sale_id,
+                reason,
+            });
+            continue;
+        }
         let sale = match serde_json::from_value::<WorkdaySale>(raw_sale.clone()) {
             Ok(sale) => sale,
             Err(error) => {
@@ -429,24 +446,11 @@ async fn process_workday(
                 continue;
             }
         };
-        if previously_imported
-            .iter()
-            .any(|imported| imported.source_sale_id == sale.id)
-        {
-            continue;
-        }
         // Las anuladas en el celular no son ventas: se omiten sin marcarlas como error.
         if sale.status != "completed" {
             report.skipped.push(SkippedSale {
                 source_sale_id: sale.id,
                 reason: "Anulada en el celular: no se importa".to_string(),
-            });
-            continue;
-        }
-        if let Some(reason) = dismissed.get(&sale.id) {
-            report.skipped.push(SkippedSale {
-                source_sale_id: sale.id,
-                reason: format!("{DISMISSED}: {reason}"),
             });
             continue;
         }
@@ -518,6 +522,9 @@ async fn process_workday(
                 sqlx::query("RELEASE SAVEPOINT workday_sale")
                     .execute(&mut *tx)
                     .await?;
+                if !previously_skipped.contains(&sale.id) {
+                    audit_skipped(&mut tx, &device_id, &export_id, &sale.id, &reason).await?;
+                }
                 report.skipped.push(SkippedSale {
                     source_sale_id: sale.id,
                     reason,
@@ -888,6 +895,35 @@ async fn import_one_sale(
         },
         price_warnings,
     ))
+}
+
+/// Una venta que no se guardó porque ya se conocía queda a la vista en la auditoría.
+async fn audit_skipped(
+    tx: &mut Transaction<'_, Postgres>,
+    device_id: &str,
+    export_id: &str,
+    source_sale_id: &str,
+    reason: &str,
+) -> Result<(), sqlx::Error> {
+    audit_repository::insert_event(
+        tx,
+        NewAuditEvent {
+            correlation_id: None,
+            category: AuditCategory::Business,
+            module: AuditModule::Sales,
+            action: "skip_duplicate_mobile_sale".to_string(),
+            outcome: AuditOutcome::Success,
+            actor: crate::modules::auth::session::current_actor(),
+            entity_type: Some("sale".to_string()),
+            entity_id: Some(source_sale_id.to_string()),
+            summary: format!("Venta móvil {source_sale_id} no guardada. {reason}"),
+            changes: None,
+            metadata: Some(json!({ "device_id": device_id, "export_id": export_id })),
+            error_message: None,
+        },
+    )
+    .await?;
+    Ok(())
 }
 
 /// La factura de una venta de este celular, recibida en otra jornada, con la
