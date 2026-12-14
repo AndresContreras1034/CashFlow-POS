@@ -111,3 +111,11 @@ export function filterWorkerStoreReports(
     report.worker_id === workerId && assignedStoreIds.has(report.store_id),
   );
 }
+
+/** Los `count` informes más recientes. Las fechas ISO se comparan como texto. */
+export function latestReports(reports: WorkerStoreReport[], count: number): WorkerStoreReport[] {
+  const newest = (a: string, b: string) => (a < b ? 1 : a > b ? -1 : 0);
+  return [...reports]
+    .sort((a, b) => newest(a.report_date, b.report_date) || newest(a.submitted_at, b.submitted_at))
+    .slice(0, count);
+}

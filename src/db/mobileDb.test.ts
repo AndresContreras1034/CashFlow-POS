@@ -4,7 +4,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { MOCK_CATALOG, MOCK_STORES } from '../test/fixtures';
 import { previewImport } from '../utils/workday';
-import { MIGRATIONS, migrate, openMobileDb, parseMobileBackup, type SqlDb } from './mobileDb';
+import { MIGRATIONS, insertBatches, migrate, openMobileDb, parseMobileBackup, type SqlDb } from './mobileDb';
 
 function memoryDb(): SqlDb {
   const sqlite = new DatabaseSync(':memory:');
@@ -294,6 +294,27 @@ describe('base de datos del celular', () => {
       expect((await fresh.createSale({
         idempotency_key: 'k2', items: [{ variant_id: 1, quantity: 3 }], payments: [],
       }, null)).id).toBe(pending.id);
+    });
+
+    it('restaura muchas filas por grupos, sin perder ninguna', async () => {
+      for (let i = 0; i < 450; i += 1) {
+        await sql.execute('INSERT INTO sales (id, idempotency_key, data) VALUES ($1, $2, $3)', [
+          i + 1, i % 2 ? `k${i}` : null, JSON.stringify({ n: i, status: 'completed', items: [], payments: [] }),
+        ]);
+      }
+      const backup = JSON.parse(JSON.stringify(await db.exportBackup()));
+      const fresh = await openMobileDb(memoryDb());
+      await fresh.restoreBackup(backup);
+      expect((await fresh.exportBackup()).sales).toEqual(backup.sales);
+    });
+
+    it('agrupa por columnas iguales, filas y tamaño', () => {
+      const small = Array.from({ length: 401 }, (_, id) => ({ id }));
+      expect(insertBatches(small).map(batch => batch.length)).toEqual([200, 200, 1]);
+      expect(insertBatches([{ a: 1 }, { b: 2 }, { b: 3 }]).map(batch => batch.length)).toEqual([1, 2]);
+      const big = [1, 2, 3].map(id => ({ id, data: 'x'.repeat(250_000) }));
+      expect(insertBatches(big).map(batch => batch.length)).toEqual([1, 1, 1]);
+      expect(insertBatches([])).toEqual([]);
     });
 
     it('no mezcla el respaldo de otro vendedor', async () => {

@@ -7,6 +7,30 @@ import { isMobileApp } from './mobileMode';
 const LOCAL_PROVIDERS = /^content:\/\/(com\.android\.(providers\.(downloads|media)|externalstorage)\.documents|media)\//;
 
 /**
+ * Cada llamada a Android copia los datos varias veces: con un respaldo de un
+ * año (50 MB) de una sola vez, el sistema cerraba la app y el archivo quedaba
+ * en 0 bytes.
+ */
+const CHUNK = 512 * 1024;
+
+async function writeInChunks(path: string, content: Blob): Promise<void> {
+  const { open } = await import('@tauri-apps/plugin-fs');
+  const file = await open(path, { write: true, create: true, truncate: true });
+  try {
+    for (let offset = 0; offset < content.size; offset += CHUNK) {
+      let rest = new Uint8Array(await content.slice(offset, offset + CHUNK).arrayBuffer());
+      while (rest.length > 0) {
+        const written = await file.write(rest);
+        if (written <= 0) throw new Error('No se pudo escribir el archivo completo.');
+        rest = rest.subarray(written);
+      }
+    }
+  } finally {
+    await file.close();
+  }
+}
+
+/**
  * Guarda un archivo. En Android el WebView no descarga enlaces, así que se usa
  * el selector del sistema. Devuelve false si la persona canceló.
  */
@@ -18,7 +42,7 @@ export async function saveFile(fileName: string, content: Blob): Promise<boolean
     ]);
     const path = await save({ defaultPath: fileName });
     if (!path) return false;
-    await writeFile(path, new Uint8Array(await content.arrayBuffer()));
+    await writeInChunks(path, content);
     // Android mide el archivo al abrirlo, antes de escribir, y el selector lo
     // entrega como 0 bytes. Reabrirlo sin añadir nada hace que lo mida otra vez.
     // Si falla, el archivo ya está escrito.
