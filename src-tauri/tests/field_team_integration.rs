@@ -230,3 +230,42 @@ async fn reimporting_an_old_workday_restores_its_payload_and_worker_name(pool: P
     import_workday_sales(&pool, file("nuevo")).await.unwrap();
     assert_eq!(name().await, "Puesto en el PC");
 }
+
+#[sqlx::test(migrations = "./migrations")]
+async fn workers_and_assignments_are_audited(pool: PgPool) {
+    let customer: i32 =
+        sqlx::query_scalar("INSERT INTO customers (name) VALUES ('Tienda') RETURNING id")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    for name in ["Ana", "Ana", "Ana María"] {
+        service::save_worker(&pool, worker("w1", name))
+            .await
+            .unwrap();
+    }
+    for target in [Some("w1"), Some("w1"), None, None] {
+        service::assign_store(&pool, customer, target.map(String::from))
+            .await
+            .unwrap();
+    }
+    assert!(service::assign_store(&pool, customer, Some("nadie".into()))
+        .await
+        .is_err());
+
+    let actions: Vec<String> = sqlx::query_scalar(
+        "SELECT action FROM audit_events
+         WHERE entity_type IN ('field_worker', 'route_store') ORDER BY id",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        actions,
+        [
+            "field_worker.create",
+            "field_worker.update",
+            "route_store.assign",
+            "route_store.unassign",
+        ]
+    );
+}

@@ -1,11 +1,17 @@
 use chrono::NaiveDate;
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use serde_json::{json, Value};
 use sqlx::PgPool;
 
 use crate::errors::app_error::AppError;
+use crate::modules::audit::{
+    dto::NewAuditEvent,
+    models::{AuditCategory, AuditModule, AuditOutcome},
+    repository as audit_repository,
+};
+use crate::modules::auth::session;
 
-#[derive(Debug, Serialize, sqlx::FromRow)]
+#[derive(Debug, PartialEq, Serialize, sqlx::FromRow)]
 pub struct FieldWorker {
     pub id: String,
     pub name: String,
@@ -67,6 +73,29 @@ fn required(value: &str, label: &str, max: usize) -> Result<String, AppError> {
     Ok(value.to_string())
 }
 
+fn team_event(
+    action: &str,
+    entity_type: &str,
+    entity_id: String,
+    summary: String,
+    metadata: Value,
+) -> NewAuditEvent {
+    NewAuditEvent {
+        correlation_id: None,
+        category: AuditCategory::Business,
+        module: AuditModule::Sales,
+        action: action.to_string(),
+        outcome: AuditOutcome::Success,
+        actor: session::current_actor(),
+        entity_type: Some(entity_type.to_string()),
+        entity_id: Some(entity_id),
+        summary,
+        changes: None,
+        metadata: Some(metadata),
+        error_message: None,
+    }
+}
+
 pub async fn list_workers(pool: &PgPool) -> Result<Vec<FieldWorker>, AppError> {
     Ok(sqlx::query_as(
         "SELECT id, name, role, is_active FROM field_workers ORDER BY NOT is_active, name, id",
@@ -80,7 +109,14 @@ pub async fn save_worker(pool: &PgPool, dto: SaveFieldWorkerDto) -> Result<Field
     let id = required(&dto.id, "El ID", 100)?;
     let name = required(&dto.name, "El nombre", 100)?;
     let role = required(&dto.role, "El cargo", 100)?;
-    Ok(sqlx::query_as(
+    let mut tx = pool.begin().await?;
+    let before: Option<FieldWorker> = sqlx::query_as(
+        "SELECT id, name, role, is_active FROM field_workers WHERE id = $1 FOR UPDATE",
+    )
+    .bind(&id)
+    .fetch_optional(&mut *tx)
+    .await?;
+    let saved: FieldWorker = sqlx::query_as(
         "INSERT INTO field_workers (id, name, role, is_active) VALUES ($1, $2, $3, $4)
          ON CONFLICT (id) DO UPDATE SET
              name = EXCLUDED.name, role = EXCLUDED.role,
@@ -91,8 +127,28 @@ pub async fn save_worker(pool: &PgPool, dto: SaveFieldWorkerDto) -> Result<Field
     .bind(name)
     .bind(role)
     .bind(dto.is_active)
-    .fetch_one(pool)
-    .await?)
+    .fetch_one(&mut *tx)
+    .await?;
+    // Guardar sin cambiar nada no deja rastro.
+    if before.as_ref() != Some(&saved) {
+        let (action, verb) = match before {
+            None => ("field_worker.create", "creado"),
+            Some(_) => ("field_worker.update", "actualizado"),
+        };
+        audit_repository::insert_event(
+            &mut tx,
+            team_event(
+                action,
+                "field_worker",
+                saved.id.clone(),
+                format!("Trabajador {} {verb}", saved.name),
+                json!({ "name": saved.name, "role": saved.role, "is_active": saved.is_active }),
+            ),
+        )
+        .await?;
+    }
+    tx.commit().await?;
+    Ok(saved)
 }
 
 pub async fn list_route_stores(pool: &PgPool) -> Result<Vec<RouteStore>, AppError> {
@@ -118,29 +174,60 @@ pub async fn assign_store(
     customer_id: i32,
     worker_id: Option<String>,
 ) -> Result<(), AppError> {
-    let Some(worker_id) = worker_id else {
-        sqlx::query("DELETE FROM route_assignments WHERE customer_id = $1")
-            .bind(customer_id)
-            .execute(pool)
-            .await?;
-        return Ok(());
-    };
-    let result = sqlx::query(
-        "INSERT INTO route_assignments (customer_id, worker_id)
-         SELECT c.id, w.id FROM customers c, field_workers w
-         WHERE c.id = $1 AND c.is_active AND w.id = $2 AND w.is_active
-         ON CONFLICT (customer_id) DO UPDATE SET
-             worker_id = EXCLUDED.worker_id, assigned_at = NOW()",
+    let mut tx = pool.begin().await?;
+    let previous: Option<String> = sqlx::query_scalar(
+        "SELECT worker_id FROM route_assignments WHERE customer_id = $1 FOR UPDATE",
     )
     .bind(customer_id)
-    .bind(worker_id)
-    .execute(pool)
+    .fetch_optional(&mut *tx)
     .await?;
-    if result.rows_affected() == 0 {
-        return Err(AppError::validation(
-            "La tienda o el trabajador no existen o están inactivos",
-        ));
+    if let Some(worker_id) = &worker_id {
+        let result = sqlx::query(
+            "INSERT INTO route_assignments (customer_id, worker_id)
+             SELECT c.id, w.id FROM customers c, field_workers w
+             WHERE c.id = $1 AND c.is_active AND w.id = $2 AND w.is_active
+             ON CONFLICT (customer_id) DO UPDATE SET
+                 worker_id = EXCLUDED.worker_id, assigned_at = NOW()",
+        )
+        .bind(customer_id)
+        .bind(worker_id)
+        .execute(&mut *tx)
+        .await?;
+        if result.rows_affected() == 0 {
+            return Err(AppError::validation(
+                "La tienda o el trabajador no existen o están inactivos",
+            ));
+        }
+    } else {
+        sqlx::query("DELETE FROM route_assignments WHERE customer_id = $1")
+            .bind(customer_id)
+            .execute(&mut *tx)
+            .await?;
     }
+    if previous != worker_id {
+        let (action, summary) = match &worker_id {
+            Some(worker_id) => (
+                "route_store.assign",
+                format!("Tienda {customer_id} asignada a {worker_id}"),
+            ),
+            None => (
+                "route_store.unassign",
+                format!("Tienda {customer_id} sin asignar"),
+            ),
+        };
+        audit_repository::insert_event(
+            &mut tx,
+            team_event(
+                action,
+                "route_store",
+                customer_id.to_string(),
+                summary,
+                json!({ "previous_worker_id": previous, "worker_id": worker_id }),
+            ),
+        )
+        .await?;
+    }
+    tx.commit().await?;
     Ok(())
 }
 
