@@ -241,7 +241,7 @@ export const Audit: React.FC = () => {
           <p className="audit-empty-text">
             {filtersActive
               ? 'Prueba con un periodo más amplio o quita algún filtro.'
-              : 'Las ventas, movimientos de caja, cambios de inventario y demás operaciones aparecerán aquí.'}
+              : 'Las ventas, cambios de inventario y demás operaciones aparecerán aquí.'}
           </p>
           {filtersActive && (
             <button type="button" className="btn btn-primary" onClick={resetFilters}>

@@ -26,8 +26,8 @@ describe('pantallas de capacitación', () => {
   });
 
   it('abre un módulo con lecciones, práctica y evaluación', () => {
-    const html = render(<TrainingCenter />, '/training?m=pc-ventas');
-    expect(html).toContain('Formas de pago');
+    const html = render(<TrainingCenter />, '/training?m=pc-inventario');
+    expect(html).toContain('Inventario');
     expect(html).toContain('Practica');
     expect(html).toContain('Evaluación');
     expect(html).toContain('Comprobar respuestas');

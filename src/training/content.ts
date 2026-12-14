@@ -193,58 +193,6 @@ export const TRAINING_MODULES: TrainingModule[] = [
     terms: ['entrada', 'ajuste', 'kardex', 'toma-inventario', 'stock'],
   },
   {
-    id: 'pc-ventas',
-    audience: 'pc',
-    icon: '🛒',
-    title: 'Vender',
-    minutes: 10,
-    goal: 'Cobrar una venta de principio a fin, con varias formas de pago y sin errores.',
-    route: '/sales',
-    tourId: 'sales',
-    video: 'pc-ventas.mp4',
-    lessons: [
-      {
-        title: 'El flujo de una venta',
-        body: 'Una venta tiene cuatro pasos: agregar productos al carrito, elegir cliente (opcional), definir el pago y confirmar. Puedes vender con o sin turno de caja abierto.',
-        steps: [
-          'Escanea el código de barras o escribe nombre, SKU o código y pulsa Enter.',
-          'Ajusta cantidades con − y +, o aplica descuento por línea.',
-          'Elige el cliente, o déjalo vacío para “Consumidor final”.',
-          'Define el pago y confirma la venta.',
-        ],
-        tip: 'Atajos: F2 va al escáner, F4 al efectivo recibido y F9 confirma la venta.',
-      },
-      {
-        title: 'Formas de pago',
-        body: 'Puedes cobrar en efectivo, tarjeta o transferencia, y dividir el pago en varias formas. Con efectivo, escribe lo que entrega el cliente y el sistema calcula el vuelto. La venta solo se puede confirmar cuando los pagos cubren exactamente el total.',
-      },
-      {
-        title: 'Ventas en espera',
-        body: 'Si llega otro cliente a mitad de una venta, guarda el carrito en espera y retómalo después. Máximo 5 en esta terminal. Una venta en espera no está registrada ni reserva stock.',
-        tip: 'Si se cierra el programa con ventas en espera, revisa que sigan ahí antes de dar por perdido un pedido.',
-      },
-      {
-        title: 'Venta de cortesía',
-        body: 'Para regalar productos: el total queda en $0 y es obligatorio escribir el motivo. Descuenta stock y queda marcada como cortesía en el historial.',
-      },
-    ],
-    quiz: [
-      {
-        question: 'El total es $18.500 y el cliente entrega $20.000 en efectivo. ¿Cuánto es el vuelto?',
-        options: ['$1.000', '$1.500', '$2.000'],
-        answer: 1,
-        why: '20.000 − 18.500 = 1.500. El sistema lo calcula solo al escribir el efectivo recibido.',
-      },
-      {
-        question: '¿Una venta en espera descuenta stock?',
-        options: ['Sí, en cuanto se guarda', 'No, hasta que se confirme', 'Solo si es de cortesía'],
-        answer: 1,
-        why: 'Una venta en espera no está registrada y no reserva stock.',
-      },
-    ],
-    terms: ['carrito', 'vuelto', 'venta-espera', 'cortesia', 'codigo-barras'],
-  },
-  {
     id: 'pc-historial',
     audience: 'pc',
     icon: '🧾',
@@ -257,7 +205,7 @@ export const TRAINING_MODULES: TrainingModule[] = [
     lessons: [
       {
         title: 'Encontrar una venta',
-        body: 'Usa los botones Hoy, Ayer o 7 días, o filtra por estado, fechas, número de venta (#12 o T-000012), método de pago, turno o cliente. Arriba ves cuántas ventas hay y el total de las completadas.',
+        body: 'Usa los botones Hoy, Ayer o 7 días, o filtra por estado, fechas, número de venta (#12 o T-000012), método de pago o cliente. Arriba ves cuántas ventas hay y el total de las completadas.',
       },
       {
         title: 'Reimprimir y asignar cliente',
@@ -265,7 +213,7 @@ export const TRAINING_MODULES: TrainingModule[] = [
       },
       {
         title: 'Anular o devolver',
-        body: 'Anular o devolver repone el stock y, si hubo efectivo, lo saca del turno actual. Siempre pide escribir un motivo y no se puede deshacer.',
+        body: 'Anular o devolver repone el stock y, si hubo efectivo, lo devuelve al cliente. Siempre pide escribir un motivo y no se puede deshacer.',
         tip: 'Antes de anular, confirma que es la venta correcta: revisa el número y el total.',
       },
     ],
@@ -274,10 +222,10 @@ export const TRAINING_MODULES: TrainingModule[] = [
         question: '¿Qué hace el sistema al anular una venta?',
         options: ['Nada con el stock', 'Repone el stock', 'Borra el producto'],
         answer: 1,
-        why: 'Anular o devolver repone el stock y devuelve el efectivo del turno actual.',
+        why: 'Anular o devolver repone el stock y devuelve el efectivo al cliente.',
       },
     ],
-    terms: ['anulacion', 'reembolso', 'cortesia', 'turno'],
+    terms: ['anulacion', 'reembolso', 'cortesia'],
   },
   {
     id: 'pc-clientes',
@@ -363,7 +311,7 @@ export const TRAINING_MODULES: TrainingModule[] = [
       },
       {
         title: 'Auditoría',
-        body: 'La auditoría es un registro de solo lectura con ventas, anulaciones, cambios de stock y caja. Filtra por módulo, resultado o fechas, y usa “Solo errores” para detectar problemas.',
+        body: 'La auditoría es un registro de solo lectura con ventas, anulaciones, cambios de stock. Filtra por módulo, resultado o fechas, y usa “Solo errores” para detectar problemas.',
         tip: 'Si algo no cuadra, busca en la auditoría el evento exacto: dice quién, cuándo y qué cambió.',
       },
     ],
@@ -447,7 +395,7 @@ export const TRAINING_MODULES: TrainingModule[] = [
     title: 'Vender en la ruta',
     minutes: 6,
     goal: 'Registrar una venta en una tienda desde el celular.',
-    route: '/sales',
+    route: '/workers',
     video: 'movil-vender.mp4',
     lessons: [
       {
@@ -471,7 +419,7 @@ export const TRAINING_MODULES: TrainingModule[] = [
     quiz: [
       {
         question: '¿Qué necesitas elegir antes de confirmar una venta en el celular?',
-        options: ['El cliente por documento', 'La tienda asignada', 'El turno de caja'],
+        options: ['El cliente por documento', 'La tienda asignada', 'El método de pago'],
         answer: 1,
         why: 'Cada venta del celular se registra contra una de tus tiendas asignadas.',
       },
