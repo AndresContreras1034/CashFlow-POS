@@ -3,7 +3,7 @@ import brandLogo from '../../assets/mundo-de-sabores-logo.jpg';
 import { claimWorkerId } from '../../services/mobileApp.service';
 import { errorMessage } from '../../utils/audit';
 import { isMobileApp } from '../../utils/mobileMode';
-import { hasWorkerProfile, saveWorkerProfile } from '../../utils/workerProfile';
+import { hasWorkerProfile, saveMobileBusiness, saveWorkerProfile } from '../../utils/workerProfile';
 import { MAX_WORKER_ID, MAX_WORKER_NAME, parseWorkerSetup, type WorkerSetup } from '../../utils/workerSetupFile';
 import { saveAdminEmail } from '../../utils/workdayFile';
 import './WorkerSetupGate.css';
@@ -20,13 +20,14 @@ export function WorkerSetupGate({ children }: { children: ReactNode }) {
 
   if (ready) return <>{children}</>;
 
-  const save = async (workerId: string, workerName: string, adminEmail: string | null = null) => {
+  const save = async (workerId: string, workerName: string, setup: WorkerSetup | null = null) => {
     setBusy(true);
     setError(null);
     try {
       await claimWorkerId(workerId.trim());
       saveWorkerProfile(workerId, workerName);
-      if (adminEmail) saveAdminEmail(adminEmail);
+      if (setup?.adminEmail) saveAdminEmail(setup.adminEmail);
+      if (setup) saveMobileBusiness({ name: setup.businessName, phone: setup.businessPhone });
       setReady(true);
     } catch (cause) {
       setError(errorMessage(cause));
@@ -61,13 +62,14 @@ export function WorkerSetupGate({ children }: { children: ReactNode }) {
         <form
           onSubmit={event => {
             event.preventDefault();
-            void save(loaded.worker.id, loaded.worker.name, loaded.adminEmail);
+            void save(loaded.worker.id, loaded.worker.name, loaded);
           }}
         >
           <img src={brandLogo} alt="Mundo de Sabores" />
           <h1>Revisa tus datos</h1>
           <dl>
             {loaded.businessName && (<><dt>Negocio</dt><dd>{loaded.businessName}</dd></>)}
+            {loaded.businessPhone && (<><dt>Teléfono del negocio</dt><dd>{loaded.businessPhone}</dd></>)}
             <dt>Tu nombre</dt>
             <dd>{loaded.worker.name}</dd>
             <dt>Tu ID de vendedor</dt>

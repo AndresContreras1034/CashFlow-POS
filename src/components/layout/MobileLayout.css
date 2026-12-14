@@ -4,6 +4,8 @@
   display: grid;
   /* Android dibuja la app bajo la barra de estado: la cabecera le deja sitio. */
   grid-template-rows: calc(var(--mobile-header-height) + env(safe-area-inset-top)) minmax(0, 1fr) var(--mobile-tabs-height);
+  /* Sin esto, un nombre de negocio largo ensancha toda la app. */
+  grid-template-columns: minmax(0, 1fr);
   position: relative;
   width: min(100%, 768px);
   height: 100vh;
@@ -46,14 +48,14 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  display: grid;
-  gap: 1px;
+  display: block;
   font-size: 14px;
   font-weight: 700;
   letter-spacing: -.02em;
 }
 
 .mobile-layout__brand small {
+  display: block;
   color: var(--text-muted);
   font-size: 9px;
   font-weight: 700;

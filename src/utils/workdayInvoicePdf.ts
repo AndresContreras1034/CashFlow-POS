@@ -5,6 +5,12 @@ import { formatMoney } from './format';
 
 export type InvoiceOrientation = 'portrait' | 'landscape';
 
+/** Encabezado de la factura. Sin teléfono no se imprime esa línea. */
+export interface InvoiceBusiness {
+  business_name?: string | null;
+  phone?: string | null;
+}
+
 export interface WorkdayInvoice {
   workday: WorkdayExport;
   sale: WorkdaySale;
@@ -76,6 +82,7 @@ function drawInvoice(
   invoice: WorkdayInvoice,
   orientation: InvoiceOrientation,
   startPage: boolean,
+  business: InvoiceBusiness,
 ) {
   if (!startPage) pdf.addPage('a4', orientation);
   const pageWidth = pdf.internal.pageSize.getWidth();
@@ -102,13 +109,19 @@ function drawInvoice(
     pdf.addImage(logoData, 'JPEG', margin, y, 37, 25.3);
     const businessX = margin + 43;
     pdf.setFont('times', 'bolditalic');
-    pdf.setFontSize(15);
     pdf.setTextColor(...COLORS.ink);
-    pdf.text('Mundo de Sabores', businessX, y + 7);
+    const name = business.business_name?.trim() || 'Mundo de Sabores';
+    // A la derecha va el número de factura: un nombre largo se achica.
+    const nameWidth = right - businessX - 40;
+    let nameSize = 15;
+    pdf.setFontSize(nameSize);
+    while (nameSize > 9 && pdf.getTextWidth(name) > nameWidth) pdf.setFontSize(--nameSize);
+    pdf.text((pdf.splitTextToSize(name, nameWidth) as string[])[0], businessX, y + 7);
     pdf.setFont('helvetica', 'normal');
     pdf.setFontSize(7.5);
     pdf.text('DIRECCIÓN: —', businessX, y + 14);
-    pdf.text('TEL: 3222600191 - 318550045', businessX, y + 20);
+    const phone = business.phone?.trim();
+    if (phone) pdf.text(`TEL: ${phone}`, businessX, y + 20);
 
     pdf.setFont('helvetica', 'bold');
     pdf.setFontSize(11);
@@ -253,9 +266,10 @@ function drawInvoice(
 export function createWorkdayInvoicesPdf(
   invoices: WorkdayInvoice[],
   orientation: InvoiceOrientation,
+  business: InvoiceBusiness = {},
 ): jsPDF {
   const pdf = createPdf(orientation);
-  invoices.forEach((invoice, index) => drawInvoice(pdf, invoice, orientation, index === 0));
+  invoices.forEach((invoice, index) => drawInvoice(pdf, invoice, orientation, index === 0, business));
   return pdf;
 }
 

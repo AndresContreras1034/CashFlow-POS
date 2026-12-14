@@ -14,13 +14,14 @@ import {
 import { errorMessage } from '../../utils/audit';
 import {
   createWorkdayInvoicesPdf,
-  invoiceFileName,
   type InvoiceOrientation,
 } from '../../utils/workdayInvoicePdf';
 import { createSalesHistoryInvoice } from '../../utils/salesHistoryInvoice';
 import { isMobileApp, useMobileLayout } from '../../utils/mobileMode';
 import { getWorkerProfile } from '../../utils/workerProfile';
 import { saveFile } from '../../utils/saveFile';
+import { exportName, localDay, unusedName } from '../../utils/exportName';
+import { getSettings } from '../../services/settings.service';
 import { useStoreAssignments } from '../../context/StoreAssignments';
 import './SalesHistory.css';
 
@@ -263,12 +264,17 @@ export default function SalesHistory() {
         ? null
         : await getCustomer(selected.customer_id);
       const invoice = createSalesHistoryInvoice(selected, customer);
-      const pdf = createWorkdayInvoicesPdf([invoice], pdfOrientation);
+      const pdf = createWorkdayInvoicesPdf([invoice], pdfOrientation, await getSettings());
       const bytes = new Uint8Array(pdf.output('arraybuffer'));
       if (bytes.length === 0 || bytes.length > 20 * 1024 * 1024) {
         throw new Error('El PDF está vacío o supera el límite de 20 MB.');
       }
-      const fileName = `${invoiceFileName(`factura-${selected.id}`)}.pdf`;
+      const soldAt = new Date(selected.created_at);
+      const fileName = unusedName(exportName(
+        `Factura-${selected.id}`, localDay(soldAt), soldAt,
+        customer?.name ?? stores.find(store => store.id === selected.store_id)?.name ?? selected.created_by,
+        'pdf',
+      ));
       if (isMobileApp()) {
         if (!await saveFile(fileName, pdf.output('blob'))) return;
       } else {

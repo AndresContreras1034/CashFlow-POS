@@ -269,7 +269,7 @@ export const SIMULATIONS: Simulation[] = [
         id: 'saved',
         title: 'Jornada cerrada',
         elements: [
-          { id: 'file', kind: 'row', label: 'jornada-2026-12-12.json', sub: 'Guardado en tu celular' },
+          { id: 'file', kind: 'row', label: 'Jornada_2026-12-12_18-30_Tu-nombre.json', sub: 'Guardado en tu celular' },
           { id: 'send', kind: 'button', label: 'Enviar a mi administrador', primary: true },
         ],
       },

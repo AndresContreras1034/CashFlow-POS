@@ -26,8 +26,11 @@ import { staleWarning, staleWorkdays } from '../../utils/unconfirmed';
 import { canSpeak } from '../../training/narration';
 import { countReports, getPendingSummary, listReports, listSales, saveReports } from '../../services/mobileApp.service';
 import { MobileBackupCard } from './MobileBackupCard';
+import { exportName, unusedName } from '../../utils/exportName';
 import './WorkerMobilePortal.css';
 
+const storeCount = (count: number) => `${count} ${count === 1 ? 'tienda' : 'tiendas'}`;
+const stageCount = (count: number) => `${count} ${count === 1 ? 'etapa' : 'etapas'}`;
 const reportsStorageKey = () => `cashflow-worker-store-reports:${getWorkerProfile().id}`;
 const OUTCOME_LABEL: Record<VisitOutcome, string> = {
   invoiced: 'Venta realizada',
@@ -341,7 +344,7 @@ export default function WorkerMobilePortal() {
           };
         }),
       };
-      await saveJsonFile(`informes-${worker.id}-${todayInBogota()}.json`, payload);
+      await saveJsonFile(unusedName(exportName('Informes', todayInBogota(), new Date(), worker.name, 'json')), payload);
     } catch (cause) {
       setError(`No se pudieron exportar los informes: ${errorMessage(cause)}`);
     }
@@ -439,10 +442,10 @@ export default function WorkerMobilePortal() {
             <>
               <div className="worker-portal-store-overview">
                 <div className="worker-portal-store-overview-copy">
-                  <strong>{assignedStores.length} tiendas</strong>
+                  <strong>{storeCount(assignedStores.length)}</strong>
                   <span>
                     {visitedToday} de {assignedStores.length} atendidas hoy
-                    {routeSegments.length > 0 && ` · ${routeSegments.length} etapas`}
+                    {routeSegments.length > 0 && ` · ${stageCount(routeSegments.length)}`}
                   </span>
                   <span
                     className="worker-portal-progress"
@@ -480,7 +483,7 @@ export default function WorkerMobilePortal() {
                 <details className="worker-portal-route-stages">
                   <summary>
                     <span>Ruta completa · abre cada etapa en orden</span>
-                    <strong>{routeSegments.length} etapas</strong>
+                    <strong>{stageCount(routeSegments.length)}</strong>
                   </summary>
                   <ol>
                     {routeSegments.map((segment, index) => (
@@ -488,7 +491,7 @@ export default function WorkerMobilePortal() {
                         <div>
                           <strong>Etapa {index + 1}</strong>
                           <span>{segment.origin?.name ?? 'Tu ubicación'} → {segment.destination.name}</span>
-                          <small>{segment.stores.length} tiendas en este tramo</small>
+                          <small>{storeCount(segment.stores.length)} en este tramo</small>
                         </div>
                         <a href={segment.url} target="_blank" rel="noopener noreferrer">
                           Abrir
@@ -649,7 +652,7 @@ export default function WorkerMobilePortal() {
             </section>
           )}
           {assignedStores.length === 0 ? (
-            <p className="worker-portal-empty">No tienes tiendas asignadas para reportar.</p>
+            <p className="worker-portal-empty">Todavía no tienes tiendas. Crea una con «+ Crear tienda».</p>
           ) : (
             <section className="worker-portal-card">
               <form className="worker-portal-report-form" onSubmit={submitReport}>

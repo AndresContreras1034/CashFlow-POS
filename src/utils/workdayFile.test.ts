@@ -20,7 +20,7 @@ describe('archivo de jornada', () => {
 
   it('lleva la fecha de la jornada y la hora de guardado', () => {
     expect(workdayFileName([workday('a')], new Date(2026, 11, 9, 18, 5, 7)))
-      .toBe('jornada-w1-2026-12-09-180507.json');
+      .toBe('Jornada_2026-12-09_18-05_Andres-Rojas.json');
   });
 
   it('comparte las jornadas firmadas, con el correo del administrador', async () => {
@@ -28,7 +28,7 @@ describe('archivo de jornada', () => {
 
     const [command, args] = invoke.mock.calls[invoke.mock.calls.length - 1] as [string, Record<string, string>];
     expect(command).toBe('share_file');
-    expect(args.fileName).toMatch(/^jornada-vendedor-1-2026-12-09-\d{6}\.json$/);
+    expect(args.fileName).toMatch(/^Jornada_2026-12-09_\d{2}-\d{2}_Andres-Rojas\.json$/);
     expect(JSON.parse(args.content).payload).toContain('"export_id":"a"');
     expect(args.subject).toBe('Jornada de Andrés Rojas - 2026-12-09');
     expect(args.email).toBe('admin@ejemplo.com');

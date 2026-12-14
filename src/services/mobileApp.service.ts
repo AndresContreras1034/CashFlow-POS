@@ -1,5 +1,5 @@
 /** Datos de la app Android: todo sale de la base SQLite del celular. */
-import { getWorkerProfile } from '../utils/workerProfile';
+import { getMobileBusiness, getWorkerProfile } from '../utils/workerProfile';
 import Database from '@tauri-apps/plugin-sql';
 import { openMobileDb, type MobileProduct } from '../db/mobileDb';
 import type {
@@ -11,6 +11,7 @@ import type {
 import type { WorkerProfile } from '../types/workforce';
 import type { RouteStore } from '../utils/routeStores';
 import { readStored, removeStored, writeStored } from '../utils/mobileStorage';
+import { exportName, localDay, unusedName } from '../utils/exportName';
 import { saveInParts } from '../utils/saveFile';
 import { encodeBackup, openBackupFile, writeParts } from '../utils/backupFile';
 import { parseWorkerStoreReports, type WorkerStoreReport } from '../utils/workerStoreReports';
@@ -91,12 +92,13 @@ const stockStatus = (stock: number) => stock <= 0 ? 'out_of_stock' : stock <= LO
 // ---------- Ajustes ----------
 
 export async function getSettings(): Promise<AppSettings> {
+  const business = getMobileBusiness();
   return {
     id: 1,
-    business_name: 'Mundo de Sabores',
+    business_name: business.name || 'Mundo de Sabores',
     tax_id: null,
     address: null,
-    phone: null,
+    phone: business.phone || null,
     email: null,
     currency: 'COP',
     currency_decimals: 0,
@@ -360,9 +362,8 @@ export const lastMobileBackupAt = (): string | null => readStored<string>(LAST_B
 export async function exportMobileBackup(): Promise<boolean> {
   const database = await db();
   const now = new Date();
-  const stamp = now.toISOString().slice(0, 19).replace(/[:T]/g, '-');
   // El destino se pide antes: así nunca se arma el respaldo entero en memoria.
-  const saved = await saveInParts(`cashflow-respaldo-celular-${stamp}.json.gz`, write =>
+  const saved = await saveInParts(unusedName(exportName('Respaldo', localDay(now), now, getWorkerProfile().name, 'json.gz')), write =>
     database.streamBackup(
       (header, rows) => writeParts(encodeBackup(header, rows), write),
       now,

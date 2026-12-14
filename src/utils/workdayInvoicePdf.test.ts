@@ -19,6 +19,20 @@ describe('workday invoice PDF', () => {
     }
   });
 
+  it('imprime el negocio configurado y omite el teléfono si no hay', () => {
+    const [invoice] = collectWorkdayInvoices(MOCK_INITIAL_WORKDAYS);
+    // El PDF va sin comprimir en la salida de texto de cada página.
+    const text = (business?: { business_name?: string; phone?: string | null }) =>
+      (createWorkdayInvoicesPdf([invoice], 'portrait', business).internal.pages[1] as unknown as string[]).join('\n');
+    const configured = text({ business_name: 'Dulcería Ejemplo', phone: '601 000 0000' });
+    expect(configured).toContain('(TEL: 601 000 0000)');
+    expect(configured).not.toContain('(Mundo de Sabores)');
+    for (const missing of [undefined, { phone: null }, { phone: '  ' }]) {
+      expect(text(missing)).not.toContain('TEL:');
+      expect(text(missing)).toContain('(Mundo de Sabores)');
+    }
+  });
+
   it('cleans file names before downloading', () => {
     expect(invoiceFileName(' factura/A: 001? ')).toBe('factura-A--001-');
     expect(invoiceFileName('  ')).toBe('facturas');

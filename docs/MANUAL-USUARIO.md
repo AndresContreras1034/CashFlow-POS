@@ -62,10 +62,12 @@ La primera vez aparece la pantalla **Configura tu celular**. Puedes cargar un ar
 
 1. Guarda en tu celular el archivo que te mandó el administrador.
 2. Toca **Cargar archivo de configuración** y escógelo.
-3. En **Revisa tus datos**, confirma el negocio, tu nombre, tu ID y el correo del administrador.
+3. En **Revisa tus datos**, confirma el negocio, su teléfono (si viene), tu nombre, tu ID y el correo del administrador.
 4. Toca **Son correctos, guardar**. Si algo está mal, toca **Cancelar** y pide otro archivo.
 
-El correo queda puesto para **Compartir la última jornada**.
+El correo queda puesto para **Compartir la última jornada**. El nombre y el teléfono del negocio salen en tus facturas en PDF.
+
+Si escribes los datos a mano, o el archivo no trae teléfono, las facturas salen sin teléfono. Los datos del negocio no van en el respaldo: en un celular nuevo carga otra vez el archivo de configuración.
 
 Tabla: Errores al cargar la configuración
 
@@ -392,15 +394,12 @@ Toca una venta. Verás la fecha, el estado, la tienda, los productos, los totale
 
 ### Factura en PDF
 
-*Sin probar:* la generación y el guardado de la factura.
-
 1. Abre una venta **Completada**.
-2. En **PDF** escoge **Vertical** u **Horizontal**.
-3. Toca **Descargar factura PDF**.
-4. Escoge dónde guardar y toca **Guardar**.
-5. Aparece **Factura PDF guardada.**
+2. Toca **Descargar factura PDF**.
+3. Escoge dónde guardar y toca **Guardar**.
+4. Aparece **Factura PDF guardada.**
 
-La aplicación guarda el archivo; envíalo tú. La factura sale con el nombre y los teléfonos del negocio escritos dentro del programa, y la dirección en blanco: revísalos antes de entregarla y avisa si están mal. Si aparece **No se pudo guardar la factura PDF**, revisa el espacio del celular.
+La aplicación guarda el archivo; envíalo tú. La factura sale con el nombre y el teléfono del negocio que venían en el archivo de configuración, y la dirección en blanco: revísalos antes de entregarla y avisa si están mal. Si aparece **No se pudo guardar la factura PDF**, revisa el espacio del celular.
 
 ## Visitas
 
@@ -458,7 +457,7 @@ El archivo de la jornada lleva tus ventas y visitas pendientes de enviar, y las 
 2. Revisa el resumen, por ejemplo **3 venta(s) · $ 29.600 · 1 informe(s)**.
 3. Toca **Cerrar jornada y guardar**.
 4. En la pantalla de archivos, escoge la carpeta y toca **Guardar** (según el idioma puede decir **Save**).
-5. Lee **Se guardó jornada-(tu ID)-(fecha)-(hora).json. Envíalo a tu administrador.**
+5. Lee **Se guardó Jornada_(fecha)_(hora)_(tu nombre).json. Envíalo a tu administrador.**
 6. Envía ese archivo al administrador.
 
 Si no tienes nada pendiente dice **No tienes nada pendiente por enviar** y el botón no se puede tocar. Si hay varios días atrasados, salen todos en un solo archivo.
@@ -545,6 +544,21 @@ La **huella** identifica tu celular. La ves en **Jornada**, como **Huella de est
 
 Si reinstalas la aplicación o cambias de celular, **la huella cambia**. Avisa: el administrador debe quitar el vínculo anterior antes de vincular el nuevo.
 
+## Nombres de los archivos
+
+Todo lo que guardas se llama **Tipo_AAAA-MM-DD_HH-mm_Nombre**, sin tildes, para reconocerlo en Drive o en el correo. Por ejemplo, **Jornada_2026-12-15_18-30_Juan-Perez.json**.
+
+Tabla: Nombres de archivo
+
+| Tipo | Fecha que lleva | Nombre |
+|---|---|---|
+| **Jornada** | La de la jornada | El tuyo |
+| **Informes** | La de hoy | El tuyo |
+| **Respaldo** | La de hoy | El tuyo |
+| **Factura-(número)** | La de la venta | El cliente, la tienda o el tuyo |
+
+La hora de la jornada, los informes y el respaldo es la del momento en que guardas. Si guardas dos en el mismo minuto, el segundo termina en **-2**.
+
 ## Respaldo
 
 El respaldo es una copia de los datos de la aplicación: productos, ventas, inventarios, jornadas, tiendas y visitas. Sirve si el celular se daña, se pierde o hay que reinstalar.
@@ -559,7 +573,7 @@ No incluye tu nombre, tu ID ni la clave con que se firma.
 4. Aparece **Respaldo guardado. Súbelo a Drive o envíatelo por correo.**
 5. Saca una copia fuera del celular.
 
-El archivo se llama **cashflow-respaldo-celular-(fecha y hora).json.gz** y va comprimido. No lo abras ni le cambies el nombre.
+El archivo se llama **Respaldo_(fecha)_(hora)_(tu nombre).json.gz** y va comprimido. No lo abras ni le cambies el nombre.
 
 Crece unos pocos MB por cada año de ventas: si tu correo no lo admite como adjunto, súbelo a Drive. Con varios años puede tardar medio minuto o más; espera el mensaje antes de salir de la aplicación.
 
@@ -638,9 +652,9 @@ Tabla: Problemas y soluciones
 
 ## Qué falta por probar
 
-Ninguna función se ha probado en un celular real. En un celular simulado sí se ejecutaron: configurar con archivo, cargar el inventario, crear una tienda, registrar una visita, vender (también sin existencias), cerrar y guardar la jornada, abrir el menú de compartir, el historial y el aviso de jornadas sin confirmar, y guardar y restaurar un respaldo.
+Ninguna función se ha probado en un celular real. En un celular simulado sí se ejecutaron: configurar con archivo, cargar el inventario, crear una tienda, registrar una visita, vender (también sin existencias), cerrar y guardar la jornada, descargar la factura en PDF, abrir el menú de compartir, el historial y el aviso de jornadas sin confirmar, y guardar y restaurar un respaldo.
 
-*Sin probar:* el mapa y la ruta, los filtros de tiendas, la factura en PDF, las lecciones de capacitación, el envío real por correo o mensajería, y la importación y vinculación en el computador.
+*Sin probar:* el mapa y la ruta, los filtros de tiendas, las lecciones de capacitación, el envío real por correo o mensajería, y la importación y vinculación en el computador.
 
 ## Glosario
 
