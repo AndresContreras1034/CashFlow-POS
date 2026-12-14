@@ -5,7 +5,7 @@ use pos_lib::modules::audit::{
     models::{AuditCategory, AuditModule, AuditOutcome},
     repository as audit_repo,
 };
-use pos_lib::modules::cash::{dto::OpenSessionDto, service as cash_service};
+use pos_lib::modules::customers::{dto::CreateCustomerDto, service as customer_service};
 use sqlx::PgPool;
 use uuid::Uuid;
 
@@ -26,11 +26,16 @@ fn event(module: AuditModule, action: &str, correlation_id: Option<Uuid>) -> New
     }
 }
 
-fn open_dto() -> OpenSessionDto {
-    OpenSessionDto {
-        opening_amount: 100_000,
-        opening_notes: None,
-        opened_by: Some("Ana".to_string()),
+fn customer_dto() -> CreateCustomerDto {
+    CreateCustomerDto {
+        name: "Tienda".to_string(),
+        document_type: None,
+        document_number: None,
+        phone: None,
+        email: None,
+        address: None,
+        notes: None,
+        created_by: Some("Ana".to_string()),
     }
 }
 
@@ -61,17 +66,17 @@ async fn count(pool: &PgPool, table: &str) -> i64 {
 }
 
 #[sqlx::test(migrations = "./migrations")]
-async fn open_session_writes_one_audit_event_with_actor(pool: PgPool) {
-    cash_service::open_session(&pool, open_dto()).await.unwrap();
+async fn creating_a_customer_writes_one_audit_event_with_actor(pool: PgPool) {
+    customer_service::create_customer(&pool, customer_dto()).await.unwrap();
 
-    assert_eq!(count(&pool, "cash_sessions").await, 1);
+    assert_eq!(count(&pool, "customers").await, 1);
     let (module, action, actor, has_corr): (String, String, Option<String>, bool) = sqlx::query_as(
         "SELECT module::text, action, actor, correlation_id IS NOT NULL FROM audit_events",
     )
     .fetch_one(&pool)
     .await
     .unwrap();
-    assert_eq!((module.as_str(), action.as_str()), ("cash", "open"));
+    assert_eq!((module.as_str(), action.as_str()), ("customers", "create"));
     assert_eq!(actor.as_deref(), Some("Ana"));
     assert!(has_corr);
 }
@@ -80,13 +85,13 @@ async fn open_session_writes_one_audit_event_with_actor(pool: PgPool) {
 async fn failed_audit_insert_rolls_back_the_business_operation(pool: PgPool) {
     make_audit_fail(&pool).await;
 
-    let result = cash_service::open_session(&pool, open_dto()).await;
+    let result = customer_service::create_customer(&pool, customer_dto()).await;
 
     assert!(result.is_err());
     assert_eq!(
-        count(&pool, "cash_sessions").await,
+        count(&pool, "customers").await,
         0,
-        "el turno no debe quedar"
+        "el cliente no debe quedar"
     );
     assert_eq!(count(&pool, "audit_events").await, 0);
 }
