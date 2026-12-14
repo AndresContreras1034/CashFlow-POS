@@ -10,7 +10,7 @@ import { formatMoney } from './format';
 // (import dinámico). Lo que no dibuja vive en ./workdayInvoices.
 export type { InvoiceOrientation, WorkdayInvoice } from './workdayInvoices';
 export {
-  collectWorkdayInvoices, filterWorkdayInvoicesByDate, invoiceFileName,
+  collectWorkdayInvoices, filterWorkdayInvoicesByDate,
 } from './workdayInvoices';
 
 const COLORS = {

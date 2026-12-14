@@ -1,4 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import { useSettings } from '../../context/AppContext';
+import { fileMoment, fileName } from '../../utils/fileNames';
 import { useNavigate } from 'react-router-dom';
 import { save } from '@tauri-apps/plugin-dialog';
 import { Modal } from '../../components/ui/Modal';
@@ -57,6 +59,7 @@ const SORT_OPTIONS: { value: SortOption; label: string }[] = [
 
 export const Inventory: React.FC = () => {
   const navigate = useNavigate();
+  const { settings } = useSettings();
 
   const [products, setProducts] = useState<ProductWithCategory[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
@@ -233,14 +236,8 @@ export const Inventory: React.FC = () => {
   const handleExport = async () => {
     setExporting(true);
     try {
-      const date = new Date();
-      const today = [
-        date.getFullYear(),
-        String(date.getMonth() + 1).padStart(2, '0'),
-        String(date.getDate()).padStart(2, '0'),
-      ].join('-');
       const path = await save({
-        defaultPath: `inventario_${today}.xlsx`,
+        defaultPath: fileName('Inventario', fileMoment(), 'xlsx', settings?.business_name),
         filters: [{ name: 'Excel', extensions: ['xlsx'] }],
       });
       if (!path) return;

@@ -4,7 +4,6 @@ import {
   collectWorkdayInvoices,
   createWorkdayInvoicesPdf,
   filterWorkdayInvoicesByDate,
-  invoiceFileName,
 } from './workdayInvoicePdf';
 
 describe('workday invoice PDF', () => {
@@ -35,11 +34,6 @@ describe('workday invoice PDF', () => {
       expect(text).not.toContain('TEL:');
     }
     expect(content()).not.toMatch(/Mundo|3222600191|318550045/);
-  });
-
-  it('cleans file names before downloading', () => {
-    expect(invoiceFileName(' factura/A: 001? ')).toBe('factura-A--001-');
-    expect(invoiceFileName('  ')).toBe('facturas');
   });
 
   it('filters invoices by the workday date', () => {

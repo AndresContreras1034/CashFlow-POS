@@ -1,4 +1,6 @@
 import { knownSalesNotice } from '../../utils/pendingSales';
+import { useSettings } from '../../context/AppContext';
+import { fileMoment, fileName } from '../../utils/fileNames';
 import { useCallback, useEffect, useMemo, useState, type DragEvent } from 'react';
 import {
   getInventorySnapshot, importWorkdaySales, inspectWorkdayFile, pairWorkdayDevice,
@@ -42,6 +44,7 @@ interface Props {
 }
 
 export function WorkdaySync({ workers, registeredIds, workdays, state, onReload, onToggleAbsence, onOpenDay }: Props) {
+  const { settings } = useSettings();
   const [preview, setPreview] = useState<ImportPreview | null>(null);
   const [isReading, setIsReading] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
@@ -202,12 +205,12 @@ export function WorkdaySync({ workers, registeredIds, workdays, state, onReload,
     const url = URL.createObjectURL(new Blob([JSON.stringify(snapshot, null, 2)], { type: 'application/json' }));
     const link = document.createElement('a');
     link.href = url;
-    const fileName = `inventario-${snapshot.generated_on}.json`;
-    link.download = fileName;
+    const name = fileName('Inventario', fileMoment(), 'json', settings?.business_name);
+    link.download = name;
     link.click();
     window.setTimeout(() => URL.revokeObjectURL(url), 1_000);
     const skipped = snapshot.skipped_without_barcode;
-    setNotice(`Se generó ${fileName}. Envíalo a tus trabajadores.${skipped ? ` ${skipped} producto(s) sin código de barras no se incluyeron.` : ''}`);
+    setNotice(`Se generó ${name}. Envíalo a tus trabajadores.${skipped ? ` ${skipped} producto(s) sin código de barras no se incluyeron.` : ''}`);
   };
 
   const drop = (event: DragEvent) => {

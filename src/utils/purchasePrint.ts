@@ -1,4 +1,5 @@
 import type { PurchaseItem, PurchaseList, PurchaseSupplier } from '../types/purchases';
+import { fileName } from './fileNames';
 import { formatDay } from './debts';
 import { formatAttributes } from './format';
 import {
@@ -107,14 +108,6 @@ export const describeTotals = (
   return parts.join(' · ');
 };
 
-/** Sanitizes the suggested PDF filename for Windows. */
-export const printDocumentTitle = (title: string, day: string): string => {
-  const safe = title
-    // eslint-disable-next-line no-control-regex
-    .replace(/[\x00-\x1f<>:"/\\|?*]/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .slice(0, 100)
-    .trim();
-  return `${safe === '' ? 'Lista de compras' : safe} - ${day}`;
-};
+/** Nombre sugerido del PDF, sin la extensión. */
+export const printDocumentTitle = (title: string, day: string): string =>
+  fileName('Lista-Compras', day, 'pdf', title).slice(0, -4);

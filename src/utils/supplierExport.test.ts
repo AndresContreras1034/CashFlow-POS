@@ -173,10 +173,10 @@ describe('formatAttributes', () => {
 describe('supplierExportFileName', () => {
   it('compone el nombre con tipo y fecha', () => {
     expect(supplierExportFileName('directorio', '2026-10-14')).toBe(
-      'proveedores_directorio_2026-10-14.csv',
+      'Proveedores_2026-10-14_Directorio.csv',
     );
     expect(supplierExportFileName('reposicion', '2026-10-14')).toBe(
-      'proveedores_reposicion_2026-10-14.csv',
+      'Proveedores_2026-10-14_Reposicion.csv',
     );
   });
 });

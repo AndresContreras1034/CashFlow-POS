@@ -188,7 +188,7 @@ const due: UpcomingDue = {
 describe('CSV report builders', () => {
   it('builds summary KPIs for the selected period', () => {
     const result = buildSummaryCsv({ dashboard }, range, 2);
-    expect(result.filename).toBe('reporte-resumen-2026-10-01_2026-10-11.csv');
+    expect(result.filename).toBe('Reporte-Resumen_2026-10-01_2026-10-11.csv');
     expect(result.rows.slice(0, 2)).toEqual([
       ['Rango', '2026-10-01 — 2026-10-11'],
       ['Generado', '2026-10-11 12:25:52'],
@@ -217,7 +217,7 @@ describe('CSV report builders', () => {
       categories: [categorySale],
       staleProducts: [staleProduct],
     }, range, 0);
-    expect(result.filename).toContain('reporte-productos-');
+    expect(result.filename).toContain('Reporte-Productos_');
     expect(result.rows).toContainEqual([
       1, 'Café', 'Tamaño: 250g', 3, '1000', '1200', '400', 4_000, 10_000, 0,
     ]);
@@ -227,7 +227,7 @@ describe('CSV report builders', () => {
 
   it('builds inventory valuation, turnover and stock-alert sections', () => {
     const result = buildInventoryCsv({ valuation, turnover, alerts: [stockAlert] }, range, 2);
-    expect(result.filename).toContain('reporte-inventario-');
+    expect(result.filename).toContain('Reporte-Inventario_');
     expect(result.rows).toContainEqual(['Bebidas', 4, '600,00', '1000,00', 10_000, 0]);
     expect(result.rows).toContainEqual(['COGS con costo conocido', '600,00']);
     expect(result.rows).toContainEqual([
@@ -242,7 +242,7 @@ describe('CSV report builders', () => {
       creditors: [creditor],
       dues: [due],
     }, range, 2);
-    expect(result.filename).toContain('reporte-obligaciones-');
+    expect(result.filename).toContain('Reporte-Obligaciones_');
     expect(result.rows).toContainEqual(['Saldo por pagar', '1000,00']);
     expect(result.rows).toContainEqual(['Vencidas 1–30 días', 1, '200,00']);
     expect(result.rows).toContainEqual(['Mantenimiento', 1, '1000,00', '200,00', 10_000]);

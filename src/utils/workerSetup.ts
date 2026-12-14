@@ -1,3 +1,5 @@
+import { fileMoment, fileName, fileSlug } from './fileNames';
+
 /** Archivo con el que el celular de un vendedor se configura. Sin claves. */
 export interface WorkerSetupFile {
   format: 'cashflow-worker-setup';
@@ -24,8 +26,8 @@ export function buildWorkerSetup(
   };
 }
 
-export const workerSetupFileName = (workerId: string): string =>
-  `configuracion-${workerId.replace(/[<>:"/\\|?*\u0000-\u001f]/g, '-')}.json`;
+export const workerSetupFileName = (worker: { id: string; name: string }, now: Date = new Date()): string =>
+  fileName('Configuracion', fileMoment(now).slice(0, 10), 'json', fileSlug(worker.name) || worker.id);
 
 /** Sin distinguir mayúsculas, espacios ni ceros a la izquierda de cada número. */
 const loose = (id: string): string =>

@@ -1,4 +1,5 @@
 import type { RestockGroup, SupplierOverview } from '../types/suppliers';
+import { fileName } from './fileNames';
 import { formatCsvAmount, type CsvCell } from './csv';
 import { formatAttributes } from './format';
 import { RESTOCK_URGENCY_LABELS, priorityLabel } from './suppliers';
@@ -112,4 +113,4 @@ export const buildRestockCsv = (
 export type SupplierExportKind = 'directorio' | 'reposicion';
 
 export const supplierExportFileName = (kind: SupplierExportKind, day: string): string =>
-  `proveedores_${kind}_${day}.csv`;
+  fileName('Proveedores', day, 'csv', kind === 'directorio' ? 'Directorio' : 'Reposicion');

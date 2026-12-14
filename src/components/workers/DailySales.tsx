@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { fileName } from '../../utils/fileNames';
 import { save } from '@tauri-apps/plugin-dialog';
 import type { PaymentMethod } from '../../types';
 import type { WorkerProfile, WorkdayExport } from '../../types/workforce';
@@ -11,7 +12,7 @@ import { formatMoney } from '../../utils/format';
 import { getWorkerRouteColor } from '../../utils/routes';
 import { clockTime, computeWorkdayStats, consolidate, formatDuration, formatPercent } from '../../utils/workday';
 import {
-  collectWorkdayInvoices, invoiceFileName, type WorkdayInvoice,
+  collectWorkdayInvoices, type WorkdayInvoice,
 } from '../../utils/workdayInvoices';
 import type { SyncState } from '../../utils/workdaySync';
 import { WorkdayRouteSummary } from './WorkdayRouteSummary';
@@ -118,7 +119,7 @@ export function DailySales({ workers, workdays, state, view, onViewChange, onGoT
       const { createWorkdayInvoicesPdf } = await import('../../utils/workdayInvoicePdf');
       const bytes = new Uint8Array(createWorkdayInvoicesPdf(documents, 'portrait', settings).output('arraybuffer'));
       if (bytes.length === 0 || bytes.length > 20 * 1024 * 1024) throw new Error('El PDF está vacío o supera el límite de 20 MB.');
-      const path = await save({ defaultPath: `${invoiceFileName(name)}.pdf`, filters: [{ name: 'PDF', extensions: ['pdf'] }] });
+      const path = await save({ defaultPath: name, filters: [{ name: 'PDF', extensions: ['pdf'] }] });
       if (path) await savePurchasePdf(/\.pdf$/i.test(path) ? path : `${path}.pdf`, Array.from(bytes));
     } catch (cause) {
       setPdfError(`No se pudo guardar el PDF: ${errorMessage(cause)}`);
@@ -270,7 +271,7 @@ export function DailySales({ workers, workdays, state, view, onViewChange, onGoT
           <section className="sales-card">
             <header>
               <div><h3>Facturas</h3><p>{invoices.length} del día</p></div>
-              <button type="button" className="workers-button workers-button--primary" disabled={isSavingPdf || invoices.length === 0} onClick={() => void downloadPdf(invoices, `facturas-${worker?.id ?? 'equipo'}-${date}`)}>
+              <button type="button" className="workers-button workers-button--primary" disabled={isSavingPdf || invoices.length === 0} onClick={() => void downloadPdf(invoices, fileName('Facturas', date, 'pdf', worker?.name ?? 'Equipo'))}>
                 {isSavingPdf ? 'Guardando…' : 'Descargar todas en PDF'}
               </button>
             </header>
@@ -286,7 +287,7 @@ export function DailySales({ workers, workdays, state, view, onViewChange, onGoT
                       {!worker && <td>{document.workday.worker.name}</td>}
                       <td className="sales-muted">{document.sale.invoice}</td>
                       <td><strong>{formatMoney(document.sale.total)}</strong></td>
-                      <td><button type="button" className="workers-link-button" disabled={isSavingPdf} aria-label={`PDF de la factura ${document.sale.invoice}`} onClick={() => void downloadPdf([document], `factura-${document.sale.invoice}`)}>PDF</button></td>
+                      <td><button type="button" className="workers-link-button" disabled={isSavingPdf} aria-label={`PDF de la factura ${document.sale.invoice}`} onClick={() => void downloadPdf([document], fileName('Factura', date, 'pdf', customerName(document), document.sale.invoice))}>PDF</button></td>
                     </tr>
                   ))}
                 </tbody>
