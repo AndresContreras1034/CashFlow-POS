@@ -301,6 +301,7 @@ export interface AppSettings {
   show_payment_method: boolean;
   low_stock_default_threshold: number;
   logo_url: string | null;
+  printer_name: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -329,6 +330,8 @@ export interface UpdateSettingsDto {
   show_payment_method?: boolean;
   low_stock_default_threshold?: number;
   logo_url: string | null;
+  // "" quita la impresora; si se omite, no cambia.
+  printer_name?: string;
 }
 // ============================================================
 // VENTAS

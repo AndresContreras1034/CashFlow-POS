@@ -92,6 +92,7 @@ type FormState = Record<ToggleKey, boolean> & {
   low_stock_default_threshold: string;
   ticket_header: string;
   ticket_footer: string;
+  printer_name: string;
 };
 
 type TextField = Exclude<keyof FormState, ToggleKey>;
@@ -244,6 +245,7 @@ const toForm = (settings: AppSettings): FormState => ({
   low_stock_default_threshold: settings.low_stock_default_threshold.toString(),
   ticket_header: settings.ticket_header ?? '',
   ticket_footer: settings.ticket_footer ?? '',
+  printer_name: settings.printer_name ?? '',
   show_logo: settings.show_logo,
   show_tax_id: settings.show_tax_id,
   show_address: settings.show_address,
@@ -504,6 +506,7 @@ export const Settings: React.FC = () => {
       low_stock_default_threshold: Number(form.low_stock_default_threshold),
       ticket_header: form.ticket_header.trim() || null,
       ticket_footer: form.ticket_footer.trim() || null,
+      printer_name: form.printer_name.trim(),
       show_logo: form.show_logo,
       show_tax_id: form.show_tax_id,
       show_address: form.show_address,
@@ -825,6 +828,27 @@ export const Settings: React.FC = () => {
 
         {section === 'ticket' && (
           <>
+            <section className="settings-section">
+              <h2 className="settings-section-title">Impresora</h2>
+              <div className="form-field">
+                <label className="form-label" htmlFor="printer-name">
+                  Nombre de la impresora de tickets
+                </label>
+                <input
+                  id="printer-name"
+                  className="form-input"
+                  maxLength={100}
+                  value={form.printer_name}
+                  onChange={set('printer_name')}
+                  placeholder="Ej: DIG58IIA"
+                />
+                <span className="settings-hint">
+                  Escríbelo igual que aparece en Impresoras de Windows. Se usa para tickets y
+                  etiquetas.
+                </span>
+              </div>
+            </section>
+
             <section className="settings-section">
               <h2 className="settings-section-title">Textos del ticket</h2>
               <div className="form-field">
