@@ -5,6 +5,7 @@ import { formatMoney } from '../../utils/format';
 import { isMobileApp } from '../../utils/mobileMode';
 import type { RouteStore } from '../../utils/routeStores';
 import { saveJsonFile } from '../../utils/saveFile';
+import { signWorkdays, workdayKeyFingerprint } from '../../utils/signedWorkday';
 import type { WorkerStoreReport } from '../../utils/workerStoreReports';
 
 interface Props {
@@ -21,7 +22,7 @@ const message = (cause: unknown) => cause instanceof Error ? cause.message : Str
 async function exportWorkdays(workdays: WorkdayExport[]): Promise<string> {
   const last = workdays[workdays.length - 1];
   const fileName = `jornada-${last.worker.id}-${last.shift.opened_at.slice(0, 10)}.json`;
-  const saved = await saveJsonFile(fileName, workdays.length === 1 ? last : { workdays });
+  const saved = await saveJsonFile(fileName, await signWorkdays(workdays));
   return saved
     ? `Se guardó ${fileName}. Envíalo a tu administrador.`
     : 'No guardaste el archivo. Toca "Volver a guardar la última".';
@@ -32,6 +33,12 @@ export function WorkerDayPanel({ worker, reports, stores }: Props) {
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [fingerprint, setFingerprint] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!isMobileApp()) return;
+    workdayKeyFingerprint().then(setFingerprint).catch(cause => setError(message(cause)));
+  }, []);
 
   const refresh = useCallback(async () => {
     if (!isMobileApp()) return;
@@ -111,6 +118,9 @@ export function WorkerDayPanel({ worker, reports, stores }: Props) {
           >
             Volver a guardar la última
           </button>
+        )}
+        {fingerprint && (
+          <small>Huella de este celular: <strong>{fingerprint}</strong></small>
         )}
       </section>
       <section className="worker-portal-card worker-portal-transfer">

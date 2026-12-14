@@ -482,6 +482,13 @@ export async function openMobileDb(db: SqlDb) {
     return row ? JSON.parse(row.workdays) as WorkdayExport[] : [];
   }
 
+  async function latestSnapshotId(): Promise<string | undefined> {
+    const [row] = await db.select<{ snapshot_id: string | null }[]>(
+      "SELECT json_extract(payload, '$.snapshot_id') AS snapshot_id FROM snapshots ORDER BY id DESC LIMIT 1",
+    );
+    return row?.snapshot_id ?? undefined;
+  }
+
   /** Genera las jornadas pendientes. Quedan marcadas como enviadas al guardarse. */
   const closeWorkday = (
     worker: WorkerProfile,
@@ -506,6 +513,7 @@ export async function openMobileDb(db: SqlDb) {
       reports: unsentReports,
       stores,
       now,
+      catalogSnapshotId: await latestSnapshotId(),
     });
     if (workdays.length === 0) throw new Error('No hay ventas ni visitas nuevas para enviar.');
 

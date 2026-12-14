@@ -120,6 +120,8 @@ export interface WorkdayExport {
   visits: WorkdayVisit[];
   sales: WorkdaySale[];
   summary?: { visits_count: number; sales_count: number; sales_total: number };
+  /** Inventario del PC con cuyos precios vendió el celular (`snapshot_id`). */
+  catalog_snapshot_id?: string;
 }
 
 export interface WorkerProfile {
