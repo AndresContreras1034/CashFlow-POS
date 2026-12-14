@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { runIfConfirmed } from '../../utils/confirm';
 
 interface Props {
   id: string;
@@ -70,7 +71,7 @@ export const SecretField: React.FC<Props> = ({
             className="btn btn-ghost"
             disabled={busy}
             onClick={() => {
-              if (window.confirm('¿Quitar esta contraseña guardada?')) void run(null);
+              void runIfConfirmed('¿Quitar esta contraseña guardada?', () => run(null));
             }}
           >
             Quitar

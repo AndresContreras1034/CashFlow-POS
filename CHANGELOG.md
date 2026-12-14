@@ -24,6 +24,7 @@ a mano al actualizar, MENOR para funciones nuevas, PARCHE para correcciones. Las
 - La factura PDF muestra la dirección de Ajustes → Negocio en lugar de «—».
 - Las ventas de jornadas entran aunque no haya existencias (quedan en negativo, con aviso). Las demás salidas no cambian.
 - Una venta que llega dos veces porque el celular restauró un respaldo y volvió a cerrar ya no se duplica.
+- Las confirmaciones de Backups esperan la respuesta: antes, cancelar no detenía la acción.
 - Un celular revocado se puede volver a vincular.
 - La recepción de jornadas ya no marca «Con errores» una venta con descuento en una línea (usa la misma regla que al guardarla).
 - Las jornadas importadas antes de esta versión aparecen en el panel con el nombre real del trabajador.

@@ -34,6 +34,7 @@ import { BackupHistoryList } from './BackupHistoryList';
 import { BackupRecipients } from './BackupRecipients';
 import { RestoreModal } from './RestoreModal';
 import { SecretField } from './SecretField';
+import { askConfirm } from '../../utils/confirm';
 
 interface Props {
   onToast: (message: string, type: 'success' | 'error' | 'warning' | 'info') => void;
@@ -218,9 +219,9 @@ export const BackupSettingsForm: React.FC<Props> = ({ onToast }) => {
     if (
       saved.encrypt_enabled &&
       !form.encrypt_enabled &&
-      !window.confirm(
+      !(await askConfirm(
         '¿Desactivar el cifrado? Los próximos backups se guardarán sin cifrar y podrían quedar expuestos si se copia o sincroniza la carpeta.',
-      )
+      ))
     ) {
       return;
     }
