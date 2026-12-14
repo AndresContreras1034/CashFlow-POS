@@ -280,52 +280,6 @@ export const TRAINING_MODULES: TrainingModule[] = [
     terms: ['anulacion', 'reembolso', 'cortesia', 'turno'],
   },
   {
-    id: 'pc-caja',
-    audience: 'pc',
-    icon: '💵',
-    title: 'Caja y turnos',
-    minutes: 8,
-    goal: 'Abrir y cerrar la caja con el arqueo cuadrado.',
-    route: '/cash',
-    tourId: 'cash',
-    video: 'pc-caja.mp4',
-    lessons: [
-      {
-        title: 'Abrir el turno',
-        body: 'Un turno es el periodo entre abrir y cerrar la caja. Para abrirlo escribes el monto inicial con el que empiezas. Desde ese momento las ventas en efectivo suman solas al turno.',
-        steps: ['Escribe tu nombre como operador.', 'Abre el turno con el monto inicial.'],
-      },
-      {
-        title: 'Movimientos manuales',
-        body: 'Si entra o sale dinero que no es una venta, por ejemplo pagar un domicilio, regístralo como movimiento manual con una nota que explique el motivo.',
-      },
-      {
-        title: 'Informe X',
-        body: 'El Informe X es una foto de cómo va el turno abierto. No lo cierra: úsalo cuando quieras revisar la caja.',
-      },
-      {
-        title: 'Cerrar con arqueo',
-        body: 'Al terminar, cuenta el efectivo real y escríbelo. El sistema lo compara con lo esperado y genera el Informe Z con la diferencia.',
-        tip: 'Cuenta el efectivo antes de mirar lo que espera el sistema: así el arqueo es honesto.',
-      },
-    ],
-    quiz: [
-      {
-        question: '¿Qué informe NO cierra el turno?',
-        options: ['Informe X', 'Informe Z', 'Ambos lo cierran'],
-        answer: 0,
-        why: 'El Informe X es solo una consulta. El Informe Z se genera al cerrar.',
-      },
-      {
-        question: 'Pagas un domicilio con dinero de la caja. ¿Cómo lo registras?',
-        options: ['No se registra', 'Como movimiento manual con nota', 'Como una venta'],
-        answer: 1,
-        why: 'Todo dinero que sale sin ser una venta se registra como movimiento manual.',
-      },
-    ],
-    terms: ['turno', 'arqueo', 'informe-x', 'informe-z', 'movimiento-manual', 'operador'],
-  },
-  {
     id: 'pc-clientes',
     audience: 'pc',
     icon: '👥',
