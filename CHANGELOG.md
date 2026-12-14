@@ -24,6 +24,9 @@ a mano al actualizar, MENOR para funciones nuevas, PARCHE para correcciones. Las
 - La recepción de jornadas ya no marca «Con errores» una venta con descuento en una línea (usa la misma regla que al guardarla).
 - Las jornadas importadas antes de esta versión aparecen en el panel con el nombre real del trabajador.
 
+### Seguridad
+- `plist` actualizado: corrige dos avisos graves de `quick-xml`.
+
 ### Rendimiento
 - Importar jornadas grandes es más rápido y ya no agota la tabla de candados de PostgreSQL.
 

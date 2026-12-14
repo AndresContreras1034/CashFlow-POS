@@ -1,0 +1,16 @@
+# Avisos de `cargo audit` revisados el 2026-12-14. Cada uno dice por qué no
+# afecta; al actualizar la dependencia, quitar su línea. Un aviso nuevo hace
+# fallar la CI.
+[advisories]
+ignore = [
+    # rsa: ataque de tiempos sobre la clave privada. La app solo verifica
+    # firmas de licencia con la clave pública (modules/licensing).
+    "RUSTSEC-2023-0071",
+    # curve25519-dalek: fallo del backend AVX-512, que solo se compila con
+    # Rust nightly. El arreglo pide ed25519-dalek 3.
+    "RUSTSEC-2026-0620",
+    # libsqlite3-sys y rkyv: figuran en Cargo.lock como dependencias
+    # opcionales, pero no se compilan (`cargo tree -i` no las encuentra).
+    "RUSTSEC-2026-0459",
+    "RUSTSEC-2026-0235",
+]

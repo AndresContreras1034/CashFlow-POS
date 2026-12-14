@@ -133,3 +133,17 @@ jobs:
           grep -E '^test .+ \.\.\. FAILED$' "$log" | sed -E 's/^test (.+) \.\.\. FAILED$/\1/' | tr '\n' ' ' | cut -c1-900 | while IFS= read -r names; do
             echo "::warning title=Lista::${names}"
           done
+
+  dependencias:
+    name: Dependencias (cargo audit)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: src-tauri
+    steps:
+      - uses: actions/checkout@v4
+      - name: Instalar cargo-audit
+        run: cargo +stable install cargo-audit --locked --version 0.23.0
+      # Las excepciones, con su motivo, están en src-tauri/.cargo/audit.toml.
+      - name: Auditar
+        run: cargo +stable audit
