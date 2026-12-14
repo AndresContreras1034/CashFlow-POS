@@ -181,3 +181,52 @@ async fn worker_sales_add_up_only_completed_imported_sales(pool: PgPool) {
     let rows = service::worker_sales(&pool, 12).await.unwrap();
     assert_eq!((rows[0].sales_count, rows[0].total), (1, 2000));
 }
+
+/// Jornadas de antes de la migración 046: sin `payload` y con el ID por nombre.
+#[sqlx::test(migrations = "./migrations")]
+async fn reimporting_an_old_workday_restores_its_payload_and_worker_name(pool: PgPool) {
+    let at = chrono::Utc::now().to_rfc3339();
+    let opened = (chrono::Utc::now() - chrono::Duration::hours(2)).to_rfc3339();
+    let file = |export: &str| {
+        serde_json::json!({
+            "schema_version": 1, "export_id": export, "exported_at": at,
+            "source": {"application": "CashFlow-POS", "device_id": "movil"},
+            "worker": {"id": "w9", "name": "Nueve"},
+            "route": null,
+            "shift": {"id": export, "opened_at": opened, "closed_at": at,
+                      "timezone": "America/Bogota", "start_location": null,
+                      "end_location": null, "breaks": []},
+            "cash": null, "customers_registered": [], "visits": [], "sales": []
+        })
+    };
+    let name = || async {
+        sqlx::query_scalar::<_, String>("SELECT name FROM field_workers WHERE id = 'w9'")
+            .fetch_one(&pool)
+            .await
+            .unwrap()
+    };
+    import_workday_sales(&pool, file("viejo")).await.unwrap();
+    for sql in [
+        "UPDATE workday_sales_imports SET payload = NULL",
+        "UPDATE field_workers SET name = id",
+    ] {
+        sqlx::query(sql).execute(&pool).await.unwrap();
+    }
+
+    let report = import_workday_sales(&pool, file("viejo")).await.unwrap();
+    assert!(report.replayed);
+    let stored: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM workday_sales_imports WHERE payload IS NOT NULL")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(stored, 1);
+    assert_eq!(name().await, "Nueve");
+
+    sqlx::query("UPDATE field_workers SET name = 'Puesto en el PC'")
+        .execute(&pool)
+        .await
+        .unwrap();
+    import_workday_sales(&pool, file("nuevo")).await.unwrap();
+    assert_eq!(name().await, "Puesto en el PC");
+}
