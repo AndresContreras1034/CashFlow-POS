@@ -60,8 +60,6 @@ La primera vez aparece la pantalla **Configura tu celular**. Puedes cargar un ar
 
 ### Con el archivo de configuración
 
-*Sin probar:* esto en un celular real.
-
 1. Guarda en tu celular el archivo que te mandó el administrador.
 2. Toca **Cargar archivo de configuración** y escógelo.
 3. En **Revisa tus datos**, confirma el negocio, tu nombre, tu ID y el correo del administrador.
@@ -146,8 +144,6 @@ Al abrir la aplicación, las cifras pueden tardar unos segundos en aparecer.
 Para vender necesitas al menos una tienda.
 
 ### Crear una tienda
-
-*Sin probar:* la creación de tiendas.
 
 1. Toca **Visitas**.
 2. Toca **+ Crear tienda**. Para arrepentirte toca **Cancelar nueva tienda**.
@@ -285,8 +281,6 @@ Para buscar, escribe en **Buscar producto…**. Con menos de tres caracteres dic
 
 ### Vender más de lo que dice el sistema
 
-*Sin probar:* esto en un celular real.
-
 A veces el producto está en tu carga aunque la aplicación diga que no. Puedes venderlo:
 
 1. Agrega el producto al carrito, aunque diga **Agotado**.
@@ -410,8 +404,6 @@ La aplicación guarda el archivo; envíalo tú. La factura sale con el nombre y 
 
 ## Visitas
 
-*Sin probar:* el registro de informes en el celular.
-
 Las ventas quedan registradas solas. Usa **Visitas** para contar lo que pasó cuando **no hubo venta**.
 
 ### Registrar una visita
@@ -489,8 +481,6 @@ Si aparece **No se pudo compartir el archivo**, usa **Volver a guardar la últim
 
 ### Historial de jornadas
 
-*Sin probar:* esta lista en un celular real.
-
 En **Jornada**, la tarjeta **Historial de jornadas** guarda la lista de lo que has cerrado. Toca **Ver jornadas**.
 
 Tabla: Datos y botones del historial de jornadas
@@ -521,8 +511,6 @@ Al cerrar, las ventas quedan marcadas como entregadas aunque canceles la pantall
 **Envía el archivo apenas lo guardes.** Ese botón solo recupera el cierre más reciente.
 
 ### Si quedó atrás una jornada anterior
-
-*Sin probar:* este botón en un celular.
 
 Cuando hay jornadas anteriores a la última que el administrador todavía no ha confirmado, aparece **Guardar todas las sin confirmar**, con el número de jornadas. Guarda un solo archivo con todas; envíalo. El computador reconoce las que ya había recibido y no duplica ventas.
 
@@ -576,8 +564,6 @@ La tarjeta muestra cuántas ventas están sin enviar, o **Todo enviado**, y la f
 Haz al menos un respaldo cada día que vendas. Si no se puede guardar, aparece **No se pudo guardar el respaldo** y la causa.
 
 ### Restaurar en un celular nuevo
-
-*Sin probar:* la restauración en un celular.
 
 Solo funciona en un celular nuevo o con la aplicación recién instalada, sin ventas, visitas, tiendas ni jornadas.
 
@@ -647,9 +633,9 @@ Tabla: Problemas y soluciones
 
 ## Qué falta por probar
 
-Ninguna función se ha probado en un celular real. En un celular simulado se comprobó cargar un inventario, vender sin internet, cerrar la jornada, comprobar la firma del archivo y guardar el respaldo. La restauración de ese respaldo se comprobó en un computador.
+Ninguna función se ha probado en un celular real. En un celular simulado sí se ejecutaron: configurar con archivo, cargar el inventario, crear una tienda, registrar una visita, vender (también sin existencias), cerrar y guardar la jornada, abrir el menú de compartir, el historial y el aviso de jornadas sin confirmar, y guardar y restaurar un respaldo.
 
-*Sin probar:* crear tiendas, el mapa y la ruta, los informes de visita, la factura en PDF, la capacitación, la restauración en un celular, la importación y vinculación en el computador, y los cambios de pantalla hechos después de la prueba.
+*Sin probar:* el mapa y la ruta, los filtros de tiendas, la factura en PDF, las lecciones de capacitación, el envío real por correo o mensajería, y la importación y vinculación en el computador.
 
 ## Glosario
 
