@@ -1,25 +1,27 @@
-# URGENTE: continuar donde se dejó (2026-12-13, noche)
+# Continuar donde se dejó (2026-12-14)
 
-El trabajo de `trabajadores-sin-demo` ya está **fusionado en `recuperacion-ayer-v1`**.
-La CI de su último commit (`f22c419`) pasó en verde. No está en ninguna versión
-publicada y **nunca se probó con la app abierta**.
+El trabajo está en `recuperacion-ayer-v1`. Incluye `trabajadores-sin-demo` y
+`rendimiento-pc` fusionadas, la versión 0.1.4 **sin etiquetar ni publicar** y
+**nunca se ha probado con la app abierta**.
 
-Base: `d5c1a87` (versión 0.1.3).
+El historial de git se reescribió el 2026-12-14 para quitar líneas de coautor:
+los identificadores anteriores a ese día ya no valen. Los de abajo son los nuevos.
+No hacer `pull` forzado ni mezclar clones antiguos.
 
 ## Qué se hizo
 
 | Commit | Contenido |
 |---|---|
-| `e4ec010` | Nota: la pantalla Trabajadores demo bloqueaba el piloto |
-| `39d843a` | Fuera las pantallas y la ayuda de caja |
-| `6d0d474` | Fuera la pantalla Ventas (el PC no vende) y el arqueo en pantalla |
-| `b2e484d` | Pendientes: el PC no lleva caja ni vende |
-| `71fdef9` | Trabajadores, tiendas, ausencias y jornadas en PostgreSQL (**migración 046**) |
-| `7f830a0` | Trabajadores, mapa de Clientes y Reportes sin datos ficticios |
-| `6272cc6` | Fuera el módulo de caja del backend (tablas y datos se conservan) |
-| `56c7e61` | Reporte de ventas por vendedor |
-| `8bede4c` | `cargo fmt` (solo formato, 31 archivos) |
-| `5a46042` | Dos fallos de jornadas antiguas y `cashDifference` sin uso |
+| `8bc12c5` | Nota: la pantalla Trabajadores demo bloqueaba el piloto |
+| `f3979df` | Fuera las pantallas y la ayuda de caja |
+| `f1e1ff5` | Fuera la pantalla Ventas (el PC no vende) y el arqueo en pantalla |
+| `c0e950f` | Pendientes: el PC no lleva caja ni vende |
+| `aa9fd83` | Trabajadores, tiendas, ausencias y jornadas en PostgreSQL (**migración 046**) |
+| `23f992c` | Trabajadores, mapa de Clientes y Reportes sin datos ficticios |
+| `b3155af` | Fuera el módulo de caja del backend (tablas y datos se conservan) |
+| `c3b6fbb` | Reporte de ventas por vendedor |
+| `7ad4599` | `cargo fmt` (solo formato, 31 archivos) |
+| `a3e851f` | Dos fallos de jornadas antiguas y `cashDifference` sin uso |
 
 Los dos fallos (revisión de la sesión del celular), corregidos con prueba:
 
@@ -30,17 +32,12 @@ Los dos fallos (revisión de la sesión del celular), corregidos con prueba:
 
 ## Qué está probado y qué no
 
-Sobre el código de `5a46042` (el último):
-
-- Backend: `cargo test` completo, **493 pruebas, 0 fallos**; las dos jornadas reales
-  del celular siguen importando.
-- `cargo clippy --all-targets -- -D warnings` y `cargo fmt --check`: limpios.
-- Frontend: `tsc` sin errores y 290 pruebas en verde; `vite build` pasó con `7f830a0`.
-- CI en GitHub sobre `f22c419`: en verde.
-- **No probado: la app en ejecución.** Ni Trabajadores, ni la importación desde la
-  pantalla, ni el mapa, ni Reportes, ni anular desde el historial.
-- No probadas: las jornadas grandes que generó la sesión del celular.
-- La CI corre clippy y pruebas; **no** corre `cargo fmt --check`.
+- CI de `recuperacion-ayer-v1` en verde: `tsc`, `vitest`, build, `clippy` y
+  `cargo test` con PostgreSQL. La CI no corre `cargo fmt --check`.
+- Jornadas: dos archivos reales del celular (sin firma) y uno armado y firmado
+  como lo hace el celular (`tests/workday_phone_signed.rs`).
+- **No probado: la app en ejecución** (Trabajadores, importar desde la pantalla,
+  mapa, Reportes, anular desde el historial, imprimir).
 
 ## Rendimiento medido (datos inventados, compilación de depuración)
 
@@ -57,19 +54,17 @@ Sobre el código de `5a46042` (el último):
 Restauración verificada: 42 tablas comparadas; solo `backup_history` queda con una
 fila menos (el registro de la propia copia no va dentro de ella).
 
-Importar una jornada: 60 ventas 0,6 s; 250, 1,7 s; 500, 4–9 s; 1.000, 12 s;
-2.000, 37 s (de 7–9 ms por venta a 18). Lo normal (60 ventas) va bien. **Causa sin
-confirmar**: toda la jornada es una sola transacción, con un savepoint y un candado
-por venta y muchas actualizaciones de las mismas filas de stock (con 5 productos
-distintos fue más lento que con 30 o 300, pero no explica todo). **Riesgo no
-probado**: esos candados se acumulan; con varios miles de ventas en un archivo
-PostgreSQL puede quedarse sin tabla de candados.
+La importación grande se mejoró después de estas medidas (migración 047 y sin
+candado por venta).
 
 ## Pendientes, en orden
 
-1. Hecho (2026-12-14): revisado el importador y la migración 046 y fusionada la rama.
-2. **Probar la app con una base de PRUEBA nueva**, no la de desarrollo, porque
-   aplica la migración 046. En PowerShell, en la carpeta de la rama:
+La lista completa está en `PENDIENTES.md`. Lo más urgente:
+
+1. **Publicar 0.1.4** (`docs/PUBLICAR_VERSION.md`): etiquetar, probar el
+   instalador y promover.
+2. **Probar la app con una base de PRUEBA nueva**, no la de desarrollo. En
+   PowerShell, en la carpeta de la rama:
 
    ```powershell
    createdb -h localhost -U postgres cashflow_apptest
@@ -79,24 +74,17 @@ PostgreSQL puede quedarse sin tabla de candados.
 
    La variable tiene prioridad sobre los `.env`, y el identificador distinto evita
    compartir configuración y copias con la app real. Revisar: importar una jornada
-   del celular, vendedor nuevo, asignar tiendas, ausencias, mapa de Clientes,
-   reporte por vendedor, historial con anulación. Borrar la base al terminar.
-3. Importar las jornadas grandes (60/500/2000) con sus 50 productos
-   (`productos-de-carga.json`, stock mínimo 1.300). Estaban en una carpeta temporal
-   de la sesión del celular; si ya no están, pedir que las genere de nuevo.
-4. **Publicar 0.1.4** con esto (`docs/PUBLICAR_VERSION.md`). La 0.1.3 no lo incluye.
-5. Ensayo de actualización y vuelta atrás en un equipo de prueba.
-6. Después: acelerar la importación grande y los reportes de 12 meses; registrar en
-   auditoría las altas y asignaciones de trabajadores.
+   de un celular real (vincularlo antes), vendedor nuevo, asignar tiendas,
+   ausencias, mapa de Clientes, reporte por vendedor, historial con anulación e
+   impresión. Borrar la base al terminar.
+3. Instalar en un equipo de prueba: copia de seguridad, restauración y
+   actualización con vuelta atrás.
 
-## Cambios del 2026-12-14
+## Decisiones
 
-- Altas, cambios y asignaciones de trabajadores quedan en la auditoría (`3e0f6c7`,
-  CI en verde). Las ausencias no se registran.
-- El celular ya firma las jornadas (`e6a4afd`, rama del celular). **Vincular cada
-  celular en Ajustes antes de importar su primera jornada**, aunque «Exigir firma»
-  esté apagado. Al reinstalar la app o cambiar de celular, revocar el vínculo
-  anterior.
+- La toma de inventario se retiró a propósito: no restaurarla.
+- El PC no lleva caja ni vende.
+- El secreto del actualizador (`TAURI_SIGNING_PRIVATE_KEY`) ya existe en GitHub.
 
 ## Lo que solo puede hacer el usuario
 
@@ -110,9 +98,9 @@ PostgreSQL puede quedarse sin tabla de candados.
 ## Lo que NO se debe hacer
 
 - **No promover `rutas-pc-v0.1.2`** (lleva la clave de licencias anterior).
-- No instalar 0.1.3 en la distribuidora dándola por definitiva: todavía muestra la
-  pantalla Trabajadores de demostración y la caja.
-- No editar migraciones ya publicadas (la 046 solo se puede tocar antes de publicarla).
+- No instalar 0.1.3 en la distribuidora: todavía muestra la pantalla Trabajadores
+  de demostración y la caja.
+- No editar migraciones ya subidas; los cambios de esquema van en una nueva.
 - No probar contra la base de trabajo ni con datos reales.
 - No mezclar con `main` ni con la rama del celular; `WorkdayExport` v1 no cambia sin
   avisar a la otra parte.
