@@ -25,9 +25,9 @@ Detalle técnico y notas por dimensión: `AUDITORIA-2026-12-13.md`.
 
 - [x] Cambios del dueño subidos (auditoría, proveedores, `settings/handlers.rs`,
   `tauri.dev.conf.json`) — `ba325ca`.
-- [x] Clave pública de licencias correcta (la del emisor del dueño, huella
-  `b248c3d5…`) — `ba325ca`. La anterior no correspondía: habría rechazado sus
-  licencias.
+- [x] Clave pública de licencias: la de la clave privada de este PC (huella
+  `1f60baa8…`). Reemplaza la `b248c3d5…` de `ba325ca`; las licencias
+  firmadas con aquella ya no sirven.
 - [x] Dependencias de Rust al día según `cargo audit` — `294e52d`. Clippy limpio,
   303 pruebas sin base de datos y prueba nueva de Excel (escribir y leer) en
   verde en este equipo.
