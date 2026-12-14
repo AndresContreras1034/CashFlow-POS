@@ -7,6 +7,24 @@ a mano al actualizar, MENOR para funciones nuevas, PARCHE para correcciones. Las
 
 ## [Sin publicar]
 
+## [0.1.4] — sin publicar todavía
+
+### Agregado
+- Trabajadores, tiendas, asignaciones, ausencias y jornadas con datos reales guardados en PostgreSQL, sin datos de demostración.
+- Ventas recibidas por vendedor en Reportes, y registro en Auditoría de altas, cambios y asignaciones de trabajadores.
+- Ajustes → Ticket: nombre de la impresora de tickets.
+- Manual de usuario del PC, también en PDF.
+
+### Cambiado
+- El PC ya no vende ni lleva caja, turnos ni arqueos: las ventas llegan de las jornadas del celular. El historial conserva anular, reimprimir y factura.
+
+### Corregido
+- Un celular revocado se puede volver a vincular.
+- Las jornadas importadas antes de esta versión aparecen en el panel con el nombre real del trabajador.
+
+### Rendimiento
+- Importar jornadas grandes es más rápido y ya no agota la tabla de candados de PostgreSQL.
+
 ## [0.1.3] — 2026-12-13
 
 ### Corregido
