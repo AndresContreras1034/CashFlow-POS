@@ -269,7 +269,7 @@ export function WorkdaySync({ workers, registeredIds, workdays, state, onReload,
 
       {preview && (
         <section className="sync-card">
-          <header><div><h2>Revisa antes de agregar</h2><p>{preview.accepted.length} lista(s) de {preview.items.length}</p></div></header>
+          <header><div><h2>Revisa antes de agregar</h2><p>Se pueden agregar {preview.accepted.length} de {preview.items.length}</p></div></header>
           <ul className="sync-list">
             {preview.items.map((item, index) => (
               <li key={`${item.fileName}-${index}`}>
@@ -387,13 +387,13 @@ export function WorkdaySync({ workers, registeredIds, workdays, state, onReload,
       {log.length > 0 && (
         <section className="sync-card">
           <header>
-            <div><h2>Registro de recepción</h2><p>Qué archivo entró, de qué día y cuándo.</p></div>
+            <div><h2>Registro de recepción</h2><p>Qué jornada llegó, de qué día y cuándo.</p></div>
           </header>
           <ul className="sync-list">
             {log.map(({ workday, receipt }) => (
               <li key={workday.shift.id}>
                 <span className="sync-pill sync-pill--ready">{shortDate(workdayDate(workday))}</span>
-                <div><strong>{workday.worker.name}</strong><small>{receipt?.fileName} · recibido el {receipt ? shortDate(receipt.receivedOn) : '—'}</small></div>
+                <div><strong>{workday.worker.name}</strong><small>Recibida el {receipt ? shortDate(receipt.receivedOn) : '—'}</small></div>
                 <button type="button" className="workers-link-button" onClick={() => onOpenDay(workday.worker.id, workdayDate(workday))}>Ver día</button>
               </li>
             ))}
