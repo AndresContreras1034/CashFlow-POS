@@ -17,20 +17,22 @@ Prioridad: 🔴 antes del piloto · 🟡 durante el piloto · ⚪ después.
 
 ## 1. Ahora mismo (antes de cambiar de PC)
 
-- [ ] 🔴 **Subir los cambios sin commit de la carpeta `CashFlow-POS-ayer`**
-  (auditoría, proveedores, `settings/handlers.rs`, `public_key.pem`,
-  `tauri.dev.conf.json`). Solo existen en ese PC. Lo hace el agente del PC con
-  tu aprobación en su ventana.
+- [x] Cambios de la carpeta `CashFlow-POS-ayer` subidos (auditoría, proveedores,
+  `settings/handlers.rs`, `public_key.pem`, `tauri.dev.conf.json`): `ba325ca` en
+  `recuperacion-ayer-v1`.
 - [x] Clave pública de licencias correcta en la rama del celular (`9a164af`).
-- [ ] 🔴 La misma clave pública en `recuperacion-ayer-v1` (va en el punto anterior).
+- [x] La misma clave pública en `recuperacion-ayer-v1` (comprobado el 2026-12-13:
+  los dos `public_key.pem` son iguales).
 
 ## 2. Claves y secretos
 
 - [x] Respaldo cifrado de las claves en la USB (`D:\cashflow-pos-claves-20261213-1522.cfkeys`).
 - [ ] 🔴 **Repetir el respaldo con una contraseña nueva**: la actual quedó escrita
   en un chat. Luego borrar el `.cfkeys` de las 15:22.
-- [ ] 🔴 Secreto `TAURI_SIGNING_PRIVATE_KEY` (y su contraseña) en GitHub. Sirve
-  para las dos ramas: comparten la clave del actualizador.
+- [x] Secreto `TAURI_SIGNING_PRIVATE_KEY` en GitHub (clave nueva, sin
+  contraseña). Sirve para las dos ramas: comparten la clave del actualizador.
+- [ ] 🔴 **Respaldar la clave nueva del actualizador**: el `.cfkeys` de las 15:22
+  guarda la anterior.
 - [ ] 🟡 Secreto `CASHFLOW_MONITOR_URL` (solo si se activa el monitoreo; ver §5).
 - [ ] ⚪ Certificado de firma de Windows (Authenticode). Sin él, la primera
   instalación muestra el aviso de SmartScreen; las actualizaciones no.
@@ -62,10 +64,12 @@ en el código:
   (`mobileDb.ts:183-186`): se vuelve más lento cada día que pasa.
 
 Plan:
-- [ ] Prueba de carga con `node:sqlite` (el mismo motor de las pruebas):
-  ~3 meses × 60 ventas/día × 5 ítems ≈ 5.400 ventas. Medir abrir catálogo con
-  stock, registrar venta, listar ventas del día, cerrar/exportar jornada; revisar
-  `EXPLAIN QUERY PLAN`.
+- [x] Prueba de carga con `node:sqlite` en el PC (2026-12-13, hasta 50.000
+  ventas, sin errores ni duplicados). Con 5.400: catálogo 0,1–0,25 s y página de
+  ventas < 0,1 s; las consultas de ventas recorren toda la tabla. El cierre con
+  15.000 ventas atrasadas bajó de 25,7 s a 0,5 s (`297a34c`, `5937f0c`). El
+  tiempo de registrar una venta salió muy variable en este PC: medirlo en el
+  celular.
 - [ ] Confirmar esas 4 operaciones en un celular de gama baja con datos cargados
   (contar 3–10× más lento que el PC, más el viaje JS↔Rust de cada consulta).
 - [ ] Si algo pasa de ~300 ms: columnas indexadas (fecha, estado, vendedor),
