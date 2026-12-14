@@ -137,6 +137,8 @@ Tabla: Mensajes de firma
 
 **Importante:** cada vendedor puede tener un solo celular vinculado. Después de pulsar **Revocar**, vuelve a cargar el archivo del celular nuevo y aparecerá el botón **Vincular este celular**. Vincúlalo solo si la huella coincide con la que muestra ese celular.
 
+**Rutas:** el archivo de inventario lleva las tiendas asignadas a cada vendedor, y cada celular toma las suyas. Si cambias una ruta, genera el inventario otra vez y mándalo: al recibirlo, el celular agrega las tiendas nuevas y quita las que ya no son suyas.
+
 **Antes de volver a vincular** un celular que se reinstaló, resuelve las ventas de ese vendedor que estén en **Ventas por resolver**. Después de vincular el nuevo, las anteriores ya no se pueden reintentar, solo descartar.
 
 En el recuadro **Celulares vinculados**, al final de la pantalla, puedes ver cada celular, su huella, quién lo vinculó y cuándo. **Revocar** pide confirmación con **Sí, revocar**. La casilla **Exigir firma en todas las jornadas** rechaza los archivos sin firma: actívala solo cuando todos los celulares tengan la app que firma.

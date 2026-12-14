@@ -17,6 +17,18 @@ pub struct InventorySnapshot {
     pub applied_shift_ids: Vec<String>,
     pub products: Vec<SnapshotProduct>,
     pub skipped_without_barcode: i64,
+    /// Tiendas asignadas a cada vendedor; cada celular toma las suyas.
+    pub route_stores: Vec<SnapshotStore>,
+}
+
+#[derive(Debug, Serialize, sqlx::FromRow)]
+pub struct SnapshotStore {
+    pub customer_id: i32,
+    pub worker_id: String,
+    pub name: String,
+    pub address: Option<String>,
+    pub latitude: Option<f64>,
+    pub longitude: Option<f64>,
 }
 
 #[derive(Debug, Serialize, sqlx::FromRow)]
@@ -91,6 +103,19 @@ pub async fn inventory_snapshot(pool: &PgPool) -> Result<InventorySnapshot, sqlx
     )
     .fetch_one(&mut *tx)
     .await?;
+    let route_stores: Vec<SnapshotStore> = sqlx::query_as(
+        "SELECT c.id AS customer_id, a.worker_id, c.name, c.address, l.latitude, l.longitude
+         FROM route_assignments a
+         JOIN customers c ON c.id = a.customer_id AND c.is_active
+         LEFT JOIN LATERAL (
+             SELECT latitude, longitude FROM workday_customers
+             WHERE customer_id = c.id AND latitude IS NOT NULL AND longitude IS NOT NULL
+             ORDER BY created_at DESC LIMIT 1
+         ) l ON TRUE
+         ORDER BY a.worker_id, c.name, c.id",
+    )
+    .fetch_all(&mut *tx)
+    .await?;
     let snapshot_id = record_snapshot_prices(&mut tx, &products).await?;
     tx.commit().await?;
     Ok(InventorySnapshot {
@@ -101,5 +126,6 @@ pub async fn inventory_snapshot(pool: &PgPool) -> Result<InventorySnapshot, sqlx
         applied_shift_ids,
         products,
         skipped_without_barcode,
+        route_stores,
     })
 }
