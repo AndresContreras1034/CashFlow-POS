@@ -429,7 +429,7 @@ El archivo de la jornada lleva tus ventas y visitas pendientes de enviar, y las 
 2. Revisa el resumen, por ejemplo **3 venta(s) · $ 29.600 · 1 informe(s)**.
 3. Toca **Cerrar jornada y guardar**.
 4. En la pantalla de archivos, escoge la carpeta y toca **Guardar** (según el idioma puede decir **Save**).
-5. Lee **Se guardó jornada-(tu ID)-(fecha).json. Envíalo a tu administrador.**
+5. Lee **Se guardó jornada-(tu ID)-(fecha)-(hora).json. Envíalo a tu administrador.**
 6. Envía ese archivo al administrador.
 
 Si no tienes nada pendiente dice **No tienes nada pendiente por enviar** y el botón no se puede tocar. Si hay varios días atrasados, salen todos en un solo archivo.
@@ -495,8 +495,6 @@ No incluye tu nombre, tu ID ni la clave con que se firma.
 5. Saca una copia fuera del celular.
 
 La tarjeta muestra cuántas ventas están sin enviar, o **Todo enviado**, y la fecha del **Último respaldo**. Si hay ventas sin enviar y pasan más de cuatro horas, aparece **Guarda uno ahora.**
-
-Justo después de cerrar una jornada, esa cifra puede seguir mostrando ventas sin enviar; sal de **Jornada** y vuelve a entrar.
 
 Haz al menos un respaldo cada día que vendas. Si no se puede guardar, aparece **No se pudo guardar el respaldo** y la causa.
 
