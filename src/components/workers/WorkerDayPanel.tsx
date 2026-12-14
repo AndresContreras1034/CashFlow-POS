@@ -77,7 +77,7 @@ export function WorkerDayPanel({ worker, reports, stores, onSummary }: Props) {
       try {
         raw = JSON.parse(await file.text());
       } catch {
-        throw new Error('El archivo no es un JSON válido.');
+        throw new Error('No se pudo leer el archivo. Pídelo otra vez al administrador.');
       }
       const result = await applyInventory(raw);
       const missing = result.withoutPrice.length > 0
