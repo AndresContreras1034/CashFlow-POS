@@ -2,7 +2,6 @@ pub mod audit;
 pub mod auth;
 pub mod backup;
 pub mod billing;
-pub mod cash;
 pub mod commercial_calendar;
 pub mod customers;
 pub mod debts;

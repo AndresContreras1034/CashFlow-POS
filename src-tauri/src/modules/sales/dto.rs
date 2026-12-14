@@ -55,7 +55,6 @@ pub struct SaleFilterDto {
     pub date_to: Option<NaiveDate>,
     pub sale_id: Option<i32>,
     pub payment_method: Option<String>,
-    pub cash_session_id: Option<i32>,
     pub page: Option<i64>,
     pub page_size: Option<i64>,
 }

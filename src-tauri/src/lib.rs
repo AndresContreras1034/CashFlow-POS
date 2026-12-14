@@ -13,7 +13,6 @@ use modules::audit::router::*;
 use modules::auth::router::*;
 use modules::backup::router::*;
 use modules::billing::router::*;
-use modules::cash::router::*;
 use modules::commercial_calendar::router::*;
 use modules::customers::router::*;
 use modules::debts::router::*;
@@ -568,15 +567,6 @@ pub fn run() {
             // =================================================
             // Cash
             // =================================================
-            open_cash_session,
-            close_cash_session,
-            get_current_cash_session,
-            get_cash_session,
-            get_cash_session_report,
-            list_cash_sessions,
-            register_cash_movement,
-            list_cash_movements,
-            print_cash_report,
             // =================================================
             // Sales
             // =================================================
