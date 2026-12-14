@@ -22,8 +22,8 @@ DATABASE_URL=postgres://postgres@localhost:5432/postgres CF_PERF_BACKUP=1 \
 
 ## Resultado
 
-Ninguna operación es claramente lenta, así que **no se cambió código ni se
-añadieron índices**. «Vacía» son 3 jornadas; «llena», el año completo. Cada
+Primera medición, antes de tocar nada. Ninguna operación era claramente lenta;
+después se redujo el panel de Trabajadores (ver «Mejoras»). «Vacía» son 3 jornadas; «llena», el año completo. Cada
 cifra es la mediana de 1 a 5 repeticiones.
 
 ### Importación y ventas por resolver
@@ -92,10 +92,57 @@ solo baja un 10 % y quitar el JIT no cambia nada. Un índice tampoco ayuda: el
 reporte anual lee todas las líneas. Acelerarlo pide reescribir el reparto de
 dinero, que no compensa por un segundo en un reporte anual.
 
+## Mejoras
+
+### Panel de Trabajadores
+
+Ahora trae de las jornadas solo lo que la pantalla usa (tiendas visitadas y el
+total de cada venta). Las líneas y los pagos se piden al abrir un día en
+«Ventas por día».
+
+| Con el año cargado | Antes | Después |
+| --- | ---: | ---: |
+| Datos que viajan a la pantalla | 11,5 MB | 2,2 MB |
+| Tiempo del servidor | 468 ms | 340 ms |
+| Abrir el detalle de un día | — | 16 ms |
+
+### Probado y descartado
+
+- **Reportes anuales.** Se reescribieron «por categoría» y «productos más
+  vendidos» para leer las líneas una sola vez, con una prueba que daba el mismo
+  dinero al centavo. No fueron más rápidos de forma clara (uno salió peor): el
+  tiempo está en la aritmética exacta del reparto. Se descartó y el cálculo
+  sigue igual.
+- **Restauración en paralelo** (`pg_restore --jobs`): más lenta en este equipo.
+  Sobre la base de 5 años, 56–77 s como está ahora y 68–138 s en paralelo.
+
+## Varios años
+
+Mismo escenario con 3 y 5 años (80.820 y 134.730 ventas), antes de la mejora del
+panel.
+
+| | 1 año | 3 años | 5 años |
+| --- | ---: | ---: | ---: |
+| Base de datos | 140 MB | 398 MB | 635 MB |
+| Respaldo (sin cifrar) | 11,9 MB · 2,6 s | 35 MB · 7 s | 58 MB · 11 s |
+| Restauración | 12–14 s | 32 s | 50 s |
+| Importar una jornada | 0,3–0,5 s | 0,4 s | 0,6–1,6 s |
+| Mismo día cerrado otra vez | 0,4–0,6 s | 0,8 s | 1,2–1,3 s |
+| Ventas: primera página | 6 ms | 18 ms | 22–27 ms |
+| Kardex: último mes | 58 ms | 89 ms | 130–150 ms |
+| Reportes a 30 días (el peor) | 127 ms | 97 ms | 120 ms |
+| Por categoría, un año | 1,2 s | 1,2 s | 1,2–1,3 s |
+| Por categoría, dos años (el máximo) | — | 2,4 s | 2,3–2,5 s |
+| Ventas por resolver | 0,2 s (90) | 0,7 s (270) | 1,1–1,5 s (450) |
+
+- Lo de cada día (importar, ventas, reportes de 30 días, inventario) se mantiene
+  por debajo de 2 s con 5 años.
+- Los reportes dependen del rango que se pide, no de los años guardados.
+- Lo que crece con la historia es el respaldo y la restauración: unos 12 MB y
+  10 s más de restauración por año. Reserva al menos el doble del tamaño de la
+  base libre en disco, porque restaurar conserva una copia de la anterior.
+- «Ventas por resolver» solo se hace lenta si se acumulan cientos sin resolver.
+
 ## Para vigilar
 
-- **Panel de Trabajadores**: envía a la pantalla las jornadas completas de 60
-  días (11,5 MB con 3 vendedores). No crece con los años, pero sí con el número
-  de vendedores. Si al abrirlo se nota lento en el equipo de la tienda, habría
-  que enviar solo los campos que la pantalla usa.
-- El tiempo de respaldo y restauración crece con los años de historia.
+- El panel de Trabajadores crece con el número de vendedores.

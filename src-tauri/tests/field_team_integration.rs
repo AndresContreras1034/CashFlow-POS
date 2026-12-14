@@ -50,6 +50,57 @@ async fn importing_registers_the_worker_and_keeps_the_workday(pool: PgPool) {
     assert!(other.workdays.is_empty());
 }
 
+/// El panel trae resúmenes: lo que la pantalla suma tiene que ser idéntico al
+/// de la jornada completa.
+#[sqlx::test(migrations = "./migrations")]
+async fn the_board_summary_keeps_what_the_screen_adds_up(pool: PgPool) {
+    let file = phone_workday();
+    import_workday_sales(&pool, file.clone()).await.unwrap();
+    let date = day(&file["shift"]["opened_at"].as_str().unwrap()[..10]);
+
+    let full = service::workday_board(&pool, date, date).await.unwrap();
+    let summary = service::workday_board_summary(&pool, date, date)
+        .await
+        .unwrap();
+    let (full, summary) = (&full.workdays[0].payload, &summary.workdays[0].payload);
+
+    let pick = |payload: &Value, list: &str, keys: &[&str]| -> Vec<Vec<Value>> {
+        payload[list]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|item| keys.iter().map(|key| item[*key].clone()).collect())
+            .collect()
+    };
+    for (list, keys) in [
+        (
+            "sales",
+            &["id", "visit_id", "customer_key", "status", "total"][..],
+        ),
+        (
+            "visits",
+            &[
+                "id",
+                "customer_name",
+                "arrived_at",
+                "departed_at",
+                "outcome",
+                "no_sale_reason",
+            ][..],
+        ),
+        ("customers_registered", &["key"][..]),
+    ] {
+        assert!(!pick(full, list, keys).is_empty(), "{list}");
+        assert_eq!(pick(summary, list, keys), pick(full, list, keys), "{list}");
+    }
+    for key in ["export_id", "worker", "shift", "source"] {
+        assert_eq!(summary[key], full[key], "{key}");
+    }
+    assert!(!full["sales"][0]["items"].as_array().unwrap().is_empty());
+    assert_eq!(summary["sales"][0]["items"], serde_json::json!([]));
+    assert_eq!(summary["sales"][0]["payments"], serde_json::json!([]));
+}
+
 #[sqlx::test(migrations = "./migrations")]
 async fn a_renamed_worker_keeps_the_name_after_importing(pool: PgPool) {
     let file = phone_workday();
