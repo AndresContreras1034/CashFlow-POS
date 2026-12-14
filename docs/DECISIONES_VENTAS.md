@@ -1,5 +1,8 @@
 # Decisiones de ventas
 
+> **Caja retirada del PC (2026-12-13).** Esta versión no tiene cajas, turnos, arqueos ni informes X/Z,
+> y no vende: las ventas llegan del celular. Lo que aquí se dice de caja queda como historia.
+
 Registro de reglas observadas en las migraciones y el código. Los nombres de
 pruebas indican cobertura existente; esta documentación no implica que las
 pruebas se hayan ejecutado en esta ronda.

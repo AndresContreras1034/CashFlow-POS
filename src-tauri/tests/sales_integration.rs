@@ -68,13 +68,6 @@ async fn seed_variant(pool: &PgPool, price: i64, stock: i32) -> i32 {
     seed_variant_full(pool, price, stock, false, true, true).await
 }
 
-async fn open_cash(pool: &PgPool) -> i32 {
-    sqlx::query_scalar("INSERT INTO cash_sessions (opening_amount) VALUES (0) RETURNING id")
-        .fetch_one(pool)
-        .await
-        .unwrap()
-}
-
 async fn count(pool: &PgPool, table: &str) -> i64 {
     let sql = format!("SELECT COUNT(*) FROM {table}");
     sqlx::query_scalar::<_, i64>(&sql)
@@ -124,7 +117,6 @@ async fn assert_untouched(pool: &PgPool, variant_id: i32, expected_stock: i32) {
         "sale_items",
         "sale_payments",
         "inventory_movements",
-        "cash_movements",
         "audit_events",
     ] {
         assert_eq!(
@@ -147,8 +139,6 @@ async fn assert_untouched(pool: &PgPool, variant_id: i32, expected_stock: i32) {
 #[sqlx::test(migrations = "./migrations")]
 async fn a01_venta_en_efectivo_valida(pool: PgPool) {
     let v = seed_variant(&pool, 10_000, 10).await;
-    let session_id = open_cash(&pool).await;
-
     let d = service::create_sale(
         &pool,
         new_sale(vec![item(v, 2)], vec![pay(PaymentMethod::Cash, 20_000)]),
@@ -170,27 +160,6 @@ async fn a01_venta_en_efectivo_valida(pool: PgPool) {
     assert_eq!(mtype, "sale");
     assert_eq!(sale_id, Some(d.sale.id));
 
-    let (ctype, camount): (String, i64) =
-        sqlx::query_as("SELECT movement_type::TEXT, amount FROM cash_movements")
-            .fetch_one(&pool)
-            .await
-            .unwrap();
-    assert_eq!(ctype, "sale_in");
-    assert_eq!(camount, 20_000);
-    let (sale_session_id, movement_session_id): (i32, i32) = sqlx::query_as(
-        "SELECT s.cash_session_id, cm.session_id
-         FROM sales s JOIN cash_movements cm ON cm.sale_id = s.id
-         WHERE s.id = $1",
-    )
-    .bind(d.sale.id)
-    .fetch_one(&pool)
-    .await
-    .unwrap();
-    assert_eq!(
-        (sale_session_id, movement_session_id),
-        (session_id, session_id)
-    );
-
     let audit: i64 = sqlx::query_scalar(
         "SELECT COUNT(*) FROM audit_events
          WHERE module = 'sales' AND action = 'create' AND outcome = 'success'",
@@ -202,55 +171,8 @@ async fn a01_venta_en_efectivo_valida(pool: PgPool) {
 }
 
 #[sqlx::test(migrations = "./migrations")]
-async fn a02_venta_con_tarjeta_se_registra_sin_turno(pool: PgPool) {
-    let v = seed_variant(&pool, 10_000, 10).await;
-
-    let sale = service::create_sale(
-        &pool,
-        new_sale(vec![item(v, 1)], vec![pay(PaymentMethod::Card, 10_000)]),
-    )
-    .await
-    .expect("la venta con tarjeta debe registrarse sin turno");
-
-    let session_id: Option<i32> =
-        sqlx::query_scalar("SELECT cash_session_id FROM sales WHERE id = $1")
-            .bind(sale.sale.id)
-            .fetch_one(&pool)
-            .await
-            .unwrap();
-    assert_eq!(session_id, None);
-    assert_eq!(stock_of(&pool, v).await, 9);
-    assert_eq!(count(&pool, "cash_movements").await, 0);
-}
-
-#[sqlx::test(migrations = "./migrations")]
-async fn a03_venta_en_efectivo_se_registra_sin_turno_y_sin_movimiento_de_caja(pool: PgPool) {
-    let v = seed_variant(&pool, 10_000, 10).await;
-
-    let sale = service::create_sale(
-        &pool,
-        new_sale(vec![item(v, 1)], vec![pay(PaymentMethod::Cash, 10_000)]),
-    )
-    .await
-    .expect("la venta en efectivo debe registrarse sin turno");
-
-    let session_id: Option<i32> =
-        sqlx::query_scalar("SELECT cash_session_id FROM sales WHERE id = $1")
-            .bind(sale.sale.id)
-            .fetch_one(&pool)
-            .await
-            .unwrap();
-    assert_eq!(session_id, None);
-    assert_eq!(stock_of(&pool, v).await, 9);
-    assert_eq!(count(&pool, "cash_movements").await, 0);
-    assert_eq!(count(&pool, "sale_payments").await, 1);
-}
-
-#[sqlx::test(migrations = "./migrations")]
 async fn a04_stock_insuficiente_revierte_todo(pool: PgPool) {
     let v = seed_variant(&pool, 10_000, 1).await;
-    open_cash(&pool).await;
-
     let msg = service::create_sale(
         &pool,
         new_sale(vec![item(v, 2)], vec![pay(PaymentMethod::Card, 20_000)]),
@@ -269,8 +191,6 @@ async fn a04_stock_insuficiente_revierte_todo(pool: PgPool) {
 #[sqlx::test(migrations = "./migrations")]
 async fn a05_allow_negative_permite_vender_sin_stock(pool: PgPool) {
     let v = seed_variant_full(&pool, 10_000, 1, true, true, true).await;
-    open_cash(&pool).await;
-
     service::create_sale(
         &pool,
         new_sale(vec![item(v, 3)], vec![pay(PaymentMethod::Card, 30_000)]),
@@ -285,8 +205,6 @@ async fn a05_allow_negative_permite_vender_sin_stock(pool: PgPool) {
 async fn a06_varios_items_con_descuentos_cuadran(pool: PgPool) {
     let a = seed_variant(&pool, 10_000, 10).await;
     let b = seed_variant(&pool, 5_000, 10).await;
-    open_cash(&pool).await;
-
     // Bruto 25.000 - descuento de línea 1.000 - global 2.000 = 22.000.
     let mut dto = new_sale(
         vec![
@@ -331,8 +249,6 @@ async fn a06_varios_items_con_descuentos_cuadran(pool: PgPool) {
 #[sqlx::test(migrations = "./migrations")]
 async fn a07_misma_variante_en_dos_lineas(pool: PgPool) {
     let v = seed_variant(&pool, 10_000, 5).await;
-    open_cash(&pool).await;
-
     service::create_sale(
         &pool,
         new_sale(
@@ -355,8 +271,6 @@ async fn a07_misma_variante_en_dos_lineas(pool: PgPool) {
 #[sqlx::test(migrations = "./migrations")]
 async fn a08_pagos_que_no_cuadran(pool: PgPool) {
     let v = seed_variant(&pool, 10_000, 10).await;
-    open_cash(&pool).await;
-
     let msg = service::create_sale(
         &pool,
         new_sale(vec![item(v, 1)], vec![pay(PaymentMethod::Card, 9_000)]),
@@ -372,8 +286,6 @@ async fn a08_pagos_que_no_cuadran(pool: PgPool) {
 #[sqlx::test(migrations = "./migrations")]
 async fn a09_descuento_mayor_al_bruto(pool: PgPool) {
     let v = seed_variant(&pool, 10_000, 10).await;
-    open_cash(&pool).await;
-
     let msg = service::create_sale(
         &pool,
         new_sale(
@@ -396,8 +308,6 @@ async fn a09_descuento_mayor_al_bruto(pool: PgPool) {
 #[sqlx::test(migrations = "./migrations")]
 async fn a10_cantidad_cero_se_rechaza(pool: PgPool) {
     let v = seed_variant(&pool, 10_000, 10).await;
-    open_cash(&pool).await;
-
     let msg = service::create_sale(
         &pool,
         new_sale(vec![item(v, 0)], vec![pay(PaymentMethod::Card, 10_000)]),
@@ -413,7 +323,6 @@ async fn a10_cantidad_cero_se_rechaza(pool: PgPool) {
 #[sqlx::test(migrations = "./migrations")]
 async fn a11_get_sale_devuelve_lo_creado(pool: PgPool) {
     let v = seed_variant(&pool, 10_000, 10).await;
-    open_cash(&pool).await;
     let created = service::create_sale(
         &pool,
         new_sale(vec![item(v, 2)], vec![pay(PaymentMethod::Transfer, 20_000)]),
@@ -433,7 +342,6 @@ async fn a11_get_sale_devuelve_lo_creado(pool: PgPool) {
 #[sqlx::test(migrations = "./migrations")]
 async fn a12_paginacion_basica(pool: PgPool) {
     let v = seed_variant(&pool, 10_000, 10).await;
-    open_cash(&pool).await;
     for _ in 0..3 {
         service::create_sale(
             &pool,
@@ -461,8 +369,6 @@ async fn a12_paginacion_basica(pool: PgPool) {
 #[sqlx::test(migrations = "./migrations")]
 async fn a13_un_fallo_en_cualquier_paso_revierte_toda_la_venta(pool: PgPool) {
     let v = seed_variant(&pool, 10_000, 10).await;
-    open_cash(&pool).await;
-
     sqlx::query(
         "CREATE FUNCTION test_forced_failure() RETURNS trigger AS $$
          BEGIN RAISE EXCEPTION 'fallo forzado por la prueba'; END;
@@ -476,7 +382,6 @@ async fn a13_un_fallo_en_cualquier_paso_revierte_toda_la_venta(pool: PgPool) {
         "sale_items",
         "inventory_movements",
         "sale_payments",
-        "cash_movements",
         "audit_events",
     ] {
         sqlx::query(&format!(
@@ -506,8 +411,6 @@ async fn a13_un_fallo_en_cualquier_paso_revierte_toda_la_venta(pool: PgPool) {
 #[sqlx::test(migrations = "./migrations")]
 async fn a14_dos_ventas_no_sobrevenden_la_ultima_unidad(pool: PgPool) {
     let v = seed_variant(&pool, 10_000, 1).await;
-    open_cash(&pool).await;
-
     let (r1, r2) = tokio::join!(
         service::create_sale(
             &pool,
@@ -534,8 +437,6 @@ async fn a14_dos_ventas_no_sobrevenden_la_ultima_unidad(pool: PgPool) {
 #[sqlx::test(migrations = "./migrations")]
 async fn b01_variante_inactiva_no_se_puede_vender(pool: PgPool) {
     let v = seed_variant_full(&pool, 10_000, 10, false, false, true).await;
-    open_cash(&pool).await;
-
     let result = service::create_sale(
         &pool,
         new_sale(vec![item(v, 1)], vec![pay(PaymentMethod::Card, 10_000)]),
@@ -556,8 +457,6 @@ async fn b01_variante_inactiva_no_se_puede_vender(pool: PgPool) {
 #[sqlx::test(migrations = "./migrations")]
 async fn b02_producto_inactivo_no_se_puede_vender(pool: PgPool) {
     let v = seed_variant_full(&pool, 10_000, 10, false, true, false).await;
-    open_cash(&pool).await;
-
     let result = service::create_sale(
         &pool,
         new_sale(vec![item(v, 1)], vec![pay(PaymentMethod::Card, 10_000)]),
@@ -577,7 +476,6 @@ async fn b02_producto_inactivo_no_se_puede_vender(pool: PgPool) {
 /// N3. Una variante inexistente no debe mostrar el error crudo de la base.
 #[sqlx::test(migrations = "./migrations")]
 async fn b03_variante_inexistente_da_mensaje_de_negocio(pool: PgPool) {
-    open_cash(&pool).await;
     let msg = service::create_sale(
         &pool,
         new_sale(
@@ -601,8 +499,6 @@ async fn b03_variante_inexistente_da_mensaje_de_negocio(pool: PgPool) {
 #[sqlx::test(migrations = "./migrations")]
 async fn b04_mismo_producto_concurrente_no_se_bloquea(pool: PgPool) {
     let a = seed_variant(&pool, 10_000, 1_000).await;
-    open_cash(&pool).await;
-
     for round in 0..20 {
         let (r1, r2) = tokio::join!(
             service::create_sale(
@@ -632,8 +528,6 @@ async fn b04_mismo_producto_concurrente_no_se_bloquea(pool: PgPool) {
 async fn b05_orden_cruzado_de_variantes_no_se_bloquea(pool: PgPool) {
     let a = seed_variant(&pool, 10_000, 1_000).await;
     let b = seed_variant(&pool, 5_000, 1_000).await;
-    open_cash(&pool).await;
-
     for round in 0..20 {
         let (r1, r2) = tokio::join!(
             service::create_sale(
@@ -668,7 +562,6 @@ async fn b05_orden_cruzado_de_variantes_no_se_bloquea(pool: PgPool) {
 #[sqlx::test(migrations = "./migrations")]
 async fn b06_page_size_se_normaliza_en_la_respuesta(pool: PgPool) {
     let v = seed_variant(&pool, 10_000, 10).await;
-    open_cash(&pool).await;
     for _ in 0..3 {
         service::create_sale(
             &pool,
@@ -749,7 +642,6 @@ fn keyed(
 #[sqlx::test(migrations = "./migrations")]
 async fn c01_reintento_secuencial_devuelve_la_misma_venta(pool: PgPool) {
     let v = seed_variant(&pool, 10_000, 10).await;
-    open_cash(&pool).await;
     let key = Uuid::new_v4();
     let make = || {
         keyed(
@@ -767,7 +659,6 @@ async fn c01_reintento_secuencial_devuelve_la_misma_venta(pool: PgPool) {
     assert_eq!(second.payments.len(), 1);
     assert_eq!(count(&pool, "sales").await, 1);
     assert_eq!(count(&pool, "inventory_movements").await, 1);
-    assert_eq!(count(&pool, "cash_movements").await, 1);
     assert_eq!(
         stock_of(&pool, v).await,
         8,
@@ -778,7 +669,6 @@ async fn c01_reintento_secuencial_devuelve_la_misma_venta(pool: PgPool) {
 #[sqlx::test(migrations = "./migrations")]
 async fn c02_reintentos_simultaneos_crean_una_sola_venta(pool: PgPool) {
     let v = seed_variant(&pool, 10_000, 10).await;
-    open_cash(&pool).await;
     let key = Uuid::new_v4();
     let make = || {
         keyed(
@@ -806,8 +696,6 @@ async fn c02_reintentos_simultaneos_crean_una_sola_venta(pool: PgPool) {
 #[sqlx::test(migrations = "./migrations")]
 async fn c03_claves_distintas_crean_ventas_distintas(pool: PgPool) {
     let v = seed_variant(&pool, 10_000, 10).await;
-    open_cash(&pool).await;
-
     for _ in 0..2 {
         service::create_sale(
             &pool,
@@ -828,8 +716,6 @@ async fn c03_claves_distintas_crean_ventas_distintas(pool: PgPool) {
 #[sqlx::test(migrations = "./migrations")]
 async fn c04_sin_clave_no_hay_deduplicacion(pool: PgPool) {
     let v = seed_variant(&pool, 10_000, 10).await;
-    open_cash(&pool).await;
-
     for _ in 0..2 {
         service::create_sale(
             &pool,
@@ -845,7 +731,6 @@ async fn c04_sin_clave_no_hay_deduplicacion(pool: PgPool) {
 #[sqlx::test(migrations = "./migrations")]
 async fn c05_un_fallo_no_consume_la_clave(pool: PgPool) {
     let v = seed_variant(&pool, 10_000, 1).await;
-    open_cash(&pool).await;
     let key = Uuid::new_v4();
 
     let failed = service::create_sale(
@@ -883,60 +768,8 @@ async fn c05_un_fallo_no_consume_la_clave(pool: PgPool) {
 }
 
 #[sqlx::test(migrations = "./migrations")]
-async fn c06_reintento_idempotente_tras_cerrar_turno_devuelve_venta_original(pool: PgPool) {
-    let v = seed_variant(&pool, 10_000, 10).await;
-    let session_id = open_cash(&pool).await;
-    let key = Uuid::new_v4();
-    let make = || {
-        keyed(
-            key,
-            vec![item(v, 1)],
-            vec![pay(PaymentMethod::Card, 10_000)],
-        )
-    };
-
-    let first = service::create_sale(&pool, make()).await.unwrap();
-    sqlx::query("UPDATE cash_sessions SET status = 'closed', closed_at = NOW() WHERE id = $1")
-        .bind(session_id)
-        .execute(&pool)
-        .await
-        .unwrap();
-
-    let retry = service::create_sale(&pool, make())
-        .await
-        .expect("reintentar una venta existente no debe exigir una caja abierta");
-
-    assert_eq!(retry.sale.id, first.sale.id);
-    assert_eq!(count(&pool, "sales").await, 1);
-    assert_eq!(stock_of(&pool, v).await, 9);
-}
-
-#[sqlx::test(migrations = "./migrations")]
-async fn a15_venta_con_tarjeta_guarda_turno_sin_movimiento_de_caja(pool: PgPool) {
-    let v = seed_variant(&pool, 10_000, 10).await;
-    let session_id = open_cash(&pool).await;
-
-    let sale = service::create_sale(
-        &pool,
-        new_sale(vec![item(v, 1)], vec![pay(PaymentMethod::Card, 10_000)]),
-    )
-    .await
-    .unwrap();
-    let linked_session_id: i32 =
-        sqlx::query_scalar("SELECT cash_session_id FROM sales WHERE id = $1")
-            .bind(sale.sale.id)
-            .fetch_one(&pool)
-            .await
-            .unwrap();
-
-    assert_eq!(linked_session_id, session_id);
-    assert_eq!(count(&pool, "cash_movements").await, 0);
-}
-
-#[sqlx::test(migrations = "./migrations")]
 async fn a16_venta_de_cortesia_guarda_motivo_y_no_registra_pago(pool: PgPool) {
     let variant_id = seed_variant(&pool, 10_000, 5).await;
-    let session_id = open_cash(&pool).await;
     let mut dto = new_sale(vec![item(variant_id, 1)], vec![]);
     dto.discount = Some(10_000);
     dto.courtesy_reason = Some("Apoyo a cliente".to_string());
@@ -951,18 +784,9 @@ async fn a16_venta_de_cortesia_guarda_motivo_y_no_registra_pago(pool: PgPool) {
         created.sale.courtesy_reason.as_deref(),
         Some("Apoyo a cliente")
     );
-    let saved_session_id: i32 =
-        sqlx::query_scalar("SELECT cash_session_id FROM sales WHERE id = $1")
-            .bind(created.sale.id)
-            .fetch_one(&pool)
-            .await
-            .unwrap();
-    assert_eq!(saved_session_id, session_id);
     assert!(created.payments.is_empty());
     assert_eq!(count(&pool, "sale_payments").await, 0);
     assert_eq!(stock_of(&pool, variant_id).await, 4);
-    assert_eq!(count(&pool, "cash_movements").await, 0);
-
     let fetched = service::get_sale(&pool, created.sale.id)
         .await
         .expect("el detalle debe incluir el motivo");
@@ -990,7 +814,6 @@ async fn a16_venta_de_cortesia_guarda_motivo_y_no_registra_pago(pool: PgPool) {
 #[sqlx::test(migrations = "./migrations")]
 async fn a17_total_cero_sin_motivo_de_cortesia_se_rechaza(pool: PgPool) {
     let variant_id = seed_variant(&pool, 10_000, 5).await;
-    open_cash(&pool).await;
     let mut dto = new_sale(vec![item(variant_id, 1)], vec![]);
     dto.discount = Some(10_000);
 
@@ -1006,8 +829,6 @@ async fn a17_total_cero_sin_motivo_de_cortesia_se_rechaza(pool: PgPool) {
 #[sqlx::test(migrations = "./migrations")]
 async fn d01_venta_con_valor_y_motivo_sin_pago_se_rechaza(pool: PgPool) {
     let variant_id = seed_variant(&pool, 10_000, 5).await;
-    open_cash(&pool).await;
-
     let mut dto = new_sale(vec![item(variant_id, 1)], vec![]);
     dto.courtesy_reason = Some("Motivo recibido".to_string());
     let message = service::create_sale(&pool, dto)
@@ -1021,7 +842,6 @@ async fn d01_venta_con_valor_y_motivo_sin_pago_se_rechaza(pool: PgPool) {
 #[sqlx::test(migrations = "./migrations")]
 async fn d02_venta_con_valor_y_motivo_se_guarda_como_venta_normal(pool: PgPool) {
     let variant_id = seed_variant(&pool, 10_000, 5).await;
-    open_cash(&pool).await;
     let mut dto = new_sale(
         vec![item(variant_id, 1)],
         vec![pay(PaymentMethod::Card, 10_000)],
@@ -1046,7 +866,6 @@ async fn d02_venta_con_valor_y_motivo_se_guarda_como_venta_normal(pool: PgPool) 
 #[sqlx::test(migrations = "./migrations")]
 async fn d03_total_cero_con_pago_se_rechaza(pool: PgPool) {
     let variant_id = seed_variant(&pool, 10_000, 5).await;
-    open_cash(&pool).await;
     let mut dto = new_sale(vec![item(variant_id, 1)], vec![pay(PaymentMethod::Card, 1)]);
     dto.discount = Some(10_000);
     dto.courtesy_reason = Some("Apoyo".to_string());
@@ -1062,7 +881,6 @@ async fn d03_total_cero_con_pago_se_rechaza(pool: PgPool) {
 #[sqlx::test(migrations = "./migrations")]
 async fn d04_motivo_de_cortesia_solo_espacios_se_rechaza(pool: PgPool) {
     let variant_id = seed_variant(&pool, 10_000, 5).await;
-    open_cash(&pool).await;
     let mut dto = new_sale(vec![item(variant_id, 1)], vec![]);
     dto.discount = Some(10_000);
     dto.courtesy_reason = Some("   ".to_string());
@@ -1078,7 +896,6 @@ async fn d04_motivo_de_cortesia_solo_espacios_se_rechaza(pool: PgPool) {
 #[sqlx::test(migrations = "./migrations")]
 async fn d05_motivo_de_200_caracteres_se_acepta(pool: PgPool) {
     let variant_id = seed_variant(&pool, 10_000, 5).await;
-    open_cash(&pool).await;
     let reason = "a".repeat(200);
     let mut dto = new_sale(vec![item(variant_id, 1)], vec![]);
     dto.discount = Some(10_000);
@@ -1096,7 +913,6 @@ async fn d05_motivo_de_200_caracteres_se_acepta(pool: PgPool) {
 #[sqlx::test(migrations = "./migrations")]
 async fn d06_motivo_de_201_caracteres_se_rechaza_sin_evento_de_fallo(pool: PgPool) {
     let variant_id = seed_variant(&pool, 10_000, 5).await;
-    open_cash(&pool).await;
     let mut dto = new_sale(vec![item(variant_id, 1)], vec![]);
     dto.discount = Some(10_000);
     dto.courtesy_reason = Some("a".repeat(201));
@@ -1118,7 +934,6 @@ async fn d06_motivo_de_201_caracteres_se_rechaza_sin_evento_de_fallo(pool: PgPoo
 #[sqlx::test(migrations = "./migrations")]
 async fn d07_motivo_con_acentos_se_guarda_sin_espacios_laterales(pool: PgPool) {
     let variant_id = seed_variant(&pool, 10_000, 5).await;
-    open_cash(&pool).await;
     let mut dto = new_sale(vec![item(variant_id, 1)], vec![]);
     dto.discount = Some(10_000);
     dto.courtesy_reason = Some("  Apoyo a José  ".to_string());
@@ -1135,7 +950,6 @@ async fn d07_motivo_con_acentos_se_guarda_sin_espacios_laterales(pool: PgPool) {
 #[sqlx::test(migrations = "./migrations")]
 async fn d08_bruto_cero_se_rechaza_como_cortesia(pool: PgPool) {
     let variant_id = seed_variant(&pool, 0, 5).await;
-    open_cash(&pool).await;
     let mut dto = new_sale(vec![item(variant_id, 1)], vec![]);
     dto.courtesy_reason = Some("Apoyo".to_string());
 
@@ -1150,7 +964,6 @@ async fn d08_bruto_cero_se_rechaza_como_cortesia(pool: PgPool) {
 #[sqlx::test(migrations = "./migrations")]
 async fn d09_descuento_de_linea_total_permite_cortesia(pool: PgPool) {
     let variant_id = seed_variant(&pool, 10_000, 5).await;
-    open_cash(&pool).await;
     let mut line = item(variant_id, 1);
     line.discount = Some(10_000);
     let mut dto = new_sale(vec![line], vec![]);
@@ -1167,7 +980,6 @@ async fn d09_descuento_de_linea_total_permite_cortesia(pool: PgPool) {
 #[sqlx::test(migrations = "./migrations")]
 async fn d10_descuento_parcial_sin_pagos_se_rechaza(pool: PgPool) {
     let variant_id = seed_variant(&pool, 10_000, 5).await;
-    open_cash(&pool).await;
     let mut dto = new_sale(vec![item(variant_id, 1)], vec![]);
     dto.discount = Some(1_000);
     dto.courtesy_reason = Some("No debe convertir la venta".to_string());
@@ -1193,13 +1005,11 @@ async fn d11_cortesia_sin_turno_abierto_se_registra(pool: PgPool) {
 
     assert_eq!(created.sale.total, 0);
     assert_eq!(stock_of(&pool, variant_id).await, 4);
-    assert_eq!(count(&pool, "cash_movements").await, 0);
 }
 
 #[sqlx::test(migrations = "./migrations")]
 async fn d12_reintento_idempotente_de_cortesia_devuelve_la_misma_venta(pool: PgPool) {
     let variant_id = seed_variant(&pool, 10_000, 5).await;
-    open_cash(&pool).await;
     let key = Uuid::new_v4();
     let make = || {
         let mut dto = keyed(key, vec![item(variant_id, 1)], vec![]);
@@ -1231,8 +1041,6 @@ fn sale_with_cash_received(
 #[sqlx::test(migrations = "./migrations")]
 async fn e01_efectivo_con_vuelto_guarda_neto_y_turno(pool: PgPool) {
     let variant_id = seed_variant(&pool, 10_000, 5).await;
-    let session_id = open_cash(&pool).await;
-
     let sale = service::create_sale(
         &pool,
         sale_with_cash_received(
@@ -1254,25 +1062,11 @@ async fn e01_efectivo_con_vuelto_guarda_neto_y_turno(pool: PgPool) {
     .await
     .unwrap();
     assert_eq!(payments_total, 10_000);
-    let (movement_type, movement_amount, saved_session_id): (String, i64, i32) = sqlx::query_as(
-        "SELECT cm.movement_type::TEXT, cm.amount, s.cash_session_id
-             FROM cash_movements cm JOIN sales s ON s.id = cm.sale_id
-             WHERE cm.sale_id = $1",
-    )
-    .bind(sale.sale.id)
-    .fetch_one(&pool)
-    .await
-    .unwrap();
-    assert_eq!(movement_type, "sale_in");
-    assert_eq!(movement_amount, 10_000);
-    assert_eq!(saved_session_id, session_id);
 }
 
 #[sqlx::test(migrations = "./migrations")]
 async fn e02_pago_mixto_calcula_vuelto_sobre_neto_en_efectivo(pool: PgPool) {
     let variant_id = seed_variant(&pool, 10_000, 5).await;
-    open_cash(&pool).await;
-
     let sale = service::create_sale(
         &pool,
         sale_with_cash_received(
@@ -1289,20 +1083,11 @@ async fn e02_pago_mixto_calcula_vuelto_sobre_neto_en_efectivo(pool: PgPool) {
 
     assert_eq!(sale.sale.cash_received, Some(10_000));
     assert_eq!(sale.sale.change_given, Some(4_000));
-    let (movement_type, movement_amount): (String, i64) =
-        sqlx::query_as("SELECT movement_type::TEXT, amount FROM cash_movements")
-            .fetch_one(&pool)
-            .await
-            .unwrap();
-    assert_eq!(movement_type, "sale_in");
-    assert_eq!(movement_amount, 6_000);
 }
 
 #[sqlx::test(migrations = "./migrations")]
 async fn e03_recibido_menor_que_efectivo_revierte_todo(pool: PgPool) {
     let variant_id = seed_variant(&pool, 10_000, 5).await;
-    open_cash(&pool).await;
-
     for received in [5_000, 0] {
         let message = service::create_sale(
             &pool,
@@ -1323,8 +1108,6 @@ async fn e03_recibido_menor_que_efectivo_revierte_todo(pool: PgPool) {
 #[sqlx::test(migrations = "./migrations")]
 async fn e04_recibido_sin_pago_en_efectivo_se_rechaza(pool: PgPool) {
     let variant_id = seed_variant(&pool, 10_000, 5).await;
-    open_cash(&pool).await;
-
     let message = service::create_sale(
         &pool,
         sale_with_cash_received(
@@ -1347,8 +1130,6 @@ async fn e04_recibido_sin_pago_en_efectivo_se_rechaza(pool: PgPool) {
 #[sqlx::test(migrations = "./migrations")]
 async fn e05_precision_de_efectivo_recibido_sigue_la_moneda(pool: PgPool) {
     let variant_id = seed_variant(&pool, 10_000, 5).await;
-    open_cash(&pool).await;
-
     let message = service::create_sale(
         &pool,
         sale_with_cash_received(
@@ -1384,7 +1165,6 @@ async fn e05_precision_de_efectivo_recibido_sigue_la_moneda(pool: PgPool) {
 #[sqlx::test(migrations = "./migrations")]
 async fn e06_cortesia_no_acepta_efectivo_recibido(pool: PgPool) {
     let variant_id = seed_variant(&pool, 10_000, 5).await;
-    open_cash(&pool).await;
     let mut dto = sale_with_cash_received(vec![item(variant_id, 1)], vec![], 10_000);
     dto.discount = Some(10_000);
     dto.courtesy_reason = Some("Apoyo".to_string());
@@ -1404,8 +1184,6 @@ async fn e06_cortesia_no_acepta_efectivo_recibido(pool: PgPool) {
 #[sqlx::test(migrations = "./migrations")]
 async fn e07_sin_recibido_los_dos_campos_se_guardan_null(pool: PgPool) {
     let variant_id = seed_variant(&pool, 10_000, 5).await;
-    open_cash(&pool).await;
-
     let sale = service::create_sale(
         &pool,
         new_sale(
@@ -1430,8 +1208,6 @@ async fn e07_sin_recibido_los_dos_campos_se_guardan_null(pool: PgPool) {
 #[sqlx::test(migrations = "./migrations")]
 async fn e08_recibido_exacto_guarda_cambio_cero(pool: PgPool) {
     let variant_id = seed_variant(&pool, 10_000, 5).await;
-    open_cash(&pool).await;
-
     let sale = service::create_sale(
         &pool,
         sale_with_cash_received(
@@ -1450,7 +1226,6 @@ async fn e08_recibido_exacto_guarda_cambio_cero(pool: PgPool) {
 #[sqlx::test(migrations = "./migrations")]
 async fn e09_check_de_bd_rechaza_recibido_inconsistente(pool: PgPool) {
     let variant_id = seed_variant(&pool, 10_000, 5).await;
-    open_cash(&pool).await;
     let valid = service::create_sale(
         &pool,
         sale_with_cash_received(
@@ -1491,7 +1266,6 @@ async fn e09_check_de_bd_rechaza_recibido_inconsistente(pool: PgPool) {
 #[sqlx::test(migrations = "./migrations")]
 async fn e10_idempotencia_con_recibido_retorna_los_mismos_valores(pool: PgPool) {
     let variant_id = seed_variant(&pool, 10_000, 5).await;
-    open_cash(&pool).await;
     let key = Uuid::new_v4();
     let make = || {
         let mut dto = keyed(
@@ -1516,7 +1290,6 @@ async fn e10_idempotencia_con_recibido_retorna_los_mismos_valores(pool: PgPool) 
 #[sqlx::test(migrations = "./migrations")]
 async fn e11_auditoria_incluye_recibido_y_cambio_en_metadata(pool: PgPool) {
     let variant_id = seed_variant(&pool, 10_000, 5).await;
-    open_cash(&pool).await;
     let sale = service::create_sale(
         &pool,
         sale_with_cash_received(
@@ -1541,7 +1314,6 @@ async fn e11_auditoria_incluye_recibido_y_cambio_en_metadata(pool: PgPool) {
 #[sqlx::test(migrations = "./migrations")]
 async fn e12_get_y_list_sales_incluyen_recibido_y_cambio(pool: PgPool) {
     let variant_id = seed_variant(&pool, 10_000, 5).await;
-    open_cash(&pool).await;
     let sale = service::create_sale(
         &pool,
         sale_with_cash_received(
@@ -1572,7 +1344,6 @@ async fn e12_get_y_list_sales_incluyen_recibido_y_cambio(pool: PgPool) {
 #[sqlx::test(migrations = "./migrations")]
 async fn f01_descuento_de_linea_guarda_subtotal_bruto(pool: PgPool) {
     let variant_id = seed_variant(&pool, 10_000, 5).await;
-    open_cash(&pool).await;
     let mut discounted_item = item(variant_id, 1);
     discounted_item.discount = Some(1_000);
 
@@ -1593,7 +1364,6 @@ async fn f01_descuento_de_linea_guarda_subtotal_bruto(pool: PgPool) {
 async fn f02_descuentos_de_linea_y_global_se_suman(pool: PgPool) {
     let first_variant = seed_variant(&pool, 10_000, 5).await;
     let second_variant = seed_variant(&pool, 5_000, 5).await;
-    open_cash(&pool).await;
     let mut discounted_item = item(first_variant, 1);
     discounted_item.discount = Some(1_000);
     let mut dto = new_sale(
@@ -1615,7 +1385,6 @@ async fn f02_descuentos_de_linea_y_global_se_suman(pool: PgPool) {
 async fn f03_invariantes_sql_de_venta_bruta_y_pagos(pool: PgPool) {
     let first_variant = seed_variant(&pool, 10_000, 5).await;
     let second_variant = seed_variant(&pool, 5_000, 5).await;
-    open_cash(&pool).await;
     let mut discounted_item = item(first_variant, 1);
     discounted_item.discount = Some(1_000);
     let mut dto = new_sale(
@@ -1658,7 +1427,6 @@ async fn f03_invariantes_sql_de_venta_bruta_y_pagos(pool: PgPool) {
 #[sqlx::test(migrations = "./migrations")]
 async fn f04_cortesia_guarda_descuento_igual_al_subtotal_bruto(pool: PgPool) {
     let variant_id = seed_variant(&pool, 10_000, 5).await;
-    open_cash(&pool).await;
     let mut dto = new_sale(vec![item(variant_id, 1)], vec![]);
     dto.discount = Some(10_000);
     dto.courtesy_reason = Some("Apoyo".to_string());
@@ -1675,7 +1443,6 @@ async fn f04_cortesia_guarda_descuento_igual_al_subtotal_bruto(pool: PgPool) {
 async fn f05_auditoria_separa_descuentos_de_linea_y_global(pool: PgPool) {
     let first_variant = seed_variant(&pool, 10_000, 5).await;
     let second_variant = seed_variant(&pool, 5_000, 5).await;
-    open_cash(&pool).await;
     let mut discounted_item = item(first_variant, 1);
     discounted_item.discount = Some(1_000);
     let mut dto = new_sale(
@@ -1699,7 +1466,6 @@ async fn f05_auditoria_separa_descuentos_de_linea_y_global(pool: PgPool) {
 #[sqlx::test(migrations = "./migrations")]
 async fn g01_filtra_por_numero_de_venta(pool: PgPool) {
     let v = seed_variant(&pool, 10_000, 5).await;
-    open_cash(&pool).await;
     let sale = service::create_sale(
         &pool,
         new_sale(vec![item(v, 1)], vec![pay(PaymentMethod::Card, 10_000)]),
@@ -1722,7 +1488,6 @@ async fn g01_filtra_por_numero_de_venta(pool: PgPool) {
 #[sqlx::test(migrations = "./migrations")]
 async fn g02_venta_mixta_aparece_en_ambos_metodos(pool: PgPool) {
     let v = seed_variant(&pool, 10_000, 5).await;
-    open_cash(&pool).await;
     service::create_sale(
         &pool,
         new_sale(
@@ -1750,31 +1515,8 @@ async fn g02_venta_mixta_aparece_en_ambos_metodos(pool: PgPool) {
 }
 
 #[sqlx::test(migrations = "./migrations")]
-async fn g03_filtra_por_turno(pool: PgPool) {
-    let v = seed_variant(&pool, 10_000, 5).await;
-    let session_id = open_cash(&pool).await;
-    service::create_sale(
-        &pool,
-        new_sale(vec![item(v, 1)], vec![pay(PaymentMethod::Cash, 10_000)]),
-    )
-    .await
-    .unwrap();
-    let listed = service::list_sales(
-        &pool,
-        SaleFilterDto {
-            cash_session_id: Some(session_id),
-            ..Default::default()
-        },
-    )
-    .await
-    .unwrap();
-    assert_eq!(listed.data.len(), 1);
-}
-
-#[sqlx::test(migrations = "./migrations")]
 async fn g04_total_filtrado_solo_suma_ventas_completadas(pool: PgPool) {
     let v = seed_variant(&pool, 10_000, 5).await;
-    open_cash(&pool).await;
     let completed = service::create_sale(
         &pool,
         new_sale(vec![item(v, 1)], vec![pay(PaymentMethod::Card, 10_000)]),
@@ -1804,7 +1546,6 @@ async fn g04_total_filtrado_solo_suma_ventas_completadas(pool: PgPool) {
 #[sqlx::test(migrations = "./migrations")]
 async fn g05_get_sale_devuelve_nombres_de_items(pool: PgPool) {
     let v = seed_variant(&pool, 10_000, 5).await;
-    open_cash(&pool).await;
     let sale = service::create_sale(
         &pool,
         new_sale(vec![item(v, 1)], vec![pay(PaymentMethod::Card, 10_000)]),
@@ -1842,7 +1583,6 @@ async fn set_variant_cost(pool: &PgPool, variant_id: i32, cost: i64) {
 async fn h01_guarda_snapshot_del_costo_en_la_linea(pool: PgPool) {
     let v = seed_variant(&pool, 10_000, 5).await;
     set_variant_cost(&pool, v, 2_500).await;
-    open_cash(&pool).await;
     let sale = service::create_sale(
         &pool,
         new_sale(vec![item(v, 1)], vec![pay(PaymentMethod::Card, 10_000)]),
@@ -1856,7 +1596,6 @@ async fn h01_guarda_snapshot_del_costo_en_la_linea(pool: PgPool) {
 async fn h02_cambiar_costo_no_modifica_snapshot(pool: PgPool) {
     let v = seed_variant(&pool, 10_000, 5).await;
     set_variant_cost(&pool, v, 2_500).await;
-    open_cash(&pool).await;
     let sale = service::create_sale(
         &pool,
         new_sale(vec![item(v, 1)], vec![pay(PaymentMethod::Card, 10_000)]),
@@ -1872,7 +1611,6 @@ async fn h02_cambiar_costo_no_modifica_snapshot(pool: PgPool) {
 async fn h03_movimiento_de_venta_registra_costo(pool: PgPool) {
     let v = seed_variant(&pool, 10_000, 5).await;
     set_variant_cost(&pool, v, 2_500).await;
-    open_cash(&pool).await;
     let sale = service::create_sale(
         &pool,
         new_sale(vec![item(v, 1)], vec![pay(PaymentMethod::Card, 10_000)]),
@@ -1891,7 +1629,6 @@ async fn h03_movimiento_de_venta_registra_costo(pool: PgPool) {
 #[sqlx::test(migrations = "./migrations")]
 async fn h04_costo_no_definido_se_guarda_null(pool: PgPool) {
     let v = seed_variant(&pool, 10_000, 5).await;
-    open_cash(&pool).await;
     let sale = service::create_sale(
         &pool,
         new_sale(vec![item(v, 1)], vec![pay(PaymentMethod::Card, 10_000)]),
@@ -1905,7 +1642,6 @@ async fn h04_costo_no_definido_se_guarda_null(pool: PgPool) {
 async fn h05_cortesia_guarda_costo_snapshot(pool: PgPool) {
     let v = seed_variant(&pool, 10_000, 5).await;
     set_variant_cost(&pool, v, 2_500).await;
-    open_cash(&pool).await;
     let mut dto = new_sale(vec![item(v, 1)], vec![]);
     dto.discount = Some(10_000);
     dto.courtesy_reason = Some("Apoyo".to_string());

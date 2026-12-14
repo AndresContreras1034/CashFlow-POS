@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MOCK_CATALOG, MOCK_INITIAL_WORKDAYS } from './mockWorkdays';
+import { MOCK_CATALOG, MOCK_INITIAL_WORKDAYS } from './testing/workdayFixtures';
 import {
   computeWorkdayStats,
   consolidate,
@@ -92,7 +92,6 @@ describe('computeWorkdayStats and consolidate', () => {
       conversion: 14 / 18,
       salesTotal: 2_181_772,
       salesCount: 14,
-      cashDifference: -2_000,
     });
     expect(stats.plan).toMatchObject({ planned: 18, visitedPlanned: 18, outOfRoute: 0, adherence: 1 });
     expect(stats.travelGapsMs).toHaveLength(17);

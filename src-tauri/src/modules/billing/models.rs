@@ -1,7 +1,6 @@
 use chrono::NaiveDateTime;
 use serde::Serialize;
 
-use crate::modules::cash::models::CashSessionReport;
 use crate::modules::sales::models::{PaymentMethod, SaleStatus};
 
 /// Una línea de producto en el ticket, ya con el nombre resuelto
@@ -66,12 +65,4 @@ pub struct TicketData {
     pub total: i64,
     pub cash_received: Option<i64>,
     pub change_given: Option<i64>,
-}
-
-#[derive(Debug, Clone, Serialize)]
-pub struct CashReportTicketData {
-    pub business_name: String,
-    pub currency_decimals: u8,
-    pub report: CashSessionReport,
-    pub is_copy: bool,
 }

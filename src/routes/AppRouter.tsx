@@ -6,7 +6,6 @@ import { AuthGate } from '../components/auth/AuthGate';
 import { AppProvider } from '../context/AppContext';
 import { LicenseGate } from '../components/licensing/LicenseGate';
 import { DbSetupGate } from '../components/setup/DbSetupGate';
-import { MockStoreAssignmentsProvider } from '../context/MockStoreAssignments';
 import { TourHelpButton } from '../tour';
 import { TrainingWelcome } from '../training';
 
@@ -33,8 +32,6 @@ const Workers = React.lazy(() => import('../pages/Workers/Workers'));
 const Settings = React.lazy(() =>
   import('../pages/Settings/Settings').then(module => ({ default: module.Settings })),
 );
-const Cash = React.lazy(() => import('../pages/Cash/Cash'));
-const Sales = React.lazy(() => import('../pages/Sales/Sales'));
 const SalesHistory = React.lazy(() => import('../pages/SalesHistory/SalesHistory'));
 const Reports = React.lazy(() => import('../pages/Reports/Reports'));
 const TrainingCenter = React.lazy(() => import('../training/TrainingCenter'));
@@ -42,7 +39,6 @@ const TrainingCenter = React.lazy(() => import('../training/TrainingCenter'));
 export const AppRouter: React.FC = () => (
   <BrowserRouter>
     <DbSetupGate>
-    <MockStoreAssignmentsProvider>
       <LicenseGate>
         <AuthGate>
         <AppProvider>
@@ -57,13 +53,10 @@ export const AppRouter: React.FC = () => (
             <Route path="/stocktake" element={<Navigate to="/inventory" replace />} />
 
             {/* Ventas */}
-            <Route path="/sales" element={<Sales />} />
 
             {/* Historial de ventas */}
             <Route path="/sales-history" element={<SalesHistory />} />
 
-            {/* Caja */}
-            <Route path="/cash" element={<Cash />} />
 
             {/* Clientes */}
             <Route path="/customers" element={<Customers />} />
@@ -97,7 +90,6 @@ export const AppRouter: React.FC = () => (
         </AppProvider>
         </AuthGate>
       </LicenseGate>
-    </MockStoreAssignmentsProvider>
     </DbSetupGate>
   </BrowserRouter>
 );

@@ -13,11 +13,11 @@ use modules::audit::router::*;
 use modules::auth::router::*;
 use modules::backup::router::*;
 use modules::billing::router::*;
-use modules::cash::router::*;
 use modules::commercial_calendar::router::*;
 use modules::customers::router::*;
 use modules::debts::router::*;
 use modules::developer::router::*;
+use modules::field_team::handlers::*;
 use modules::inventory::router::*;
 use modules::licensing::router::*;
 use modules::reports::router::*;
@@ -89,7 +89,6 @@ fn load_runtime_environment(app: &tauri::AppHandle) -> Result<(), String> {
 /// Igual que la app: `DATABASE_URL` del entorno, del `.env` de desarrollo
 /// (solo en debug) o del `.env` en la carpeta de configuración.
 fn load_runtime_environment_from(config_file: &std::path::Path) -> Result<(), String> {
-
     if std::env::var_os("DATABASE_URL").is_none() {
         #[cfg(debug_assertions)]
         {
@@ -219,11 +218,15 @@ pub fn run_recover_access(args: &[String]) -> i32 {
         eprintln!("La contraseña nueva se lee de la variable de entorno {NEW_PASSWORD_ENV}.");
         return 2;
     };
-    let Some(password) = std::env::var(NEW_PASSWORD_ENV).ok().filter(|p| !p.is_empty()) else {
+    let Some(password) = std::env::var(NEW_PASSWORD_ENV)
+        .ok()
+        .filter(|p| !p.is_empty())
+    else {
         eprintln!("Falta la variable de entorno {NEW_PASSWORD_ENV} con la contraseña nueva.");
         return 2;
     };
-    let Some(config_file) = dirs::config_dir().map(|dir| dir.join(APP_IDENTIFIER).join(".env")) else {
+    let Some(config_file) = dirs::config_dir().map(|dir| dir.join(APP_IDENTIFIER).join(".env"))
+    else {
         eprintln!("No se pudo ubicar la carpeta de configuración (APPDATA).");
         return 2;
     };
@@ -317,8 +320,13 @@ pub fn run_decrypt_backup(args: &[String]) -> i32 {
         eprintln!("La contraseña se lee de la variable de entorno {BACKUP_PASSWORD_ENV}.");
         return 2;
     };
-    let Some(password) = std::env::var(BACKUP_PASSWORD_ENV).ok().filter(|p| !p.is_empty()) else {
-        eprintln!("Falta la variable de entorno {BACKUP_PASSWORD_ENV} con la contraseña de cifrado.");
+    let Some(password) = std::env::var(BACKUP_PASSWORD_ENV)
+        .ok()
+        .filter(|p| !p.is_empty())
+    else {
+        eprintln!(
+            "Falta la variable de entorno {BACKUP_PASSWORD_ENV} con la contraseña de cifrado."
+        );
         return 2;
     };
     let target_path = std::path::PathBuf::from(target);
@@ -567,15 +575,6 @@ pub fn run() {
             // =================================================
             // Cash
             // =================================================
-            open_cash_session,
-            close_cash_session,
-            get_current_cash_session,
-            get_cash_session,
-            get_cash_session_report,
-            list_cash_sessions,
-            register_cash_movement,
-            list_cash_movements,
-            print_cash_report,
             // =================================================
             // Sales
             // =================================================
@@ -588,6 +587,13 @@ pub fn run() {
             get_workday_sync_policy,
             set_workday_sync_policy,
             export_inventory_snapshot,
+            list_field_workers,
+            save_field_worker,
+            list_route_stores,
+            assign_route_store,
+            set_field_absence,
+            get_workday_board,
+            get_worker_sales,
             get_sale,
             list_sales,
             void_sale,

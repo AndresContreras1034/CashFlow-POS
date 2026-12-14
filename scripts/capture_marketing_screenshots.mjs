@@ -165,10 +165,6 @@ async function run() {
   await sleep(1800);
   await takeScreenshot('06_Historial_De_Ventas.png', 'Historial de ventas y comprobantes emitidos');
 
-  // 7. CONTROL DE CAJA
-  await evalJs('document.querySelector("a[href=\'/cash\']")?.click()');
-  await sleep(1500);
-  await takeScreenshot('07_Control_De_Caja_Y_Efectivo.png', 'Arqueo de caja y balance de efectivo en tiempo real');
 
   // 8. PROVEEDORES Y COMPRAS SUGERIDAS
   await evalJs('document.querySelector("a[href=\'/suppliers\']")?.click()');

@@ -472,4 +472,3 @@ mod tests {
         assert_eq!(category_diff(&[1, 2], &[1, 2]), (vec![], vec![]));
     }
 }
-

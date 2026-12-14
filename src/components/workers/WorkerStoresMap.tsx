@@ -1,13 +1,12 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import type { WorkerProfile } from '../../types/workforce';
-import { getWorkerRouteColor, type MockStore, type StoreAssignments } from '../../utils/mockStores';
+import { getWorkerRouteColor, UNASSIGNED_COLOR, type RouteStore } from '../../utils/routes';
 
 interface WorkerStoresMapProps {
-  stores: MockStore[];
+  stores: RouteStore[];
   workers: WorkerProfile[];
-  assignments: StoreAssignments;
   selectedId: string | null;
   onSelect: (storeId: string) => void;
 }
@@ -16,13 +15,16 @@ const ALL = 'all';
 /** A partir de este zoom los nombres caben junto a los pines. */
 const LABEL_ZOOM = 15.5;
 
-const townsOf = (stores: MockStore[]) => {
+type Located = RouteStore & { coordinates: [number, number] };
+
+const townsOf = (stores: RouteStore[]) => {
   const counts = new Map<string, number>();
   stores.forEach(store => counts.set(store.municipality, (counts.get(store.municipality) ?? 0) + 1));
   return [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'es'));
 };
 
-export function WorkerStoresMap({ stores, workers, assignments, selectedId, onSelect }: WorkerStoresMapProps) {
+export function WorkerStoresMap({ stores: all, workers, selectedId, onSelect }: WorkerStoresMapProps) {
+  const stores = useMemo(() => all.filter((store): store is Located => store.coordinates !== null), [all]);
   const mapElement = useRef<HTMLDivElement>(null);
   const mapRef = useRef<L.Map | null>(null);
   const layersRef = useRef<L.LayerGroup | null>(null);
@@ -75,10 +77,10 @@ export function WorkerStoresMap({ stores, workers, assignments, selectedId, onSe
     layers.clearLayers();
     markersRef.current.clear();
     stores.forEach(store => {
-      const index = workers.findIndex(worker => worker.id === assignments[store.id]);
+      const index = workers.findIndex(worker => worker.id === store.workerId);
       const owner = workers[index];
       const pin = document.createElement('div');
-      pin.style.setProperty('--pin', owner ? getWorkerRouteColor(owner, index) : '#64748b');
+      pin.style.setProperty('--pin', owner ? getWorkerRouteColor(owner, index) : UNASSIGNED_COLOR);
       const head = document.createElement('i');
       const initial = document.createElement('b');
       initial.textContent = owner?.name.charAt(0) ?? '?';
@@ -95,7 +97,7 @@ export function WorkerStoresMap({ stores, workers, assignments, selectedId, onSe
         .addTo(layers);
       markersRef.current.set(store.id, marker);
     });
-  }, [assignments, stores, workers]);
+  }, [stores, workers]);
 
   // Arranca acercado al municipio con más tiendas, para que se vean las calles.
   useEffect(() => {
@@ -115,7 +117,7 @@ export function WorkerStoresMap({ stores, workers, assignments, selectedId, onSe
       marker.getElement()?.classList.remove('routes-pin--selected');
       marker.setZIndexOffset(0);
     };
-  }, [selectedId, assignments, visibleKey]);
+  }, [selectedId, stores, visibleKey]);
 
   return (
     <div className="routes-map-frame">

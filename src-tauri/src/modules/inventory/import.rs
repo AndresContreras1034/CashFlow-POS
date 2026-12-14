@@ -934,7 +934,12 @@ mod tests {
             sheet.write_string(0, column as u16, *header).unwrap();
         }
         let row = [
-            "Gomitas", "Trululu", "Dulces", "", "GOM-80", "7700000000043",
+            "Gomitas",
+            "Trululu",
+            "Dulces",
+            "",
+            "GOM-80",
+            "7700000000043",
         ];
         for (column, value) in row.iter().enumerate() {
             sheet.write_string(1, column as u16, *value).unwrap();

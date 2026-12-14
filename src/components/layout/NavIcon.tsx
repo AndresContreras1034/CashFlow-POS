@@ -5,7 +5,6 @@ import type { NavigationPath } from '../../utils/shortcuts';
 const ICONS: Record<NavigationPath | '/training', string> = {
   '/training': 'M2 9l10-5 10 5-10 5zM6 11.5V16c0 1.5 2.7 3 6 3s6-1.5 6-3v-4.5M22 9v6',
   '/inventory': 'M21 8l-9-5-9 5v8l9 5 9-5zM3 8l9 5 9-5M12 13v8',
-  '/sales': 'M3 4h2l2.4 11h10.8L21 7H6M9 20h.01M17 20h.01',
   '/sales-history': 'M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5M12 7v5l4 2',
   '/customers': 'M16 20v-1a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v1M9.5 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7M21 20v-1a4 4 0 0 0-3-3.9M15.5 4.1a3.5 3.5 0 0 1 0 6.8',
   '/debts': 'M3 6h18v12H3zM3 10h18M7 15h4',

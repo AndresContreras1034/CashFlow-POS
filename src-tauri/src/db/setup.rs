@@ -183,11 +183,14 @@ pub fn classify(error: &sqlx::Error, host: &str, port: u16, database: &str) -> C
             ),
             Some("3D000") => problem(
                 "missing_database",
-                format!("La base de datos «{database}» no existe todavía. Puedes crearla desde aquí."),
+                format!(
+                    "La base de datos «{database}» no existe todavía. Puedes crearla desde aquí."
+                ),
             ),
             _ => problem(
                 "other",
-                "PostgreSQL rechazó la conexión. Revisa los datos e inténtalo de nuevo.".to_string(),
+                "PostgreSQL rechazó la conexión. Revisa los datos e inténtalo de nuevo."
+                    .to_string(),
             ),
         },
         sqlx::Error::Io(_) | sqlx::Error::PoolTimedOut => problem(
@@ -415,7 +418,10 @@ mod tests {
     #[test]
     fn url_encodes_user_and_password_and_round_trips_without_the_password() {
         let url = build_url(&dto("p@ss:w/rd#1"), "pos_db").unwrap();
-        assert!(url.starts_with("postgres://pos%20user:p%40ss%3Aw%2Frd%231@localhost:5433/pos_db"), "{url}");
+        assert!(
+            url.starts_with("postgres://pos%20user:p%40ss%3Aw%2Frd%231@localhost:5433/pos_db"),
+            "{url}"
+        );
         let defaults = defaults_from_url(Some(&url));
         assert_eq!(
             defaults,
@@ -466,7 +472,10 @@ mod tests {
     #[test]
     fn defaults_fall_back_when_nothing_is_configured() {
         assert_eq!(defaults_from_url(None), ConnectionDefaults::default());
-        assert_eq!(defaults_from_url(Some("no es una url")), ConnectionDefaults::default());
+        assert_eq!(
+            defaults_from_url(Some("no es una url")),
+            ConnectionDefaults::default()
+        );
     }
 
     #[test]

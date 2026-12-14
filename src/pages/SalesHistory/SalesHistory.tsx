@@ -38,11 +38,10 @@ export default function SalesHistory() {
   const [dateTo, setDateTo] = useState('');
   const [saleNumber, setSaleNumber] = useState('');
   const [paymentMethod, setPaymentMethod] = useState('');
-  const [cashSessionId, setCashSessionId] = useState('');
   const [filterCustomer, setFilterCustomer] = useState<CustomerRef | null>(null);
   const [applied, setApplied] = useState({
     status: '', dateFrom: '', dateTo: '', saleId: null as number | null,
-    paymentMethod: '', cashSessionId: null as number | null,
+    paymentMethod: '',
     customerId: null as number | null,
   });
   const reqRef = useRef(0);
@@ -95,7 +94,6 @@ export default function SalesHistory() {
         date_to: applied.dateTo || null,
         sale_id: applied.saleId,
         payment_method: applied.paymentMethod || null,
-        cash_session_id: applied.cashSessionId,
         customer_id: applied.customerId,
         page,
         page_size: pageSize,
@@ -121,13 +119,8 @@ export default function SalesHistory() {
   function applyFilters(e: React.FormEvent) {
     e.preventDefault();
     const saleId = saleNumber.trim() ? parseSaleNumber(saleNumber) : null;
-    const sessionId = cashSessionId.trim() ? Number(cashSessionId) : null;
     if (saleNumber.trim() && saleId === null) {
       setError('Ingresa un número de venta válido');
-      return;
-    }
-    if (cashSessionId.trim() && (!Number.isSafeInteger(sessionId) || sessionId! <= 0)) {
-      setError('Ingresa un número de turno válido');
       return;
     }
     if (dateFrom && dateTo && dateFrom > dateTo) {
@@ -143,7 +136,6 @@ export default function SalesHistory() {
       dateTo,
       saleId,
       paymentMethod,
-      cashSessionId: sessionId,
       customerId: filterCustomer?.id ?? null,
     });
     setPage(1);
@@ -155,7 +147,6 @@ export default function SalesHistory() {
     setDateTo('');
     setSaleNumber('');
     setPaymentMethod('');
-    setCashSessionId('');
     setFilterCustomer(null);
     setApplied({
       status: '',
@@ -163,7 +154,6 @@ export default function SalesHistory() {
       dateTo: '',
       saleId: null,
       paymentMethod: '',
-      cashSessionId: null,
       customerId: null,
     });
     setPage(1);
@@ -353,10 +343,6 @@ export default function SalesHistory() {
           </select>
         </div>
         <div className="form-field">
-          <label>Turno #</label>
-          <input className="form-input" type="number" min={1} value={cashSessionId} onChange={(e) => setCashSessionId(e.target.value)} />
-        </div>
-        <div className="form-field">
           <label>Cliente</label>
           <CustomerPicker value={filterCustomer} onChange={setFilterCustomer} />
         </div>
@@ -514,7 +500,7 @@ export default function SalesHistory() {
                         disabled={assigning}
                       />
                       <p className="sales-history-meta">
-                        Solo cambia el cliente de la venta; no afecta importes, stock ni caja.
+                        Solo cambia el cliente de la venta; no afecta importes ni stock.
                         {selected.customer_id !== null &&
                           ' Sin elegir cliente, la venta quedará como consumidor final.'}
                       </p>
@@ -590,7 +576,7 @@ export default function SalesHistory() {
                         </div>
                         <p className="sales-history-void-notice">
                           {cashToReturn > 0
-                            ? `Se repondrá el stock y se devolverán ${formatMoney(cashToReturn)} en efectivo del turno actual.`
+                            ? `Se repondrá el stock y se devolverán ${formatMoney(cashToReturn)} en efectivo.`
                             : 'Se repondrá el stock. Esta venta no tiene efectivo que devolver.'}
                         </p>
                         <div className="sales-history-modal-actions">

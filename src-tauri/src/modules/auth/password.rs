@@ -55,7 +55,9 @@ pub fn validate_new_password(password: &str) -> Result<(), AppError> {
         )));
     }
     if password.trim().is_empty() {
-        return Err(AppError::validation("La contraseña no puede ser solo espacios"));
+        return Err(AppError::validation(
+            "La contraseña no puede ser solo espacios",
+        ));
     }
     Ok(())
 }

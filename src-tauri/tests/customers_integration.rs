@@ -60,13 +60,6 @@ async fn seed_variant(pool: &PgPool) -> i32 {
     .unwrap()
 }
 
-async fn open_cash(pool: &PgPool) {
-    sqlx::query("INSERT INTO cash_sessions (opening_amount) VALUES (0)")
-        .execute(pool)
-        .await
-        .unwrap();
-}
-
 fn sale(variant_id: i32, customer_id: Option<i32>) -> CreateSaleDto {
     CreateSaleDto {
         customer_id,
@@ -246,7 +239,6 @@ async fn creating_sale_with_customer_updates_customer_statistics(pool: PgPool) {
         .await
         .unwrap();
     let variant = seed_variant(&pool).await;
-    open_cash(&pool).await;
 
     let created = sales::create_sale(&pool, sale(variant, Some(customer.id)))
         .await
@@ -267,7 +259,6 @@ async fn assigning_changing_and_clearing_customer_only_changes_customer_id(pool:
         .await
         .unwrap();
     let variant = seed_variant(&pool).await;
-    open_cash(&pool).await;
     let created = sales::create_sale(&pool, sale(variant, None))
         .await
         .unwrap();
@@ -324,7 +315,6 @@ async fn assignment_rejects_missing_or_inactive_customer_and_is_idempotent(pool:
         .await
         .unwrap();
     let variant = seed_variant(&pool).await;
-    open_cash(&pool).await;
     let created = sales::create_sale(&pool, sale(variant, Some(customer.id)))
         .await
         .unwrap();
@@ -377,7 +367,6 @@ async fn sales_filter_can_select_customer(pool: PgPool) {
         .await
         .unwrap();
     let variant = seed_variant(&pool).await;
-    open_cash(&pool).await;
     sales::create_sale(&pool, sale(variant, Some(ana.id)))
         .await
         .unwrap();

@@ -23,8 +23,8 @@ mod schema;
 mod snapshot;
 
 pub use error::WorkdayImportError;
-pub use snapshot::{inventory_snapshot, InventorySnapshot, SnapshotProduct};
 use schema::*;
+pub use snapshot::{inventory_snapshot, InventorySnapshot, SnapshotProduct};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct WorkdaySalesImportReport {
@@ -288,7 +288,19 @@ async fn import_workday_sales_inner(
             })?;
         if !report.rejected.iter().any(|rejected| rejected.retryable) {
             report.replayed = true;
-            tx.rollback().await?;
+            // Lo importado antes de la migración 046 no guardó el archivo y el
+            // panel no lo mostraba: es el mismo contenido (mismo hash).
+            sqlx::query(
+                "UPDATE workday_sales_imports SET payload = $3
+                 WHERE device_id = $1 AND export_id = $2 AND payload IS NULL",
+            )
+            .bind(&device_id)
+            .bind(&export_id)
+            .bind(&payload)
+            .execute(&mut *tx)
+            .await?;
+            register_worker(&mut tx, &worker_id, &worker_name).await?;
+            tx.commit().await?;
             return Ok(report);
         }
         // Quedaron ventas por fuera que se pueden arreglar (por ejemplo, sin
@@ -318,6 +330,7 @@ async fn import_workday_sales_inner(
         .bind(format!("workday-device:{device_id}"))
         .execute(&mut *tx)
         .await?;
+    register_worker(&mut tx, &worker_id, &worker_name).await?;
     for customer in &envelope.customers_registered {
         register_customer(&mut tx, &device_id, &worker_name, customer)
             .await
@@ -462,16 +475,37 @@ async fn import_workday_sales_inner(
         WorkdayImportError::Internal(format!("Reporte no serializable: {error}"))
     })?;
     sqlx::query(
-        "UPDATE workday_sales_imports SET result = $1
+        "UPDATE workday_sales_imports SET result = $1, payload = $4
          WHERE device_id = $2 AND export_id = $3",
     )
     .bind(serialized_report)
     .bind(&device_id)
     .bind(&export_id)
+    .bind(&payload)
     .execute(&mut *tx)
     .await?;
     tx.commit().await?;
     Ok(report)
+}
+
+/// Un vendedor nuevo queda registrado con el nombre que trae su celular. El
+/// que solo tenía el ID como nombre (relleno de la migración 046) lo recupera;
+/// un nombre puesto en el PC no se toca.
+async fn register_worker(
+    tx: &mut Transaction<'_, Postgres>,
+    id: &str,
+    name: &str,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "INSERT INTO field_workers (id, name) VALUES ($1, $2)
+         ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name
+         WHERE field_workers.name = field_workers.id",
+    )
+    .bind(id)
+    .bind(name)
+    .execute(&mut **tx)
+    .await?;
+    Ok(())
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -855,9 +889,8 @@ async fn resolve_customer_id(
 }
 
 fn is_route_store_key(key: &str) -> bool {
-    key.split_once(':').is_some_and(|(prefix, id)| {
-        matches!(prefix, "TDA" | "local") && !id.trim().is_empty()
-    })
+    key.split_once(':')
+        .is_some_and(|(prefix, id)| matches!(prefix, "TDA" | "local") && !id.trim().is_empty())
 }
 
 async fn linked_customer_id(

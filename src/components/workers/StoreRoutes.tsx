@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import type { WorkerProfile, WorkdayExport } from '../../types/workforce';
 import { lastVisitByStore } from '../../utils/dailySales';
 import { formatMoney } from '../../utils/format';
-import { getWorkerRouteColor, MOCK_STORES, type StoreAssignments } from '../../utils/mockStores';
+import { getWorkerRouteColor, UNASSIGNED_COLOR, type RouteStore } from '../../utils/routes';
 import { WorkerStoresMap } from './WorkerStoresMap';
 import './StoreRoutes.css';
 
@@ -12,7 +12,7 @@ export type StoreFilter = string;
 interface Props {
   workers: WorkerProfile[];
   workdays: WorkdayExport[];
-  assignments: StoreAssignments;
+  stores: RouteStore[];
   onAssign: (storeId: string, workerId: string | null) => void;
   filter: StoreFilter;
   onFilterChange: (filter: StoreFilter) => void;
@@ -21,20 +21,22 @@ interface Props {
 const shortDate = (date: string) => `${date.slice(8, 10)}/${date.slice(5, 7)}`;
 const normalize = (value: string) => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
-export function StoreRoutes({ workers, workdays, assignments, onAssign, filter, onFilterChange }: Props) {
+export function StoreRoutes({ workers, workdays, stores, onAssign, filter, onFilterChange }: Props) {
   const [query, setQuery] = useState('');
   const [onlyFollowUp, setOnlyFollowUp] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const visits = useMemo(() => lastVisitByStore(MOCK_STORES, workdays), [workdays]);
-  const ownerOf = (storeId: string) => workers.find(worker => worker.id === assignments[storeId]);
+  const visits = useMemo(() => lastVisitByStore(stores, workdays), [stores, workdays]);
+  const ownerOf = (storeId: string) => workers.find(
+    worker => worker.id === stores.find(store => store.id === storeId)?.workerId,
+  );
   const needsFollowUp = (storeId: string) => !visits.get(storeId)?.bought;
 
   const inFilter = useMemo(
-    () => MOCK_STORES.filter(store => {
-      const owner = workers.find(worker => worker.id === assignments[store.id]);
+    () => stores.filter(store => {
+      const owner = workers.find(worker => worker.id === store.workerId);
       return filter === 'all' || (filter === 'none' ? !owner : owner?.id === filter);
     }),
-    [assignments, filter, workers],
+    [stores, filter, workers],
   );
   const visible = useMemo(() => {
     const text = normalize(query.trim());
@@ -45,16 +47,16 @@ export function StoreRoutes({ workers, workdays, assignments, onAssign, filter, 
   }, [inFilter, onlyFollowUp, query, visits]);
 
   const followUps = inFilter.filter(store => needsFollowUp(store.id)).length;
-  const unassigned = MOCK_STORES.filter(store => !ownerOf(store.id)).length;
+  const unassigned = stores.filter(store => !ownerOf(store.id)).length;
   const chips = [
-    { id: 'all', label: 'Todas', count: MOCK_STORES.length, color: null },
+    { id: 'all', label: 'Todas', count: stores.length, color: null },
     ...workers.map((worker, index) => ({
       id: worker.id,
       label: worker.name,
-      count: MOCK_STORES.filter(store => assignments[store.id] === worker.id).length,
+      count: stores.filter(store => store.workerId === worker.id).length,
       color: getWorkerRouteColor(worker, index),
     })),
-    { id: 'none', label: 'Sin vendedor', count: unassigned, color: '#64748b' },
+    { id: 'none', label: 'Sin vendedor', count: unassigned, color: UNASSIGNED_COLOR },
   ];
 
   const choose = (next: StoreFilter) => {
@@ -115,7 +117,9 @@ export function StoreRoutes({ workers, workdays, assignments, onAssign, filter, 
                             {workers.map(worker => <option key={worker.id} value={worker.id}>{worker.name}</option>)}
                           </select>
                         </label>
-                        <a href={`https://www.google.com/maps/search/?api=1&query=${store.coordinates[0]},${store.coordinates[1]}`} target="_blank" rel="noreferrer">Abrir en Google Maps</a>
+                        {store.coordinates && (
+                          <a href={`https://www.google.com/maps/search/?api=1&query=${store.coordinates[0]},${store.coordinates[1]}`} target="_blank" rel="noreferrer">Abrir en Google Maps</a>
+                        )}
                       </div>
                     )}
                   </li>
@@ -126,8 +130,8 @@ export function StoreRoutes({ workers, workdays, assignments, onAssign, filter, 
         </section>
 
         <div className="routes-map-wrap">
-          <WorkerStoresMap stores={visible} workers={workers} assignments={assignments} selectedId={selectedId} onSelect={setSelectedId} />
-          <small>{visible.length} de {MOCK_STORES.length} tiendas en el mapa. Algunas ubicaciones de la demo son aproximadas.</small>
+          <WorkerStoresMap stores={visible} workers={workers} selectedId={selectedId} onSelect={setSelectedId} />
+          <small>{visible.filter(store => store.coordinates).length} de {stores.length} tiendas en el mapa. Las tiendas salen de Clientes; la ubicación llega con las jornadas.</small>
         </div>
       </div>
     </div>
