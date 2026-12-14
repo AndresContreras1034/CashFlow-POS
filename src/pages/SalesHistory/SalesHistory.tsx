@@ -127,7 +127,7 @@ export default function SalesHistory() {
       if (!workerView) void ensureNames(res.data.map(sale => sale.customer_id));
     } catch (e) {
       if (id !== reqRef.current) return;
-      setError(String(e));
+      setError(errorMessage(e));
     } finally {
       if (id === reqRef.current) setLoading(false);
     }
@@ -223,7 +223,7 @@ export default function SalesHistory() {
       setAssignOpen(false);
       if (!workerView) void ensureNames([detail.customer_id]);
     } catch (e) {
-      setError(String(e));
+      setError(errorMessage(e));
     } finally {
       setDetailLoading(false);
     }
@@ -247,7 +247,7 @@ export default function SalesHistory() {
       await printSaleTicket(selected.id, true);
       setPrintSuccess(true);
     } catch (e) {
-      setPrintError(String(e));
+      setPrintError(errorMessage(e));
     } finally {
       setPrinting(false);
     }
@@ -303,7 +303,7 @@ export default function SalesHistory() {
       setVoidReason('');
       await load();
     } catch (e) {
-      setError(String(e));
+      setError(errorMessage(e));
     } finally {
       setVoiding(false);
     }
@@ -323,7 +323,7 @@ export default function SalesHistory() {
       setAssignOpen(false);
       await load();
     } catch (e) {
-      setError(String(e));
+      setError(errorMessage(e));
     } finally {
       setAssigning(false);
     }

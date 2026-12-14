@@ -29,7 +29,7 @@ describe('worker store reports', () => {
   });
 
   it('rejects malformed or invalid reports when loading JSON', () => {
-    expect(() => parseWorkerStoreReports('{bad json')).toThrow('JSON válido');
+    expect(() => parseWorkerStoreReports('{bad json')).toThrow('no es válido');
     expect(() => parseWorkerStoreReports(JSON.stringify([{
       ...report('w1', 'store-1'),
       sales_total: -1,

@@ -1,4 +1,5 @@
 import { useState, useRef, useCallback, useEffect, useMemo } from 'react';
+import { errorMessage } from '../../utils/audit';
 import type { CreateSalePaymentDto, PaymentMethod, VariantWithProduct } from '../../types';
 import { findByBarcode, searchVariants, getVariant } from '../../services/inventory.service';
 import { createSale } from '../../services/sales.service';
@@ -612,11 +613,11 @@ export default function Sales() {
         try {
           await printSaleTicket(sale.id);
         } catch (e) {
-          setPrintError(`Venta #${sale.id} registrada, pero no se pudo imprimir: ${String(e)}`);
+          setPrintError(`Venta #${sale.id} registrada, pero no se pudo imprimir: ${errorMessage(e)}`);
         }
       }
     } catch (e) {
-      setError(String(e));
+      setError(errorMessage(e));
     } finally {
       submittingRef.current = false;
       setConfirming(false);
@@ -665,7 +666,7 @@ export default function Sales() {
                 setPrintError(null);
                 await printSaleTicket(lastSaleId);
               } catch (e) {
-                setPrintError(`Venta #${lastSaleId} registrada, pero no se pudo imprimir: ${String(e)}`);
+                setPrintError(`Venta #${lastSaleId} registrada, pero no se pudo imprimir: ${errorMessage(e)}`);
               }
             }}
           >
@@ -971,7 +972,7 @@ export default function Sales() {
                 try {
                   localStorage.setItem('pos.autoPrint', String(event.target.checked));
                 } catch (e) {
-                  setPrintError(`No se pudo guardar la preferencia de impresión: ${String(e)}`);
+                  setPrintError(`No se pudo guardar la preferencia de impresión: ${errorMessage(e)}`);
                 }
               }}
             />

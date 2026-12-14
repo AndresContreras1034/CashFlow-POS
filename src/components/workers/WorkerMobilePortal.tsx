@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Link, useLocation } from 'react-router-dom';
+import { errorMessage } from '../../utils/audit';
 import { useStoreAssignments } from '../../context/StoreAssignments';
 import { useSettings } from '../../context/AppContext';
 import type { NoSaleReason, VisitOutcome } from '../../types/workforce';
@@ -148,7 +149,7 @@ export default function WorkerMobilePortal() {
         if (!cancelled) setReports(filterWorkerStoreReports(loaded, worker.id, assignedStoreIds));
       })
       .catch(cause => {
-        if (!cancelled) setError(`No se pudieron cargar los informes guardados: ${String(cause)}`);
+        if (!cancelled) setError(`No se pudieron cargar los informes guardados: ${errorMessage(cause)}`);
       });
     return () => { cancelled = true; };
   }, [assignedStoreIds]);
@@ -165,7 +166,7 @@ export default function WorkerMobilePortal() {
     let cancelled = false;
     void getPendingSummary(ownReports)
       .then(summary => { if (!cancelled) setPending(summary); })
-      .catch(cause => { if (!cancelled) setError(String(cause)); });
+      .catch(cause => { if (!cancelled) setError(errorMessage(cause)); });
     return () => { cancelled = true; };
   }, [ownReports]);
   const section = pathname === '/worker-stores'
@@ -217,7 +218,7 @@ export default function WorkerMobilePortal() {
       setReports(nextReports);
       return true;
     } catch (cause) {
-      setError(`No se pudieron guardar los informes: ${String(cause)}`);
+      setError(`No se pudieron guardar los informes: ${errorMessage(cause)}`);
       return false;
     }
   };
@@ -287,7 +288,7 @@ export default function WorkerMobilePortal() {
     try {
       await addStore(store, worker.id);
     } catch (cause) {
-      setCreateStoreError(`No se pudo guardar la tienda: ${String(cause)}`);
+      setCreateStoreError(`No se pudo guardar la tienda: ${errorMessage(cause)}`);
       return;
     }
     setSelectedStoreId(store.id);
@@ -318,7 +319,7 @@ export default function WorkerMobilePortal() {
       };
       await saveJsonFile(`informes-${worker.id}-${todayInBogota()}.json`, payload);
     } catch (cause) {
-      setError(`No se pudieron exportar los informes: ${String(cause)}`);
+      setError(`No se pudieron exportar los informes: ${errorMessage(cause)}`);
     }
   };
 
@@ -340,7 +341,7 @@ export default function WorkerMobilePortal() {
       if (!(await persistReports(next))) return;
       setNotice(`${imported.length} informe(s) propios importados.`);
     } catch (cause) {
-      setError(`No se pudo importar el JSON: ${String(cause)}`);
+      setError(`No se pudo importar el archivo: ${errorMessage(cause)}`);
     }
   };
 
@@ -719,7 +720,7 @@ export default function WorkerMobilePortal() {
               Exportar mis informes
             </button>
             <label className="worker-portal-file">
-              <span>Importar JSON de mis informes</span>
+              <span>Importar mis informes</span>
               <input
                 type="file"
                 accept=".json,application/json"

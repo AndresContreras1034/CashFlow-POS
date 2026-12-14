@@ -73,8 +73,8 @@ export function parseWorkerStoreReports(raw: string | null): WorkerStoreReport[]
   let parsed: unknown;
   try {
     parsed = JSON.parse(raw) as unknown;
-  } catch (cause) {
-    throw new Error(`El archivo de informes no contiene JSON válido: ${String(cause)}`);
+  } catch {
+    throw new Error('No se pudo leer el archivo de informes: no es válido.');
   }
   if (!Array.isArray(parsed)) throw new Error('La lista de informes guardada no es válida.');
   return parsed.map(parseReport);
@@ -91,13 +91,13 @@ export function parseWorkerStoreReportExport(
     || value.worker.id !== workerId
     || !Array.isArray(value.reports)
   ) {
-    throw new Error('El JSON debe ser un informe exportado por este trabajador.');
+    throw new Error('El archivo debe ser un informe exportado por este trabajador.');
   }
   const reports = value.reports.map(parseReport);
   if (reports.some(report =>
     report.worker_id !== workerId || !assignedStoreIds.has(report.store_id),
   )) {
-    throw new Error('El JSON incluye informes de otro trabajador o de tiendas no asignadas.');
+    throw new Error('El archivo incluye informes de otro trabajador o de tiendas no asignadas.');
   }
   return reports;
 }

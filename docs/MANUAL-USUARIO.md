@@ -214,7 +214,7 @@ Tabla: Mensajes al recibir un inventario
 | Mensaje | Qué significa y qué hacer |
 |---|---|
 | **Sin precio, no se agregaron:** y los nombres | Esos productos son nuevos y llegaron sin precio. Avisa al administrador |
-| **El archivo no es un JSON válido.** | Escogiste otro archivo o llegó dañado. Pídelo otra vez |
+| **No se pudo leer el archivo.** | Escogiste otro archivo o llegó dañado. Pídelo otra vez |
 | **Este archivo no es un inventario enviado por el administrador.** | Es otro tipo de archivo. Escoge el de inventario |
 | **El inventario tiene datos incompletos o inválidos.** | Pide al administrador que lo genere de nuevo |
 
@@ -528,7 +528,7 @@ Tabla: Errores al restaurar un respaldo
 
 ### Copia de mis informes
 
-Es opcional y no reemplaza la jornada ni el respaldo. **Exportar mis informes** guarda solo tus informes de visita. **Importar JSON de mis informes** los trae de vuelta, siempre que sean tuyos y de tiendas de tu ruta.
+Es opcional y no reemplaza la jornada ni el respaldo. **Exportar mis informes** guarda solo tus informes de visita. **Importar mis informes** los trae de vuelta, siempre que sean tuyos y de tiendas de tu ruta.
 
 ## Capacitación
 
