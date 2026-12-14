@@ -147,15 +147,15 @@ describe('describeTotals', () => {
 
 describe('printDocumentTitle', () => {
   it('compone el nombre sugerido del PDF', () => {
-    expect(printDocumentTitle('Ida a Bogotá', '2026-10-15')).toBe('Ida a Bogotá - 2026-10-15');
+    expect(printDocumentTitle('Ida a Bogotá', '2026-10-15')).toBe('Lista-Compras_2026-10-15_Ida-a-Bogota');
   });
   it('quita caracteres inválidos en nombres de archivo y espacios repetidos', () => {
     expect(printDocumentTitle('  Compras: ida/vuelta?  <Bogotá> ', '2026-10-15')).toBe(
-      'Compras ida vuelta Bogotá - 2026-10-15',
+      'Lista-Compras_2026-10-15_Compras-ida-vuelta-Bogota',
     );
   });
   it('usa un título genérico si queda vacío y limita la longitud', () => {
-    expect(printDocumentTitle('???', '2026-10-15')).toBe('Lista de compras - 2026-10-15');
-    expect(printDocumentTitle('x'.repeat(300), '2026-10-15').length).toBeLessThanOrEqual(113);
+    expect(printDocumentTitle('???', '2026-10-15')).toBe('Lista-Compras_2026-10-15');
+    expect(printDocumentTitle('x'.repeat(300), '2026-10-15').length).toBeLessThanOrEqual(65);
   });
 });

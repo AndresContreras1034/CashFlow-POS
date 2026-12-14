@@ -191,7 +191,7 @@ En **Pendientes** puedes pedir el archivo o pulsar **No trabajó**. Para deshace
 ### Enviar el inventario al celular
 
 1. Revisa antes los pendientes: si faltan jornadas, el stock real puede ser menor que el que sale.
-2. En **Enviar inventario** pulsa **Descargar inventario (JSON)**. Se genera un archivo llamado `inventario-AAAA-MM-DD.json`.
+2. En **Enviar inventario** pulsa **Descargar inventario (JSON)**. Se genera un archivo llamado `Inventario_AAAA-MM-DD_HH-mm_Negocio.json`.
 3. Envíalo a tus trabajadores para que lo carguen en el celular.
 
 Los productos sin código de barras **no se incluyen**; la aplicación indica cuántos quedaron fuera.
@@ -211,7 +211,7 @@ El ID debe ser **exactamente** el que usa el celular y no se puede cambiar despu
 ### Configurar el celular de un vendedor
 
 1. Revisa en **Ajustes → Negocio** el nombre del negocio, el teléfono y el correo.
-2. En la tarjeta del trabajador pulsa **Generar archivo de configuración**. Se guarda `configuracion-<ID>.json`.
+2. En la tarjeta del trabajador pulsa **Generar archivo de configuración**. Se guarda `Configuracion_AAAA-MM-DD_Nombre-del-vendedor.json`.
 3. Envíaselo al vendedor para que lo cargue en su celular.
 
 El archivo lleva el ID y el nombre del vendedor, el nombre del negocio, el correo del administrador y, si lo escribiste en Ajustes, el teléfono del negocio. No contiene claves ni contraseñas. Así el ID del celular coincide exactamente con el del computador.
@@ -239,6 +239,8 @@ En **Trabajadores → Ventas por día**:
 3. Revisa lo vendido, las tiendas visitadas, los clientes nuevos, los productos más vendidos, las formas de pago y los motivos de no compra.
 4. Para ver el horario y el recorrido en el mapa, toca el nombre de una persona.
 5. En **Facturas** usa **PDF** para una sola o **Descargar todas en PDF**.
+
+Los archivos que genera la aplicación llevan en el nombre el tipo, la fecha y a quién corresponden, sin tildes; por ejemplo `Factura_2026-12-15_Tienda-Sur_W1-7.pdf`. Los respaldos de la base siguen llamándose `cashflow_….dump`: no les cambies el nombre.
 
 El encabezado de la factura toma el nombre, la dirección y el teléfono de **Ajustes → Negocio**. Sin teléfono, esa línea no sale: revisa esos datos antes de entregar facturas.
 

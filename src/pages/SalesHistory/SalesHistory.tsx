@@ -1,4 +1,6 @@
 import { useEffect, useState, useCallback, useRef } from 'react';
+import { todayInTimeZone } from '../../utils/debts';
+import { fileName } from '../../utils/fileNames';
 import { save } from '@tauri-apps/plugin-dialog';
 import type { Sale, SaleDetail, SaleFilterDto, SaleStatus, VoidSaleDto } from '../../types';
 import { listSales, getSale, voidSale, assignSaleCustomer } from '../../services/sales.service';
@@ -10,7 +12,7 @@ import { formatMoney } from '../../utils/format';
 import { actorField } from '../../utils/preferences';
 import { parseSaleNumber, presetRange, type SaleDatePreset } from '../../utils/salesFilters';
 import { errorMessage } from '../../utils/audit';
-import { invoiceFileName, type InvoiceOrientation } from '../../utils/workdayInvoices';
+import type { InvoiceOrientation } from '../../utils/workdayInvoices';
 import { useSettings } from '../../context/AppContext';
 import { createSalesHistoryInvoice } from '../../utils/salesHistoryInvoice';
 import './SalesHistory.css';
@@ -229,7 +231,10 @@ export default function SalesHistory() {
         throw new Error('El PDF está vacío o supera el límite de 20 MB.');
       }
       const path = await save({
-        defaultPath: `${invoiceFileName(`factura-${selected.id}`)}.pdf`,
+        defaultPath: fileName(
+          'Factura', todayInTimeZone(settings?.timezone ?? 'America/Bogota', new Date(selected.created_at)), 'pdf',
+          customer?.name ?? 'Consumidor final', String(selected.id),
+        ),
         filters: [{ name: 'PDF', extensions: ['pdf'] }],
       });
       if (!path) return;

@@ -35,7 +35,7 @@ export function TeamCards({ workers, workdays, state, stores, onEdit, onOpenDay,
     const url = URL.createObjectURL(new Blob([content], { type: 'application/json' }));
     const link = document.createElement('a');
     link.href = url;
-    link.download = workerSetupFileName(worker.id);
+    link.download = workerSetupFileName(worker);
     link.click();
     window.setTimeout(() => URL.revokeObjectURL(url), 1_000);
     setSetupNotice(`Se generó ${link.download}. Envíaselo a ${worker.name} para que lo cargue en su celular.`);

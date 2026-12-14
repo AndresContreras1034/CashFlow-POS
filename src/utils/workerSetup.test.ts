@@ -26,8 +26,9 @@ describe('archivo de configuración del vendedor', () => {
   });
 
   it('usa un nombre de archivo válido', () => {
-    expect(workerSetupFileName('w1')).toBe('configuracion-w1.json');
-    expect(workerSetupFileName('a/b:c')).toBe('configuracion-a-b-c.json');
+    const day = new Date(2026, 11, 15, 9, 0);
+    expect(workerSetupFileName({ id: 'w1', name: 'Juan Pérez' }, day)).toBe('Configuracion_2026-12-15_Juan-Perez.json');
+    expect(workerSetupFileName({ id: 'a/b:c', name: ' ' }, day)).toBe('Configuracion_2026-12-15_a-b-c.json');
   });
 
   it('reconoce IDs que solo difieren en mayúsculas, espacios o ceros', () => {

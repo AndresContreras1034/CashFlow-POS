@@ -117,7 +117,7 @@ export function buildSummaryCsv(
     ['Ventas reembolsadas', current.refunded_count, ...(previous ? [previous.refunded_count] : [])],
   ];
   return {
-    filename: `reporte-resumen-${range.date_from}_${range.date_to}.csv`,
+    filename: `Reporte-Resumen_${range.date_from}_${range.date_to}.csv`,
     headers: ['Indicador', 'Valor', ...(previous ? ['Período previo'] : [])],
     rows,
   };
@@ -155,7 +155,7 @@ export function buildProductsCsv(
     ]),
   ];
   return {
-    filename: `reporte-productos-${range.date_from}_${range.date_to}.csv`,
+    filename: `Reporte-Productos_${range.date_from}_${range.date_to}.csv`,
     headers: ['Campo', 'Valor'],
     rows,
   };
@@ -197,7 +197,7 @@ export function buildInventoryCsv(
     ]),
   ];
   return {
-    filename: `reporte-inventario-${range.date_from}_${range.date_to}.csv`,
+    filename: `Reporte-Inventario_${range.date_from}_${range.date_to}.csv`,
     headers: ['Campo', 'Valor'],
     rows,
   };
@@ -248,7 +248,7 @@ export function buildPayablesCsv(
     ]),
   ];
   return {
-    filename: `reporte-obligaciones-${range.date_from}_${range.date_to}.csv`,
+    filename: `Reporte-Obligaciones_${range.date_from}_${range.date_to}.csv`,
     headers: ['Campo', 'Valor'],
     rows,
   };

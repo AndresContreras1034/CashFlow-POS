@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { fileMoment, fileName } from '../../utils/fileNames';
 import { open, save } from '@tauri-apps/plugin-dialog';
 import { Modal } from '../ui/Modal';
 import { notifyBackupChanged } from '../../hooks/useBackupStatus';
@@ -64,7 +65,7 @@ export const ImportInventoryModal: React.FC<Props> = ({ onClose, onImported, add
   const handleTemplate = async () => {
     try {
       const path = await save({
-        defaultPath: 'plantilla_inventario.xlsx',
+        defaultPath: fileName('Plantilla-Inventario', fileMoment().slice(0, 10), 'xlsx'),
         filters: [{ name: 'Excel', extensions: ['xlsx'] }],
       });
       if (!path) return;

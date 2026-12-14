@@ -22,7 +22,3 @@ export function filterWorkdayInvoicesByDate(invoices: WorkdayInvoice[], date: st
   if (!date) return invoices;
   return invoices.filter(invoice => invoice.workday.shift.opened_at.slice(0, 10) === date);
 }
-
-export function invoiceFileName(value: string): string {
-  return value.trim().replace(/[<>:"/\\|?*\u0000-\u001f]/g, '-').replace(/\s+/g, '-').slice(0, 80) || 'facturas';
-}
