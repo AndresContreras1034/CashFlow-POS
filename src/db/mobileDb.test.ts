@@ -76,6 +76,22 @@ describe('base de datos del celular', () => {
     }
   });
 
+  it('actualiza las tiendas de la ruta que manda el PC', async () => {
+    const store = (customer_id: number, worker_id: string) => ({
+      customer_id, worker_id, name: `Tienda ${customer_id}`,
+      address: 'Calle 1, Tena', latitude: 4.65, longitude: -74.39,
+    });
+    await db.applyInventory({ ...inventory(10), route_stores: [store(1, 'w1'), store(2, 'w1'), store(3, 'w2')] }, 'w1');
+    expect((await db.listStores()).map(item => item.id).sort()).toEqual(['1', '2']);
+    expect((await db.listStores())[0].municipality).toBe('Tena');
+
+    await db.applyInventory({ ...inventory(10), route_stores: [store(2, 'w1')] }, 'w1');
+    expect((await db.listStores()).map(item => item.id)).toEqual(['2']);
+    // Un inventario de un PC anterior no toca las tiendas.
+    await db.applyInventory(inventory(10), 'w1');
+    expect(await db.listStores()).toHaveLength(1);
+  });
+
   it('devuelve en la jornada el id del último inventario cargado', async () => {
     await db.applyInventory({ ...inventory(10), snapshot_id: 'viejo' });
     await db.applyInventory({ ...inventory(10), snapshot_id: 'nuevo' });

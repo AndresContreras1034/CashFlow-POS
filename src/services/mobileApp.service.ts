@@ -345,9 +345,13 @@ export async function closeWorkday(
   return workdays;
 }
 
+/** Se emite cuando llega una ruta nueva, para volver a leer las tiendas. */
+export const STORES_CHANGED = 'cashflow:stores';
+
 export async function applyInventory(raw: unknown) {
-  const result = await (await db()).applyInventory(raw);
+  const result = await (await db()).applyInventory(raw, getWorkerProfile().id);
   invalidateProducts();
+  globalThis.dispatchEvent?.(new Event(STORES_CHANGED));
   return result;
 }
 

@@ -4,7 +4,7 @@ import { isMobileApp } from '../utils/mobileMode';
 import { readStored, writeStored } from '../utils/mobileStorage';
 import type { RouteStore, StoreAssignments } from '../utils/routeStores';
 import { getWorkerProfile } from '../utils/workerProfile';
-import { listStores, saveStore } from '../services/mobileApp.service';
+import { listStores, saveStore, STORES_CHANGED } from '../services/mobileApp.service';
 
 const WORKERS_KEY = 'cashflow-workers:v1';
 
@@ -32,12 +32,15 @@ export function StoreAssignmentsProvider({ children }: { children: ReactNode }) 
   useEffect(() => {
     if (!isMobileApp()) return;
     const workerId = getWorkerProfile().id;
-    void listStores(workerId)
+    const load = () => void listStores(workerId)
       .then(saved => {
         setStores(saved);
         setAssignments(Object.fromEntries(saved.map(store => [store.id, workerId])));
       })
       .catch(error => console.error('No se pudieron cargar las tiendas', error));
+    load();
+    window.addEventListener(STORES_CHANGED, load);
+    return () => window.removeEventListener(STORES_CHANGED, load);
   }, []);
 
   /** Si no se puede guardar, la tienda no se agrega y se propaga el error. */

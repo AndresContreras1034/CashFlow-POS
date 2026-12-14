@@ -201,6 +201,17 @@ export interface InventorySnapshot {
   generated_on: string;
   applied_shift_ids: string[];
   products: CatalogEntry[];
+  /** Tiendas asignadas en el PC, de todos los vendedores. Los PC anteriores no lo envían. */
+  route_stores?: SnapshotStore[];
+}
+
+export interface SnapshotStore {
+  customer_id: number;
+  worker_id: string;
+  name: string;
+  address: string | null;
+  latitude: number | null;
+  longitude: number | null;
 }
 
 /** Valida el archivo que genera "Enviar inventario" en el administrador. */
