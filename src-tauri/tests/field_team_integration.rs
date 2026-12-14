@@ -101,3 +101,63 @@ async fn absences_can_be_marked_and_removed(pool: PgPool) {
     let board = service::workday_board(&pool, date, date).await.unwrap();
     assert!(board.absences.is_empty());
 }
+
+#[sqlx::test(migrations = "./migrations")]
+async fn worker_sales_add_up_only_completed_imported_sales(pool: PgPool) {
+    let category: i32 =
+        sqlx::query_scalar("INSERT INTO categories (name) VALUES ('dulces') RETURNING id")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    let product: i32 = sqlx::query_scalar(
+        "INSERT INTO products (category_id, name) VALUES ($1, 'Dulce') RETURNING id",
+    )
+    .bind(category)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO product_variants (product_id, attributes, barcode, price, stock)
+         VALUES ($1, '{}'::jsonb, '77', 1000, 100)",
+    )
+    .bind(product)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let at = chrono::Utc::now().to_rfc3339();
+    let opened = (chrono::Utc::now() - chrono::Duration::hours(2)).to_rfc3339();
+    let sale = |id: &str| {
+        serde_json::json!({
+            "id": id, "invoice": id, "status": "completed", "created_at": at,
+            "visit_id": null, "customer_key": null, "observations": null,
+            "subtotal": 2000, "discount": 0, "tax": 0, "total": 2000,
+            "items": [{"barcode": "77", "name": "Dulce", "quantity": 2, "unit_price": 1000,
+                       "discount": 0, "tax": 0, "subtotal": 2000}],
+            "payments": [{"method": "cash", "amount": 2000}]
+        })
+    };
+    let file = serde_json::json!({
+        "schema_version": 1, "export_id": "exp-1", "exported_at": at,
+        "source": {"application": "CashFlow-POS", "device_id": "movil"},
+        "worker": {"id": "w9", "name": "Nueve"},
+        "route": null,
+        "shift": {"id": "s1", "opened_at": opened, "closed_at": at, "timezone": "America/Bogota",
+                  "start_location": null, "end_location": null, "breaks": []},
+        "cash": null, "customers_registered": [], "visits": [],
+        "sales": [sale("a"), sale("b")]
+    });
+    let report = import_workday_sales(&pool, file).await.unwrap();
+    assert_eq!(report.imported.len(), 2, "{:?}", report.rejected);
+
+    let rows = service::worker_sales(&pool, 12).await.unwrap();
+    assert_eq!(rows.len(), 1);
+    assert_eq!((rows[0].worker_id.as_str(), rows[0].sales_count, rows[0].total), ("w9", 2, 4000));
+
+    sqlx::query("UPDATE sales SET status = 'cancelled', voided_at = NOW(), void_reason = 'x', voided_by = 'x' WHERE id = $1")
+        .bind(report.imported[0].sale_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let rows = service::worker_sales(&pool, 12).await.unwrap();
+    assert_eq!((rows[0].sales_count, rows[0].total), (1, 2000));
+}

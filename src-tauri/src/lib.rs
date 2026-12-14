@@ -585,6 +585,7 @@ pub fn run() {
             assign_route_store,
             set_field_absence,
             get_workday_board,
+            get_worker_sales,
             get_sale,
             list_sales,
             void_sale,

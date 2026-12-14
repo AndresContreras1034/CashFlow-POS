@@ -3,7 +3,7 @@ use tauri::State;
 
 use crate::db::DbPool;
 use crate::modules::field_team::service::{
-    self, FieldWorker, RouteStore, SaveFieldWorkerDto, WorkdayBoard,
+    self, FieldWorker, RouteStore, SaveFieldWorkerDto, WorkdayBoard, WorkerSales,
 };
 
 #[tauri::command]
@@ -54,6 +54,16 @@ pub async fn get_workday_board(
     to: NaiveDate,
 ) -> Result<WorkdayBoard, String> {
     service::workday_board(&pool, from, to)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn get_worker_sales(
+    pool: State<'_, DbPool>,
+    months: i32,
+) -> Result<Vec<WorkerSales>, String> {
+    service::worker_sales(&pool, months)
         .await
         .map_err(|e| e.to_string())
 }

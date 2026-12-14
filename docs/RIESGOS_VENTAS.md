@@ -1,5 +1,8 @@
 # Riesgos de ventas
 
+> **Caja retirada del PC (2026-12-13).** Esta versión no tiene cajas, turnos, arqueos ni informes X/Z,
+> y no vende: las ventas llegan del celular. Lo que aquí se dice de caja queda como historia.
+
 ## A5 — diferido
 
 Los siguientes riesgos quedan diferidos para A5. Las descripciones reflejan el

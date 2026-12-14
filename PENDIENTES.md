@@ -76,14 +76,13 @@ Detalle técnico y notas por dimensión: `AUDITORIA-2026-12-13.md`.
 
 Bloquea el piloto (visto en el código; aprobado arreglarlo).
 
-- [ ] 🔴 Trabajadores, tiendas de ruta y asignaciones en PostgreSQL. Hoy solo
-  existen `w1` y `w2` (una jornada de otro `worker.id` se rechaza) y lo que se
-  agregue se pierde al salir.
-- [ ] 🔴 Jornadas recibidas en PostgreSQL. Las ventas sí se guardan, pero el panel
-  guarda la jornada completa en `localStorage` (poco espacio y el error se ignora).
-- [ ] 🔴 Fecha real en vez de `DEMO_TODAY` (fija en 2026-12-09).
-- [ ] 🔴 Quitar `SEED_HISTORY` y los demás datos ficticios, incluidos el gráfico de
-  desempeño de Reportes y el mapa de Clientes.
+- [x] Trabajadores, tiendas (los Clientes), asignaciones, ausencias y jornadas en
+  PostgreSQL (migración 046) — `71fdef9`.
+- [x] Fecha real, sin datos ficticios en Trabajadores, mapa de Clientes y Reportes
+  — `7f830a0`.
+- [ ] 🔴 Probarlo en la app real: importar una jornada de un celular, asignar
+  tiendas, marcar ausencias y revisar el reporte por vendedor.
+- [ ] 🟡 Las altas y asignaciones de trabajadores todavía no quedan en la auditoría.
 
 ### El PC no lleva caja ni vende 🔴
 
@@ -92,8 +91,8 @@ Decisión del usuario: sin cajas, turnos, arqueos ni informes X/Z; el PC no vend
 - [x] Pantallas de caja y ayuda de caja fuera — `39d843a`.
 - [x] Pantalla Ventas fuera y arqueo de las jornadas sin mostrar — `6d0d474`.
   El historial conserva anular, reimprimir y factura.
-- [ ] 🔴 Backend: quitar el enlace venta–turno, el módulo `cash`, sus comandos y
-  pruebas. Se conservan tablas, migraciones, columnas y etiquetas de auditoría.
+- [x] Backend: fuera el enlace venta–turno, el módulo `cash`, sus comandos y
+  pruebas. Quedan tablas, migraciones, columnas y etiquetas de auditoría.
 
 ## 5. Rendimiento con el volumen de la distribuidora
 
