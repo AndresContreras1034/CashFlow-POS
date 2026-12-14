@@ -116,7 +116,7 @@ export function DailySales({ workers, workdays, state, view, onViewChange, onGoT
     setPdfError(null);
     try {
       const { createWorkdayInvoicesPdf } = await import('../../utils/workdayInvoicePdf');
-      const bytes = new Uint8Array(createWorkdayInvoicesPdf(documents, 'portrait', settings?.address).output('arraybuffer'));
+      const bytes = new Uint8Array(createWorkdayInvoicesPdf(documents, 'portrait', settings).output('arraybuffer'));
       if (bytes.length === 0 || bytes.length > 20 * 1024 * 1024) throw new Error('El PDF está vacío o supera el límite de 20 MB.');
       const path = await save({ defaultPath: `${invoiceFileName(name)}.pdf`, filters: [{ name: 'PDF', extensions: ['pdf'] }] });
       if (path) await savePurchasePdf(/\.pdf$/i.test(path) ? path : `${path}.pdf`, Array.from(bytes));

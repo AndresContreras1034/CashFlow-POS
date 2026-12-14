@@ -17,6 +17,14 @@ describe('archivo de configuración del vendedor', () => {
     expect(buildWorkerSetup(worker, { email: '  ', business_name: 'N' }).admin_email).toBeNull();
   });
 
+  it('lleva el teléfono solo si Ajustes tiene uno', () => {
+    const business = { email: null, business_name: 'N' };
+    expect(buildWorkerSetup(worker, { ...business, phone: ' 601 000 0000 ' }).business_phone).toBe('601 000 0000');
+    for (const phone of [undefined, null, '  ']) {
+      expect(buildWorkerSetup(worker, { ...business, phone })).not.toHaveProperty('business_phone');
+    }
+  });
+
   it('usa un nombre de archivo válido', () => {
     expect(workerSetupFileName('w1')).toBe('configuracion-w1.json');
     expect(workerSetupFileName('a/b:c')).toBe('configuracion-a-b-c.json');

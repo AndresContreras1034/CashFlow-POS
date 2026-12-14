@@ -223,7 +223,7 @@ export default function SalesHistory() {
         : await getCustomer(selected.customer_id);
       const invoice = createSalesHistoryInvoice(selected, customer);
       const { createWorkdayInvoicesPdf } = await import('../../utils/workdayInvoicePdf');
-      const pdf = createWorkdayInvoicesPdf([invoice], pdfOrientation, settings?.address);
+      const pdf = createWorkdayInvoicesPdf([invoice], pdfOrientation, settings);
       const bytes = new Uint8Array(pdf.output('arraybuffer'));
       if (bytes.length === 0 || bytes.length > 20 * 1024 * 1024) {
         throw new Error('El PDF está vacío o supera el límite de 20 MB.');

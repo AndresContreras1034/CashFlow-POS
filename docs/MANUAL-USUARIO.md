@@ -210,11 +210,11 @@ El ID debe ser **exactamente** el que usa el celular y no se puede cambiar despu
 
 ### Configurar el celular de un vendedor
 
-1. Revisa en **Ajustes → Negocio** el nombre del negocio y el correo.
+1. Revisa en **Ajustes → Negocio** el nombre del negocio, el teléfono y el correo.
 2. En la tarjeta del trabajador pulsa **Generar archivo de configuración**. Se guarda `configuracion-<ID>.json`.
 3. Envíaselo al vendedor para que lo cargue en su celular.
 
-El archivo lleva el ID y el nombre del vendedor, el nombre del negocio y el correo del administrador. No contiene claves ni contraseñas. Así el ID del celular coincide exactamente con el del computador.
+El archivo lleva el ID y el nombre del vendedor, el nombre del negocio, el correo del administrador y, si lo escribiste en Ajustes, el teléfono del negocio. No contiene claves ni contraseñas. Así el ID del celular coincide exactamente con el del computador.
 
 Si llega una jornada con un ID que no existe pero solo se diferencia de uno registrado en mayúsculas, espacios o ceros, la revisión lo avisa. La jornada no se rechaza: si la agregas, se crea otro vendedor.
 
@@ -239,6 +239,8 @@ En **Trabajadores → Ventas por día**:
 3. Revisa lo vendido, las tiendas visitadas, los clientes nuevos, los productos más vendidos, las formas de pago y los motivos de no compra.
 4. Para ver el horario y el recorrido en el mapa, toca el nombre de una persona.
 5. En **Facturas** usa **PDF** para una sola o **Descargar todas en PDF**.
+
+El encabezado de la factura toma el nombre, la dirección y el teléfono de **Ajustes → Negocio**. Sin teléfono, esa línea no sale: revisa esos datos antes de entregar facturas.
 
 ## Inventario
 
