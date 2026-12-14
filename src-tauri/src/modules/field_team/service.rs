@@ -205,3 +205,40 @@ pub async fn workday_board(
         absences,
     })
 }
+
+#[derive(Debug, Serialize, sqlx::FromRow)]
+pub struct WorkerSales {
+    /// Mes `AAAA-MM` en la zona horaria del negocio.
+    pub month: String,
+    pub worker_id: String,
+    pub name: String,
+    pub sales_count: i64,
+    pub total: i64,
+}
+
+/// Ventas recibidas de cada vendedor en los últimos `months` meses, sin las
+/// anuladas ni devueltas.
+pub async fn worker_sales(pool: &PgPool, months: i32) -> Result<Vec<WorkerSales>, AppError> {
+    let months = months.clamp(1, 36);
+    Ok(sqlx::query_as(
+        "SELECT to_char(s.created_at AT TIME ZONE cfg.timezone, 'YYYY-MM') AS month,
+                w.id AS worker_id, w.name,
+                COUNT(*)::BIGINT AS sales_count,
+                COALESCE(SUM(s.total), 0)::BIGINT AS total
+         FROM imported_workday_sales i
+         JOIN workday_sales_imports x
+           ON x.device_id = i.device_id AND x.export_id = i.source_export_id
+         JOIN field_workers w ON w.id = x.worker_id
+         JOIN sales s ON s.id = i.sale_id
+         CROSS JOIN (SELECT timezone FROM app_settings WHERE id = 1) cfg
+         WHERE s.status = 'completed'
+           AND s.created_at AT TIME ZONE cfg.timezone >=
+               date_trunc('month', NOW() AT TIME ZONE cfg.timezone)
+               - make_interval(months => $1 - 1)
+         GROUP BY 1, 2, 3
+         ORDER BY 1, 3",
+    )
+    .bind(months)
+    .fetch_all(pool)
+    .await?)
+}
