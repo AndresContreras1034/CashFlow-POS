@@ -11,6 +11,7 @@ import { actorField } from '../../utils/preferences';
 import { parseSaleNumber, presetRange, type SaleDatePreset } from '../../utils/salesFilters';
 import { errorMessage } from '../../utils/audit';
 import { invoiceFileName, type InvoiceOrientation } from '../../utils/workdayInvoices';
+import { useSettings } from '../../context/AppContext';
 import { createSalesHistoryInvoice } from '../../utils/salesHistoryInvoice';
 import './SalesHistory.css';
 
@@ -27,6 +28,7 @@ const paymentMethodLabel: Record<string, string> = {
 };
 
 export default function SalesHistory() {
+  const { settings } = useSettings();
   const [sales, setSales] = useState<Sale[]>([]);
   const [total, setTotal] = useState(0);
   const [totalAmount, setTotalAmount] = useState(0);
@@ -221,7 +223,7 @@ export default function SalesHistory() {
         : await getCustomer(selected.customer_id);
       const invoice = createSalesHistoryInvoice(selected, customer);
       const { createWorkdayInvoicesPdf } = await import('../../utils/workdayInvoicePdf');
-      const pdf = createWorkdayInvoicesPdf([invoice], pdfOrientation);
+      const pdf = createWorkdayInvoicesPdf([invoice], pdfOrientation, settings?.address);
       const bytes = new Uint8Array(pdf.output('arraybuffer'));
       if (bytes.length === 0 || bytes.length > 20 * 1024 * 1024) {
         throw new Error('El PDF está vacío o supera el límite de 20 MB.');

@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { save } from '@tauri-apps/plugin-dialog';
 import type { PaymentMethod } from '../../types';
 import type { WorkerProfile, WorkdayExport } from '../../types/workforce';
+import { useSettings } from '../../context/AppContext';
 import { savePurchasePdf } from '../../services/purchases.service';
 import { errorMessage } from '../../utils/audit';
 import { dailyTotals } from '../../utils/dailySales';
@@ -57,6 +58,7 @@ interface Props {
 }
 
 export function DailySales({ workers, workdays, state, view, onViewChange, onGoToReception }: Props) {
+  const { settings } = useSettings();
   const [showAllInvoices, setShowAllInvoices] = useState(false);
   const [isSavingPdf, setIsSavingPdf] = useState(false);
   const [pdfError, setPdfError] = useState<string | null>(null);
@@ -99,7 +101,7 @@ export function DailySales({ workers, workdays, state, view, onViewChange, onGoT
     setPdfError(null);
     try {
       const { createWorkdayInvoicesPdf } = await import('../../utils/workdayInvoicePdf');
-      const bytes = new Uint8Array(createWorkdayInvoicesPdf(documents, 'portrait').output('arraybuffer'));
+      const bytes = new Uint8Array(createWorkdayInvoicesPdf(documents, 'portrait', settings?.address).output('arraybuffer'));
       if (bytes.length === 0 || bytes.length > 20 * 1024 * 1024) throw new Error('El PDF está vacío o supera el límite de 20 MB.');
       const path = await save({ defaultPath: `${invoiceFileName(name)}.pdf`, filters: [{ name: 'PDF', extensions: ['pdf'] }] });
       if (path) await savePurchasePdf(/\.pdf$/i.test(path) ? path : `${path}.pdf`, Array.from(bytes));

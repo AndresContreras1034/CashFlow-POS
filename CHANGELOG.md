@@ -19,6 +19,7 @@ a mano al actualizar, MENOR para funciones nuevas, PARCHE para correcciones. Las
 - El PC ya no vende ni lleva caja, turnos ni arqueos: las ventas llegan de las jornadas del celular. El historial conserva anular, reimprimir y factura.
 
 ### Corregido
+- La factura PDF muestra la dirección de Ajustes → Negocio en lugar de «—».
 - Un celular revocado se puede volver a vincular.
 - La recepción de jornadas ya no marca «Con errores» una venta con descuento en una línea (usa la misma regla que al guardarla).
 - Las jornadas importadas antes de esta versión aparecen en el panel con el nombre real del trabajador.
