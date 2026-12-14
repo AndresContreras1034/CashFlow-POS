@@ -90,6 +90,19 @@ describe('base de datos del celular', () => {
     expect(workday).not.toHaveProperty('catalog_snapshot_id');
   });
 
+  it('permite volver a sacar las jornadas que el PC no ha confirmado', async () => {
+    await sell(1);
+    const [first] = await db.closeWorkday(worker, [], MOCK_STORES, new Date('2026-12-09T20:00:00Z'));
+    await sell(1);
+    const [second] = await db.closeWorkday(worker, [], MOCK_STORES, new Date('2026-12-09T21:00:00Z'));
+
+    expect(await db.lastExport()).toEqual([second]);
+    expect(await db.unconfirmedExports()).toEqual([first, second]);
+
+    await db.applyInventory(inventory(8, [first.shift.id]));
+    expect(await db.unconfirmedExports()).toEqual([second]);
+  });
+
   it('conserva los datos al volver a abrir la app', async () => {
     await sell(2);
     const reopened = await openMobileDb(sql);

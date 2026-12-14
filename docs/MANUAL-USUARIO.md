@@ -441,7 +441,15 @@ Al cerrar, las ventas quedan marcadas como entregadas aunque canceles la pantall
 1. Toca **Volver a guardar la última**.
 2. Guarda el archivo y envíalo.
 
-**Envía el archivo antes de cerrar otra jornada.** Ese botón solo recupera el cierre más reciente.
+**Envía el archivo apenas lo guardes.** Ese botón solo recupera el cierre más reciente.
+
+### Si quedó atrás una jornada anterior
+
+*Sin probar:* este botón en un celular.
+
+Cuando hay jornadas anteriores a la última que el administrador todavía no ha confirmado, aparece **Guardar todas las sin confirmar**, con el número de jornadas. Guarda un solo archivo con todas; envíalo. El computador reconoce las que ya había recibido y no duplica ventas.
+
+Una jornada queda confirmada cuando cargas un inventario que el administrador generó después de recibirla. Por eso el botón puede seguir apareciendo aunque ya hayas enviado los archivos.
 
 Después de guardar, comprueba en tus archivos que no pese **0 bytes**. Si está vacío, vuelve a guardarlo.
 
