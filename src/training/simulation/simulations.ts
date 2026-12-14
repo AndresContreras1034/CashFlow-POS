@@ -99,54 +99,6 @@ export const SIMULATIONS: Simulation[] = [
       { screen: 'detail', target: 'stockin', say: 'Por último, registra el stock inicial con una entrada. Sin stock, el producto no se puede vender.', show: ['ready'] },
     ],
   },
-  {
-    id: 'sim-pc-caja',
-    moduleId: 'pc-caja',
-    title: 'Abrir y cerrar el turno de caja',
-    summary: 'Abre con el monto inicial y cierra con el arqueo.',
-    frame: 'pc',
-    screens: [
-      {
-        id: 'open',
-        title: 'Caja',
-        elements: [
-          { id: 'operator', kind: 'field', label: 'Operador', sub: 'Tu nombre' },
-          { id: 'initial', kind: 'field', label: 'Monto inicial', sub: '$ 0' },
-          { id: 'openbtn', kind: 'button', label: 'Abrir turno', primary: true },
-        ],
-      },
-      {
-        id: 'running',
-        title: 'Turno abierto',
-        elements: [
-          { id: 'cashnow', kind: 'tile', label: 'Efectivo esperado', value: '$ 100.000' },
-          { id: 'movement', kind: 'button', label: 'Movimiento manual' },
-          { id: 'xreport', kind: 'button', label: 'Informe X' },
-          { id: 'closebtn', kind: 'button', label: 'Cerrar turno', primary: true },
-        ],
-      },
-      {
-        id: 'close',
-        title: 'Cerrar turno',
-        elements: [
-          { id: 'counted', kind: 'field', label: 'Efectivo contado', sub: 'Cuenta el dinero real' },
-          { id: 'expected', kind: 'tile', label: 'Esperado por el sistema', value: '$ 412.000', hidden: true },
-          { id: 'diff', kind: 'tile', label: 'Diferencia', value: '$ 0', hidden: true },
-          { id: 'confirmclose', kind: 'button', label: 'Cerrar y generar Informe Z', primary: true },
-        ],
-      },
-    ],
-    steps: [
-      { screen: 'open', target: 'operator', type: 'Laura', say: 'Para abrir el turno, escribe tu nombre como operador.' },
-      { screen: 'open', target: 'initial', type: '$ 100.000', say: 'Escribe el monto inicial: el dinero con el que empiezas la caja.' },
-      { screen: 'open', target: 'openbtn', say: 'Pulsa Abrir turno. Desde ahora, las ventas en efectivo suman solas a este turno.' },
-      { screen: 'running', target: 'movement', say: 'Si entra o sale dinero que no es una venta, por ejemplo pagar un domicilio, regístralo aquí con una nota del motivo.' },
-      { screen: 'running', target: 'xreport', say: 'El Informe X es una foto de cómo va el turno. Puedes verlo cuando quieras, y no cierra la caja.' },
-      { screen: 'running', target: 'closebtn', say: 'Al terminar el día, pulsa Cerrar turno.' },
-      { screen: 'close', target: 'counted', type: '$ 411.500', say: 'Cuenta el efectivo real y escríbelo antes de mirar lo que espera el sistema. Así el arqueo es honesto.', show: ['expected', 'diff'], set: { diff: '− $ 500' } },
-      { screen: 'close', target: 'confirmclose', say: 'El sistema compara y muestra la diferencia: faltan quinientos pesos. Al cerrar se genera el Informe Z, con todo el detalle del turno.' },
-    ],
-  },
 
   /* ============================================================== CELULAR */
   {
