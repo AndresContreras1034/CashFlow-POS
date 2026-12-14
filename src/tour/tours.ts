@@ -26,104 +26,6 @@ export interface TourDef {
 
 export const TOURS: TourDef[] = [
   /* ------------------------------------------------------------------ VENTAS */
-  {
-    id: 'sales',
-    icon: '🛒',
-    label: 'Ventas',
-    description: 'Cómo cobrar una venta paso a paso.',
-    route: '/sales',
-    waitFor: '.sales-scan-form',
-    steps: [
-      {
-        title: 'Pantalla de ventas',
-        description:
-          'Aquí se registran las ventas. El flujo es: agregar productos al carrito, elegir cliente (opcional), definir el pago y confirmar. Puedes vender con o sin un turno de caja abierto.',
-      },
-      {
-        element: '.sales-shortcuts',
-        title: 'Atajos de teclado',
-        description:
-          'F2 lleva el cursor al escáner, F4 al campo de efectivo recibido, F9 confirma la venta y Esc cierra avisos.',
-        side: 'bottom',
-      },
-      {
-        element: '.sales-scan-form',
-        title: 'Escáner / búsqueda',
-        description:
-          'Escanea el código de barras o escribe el nombre, SKU o código y pulsa Enter. Si hay varias coincidencias aparece una lista para elegir.',
-        side: 'bottom',
-      },
-      {
-        element: '.sales-held-section',
-        title: 'Ventas en espera',
-        description:
-          'Puedes guardar un carrito para atender a otro cliente y retomarlo después (máximo 5 en esta terminal). Las ventas en espera NO están registradas ni reservan stock.',
-        side: 'bottom',
-      },
-      {
-        element: '.sales-cart-heading',
-        title: 'Carrito',
-        description:
-          'Cuando hay productos aparecen los botones “Guardar en espera” y “Vaciar carrito” (pide confirmar con un segundo clic).',
-        side: 'bottom',
-      },
-      {
-        element: '.sales-cart-heading + .form-field',
-        title: 'Cliente (opcional)',
-        description:
-          'Asocia la venta a un cliente registrado. Si lo dejas vacío, queda como “Consumidor final”.',
-        side: 'bottom',
-      },
-      {
-        element: '.sales-table',
-        title: 'Líneas del carrito',
-        description:
-          'Cada línea muestra precio, cantidad (con − y +), descuento por línea, subtotal y el stock disponible. Si la cantidad supera el stock se resalta en aviso.',
-        side: 'top',
-      },
-      {
-        element: '.sales-auto-print',
-        title: 'Imprimir al confirmar',
-        description:
-          'Si lo activas, el ticket se imprime automáticamente al registrar la venta. Esta sección aparece cuando hay productos en el carrito.',
-        side: 'top',
-      },
-      {
-        element: '.sales-courtesy-toggle',
-        title: 'Venta de cortesía',
-        description:
-          'Para regalar productos: el total queda en $0 y es obligatorio escribir el motivo. Queda marcada como cortesía en el historial.',
-        side: 'top',
-      },
-      {
-        element: '.sales-total-row',
-        title: 'Total a pagar',
-        description: 'Suma de las líneas menos los descuentos.',
-        side: 'top',
-      },
-      {
-        element: '.sales-payment-row',
-        title: 'Formas de pago',
-        description:
-          'Elige efectivo, tarjeta o transferencia y el monto. Puedes dividir el pago en varias formas con “+ Agregar forma de pago”, o usar “Llenar con el total”.',
-        side: 'top',
-      },
-      {
-        element: '.sales-cash-tender',
-        title: 'Efectivo recibido y vuelto',
-        description:
-          'Escribe cuánto entrega el cliente o usa los botones rápidos de billetes. El sistema calcula el vuelto y avisa si falta dinero.',
-        side: 'top',
-      },
-      {
-        element: '.sales-confirm-btn',
-        title: 'Confirmar venta',
-        description:
-          'Se habilita cuando los pagos cubren exactamente el total. Antes de registrar, el sistema revisa si algún precio cambió.',
-        side: 'top',
-      },
-    ],
-  },
 
   /* ------------------------------------------------------- HISTORIAL VENTAS */
   {
@@ -149,7 +51,7 @@ export const TOURS: TourDef[] = [
         element: '.sales-history-filters',
         title: 'Filtros',
         description:
-          'Filtra por estado, fechas, número de venta (#12 o T-000012), método de pago, número de turno o cliente. Pulsa “Filtrar” para aplicar.',
+          'Filtra por estado, fechas, número de venta (#12 o T-000012), método de pago o cliente. Pulsa “Filtrar” para aplicar.',
         side: 'bottom',
       },
       {
@@ -169,7 +71,7 @@ export const TOURS: TourDef[] = [
         element: '.sales-history-table',
         title: 'Detalle de una venta',
         description:
-          'Al abrir una venta puedes: reimprimir el ticket (sale marcado como COPIA), asignar o cambiar el cliente, y anular o devolver. Anular/devolver repone el stock y, si hubo efectivo, lo devuelve del turno actual; exige escribir un motivo.',
+          'Al abrir una venta puedes: reimprimir el ticket (sale marcado como COPIA), asignar o cambiar el cliente, y anular o devolver. Anular/devolver repone el stock y, si hubo efectivo, lo devuelve al cliente; exige escribir un motivo.',
         side: 'top',
       },
     ],
@@ -321,78 +223,6 @@ export const TOURS: TourDef[] = [
         title: 'Kardex',
         description:
           'Historial de todos los movimientos del producto: entradas, salidas, ventas y ajustes, con fecha, motivo y quién los hizo.',
-        side: 'top',
-      },
-    ],
-  },
-
-  /* -------------------------------------------------------------------- CAJA */
-  {
-    id: 'cash',
-    icon: '💵',
-    label: 'Caja',
-    description: 'Turnos, movimientos manuales, arqueo e informes X / Z.',
-    route: '/cash',
-    waitFor: '.cash-card',
-    steps: [
-      {
-        title: 'Caja',
-        description:
-          'Controla el dinero por turnos: abres con un monto inicial, registras movimientos, y al final cuentas el efectivo (arqueo) y cierras.',
-      },
-      {
-        element: '#cash-operator',
-        title: 'Operador de caja',
-        description:
-          'Nombre de quien opera. Se guarda solo en este equipo y se registra como autor en los movimientos y la auditoría.',
-        side: 'bottom',
-      },
-      {
-        element: '.cash-form',
-        title: 'Abrir turno',
-        description:
-          'Ingresa el monto inicial para llevar control de efectivo en este turno. Puedes registrar ventas aunque no haya un turno abierto.',
-        side: 'top',
-      },
-      {
-        element: '.cash-summary-grid',
-        title: 'Resumen del turno',
-        description:
-          'Apertura, ingresos, egresos y saldo actual. Las ventas en efectivo suman automáticamente.',
-        side: 'bottom',
-      },
-      {
-        element: '.cash-summary .btn-ghost',
-        title: 'Informe X',
-        description:
-          'Foto del turno ABIERTO: no lo cierra. Sirve para revisar cómo va la caja en cualquier momento.',
-        side: 'bottom',
-      },
-      {
-        element: '.cash-summary .btn-danger',
-        title: 'Cerrar turno (arqueo)',
-        description:
-          'Ingresa el efectivo contado. El sistema lo compara con lo esperado y genera el Informe Z.',
-        side: 'bottom',
-      },
-      {
-        element: '.cash-form-row',
-        title: 'Movimiento manual',
-        description:
-          'Registra dinero que entra o sale sin ser una venta (por ejemplo, pagar un domicilio). Indica una nota para recordar el motivo.',
-        side: 'top',
-      },
-      {
-        element: '.cash-table',
-        title: 'Movimientos del turno',
-        description: 'Lista de ingresos y egresos, manuales y por ventas o devoluciones.',
-        side: 'top',
-      },
-      {
-        element: '.cash-closed-sessions',
-        title: 'Turnos cerrados',
-        description:
-          'Consulta el Informe Z de turnos anteriores, o reimprímelo.',
         side: 'top',
       },
     ],
@@ -716,7 +546,7 @@ export const TOURS: TourDef[] = [
         element: '.audit-header',
         title: 'Auditoría',
         description:
-          'Registro de solo lectura de las operaciones del sistema: ventas, anulaciones, cambios de stock, caja y más. Nadie puede editarlo.',
+          'Registro de solo lectura de las operaciones del sistema: ventas, anulaciones, cambios de stock y más. Nadie puede editarlo.',
         side: 'bottom',
       },
       {
@@ -729,7 +559,7 @@ export const TOURS: TourDef[] = [
         element: '#audit-module',
         title: 'Módulo y categoría',
         description:
-          'Limita los eventos a un módulo (por ejemplo Ventas o Caja) y a un tipo de operación.',
+          'Limita los eventos a un módulo (por ejemplo Ventas o Inventario) y a un tipo de operación.',
         side: 'bottom',
       },
       {
@@ -813,7 +643,7 @@ export const TOURS: TourDef[] = [
         element: '#settings-tab-regional',
         title: 'Regional',
         description:
-          'Zona horaria. Define cuándo empieza y termina el día para cortes de caja y reportes.',
+          'Zona horaria. Define cuándo empieza y termina el día para los reportes.',
         side: 'right',
       },
       {

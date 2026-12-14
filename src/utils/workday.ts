@@ -360,14 +360,6 @@ function checkConsistency(w: WorkdayExport, errors: string[], warnings: string[]
     if (visit.outcome !== 'invoiced' && count > 0) warnings.push(`Visita ${visit.id}: tiene ventas pero su resultado es ${visit.outcome}`);
   }
 
-  if (w.cash) {
-    const cashSales = sum(w.sales.filter(sale => sale.status === 'completed')
-      .flatMap(sale => sale.payments).filter(payment => payment.method === 'cash').map(payment => payment.amount));
-    if (w.cash.opening_amount + cashSales !== w.cash.closing_expected) {
-      warnings.push('Caja: el esperado declarado no coincide con apertura + ventas en efectivo');
-    }
-    if (w.cash.closing_counted - w.cash.closing_expected !== 0) warnings.push('Caja: hay una diferencia entre el efectivo contado y el esperado');
-  }
   if (w.summary) {
     const completed = w.sales.filter(sale => sale.status === 'completed');
     if (w.summary.visits_count !== w.visits.length ||
@@ -487,7 +479,6 @@ export function computeWorkdayStats(w: WorkdayExport): WorkdayStats {
       adherence: stops.length > 0 ? (stops.length - missedStops.length) / stops.length : null,
       missedStops,
     },
-    cashDifference: w.cash ? w.cash.closing_counted - w.cash.closing_expected : null,
     visitStats,
   };
 }
@@ -534,7 +525,6 @@ export function consolidate(workdays: WorkdayExport[]): ConsolidatedStats {
       avgTravelMs: average(own.flatMap(item => item.travelGapsMs)),
       avgVisitMs: average(own.flatMap(item => item.visitStats.map(visit => visit.durationMs).filter((value): value is number => value !== null))),
       planAdherence: planned > 0 ? sum(own.map(item => item.plan.visitedPlanned)) / planned : null,
-      cashDifference: sum(own.map(item => item.cashDifference ?? 0)),
     };
   }).sort((a, b) => b.salesTotal - a.salesTotal);
 
@@ -561,7 +551,6 @@ export function consolidate(workdays: WorkdayExport[]): ConsolidatedStats {
     maxTravelMs: gaps.length > 0 ? Math.max(...gaps) : null,
     avgVisitMs: average(stats.flatMap(item => item.visitStats.map(visit => visit.durationMs).filter((value): value is number => value !== null))),
     planAdherence: planned > 0 ? sum(stats.map(item => item.plan.visitedPlanned)) / planned : null,
-    cashDifference: sum(stats.map(item => item.cashDifference ?? 0)),
     byWorker,
     topProducts: [...products.values()].sort((a, b) => b.revenue - a.revenue).slice(0, 10),
   };

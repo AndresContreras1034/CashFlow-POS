@@ -15,8 +15,9 @@ use crate::modules::backup::{
     },
     events,
     metadata::{self, BackupMetadata},
+    mirror,
     models::{BackupDelivery, BackupKind, BackupRecipient, BackupRecord, BackupSettings},
-    mirror, notify,
+    notify,
     pg_tools::{self, ConnParams, PgTools},
     repository::{self, SuccessData},
     retention,
@@ -380,7 +381,8 @@ pub(crate) async fn run_backup_inner(
 /// Clave del bloqueo de PostgreSQL que comparten la app y la tarea
 /// programada de Windows (`--scheduled-backup`), que corren en procesos
 /// distintos y no ven el `BACKUP_LOCK` del otro.
-const PROCESS_LOCK_SQL: &str = "SELECT pg_try_advisory_lock(hashtextextended('cashflow.backup', 0))";
+const PROCESS_LOCK_SQL: &str =
+    "SELECT pg_try_advisory_lock(hashtextextended('cashflow.backup', 0))";
 
 /// Conexión que sostiene el bloqueo. Está separada del pool: al soltarla se
 /// cierra y PostgreSQL libera el bloqueo aunque el proceso muera a mitad.

@@ -10,9 +10,6 @@ use crate::modules::audit::{
     repository as audit_repo,
 };
 
-use crate::modules::cash::{
-    dto::CreateMovementDto, models::CashMovementType, repository as cash_repo,
-};
 use crate::modules::inventory::{
     dto::StockOutDto, models::MovementType, repository as inventory_repo,
 };
@@ -26,7 +23,6 @@ use crate::types::money::tax_included_in;
 /// se distinguen de sqlx::Error para poder dar mensajes claros en el service.
 pub enum CreateSaleError {
     Db(sqlx::Error),
-    CashSessionClosed,
     CustomerNotFound,
     CustomerInactive,
     CourtesyReasonRequired,
@@ -53,7 +49,6 @@ pub enum VoidSaleError {
     Db(sqlx::Error),
     NotFound,
     NotCompleted(SaleStatus),
-    CashSessionClosed,
 }
 
 pub enum AssignCustomerError {
@@ -131,11 +126,6 @@ pub async fn create_sale(pool: &PgPool, dto: CreateSaleDto) -> Result<SaleDetail
                 .ok_or(CreateSaleError::Db(sqlx::Error::RowNotFound));
         }
     }
-
-    let cash_session_id: Option<i32> =
-        sqlx::query_scalar("SELECT id FROM cash_sessions WHERE status = 'open' FOR SHARE")
-            .fetch_optional(&mut *tx)
-            .await?;
 
     if let Some(customer_id) = dto.customer_id {
         let active: Option<bool> =
@@ -367,9 +357,8 @@ pub async fn create_sale(pool: &PgPool, dto: CreateSaleDto) -> Result<SaleDetail
     .fetch_one(&mut *tx)
     .await?;
 
-    sqlx::query("UPDATE sales SET idempotency_key = $1, cash_session_id = $2 WHERE id = $3")
+    sqlx::query("UPDATE sales SET idempotency_key = $1 WHERE id = $2")
         .bind(dto.idempotency_key)
-        .bind(cash_session_id)
         .bind(sale.id)
         .execute(&mut *tx)
         .await?;
@@ -444,29 +433,6 @@ pub async fn create_sale(pool: &PgPool, dto: CreateSaleDto) -> Result<SaleDetail
         payments.push(saved);
     }
 
-    // 5. Pago en efectivo -> movimiento de caja del turno bloqueado al inicio
-    if cash_net > 0 {
-        if let Some(session_id) = cash_session_id {
-            let movement = cash_repo::create_movement(
-                &mut tx,
-                session_id,
-                CreateMovementDto {
-                    movement_type: CashMovementType::SaleIn,
-                    amount: cash_net,
-                    notes: Some(format!("Venta #{}", sale.id)),
-                    created_by: Some(created_by.clone()),
-                    sale_id: Some(sale.id),
-                },
-            )
-            .await?;
-
-            // Defensa adicional: sin movimiento de caja se revierte la venta.
-            if movement.is_none() {
-                return Err(CreateSaleError::CashSessionClosed);
-            }
-        }
-    }
-
     // El detalle por ítem vive en sale_items; este evento conserva el resumen.
     audit_repo::insert_event(
         &mut tx,
@@ -498,7 +464,6 @@ pub async fn create_sale(pool: &PgPool, dto: CreateSaleDto) -> Result<SaleDetail
                     }))
                     .collect::<Vec<_>>(),
                 "customer_id": sale.customer_id,
-                "cash_session_id": cash_session_id,
                 "idempotency_key": dto.idempotency_key,
                 "courtesy": sale.courtesy_reason.is_some(),
                 "courtesy_reason": sale.courtesy_reason,
@@ -594,11 +559,6 @@ pub async fn void_sale(
     .fetch_one(&mut *tx)
     .await?;
 
-    let session_id = sqlx::query_scalar::<_, i32>(
-        "SELECT id FROM cash_sessions WHERE status = 'open' FOR UPDATE",
-    )
-    .fetch_optional(&mut *tx)
-    .await?;
     let items = sqlx::query_as::<_, SaleItem>(
         "SELECT id, sale_id, variant_id, quantity, unit_price, unit_cost, discount, tax, subtotal \
          FROM sale_items WHERE sale_id = $1 ORDER BY id",
@@ -638,26 +598,6 @@ pub async fn void_sale(
             movement_actor,
         )
         .await?;
-    }
-
-    if cash_net > 0 {
-        if let Some(session_id) = session_id {
-            let movement = cash_repo::create_movement(
-                &mut tx,
-                session_id,
-                CreateMovementDto {
-                    movement_type: CashMovementType::SaleOut,
-                    amount: cash_net,
-                    notes: Some(notes.clone()),
-                    created_by: Some(movement_actor.to_string()),
-                    sale_id: Some(id),
-                },
-            )
-            .await?;
-            if movement.is_none() {
-                return Err(VoidSaleError::CashSessionClosed);
-            }
-        }
     }
 
     let updated = sqlx::query(
@@ -701,8 +641,7 @@ pub async fn void_sale(
             metadata: Some(json!({
                 "reason": dto.reason.trim(),
                 "cash_refunded": cash_net,
-                "units": units,
-                "session_id": session_id
+                "units": units
             })),
             error_message: None,
         },
@@ -715,7 +654,7 @@ pub async fn void_sale(
         .ok_or(VoidSaleError::NotFound)
 }
 
-/// Cambia solo `sales.customer_id`; no modifica importes, stock ni caja.
+/// Cambia solo `sales.customer_id`; no modifica importes ni stock.
 /// Si la asignación ya coincide, no genera una escritura ni un evento de auditoría.
 pub async fn assign_customer(
     pool: &PgPool,
@@ -826,9 +765,8 @@ pub async fn list_sales(
              AND ($5::INT IS NULL OR id = $5)
              AND ($6::TEXT IS NULL OR EXISTS
                   (SELECT 1 FROM sale_payments sp WHERE sp.sale_id = sales.id AND sp.method::TEXT = $6))
-             AND ($7::INT IS NULL OR cash_session_id = $7)
            ORDER BY created_at DESC
-           LIMIT $8 OFFSET $9"#,
+           LIMIT $7 OFFSET $8"#,
     )
     .bind(filter.status.as_deref())
     .bind(filter.customer_id)
@@ -836,7 +774,6 @@ pub async fn list_sales(
     .bind(filter.date_to)
     .bind(filter.sale_id)
     .bind(filter.payment_method.as_deref())
-    .bind(filter.cash_session_id)
     .bind(page_size)
     .bind(offset)
     .fetch_all(pool)
@@ -852,8 +789,7 @@ pub async fn list_sales(
                   created_at < (($4::DATE + 1)::TIMESTAMP AT TIME ZONE (SELECT timezone FROM app_settings WHERE id = 1)))
              AND ($5::INT IS NULL OR id = $5)
              AND ($6::TEXT IS NULL OR EXISTS
-                  (SELECT 1 FROM sale_payments sp WHERE sp.sale_id = sales.id AND sp.method::TEXT = $6))
-             AND ($7::INT IS NULL OR cash_session_id = $7)"#,
+                  (SELECT 1 FROM sale_payments sp WHERE sp.sale_id = sales.id AND sp.method::TEXT = $6))"#,
     )
     .bind(filter.status.as_deref())
     .bind(filter.customer_id)
@@ -861,7 +797,6 @@ pub async fn list_sales(
     .bind(filter.date_to)
     .bind(filter.sale_id)
     .bind(filter.payment_method.as_deref())
-    .bind(filter.cash_session_id)
     .fetch_one(pool)
     .await?;
 
@@ -876,8 +811,7 @@ pub async fn list_sales(
                   created_at < (($4::DATE + 1)::TIMESTAMP AT TIME ZONE (SELECT timezone FROM app_settings WHERE id = 1)))
              AND ($5::INT IS NULL OR id = $5)
              AND ($6::TEXT IS NULL OR EXISTS
-                  (SELECT 1 FROM sale_payments sp WHERE sp.sale_id = sales.id AND sp.method::TEXT = $6))
-             AND ($7::INT IS NULL OR cash_session_id = $7)"#,
+                  (SELECT 1 FROM sale_payments sp WHERE sp.sale_id = sales.id AND sp.method::TEXT = $6))"#,
     )
     .bind(filter.status.as_deref())
     .bind(filter.customer_id)
@@ -885,7 +819,6 @@ pub async fn list_sales(
     .bind(filter.date_to)
     .bind(filter.sale_id)
     .bind(filter.payment_method.as_deref())
-    .bind(filter.cash_session_id)
     .fetch_one(pool)
     .await?;
 

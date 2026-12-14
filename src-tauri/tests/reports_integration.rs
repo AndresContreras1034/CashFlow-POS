@@ -2491,7 +2491,14 @@ async fn insights_ai_mock(pool: PgPool) {
         .await
         .unwrap();
 
-    let disabled = generate(&pool, &MockInsightsProvider, "dashboard", &context, &Default::default()).await;
+    let disabled = generate(
+        &pool,
+        &MockInsightsProvider,
+        "dashboard",
+        &context,
+        &Default::default(),
+    )
+    .await;
     assert!(matches!(
         disabled,
         Err(GenError::Blocked(BlockReason::Disabled))
@@ -2517,14 +2524,27 @@ async fn insights_ai_mock(pool: PgPool) {
         .execute(&pool)
         .await
         .unwrap();
-    let generated = generate(&pool, &MockInsightsProvider, "dashboard", &context, &Default::default())
-        .await
-        .unwrap();
+    let generated = generate(
+        &pool,
+        &MockInsightsProvider,
+        "dashboard",
+        &context,
+        &Default::default(),
+    )
+    .await
+    .unwrap();
     let advice = generated.content["advice"].as_array().unwrap();
     assert_eq!(advice.len(), 1);
     assert_eq!(advice[0]["observation"], "Cita correcta");
 
-    let repeated = generate(&pool, &MockInsightsProvider, "dashboard", &context, &Default::default()).await;
+    let repeated = generate(
+        &pool,
+        &MockInsightsProvider,
+        "dashboard",
+        &context,
+        &Default::default(),
+    )
+    .await;
     assert!(matches!(
         repeated,
         Err(GenError::Blocked(BlockReason::SameInput))

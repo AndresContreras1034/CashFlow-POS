@@ -32,7 +32,7 @@ describe('reproductor de simulaciones', () => {
 
   it('los módulos con simulación la ofrecen', () => {
     const page = html(
-      <MemoryRouter initialEntries={['/training?m=pc-ventas']}><TrainingCenter /></MemoryRouter>,
+      <MemoryRouter initialEntries={['/training?m=pc-inventario']}><TrainingCenter /></MemoryRouter>,
     );
     expect(page).toContain('Práctica simulada');
     expect(page).toContain('Mírame');

@@ -2,12 +2,11 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { listCustomers } from '../../services/customers.service';
-import { useMockStoreAssignments } from '../../context/MockStoreAssignments';
+import { listFieldWorkers, listRouteStores, type FieldWorker } from '../../services/fieldTeam.service';
 import type { CustomerOverview } from '../../types/customers';
 import { errorMessage } from '../../utils/audit';
 import { formatDate, formatMoney } from '../../utils/format';
-import { MOCK_WORKER_PROFILES } from '../../utils/mockWorkforce';
-import { getAssignedStores, getWorkerRouteColor, MOCK_STORES } from '../../utils/mockStores';
+import { getWorkerRouteColor, storesOf, type RouteStore } from '../../utils/routes';
 
 const LOCATIONS = [
   { id: 'san-antonio', name: 'San Antonio del Tequendama', position: [4.616, -74.353] as [number, number] },
@@ -16,19 +15,14 @@ const LOCATIONS = [
   { id: 'anapoima', name: 'Anapoima', position: [4.551, -74.536] as [number, number] },
   { id: 'tena', name: 'Tena', position: [4.655, -74.393] as [number, number] },
 ];
-const STORE_LOCATION_IDS: Record<string, string> = {
-  'La Mesa': 'la-mesa',
-  'El Colegio': 'el-colegio',
-  Anapoima: 'anapoima',
-};
-
 interface CustomersMapProps {
   onSelectCustomer: (customerId: number) => void;
 }
 
 export function CustomersMap({ onSelectCustomer }: CustomersMapProps) {
   const mapElement = useRef<HTMLDivElement>(null);
-  const { assignments } = useMockStoreAssignments();
+  const [workers, setWorkers] = useState<FieldWorker[]>([]);
+  const [stores, setStores] = useState<RouteStore[]>([]);
   const [customers, setCustomers] = useState<CustomerOverview[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -58,6 +52,20 @@ export function CustomersMap({ onSelectCustomer }: CustomersMapProps) {
   }, []);
 
   useEffect(() => {
+    let active = true;
+    Promise.all([listFieldWorkers(), listRouteStores()])
+      .then(([team, route]) => {
+        if (!active) return;
+        setWorkers(team.filter(worker => worker.is_active));
+        setStores(route);
+      })
+      .catch(cause => {
+        if (active) setError(errorMessage(cause));
+      });
+    return () => { active = false; };
+  }, []);
+
+  useEffect(() => {
     if (!mapElement.current) return;
 
     const map = L.map(mapElement.current, { scrollWheelZoom: false }).setView([4.61, -74.43], 10);
@@ -78,9 +86,10 @@ export function CustomersMap({ onSelectCustomer }: CustomersMapProps) {
       marker.addTo(map);
     });
 
-    MOCK_WORKER_PROFILES.forEach((worker, workerIndex) => {
+    workers.forEach((worker, workerIndex) => {
       const color = getWorkerRouteColor(worker, workerIndex);
-      const route = getAssignedStores(MOCK_STORES, assignments, worker.id);
+      const route = storesOf(stores, worker.id)
+        .flatMap(store => (store.coordinates ? [{ ...store, coordinates: store.coordinates }] : []));
       if (route.length > 1) {
         L.polyline(route.map(store => store.coordinates), {
           color,
@@ -95,22 +104,10 @@ export function CustomersMap({ onSelectCustomer }: CustomersMapProps) {
         const title = document.createElement('strong');
         title.textContent = store.name;
         const address = document.createElement('div');
-        address.textContent = `${store.address}, ${store.municipality}`;
+        address.textContent = store.address;
         const owner = document.createElement('div');
         owner.textContent = `Asignada a ${worker.name}`;
-        if (store.osmUrl) {
-          const source = document.createElement('a');
-          source.href = store.osmUrl;
-          source.target = '_blank';
-          source.rel = 'noreferrer';
-          source.textContent = 'Ver en OpenStreetMap';
-          popup.append(source);
-        } else {
-          const source = document.createElement('div');
-          source.textContent = 'Ubicación de demostración aproximada';
-          popup.append(source);
-        }
-        popup.prepend(title, address, owner);
+        popup.append(title, address, owner);
 
         const marker = L.circleMarker(store.coordinates, {
           radius: 9,
@@ -119,7 +116,7 @@ export function CustomersMap({ onSelectCustomer }: CustomersMapProps) {
           fillColor: color,
           fillOpacity: 0.98,
         }).bindPopup(popup);
-        const locationId = STORE_LOCATION_IDS[store.municipality];
+        const locationId = LOCATIONS.find(location => location.name === store.municipality)?.id;
         marker.on('click', () => {
           if (locationId) setSelectedLocationId(locationId);
         });
@@ -130,14 +127,14 @@ export function CustomersMap({ onSelectCustomer }: CustomersMapProps) {
     return () => {
       map.remove();
     };
-  }, [assignments, customersByLocation]);
+  }, [customersByLocation, stores, workers]);
 
   return (
     <section className="customers-map-panel" aria-label="Mapa de clientes">
       <div className="customers-map-heading">
         <div>
           <h2>Tiendas y clientes por zona</h2>
-          <p>30 tiendas de ruta en el Tequendama; el color identifica al trabajador asignado.</p>
+          <p>El color identifica al vendedor asignado a cada tienda.</p>
         </div>
       </div>
       <div
@@ -148,7 +145,7 @@ export function CustomersMap({ onSelectCustomer }: CustomersMapProps) {
       />
       <div className="customers-map-legend" aria-label="Leyenda del mapa">
         <span><i className="customers-map-zone-marker" />Zona</span>
-        {MOCK_WORKER_PROFILES.map((worker, index) => (
+        {workers.map((worker, index) => (
           <span key={worker.id}>
             <i style={{ backgroundColor: getWorkerRouteColor(worker, index) }} />
             {worker.name}

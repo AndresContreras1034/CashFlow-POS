@@ -1,0 +1,82 @@
+import { invoke } from '@tauri-apps/api/core';
+import type { WorkerProfile, WorkdayExport } from '../types/workforce';
+import { municipalityOf, type RouteStore } from '../utils/routes';
+import { addDays, type SyncState } from '../utils/workdaySync';
+
+export interface FieldWorker extends WorkerProfile {
+  is_active: boolean;
+}
+
+interface RouteStoreRow {
+  customer_id: number;
+  name: string;
+  address: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  worker_id: string | null;
+}
+
+interface WorkdayBoard {
+  today: string;
+  workdays: { payload: WorkdayExport; received_on: string; complete: boolean }[];
+  absences: { worker_id: string; day: string }[];
+}
+
+export interface WorkerSalesRow {
+  month: string;
+  worker_id: string;
+  name: string;
+  sales_count: number;
+  total: number;
+}
+
+/** Días hacia atrás que carga el panel. */
+const HISTORY_DAYS = 60;
+
+export const listFieldWorkers = (): Promise<FieldWorker[]> => invoke('list_field_workers');
+
+export const saveFieldWorker = (dto: FieldWorker): Promise<FieldWorker> =>
+  invoke('save_field_worker', { dto });
+
+export async function listRouteStores(): Promise<RouteStore[]> {
+  const rows = await invoke<RouteStoreRow[]>('list_route_stores');
+  return rows.map(row => ({
+    id: String(row.customer_id),
+    name: row.name,
+    address: row.address ?? '',
+    municipality: municipalityOf(row.address),
+    coordinates: row.latitude === null || row.longitude === null ? null : [row.latitude, row.longitude],
+    workerId: row.worker_id,
+  }));
+}
+
+export const assignRouteStore = (storeId: string, workerId: string | null): Promise<void> =>
+  invoke('assign_route_store', { customerId: Number(storeId), workerId });
+
+export const setFieldAbsence = (workerId: string, day: string, absent: boolean): Promise<void> =>
+  invoke('set_field_absence', { workerId, day, absent });
+
+/** La fecha del equipo, solo para pedir el rango: "hoy" lo dice la base. */
+const localDate = (): string => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Bogota' });
+
+export async function loadWorkdayBoard(): Promise<SyncState> {
+  const to = localDate();
+  const board = await invoke<WorkdayBoard>('get_workday_board', {
+    from: addDays(to, -HISTORY_DAYS),
+    to: addDays(to, 1),
+  });
+  // Las que quedaron con ventas por reintentar siguen pendientes.
+  const complete = board.workdays.filter(item => item.complete);
+  return {
+    today: board.today,
+    imported: complete.map(item => item.payload),
+    receipts: Object.fromEntries(complete.map(item => [
+      item.payload.shift.id,
+      { receivedOn: item.received_on, fileName: item.payload.export_id },
+    ])),
+    absences: board.absences.map(item => `${item.worker_id}|${item.day}`),
+  };
+}
+
+export const getWorkerSales = (months: number): Promise<WorkerSalesRow[]> =>
+  invoke('get_worker_sales', { months });

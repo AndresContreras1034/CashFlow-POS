@@ -10,9 +10,7 @@ No hace falta tocar el código ni volver a compilar en desarrollo; para entregar
 | Primeros pasos | `pc-inicio.mp4` | Computador |
 | Productos e inventario | `pc-inventario.mp4` | Computador |
 | Control del stock | `pc-stock.mp4` | Computador |
-| Vender | `pc-ventas.mp4` | Computador |
 | Historial, anulaciones y devoluciones | `pc-historial.mp4` | Computador |
-| Caja y turnos | `pc-caja.mp4` | Computador |
 | Clientes y deudas | `pc-clientes.mp4` | Computador |
 | Proveedores y reposición | `pc-proveedores.mp4` | Computador |
 | Reportes y auditoría | `pc-reportes.mp4` | Computador |

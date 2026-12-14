@@ -22,13 +22,7 @@ export const GLOSSARY: GlossaryTerm[] = [
   {
     id: 'anulacion',
     term: 'Anulación',
-    definition: 'Cancelar una venta registrada por error. Repone el stock y, si hubo efectivo, lo devuelve del turno actual. Exige escribir el motivo y no se puede deshacer.',
-  },
-  {
-    id: 'arqueo',
-    term: 'Arqueo',
-    definition: 'Contar el efectivo real de la caja al cerrar el turno y compararlo con lo que el sistema espera.',
-    example: 'El sistema espera $480.000 y cuentas $475.000: hay un faltante de $5.000 que queda en el Informe Z.',
+    definition: 'Cancelar una venta registrada por error. Repone el stock y, si hubo efectivo, lo devuelve al cliente. Exige escribir el motivo y no se puede deshacer.',
   },
   {
     id: 'auditoria',
@@ -78,16 +72,6 @@ export const GLOSSARY: GlossaryTerm[] = [
     example: 'Lo copias en Ajustes y se lo envías a quien emite tu licencia.',
   },
   {
-    id: 'informe-x',
-    term: 'Informe X',
-    definition: 'Foto del turno de caja abierto. No lo cierra: sirve para revisar cómo va la caja en cualquier momento.',
-  },
-  {
-    id: 'informe-z',
-    term: 'Informe Z',
-    definition: 'Resumen definitivo que se genera al cerrar el turno: ventas, movimientos, efectivo esperado, contado y diferencia.',
-  },
-  {
     id: 'iva-incluido',
     term: 'Impuesto incluido',
     definition: 'Forma de trabajar en la que el precio que ves ya contiene el impuesto (IVA). No se suma al final del cobro.',
@@ -114,14 +98,9 @@ export const GLOSSARY: GlossaryTerm[] = [
     example: 'Costo $6.000 y precio $10.000: ganas $4.000, un margen del 40 % sobre el precio.',
   },
   {
-    id: 'movimiento-manual',
-    term: 'Movimiento manual de caja',
-    definition: 'Dinero que entra o sale de la caja sin ser una venta, por ejemplo pagar un domicilio. Lleva una nota con el motivo.',
-  },
-  {
     id: 'operador',
     term: 'Operador',
-    definition: 'Nombre de la persona que está usando la caja. Aparece como autor de los movimientos y de la auditoría.',
+    definition: 'Nombre de la persona que está usando el equipo. Aparece como autor en la auditoría.',
   },
   {
     id: 'reembolso',
@@ -153,11 +132,6 @@ export const GLOSSARY: GlossaryTerm[] = [
     id: 'toma-inventario',
     term: 'Toma de inventario',
     definition: 'Conteo físico de la mercancía comparado con el sistema. Cuentas sin ver el stock del sistema; al final se aplican todas las diferencias juntas.',
-  },
-  {
-    id: 'turno',
-    term: 'Turno de caja',
-    definition: 'Periodo entre abrir y cerrar la caja, con un monto inicial. Todo el efectivo de ese periodo se controla dentro del turno.',
   },
   {
     id: 'variante',
