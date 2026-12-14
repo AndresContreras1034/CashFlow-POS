@@ -19,6 +19,18 @@ describe('workday invoice PDF', () => {
     }
   });
 
+  it('prints the business address from settings, or a dash', () => {
+    const invoices = collectWorkdayInvoices(MOCK_INITIAL_WORKDAYS).slice(0, 1);
+    const content = (address?: string | null) =>
+      (createWorkdayInvoicesPdf(invoices, 'portrait', address).internal.pages[1] as unknown as string[]).join('\n');
+
+    expect(content('  Carrera 7 # 12-34,\nLa Mesa ')).toContain('Carrera 7 # 12-34, La Mesa');
+    for (const empty of [undefined, null, '   ']) {
+      // «DIRECCIÓN: —» en la codificación del PDF.
+      expect(content(empty)).toMatch(/\(DIRECCI.N: .\) Tj/);
+    }
+  });
+
   it('cleans file names before downloading', () => {
     expect(invoiceFileName(' factura/A: 001? ')).toBe('factura-A--001-');
     expect(invoiceFileName('  ')).toBe('facturas');

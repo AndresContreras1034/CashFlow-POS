@@ -79,6 +79,7 @@ function drawInvoice(
   invoice: WorkdayInvoice,
   orientation: InvoiceOrientation,
   startPage: boolean,
+  businessAddress: string,
 ) {
   if (!startPage) pdf.addPage('a4', orientation);
   const pageWidth = pdf.internal.pageSize.getWidth();
@@ -110,7 +111,12 @@ function drawInvoice(
     pdf.text('Mundo sabores', businessX, y + 7);
     pdf.setFont('helvetica', 'normal');
     pdf.setFontSize(7.5);
-    pdf.text('DIRECCIÓN: —', businessX, y + 14);
+    // Dos líneas como máximo: debajo va el teléfono y a la derecha la fecha.
+    const addressLines = pdf.splitTextToSize(
+      `DIRECCIÓN: ${businessAddress || '—'}`,
+      right - businessX - 40,
+    ) as string[];
+    pdf.text(addressLines.slice(0, 2), businessX, y + 14);
     pdf.text('TEL: 3222600191 - 318550045', businessX, y + 20);
 
     pdf.setFont('helvetica', 'bold');
@@ -256,8 +262,11 @@ function drawInvoice(
 export function createWorkdayInvoicesPdf(
   invoices: WorkdayInvoice[],
   orientation: InvoiceOrientation,
+  /** La de Ajustes → Negocio; sin ella sale «—». */
+  businessAddress?: string | null,
 ): jsPDF {
   const pdf = createPdf(orientation);
-  invoices.forEach((invoice, index) => drawInvoice(pdf, invoice, orientation, index === 0));
+  const address = businessAddress?.replace(/\s+/g, ' ').trim() ?? '';
+  invoices.forEach((invoice, index) => drawInvoice(pdf, invoice, orientation, index === 0, address));
   return pdf;
 }
