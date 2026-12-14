@@ -1038,6 +1038,8 @@
 }
 
 .worker-portal-file {
+  /* El input oculto es absoluto: sin esto, al enfocarlo se desplaza toda la app. */
+  position: relative;
   display: grid;
   min-height: 44px;
   place-items: center;

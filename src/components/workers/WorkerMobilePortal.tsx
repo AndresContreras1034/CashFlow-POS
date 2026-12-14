@@ -13,6 +13,7 @@ import {
 } from '../../utils/routeStores';
 import {
   filterWorkerStoreReports,
+  latestReports,
   parseWorkerStoreReports,
   parseWorkerStoreReportExport,
   type WorkerStoreReport,
@@ -160,7 +161,12 @@ export default function WorkerMobilePortal() {
     () => filterWorkerStoreReports(reports, worker.id, assignedStoreIds),
     [reports, worker.id, assignedStoreIds],
   );
-  const todayReports = ownReports.filter(report => report.report_date === todayInBogota());
+  // La fecha se calcula una vez: hacerlo por informe tardaba segundos con un año de visitas.
+  const today = todayInBogota();
+  const todayReports = useMemo(
+    () => ownReports.filter(report => report.report_date === today),
+    [ownReports, today],
+  );
   const [pending, setPending] = useState<Awaited<ReturnType<typeof getPendingSummary>> | null>(null);
   useEffect(() => {
     if (!isMobileApp()) return;
@@ -347,10 +353,7 @@ export default function WorkerMobilePortal() {
     }
   };
 
-  const renderedReports = [...ownReports]
-    .sort((a, b) => b.report_date.localeCompare(a.report_date)
-      || b.submitted_at.localeCompare(a.submitted_at))
-    .slice(0, 10);
+  const renderedReports = useMemo(() => latestReports(ownReports, 10), [ownReports]);
 
   return (
     <div className="worker-portal-page">

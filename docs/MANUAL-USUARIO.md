@@ -559,6 +559,8 @@ No incluye tu nombre, tu ID ni la clave con que se firma.
 4. Aparece **Respaldo guardado. Súbelo a Drive o envíatelo por correo.**
 5. Saca una copia fuera del celular.
 
+Con un año de ventas el respaldo pesa unos 50 MB: no cabe como adjunto de correo, súbelo a Drive. Puede tardar medio minuto o más; espera el mensaje antes de salir de la aplicación.
+
 La tarjeta muestra cuántas ventas están sin enviar, o **Todo enviado**, y la fecha del **Último respaldo**. Si hay ventas sin enviar y pasan más de cuatro horas, aparece **Guarda uno ahora.**
 
 Haz al menos un respaldo cada día que vendas. Si no se puede guardar, aparece **No se pudo guardar el respaldo** y la causa.

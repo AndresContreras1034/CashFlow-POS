@@ -734,11 +734,14 @@ export async function openMobileDb(db: SqlDb) {
       await db.execute(`DELETE FROM ${table}`);
     }
     for (const table of BACKUP_TABLES) {
-      for (const row of backup[table] as Record<string, unknown>[]) {
-        const columns = Object.keys(row);
+      // De una en una, un año de ventas tardaba minuto y medio en el celular.
+      for (const rows of insertBatches(backup[table] as Record<string, unknown>[])) {
+        const columns = Object.keys(rows[0]);
+        let next = 0;
+        const groups = rows.map(() => `(${columns.map(() => `$${++next}`).join(', ')})`);
         await db.execute(
-          `INSERT INTO ${table} (${columns.join(', ')}) VALUES (${columns.map((_, i) => `$${i + 1}`).join(', ')})`,
-          columns.map(column => row[column]),
+          `INSERT INTO ${table} (${columns.join(', ')}) VALUES ${groups.join(', ')}`,
+          rows.flatMap(row => columns.map(column => row[column])),
         );
       }
     }
@@ -795,6 +798,33 @@ export async function openMobileDb(db: SqlDb) {
     pendingWork, lastExport, unconfirmedExports, listExports, getExport, workerIdConflict, rememberWorkerId, closeWorkday, applyInventory,
     listStores, saveStore, listReports, saveReports,
   };
+}
+
+const BATCH_ROWS = 200;
+const BATCH_CHARS = 400_000;
+
+/**
+ * Filas seguidas con las mismas columnas, en grupos que caben en una sola
+ * instrucción: hasta 200 filas o unos 400.000 caracteres.
+ */
+export function insertBatches(rows: Record<string, unknown>[]): Record<string, unknown>[][] {
+  const batches: Record<string, unknown>[][] = [];
+  let shape = '';
+  let size = 0;
+  for (const row of rows) {
+    const columns = Object.keys(row).join();
+    const chars = Object.values(row).reduce<number>((sum, value) => sum + String(value).length, 0);
+    const batch = batches[batches.length - 1];
+    if (batch && columns === shape && batch.length < BATCH_ROWS && size + chars <= BATCH_CHARS) {
+      batch.push(row);
+      size += chars;
+    } else {
+      batches.push([row]);
+      shape = columns;
+      size = chars;
+    }
+  }
+  return batches;
 }
 
 /** IDs de vendedor que aparecen en un respaldo ya validado. */

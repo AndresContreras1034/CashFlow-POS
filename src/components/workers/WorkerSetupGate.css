@@ -35,6 +35,7 @@
 .worker-setup p[role="alert"] { color: var(--danger); }
 
 .worker-setup-file {
+  position: relative;
   display: grid;
   min-height: 44px;
   place-items: center;
