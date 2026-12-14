@@ -705,7 +705,7 @@ export default function WorkerMobilePortal() {
             <h1>Mi jornada</h1>
             <p>Envía tus ventas y visitas, y recibe el inventario actualizado.</p>
           </header>
-          <WorkerDayPanel worker={worker} reports={ownReports} stores={stores} />
+          <WorkerDayPanel worker={worker} reports={ownReports} stores={stores} onSummary={setPending} />
           {error && <p className="worker-portal-message worker-portal-message--error" role="alert">{error}</p>}
           {notice && <p className="worker-portal-message" role="status">{notice}</p>}
           {isMobileApp() && <MobileBackupCard pendingSales={pending?.sales ?? 0} />}

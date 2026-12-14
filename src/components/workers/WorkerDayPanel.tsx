@@ -12,6 +12,8 @@ interface Props {
   worker: WorkerProfile;
   reports: WorkerStoreReport[];
   stores: RouteStore[];
+  /** Avisa lo que queda pendiente, para el resto de la pantalla. */
+  onSummary: (summary: Summary) => void;
 }
 
 type Summary = Awaited<ReturnType<typeof getPendingSummary>>;
@@ -21,14 +23,16 @@ const message = (cause: unknown) => cause instanceof Error ? cause.message : Str
 /** Un solo archivo aunque haya varios días: el administrador acepta `{ workdays: [...] }`. */
 async function exportWorkdays(workdays: WorkdayExport[]): Promise<string> {
   const last = workdays[workdays.length - 1];
-  const fileName = `jornada-${last.worker.id}-${last.shift.opened_at.slice(0, 10)}.json`;
+  // Con la hora: si el nombre se repite, Android guarda "….json (1)", sin extensión.
+  const savedAt = new Date().toLocaleTimeString('en-GB').replace(/:/g, '');
+  const fileName = `jornada-${last.worker.id}-${last.shift.opened_at.slice(0, 10)}-${savedAt}.json`;
   const saved = await saveJsonFile(fileName, await signWorkdays(workdays));
   return saved
     ? `Se guardó ${fileName}. Envíalo a tu administrador.`
     : 'No guardaste el archivo. Toca "Volver a guardar la última".';
 }
 
-export function WorkerDayPanel({ worker, reports, stores }: Props) {
+export function WorkerDayPanel({ worker, reports, stores, onSummary }: Props) {
   const [summary, setSummary] = useState<Summary | null>(null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
@@ -43,11 +47,13 @@ export function WorkerDayPanel({ worker, reports, stores }: Props) {
   const refresh = useCallback(async () => {
     if (!isMobileApp()) return;
     try {
-      setSummary(await getPendingSummary(reports));
+      const next = await getPendingSummary(reports);
+      setSummary(next);
+      onSummary(next);
     } catch (cause) {
       setError(message(cause));
     }
-  }, [reports]);
+  }, [reports, onSummary]);
   useEffect(() => { void refresh(); }, [refresh]);
 
   const run = async (action: () => Promise<string>) => {

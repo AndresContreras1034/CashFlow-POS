@@ -334,7 +334,7 @@ export const lastMobileBackupAt = (): string | null => readStored<string>(LAST_B
 /** Guarda un archivo con todo lo del celular. false si la persona canceló. */
 export async function exportMobileBackup(): Promise<boolean> {
   const backup = await (await db()).exportBackup();
-  const stamp = backup.generated_at.slice(0, 16).replace(/[:T]/g, '-');
+  const stamp = backup.generated_at.slice(0, 19).replace(/[:T]/g, '-');
   const saved = await saveJsonFile(`cashflow-respaldo-celular-${stamp}.json`, backup);
   if (saved) writeStored(LAST_BACKUP_KEY, backup.generated_at);
   return saved;
