@@ -464,13 +464,18 @@ export async function openMobileDb(db: SqlDb) {
 
   /** Ventas e informes que todavía no se han enviado. */
   async function pendingWork(reports: WorkerStoreReport[]) {
-    const sent = await sentSaleIds();
+    // Se filtra en SQLite: traer todas las ventas para descartarlas tarda con un año de datos.
+    const unsent = await db.select<{ id: number; data: string }[]>(
+      `SELECT id, data FROM sales
+       WHERE id NOT IN (SELECT CAST(sent.key AS INTEGER) FROM exports e, json_each(e.sent_sales) sent)
+       ORDER BY id DESC`,
+    );
     const rows = await db.select<{ value: string }[]>(
       'SELECT r.value AS value FROM exports e, json_each(e.sent_reports) r',
     );
     const sentReports = new Set(rows.map(row => row.value));
     return {
-      sales: (await listSales()).filter(sale => !sent.has(sale.id)),
+      sales: unsent.map(toSale),
       reports: reports.filter(report => !sentReports.has(reportKey(report))),
     };
   }
@@ -495,15 +500,15 @@ export async function openMobileDb(db: SqlDb) {
    * el PC reconoce cada jornada.
    */
   async function unconfirmedExports(): Promise<WorkdayExport[]> {
-    const applied = await db.select<{ shift_id: string }[]>(
-      `SELECT value AS shift_id
-       FROM json_each((SELECT payload FROM snapshots ORDER BY id DESC LIMIT 1), '$.applied_shift_ids')`,
+    const rows = await db.select<{ workday: string }[]>(
+      `SELECT w.value AS workday FROM exports e, json_each(e.workdays) w
+       WHERE json_extract(w.value, '$.shift.id') NOT IN (
+         SELECT a.value
+         FROM json_each((SELECT payload FROM snapshots ORDER BY id DESC LIMIT 1), '$.applied_shift_ids') a
+       )
+       ORDER BY e.id, w.key`,
     );
-    const confirmed = new Set(applied.map(row => row.shift_id));
-    const rows = await db.select<{ workdays: string }[]>('SELECT workdays FROM exports ORDER BY id');
-    return rows
-      .flatMap(row => JSON.parse(row.workdays) as WorkdayExport[])
-      .filter(workday => !confirmed.has(workday.shift.id));
+    return rows.map(row => JSON.parse(row.workday) as WorkdayExport);
   }
 
   /** Genera las jornadas pendientes. Quedan marcadas como enviadas al guardarse. */
