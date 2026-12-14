@@ -10,8 +10,7 @@ use crate::modules::audit::{
 use crate::modules::sales::{
     dto::{AssignSaleCustomerDto, CreateSaleDto, SaleFilterDto, SaleListResponse, VoidSaleDto},
     models::SaleDetail,
-    service,
-    workday_devices,
+    service, workday_devices,
     workday_import::{self, InventorySnapshot, WorkdaySalesImportReport},
 };
 

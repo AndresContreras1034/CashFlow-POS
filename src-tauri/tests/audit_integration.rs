@@ -67,7 +67,9 @@ async fn count(pool: &PgPool, table: &str) -> i64 {
 
 #[sqlx::test(migrations = "./migrations")]
 async fn creating_a_customer_writes_one_audit_event_with_actor(pool: PgPool) {
-    customer_service::create_customer(&pool, customer_dto()).await.unwrap();
+    customer_service::create_customer(&pool, customer_dto())
+        .await
+        .unwrap();
 
     assert_eq!(count(&pool, "customers").await, 1);
     let (module, action, actor, has_corr): (String, String, Option<String>, bool) = sqlx::query_as(

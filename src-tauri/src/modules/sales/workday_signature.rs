@@ -95,11 +95,13 @@ pub fn open(value: Value) -> Result<OpenedWorkday, String> {
 
     let key = VerifyingKey::from_bytes(&key_bytes)
         .map_err(|_| "La clave pública del archivo no es válida".to_string())?;
-    key.verify(payload_text.as_bytes(), &Signature::from_bytes(&signature_bytes))
-        .map_err(|_| {
-            "La firma no coincide: el archivo fue modificado después de salir del celular"
-                .to_string()
-        })?;
+    key.verify(
+        payload_text.as_bytes(),
+        &Signature::from_bytes(&signature_bytes),
+    )
+    .map_err(|_| {
+        "La firma no coincide: el archivo fue modificado después de salir del celular".to_string()
+    })?;
 
     let payload: Value = serde_json::from_str(payload_text)
         .map_err(|error| format!("El contenido firmado no es JSON válido: {error}"))?;
@@ -131,7 +133,8 @@ pub(crate) mod tests {
         })
     }
 
-    const PAYLOAD: &str = r#"{"schema_version":1,"export_id":"exp-1","source":{"device_id":"cel-1"}}"#;
+    const PAYLOAD: &str =
+        r#"{"schema_version":1,"export_id":"exp-1","source":{"device_id":"cel-1"}}"#;
 
     #[test]
     fn unsigned_files_pass_through() {

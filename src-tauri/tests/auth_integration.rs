@@ -6,9 +6,11 @@
 use pos_lib::modules::{
     audit::actor::declared_actor,
     auth::{
-        dto::{ChangePasswordDto, CreateUserDto, LoginDto, ResetPasswordDto, SetUserActiveDto, SetupDto},
-        handlers as auth,
-        session,
+        dto::{
+            ChangePasswordDto, CreateUserDto, LoginDto, ResetPasswordDto, SetUserActiveDto,
+            SetupDto,
+        },
+        handlers as auth, session,
         throttle::MAX_FAILURES,
     },
 };
@@ -89,7 +91,10 @@ async fn full_authentication_flow(pool: PgPool) {
     assert!(again.is_err());
 
     // 4. Con sesión, el actor declarado por el cliente se ignora.
-    assert_eq!(declared_actor(&Some("Impostor".into())), Some("admin".into()));
+    assert_eq!(
+        declared_actor(&Some("Impostor".into())),
+        Some("admin".into())
+    );
 
     // 5. Crear un segundo usuario; nombre repetido rechazado.
     let luis = auth::create_user(
@@ -131,13 +136,19 @@ async fn full_authentication_flow(pool: PgPool) {
     assert_eq!(declared_actor(&Some("Ana".into())), Some("Ana".into()));
 
     // 8. Contraseña incorrecta y usuario inexistente dan el mismo mensaje.
-    let wrong = auth::login(&pool, login_dto("luis", "mala-clave")).await.unwrap_err();
-    let unknown = auth::login(&pool, login_dto("nadie", "mala-clave")).await.unwrap_err();
+    let wrong = auth::login(&pool, login_dto("luis", "mala-clave"))
+        .await
+        .unwrap_err();
+    let unknown = auth::login(&pool, login_dto("nadie", "mala-clave"))
+        .await
+        .unwrap_err();
     assert_eq!(wrong.to_string(), unknown.to_string());
     assert!(session::current().is_none());
 
     // 9. Login correcto; el usuario se escribe sin distinguir mayúsculas.
-    let logged = auth::login(&pool, login_dto("LUIS", "clave-luis-1")).await.unwrap();
+    let logged = auth::login(&pool, login_dto("LUIS", "clave-luis-1"))
+        .await
+        .unwrap();
     assert_eq!(logged.username, "luis");
     assert_eq!(session::current().unwrap().id, luis.id);
 
@@ -183,13 +194,17 @@ async fn full_authentication_flow(pool: PgPool) {
     auth::logout(&pool).await;
 
     // 12. Un usuario inactivo no entra aunque la clave sea correcta.
-    assert!(auth::login(&pool, login_dto("admin", "clave-admin-nueva")).await.is_err());
+    assert!(auth::login(&pool, login_dto("admin", "clave-admin-nueva"))
+        .await
+        .is_err());
 
     // 13. Tras MAX_FAILURES fallos el usuario queda bloqueado, incluso con la clave correcta.
     for _ in 0..MAX_FAILURES {
         let _ = auth::login(&pool, login_dto("luis", "mala-clave")).await;
     }
-    let locked = auth::login(&pool, login_dto("luis", "clave-luis-nueva")).await.unwrap_err();
+    let locked = auth::login(&pool, login_dto("luis", "clave-luis-nueva"))
+        .await
+        .unwrap_err();
     assert!(locked.to_string().contains("Demasiados intentos"));
 
     // 14. Todo quedó en la auditoría.

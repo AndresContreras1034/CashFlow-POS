@@ -8,7 +8,9 @@ use crate::modules::field_team::service::{
 
 #[tauri::command]
 pub async fn list_field_workers(pool: State<'_, DbPool>) -> Result<Vec<FieldWorker>, String> {
-    service::list_workers(&pool).await.map_err(|e| e.to_string())
+    service::list_workers(&pool)
+        .await
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -16,12 +18,16 @@ pub async fn save_field_worker(
     pool: State<'_, DbPool>,
     dto: SaveFieldWorkerDto,
 ) -> Result<FieldWorker, String> {
-    service::save_worker(&pool, dto).await.map_err(|e| e.to_string())
+    service::save_worker(&pool, dto)
+        .await
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
 pub async fn list_route_stores(pool: State<'_, DbPool>) -> Result<Vec<RouteStore>, String> {
-    service::list_route_stores(&pool).await.map_err(|e| e.to_string())
+    service::list_route_stores(&pool)
+        .await
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]

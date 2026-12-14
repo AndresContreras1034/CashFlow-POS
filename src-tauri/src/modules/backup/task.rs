@@ -41,7 +41,8 @@ fn xml_value(xml: &str, tag: &str) -> Option<String> {
 // Solo se usa en Windows (y en las pruebas, en cualquier sistema).
 #[cfg_attr(not(windows), allow(dead_code))]
 fn same_path(a: &str, b: &str) -> bool {
-    a.replace('/', "\\").eq_ignore_ascii_case(&b.replace('/', "\\"))
+    a.replace('/', "\\")
+        .eq_ignore_ascii_case(&b.replace('/', "\\"))
 }
 
 #[cfg(windows)]
@@ -64,7 +65,9 @@ mod platform {
     fn current_exe() -> Result<String, AppError> {
         std::env::current_exe()
             .map(|path| path.display().to_string())
-            .map_err(|error| AppError::internal(&format!("No se pudo ubicar el ejecutable: {error}")))
+            .map_err(|error| {
+                AppError::internal(&format!("No se pudo ubicar el ejecutable: {error}"))
+            })
     }
 
     pub fn status() -> Result<BackupTaskStatus, AppError> {
@@ -91,7 +94,9 @@ mod platform {
         let executable = xml_value(&xml, "Command");
         let arguments = xml_value(&xml, "Arguments").unwrap_or_default();
         let this = current_exe()?;
-        let points_to_this_app = executable.as_deref().is_some_and(|exe| same_path(exe, &this))
+        let points_to_this_app = executable
+            .as_deref()
+            .is_some_and(|exe| same_path(exe, &this))
             && arguments.contains(SCHEDULED_BACKUP_FLAG);
         Ok(BackupTaskStatus {
             supported: true,
@@ -149,7 +154,9 @@ mod platform {
     }
 
     pub fn register() -> Result<BackupTaskStatus, AppError> {
-        Err(AppError::validation("La tarea programada solo está disponible en Windows"))
+        Err(AppError::validation(
+            "La tarea programada solo está disponible en Windows",
+        ))
     }
 
     pub fn remove() -> Result<BackupTaskStatus, AppError> {
@@ -173,7 +180,10 @@ mod tests {
             xml_value(xml, "Command").as_deref(),
             Some(r"C:\Program Files\CashFlow POS\pos.exe")
         );
-        assert_eq!(xml_value(xml, "Arguments").as_deref(), Some("--scheduled-backup"));
+        assert_eq!(
+            xml_value(xml, "Arguments").as_deref(),
+            Some("--scheduled-backup")
+        );
         assert_eq!(xml_value(xml, "Missing"), None);
     }
 

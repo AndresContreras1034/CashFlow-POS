@@ -12,7 +12,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let host = parsed.host_str().unwrap_or_default();
     let database = parsed.path().trim_start_matches('/');
     if !matches!(host, "localhost" | "127.0.0.1" | "::1") || parsed.port().unwrap_or(5432) != 5433 {
-        return Err("La carga de referencia solo se permite en PostgreSQL local, puerto 5433.".into());
+        return Err(
+            "La carga de referencia solo se permite en PostgreSQL local, puerto 5433.".into(),
+        );
     }
 
     let pool = PgPoolOptions::new()

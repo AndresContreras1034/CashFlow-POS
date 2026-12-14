@@ -23,8 +23,8 @@ mod schema;
 mod snapshot;
 
 pub use error::WorkdayImportError;
-pub use snapshot::{inventory_snapshot, InventorySnapshot, SnapshotProduct};
 use schema::*;
+pub use snapshot::{inventory_snapshot, InventorySnapshot, SnapshotProduct};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct WorkdaySalesImportReport {
@@ -862,9 +862,8 @@ async fn resolve_customer_id(
 }
 
 fn is_route_store_key(key: &str) -> bool {
-    key.split_once(':').is_some_and(|(prefix, id)| {
-        matches!(prefix, "TDA" | "local") && !id.trim().is_empty()
-    })
+    key.split_once(':')
+        .is_some_and(|(prefix, id)| matches!(prefix, "TDA" | "local") && !id.trim().is_empty())
 }
 
 async fn linked_customer_id(

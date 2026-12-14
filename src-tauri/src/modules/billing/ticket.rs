@@ -382,10 +382,7 @@ fn double_size_off(buf: &mut Vec<u8>) {
 
 #[cfg(test)]
 mod tests {
-    use super::{
-        build_sale_ticket, build_sale_ticket_with_copy, format_item_line,
-        format_money,
-    };
+    use super::{build_sale_ticket, build_sale_ticket_with_copy, format_item_line, format_money};
     use crate::modules::billing::models::{TicketData, TicketLine};
     use crate::modules::sales::models::SaleStatus;
     use chrono::{NaiveDate, TimeZone, Utc};
@@ -671,7 +668,6 @@ mod tests {
         assert!(ticket.contains("TOTAL:"));
     }
 
-
     #[test]
     fn sale_reprint_is_marked_as_copy_and_original_is_not() {
         let mut data = totals_ticket(false);
@@ -684,6 +680,4 @@ mod tests {
         let refunded = String::from_utf8(build_sale_ticket(&data)).unwrap();
         assert!(refunded.contains("*** DEVUELTA ***"));
     }
-
-
 }

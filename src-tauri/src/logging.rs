@@ -856,7 +856,10 @@ mod tests {
             .collect();
         assert_eq!(files.len(), 1);
         let name = files[0].file_name().unwrap().to_string_lossy().to_string();
-        assert!(name.starts_with("cashflow.") && name.ends_with(".log"), "{name}");
+        assert!(
+            name.starts_with("cashflow.") && name.ends_with(".log"),
+            "{name}"
+        );
         let content = std::fs::read_to_string(&files[0]).expect("contenido");
         let _ = std::fs::remove_dir_all(&dir);
 

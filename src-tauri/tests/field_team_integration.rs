@@ -11,7 +11,10 @@ fn day(text: &str) -> NaiveDate {
 }
 
 fn phone_workday() -> Value {
-    let path = format!("{}/tests/data/jornada-laura.json", env!("CARGO_MANIFEST_DIR"));
+    let path = format!(
+        "{}/tests/data/jornada-laura.json",
+        env!("CARGO_MANIFEST_DIR")
+    );
     serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap()
 }
 
@@ -78,8 +81,12 @@ async fn stores_are_customers_assigned_to_one_worker(pool: PgPool) {
             .clone()
     };
 
-    service::assign_store(&pool, customer, Some("w1".into())).await.unwrap();
-    service::assign_store(&pool, customer, Some("w2".into())).await.unwrap();
+    service::assign_store(&pool, customer, Some("w1".into()))
+        .await
+        .unwrap();
+    service::assign_store(&pool, customer, Some("w2".into()))
+        .await
+        .unwrap();
     assert_eq!(owner(pool.clone()).await.as_deref(), Some("w2"));
     assert!(service::assign_store(&pool, customer, Some("nadie".into()))
         .await
@@ -90,14 +97,20 @@ async fn stores_are_customers_assigned_to_one_worker(pool: PgPool) {
 
 #[sqlx::test(migrations = "./migrations")]
 async fn absences_can_be_marked_and_removed(pool: PgPool) {
-    service::save_worker(&pool, worker("w1", "Uno")).await.unwrap();
+    service::save_worker(&pool, worker("w1", "Uno"))
+        .await
+        .unwrap();
     let date = day("2026-12-10");
     for absent in [true, true] {
-        service::set_absence(&pool, "w1", date, absent).await.unwrap();
+        service::set_absence(&pool, "w1", date, absent)
+            .await
+            .unwrap();
     }
     let board = service::workday_board(&pool, date, date).await.unwrap();
     assert_eq!(board.absences.len(), 1);
-    service::set_absence(&pool, "w1", date, false).await.unwrap();
+    service::set_absence(&pool, "w1", date, false)
+        .await
+        .unwrap();
     let board = service::workday_board(&pool, date, date).await.unwrap();
     assert!(board.absences.is_empty());
 }
@@ -151,7 +164,14 @@ async fn worker_sales_add_up_only_completed_imported_sales(pool: PgPool) {
 
     let rows = service::worker_sales(&pool, 12).await.unwrap();
     assert_eq!(rows.len(), 1);
-    assert_eq!((rows[0].worker_id.as_str(), rows[0].sales_count, rows[0].total), ("w9", 2, 4000));
+    assert_eq!(
+        (
+            rows[0].worker_id.as_str(),
+            rows[0].sales_count,
+            rows[0].total
+        ),
+        ("w9", 2, 4000)
+    );
 
     sqlx::query("UPDATE sales SET status = 'cancelled', voided_at = NOW(), void_reason = 'x', voided_by = 'x' WHERE id = $1")
         .bind(report.imported[0].sale_id)
