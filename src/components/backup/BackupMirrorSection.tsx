@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { open as openDialog } from '@tauri-apps/plugin-dialog';
+import { runIfConfirmed } from '../../utils/confirm';
 
 interface MirrorStatus {
   mirror_dir: string | null;
@@ -113,9 +114,10 @@ export const BackupMirrorSection: React.FC<Props> = ({ onToast }) => {
             className="btn btn-ghost"
             disabled={busy}
             onClick={() => {
-              if (window.confirm('¿Dejar de copiar los backups a esta carpeta? Las copias que ya están allí no se borran.')) {
-                void save(null);
-              }
+              void runIfConfirmed(
+                '¿Dejar de copiar los backups a esta carpeta? Las copias que ya están allí no se borran.',
+                () => save(null),
+              );
             }}
           >
             Desactivar

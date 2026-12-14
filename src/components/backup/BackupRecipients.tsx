@@ -9,6 +9,7 @@ import {
 } from '../../services/backup.service';
 import type { BackupDelivery, BackupRecipient } from '../../types/backup';
 import { errorText } from '../../utils/backup';
+import { askConfirm } from '../../utils/confirm';
 import './BackupRecipients.css';
 
 interface Props {
@@ -89,7 +90,7 @@ export const BackupRecipients: React.FC<Props> = ({ onToast }) => {
   };
 
   const handleDelete = async (item: BackupRecipient) => {
-    if (!window.confirm(`¿Quitar a ${item.email} de la lista?`)) return;
+    if (!(await askConfirm(`¿Quitar a ${item.email} de la lista?`))) return;
     try {
       await deleteBackupRecipient(item.id);
       await refresh();
