@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { WorkdayExport } from '../types/workforce';
 import {
-  backoffMs, configPaths, enqueue, findLatest, flushQueue, inventoryPaths, loadQueue, newestFile, pullFromFolder, saveQueue,
+  backoffMs, configPaths, pickExistingDir, resolveUploadPath, stripDuplicateSuffix, uploadStatusText, enqueue, findLatest, flushQueue, inventoryPaths, loadQueue, newestFile, pullFromFolder, saveQueue,
   signedContent, syncFileName, uploadPath, workdaySyncName, type FolderEntry, type SyncFolder,
 } from './driveSync';
 
@@ -79,7 +79,7 @@ describe('cola', () => {
   it('sube a jornadas/<vendedor>/ y vacía la cola', async () => {
     saveQueue(enqueue([], workday('abcdef12-1')));
     const folder = fakeFolder();
-    const result = await flushQueue(folder, async id => `{"id":"${id}"}`);
+    const result = await flushQueue(folder, async id => `{"id":"${id}"}`, { retryDelayMs: 0 });
     expect(result.uploaded).toEqual(['Jornada_w-1_2026-12-14_abcdef12.json']);
     expect(folder.files['jornadas/w-1/Jornada_w-1_2026-12-14_abcdef12.json']).toBe('{"id":"abcdef12-1"}');
     expect(loadQueue()).toEqual([]);
@@ -88,16 +88,16 @@ describe('cola', () => {
   it('sin red conserva el envío, cuenta el intento y espera antes de reintentar', async () => {
     saveQueue(enqueue([], workday('abcdef12-1')));
     const offline = fakeFolder({}, () => new Error('sin conexión'));
-    const first = await flushQueue(offline, async () => 'x', { now: 1_000 });
+    const first = await flushQueue(offline, async () => 'x', { now: 1_000, retryDelayMs: 0 });
     expect(first.failed[0].error).toBe('sin conexión');
     const [item] = loadQueue();
     expect(item).toMatchObject({ attempts: 1, lastError: 'sin conexión', nextAttemptAt: 1_000 + backoffMs(1) });
 
-    const tooSoon = await flushQueue(fakeFolder(), async () => 'x', { now: 2_000 });
+    const tooSoon = await flushQueue(fakeFolder(), async () => 'x', { now: 2_000, retryDelayMs: 0 });
     expect(tooSoon.skipped).toBe(1);
     expect(loadQueue()).toHaveLength(1);
 
-    const later = await flushQueue(fakeFolder(), async () => 'x', { now: 1_000 + backoffMs(1) });
+    const later = await flushQueue(fakeFolder(), async () => 'x', { now: 1_000 + backoffMs(1), retryDelayMs: 0 });
     expect(later.uploaded).toHaveLength(1);
     expect(loadQueue()).toEqual([]);
   });
@@ -106,10 +106,10 @@ describe('cola', () => {
     saveQueue(enqueue(enqueue([], workday('aaaaaaaa-1')), workday('bbbbbbbb-1')));
     let calls = 0;
     const flaky = fakeFolder({}, () => (calls++ === 0 ? new Error('corte') : null));
-    const result = await flushQueue(flaky, async () => 'x', { now: 0 });
+    const result = await flushQueue(flaky, async () => 'x', { now: 0, retryDelayMs: 0 });
     expect(result.failed).toHaveLength(1);
     expect(result.uploaded).toHaveLength(1);
-    const forced = await flushQueue(fakeFolder(), async () => 'x', { force: true, now: 1 });
+    const forced = await flushQueue(fakeFolder(), async () => 'x', { force: true, now: 1, retryDelayMs: 0 });
     expect(forced.uploaded).toEqual(['Jornada_w-1_2026-12-14_aaaaaaaa.json']);
     expect(loadQueue()).toEqual([]);
   });
@@ -117,7 +117,7 @@ describe('cola', () => {
   it('reenviar un cierre ya subido es seguro: no pisa el archivo', async () => {
     const folder = fakeFolder({ 'jornadas/w-1/Jornada_w-1_2026-12-14_abcdef12.json': 'original' });
     saveQueue(enqueue([], workday('abcdef12-1')));
-    await flushQueue(folder, async () => 'otro');
+    await flushQueue(folder, async () => 'otro', { retryDelayMs: 0 });
     expect(folder.files['jornadas/w-1/Jornada_w-1_2026-12-14_abcdef12.json']).toBe('original');
     expect(loadQueue()).toEqual([]);
   });
@@ -204,5 +204,72 @@ describe('descarga', () => {
 
   it('carpeta vacía: nada que aplicar, sin error', async () => {
     expect(await pullFromFolder(fakeFolder(), deps())).toMatchObject({ inventory: 'missing', setup: 'missing', errors: [] });
+  });
+});
+
+describe('carpeta del vendedor ya existente o duplicada', () => {
+  const dir = (name: string, lastModified = 0): FolderEntry => ({ name, isDir: true, lastModified, size: 0 });
+
+  /** Carpeta con directorios y un listado que puede llegar desactualizado las primeras veces. */
+  function dirFolder(listings: FolderEntry[][]) {
+    const written: string[][] = [];
+    let call = 0;
+    const folder: SyncFolder = {
+      async list() { return listings[Math.min(call++, listings.length - 1)]; },
+      async read() { return ''; },
+      async write(path) { written.push(path); return 'created'; },
+    };
+    return { folder, written, calls: () => call };
+  }
+
+  it('quita el sufijo « (N)» solo al final', () => {
+    expect(stripDuplicateSuffix('camilo.demo (1)')).toBe('camilo.demo');
+    expect(stripDuplicateSuffix('camilo (2) demo')).toBe('camilo (2) demo');
+  });
+
+  it('elige el nombre exacto y, si no, la más antigua', () => {
+    expect(pickExistingDir([dir('w-1 (1)', 5), dir('w-1', 9)], 'w-1')?.name).toBe('w-1');
+    expect(pickExistingDir([dir('w-1 (2)', 9), dir('w-1 (1)', 5)], 'w-1')?.name).toBe('w-1 (1)');
+    expect(pickExistingDir([dir('otro')], 'w-1')).toBeNull();
+  });
+
+  it('reutiliza la carpeta que ya existe sin crear otra', async () => {
+    const { folder } = dirFolder([[dir('w-1')]]);
+    expect(await resolveUploadPath(folder, ['jornadas', 'w-1'], 0)).toEqual(['jornadas', 'w-1']);
+  });
+
+  it('con duplicadas sube a la de nombre exacto', async () => {
+    const { folder } = dirFolder([[dir('jornadas')], [dir('w-1 (1)', 1), dir('w-1', 2)]]);
+    expect(await resolveUploadPath(folder, ['jornadas', 'w-1'], 0)).toEqual(['jornadas', 'w-1']);
+  });
+
+  it('reintenta una vez cuando el primer listado está desactualizado', async () => {
+    const stale = dirFolder([[dir('jornadas')], [], [dir('w-1 (1)', 3)]]);
+    expect(await resolveUploadPath(stale.folder, ['jornadas', 'w-1'], 0)).toEqual(['jornadas', 'w-1 (1)']);
+    expect(stale.calls()).toBe(3);
+  });
+
+  it('solo conserva el nombre pedido si de verdad no existe', async () => {
+    const { folder } = dirFolder([[dir('jornadas')], []]);
+    expect(await resolveUploadPath(folder, ['jornadas', 'w-1'], 0)).toEqual(['jornadas', 'w-1']);
+  });
+
+  it('flushQueue escribe dentro de la carpeta reutilizada', async () => {
+    saveQueue(enqueue([], workday('abcdef12-1')));
+    const { folder, written } = dirFolder([[dir('jornadas')], [dir('w-1 (1)', 3)]]);
+    await flushQueue(folder, async () => 'x', { retryDelayMs: 0 });
+    expect(written).toEqual([['jornadas', 'w-1 (1)']]);
+  });
+});
+
+describe('texto de estado de la subida', () => {
+  it('no afirma que llegó al PC y explica el Wi-Fi de Drive', () => {
+    const status = uploadStatusText({ lastUploadAt: '2026-12-15T10:00:00Z', lastUploadFile: 'a.json' }, 0)!;
+    expect(status.text).toBe('Guardado en Drive; llegará al PC cuando Drive suba el archivo.');
+    expect(status.hint).toContain('Drive > Ajustes > Uso de datos');
+  });
+  it('sin subidas no dice nada y con cola avisa lo pendiente', () => {
+    expect(uploadStatusText({ lastUploadAt: null, lastUploadFile: null }, 0)).toBeNull();
+    expect(uploadStatusText({ lastUploadAt: null, lastUploadFile: null }, 2)!.text).toContain('2 jornada');
   });
 });

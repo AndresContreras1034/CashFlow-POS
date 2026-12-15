@@ -131,7 +131,7 @@ export function WorkerDayPanel({ worker, reports, stores, onSummary }: Props) {
             if (!sync) return saved;
             return sync.failed.length > 0
               ? `${saved} Quedó en cola para subir a Drive cuando haya red.`
-              : `${saved} También se subió a la carpeta de Drive.`;
+              : `${saved} También se guardó en la carpeta de Drive; llegará al PC cuando Drive la suba.`;
           })}
           disabled={busy || nothingPending}
         >
