@@ -1,0 +1,102 @@
+{
+  "type": "inventory_snapshot",
+  "schema_version": 1,
+  "generated_on": "2026-12-07",
+  "applied_shift_ids": [],
+  "products": [
+    {
+      "barcode": "7709900000013",
+      "name": "Bon Bon Bum fresa unidad",
+      "stock": 60,
+      "price": 40000
+    },
+    {
+      "barcode": "7709900000020",
+      "name": "Chocolatina Jet 12 g",
+      "stock": 40,
+      "price": 65000
+    },
+    {
+      "barcode": "7709900000037",
+      "name": "Gomas Trululú 80 g",
+      "stock": 30,
+      "price": 220000
+    },
+    {
+      "barcode": "7709900000044",
+      "name": "Colombina Coffee Delight unidad",
+      "stock": 80,
+      "price": 25000
+    },
+    {
+      "barcode": "7709900000051",
+      "name": "Arequipe 250 g",
+      "stock": 12,
+      "price": 550000
+    },
+    {
+      "barcode": "7709900000068",
+      "name": "Cocada unidad",
+      "stock": 25,
+      "price": 130000
+    },
+    {
+      "barcode": "7709900000075",
+      "name": "Bocadillo veleño 100 g",
+      "stock": 24,
+      "price": 220000
+    },
+    {
+      "barcode": "7709900000082",
+      "name": "Maní confitado 50 g",
+      "stock": 30,
+      "price": 150000
+    },
+    {
+      "barcode": "7709900000099",
+      "name": "Supercoco unidad",
+      "stock": 40,
+      "price": 110000
+    },
+    {
+      "barcode": "7709900000105",
+      "name": "Jumbo Jet 30 g",
+      "stock": 20,
+      "price": 170000
+    }
+  ],
+  "route_stores": [
+    {
+      "customer_id": 9001,
+      "worker_id": "camilo.demo",
+      "name": "Tienda La Esperanza",
+      "address": "Calle 12 # 5-30, Bogotá",
+      "latitude": 4.6021,
+      "longitude": -74.0702
+    },
+    {
+      "customer_id": 9002,
+      "worker_id": "camilo.demo",
+      "name": "Miscelánea El Vecino",
+      "address": "Carrera 7 # 22-15, Bogotá",
+      "latitude": 4.6153,
+      "longitude": -74.0688
+    },
+    {
+      "customer_id": 9003,
+      "worker_id": "camilo.demo",
+      "name": "Minimercado San José",
+      "address": "Calle 45 # 13-40, Bogotá",
+      "latitude": 4.6377,
+      "longitude": -74.0651
+    },
+    {
+      "customer_id": 9004,
+      "worker_id": "camilo.demo",
+      "name": "Supertienda Doña Rosa",
+      "address": "Carrera 30 # 8-72, Bogotá",
+      "latitude": 4.6089,
+      "longitude": -74.0856
+    }
+  ]
+}
