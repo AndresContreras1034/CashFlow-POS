@@ -305,7 +305,8 @@
 
 .mobile-layout .sales-history-modal-header .sales-history-modal-actions { width: 100%; }
 .mobile-layout .sales-history-modal-actions .btn-primary { flex: 1; }
-.mobile-layout .sales-history-pdf-orientation { display: none; }
+.mobile-layout .sales-history-pdf-orientation { flex: 0 0 auto; }
+.mobile-layout .sales-history-pdf-orientation .form-input { width: 112px; min-height: 44px; }
 
 /* La vista de tarjetas del listado no aplica a la tabla de productos del detalle. */
 .mobile-layout .sales-history-page--worker .sales-history-modal .sales-history-table {
