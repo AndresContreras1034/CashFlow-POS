@@ -9,6 +9,9 @@ import {
   assignRouteStore, listFieldWorkers, listRouteStores, loadWorkdayBoard, saveFieldWorker,
   setFieldAbsence, type FieldWorker,
 } from '../../services/fieldTeam.service';
+import {
+  DRIVE_NEW_EVENT, getDriveStatus, pendingDriveFiles, scanDriveNow, type DriveStatus,
+} from '../../services/driveSync.service';
 import type { RouteStore } from '../../utils/routes';
 import { dayKey, EMPTY_SYNC_STATE, type SyncState } from '../../utils/workdaySync';
 import './Workers.css';
@@ -22,6 +25,23 @@ export default function Workers() {
   const [syncState, setSyncState] = useState<SyncState>(EMPTY_SYNC_STATE);
   const [pending, setPending] = useState<PendingSale[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [drive, setDrive] = useState<DriveStatus | null>(null);
+  const scanDrive = useCallback(async () => {
+    try {
+      setDrive(await scanDriveNow());
+    } catch {
+      setDrive(await getDriveStatus().catch(() => null));
+    }
+  }, []);
+  useEffect(() => {
+    void scanDrive();
+    let unlisten: (() => void) | undefined;
+    void import('@tauri-apps/api/event')
+      .then(({ listen }) => listen(DRIVE_NEW_EVENT, () => void getDriveStatus().then(setDrive).catch(() => undefined)))
+      .then(stop => { unlisten = stop; })
+      .catch(() => undefined);
+    return () => unlisten?.();
+  }, [scanDrive]);
   const [activeSection, setActiveSection] = useState<WorkersSection>('sync');
   const [salesView, setSalesView] = useState<SalesView>({ date: null, workerId: null });
   const [storeFilter, setStoreFilter] = useState<StoreFilter>('all');
@@ -120,7 +140,7 @@ export default function Workers() {
           aria-pressed={activeSection === 'sync'}
           onClick={() => setActiveSection('sync')}
         >
-          Recepción de jornadas
+          Recepción de jornadas{pendingDriveFiles(drive) > 0 ? ` (${pendingDriveFiles(drive)} en Drive)` : ''}
         </button>
         <button
           type="button"
@@ -169,6 +189,9 @@ export default function Workers() {
             workerId, date, !syncState.absences.includes(dayKey(workerId, date)),
           ))}
           onOpenDay={openDay}
+          drive={drive}
+          onDriveChange={setDrive}
+          onDriveScan={scanDrive}
         />
       )}
 

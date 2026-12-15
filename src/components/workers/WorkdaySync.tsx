@@ -8,6 +8,11 @@ import {
 } from '../../services/workdayImport.service';
 import { PRICE_REFERENCE_LABEL, unwrapSignedFiles } from '../../utils/workdaySignature';
 import { WorkdayDevices } from './WorkdayDevices';
+import { DriveSyncPanel } from './DriveSyncPanel';
+import {
+  ackDriveFiles, buildAcks, fetchDriveFiles, resultOfError, resultOfReport,
+  toImportFiles, type DriveFile, type DriveStatus, type ExportResult,
+} from '../../services/driveSync.service';
 import type { ImportPreview, WorkerProfile } from '../../types/workforce';
 import { formatMoney } from '../../utils/format';
 import { computeWorkdayStats, previewImport, type ImportFile } from '../../utils/workday';
@@ -41,9 +46,13 @@ interface Props {
   onReload: () => Promise<void>;
   onToggleAbsence: (workerId: string, date: string) => void;
   onOpenDay: (workerId: string, date: string) => void;
+  /** Estado de la carpeta de Drive y cómo refrescarlo (lo maneja Trabajadores). */
+  drive: DriveStatus | null;
+  onDriveChange: (status: DriveStatus | null) => void;
+  onDriveScan: () => Promise<void>;
 }
 
-export function WorkdaySync({ workers, registeredIds, workdays, state, onReload, onToggleAbsence, onOpenDay }: Props) {
+export function WorkdaySync({ workers, registeredIds, workdays, state, onReload, onToggleAbsence, onOpenDay, drive, onDriveChange, onDriveScan }: Props) {
   const { settings } = useSettings();
   const [preview, setPreview] = useState<ImportPreview | null>(null);
   const [isReading, setIsReading] = useState(false);
@@ -57,6 +66,7 @@ export function WorkdaySync({ workers, registeredIds, workdays, state, onReload,
   const [priceNotes, setPriceNotes] = useState<string[]>([]);
   const [negative, setNegative] = useState<string[]>([]);
   const [devicesVersion, setDevicesVersion] = useState(0);
+  const [driveFiles, setDriveFiles] = useState<DriveFile[]>([]);
   const [inventory, setInventory] = useState<InventorySnapshot | null>(null);
   const loadInventory = useCallback(async () => {
     try {
@@ -91,6 +101,34 @@ export function WorkdaySync({ workers, registeredIds, workdays, state, onReload,
           return { fileName: file.name, raw: undefined, parseError: cause instanceof Error ? cause.message : String(cause) };
         }
       }));
+      await openImportFiles(loaded);
+    } finally {
+      setIsReading(false);
+    }
+  };
+
+  const loadFromDrive = async () => {
+    setIsReading(true);
+    setNotice(null);
+    try {
+      await onDriveScan();
+      const fetched = await fetchDriveFiles();
+      if (fetched.length === 0) {
+        setNotice('No hay archivos nuevos en Drive.');
+        return;
+      }
+      await openImportFiles(toImportFiles(fetched));
+      setDriveFiles(fetched);
+    } catch (cause) {
+      setProblems([`No se pudo traer de Drive: ${String(cause)}`]);
+    } finally {
+      setIsReading(false);
+    }
+  };
+
+  const openImportFiles = async (loaded: ImportFile[]) => {
+    setDriveFiles([]);
+    {
       const { files: opened, signedByExportId } = unwrapSignedFiles(expandBundles(loaded));
       // Un vendedor nuevo no se rechaza: queda registrado al guardar su jornada.
       const nextPreview = previewImport(opened, workdays, catalog, { registeredWorkerIds: registeredIds });
@@ -98,8 +136,6 @@ export function WorkdaySync({ workers, registeredIds, workdays, state, onReload,
       setSignatures({});
       setPreview(nextPreview);
       await inspectSignatures(nextPreview.accepted, signedByExportId);
-    } finally {
-      setIsReading(false);
     }
   };
 
@@ -153,11 +189,13 @@ export function WorkdaySync({ workers, registeredIds, workdays, state, onReload,
     const notes: string[] = [];
     let saved = 0;
     const belowZero = new Map<string, string>();
+    const outcomes = new Map<string, ExportResult>();
     const known: { reason: string }[] = [];
     for (const workday of preview.accepted) {
       const label = `${workday.worker.name} · ${shortDate(workdayDate(workday))}`;
       try {
         const report = await importWorkdaySales(signedFiles.get(workday.export_id) ?? workday);
+        outcomes.set(workday.export_id, resultOfReport(report));
         saved += report.replayed ? 0 : report.imported.length;
         if (!report.replayed) {
           known.push(...report.skipped);
@@ -170,11 +208,21 @@ export function WorkdaySync({ workers, registeredIds, workdays, state, onReload,
           `${label}: ${item.reason}${item.retryable ? '' : ' (dato inválido en el archivo: corrígelo en el celular)'}`));
       } catch (cause) {
         failures.push(`${label}: ${String(cause)}`);
+        outcomes.set(workday.export_id, resultOfError(cause));
       }
     }
     // Las que tuvieron problemas siguen pendientes, para poder cargarlas de nuevo.
     await onReload();
     await loadInventory();
+    if (driveFiles.length > 0) {
+      try {
+        await ackDriveFiles(buildAcks(driveFiles, preview.items, outcomes));
+      } catch (cause) {
+        failures.push(`No se pudo confirmar en Drive: ${String(cause)}`);
+      }
+      setDriveFiles([]);
+      await onDriveScan();
+    }
     setProblems(failures);
     setPriceNotes(notes);
     setNegative([...belowZero.values()]);
@@ -226,6 +274,14 @@ export function WorkdaySync({ workers, registeredIds, workdays, state, onReload,
         <article className={pending.length > 0 ? 'sync-stat--alert' : ''}><span>Pendientes</span><strong>{pending.length}</strong><small>días sin archivo</small></article>
         <article><span>Llegaron tarde</span><strong>{late}</strong><small>recibidas después del día siguiente</small></article>
       </div>
+
+      <DriveSyncPanel
+        status={drive}
+        busy={isReading}
+        onChange={onDriveChange}
+        onScan={onDriveScan}
+        onLoad={() => void loadFromDrive()}
+      />
 
       <label
         className={`sync-drop ${isDragging ? 'sync-drop--active' : ''}`}
@@ -306,7 +362,7 @@ export function WorkdaySync({ workers, registeredIds, workdays, state, onReload,
           )}
           <div className="sync-actions">
             <button type="button" className="workers-button workers-button--primary" disabled={isSaving || preview.accepted.length === 0 || blockedBySignature} onClick={() => void confirm()}>{isSaving ? 'Guardando…' : `Agregar ${preview.accepted.length} jornada(s)`}</button>
-            <button type="button" className="workers-button" onClick={() => setPreview(null)}>Cancelar</button>
+            <button type="button" className="workers-button" onClick={() => { setPreview(null); setDriveFiles([]); }}>Cancelar</button>
           </div>
         </section>
       )}
