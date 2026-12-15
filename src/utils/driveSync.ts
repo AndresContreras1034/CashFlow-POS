@@ -1,0 +1,254 @@
+/**
+ * Sincronización por carpeta de Drive (lado celular). Sin servidor: el celular
+ * lee y escribe la carpeta `CashFlow-Sync` y el PC hace lo mismo.
+ * Contrato en `docs/SINCRONIZACION-DRIVE-CELULAR.md`.
+ */
+import type { SignedWorkdayFile } from './signedWorkday';
+import { readStored, writeStored } from './mobileStorage';
+import type { WorkdayExport } from '../types/workforce';
+
+export const SYNC_ROOT = 'CashFlow-Sync';
+export const PART_SUFFIX = '.part';
+
+export interface FolderEntry {
+  name: string;
+  isDir: boolean;
+  /** Milisegundos desde 1970; 0 si la carpeta no lo informa. */
+  lastModified: number;
+  size: number;
+}
+
+/** Lo mínimo que se le pide a la carpeta elegida (en Android, Storage Access Framework). */
+export interface SyncFolder {
+  /** Lista una subcarpeta. Si no existe devuelve []. */
+  list(path: string[]): Promise<FolderEntry[]>;
+  read(path: string[], name: string): Promise<string>;
+  /**
+   * Crea las carpetas que falten y escribe primero `<name>.part`, renombrándolo
+   * al final: el PC ignora todo lo que no termine en `.json`.
+   * Devuelve 'exists' si ya había un archivo con ese nombre (no se pisa).
+   */
+  write(path: string[], name: string, content: string): Promise<'created' | 'exists'>;
+}
+
+/** Carácter seguro para nombre de carpeta/archivo; el PC aplica la misma regla al buscar la carpeta. */
+export const safeId = (value: string): string => value.trim().replace(/[^A-Za-z0-9._-]+/g, '_').replace(/^\.+/, '_');
+
+export const uploadPath = (workerId: string): string[] => ['jornadas', safeId(workerId)];
+
+/** `Jornada_<vendedor_id>_<AAAA-MM-DD>_<8 primeros del export_id>.json` */
+export function syncFileName(workerId: string, day: string, exportId: string): string {
+  const short = exportId.replace(/[^A-Za-z0-9]/g, '').slice(0, 8);
+  return `Jornada_${safeId(workerId)}_${day}_${short}.json`;
+}
+
+export const workdaySyncName = (workday: Pick<WorkdayExport, 'worker' | 'shift' | 'export_id'>): string =>
+  syncFileName(workday.worker.id, workday.shift.opened_at.slice(0, 10), workday.export_id);
+
+/** El contenido sube tal cual lo firmó el celular: ni espacios ni orden distintos. */
+export const signedContent = (file: SignedWorkdayFile): string => JSON.stringify(file, null, 2);
+
+// ---------- Cola de envío ----------
+
+export interface QueueItem {
+  exportId: string;
+  fileName: string;
+  workerId: string;
+  queuedAt: string;
+  attempts: number;
+  lastError?: string;
+  /** Hora (ms) antes de la cual no se reintenta solo. */
+  nextAttemptAt: number;
+}
+
+const QUEUE_KEY = 'cashflow.mobile.syncQueue';
+const STATE_KEY = 'cashflow.mobile.syncState';
+
+export const loadQueue = (): QueueItem[] => {
+  const stored = readStored<QueueItem[]>(QUEUE_KEY);
+  return Array.isArray(stored) ? stored.filter(item => typeof item?.exportId === 'string') : [];
+};
+export const saveQueue = (queue: QueueItem[]): boolean => writeStored(QUEUE_KEY, queue);
+
+/** Espera entre reintentos automáticos: 30 s, 1 min, 2 min… hasta 1 hora. */
+export const backoffMs = (attempts: number): number => Math.min(30_000 * 2 ** Math.max(0, attempts - 1), 3_600_000);
+
+/** Agrega a la cola sin duplicar: reenviar el mismo `export_id` es seguro, pero no hace falta dos veces. */
+export function enqueue(queue: QueueItem[], workday: WorkdayExport, now = new Date()): QueueItem[] {
+  if (queue.some(item => item.exportId === workday.export_id)) return queue;
+  return [...queue, {
+    exportId: workday.export_id,
+    fileName: workdaySyncName(workday),
+    workerId: workday.worker.id,
+    queuedAt: now.toISOString(),
+    attempts: 0,
+    nextAttemptAt: 0,
+  }];
+}
+
+export interface FlushResult {
+  uploaded: string[];
+  failed: { fileName: string; error: string }[];
+  skipped: number;
+}
+
+/**
+ * Intenta subir lo que está en la cola. Lo subido sale de la cola; lo que falla
+ * se queda con su contador y la hora del próximo intento. `force` ignora la espera.
+ */
+export async function flushQueue(
+  folder: SyncFolder,
+  buildContent: (exportId: string) => Promise<string>,
+  options: { force?: boolean; now?: number } = {},
+): Promise<FlushResult> {
+  const now = options.now ?? Date.now();
+  const result: FlushResult = { uploaded: [], failed: [], skipped: 0 };
+  const next: QueueItem[] = [];
+  for (const item of loadQueue()) {
+    if (!options.force && item.nextAttemptAt > now) {
+      result.skipped += 1;
+      next.push(item);
+      continue;
+    }
+    try {
+      await folder.write(uploadPath(item.workerId), item.fileName, await buildContent(item.exportId));
+      result.uploaded.push(item.fileName);
+    } catch (cause) {
+      const error = cause instanceof Error ? cause.message : String(cause);
+      const attempts = item.attempts + 1;
+      result.failed.push({ fileName: item.fileName, error });
+      next.push({ ...item, attempts, lastError: error, nextAttemptAt: now + backoffMs(attempts) });
+    }
+  }
+  saveQueue(next);
+  return result;
+}
+
+// ---------- Estado visible ----------
+
+export interface SyncState {
+  folderUri: string | null;
+  folderName: string | null;
+  lastUploadAt: string | null;
+  lastUploadFile: string | null;
+  lastDownloadAt: string | null;
+  lastDownloadSnapshotId: string | null;
+  lastError: string | null;
+}
+
+const EMPTY: SyncState = {
+  folderUri: null, folderName: null, lastUploadAt: null, lastUploadFile: null,
+  lastDownloadAt: null, lastDownloadSnapshotId: null, lastError: null,
+};
+
+export const loadSyncState = (): SyncState => ({ ...EMPTY, ...(readStored<Partial<SyncState>>(STATE_KEY) ?? {}) });
+export const patchSyncState = (patch: Partial<SyncState>): SyncState => {
+  const state = { ...loadSyncState(), ...patch };
+  writeStored(STATE_KEY, state);
+  return state;
+};
+
+// ---------- Descarga ----------
+
+const isJson = (name: string) => name.endsWith('.json') && !name.endsWith(PART_SUFFIX);
+
+/** El más reciente por fecha de la carpeta y, a igual fecha, por nombre (llevan fecha y hora). */
+export function newestFile(entries: FolderEntry[], prefix: string): FolderEntry | null {
+  const matches = entries.filter(entry => !entry.isDir && entry.name.startsWith(prefix) && isJson(entry.name));
+  matches.sort((a, b) => b.lastModified - a.lastModified || b.name.localeCompare(a.name));
+  return matches[0] ?? null;
+}
+
+/** Carpetas donde se busca, de la más específica a la general. */
+export const inventoryPaths = (workerId: string): string[][] => [
+  ['inventario', 'por_vendedor', safeId(workerId)],
+  ['inventario'],
+];
+export const configPaths = (workerId: string): string[][] => [
+  ['inventario', 'por_vendedor', safeId(workerId)],
+  ['configuracion', safeId(workerId)],
+  ['inventario'],
+];
+
+export interface Download {
+  path: string[];
+  name: string;
+  content: string;
+}
+
+/** Primer archivo con ese prefijo, buscando de la carpeta más específica a la general. */
+export async function findLatest(folder: SyncFolder, paths: string[][], prefix: string): Promise<Download | null> {
+  for (const path of paths) {
+    const entry = newestFile(await folder.list(path), prefix);
+    if (entry) return { path, name: entry.name, content: await folder.read(path, entry.name) };
+  }
+  return null;
+}
+
+export interface PullDeps {
+  workerId: string;
+  currentSnapshotId(): Promise<string | undefined>;
+  applyInventory(raw: unknown): Promise<{ generatedOn: string; updated: number }>;
+  /** Recibe el texto de un Configuracion_*.json; lo valida y lo guarda solo si es de este vendedor (devuelve true). */
+  applySetup(text: string): boolean;
+}
+
+export interface PullResult {
+  inventory: 'applied' | 'unchanged' | 'missing' | 'error';
+  snapshotId?: string;
+  setup: 'applied' | 'missing' | 'error';
+  errors: string[];
+}
+
+const MAX_SETUP_CANDIDATES = 20;
+const message = (cause: unknown) => (cause instanceof Error ? cause.message : String(cause));
+
+/**
+ * Baja el inventario más reciente y la configuración propia. Cada parte falla
+ * por separado: sin red o con un archivo dañado la app sigue con el último inventario.
+ */
+export async function pullFromFolder(folder: SyncFolder, deps: PullDeps): Promise<PullResult> {
+  const result: PullResult = { inventory: 'missing', setup: 'missing', errors: [] };
+  try {
+    const file = await findLatest(folder, inventoryPaths(deps.workerId), 'Inventario_');
+    if (file) {
+      const raw: unknown = JSON.parse(file.content);
+      const snapshotId = (raw as { snapshot_id?: unknown } | null)?.snapshot_id;
+      if (typeof snapshotId === 'string') result.snapshotId = snapshotId;
+      if (typeof snapshotId === 'string' && snapshotId === await deps.currentSnapshotId()) {
+        result.inventory = 'unchanged';
+      } else {
+        await deps.applyInventory(raw);
+        result.inventory = 'applied';
+      }
+    }
+  } catch (cause) {
+    result.inventory = 'error';
+    result.errors.push(`Inventario: ${message(cause)}`);
+  }
+  try {
+    // Varios vendedores pueden compartir carpeta: se toma el más reciente que sea de este.
+    search: for (const path of configPaths(deps.workerId)) {
+      const entries = (await folder.list(path))
+        .filter(entry => !entry.isDir && entry.name.startsWith('Configuracion_') && isJson(entry.name))
+        .sort((a, b) => b.lastModified - a.lastModified || b.name.localeCompare(a.name))
+        .slice(0, MAX_SETUP_CANDIDATES);
+      for (const entry of entries) {
+        try {
+          if (deps.applySetup(await folder.read(path, entry.name))) {
+            result.setup = 'applied';
+            break search;
+          }
+        } catch (cause) {
+          // Un archivo ajeno o dañado no impide leer el siguiente.
+          result.setup = 'error';
+          result.errors.push(`Configuración ${entry.name}: ${message(cause)}`);
+        }
+      }
+    }
+  } catch (cause) {
+    result.setup = 'error';
+    result.errors.push(`Configuración: ${message(cause)}`);
+  }
+  return result;
+}
