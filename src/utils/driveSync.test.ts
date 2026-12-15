@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { WorkdayExport } from '../types/workforce';
 import {
-  backoffMs, configPaths, enqueue, flushQueue, inventoryPaths, loadQueue, newestFile, pullFromFolder, saveQueue,
+  backoffMs, configPaths, enqueue, findLatest, flushQueue, inventoryPaths, loadQueue, newestFile, pullFromFolder, saveQueue,
   signedContent, syncFileName, uploadPath, workdaySyncName, type FolderEntry, type SyncFolder,
 } from './driveSync';
 
@@ -143,6 +143,18 @@ describe('descarga', () => {
   it('busca primero en por_vendedor y luego en inventario/', () => {
     expect(inventoryPaths('w-1')).toEqual([['inventario', 'por_vendedor', 'w-1'], ['inventario']]);
     expect(configPaths('w-1')[0]).toEqual(['inventario', 'por_vendedor', 'w-1']);
+  });
+
+  it('ignora las carpetas archivo/ del PC: ni lista recursivo ni toma archivados', async () => {
+    const folder = fakeFolder({
+      'inventario/archivo/Inventario_2026-12-20_08-00_z.json': '{"snapshot_id":"viejo"}',
+      'inventario/archivo/w-1/Inventario_2026-12-20_08-00_z.json': '{"snapshot_id":"viejo"}',
+      'configuracion/w-1/archivo/Configuracion_2026-12-20_z.json': '{}',
+      'inventario/Inventario_2026-12-10_08-00_a.json': '{"snapshot_id":"actual"}',
+    });
+    expect(inventoryPaths('w-1').concat(configPaths('w-1')).flat().includes('archivo')).toBe(false);
+    expect(await findLatest(folder, inventoryPaths('w-1'), 'Inventario_')).toMatchObject({ name: 'Inventario_2026-12-10_08-00_a.json' });
+    expect(await findLatest(folder, configPaths('w-1'), 'Configuracion_')).toBeNull();
   });
 
   const deps = (overrides = {}) => ({
