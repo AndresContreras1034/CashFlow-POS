@@ -131,3 +131,9 @@ jornadas válidas, firmas verificables, nombres de Drive, y que el consolidado e
   importó en una app real.
 - La firma de prueba usa Ed25519 de `node:crypto` en lugar de la orden nativa de Rust; ambas dan la misma
   clave y firma para la misma semilla (lo fija una prueba con los valores de la prueba de Rust).
+
+## Escenario «equipo» (5 vendedores, Tequendama)
+
+`npm run demo:equipo` genera 5 jornadas firmadas (una por vendedor, 2026-12-15), el `LEEME.md` y el SQL
+`demo-equipo-preparar.sql` del PC (flag `--sql`). Datos en `src/demo/equipoDemo.ts`; claves de prueba
+derivadas del id del vendedor. No importa nada: se importa a mano en Trabajadores → Recepción de jornadas.
