@@ -1,0 +1,180 @@
+{
+  "days": [
+    {
+      "date": "2026-12-08",
+      "visits": 4,
+      "salesCount": 3,
+      "cancelled": 0,
+      "total": 6680000,
+      "units": 64
+    },
+    {
+      "date": "2026-12-09",
+      "visits": 4,
+      "salesCount": 4,
+      "cancelled": 0,
+      "total": 10175000,
+      "units": 87
+    },
+    {
+      "date": "2026-12-10",
+      "visits": 4,
+      "salesCount": 3,
+      "cancelled": 1,
+      "total": 8335000,
+      "units": 73
+    },
+    {
+      "date": "2026-12-11",
+      "visits": 4,
+      "salesCount": 4,
+      "cancelled": 0,
+      "total": 9385000,
+      "units": 93
+    },
+    {
+      "date": "2026-12-12",
+      "visits": 4,
+      "salesCount": 3,
+      "cancelled": 0,
+      "total": 6300000,
+      "units": 58
+    },
+    {
+      "date": "2026-12-13",
+      "visits": 3,
+      "salesCount": 2,
+      "cancelled": 0,
+      "total": 2925000,
+      "units": 37
+    },
+    {
+      "date": "2026-12-14",
+      "visits": 4,
+      "salesCount": 4,
+      "cancelled": 0,
+      "total": 6440000,
+      "units": 52
+    }
+  ],
+  "products": [
+    {
+      "sku": "BON",
+      "barcode": "7709900000013",
+      "name": "Bon Bon Bum fresa unidad",
+      "stock": 60,
+      "sold": 117,
+      "balance": -57,
+      "shortfall": 57,
+      "revenue": 4580000,
+      "firstOverDay": "2026-12-11"
+    },
+    {
+      "sku": "JET",
+      "barcode": "7709900000020",
+      "name": "Chocolatina Jet 12 g",
+      "stock": 40,
+      "sold": 58,
+      "balance": -18,
+      "shortfall": 18,
+      "revenue": 3770000,
+      "firstOverDay": "2026-12-11"
+    },
+    {
+      "sku": "TRU",
+      "barcode": "7709900000037",
+      "name": "Gomas Trululú 80 g",
+      "stock": 30,
+      "sold": 22,
+      "balance": 8,
+      "shortfall": 0,
+      "revenue": 4840000,
+      "firstOverDay": null
+    },
+    {
+      "sku": "COF",
+      "barcode": "7709900000044",
+      "name": "Colombina Coffee Delight unidad",
+      "stock": 80,
+      "sold": 82,
+      "balance": -2,
+      "shortfall": 2,
+      "revenue": 2050000,
+      "firstOverDay": "2026-12-14"
+    },
+    {
+      "sku": "ARE",
+      "barcode": "7709900000051",
+      "name": "Arequipe 250 g",
+      "stock": 12,
+      "sold": 16,
+      "balance": -4,
+      "shortfall": 4,
+      "revenue": 8800000,
+      "firstOverDay": "2026-12-12"
+    },
+    {
+      "sku": "COC",
+      "barcode": "7709900000068",
+      "name": "Cocada unidad",
+      "stock": 25,
+      "sold": 21,
+      "balance": 4,
+      "shortfall": 0,
+      "revenue": 2730000,
+      "firstOverDay": null
+    },
+    {
+      "sku": "BOC",
+      "barcode": "7709900000075",
+      "name": "Bocadillo veleño 100 g",
+      "stock": 24,
+      "sold": 33,
+      "balance": -9,
+      "shortfall": 9,
+      "revenue": 7260000,
+      "firstOverDay": "2026-12-12"
+    },
+    {
+      "sku": "MAN",
+      "barcode": "7709900000082",
+      "name": "Maní confitado 50 g",
+      "stock": 30,
+      "sold": 41,
+      "balance": -11,
+      "shortfall": 11,
+      "revenue": 6150000,
+      "firstOverDay": "2026-12-12"
+    },
+    {
+      "sku": "SUP",
+      "barcode": "7709900000099",
+      "name": "Supercoco unidad",
+      "stock": 40,
+      "sold": 42,
+      "balance": -2,
+      "shortfall": 2,
+      "revenue": 4620000,
+      "firstOverDay": "2026-12-14"
+    },
+    {
+      "sku": "JUM",
+      "barcode": "7709900000105",
+      "name": "Jumbo Jet 30 g",
+      "stock": 20,
+      "sold": 32,
+      "balance": -12,
+      "shortfall": 12,
+      "revenue": 5440000,
+      "firstOverDay": "2026-12-11"
+    }
+  ],
+  "totals": {
+    "sales": 23,
+    "cancelled": 1,
+    "units": 464,
+    "revenue": 50240000,
+    "visits": 27
+  },
+  "overProducts": 8
+}
