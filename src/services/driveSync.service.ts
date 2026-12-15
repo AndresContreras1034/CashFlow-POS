@@ -94,6 +94,7 @@ export async function downloadUpdates(): Promise<PullResult | null> {
     if (!folder) return null;
     const result = await pullFromFolder(folder, {
       workerId: getWorkerProfile().id,
+      lastInventoryKey: () => loadSyncState().lastInventoryKey,
       currentSnapshotId,
       applyInventory,
       applySetup: text => {
@@ -105,14 +106,22 @@ export async function downloadUpdates(): Promise<PullResult | null> {
         return true;
       },
     });
+    const failure = result.errors[0]
+      ?? (result.inventory === 'missing' ? 'No se encontró ningún archivo Inventario_*.json en la carpeta inventario/ (¿el PC ya publicó y Drive ya lo sincronizó en este celular?).' : null);
     patchSyncState({
       lastDownloadAt: new Date().toISOString(),
+      lastDownloadError: failure,
       ...(result.snapshotId && result.inventory !== 'error' ? { lastDownloadSnapshotId: result.snapshotId } : {}),
-      lastError: result.errors[0] ?? null,
+      ...(result.inventory === 'applied' && result.inventoryName ? {
+        lastInventoryName: result.inventoryName,
+        lastInventoryKey: result.inventoryKey ?? null,
+        lastInventoryAppliedAt: new Date().toISOString(),
+        lastInventoryGeneratedOn: result.generatedOn ?? null,
+      } : {}),
     });
     return result;
   } catch (cause) {
-    patchSyncState({ lastError: message(cause) });
+    patchSyncState({ lastDownloadAt: new Date().toISOString(), lastDownloadError: message(cause) });
     return null;
   }
 }

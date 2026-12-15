@@ -168,17 +168,31 @@ export interface SyncState {
   lastDownloadAt: string | null;
   lastDownloadSnapshotId: string | null;
   lastError: string | null;
+  /** Nombre del último inventario aplicado y huella de su contenido. */
+  lastInventoryName: string | null;
+  lastInventoryKey: string | null;
+  lastInventoryAppliedAt: string | null;
+  /** Fecha («generated_on») que trae ese inventario. */
+  lastInventoryGeneratedOn: string | null;
+  /** Por qué falló la última bajada (null si salió bien). */
+  lastDownloadError: string | null;
 }
 
 const EMPTY: SyncState = {
   folderUri: null, folderName: null, lastUploadAt: null, lastUploadFile: null,
   lastDownloadAt: null, lastDownloadSnapshotId: null, lastError: null,
+  lastInventoryName: null, lastInventoryKey: null, lastInventoryAppliedAt: null,
+  lastInventoryGeneratedOn: null, lastDownloadError: null,
 };
+
+/** El estado cambió: la tarjeta se vuelve a leer (la bajada corre en segundo plano). */
+export const SYNC_STATE_CHANGED = 'cashflow:syncstate';
 
 export const loadSyncState = (): SyncState => ({ ...EMPTY, ...(readStored<Partial<SyncState>>(STATE_KEY) ?? {}) });
 export const patchSyncState = (patch: Partial<SyncState>): SyncState => {
   const state = { ...loadSyncState(), ...patch };
   writeStored(STATE_KEY, state);
+  globalThis.dispatchEvent?.(new Event(SYNC_STATE_CHANGED));
   return state;
 };
 
@@ -231,8 +245,20 @@ export async function findLatest(folder: SyncFolder, paths: string[][], prefix: 
   return null;
 }
 
+/**
+ * Huella del archivo (FNV-1a de 32 bits). El `snapshot_id` del PC identifica el catálogo de
+ * precios, no el stock: dos publicaciones con otras existencias traen el mismo `snapshot_id`.
+ */
+export function contentKey(name: string, content: string): string {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < content.length; i += 1) hash = Math.imul(hash ^ content.charCodeAt(i), 0x01000193) >>> 0;
+  return `${name}:${content.length}:${hash.toString(16)}`;
+}
+
 export interface PullDeps {
   workerId: string;
+  /** Huella del último inventario aplicado en este celular (null si ninguno). */
+  lastInventoryKey?(): string | null;
   currentSnapshotId(): Promise<string | undefined>;
   applyInventory(raw: unknown): Promise<{ generatedOn: string; updated: number }>;
   /** Recibe el texto de un Configuracion_*.json; lo valida y lo guarda solo si es de este vendedor (devuelve true). */
@@ -242,6 +268,9 @@ export interface PullDeps {
 export interface PullResult {
   inventory: 'applied' | 'unchanged' | 'missing' | 'error';
   snapshotId?: string;
+  inventoryName?: string;
+  inventoryKey?: string;
+  generatedOn?: string;
   setup: 'applied' | 'missing' | 'error';
   errors: string[];
 }
@@ -261,10 +290,16 @@ export async function pullFromFolder(folder: SyncFolder, deps: PullDeps): Promis
       const raw: unknown = JSON.parse(file.content);
       const snapshotId = (raw as { snapshot_id?: unknown } | null)?.snapshot_id;
       if (typeof snapshotId === 'string') result.snapshotId = snapshotId;
-      if (typeof snapshotId === 'string' && snapshotId === await deps.currentSnapshotId()) {
+      result.inventoryName = file.name;
+      result.inventoryKey = contentKey(file.name, file.content);
+      // Mismo snapshot_id NO basta: no cambia aunque cambie el stock. Se compara también el archivo.
+      const sameFile = result.inventoryKey === (deps.lastInventoryKey?.() ?? null);
+      // Si la base del celular se vació (otro snapshot_id), se vuelve a aplicar aunque el archivo sea el mismo.
+      const sameSnapshot = typeof snapshotId !== 'string' || snapshotId === await deps.currentSnapshotId();
+      if (sameFile && sameSnapshot) {
         result.inventory = 'unchanged';
       } else {
-        await deps.applyInventory(raw);
+        result.generatedOn = (await deps.applyInventory(raw)).generatedOn;
         result.inventory = 'applied';
       }
     }
