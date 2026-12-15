@@ -393,3 +393,8 @@ export async function restoreMobileBackup(file: Blob): Promise<{ sales: number; 
 export async function isMobileRestoreIncomplete(): Promise<boolean> {
   return (await db()).isRestoreIncomplete();
 }
+
+/** `snapshot_id` del último inventario aplicado en este celular. */
+export async function currentSnapshotId(): Promise<string | undefined> {
+  return (await db()).latestSnapshotId();
+}

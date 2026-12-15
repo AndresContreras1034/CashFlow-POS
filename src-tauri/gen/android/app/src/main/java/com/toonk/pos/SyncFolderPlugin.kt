@@ -1,0 +1,195 @@
+package com.toonk.pos
+
+import android.app.Activity
+import android.content.ContentResolver
+import android.content.Intent
+import android.net.Uri
+import android.provider.DocumentsContract
+import androidx.activity.result.ActivityResult
+import app.tauri.annotation.ActivityCallback
+import app.tauri.annotation.Command
+import app.tauri.annotation.InvokeArg
+import app.tauri.annotation.TauriPlugin
+import app.tauri.plugin.Invoke
+import app.tauri.plugin.JSArray
+import app.tauri.plugin.JSObject
+import app.tauri.plugin.Plugin
+
+@InvokeArg
+class FolderArgs {
+  lateinit var uri: String
+  var path: Array<String> = emptyArray()
+  var name: String = ""
+  var content: String = ""
+}
+
+/**
+ * Carpeta de sincronización (CashFlow-Sync) por el selector de documentos de Android.
+ * El permiso queda guardado (takePersistableUriPermission): no hay OAuth ni servidor.
+ * Todo lo que la app escribe termina primero en `<nombre>.part` y se renombra al final.
+ */
+@TauriPlugin
+class SyncFolderPlugin(private val activity: Activity) : Plugin(activity) {
+  private val resolver: ContentResolver get() = activity.contentResolver
+  private val rwFlags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+
+  @Command
+  fun pickFolder(invoke: Invoke) {
+    val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply {
+      addFlags(rwFlags or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION or Intent.FLAG_GRANT_PREFIX_URI_PERMISSION)
+    }
+    startActivityForResult(invoke, intent, "folderPicked")
+  }
+
+  @ActivityCallback
+  fun folderPicked(invoke: Invoke, result: ActivityResult) {
+    val tree = result.data?.data
+    if (result.resultCode != Activity.RESULT_OK || tree == null) {
+      invoke.resolve(JSObject()) // cancelado: sin "uri"
+      return
+    }
+    try {
+      resolver.takePersistableUriPermission(tree, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+      val rootId = DocumentsContract.getTreeDocumentId(tree)
+      val name = displayName(tree, rootId)
+      invoke.resolve(JSObject().apply { put("uri", tree.toString()); put("name", name) })
+    } catch (error: Exception) {
+      invoke.reject("No se pudo guardar el permiso de la carpeta: ${error.message}")
+    }
+  }
+
+  @Command
+  fun releaseFolder(invoke: Invoke) {
+    try {
+      val args = invoke.parseArgs(FolderArgs::class.java)
+      resolver.releasePersistableUriPermission(Uri.parse(args.uri), Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+      invoke.resolve()
+    } catch (error: Exception) {
+      invoke.reject(error.message)
+    }
+  }
+
+  @Command
+  fun list(invoke: Invoke) = guarded(invoke) { args, tree ->
+    val dir = find(tree, args.path.toList(), create = false)
+    val entries = JSArray()
+    if (dir != null) {
+      for (child in query(tree, dir)) entries.put(JSObject().apply {
+        put("name", child.name); put("isDir", child.isDir); put("lastModified", child.modified); put("size", child.size)
+      })
+    }
+    JSObject().apply { put("entries", entries) }
+  }
+
+  @Command
+  fun read(invoke: Invoke) = guarded(invoke) { args, tree ->
+    val dir = find(tree, args.path.toList(), create = false) ?: throw IllegalStateException("No existe la carpeta.")
+    val file = query(tree, dir).firstOrNull { it.name == args.name && !it.isDir }
+      ?: throw IllegalStateException("No existe ${args.name}.")
+    val uri = DocumentsContract.buildDocumentUriUsingTree(tree, file.id)
+    val bytes = resolver.openInputStream(uri)?.use { it.readBytes() } ?: throw IllegalStateException("No se pudo abrir ${args.name}.")
+    JSObject().apply { put("content", String(bytes, Charsets.UTF_8)) }
+  }
+
+  @Command
+  fun write(invoke: Invoke) = guarded(invoke) { args, tree ->
+    require(args.name.endsWith(".json") && !args.name.contains('/') && args.content.isNotEmpty()) { "Archivo no válido." }
+    val dir = find(tree, args.path.toList(), create = true)!!
+    val existing = query(tree, dir)
+    // Mismo nombre = mismo export_id: ya está subido, no se pisa.
+    if (existing.any { it.name == args.name && !it.isDir && it.size > 0 }) {
+      return@guarded JSObject().apply { put("result", "exists") }
+    }
+    val parent = DocumentsContract.buildDocumentUriUsingTree(tree, dir)
+    val partName = args.name + ".part"
+    // Un temporal viejo de un intento cortado se descarta.
+    existing.filter { it.name == partName || (it.name == args.name && it.size == 0L) }.forEach {
+      runCatching { DocumentsContract.deleteDocument(resolver, DocumentsContract.buildDocumentUriUsingTree(tree, it.id)) }
+    }
+    // octet-stream: así el proveedor no le agrega otra extensión al nombre.
+    val part = DocumentsContract.createDocument(resolver, parent, "application/octet-stream", partName)
+      ?: throw IllegalStateException("No se pudo crear el archivo en la carpeta.")
+    val bytes = args.content.toByteArray(Charsets.UTF_8)
+    resolver.openOutputStream(part, "wt")?.use { it.write(bytes); it.flush() }
+      ?: throw IllegalStateException("No se pudo escribir en la carpeta.")
+    val renamed = runCatching { DocumentsContract.renameDocument(resolver, part, args.name) }.getOrNull()
+    if (renamed == null) {
+      // Algunos proveedores no renombran: se escribe el nombre final y se quita el temporal.
+      val final = DocumentsContract.createDocument(resolver, parent, "application/octet-stream", args.name)
+        ?: throw IllegalStateException("No se pudo terminar el archivo.")
+      try {
+        resolver.openOutputStream(final, "wt")?.use { it.write(bytes); it.flush() }
+          ?: throw IllegalStateException("No se pudo escribir en la carpeta.")
+      } catch (error: Exception) {
+        runCatching { DocumentsContract.deleteDocument(resolver, final) }
+        throw error
+      }
+      runCatching { DocumentsContract.deleteDocument(resolver, part) }
+    }
+    JSObject().apply { put("result", "created") }
+  }
+
+  // ---- utilidades ----
+
+  private fun guarded(invoke: Invoke, body: (FolderArgs, Uri) -> JSObject) {
+    try {
+      val args = invoke.parseArgs(FolderArgs::class.java)
+      val tree = Uri.parse(args.uri)
+      if (resolver.persistedUriPermissions.none { it.uri == tree && it.isWritePermission }) {
+        invoke.reject("La carpeta ya no está autorizada. Vuelve a elegirla.")
+        return
+      }
+      invoke.resolve(body(args, tree))
+    } catch (error: Exception) {
+      invoke.reject(error.message ?: error.toString())
+    }
+  }
+
+  private class Child(val id: String, val name: String, val isDir: Boolean, val modified: Long, val size: Long)
+
+  private fun query(tree: Uri, parentId: String): List<Child> {
+    val children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, parentId)
+    val columns = arrayOf(
+      DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+      DocumentsContract.Document.COLUMN_MIME_TYPE, DocumentsContract.Document.COLUMN_LAST_MODIFIED,
+      DocumentsContract.Document.COLUMN_SIZE,
+    )
+    val found = ArrayList<Child>()
+    resolver.query(children, columns, null, null, null)?.use { cursor ->
+      while (cursor.moveToNext()) {
+        found.add(Child(
+          cursor.getString(0), cursor.getString(1) ?: "",
+          cursor.getString(2) == DocumentsContract.Document.MIME_TYPE_DIR,
+          if (cursor.isNull(3)) 0 else cursor.getLong(3), if (cursor.isNull(4)) 0 else cursor.getLong(4),
+        ))
+      }
+    } ?: throw IllegalStateException("No se pudo leer la carpeta (¿sin conexión?).")
+    return found
+  }
+
+  private fun displayName(tree: Uri, docId: String): String {
+    val uri = DocumentsContract.buildDocumentUriUsingTree(tree, docId)
+    return resolver.query(uri, arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME), null, null, null)?.use {
+      if (it.moveToFirst()) it.getString(0) else null
+    } ?: "Carpeta"
+  }
+
+  /** Id del documento al final de la ruta; con `create` va creando las carpetas que falten. */
+  private fun find(tree: Uri, path: List<String>, create: Boolean): String? {
+    var current = DocumentsContract.getTreeDocumentId(tree)
+    for (segment in path) {
+      val next = query(tree, current).firstOrNull { it.name == segment && it.isDir }
+      current = when {
+        next != null -> next.id
+        create -> {
+          val parent = DocumentsContract.buildDocumentUriUsingTree(tree, current)
+          val made = DocumentsContract.createDocument(resolver, parent, DocumentsContract.Document.MIME_TYPE_DIR, segment)
+            ?: throw IllegalStateException("No se pudo crear la carpeta $segment.")
+          DocumentsContract.getDocumentId(made)
+        }
+        else -> return null
+      }
+    }
+    return current
+  }
+}

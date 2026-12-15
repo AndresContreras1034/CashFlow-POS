@@ -1,0 +1,110 @@
+import { useCallback, useEffect, useState } from 'react';
+import {
+  downloadUpdates, forgetSyncFolder, pickSyncFolder, uploadPending,
+} from '../../services/driveSync.service';
+import { errorMessage } from '../../utils/audit';
+import { loadQueue, loadSyncState } from '../../utils/driveSync';
+import { isMobileApp } from '../../utils/mobileMode';
+
+const when = (iso: string | null) =>
+  iso ? new Date(iso).toLocaleString('es-CO', { dateStyle: 'medium', timeStyle: 'short' }) : 'Nunca';
+
+/** Al abrir la app y al volver la red: sube lo pendiente y baja el inventario más reciente. */
+export function useDriveSync(): void {
+  useEffect(() => {
+    if (!isMobileApp()) return undefined;
+    const run = () => { void downloadUpdates().then(() => uploadPending()); };
+    run();
+    globalThis.addEventListener('online', run);
+    return () => globalThis.removeEventListener('online', run);
+  }, []);
+}
+
+/** «Carpeta de sincronización»: elegir la carpeta de Drive, ver estado y cola, reintentar. */
+export function SyncFolderCard({ version }: { version?: unknown }) {
+  const [state, setState] = useState(loadSyncState);
+  const [pending, setPending] = useState(() => loadQueue().length);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  const reload = useCallback(() => {
+    setState(loadSyncState());
+    setPending(loadQueue().length);
+  }, []);
+  useEffect(reload, [reload, version]);
+
+  const run = async (action: () => Promise<string | null>) => {
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      setNotice(await action());
+    } catch (cause) {
+      setError(errorMessage(cause));
+    } finally {
+      reload();
+      setBusy(false);
+    }
+  };
+
+  if (!isMobileApp()) return null;
+
+  return (
+    <section className="worker-portal-card worker-portal-transfer">
+      <div className="worker-portal-section-heading">
+        <h2>Carpeta de sincronización</h2>
+        <span>Drive</span>
+      </div>
+      {error && <p className="worker-portal-message worker-portal-message--error" role="alert">{error}</p>}
+      {notice && <p className="worker-portal-message" role="status">{notice}</p>}
+      <p>
+        {state.folderUri
+          ? <>Carpeta: <strong>{state.folderName ?? 'elegida'}</strong></>
+          : 'Sin carpeta. Elige CashFlow-Sync dentro de Drive para enviar la jornada y recibir el inventario sola. El envío manual sigue disponible.'}
+      </p>
+      {state.folderUri && (
+        <ul className="worker-portal-sync-status">
+          <li>Última subida: {when(state.lastUploadAt)}{state.lastUploadFile ? ` (${state.lastUploadFile})` : ''}</li>
+          <li>Última bajada: {when(state.lastDownloadAt)}</li>
+          <li>Pendientes por subir: {pending}</li>
+          {state.lastError && <li role="alert">Último aviso: {state.lastError}</li>}
+        </ul>
+      )}
+      <button
+        type="button"
+        className="worker-portal-file"
+        disabled={busy}
+        onClick={() => void run(async () => (await pickSyncFolder()) ? 'Carpeta guardada.' : null)}
+      >
+        {state.folderUri ? 'Cambiar carpeta' : 'Elegir carpeta'}
+      </button>
+      {state.folderUri && (
+        <>
+          <button
+            type="button"
+            className="worker-portal-file"
+            disabled={busy}
+            onClick={() => void run(async () => {
+              const up = await uploadPending(true);
+              const down = await downloadUpdates();
+              const sent = up?.uploaded.length ?? 0;
+              const inventory = down?.inventory === 'applied' ? ' Inventario nuevo aplicado.' : '';
+              return `Sincronizado: ${sent} archivo(s) subido(s).${inventory}`;
+            })}
+          >
+            Sincronizar ahora
+          </button>
+          <button
+            type="button"
+            className="worker-portal-file"
+            disabled={busy}
+            onClick={() => void run(async () => { await forgetSyncFolder(); return 'Carpeta olvidada.'; })}
+          >
+            Dejar de usar la carpeta
+          </button>
+        </>
+      )}
+    </section>
+  );
+}

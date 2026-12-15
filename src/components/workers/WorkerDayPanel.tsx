@@ -6,6 +6,8 @@ import { isMobileApp } from '../../utils/mobileMode';
 import type { RouteStore } from '../../utils/routeStores';
 import { workdayKeyFingerprint } from '../../utils/signedWorkday';
 import { staleWarning, staleWorkdays } from '../../utils/unconfirmed';
+import { queueAndUpload } from '../../services/driveSync.service';
+import { SyncFolderCard } from './SyncFolderCard';
 import { WorkdayHistory } from './WorkdayHistory';
 import { getAdminEmail, isEmail, saveAdminEmail, saveWorkdays, shareWorkdays } from '../../utils/workdayFile';
 import type { WorkerStoreReport } from '../../utils/workerStoreReports';
@@ -121,7 +123,16 @@ export function WorkerDayPanel({ worker, reports, stores, onSummary }: Props) {
         <button
           type="button"
           className="worker-portal-primary"
-          onClick={() => void run(async () => exportWorkdays(await closeWorkday(worker, reports, stores)))}
+          onClick={() => void run(async () => {
+            const workdays = await closeWorkday(worker, reports, stores);
+            // A la carpeta de Drive primero (en cola si no hay red); el archivo manual sigue siendo el respaldo.
+            const sync = await queueAndUpload(workdays).catch(() => null);
+            const saved = await exportWorkdays(workdays);
+            if (!sync) return saved;
+            return sync.failed.length > 0
+              ? `${saved} Quedó en cola para subir a Drive cuando haya red.`
+              : `${saved} También se subió a la carpeta de Drive.`;
+          })}
           disabled={busy || nothingPending}
         >
           Cerrar jornada y guardar
@@ -187,6 +198,7 @@ export function WorkerDayPanel({ worker, reports, stores, onSummary }: Props) {
         )}
       </section>
       {isMobileApp() && <WorkdayHistory version={summary} />}
+      <SyncFolderCard version={summary} />
 
       <section className="worker-portal-card worker-portal-transfer">
         <div className="worker-portal-section-heading">

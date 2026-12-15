@@ -8,6 +8,8 @@ include!("desktop.rs");
 mod workday_signing;
 #[cfg(any(target_os = "android", test))]
 mod share;
+#[cfg(any(target_os = "android", test))]
+mod sync_folder;
 
 #[cfg(target_os = "android")]
 #[tauri::mobile_entry_point]
@@ -18,8 +20,10 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(share::plugin())
+        .plugin(sync_folder::plugin())
         .invoke_handler(tauri::generate_handler![
             share::share_file,
+            sync_folder::sync_folder,
             workday_signing::sign_workday,
             workday_signing::workday_key_fingerprint
         ])
