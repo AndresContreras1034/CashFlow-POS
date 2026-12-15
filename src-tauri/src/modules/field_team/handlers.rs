@@ -18,9 +18,12 @@ pub async fn save_field_worker(
     pool: State<'_, DbPool>,
     dto: SaveFieldWorkerDto,
 ) -> Result<FieldWorker, String> {
-    service::save_worker(&pool, dto)
+    let saved = service::save_worker(&pool, dto)
         .await
-        .map_err(|e| e.to_string())
+        .map_err(|e| e.to_string())?;
+    // Configuración del celular en Drive (si está configurado); no bloquea el guardado.
+    crate::modules::drive_sync::publish::publish_worker_setup(&pool, &saved.id).await;
+    Ok(saved)
 }
 
 #[tauri::command]
