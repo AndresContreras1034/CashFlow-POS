@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { WorkdayExport } from '../types/workforce';
 import {
-  backoffMs, configPaths, pickExistingDir, resolveUploadPath, stripDuplicateSuffix, uploadStatusText, enqueue, findLatest, flushQueue, inventoryPaths, loadQueue, newestFile, pullFromFolder, saveQueue,
+  backoffMs, configPaths, contentKey, pickExistingDir, resolveUploadPath, stripDuplicateSuffix, uploadStatusText, enqueue, findLatest, flushQueue, inventoryPaths, loadQueue, newestFile, pullFromFolder, saveQueue,
   signedContent, syncFileName, uploadPath, workdaySyncName, type FolderEntry, type SyncFolder,
 } from './driveSync';
 
@@ -177,11 +177,29 @@ describe('descarga', () => {
     expect(d.applyInventory).toHaveBeenCalledTimes(1);
   });
 
-  it('con el mismo snapshot_id no vuelve a aplicar', async () => {
-    const folder = fakeFolder({ 'inventario/Inventario_a.json': JSON.stringify({ snapshot_id: 's2' }) });
-    const d = deps({ currentSnapshotId: async () => 's2' });
+  it('el mismo archivo ya aplicado no vuelve a aplicarse', async () => {
+    const text = JSON.stringify({ snapshot_id: 's2' });
+    const folder = fakeFolder({ 'inventario/Inventario_a.json': text });
+    const d = deps({ currentSnapshotId: async () => 's2', lastInventoryKey: () => contentKey('Inventario_a.json', text) });
     expect((await pullFromFolder(folder, d)).inventory).toBe('unchanged');
     expect(d.applyInventory).not.toHaveBeenCalled();
+  });
+
+  it('un inventario nuevo con el MISMO snapshot_id (otro stock) sí se aplica', async () => {
+    const before = JSON.stringify({ snapshot_id: 's2', products: [{ stock: 20 }] });
+    const after = JSON.stringify({ snapshot_id: 's2', products: [{ stock: -13 }] });
+    const folder = fakeFolder({ 'inventario/Inventario_2026-12-15_14-42.json': after });
+    const d = deps({ currentSnapshotId: async () => 's2', lastInventoryKey: () => contentKey('Inventario_2026-12-15_14-14.json', before) });
+    const result = await pullFromFolder(folder, d);
+    expect(result).toMatchObject({ inventory: 'applied', inventoryName: 'Inventario_2026-12-15_14-42.json' });
+    expect(d.applyInventory).toHaveBeenCalledTimes(1);
+  });
+
+  it('si la base del celular se vació (otro snapshot_id) vuelve a aplicar el mismo archivo', async () => {
+    const text = JSON.stringify({ snapshot_id: 's2' });
+    const folder = fakeFolder({ 'inventario/Inventario_a.json': text });
+    const d = deps({ currentSnapshotId: async () => undefined, lastInventoryKey: () => contentKey('Inventario_a.json', text) });
+    expect((await pullFromFolder(folder, d)).inventory).toBe('applied');
   });
 
   it('prefiere el inventario por_vendedor', async () => {

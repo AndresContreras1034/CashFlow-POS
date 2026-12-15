@@ -31,6 +31,23 @@ Si la carpeta elegida contiene una subcarpeta `CashFlow-Sync`, se trabaja dentro
 
 Al cerrar la jornada cada día queda en cola (`localStorage`, solo `export_id`, nombre y vendedor) y se intenta subir de inmediato. El contenido se vuelve a generar y firmar desde lo guardado en cada intento, así la cola es liviana. Si falla (sin red, permiso revocado): se conserva, se cuenta el intento y los reintentos automáticos esperan 30 s, 1 min, 2 min… hasta 1 h. Se reintenta al abrir la app, al volver la red (`online`) y con «Sincronizar ahora» (ignora la espera). El envío manual (guardar o compartir el archivo) no cambia y es el respaldo.
 
+## Qué stock muestra el celular
+
+- El inventario que baja del PC es una **foto** del PC en el momento de publicar (hora diaria o «Publicar ahora»). No es en vivo.
+- El celular **descuenta localmente** sus propias ventas sobre esa foto. El PC descuenta cuando **importa** la jornada.
+- Por eso las cifras de celular y PC pueden diferir (p. ej. Bocadillo veleño 20 en el celular y -13 en el PC) hasta que el PC publique de nuevo y el celular baje esa foto.
+- El celular baja la foto al abrir la app (tras el PIN), al volver la red, al volver a la app y con «Sincronizar ahora». La tarjeta «Carpeta de sincronización» muestra el nombre y la hora del inventario aplicado, la última revisión de la carpeta y, si falla, el motivo.
+- El `snapshot_id` del archivo identifica el **catálogo de precios**, no el stock: dos publicaciones con otras existencias traen el mismo `snapshot_id`. Por eso el celular decide si ya aplicó un inventario con el nombre del archivo y una huella de su contenido (antes comparaba solo el `snapshot_id` y se saltaba las fotos nuevas).
+
+### Reconciliación (qué pasa con las ventas del celular al bajar una foto nueva)
+
+Stock mostrado = stock de la última foto − ventas que esa foto aún no descuenta. Una venta no está descontada en la foto si (a) aún no se ha enviado (sin cerrar jornada) o (b) está en una jornada enviada cuyo `shift_id` no figura en `applied_shift_ids` de la foto.
+
+- Venta sin enviar: se sigue restando localmente; bajar una foto nueva no la borra ni la toca. No se pierde.
+- Jornada enviada y ya importada por el PC (su `shift_id` está en `applied_shift_ids` de la foto): no se vuelve a restar, porque la foto ya la trae. No hay doble descuento.
+- Jornada enviada pero aún no importada por el PC: se sigue restando localmente hasta que el PC la importe y publique.
+- Riesgos: la foto solo evita el doble descuento si el PC la publica después de importar la jornada. Una venta en una jornada que nunca se cierra/envía no llega al PC (solo queda local). Si se borra la base del celular (o se reinstala) se pierden las ventas sin enviar: guardar el respaldo/jornada antes.
+
 ## Limitaciones conocidas
 
 - El proveedor de Drive en SAF puede no soportar renombrar: en ese caso el plugin escribe el nombre final y borra el `.part`, y hay una ventana corta en la que el PC podría ver el archivo a medias. El PC debe validar JSON y firma y reintentar si falla.
