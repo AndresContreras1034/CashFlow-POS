@@ -213,6 +213,8 @@ function drawInvoice(
     pdf.text(`FACTURA ${sale.invoice} (continuación)`, margin, y + 4);
     y += 8;
     drawTableHeader();
+    pdf.setFont('helvetica', 'normal');
+    pdf.setFontSize(7.5);
   };
 
   drawBrandHeader();
@@ -225,11 +227,12 @@ function drawInvoice(
   pdf.setFont('helvetica', 'normal');
   pdf.setFontSize(7.5);
 
-  for (const item of sale.items) {
+  for (const [itemIndex, item] of sale.items.entries()) {
     const descriptionLines = pdf.splitTextToSize(item.name, columns[1] - 4) as string[];
     const codeLines = pdf.splitTextToSize(item.barcode, columns[0] - 4) as string[];
     const rowHeight = Math.max(8, Math.max(descriptionLines.length, codeLines.length) * 4 + 3);
-    const minimumSpaceAfterRows = 43;
+    // Solo la última fila reserva lugar para el total y las observaciones.
+    const minimumSpaceAfterRows = itemIndex === sale.items.length - 1 ? 43 : 0;
     if (rowsOnPage > 0 && y + rowHeight + minimumSpaceAfterRows > pageHeight - margin) {
       drawContinuation(tableTop, headerHeight, y);
       tableTop = y - headerHeight;
