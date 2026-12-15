@@ -1174,3 +1174,9 @@
   gap: 8px;
   text-align: center;
 }
+
+.worker-portal-sync-status {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 13px;
+}
