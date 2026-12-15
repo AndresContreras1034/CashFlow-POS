@@ -1,4 +1,5 @@
 import './styles/theme.css';
+import './styles/base.css';
 import { AppRouter } from './routes/AppRouter';
 import { useEffect } from 'react';
 import { invoke, isTauri } from '@tauri-apps/api/core';
