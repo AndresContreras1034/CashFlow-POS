@@ -21,6 +21,8 @@ import {
   type DayCell, type DayStatus, type SyncState,
 } from '../../utils/workdaySync';
 import type { WorkdayExport } from '../../types/workforce';
+import { RestockPanel } from './RestockPanel';
+import { buildRestockRows, summarizeRestock, type RestockRow, type RestockSummary } from '../../utils/restockOrder';
 import './WorkdaySync.css';
 
 const STATUS: Record<DayStatus, { label: string; mark: string }> = {
@@ -64,7 +66,7 @@ export function WorkdaySync({ workers, registeredIds, workdays, state, onReload,
   const [signedFiles, setSignedFiles] = useState<Map<string, SignedWorkdayFile>>(new Map());
   const [signatures, setSignatures] = useState<Record<string, SignatureInspection>>({});
   const [priceNotes, setPriceNotes] = useState<string[]>([]);
-  const [negative, setNegative] = useState<string[]>([]);
+  const [restock, setRestock] = useState<{ rows: RestockRow[]; summary: RestockSummary } | null>(null);
   const [devicesVersion, setDevicesVersion] = useState(0);
   const [driveFiles, setDriveFiles] = useState<DriveFile[]>([]);
   const [inventory, setInventory] = useState<InventorySnapshot | null>(null);
@@ -184,11 +186,11 @@ export function WorkdaySync({ workers, registeredIds, workdays, state, onReload,
     setNotice(null);
     setIsSaving(true);
     setPriceNotes([]);
-    setNegative([]);
+    setRestock(null);
     const failures: string[] = [];
     const notes: string[] = [];
     let saved = 0;
-    const belowZero = new Map<string, string>();
+    const belowZero = new Map<string, { barcode: string; name: string; stock: number }>();
     const outcomes = new Map<string, ExportResult>();
     const known: { reason: string }[] = [];
     for (const workday of preview.accepted) {
@@ -199,7 +201,7 @@ export function WorkdaySync({ workers, registeredIds, workdays, state, onReload,
         saved += report.replayed ? 0 : report.imported.length;
         if (!report.replayed) {
           known.push(...report.skipped);
-          report.negative_stock.forEach(item => belowZero.set(item.barcode, `${item.name}: ${item.stock}`));
+          report.negative_stock.forEach(item => belowZero.set(item.barcode, item));
         }
         if (!report.replayed) {
           notes.push(...report.price_warnings.map(warning => `${label} · ${describePrice(warning, report.price_reference)}`));
@@ -225,7 +227,10 @@ export function WorkdaySync({ workers, registeredIds, workdays, state, onReload,
     }
     setProblems(failures);
     setPriceNotes(notes);
-    setNegative([...belowZero.values()]);
+    const restockRows = buildRestockRows([...belowZero.values()], preview.stockImpact);
+    setRestock(restockRows.length > 0
+      ? { rows: restockRows, summary: summarizeRestock(restockRows, saved, preview.accepted.map(workdayDate)) }
+      : null);
     setNotice(`${saved} venta(s) guardada(s) en la base de datos. ${knownSalesNotice(known)}${failures.length > 0 ? ' Lo pendiente queda en la pestaña «Ventas por resolver».' : ''}`);
     setPreview(null);
     setIsSaving(false);
@@ -301,14 +306,7 @@ export function WorkdaySync({ workers, registeredIds, workdays, state, onReload,
       </label>
 
       {notice && <p className="sync-notice" role="status">{notice}</p>}
-      {negative.length > 0 && (
-        <section className="sync-card" role="alert">
-          <header><div><h2>Productos en negativo</h2><p>Las ventas se guardaron. Registra la entrada que falta o haz un ajuste.</p></div></header>
-          <ul className="sync-list">
-            {negative.map(line => <li key={line}><small className="sync-warning">{line}</small></li>)}
-          </ul>
-        </section>
-      )}
+      {restock && <RestockPanel rows={restock.rows} summary={restock.summary} businessName={settings?.business_name} />}
       {priceNotes.length > 0 && (
         <section className="sync-card">
           <header><div><h2>Precios distintos a los de referencia</h2><p>Las ventas se guardaron. Revisa si el precio fue autorizado.</p></div></header>
