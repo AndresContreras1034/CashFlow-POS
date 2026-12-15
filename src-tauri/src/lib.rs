@@ -12,6 +12,7 @@ use db::init_db;
 use modules::audit::router::*;
 use modules::auth::router::*;
 use modules::backup::router::*;
+use modules::drive_sync::handlers::*;
 use modules::billing::router::*;
 use modules::commercial_calendar::router::*;
 use modules::customers::router::*;
@@ -442,6 +443,7 @@ pub fn run() {
                 .into());
             }
 
+            modules::drive_sync::service::spawn(handle.clone(), scheduler_pool.clone());
             modules::backup::scheduler::spawn(handle.clone(), scheduler_pool);
 
             tauri::async_runtime::spawn(async move {
@@ -701,6 +703,11 @@ pub fn run() {
             // =================================================
             // Backup
             // =================================================
+            drive_sync_status,
+            drive_sync_set_root,
+            drive_sync_scan_now,
+            drive_sync_fetch_new,
+            drive_sync_ack,
             get_backup_settings,
             get_backup_status,
             update_backup_settings,
