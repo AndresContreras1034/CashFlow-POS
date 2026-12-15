@@ -1,0 +1,11 @@
+{
+  "format": "cashflow-worker-setup",
+  "format_version": 1,
+  "worker": {
+    "id": "camilo.demo",
+    "name": "Camilo Restrepo (demo)"
+  },
+  "admin_email": null,
+  "business_name": "Dulcería Demo",
+  "business_phone": ""
+}

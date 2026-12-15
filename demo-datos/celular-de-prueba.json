@@ -1,0 +1,11 @@
+{
+  "device_id": "movil-camilo.demo",
+  "public_key": "2ebe47d489c985a2865d700780b0be0c561e6a98a28d87a832d3505648f27f63",
+  "fingerprint": "9BD5-991E-3621-4BBB",
+  "label": "Celular de prueba (demo)",
+  "worker": {
+    "id": "camilo.demo",
+    "name": "Camilo Restrepo (demo)"
+  },
+  "business": "Dulcería Demo"
+}
