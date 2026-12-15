@@ -16,7 +16,15 @@ export interface DriveStatus {
   errors: number;
   processed: number;
   rejected: number;
+  publishDaily: boolean;
+  /** Hora diaria de publicación, `HH:MM`. */
+  publishTime: string;
+  lastPublishAt: string | null;
+  lastPublishSummary: string | null;
+  lastPublishError: string | null;
 }
+
+export interface PublishReport { published: string[]; unchanged: number; archived: number; errors: string[] }
 
 export interface DriveFile {
   fileName: string;
@@ -43,6 +51,20 @@ export const setDriveRoot = (dir: string | null): Promise<DriveStatus> => invoke
 export const scanDriveNow = (): Promise<DriveStatus> => invoke('drive_sync_scan_now');
 export const fetchDriveFiles = (): Promise<DriveFile[]> => invoke('drive_sync_fetch_new');
 export const ackDriveFiles = (acks: DriveAck[]): Promise<DriveAckResult[]> => invoke('drive_sync_ack', { acks });
+
+export const publishDriveNow = (): Promise<PublishReport> => invoke('drive_sync_publish_now');
+export const setDrivePublishSchedule = (daily: boolean, time: string): Promise<DriveStatus> =>
+  invoke('drive_sync_set_publish_schedule', { daily, time });
+
+/** Resumen corto de una publicación para mostrar al usuario. */
+export const describePublish = (report: PublishReport): string => {
+  const base = report.published.length === 0
+    ? 'Los celulares ya tenían lo último; no hubo cambios.'
+    : `Se publicaron ${report.published.length} archivo(s) para los celulares.`;
+  return report.errors.length > 0 ? `${base} Con error: ${report.errors.join(' · ')}` : base;
+};
+
+export const isValidPublishTime = (time: string): boolean => /^([01]\d|2[0-3]):[0-5]\d$/.test(time);
 
 export const pendingDriveFiles = (status: DriveStatus | null): number =>
   status ? status.ready + status.errors : 0;

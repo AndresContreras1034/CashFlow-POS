@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { MOCK_INITIAL_WORKDAYS } from '../utils/testing/workdayFixtures';
 import {
-  buildAcks, pendingDriveFiles, resultOfError, resultOfReport, toImportFiles,
+  buildAcks, describePublish, isValidPublishTime, pendingDriveFiles, resultOfError, resultOfReport, toImportFiles,
   type DriveFile, type ExportResult,
 } from './driveSync.service';
 import type { WorkdayImportReport } from './workdayImport.service';
@@ -70,5 +70,16 @@ describe('driveSync.service', () => {
     const invalid = buildAcks([file('a.json')], [item('v1/a.json', 'invalid', { errors: ['falta fecha'] })], new Map());
     expect(invalid[0].outcome).toBe('rejected');
     expect(buildAcks([file('a.json')], [item('v1/a.json', 'ready')], new Map())).toEqual([]);
+  });
+
+  it('valida la hora de publicación', () => {
+    for (const ok of ['06:00', '23:59', '00:00']) expect(isValidPublishTime(ok)).toBe(true);
+    for (const bad of ['6:00', '24:00', '12:60', '', 'ab:cd']) expect(isValidPublishTime(bad)).toBe(false);
+  });
+
+  it('describe la publicación', () => {
+    expect(describePublish({ published: [], unchanged: 3, archived: 0, errors: [] })).toContain('no hubo cambios');
+    expect(describePublish({ published: ['a', 'b'], unchanged: 0, archived: 0, errors: [] })).toContain('2 archivo(s)');
+    expect(describePublish({ published: [], unchanged: 0, archived: 0, errors: ['x'] })).toContain('Con error: x');
   });
 });
