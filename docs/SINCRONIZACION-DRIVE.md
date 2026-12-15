@@ -44,11 +44,25 @@ CashFlow-Sync/
 
 Mover = copiar, verificar SHA-256 y borrar el origen; si la copia falla no se borra. Cada movimiento se audita (módulo Importación). Si el archivo cambió desde que se revisó, no se mueve.
 
-## Publicación del PC hacia los celulares (fase posterior)
+## Publicación del PC hacia los celulares (fase 3)
 
-- Toda escritura del PC es atómica (`.tmp` y renombrar).
-- Inventario: el celular toma primero `inventario/por_vendedor/<id>/` y luego `inventario/`, el `Inventario_*.json` más reciente por fecha de modificación y, a igual fecha, por nombre.
-- Configuración: el celular busca `Configuracion_*.json` en `inventario/por_vendedor/<id>/`, `configuracion/<id>/`, `inventario/`. El PC publicará en `configuracion/<id>/`.
+Servicio `drive_sync/publish.rs`. Toda escritura es atómica (`.tmp` y renombrar).
+
+```
+inventario/Inventario_<YYYY-MM-DD_HH-mm>.json                  general (todas las tiendas)
+inventario/por_vendedor/<id>/Inventario_<...>.json             solo las tiendas de ese vendedor
+inventario/archivo/  e  inventario/archivo/<id>/               fuera de la retención
+configuracion/<id>/Configuracion_<YYYY-MM-DD>_<slug>.json      igual que buildWorkerSetup, sin claves
+configuracion/<id>/archivo/
+```
+
+- Contenido: el mismo `inventory_snapshot` que «Descargar inventario» (con `snapshot_id`). El archivo por vendedor filtra `route_stores` por `vendor_folder(worker_id)`; `applied_shift_ids` (ids opacos de jornadas) se conserva porque el celular lo necesita para no descontar dos veces.
+- Solo se escribe si cambió el hash del contenido (sin `generated_on`), o si el archivo publicado ya no está en la carpeta. El último hash por destino queda en `drive_publish_targets`.
+- Retención: se conservan los 7 más recientes (fecha de modificación y nombre) por carpeta; el resto pasa a `archivo/` con copia verificada.
+- `vendedor_id` se sanea con `vendor_folder` (igual que el celular); un id que no quede válido (`..`, vacío) no se publica.
+- Disparadores: botón «Publicar ahora»; hora diaria (por defecto 06:00, configurable en el panel y guardada en `drive_sync_settings`, migración 050); tras confirmar un import con jornadas recibidas (publica solo si el contenido cambió); y, para la configuración, al crear o editar un trabajador.
+- Estado visible en el panel: último publicado y resumen o error. Cada publicación queda auditada (`drive_sync_publish`, módulo Importación).
+- El celular busca el inventario en `inventario/por_vendedor/<id>/` y luego `inventario/` (el `Inventario_*.json` más reciente por fecha de modificación y, a igual fecha, por nombre), y la configuración en `inventario/por_vendedor/<id>/`, `configuracion/<id>/`, `inventario/`.
 
 ## Recomendación de seguridad
 

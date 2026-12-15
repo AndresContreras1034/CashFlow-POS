@@ -1,6 +1,9 @@
 import { useEffect, useState } from 'react';
 import { open as openDialog } from '@tauri-apps/plugin-dialog';
-import { setDriveRoot, pendingDriveFiles, type DriveStatus } from '../../services/driveSync.service';
+import {
+  describePublish, getDriveStatus, isValidPublishTime, pendingDriveFiles, publishDriveNow, setDrivePublishSchedule, setDriveRoot,
+  type DriveStatus,
+} from '../../services/driveSync.service';
 import { getWorkdaySyncPolicy, setWorkdaySyncPolicy, type WorkdaySyncPolicy } from '../../services/workdayImport.service';
 
 interface Props {
@@ -17,6 +20,8 @@ const text = (cause: unknown) => (cause instanceof Error ? cause.message : Strin
 /** Carpeta sincronizada de Google Drive: configuración, estado y «Traer de Drive». */
 export function DriveSyncPanel({ status, busy, onChange, onScan, onLoad }: Props) {
   const [problem, setProblem] = useState<string | null>(null);
+  const [publishing, setPublishing] = useState(false);
+  const [publishNotice, setPublishNotice] = useState<string | null>(null);
   const [policy, setPolicy] = useState<WorkdaySyncPolicy | null>(null);
   const active = status?.rootDir != null;
   const pending = pendingDriveFiles(status);
@@ -53,6 +58,29 @@ export function DriveSyncPanel({ status, busy, onChange, onScan, onLoad }: Props
     }
   };
 
+  const publishNow = async () => {
+    setProblem(null);
+    setPublishNotice(null);
+    setPublishing(true);
+    try {
+      setPublishNotice(describePublish(await publishDriveNow()));
+      onChange(await getDriveStatus());
+    } catch (cause) {
+      setProblem(text(cause));
+    } finally {
+      setPublishing(false);
+    }
+  };
+
+  const saveSchedule = async (daily: boolean, time: string) => {
+    if (!isValidPublishTime(time)) return;
+    try {
+      onChange(await setDrivePublishSchedule(daily, time));
+    } catch (cause) {
+      setProblem(text(cause));
+    }
+  };
+
   return (
     <section className="sync-card" aria-label="Sincronización con Google Drive">
       <header>
@@ -75,6 +103,31 @@ export function DriveSyncPanel({ status, busy, onChange, onScan, onLoad }: Props
               {status?.lastError && <small className="sync-warning">{status.lastError}</small>}
             </div></li>
           </ul>
+          <ul className="sync-list">
+            <li><div>
+              <strong>Publicación hacia los celulares</strong>
+              <small>
+                {status?.lastPublishAt ? `Último publicado: ${when(status.lastPublishAt)}` : 'Aún no se ha publicado'}
+                {status?.lastPublishSummary ? ` · ${status.lastPublishSummary}` : ''}
+              </small>
+              {status?.lastPublishError && <small className="sync-warning">{status.lastPublishError}</small>}
+              <label>
+                <input
+                  type="checkbox"
+                  checked={status?.publishDaily ?? true}
+                  onChange={event => void saveSchedule(event.target.checked, status?.publishTime ?? '06:00')}
+                />{' '}
+                Publicar cada día a las{' '}
+                <input
+                  type="time"
+                  value={status?.publishTime ?? '06:00'}
+                  aria-label="Hora diaria de publicación"
+                  onChange={event => void saveSchedule(status?.publishDaily ?? true, event.target.value)}
+                />
+              </label>
+            </div></li>
+          </ul>
+          {publishNotice && <p className="sync-notice" role="status">{publishNotice}</p>}
           {policy && !policy.require_signature && (
             <p className="sync-impact">
               Recomendado: exigir firma. Con Drive, cualquiera con acceso a la carpeta podría dejar un archivo.{' '}
@@ -84,6 +137,9 @@ export function DriveSyncPanel({ status, busy, onChange, onScan, onLoad }: Props
           <div className="sync-actions">
             <button type="button" className="workers-button workers-button--primary" disabled={busy || pending === 0} onClick={onLoad}>
               Traer de Drive ({pending} nueva{pending === 1 ? '' : 's'})
+            </button>
+            <button type="button" className="workers-button" disabled={publishing} onClick={() => void publishNow()}>
+              {publishing ? 'Publicando…' : 'Publicar ahora'}
             </button>
             <button type="button" className="workers-button" disabled={busy} onClick={() => void onScan()}>Revisar ahora</button>
             <button type="button" className="workers-button" onClick={() => void choose()}>Cambiar carpeta</button>
