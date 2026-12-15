@@ -1,0 +1,132 @@
+import { invoke } from '@tauri-apps/api/core';
+import type { ImportFile } from '../utils/workday';
+import type { ImportPreviewItem } from '../types/workforce';
+import type { WorkdayImportReport } from './workdayImport.service';
+import { isWorkdayReceived } from './workdayImport.service';
+
+/** Evento que emite el escáner de fondo con la cantidad de archivos pendientes. */
+export const DRIVE_NEW_EVENT = 'drive-sync:new';
+
+export interface DriveStatus {
+  rootDir: string | null;
+  syncDir: string | null;
+  lastCheckAt: string | null;
+  lastError: string | null;
+  ready: number;
+  errors: number;
+  processed: number;
+  rejected: number;
+}
+
+export interface DriveFile {
+  fileName: string;
+  relativePath: string;
+  sha256: string;
+  /** Texto del archivo tal como está en la carpeta. */
+  raw: string;
+}
+
+export type DriveOutcome = 'processed' | 'rejected' | 'error';
+
+export interface DriveAck {
+  relativePath: string;
+  sha256: string;
+  outcome: DriveOutcome;
+  reason?: string;
+  exportIds?: string[];
+}
+
+export interface DriveAckResult { relativePath: string; ok: boolean; error: string | null }
+
+export const getDriveStatus = (): Promise<DriveStatus> => invoke('drive_sync_status');
+export const setDriveRoot = (dir: string | null): Promise<DriveStatus> => invoke('drive_sync_set_root', { dir });
+export const scanDriveNow = (): Promise<DriveStatus> => invoke('drive_sync_scan_now');
+export const fetchDriveFiles = (): Promise<DriveFile[]> => invoke('drive_sync_fetch_new');
+export const ackDriveFiles = (acks: DriveAck[]): Promise<DriveAckResult[]> => invoke('drive_sync_ack', { acks });
+
+export const pendingDriveFiles = (status: DriveStatus | null): number =>
+  status ? status.ready + status.errors : 0;
+
+/** Nombre mostrado y clave para volver del resultado al archivo: `vendedor/archivo.json`. */
+export const driveLabel = (file: DriveFile): string => file.relativePath.replace(/^jornadas\//, '');
+
+/** Mismo formato que arma la carga manual; un JSON roto queda como error de lectura. */
+export function toImportFiles(files: DriveFile[]): ImportFile[] {
+  return files.map(file => {
+    try {
+      return { fileName: driveLabel(file), raw: JSON.parse(file.raw) as unknown };
+    } catch (cause) {
+      return { fileName: driveLabel(file), raw: undefined, parseError: cause instanceof Error ? cause.message : String(cause) };
+    }
+  });
+}
+
+/** Qué pasó con una jornada al intentar guardarla. */
+export type ExportResult =
+  | { kind: 'received' }
+  | { kind: 'rejected'; reason: string }
+  | { kind: 'error'; reason: string };
+
+export const resultOfReport = (report: WorkdayImportReport): ExportResult =>
+  report.replayed || isWorkdayReceived(report)
+    ? { kind: 'received' }
+    : { kind: 'error', reason: 'Quedaron ventas por resolver; el archivo se reintenta' };
+
+/** Rechazo definitivo: archivo inválido, firma rechazada o export_id reutilizado. */
+const DEFINITIVE_CODES = ['JOR-ARCHIVO', 'JOR-FIRMA', 'JOR-DUPLICADA'];
+
+export function resultOfError(cause: unknown): ExportResult {
+  const message = cause instanceof Error ? cause.message : String(cause);
+  return DEFINITIVE_CODES.some(code => message.includes(code))
+    ? { kind: 'rejected', reason: message }
+    : { kind: 'error', reason: message };
+}
+
+const belongsTo = (itemFileName: string, file: DriveFile): boolean => {
+  const label = driveLabel(file);
+  return itemFileName === label || itemFileName.startsWith(`${label} (`);
+};
+
+/**
+ * Decide qué se le confirma a la carpeta por cada archivo. Un archivo sin
+ * decisión (p. ej. cancelaste la vista previa) no recibe confirmación.
+ * Si algo es reintentable el archivo queda; si todo es rechazo definitivo se
+ * aparta; si llegó alguna jornada y el resto se rechazó, se da por procesado.
+ */
+export function buildAcks(
+  files: DriveFile[],
+  items: Pick<ImportPreviewItem, 'fileName' | 'status' | 'errors' | 'reason' | 'workday'>[],
+  results: ReadonlyMap<string, ExportResult>,
+): DriveAck[] {
+  const acks: DriveAck[] = [];
+  for (const file of files) {
+    const decided: ExportResult[] = [];
+    const exportIds: string[] = [];
+    for (const item of items.filter(candidate => belongsTo(candidate.fileName, file))) {
+      if (item.status === 'duplicate') {
+        decided.push({ kind: 'received' });
+      } else if (item.status === 'invalid') {
+        decided.push({ kind: 'rejected', reason: [item.reason, ...item.errors].filter(Boolean).join('; ') || 'Archivo no válido' });
+      } else if (item.workday) {
+        const result = results.get(item.workday.export_id);
+        if (result) decided.push(result);
+        exportIds.push(item.workday.export_id);
+      }
+    }
+    if (decided.length === 0) continue;
+    const base = { relativePath: file.relativePath, sha256: file.sha256, exportIds };
+    const errors = decided.filter(result => result.kind === 'error');
+    if (errors.length > 0) {
+      acks.push({ ...base, outcome: 'error', reason: errors.map(result => (result as { reason: string }).reason).join('; ') });
+    } else if (decided.some(result => result.kind === 'received')) {
+      acks.push({ ...base, outcome: 'processed' });
+    } else {
+      acks.push({
+        ...base,
+        outcome: 'rejected',
+        reason: decided.map(result => (result as { reason: string }).reason).join('; '),
+      });
+    }
+  }
+  return acks;
+}
