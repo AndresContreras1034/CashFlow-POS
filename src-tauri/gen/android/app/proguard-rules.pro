@@ -22,3 +22,5 @@
 # El complemento «Compartir» se crea por nombre desde Rust.
 -keep class com.toonk.pos.SharePlugin { *; }
 -keep class com.toonk.pos.ShareArgs { *; }
+-keep class com.toonk.pos.SyncFolderPlugin { *; }
+-keep class com.toonk.pos.FolderArgs { *; }
