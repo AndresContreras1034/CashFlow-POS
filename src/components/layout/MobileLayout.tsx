@@ -2,6 +2,7 @@ import { Link, NavLink, Navigate, useLocation } from 'react-router-dom';
 import { useSettings } from '../../context/AppContext';
 import { useAuth } from '../../context/AuthContext';
 import { getWorkerProfile } from '../../utils/workerProfile';
+import { useDriveSync } from '../workers/SyncFolderCard';
 import brandLogo from '../../assets/mundo-de-sabores-logo.jpg';
 import './MobileLayout.css';
 import './MobilePolish.css';
@@ -21,6 +22,8 @@ export function MobileLayout({ children }: { children: React.ReactNode }) {
   const { settings } = useSettings();
   // Solo en escritorio con ventana angosta: el celular no tiene usuarios.
   const { user, logout } = useAuth();
+
+  useDriveSync();
 
   const initials = getWorkerProfile().name.split(/\s+/).map(part => part[0]).slice(0, 2).join('').toLocaleUpperCase();
 

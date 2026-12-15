@@ -1015,7 +1015,7 @@ export async function openMobileDb(db: SqlDb) {
   return {
     exportBackup, streamBackup, restoreBackup, restoreFrom, isRestoreIncomplete,
     listProducts, listSales, listSalesPage, getSale, createSale, voidSale,
-    pendingWork, lastExport, unconfirmedExports, listExports, getExport, workerIdConflict, rememberWorkerId, closeWorkday, applyInventory,
+    pendingWork, lastExport, unconfirmedExports, listExports, getExport, workerIdConflict, rememberWorkerId, closeWorkday, applyInventory, latestSnapshotId,
     listStores, saveStore, listReports, countReports, saveReports,
   };
 }
