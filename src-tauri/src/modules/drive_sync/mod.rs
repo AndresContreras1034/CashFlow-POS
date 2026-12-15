@@ -4,6 +4,7 @@
 
 pub mod handlers;
 pub mod local;
+pub mod publish;
 pub mod scanner;
 pub mod service;
 pub mod transport;

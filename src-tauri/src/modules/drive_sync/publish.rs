@@ -1,0 +1,562 @@
+//! Publicación del PC hacia los celulares: inventario (general y por
+//! vendedor) y configuración por vendedor, escritos de forma atómica en la
+//! carpeta sincronizada. Solo se escribe cuando cambió el contenido.
+
+use std::collections::HashMap;
+use std::path::Path;
+use std::sync::OnceLock;
+
+use chrono::{Local, NaiveDateTime, Timelike};
+use serde::Serialize;
+use serde_json::{json, Value};
+use sqlx::PgPool;
+
+use super::local::{sha256_hex, LocalFolderTransport};
+use super::scanner::{sanitize_vendor_id, vendor_folder};
+use super::service::{audit, sync_dir_of};
+use super::transport::{RemoteEntry, SyncTransport};
+use super::DIR_INVENTARIO;
+use crate::errors::app_error::AppError;
+use crate::modules::audit::models::AuditOutcome;
+
+pub const DIR_CONFIGURACION: &str = "configuracion";
+pub const DIR_ARCHIVO: &str = "archivo";
+/// Cuántos archivos se conservan por carpeta; el resto va a `archivo/`.
+pub const KEEP_LAST: usize = 7;
+
+#[derive(Debug, Clone)]
+pub struct Worker {
+    pub id: String,
+    pub name: String,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct Business {
+    pub name: String,
+    pub email: Option<String>,
+    pub phone: Option<String>,
+}
+
+/// Un archivo listo para escribir.
+#[derive(Debug, Clone)]
+pub struct Output {
+    /// Clave estable del destino: `general`, `vendor:<id>` o `setup:<id>`.
+    pub target: String,
+    /// Carpeta destino y prefijo del nombre (para la retención).
+    pub dir: String,
+    pub prefix: &'static str,
+    pub relative_path: String,
+    pub bytes: Vec<u8>,
+    /// Hash del contenido sin la fecha de generación.
+    pub hash: String,
+}
+
+#[derive(Debug, Clone, Default, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct PublishReport {
+    pub published: Vec<String>,
+    pub unchanged: usize,
+    pub archived: usize,
+    pub errors: Vec<String>,
+}
+
+impl PublishReport {
+    pub fn summary(&self) -> String {
+        format!(
+            "{} publicado(s), {} sin cambios, {} archivado(s){}",
+            self.published.len(),
+            self.unchanged,
+            self.archived,
+            if self.errors.is_empty() { String::new() } else { format!(", {} con error", self.errors.len()) }
+        )
+    }
+}
+
+fn ascii_fold(c: char) -> Option<char> {
+    Some(match c {
+        'á' | 'à' | 'ä' | 'â' => 'a',
+        'Á' | 'À' | 'Ä' | 'Â' => 'A',
+        'é' | 'è' | 'ë' | 'ê' => 'e',
+        'É' | 'È' | 'Ë' | 'Ê' => 'E',
+        'í' | 'ì' | 'ï' | 'î' => 'i',
+        'Í' | 'Ì' | 'Ï' | 'Î' => 'I',
+        'ó' | 'ò' | 'ö' | 'ô' => 'o',
+        'Ó' | 'Ò' | 'Ö' | 'Ô' => 'O',
+        'ú' | 'ù' | 'ü' | 'û' => 'u',
+        'Ú' | 'Ù' | 'Ü' | 'Û' => 'U',
+        'ñ' => 'n',
+        'Ñ' => 'N',
+        'ç' => 'c',
+        'Ç' => 'C',
+        c if c.is_ascii_alphanumeric() => c,
+        _ => return None,
+    })
+}
+
+/// Igual que `fileSlug` del front: «Ñoño Pérez» -> «Nono-Perez».
+pub fn file_slug(value: &str) -> String {
+    let mut out = String::new();
+    for c in value.chars() {
+        match ascii_fold(c) {
+            Some(c) => out.push(c),
+            None if !out.is_empty() && !out.ends_with('-') => out.push('-'),
+            None => {}
+        }
+    }
+    out.truncate(40);
+    out.trim_end_matches('-').to_string()
+}
+
+fn content_hash(value: &Value) -> String {
+    let mut copy = value.clone();
+    if let Some(map) = copy.as_object_mut() {
+        map.remove("generated_on");
+    }
+    sha256_hex(copy.to_string().as_bytes())
+}
+
+fn pretty(value: &Value) -> Vec<u8> {
+    serde_json::to_vec_pretty(value).unwrap_or_default()
+}
+
+/// Archivo de configuración de un vendedor (mismo contenido que `buildWorkerSetup`).
+pub fn setup_output(worker: &Worker, business: &Business, now: NaiveDateTime) -> Option<Output> {
+    let folder = sanitize_vendor_id(&vendor_folder(&worker.id))?;
+    let mut value = json!({
+        "format": "cashflow-worker-setup",
+        "format_version": 1,
+        "worker": { "id": worker.id, "name": worker.name },
+        "admin_email": business.email.as_deref().map(str::trim).filter(|s| !s.is_empty()),
+        "business_name": business.name,
+    });
+    if let Some(phone) = business.phone.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        value["business_phone"] = json!(phone);
+    }
+    let slug = match file_slug(&worker.name) {
+        s if s.is_empty() => folder.clone(),
+        s => s,
+    };
+    let dir = format!("{DIR_CONFIGURACION}/{folder}");
+    Some(Output {
+        target: format!("setup:{folder}"),
+        relative_path: format!("{dir}/Configuracion_{}_{slug}.json", now.format("%Y-%m-%d")),
+        dir,
+        prefix: "Configuracion_",
+        hash: content_hash(&value),
+        bytes: pretty(&value),
+    })
+}
+
+/// El inventario con solo las tiendas del vendedor (`folder` ya saneado).
+pub fn vendor_snapshot(snapshot: &Value, folder: &str) -> Value {
+    let mut copy = snapshot.clone();
+    if let Some(stores) = copy.get_mut("route_stores").and_then(Value::as_array_mut) {
+        stores.retain(|s| {
+            s.get("worker_id")
+                .and_then(Value::as_str)
+                .is_some_and(|id| vendor_folder(id) == folder)
+        });
+    }
+    copy
+}
+
+/// Todos los archivos a publicar: inventario general, por vendedor y configuración.
+pub fn build_outputs(snapshot: &Value, workers: &[Worker], business: &Business, now: NaiveDateTime) -> Vec<Output> {
+    let stamp = now.format("%Y-%m-%d_%H-%M");
+    let name = format!("Inventario_{stamp}.json");
+    let mut outputs = vec![Output {
+        target: "general".into(),
+        dir: DIR_INVENTARIO.into(),
+        prefix: "Inventario_",
+        relative_path: format!("{DIR_INVENTARIO}/{name}"),
+        bytes: pretty(snapshot),
+        hash: content_hash(snapshot),
+    }];
+    let mut seen = std::collections::HashSet::new();
+    for worker in workers {
+        let Some(folder) = sanitize_vendor_id(&vendor_folder(&worker.id)) else { continue };
+        if !seen.insert(folder.clone()) {
+            continue;
+        }
+        let own = vendor_snapshot(snapshot, &folder);
+        let dir = format!("{DIR_INVENTARIO}/por_vendedor/{folder}");
+        outputs.push(Output {
+            target: format!("vendor:{folder}"),
+            relative_path: format!("{dir}/{name}"),
+            dir,
+            prefix: "Inventario_",
+            bytes: pretty(&own),
+            hash: content_hash(&own),
+        });
+        outputs.extend(setup_output(worker, business, now));
+    }
+    outputs
+}
+
+/// Carpeta de archivo para una carpeta publicada.
+fn archive_dir(dir: &str) -> String {
+    match dir.strip_prefix(&format!("{DIR_INVENTARIO}/por_vendedor/")) {
+        Some(vendor) => format!("{DIR_INVENTARIO}/{DIR_ARCHIVO}/{vendor}"),
+        None if dir == DIR_INVENTARIO => format!("{DIR_INVENTARIO}/{DIR_ARCHIVO}"),
+        None => format!("{dir}/{DIR_ARCHIVO}"),
+    }
+}
+
+/// Qué archivos de `dir` (solo hijos directos) sobran: del más nuevo al más
+/// viejo por fecha de modificación y nombre, se conservan `keep`.
+pub fn excess_files(entries: &[RemoteEntry], dir: &str, prefix: &str, keep: usize) -> Vec<String> {
+    let mut own: Vec<&RemoteEntry> = entries
+        .iter()
+        .filter(|e| {
+            e.relative_path
+                .strip_prefix(&format!("{dir}/"))
+                .is_some_and(|rest| !rest.contains('/') && rest.starts_with(prefix) && rest.ends_with(".json"))
+        })
+        .collect();
+    own.sort_by(|a, b| (b.modified_ms, &b.relative_path).cmp(&(a.modified_ms, &a.relative_path)));
+    own.into_iter().skip(keep).map(|e| e.relative_path.clone()).collect()
+}
+
+/// Escribe lo que cambió y aplica la retención. `known` es destino -> (hash, ruta).
+pub fn publish_outputs(
+    transport: &dyn SyncTransport,
+    outputs: &[Output],
+    known: &HashMap<String, (String, String)>,
+) -> PublishReport {
+    let mut report = PublishReport::default();
+    for output in outputs {
+        let up_to_date = known.get(&output.target).is_some_and(|(hash, path)| {
+            *hash == output.hash && transport.read(path).is_ok()
+        });
+        if up_to_date {
+            report.unchanged += 1;
+            continue;
+        }
+        if let Err(e) = transport.write(&output.relative_path, &output.bytes) {
+            report.errors.push(format!("{}: {e}", output.relative_path));
+            continue;
+        }
+        report.published.push(output.relative_path.clone());
+        let entries = match transport.list(&output.dir) {
+            Ok(e) => e,
+            Err(e) => {
+                report.errors.push(format!("{}: {e}", output.dir));
+                continue;
+            }
+        };
+        for old in excess_files(&entries, &output.dir, output.prefix, KEEP_LAST) {
+            let file = old.rsplit('/').next().unwrap_or(&old);
+            let to = format!("{}/{file}", archive_dir(&output.dir));
+            match transport.move_verified(&old, &to) {
+                Ok(()) => report.archived += 1,
+                Err(e) => report.errors.push(format!("{old}: {e}")),
+            }
+        }
+    }
+    report
+}
+
+fn lock() -> &'static tokio::sync::Mutex<()> {
+    static L: OnceLock<tokio::sync::Mutex<()>> = OnceLock::new();
+    L.get_or_init(|| tokio::sync::Mutex::new(()))
+}
+
+async fn load_business(pool: &PgPool) -> Result<Business, AppError> {
+    let row: Option<(String, Option<String>, Option<String>)> =
+        sqlx::query_as("SELECT business_name, email, phone FROM app_settings WHERE id = 1")
+            .fetch_optional(pool)
+            .await?;
+    Ok(row.map(|(name, email, phone)| Business { name, email, phone }).unwrap_or_default())
+}
+
+async fn load_workers(pool: &PgPool) -> Result<Vec<Worker>, AppError> {
+    let rows: Vec<(String, String)> =
+        sqlx::query_as("SELECT id, name FROM field_workers WHERE is_active ORDER BY id")
+            .fetch_all(pool)
+            .await?;
+    Ok(rows.into_iter().map(|(id, name)| Worker { id, name }).collect())
+}
+
+async fn root(pool: &PgPool) -> Result<String, AppError> {
+    let row: (Option<String>,) = sqlx::query_as("SELECT root_dir FROM drive_sync_settings WHERE id = 1")
+        .fetch_one(pool)
+        .await?;
+    row.0.ok_or_else(|| AppError::validation("La sincronización con Drive no está configurada"))
+}
+
+async fn apply(pool: &PgPool, outputs: Vec<Output>) -> Result<PublishReport, AppError> {
+    let sync = sync_dir_of(Path::new(&root(pool).await?));
+    let rows: Vec<(String, String, String)> =
+        sqlx::query_as("SELECT target, sha256, relative_path FROM drive_publish_targets")
+            .fetch_all(pool)
+            .await?;
+    let known: HashMap<_, _> = rows.into_iter().map(|(t, h, p)| (t, (h, p))).collect();
+    let planned = outputs.clone();
+    let report = tokio::task::spawn_blocking(move || {
+        publish_outputs(&LocalFolderTransport::new(sync), &outputs, &known)
+    })
+    .await
+    .map_err(|e| AppError::Internal(e.to_string()))?;
+    for output in planned.iter().filter(|o| report.published.contains(&o.relative_path)) {
+        sqlx::query(
+            "INSERT INTO drive_publish_targets (target, sha256, relative_path) VALUES ($1, $2, $3)
+             ON CONFLICT (target) DO UPDATE
+             SET sha256 = EXCLUDED.sha256, relative_path = EXCLUDED.relative_path, published_at = NOW()",
+        )
+        .bind(&output.target)
+        .bind(&output.hash)
+        .bind(&output.relative_path)
+        .execute(pool)
+        .await?;
+    }
+    Ok(report)
+}
+
+async fn record(pool: &PgPool, reason: &str, result: &Result<PublishReport, AppError>) {
+    let (summary, error, outcome, text) = match result {
+        Ok(r) => (
+            Some(r.summary()),
+            (!r.errors.is_empty()).then(|| r.errors.join(" · ")),
+            if r.errors.is_empty() { AuditOutcome::Success } else { AuditOutcome::Failure },
+            format!("Publicación en Drive ({reason}): {}", r.summary()),
+        ),
+        Err(e) => (None, Some(e.to_string()), AuditOutcome::Failure, format!("Publicación en Drive ({reason}) falló")),
+    };
+    let _ = sqlx::query(
+        "UPDATE drive_sync_settings
+         SET last_publish_at = NOW(), last_publish_summary = $1, last_publish_error = $2 WHERE id = 1",
+    )
+    .bind(&summary)
+    .bind(&error)
+    .execute(pool)
+    .await;
+    audit(pool, "drive_sync_publish", outcome, None, text, error).await;
+}
+
+/// Publica inventario (general y por vendedor) y configuración de todos.
+pub async fn publish_all(pool: &PgPool, reason: &str) -> Result<PublishReport, AppError> {
+    let _guard = lock().lock().await;
+    let result = async {
+        root(pool).await?;
+        let snapshot = crate::modules::sales::workday_import::inventory_snapshot(pool).await?;
+        let value = serde_json::to_value(&snapshot).map_err(|e| AppError::Internal(e.to_string()))?;
+        let outputs = build_outputs(&value, &load_workers(pool).await?, &load_business(pool).await?, Local::now().naive_local());
+        apply(pool, outputs).await
+    }
+    .await;
+    record(pool, reason, &result).await;
+    result
+}
+
+/// Publica solo la configuración de un trabajador (al crearlo o editarlo).
+/// Sin Drive configurado no hace nada.
+pub async fn publish_worker_setup(pool: &PgPool, worker_id: &str) {
+    let _guard = lock().lock().await;
+    if root(pool).await.is_err() {
+        return;
+    }
+    let result = async {
+        let worker = load_workers(pool).await?.into_iter().find(|w| w.id == worker_id);
+        let Some(worker) = worker else { return Ok(PublishReport::default()) };
+        let business = load_business(pool).await?;
+        let outputs: Vec<Output> = setup_output(&worker, &business, Local::now().naive_local()).into_iter().collect();
+        apply(pool, outputs).await
+    }
+    .await;
+    record(pool, &format!("configuración de {worker_id}"), &result).await;
+}
+
+/// Tras confirmar un import: publica solo si el catálogo cambió.
+pub async fn publish_after_import(pool: &PgPool) {
+    if root(pool).await.is_ok() {
+        let _ = publish_all(pool, "tras importar").await;
+    }
+}
+
+pub async fn set_schedule(pool: &PgPool, daily: bool, time: &str) -> Result<(), AppError> {
+    let valid = time.len() == 5
+        && time.split_once(':').is_some_and(|(h, m)| {
+            h.parse::<u32>().is_ok_and(|h| h < 24) && m.parse::<u32>().is_ok_and(|m| m < 60)
+        });
+    if !valid {
+        return Err(AppError::validation("La hora debe tener el formato HH:MM"));
+    }
+    sqlx::query("UPDATE drive_sync_settings SET publish_daily = $1, publish_time = $2 WHERE id = 1")
+        .bind(daily)
+        .bind(time)
+        .execute(pool)
+        .await?;
+    Ok(())
+}
+
+/// ¿Toca la publicación diaria? `last` es el último día en que corrió.
+pub fn daily_due(now: NaiveDateTime, time: &str, last: Option<chrono::NaiveDate>) -> bool {
+    let Some((h, m)) = time.split_once(':').and_then(|(h, m)| Some((h.parse::<u32>().ok()?, m.parse::<u32>().ok()?))) else {
+        return false;
+    };
+    last != Some(now.date()) && (now.hour(), now.minute()) >= (h, m)
+}
+
+/// Tarea de fondo: revisa cada minuto si toca la publicación diaria.
+pub fn spawn(pool: PgPool) {
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(std::time::Duration::from_secs(45)).await;
+        loop {
+            let row: Option<(bool, String, Option<chrono::NaiveDate>)> = sqlx::query_as(
+                "SELECT publish_daily, publish_time, last_daily_on FROM drive_sync_settings
+                 WHERE id = 1 AND root_dir IS NOT NULL",
+            )
+            .fetch_optional(&pool)
+            .await
+            .ok()
+            .flatten();
+            if let Some((true, time, last)) = row {
+                let now = Local::now().naive_local();
+                if daily_due(now, &time, last) {
+                    let _ = publish_all(&pool, "hora diaria").await;
+                    let _ = sqlx::query("UPDATE drive_sync_settings SET last_daily_on = $1 WHERE id = 1")
+                        .bind(now.date())
+                        .execute(&pool)
+                        .await;
+                }
+            }
+            tokio::time::sleep(std::time::Duration::from_secs(60)).await;
+        }
+    });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use chrono::NaiveDate;
+
+    fn now() -> NaiveDateTime {
+        NaiveDate::from_ymd_opt(2026, 12, 15).unwrap().and_hms_opt(6, 5, 0).unwrap()
+    }
+
+    fn snapshot() -> Value {
+        json!({
+            "type": "inventory_snapshot", "schema_version": 1, "snapshot_id": "s1",
+            "generated_on": "2026-12-15", "applied_shift_ids": [],
+            "products": [{"barcode": "1", "name": "A", "stock": 3, "price": 100}],
+            "skipped_without_barcode": 0,
+            "route_stores": [
+                {"customer_id": 1, "worker_id": "ana", "name": "T1"},
+                {"customer_id": 2, "worker_id": "luis", "name": "T2"},
+                {"customer_id": 3, "worker_id": "ana", "name": "T3"}
+            ]
+        })
+    }
+
+    fn workers() -> Vec<Worker> {
+        vec![
+            Worker { id: "ana".into(), name: "Ana Pérez".into() },
+            Worker { id: "luis".into(), name: "Luis".into() },
+        ]
+    }
+
+    fn temp_root() -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!("cashflow-pub-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn slug_quita_tildes() {
+        assert_eq!(file_slug("Ñoño Pérez, N.º 2"), "Nono-Perez-N-2");
+        assert_eq!(file_slug("***"), "");
+    }
+
+    #[test]
+    fn por_vendedor_solo_lleva_sus_tiendas() {
+        let outs = build_outputs(&snapshot(), &workers(), &Business::default(), now());
+        let ana = outs.iter().find(|o| o.target == "vendor:ana").unwrap();
+        let text = String::from_utf8(ana.bytes.clone()).unwrap();
+        assert!(text.contains("T1") && text.contains("T3") && !text.contains("T2") && !text.contains("luis"));
+        assert_eq!(ana.relative_path, "inventario/por_vendedor/ana/Inventario_2026-12-15_06-05.json");
+        let general = outs.iter().find(|o| o.target == "general").unwrap();
+        assert!(String::from_utf8(general.bytes.clone()).unwrap().contains("T2"));
+        assert_eq!(general.relative_path, "inventario/Inventario_2026-12-15_06-05.json");
+    }
+
+    #[test]
+    fn el_hash_ignora_la_fecha_de_generacion() {
+        let mut other = snapshot();
+        other["generated_on"] = json!("2026-12-16");
+        assert_eq!(content_hash(&snapshot()), content_hash(&other));
+        other["products"][0]["stock"] = json!(4);
+        assert_ne!(content_hash(&snapshot()), content_hash(&other));
+    }
+
+    #[test]
+    fn id_de_vendedor_se_sanea_como_el_celular() {
+        let w = Worker { id: "juan perez/1".into(), name: "Juan".into() };
+        let out = setup_output(&w, &Business::default(), now()).unwrap();
+        assert_eq!(out.dir, "configuracion/juan_perez_1");
+        assert!(setup_output(&Worker { id: "..".into(), name: "x".into() }, &Business::default(), now()).is_none());
+    }
+
+    #[test]
+    fn la_configuracion_no_lleva_claves() {
+        let b = Business { name: "Tienda".into(), email: Some(" a@b.com ".into()), phone: Some("  ".into()) };
+        let out = setup_output(&workers()[0], &b, now()).unwrap();
+        let v: Value = serde_json::from_slice(&out.bytes).unwrap();
+        assert_eq!(v["admin_email"], "a@b.com");
+        assert!(v.get("business_phone").is_none());
+        assert_eq!(v["format"], "cashflow-worker-setup");
+        assert!(out.relative_path.ends_with("Configuracion_2026-12-15_Ana-Perez.json"));
+    }
+
+    #[test]
+    fn publica_una_vez_y_no_repite_sin_cambios() {
+        let root = temp_root();
+        let t = LocalFolderTransport::new(&root);
+        let outs = build_outputs(&snapshot(), &workers(), &Business::default(), now());
+        let first = publish_outputs(&t, &outs, &HashMap::new());
+        assert_eq!(first.published.len(), outs.len());
+        assert!(first.errors.is_empty(), "{:?}", first.errors);
+        let known: HashMap<_, _> = outs.iter().map(|o| (o.target.clone(), (o.hash.clone(), o.relative_path.clone()))).collect();
+        let later = build_outputs(&snapshot(), &workers(), &Business::default(), now() + chrono::Duration::minutes(10));
+        let second = publish_outputs(&t, &later, &known);
+        assert!(second.published.is_empty());
+        assert_eq!(second.unchanged, later.len());
+        // Si alguien borra el archivo publicado, se vuelve a escribir.
+        t.move_verified(&outs[0].relative_path, "x/borrado.json").unwrap();
+        let third = publish_outputs(&t, &later, &known);
+        assert_eq!(third.published.len(), 1);
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn conserva_siete_y_archiva_el_resto() {
+        let root = temp_root();
+        let t = LocalFolderTransport::new(&root);
+        for day in 1..=9 {
+            t.write(&format!("inventario/Inventario_2026-12-0{day}_06-00.json"), b"{}").unwrap();
+        }
+        t.write("inventario/por_vendedor/ana/Inventario_2026-12-01_06-00.json", b"{}").unwrap();
+        let mut snap = snapshot();
+        snap["products"][0]["stock"] = json!(99);
+        let outs: Vec<_> = build_outputs(&snap, &workers(), &Business::default(), now())
+            .into_iter().filter(|o| o.target == "general").collect();
+        let report = publish_outputs(&t, &outs, &HashMap::new());
+        assert_eq!(report.archived, 3, "{:?}", report.errors);
+        let kept = t.list("inventario").unwrap().into_iter()
+            .filter(|e| e.relative_path.matches('/').count() == 1).count();
+        assert_eq!(kept, KEEP_LAST);
+        assert_eq!(t.list("inventario/archivo").unwrap().len(), 3);
+        // No toca la carpeta de otro vendedor.
+        assert!(t.read("inventario/por_vendedor/ana/Inventario_2026-12-01_06-00.json").is_ok());
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn la_hora_diaria_corre_una_vez_al_dia() {
+        let today = now().date();
+        assert!(!daily_due(now(), "06:30", None));
+        assert!(daily_due(now(), "06:05", None));
+        assert!(daily_due(now(), "06:00", Some(today.pred_opt().unwrap())));
+        assert!(!daily_due(now(), "06:00", Some(today)));
+        assert!(!daily_due(now(), "basura", None));
+    }
+}
