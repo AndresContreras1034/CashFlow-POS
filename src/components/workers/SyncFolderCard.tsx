@@ -3,7 +3,7 @@ import {
   downloadUpdates, forgetSyncFolder, pickSyncFolder, uploadPending,
 } from '../../services/driveSync.service';
 import { errorMessage } from '../../utils/audit';
-import { loadQueue, loadSyncState } from '../../utils/driveSync';
+import { loadQueue, loadSyncState, uploadStatusText } from '../../utils/driveSync';
 import { isMobileApp } from '../../utils/mobileMode';
 
 const when = (iso: string | null) =>
@@ -27,6 +27,8 @@ export function SyncFolderCard({ version }: { version?: unknown }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+
+  const upload = uploadStatusText(state, pending);
 
   const reload = useCallback(() => {
     setState(loadSyncState());
@@ -65,9 +67,11 @@ export function SyncFolderCard({ version }: { version?: unknown }) {
       </p>
       {state.folderUri && (
         <ul className="worker-portal-sync-status">
-          <li>Última subida: {when(state.lastUploadAt)}{state.lastUploadFile ? ` (${state.lastUploadFile})` : ''}</li>
+          <li>Último guardado en Drive: {when(state.lastUploadAt)}{state.lastUploadFile ? ` (${state.lastUploadFile})` : ''}</li>
           <li>Última bajada: {when(state.lastDownloadAt)}</li>
           <li>Pendientes por subir: {pending}</li>
+          {upload && <li role="status">{upload.text}</li>}
+          {upload?.hint && <li className="worker-portal-hint">{upload.hint}</li>}
           {state.lastError && <li role="alert">Último aviso: {state.lastError}</li>}
         </ul>
       )}
@@ -90,7 +94,7 @@ export function SyncFolderCard({ version }: { version?: unknown }) {
               const down = await downloadUpdates();
               const sent = up?.uploaded.length ?? 0;
               const inventory = down?.inventory === 'applied' ? ' Inventario nuevo aplicado.' : '';
-              return `Sincronizado: ${sent} archivo(s) subido(s).${inventory}`;
+              return `Sincronizado: ${sent} archivo(s) guardado(s) en Drive; llegarán al PC cuando Drive los suba.${inventory}`;
             })}
           >
             Sincronizar ahora

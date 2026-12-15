@@ -34,6 +34,40 @@ export interface SyncFolder {
 /** Carácter seguro para nombre de carpeta/archivo; el PC aplica la misma regla al buscar la carpeta. */
 export const safeId = (value: string): string => value.trim().replace(/[^A-Za-z0-9._-]+/g, '_').replace(/^\.+/, '_');
 
+/** Drive/SAF agrega « (1)», « (2)»… a una carpeta repetida; para reconocerla se quita ese sufijo. */
+export const stripDuplicateSuffix = (name: string): string => name.replace(/ \(\d+\)$/, '');
+
+/**
+ * Entre varias carpetas del mismo nombre normalizado elige la de nombre exacto
+ * y, si no la hay, la más antigua (fecha 0 = desconocida, va al final).
+ */
+export function pickExistingDir(entries: FolderEntry[], wanted: string): FolderEntry | null {
+  const matches = entries.filter(entry => entry.isDir && stripDuplicateSuffix(entry.name) === wanted);
+  const age = (entry: FolderEntry) => (entry.lastModified > 0 ? entry.lastModified : Number.MAX_SAFE_INTEGER);
+  matches.sort((a, b) => Number(b.name === wanted) - Number(a.name === wanted) || age(a) - age(b) || a.name.localeCompare(b.name));
+  return matches[0] ?? null;
+}
+
+/**
+ * Antes de crear la carpeta del vendedor, lista de nuevo (Drive puede tener la lista
+ * en caché), reintenta una vez tras una breve espera y reutiliza la que exista.
+ * Devuelve la ruta con el nombre real de la carpeta; solo conserva el nombre pedido si de verdad no existe.
+ */
+export async function resolveUploadPath(
+  folder: SyncFolder, path: string[], retryDelayMs = 1500,
+): Promise<string[]> {
+  const resolved: string[] = [];
+  for (const segment of path) {
+    let found = pickExistingDir(await folder.list(resolved), segment);
+    if (!found && retryDelayMs >= 0) {
+      await new Promise(resolve => setTimeout(resolve, retryDelayMs));
+      found = pickExistingDir(await folder.list(resolved), segment);
+    }
+    resolved.push(found?.name ?? segment);
+  }
+  return resolved;
+}
+
 export const uploadPath = (workerId: string): string[] => ['jornadas', safeId(workerId)];
 
 /** `Jornada_<vendedor_id>_<AAAA-MM-DD>_<8 primeros del export_id>.json` */
@@ -99,7 +133,7 @@ export interface FlushResult {
 export async function flushQueue(
   folder: SyncFolder,
   buildContent: (exportId: string) => Promise<string>,
-  options: { force?: boolean; now?: number } = {},
+  options: { force?: boolean; now?: number; retryDelayMs?: number } = {},
 ): Promise<FlushResult> {
   const now = options.now ?? Date.now();
   const result: FlushResult = { uploaded: [], failed: [], skipped: 0 };
@@ -111,7 +145,7 @@ export async function flushQueue(
       continue;
     }
     try {
-      await folder.write(uploadPath(item.workerId), item.fileName, await buildContent(item.exportId));
+      await folder.write(await resolveUploadPath(folder, uploadPath(item.workerId), options.retryDelayMs), item.fileName, await buildContent(item.exportId));
       result.uploaded.push(item.fileName);
     } catch (cause) {
       const error = cause instanceof Error ? cause.message : String(cause);
@@ -147,6 +181,18 @@ export const patchSyncState = (patch: Partial<SyncState>): SyncState => {
   writeStored(STATE_KEY, state);
   return state;
 };
+
+/** Texto para el vendedor: Drive acepta la escritura local y sube después, así que no se afirma que el PC ya lo tiene. */
+export function uploadStatusText(state: Pick<SyncState, 'lastUploadAt' | 'lastUploadFile'>, pending: number): { text: string; hint: string | null } | null {
+  if (pending > 0) {
+    return { text: `${pending} jornada(s) pendiente(s) por guardar en la carpeta.`, hint: null };
+  }
+  if (!state.lastUploadAt) return null;
+  return {
+    text: 'Guardado en Drive; llegará al PC cuando Drive suba el archivo.',
+    hint: 'Si no llega, abre Drive y revisa que no esté pendiente de subir. Si usa «Transfer files only over Wi-Fi» (solo Wi-Fi), la subida queda en pausa: apágalo en Drive > Ajustes > Uso de datos.',
+  };
+}
 
 // ---------- Descarga ----------
 

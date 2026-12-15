@@ -174,11 +174,28 @@ class SyncFolderPlugin(private val activity: Activity) : Plugin(activity) {
     } ?: "Carpeta"
   }
 
-  /** Id del documento al final de la ruta; con `create` va creando las carpetas que falten. */
+  /** Quita el sufijo " (N)" que Drive agrega a una carpeta repetida. */
+  private fun normalized(name: String) = name.replace(Regex(" \\(\\d+\\)$"), "")
+
+  /** Entre carpetas del mismo nombre normalizado: la de nombre exacto y, si no, la más antigua. */
+  private fun pick(tree: Uri, parentId: String, segment: String): Child? =
+    query(tree, parentId).filter { it.isDir && normalized(it.name) == segment }
+      .sortedWith(compareBy<Child>({ it.name != segment }, { if (it.modified > 0) it.modified else Long.MAX_VALUE }, { it.name }))
+      .firstOrNull()
+
+  /**
+   * Id del documento al final de la ruta; con `create` va creando las carpetas que falten.
+   * Antes de crear vuelve a listar tras una breve espera: Drive puede devolver una lista en caché
+   * y crear una carpeta que ya existe la duplica ("nombre (1)").
+   */
   private fun find(tree: Uri, path: List<String>, create: Boolean): String? {
     var current = DocumentsContract.getTreeDocumentId(tree)
     for (segment in path) {
-      val next = query(tree, current).firstOrNull { it.name == segment && it.isDir }
+      var next = pick(tree, current, segment)
+      if (next == null && create) {
+        Thread.sleep(1500)
+        next = pick(tree, current, segment)
+      }
       current = when {
         next != null -> next.id
         create -> {
