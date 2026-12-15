@@ -25,3 +25,26 @@
 .backup-banner-detail {
   opacity: 0.85;
 }
+
+/* El banner se muestra en todas las pantallas; sus botones no dependen de
+   los estilos .btn de páginas con carga diferida. */
+.backup-banner .btn {
+  flex: 0 0 auto;
+  padding: 6px 14px;
+  border: none;
+  border-radius: var(--radius-sm);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.backup-banner .btn-primary {
+  background: var(--accent);
+  color: #fff;
+}
+
+.backup-banner .btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
