@@ -1,4 +1,5 @@
 import './styles/theme.css';
+import './styles/base.css';
 import { AppProvider } from './context/AppContext';
 import { AppRouter } from './routes/AppRouter';
 import { useEffect } from 'react';
