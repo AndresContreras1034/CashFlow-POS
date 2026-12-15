@@ -11,7 +11,8 @@
     "tauri": "node scripts/tauri-dev-window.cjs",
     "test": "vitest run",
     "demo:datos": "esbuild scripts/demo-datos.ts --bundle --platform=node --format=esm --packages=external --outfile=dist/demo-datos.mjs --log-level=warning && node dist/demo-datos.mjs",
-    "demo:equipo": "esbuild scripts/demo-equipo.ts --bundle --platform=node --format=esm --packages=external --outfile=dist/demo-equipo.mjs --log-level=warning && node dist/demo-equipo.mjs"
+    "demo:equipo": "esbuild scripts/demo-equipo.ts --bundle --platform=node --format=esm --packages=external --outfile=dist/demo-equipo.mjs --log-level=warning && node dist/demo-equipo.mjs",
+    "demo:semana": "esbuild scripts/demo-semana.ts --bundle --platform=node --format=esm --packages=external --outfile=dist/demo-semana.mjs --log-level=warning && node dist/demo-semana.mjs"
   },
   "dependencies": {
     "@tauri-apps/api": "~2.12.0",

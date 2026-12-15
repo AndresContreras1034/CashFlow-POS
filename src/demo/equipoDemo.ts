@@ -102,7 +102,7 @@ export interface EquipoMember {
   visits: PlannedVisit[];
 }
 
-interface PlannedVisit {
+export interface PlannedVisit {
   /** Posición de la tienda dentro de las del vendedor (0-5). */
   store: number;
   /** Llegada y duración de la visita, hora de Colombia. */
@@ -198,7 +198,7 @@ const addMinutes = (time: string, minutes: number): string => {
   const total = h * 60 + m + minutes;
   return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
 };
-const bogotaStamp = (time: string, seconds = 0): string => `${EQUIPO_DAY}T${time}:${String(seconds).padStart(2, '0')}-05:00`;
+const bogotaStamp = (time: string, seconds = 0, date = EQUIPO_DAY): string => `${date}T${time}:${String(seconds).padStart(2, '0')}-05:00`;
 
 export interface MemberBuild {
   workday: WorkdayExport;
@@ -206,14 +206,16 @@ export interface MemberBuild {
   visitPoints: { visitId: string; storeId: number; latitude: number; longitude: number }[];
 }
 
-export function buildMemberWorkday(member: EquipoMember): MemberBuild {
+export function buildMemberWorkday(
+  member: EquipoMember, day: string = EQUIPO_DAY, plan: PlannedVisit[] = member.visits,
+): MemberBuild {
   const stores = memberStores(member);
   const barcodes: Record<number, string> = {};
   DEMO_PRODUCTS.forEach((product, index) => { barcodes[index + 1] = barcodeOf(product.sku); });
 
   const sales: MobileSale[] = [];
   const reports: WorkerStoreReport[] = [];
-  member.visits.forEach(visit => {
+  plan.forEach(visit => {
     const store = stores[visit.store];
     if (visit.lines) {
       const id = sales.length + 1;
@@ -227,7 +229,7 @@ export function buildMemberWorkday(member: EquipoMember): MemberBuild {
         };
       });
       const total = items.reduce((sum, item) => sum + item.subtotal, 0);
-      const createdAt = utc(addMinutes(visit.arrive, 7));
+      const createdAt = utc(addMinutes(visit.arrive, 7), day);
       sales.push({
         barcodes,
         sale: {
@@ -249,12 +251,12 @@ export function buildMemberWorkday(member: EquipoMember): MemberBuild {
       reports.push({
         worker_id: member.worker.id,
         store_id: String(store.id),
-        report_date: EQUIPO_DAY,
+        report_date: day,
         outcome: visit.outcome ?? 'no_sale',
         no_sale_reason: visit.outcome === 'no_sale' ? visit.reason ?? 'other' : null,
         sales_total: 0,
         notes: visit.notes ?? '',
-        submitted_at: utc(addMinutes(visit.arrive, 4)),
+        submitted_at: utc(addMinutes(visit.arrive, 4), day),
       });
     }
   });
@@ -263,29 +265,31 @@ export function buildMemberWorkday(member: EquipoMember): MemberBuild {
     id: String(store.id), name: store.name, address: store.street,
     municipality: store.municipio, coordinates: storeCoords(store),
   }));
-  const exportAt = new Date(Date.parse(`${bogotaStamp(member.exportTime)}`));
+  const lastPlanned = plan[plan.length - 1];
+  const exportTime = day === EQUIPO_DAY ? member.exportTime : addMinutes(lastPlanned.arrive, lastPlanned.minutes + 30);
+  const exportAt = new Date(Date.parse(`${bogotaStamp(exportTime, 0, day)}`));
   const [workday] = buildMobileWorkdays({ worker: member.worker, sales, reports, stores: routeStores, now: exportAt });
 
   // El celular de producción todavía no guarda la salida ni el GPS de cada visita;
   // aquí se completan para que el PC no avise «sin hora de salida».
   const visitPoints: MemberBuild['visitPoints'] = [];
   workday.visits.forEach(visit => {
-    const planned = member.visits.find(item => `TDA:${stores[item.store].id}` === visit.customer_key)!;
+    const planned = plan.find(item => `TDA:${stores[item.store].id}` === visit.customer_key)!;
     const store = stores[planned.store];
     const [lat, lng] = storeCoords(store);
     // Unos 15-35 m de la tienda (0.00015° ≈ 17 m), distinto por visita.
     const nudge = ((planned.store * 7 + planned.minutes) % 5 - 2) * 0.00012;
     const point = { latitude: Math.round((lat + nudge) * 1e6) / 1e6, longitude: Math.round((lng - nudge * 0.8) * 1e6) / 1e6 };
-    visit.arrived_at = bogotaStamp(planned.arrive);
-    visit.departed_at = bogotaStamp(addMinutes(planned.arrive, planned.minutes));
+    visit.arrived_at = bogotaStamp(planned.arrive, 0, day);
+    visit.departed_at = bogotaStamp(addMinutes(planned.arrive, planned.minutes), 0, day);
     visit.checkin_method = 'gps';
     visit.location = { ...point, accuracy_meters: 6 + ((planned.store + planned.minutes) % 9) };
     visitPoints.push({ visitId: visit.id, storeId: store.id, ...point });
   });
-  const first = member.visits[0];
-  const last = member.visits[member.visits.length - 1];
-  workday.shift.opened_at = bogotaStamp(addMinutes(first.arrive, -12));
-  workday.shift.closed_at = bogotaStamp(addMinutes(last.arrive, last.minutes + 8));
+  const first = plan[0];
+  const last = plan[plan.length - 1];
+  workday.shift.opened_at = bogotaStamp(addMinutes(first.arrive, -12), 0, day);
+  workday.shift.closed_at = bogotaStamp(addMinutes(last.arrive, last.minutes + 8), 0, day);
   return { workday, visitPoints };
 }
 
