@@ -444,6 +444,7 @@ pub fn run() {
             }
 
             modules::drive_sync::service::spawn(handle.clone(), scheduler_pool.clone());
+            modules::drive_sync::publish::spawn(scheduler_pool.clone());
             modules::backup::scheduler::spawn(handle.clone(), scheduler_pool);
 
             tauri::async_runtime::spawn(async move {
@@ -708,6 +709,8 @@ pub fn run() {
             drive_sync_scan_now,
             drive_sync_fetch_new,
             drive_sync_ack,
+            drive_sync_publish_now,
+            drive_sync_set_publish_schedule,
             get_backup_settings,
             get_backup_status,
             update_backup_settings,

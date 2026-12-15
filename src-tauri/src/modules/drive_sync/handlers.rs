@@ -1,5 +1,6 @@
 use tauri::{AppHandle, State};
 
+use super::publish::{self, PublishReport};
 use super::service::{self, AckResult, DriveAck, DriveFile, DriveStatus};
 use crate::db::DbPool;
 use crate::errors::app_error::AppError;
@@ -33,4 +34,21 @@ pub async fn drive_sync_fetch_new(pool: State<'_, DbPool>) -> Result<Vec<DriveFi
 #[tauri::command]
 pub async fn drive_sync_ack(pool: State<'_, DbPool>, acks: Vec<DriveAck>) -> Result<Vec<AckResult>, String> {
     service::ack(&pool, acks).await.map_err(text)
+}
+
+/// «Publicar ahora»: inventario y configuración hacia los celulares.
+#[tauri::command]
+pub async fn drive_sync_publish_now(pool: State<'_, DbPool>) -> Result<PublishReport, String> {
+    publish::publish_all(&pool, "manual").await.map_err(text)
+}
+
+/// Hora diaria de publicación (`HH:MM`) y si está activa.
+#[tauri::command]
+pub async fn drive_sync_set_publish_schedule(
+    pool: State<'_, DbPool>,
+    daily: bool,
+    time: String,
+) -> Result<DriveStatus, String> {
+    publish::set_schedule(&pool, daily, &time).await.map_err(text)?;
+    service::status(&pool).await.map_err(text)
 }

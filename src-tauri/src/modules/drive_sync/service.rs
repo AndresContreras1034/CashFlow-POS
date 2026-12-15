@@ -53,6 +53,11 @@ pub struct DriveStatus {
     pub errors: i64,
     pub processed: i64,
     pub rejected: i64,
+    pub publish_daily: bool,
+    pub publish_time: String,
+    pub last_publish_at: Option<DateTime<Utc>>,
+    pub last_publish_summary: Option<String>,
+    pub last_publish_error: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -108,10 +113,18 @@ async fn root_dir(pool: &PgPool) -> Result<Option<String>, AppError> {
 }
 
 pub async fn status(pool: &PgPool) -> Result<DriveStatus, AppError> {
-    let (root, last_check_at, last_error): (Option<String>, Option<DateTime<Utc>>, Option<String>) =
-        sqlx::query_as("SELECT root_dir, last_check_at, last_error FROM drive_sync_settings WHERE id = 1")
-            .fetch_one(pool)
-            .await?;
+    type Row = (
+        Option<String>, Option<DateTime<Utc>>, Option<String>,
+        bool, String, Option<DateTime<Utc>>, Option<String>, Option<String>,
+    );
+    let (root, last_check_at, last_error, publish_daily, publish_time, last_publish_at, last_publish_summary, last_publish_error): Row =
+        sqlx::query_as(
+            "SELECT root_dir, last_check_at, last_error, publish_daily, publish_time,
+                    last_publish_at, last_publish_summary, last_publish_error
+             FROM drive_sync_settings WHERE id = 1",
+        )
+        .fetch_one(pool)
+        .await?;
     let counts: Vec<(String, i64)> =
         sqlx::query_as("SELECT state, COUNT(*) FROM drive_sync_files GROUP BY state")
             .fetch_all(pool)
@@ -126,6 +139,11 @@ pub async fn status(pool: &PgPool) -> Result<DriveStatus, AppError> {
         errors: count("error"),
         processed: count("processed"),
         rejected: count("rejected"),
+        publish_daily,
+        publish_time,
+        last_publish_at,
+        last_publish_summary,
+        last_publish_error,
     })
 }
 
@@ -175,7 +193,7 @@ pub async fn set_root(pool: &PgPool, dir: Option<String>) -> Result<DriveStatus,
     status(pool).await
 }
 
-async fn audit(
+pub(super) async fn audit(
     pool: &PgPool,
     action: &str,
     outcome: AuditOutcome,
@@ -461,7 +479,9 @@ pub async fn ack(pool: &PgPool, acks: Vec<DriveAck>) -> Result<Vec<AckResult>, A
         return Err(AppError::validation("La sincronización con Drive no está configurada"));
     };
     let mut results = Vec::new();
+    let mut any_processed = false;
     for item in acks {
+        any_processed |= item.outcome == "processed";
         let outcome = ack_one(pool, &transport, &item).await;
         if let Err(e) = &outcome {
             let _ = sqlx::query(
@@ -479,6 +499,11 @@ pub async fn ack(pool: &PgPool, acks: Vec<DriveAck>) -> Result<Vec<AckResult>, A
             ok: outcome.is_ok(),
             error: outcome.err().map(|e| e.to_string()),
         });
+    }
+    if any_processed {
+        // Las existencias cambiaron: se publica solo si el contenido es otro.
+        let pool = pool.clone();
+        tauri::async_runtime::spawn(async move { super::publish::publish_after_import(&pool).await });
     }
     Ok(results)
 }
