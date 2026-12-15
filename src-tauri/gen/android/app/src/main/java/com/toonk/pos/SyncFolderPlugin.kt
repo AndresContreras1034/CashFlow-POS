@@ -115,13 +115,13 @@ class SyncFolderPlugin(private val activity: Activity) : Plugin(activity) {
     val renamed = runCatching { DocumentsContract.renameDocument(resolver, part, args.name) }.getOrNull()
     if (renamed == null) {
       // Algunos proveedores no renombran: se escribe el nombre final y se quita el temporal.
-      val final = DocumentsContract.createDocument(resolver, parent, "application/octet-stream", args.name)
+      val finalDoc = DocumentsContract.createDocument(resolver, parent, "application/octet-stream", args.name)
         ?: throw IllegalStateException("No se pudo terminar el archivo.")
       try {
-        resolver.openOutputStream(final, "wt")?.use { it.write(bytes); it.flush() }
+        resolver.openOutputStream(finalDoc, "wt")?.use { it.write(bytes); it.flush() }
           ?: throw IllegalStateException("No se pudo escribir en la carpeta.")
       } catch (error: Exception) {
-        runCatching { DocumentsContract.deleteDocument(resolver, final) }
+        runCatching { DocumentsContract.deleteDocument(resolver, finalDoc) }
         throw error
       }
       runCatching { DocumentsContract.deleteDocument(resolver, part) }
