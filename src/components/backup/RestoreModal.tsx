@@ -6,6 +6,7 @@ import type { BackupInspection, RestoreOutcome } from '../../types/backup';
 import { errorText, formatSize } from '../../utils/backup';
 import { getOperatorOrNull } from '../../utils/preferences';
 import { Modal } from '../ui/Modal';
+import './BackupHistoryList.css';
 import './RestoreModal.css';
 
 interface Props {
