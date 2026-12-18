@@ -8,7 +8,7 @@ La raíz se elige con el selector de carpeta (Trabajadores > Recepción de jorna
 
 ```
 CashFlow-Sync/
-  jornadas/<vendedor_id>/Jornada_<vendedor_id>_<YYYY-MM-DD>_<export_id8>.json   (celular -> PC)
+  jornadas/<vendedor_id>/Jornada_<vendedor_id>_<YYYY-MM-DD>_<huella>.json   (celular -> PC)
   inventario/                       Inventario_*.json (PC -> celular)
   inventario/por_vendedor/<id>/     opcional, por vendedor
   configuracion/<id>/               Configuracion_*.json (PC -> celular, preferida)
@@ -20,7 +20,7 @@ CashFlow-Sync/
 
 ## Lo que hace el celular
 
-- Sube `Jornada_<id>_<fecha>_<8 del export_id>.json` escrita como `.json.part` y renombrada. Si el proveedor no renombra, escribe el nombre final y borra el `.part`: hay una ventana con archivo a medias.
+- Sube `Jornada_<id>_<fecha>_<huella del export_id>.json` escrita como `.json.part` y renombrada. Si el proveedor no renombra, escribe el nombre final y borra el `.part`: hay una ventana con archivo a medias.
 - Puede firmar la jornada (ver `FIRMA-JORNADAS.md`); con firma el PC valida origen y vincula el celular.
 
 ## Lo que hace el PC
