@@ -95,6 +95,7 @@ export function SyncFolderCard({ version }: { version?: unknown }) {
           {upload && <li role="status">{upload.text}</li>}
           {upload?.hint && <li className="worker-portal-hint">{upload.hint}</li>}
           {state.lastError && <li role="alert">Último aviso: {state.lastError}</li>}
+          {state.lastAdvanceError && <li role="alert">No se pudo sincronizar con los otros vendedores: {state.lastAdvanceError}</li>}
         </ul>
       )}
       <button

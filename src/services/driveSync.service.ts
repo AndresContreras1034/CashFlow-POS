@@ -29,7 +29,7 @@ export async function pickSyncFolder(): Promise<boolean> {
     throw new Error(`Esa no es la carpeta del PC. Elige «${SYNC_ROOT}» (la que se crea al configurar Drive en el PC).`);
   }
   patchSyncState({
-    folderUri: picked.uri, folderName: picked.name ?? null, lastError: null,
+    folderUri: picked.uri, folderName: picked.name ?? null, lastError: null, lastAdvanceError: null,
     lastInventoryName: null, lastInventoryKey: null,
   });
   // Lo cerrado antes de elegir la carpeta (o perdido) también debe subir; repetir es seguro.
@@ -40,7 +40,7 @@ export async function pickSyncFolder(): Promise<boolean> {
 export const forgetSyncFolder = async (): Promise<void> => {
   const { folderUri } = loadSyncState();
   if (folderUri) await call('releaseFolder', { uri: folderUri }).catch(() => undefined);
-  patchSyncState({ folderUri: null, folderName: null });
+  patchSyncState({ folderUri: null, folderName: null, lastError: null, lastAdvanceError: null });
   clearPeers();
   refreshProducts();
 };
@@ -115,10 +115,10 @@ export function syncAdvances(): Promise<number | null> {
     if (!folder) return null;
     const result = await exchangeAdvances(folder, getWorkerProfile().id, await advanceSales());
     if (result.changed) refreshProducts();
-    if (result.writeError) patchSyncState({ lastError: message(result.writeError) });
+    patchSyncState({ lastAdvanceError: result.writeError ? message(result.writeError) : null });
     return result.peers;
   }).catch(cause => {
-    patchSyncState({ lastError: message(cause) });
+    patchSyncState({ lastAdvanceError: message(cause) });
     return null;
   });
   advancing = run;
