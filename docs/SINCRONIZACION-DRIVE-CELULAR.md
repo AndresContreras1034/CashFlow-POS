@@ -6,7 +6,7 @@ Complemento del archivo firmado de jornada (`src/utils/signedWorkday.ts`, rama d
 
 ```
 CashFlow-Sync/
-  jornadas/<vendedor_id>/Jornada_<vendedor_id>_<AAAA-MM-DD>_<8 del export_id>.json
+  jornadas/<vendedor_id>/Jornada_<vendedor_id>_<AAAA-MM-DD>_<huella del export_id>.json
   inventario/Inventario_*.json
   inventario/por_vendedor/<vendedor_id>/Inventario_*.json   (opcional, tiene prioridad)
   inventario/Configuracion_*.json  (o por_vendedor/<id>/ o configuracion/<id>/)

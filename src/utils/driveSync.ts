@@ -71,9 +71,19 @@ export async function resolveUploadPath(
 
 export const uploadPath = (workerId: string): string[] => ['jornadas', safeId(workerId)];
 
-/** `Jornada_<vendedor_id>_<AAAA-MM-DD>_<8 primeros del export_id>.json` */
+/** FNV-1a de 32 bits. */
+function fnv1a(text: string): number {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < text.length; i += 1) hash = Math.imul(hash ^ text.charCodeAt(i), 0x01000193) >>> 0;
+  return hash;
+}
+
+/**
+ * `Jornada_<vendedor_id>_<AAAA-MM-DD>_<huella del export_id>.json`. La huella sale del
+ * identificador completo: los del celular empiezan todos igual (`exp-shift-…`).
+ */
 export function syncFileName(workerId: string, day: string, exportId: string): string {
-  const short = exportId.replace(/[^A-Za-z0-9]/g, '').slice(0, 8);
+  const short = fnv1a(exportId).toString(16).padStart(8, '0');
   return `Jornada_${safeId(workerId)}_${day}_${short}.json`;
 }
 
@@ -276,9 +286,7 @@ export async function findLatest(folder: SyncFolder, paths: string[][], prefix: 
  * precios, no el stock: dos publicaciones con otras existencias traen el mismo `snapshot_id`.
  */
 export function contentKey(name: string, content: string): string {
-  let hash = 0x811c9dc5;
-  for (let i = 0; i < content.length; i += 1) hash = Math.imul(hash ^ content.charCodeAt(i), 0x01000193) >>> 0;
-  return `${name}:${content.length}:${hash.toString(16)}`;
+  return `${name}:${content.length}:${fnv1a(content).toString(16)}`;
 }
 
 export interface PullDeps {

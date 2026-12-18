@@ -19,6 +19,8 @@ const workday = (exportId: string, day = '2026-12-14', worker = 'w-1') => ({
   export_id: exportId, worker: { id: worker, name: 'Ana' }, shift: { opened_at: `${day}T08:00:00-05:00` },
 }) as unknown as WorkdayExport;
 
+const nameOf = (exportId: string) => workdaySyncName(workday(exportId));
+
 /** Carpeta en memoria con la misma regla del contrato: lo que no termina en .json no cuenta. */
 function fakeFolder(files: Record<string, string> = {}, fail?: () => Error | null): SyncFolder & { files: Record<string, string>; log: string[] } {
   const log: string[] = [];
@@ -43,9 +45,15 @@ function fakeFolder(files: Record<string, string> = {}, fail?: () => Error | nul
 }
 
 describe('nombres', () => {
-  it('sigue el contrato Jornada_<vendedor>_<día>_<8 del export_id>.json', () => {
-    expect(syncFileName('w-1', '2026-12-14', '0a1b2c3d-4e5f-6789')).toBe('Jornada_w-1_2026-12-14_0a1b2c3d.json');
-    expect(workdaySyncName(workday('abcdef12-0000'))).toBe('Jornada_w-1_2026-12-14_abcdef12.json');
+  it('sigue el contrato Jornada_<vendedor>_<día>_<huella>.json', () => {
+    expect(syncFileName('w-1', '2026-12-14', '0a1b2c3d-4e5f-6789')).toMatch(/^Jornada_w-1_2026-12-14_[0-9a-f]{8}\.json$/);
+    expect(workdaySyncName(workday('abcdef12-0000'))).toBe(syncFileName('w-1', '2026-12-14', 'abcdef12-0000'));
+  });
+
+  it('dos cierres del mismo día no comparten nombre', () => {
+    const first = workdaySyncName(workday('exp-shift-w-1-20261214-20261214100000'));
+    const second = workdaySyncName(workday('exp-shift-w-1-20261214-20261214180000'));
+    expect(first).not.toBe(second);
   });
 
   it('el mismo cierre da siempre el mismo nombre, así reenviar no duplica', () => {
@@ -55,7 +63,7 @@ describe('nombres', () => {
 
   it('un ID raro no escapa de su carpeta', () => {
     expect(uploadPath('../x/y')).toEqual(['jornadas', '__x_y']);
-    expect(syncFileName('a b', '2026-01-01', 'ZZ')).toBe('Jornada_a_b_2026-01-01_ZZ.json');
+    expect(syncFileName('a b', '2026-01-01', 'ZZ')).toMatch(/^Jornada_a_b_2026-01-01_[0-9a-f]{8}\.json$/);
   });
 });
 
@@ -148,8 +156,8 @@ describe('cola', () => {
     saveQueue(enqueue([], workday('abcdef12-1')));
     const folder = fakeFolder();
     const result = await flushQueue(folder, async id => `{"id":"${id}"}`, { retryDelayMs: 0 });
-    expect(result.uploaded).toEqual(['Jornada_w-1_2026-12-14_abcdef12.json']);
-    expect(folder.files['jornadas/w-1/Jornada_w-1_2026-12-14_abcdef12.json']).toBe('{"id":"abcdef12-1"}');
+    expect(result.uploaded).toEqual([nameOf('abcdef12-1')]);
+    expect(folder.files[`jornadas/w-1/${nameOf('abcdef12-1')}`]).toBe('{"id":"abcdef12-1"}');
     expect(loadQueue()).toEqual([]);
   });
 
@@ -178,15 +186,15 @@ describe('cola', () => {
     expect(result.failed).toHaveLength(1);
     expect(result.uploaded).toHaveLength(1);
     const forced = await flushQueue(fakeFolder(), async () => 'x', { force: true, now: 1, retryDelayMs: 0 });
-    expect(forced.uploaded).toEqual(['Jornada_w-1_2026-12-14_aaaaaaaa.json']);
+    expect(forced.uploaded).toEqual([nameOf('aaaaaaaa-1')]);
     expect(loadQueue()).toEqual([]);
   });
 
   it('reenviar un cierre ya subido es seguro: no pisa el archivo', async () => {
-    const folder = fakeFolder({ 'jornadas/w-1/Jornada_w-1_2026-12-14_abcdef12.json': 'original' });
+    const folder = fakeFolder({ [`jornadas/w-1/${nameOf('abcdef12-1')}`]: 'original' });
     saveQueue(enqueue([], workday('abcdef12-1')));
     await flushQueue(folder, async () => 'otro', { retryDelayMs: 0 });
-    expect(folder.files['jornadas/w-1/Jornada_w-1_2026-12-14_abcdef12.json']).toBe('original');
+    expect(folder.files[`jornadas/w-1/${nameOf('abcdef12-1')}`]).toBe('original');
     expect(loadQueue()).toEqual([]);
   });
 
