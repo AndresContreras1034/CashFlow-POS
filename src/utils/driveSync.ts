@@ -285,6 +285,8 @@ export interface PullDeps {
   workerId: string;
   /** Huella del último inventario aplicado en este celular (null si ninguno). */
   lastInventoryKey?(): string | null;
+  /** Nombre del último inventario aplicado: uno anterior no lo pisa. */
+  lastInventoryName?(): string | null;
   currentSnapshotId(): Promise<string | undefined>;
   applyInventory(raw: unknown): Promise<{ generatedOn: string; updated: number }>;
   /** Recibe el texto de un Configuracion_*.json; lo valida y lo guarda solo si es de este vendedor (devuelve true). */
@@ -302,6 +304,9 @@ export interface PullResult {
 }
 
 const MAX_SETUP_CANDIDATES = 20;
+/** Fecha y hora que el PC pone en el nombre; null si el nombre no la trae. */
+const inventoryStamp = (name: string | null | undefined): string | null =>
+  /^Inventario_(\d{4}-\d{2}-\d{2}_\d{2}-\d{2})\.json$/.exec(name ?? '')?.[1] ?? null;
 const message = (cause: unknown) => (cause instanceof Error ? cause.message : String(cause));
 
 /**
@@ -322,7 +327,12 @@ export async function pullFromFolder(folder: SyncFolder, deps: PullDeps): Promis
       const sameFile = result.inventoryKey === (deps.lastInventoryKey?.() ?? null);
       // Si la base del celular se vació (otro snapshot_id), se vuelve a aplicar aunque el archivo sea el mismo.
       const sameSnapshot = typeof snapshotId !== 'string' || snapshotId === await deps.currentSnapshotId();
-      if (sameFile && sameSnapshot) {
+      // Drive puede mostrar tarde un archivo viejo: no reemplaza a uno más nuevo.
+      const stamp = inventoryStamp(file.name);
+      const last = inventoryStamp(deps.lastInventoryName?.());
+      const older = stamp !== null && last !== null && stamp < last
+        && await deps.currentSnapshotId() !== undefined;
+      if (older || (sameFile && sameSnapshot)) {
         result.inventory = 'unchanged';
       } else {
         result.generatedOn = (await deps.applyInventory(raw)).generatedOn;
