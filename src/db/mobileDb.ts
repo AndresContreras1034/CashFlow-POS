@@ -353,7 +353,9 @@ export async function openMobileDb(db: SqlDb, peers: () => Advance[] = loadPeers
   async function advanceSales(now: Date = new Date()): Promise<AdvanceSale[]> {
     const since = new Date(now.getTime() - ADVANCE_DAYS * 86_400_000).toISOString();
     const rows = await db.select<{ id: number; shift_id: string | null; data: string }[]>(ADVANCE_SALES, [since]);
-    const barcodes = new Map((await allProducts()).map(product => [product.id, product.barcode]));
+    const barcodes = new Map((rows.length === 0 ? []
+      : await db.select<{ id: number; barcode: string }[]>('SELECT id, barcode FROM products')
+    ).map(product => [product.id, product.barcode]));
     return rows.map(row => ({
       key: row.shift_id ? `sale-${row.shift_id}-${row.id}` : `local-${row.id}`,
       shift_id: row.shift_id,
