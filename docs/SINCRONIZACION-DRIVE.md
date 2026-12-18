@@ -56,13 +56,17 @@ configuracion/<id>/Configuracion_<YYYY-MM-DD>_<slug>.json      igual que buildWo
 configuracion/<id>/archivo/
 ```
 
-- Contenido: el mismo `inventory_snapshot` que «Descargar inventario» (con `snapshot_id`). El archivo por vendedor filtra `route_stores` por `vendor_folder(worker_id)`; `applied_shift_ids` (ids opacos de jornadas) se conserva porque el celular lo necesita para no descontar dos veces.
+- Contenido: el mismo `inventory_snapshot` que «Descargar inventario» (con `snapshot_id`). El archivo por vendedor filtra `route_stores` por `vendor_folder(worker_id)`; `applied_shift_ids` (jornadas completas), `partial_shift_ids` (recibidas con ventas fuera) y `unapplied_sale_ids` (esas ventas) permiten al celular no descontar dos veces. PC y celular deben actualizarse juntos.
 - Solo se escribe si cambió el hash del contenido (sin `generated_on`), o si el archivo publicado ya no está en la carpeta. El último hash por destino queda en `drive_publish_targets`.
 - Retención: se conservan los 7 más recientes (fecha de modificación y nombre) por carpeta; el resto pasa a `archivo/` con copia verificada.
 - `vendedor_id` se sanea con `vendor_folder` (igual que el celular); un id que no quede válido (`..`, vacío) no se publica.
 - Disparadores: botón «Publicar ahora»; hora diaria (por defecto 06:00, configurable en el panel y guardada en `drive_sync_settings`, migración 050); tras confirmar un import con jornadas recibidas (publica solo si el contenido cambió); y, para la configuración, al crear o editar un trabajador.
 - Estado visible en el panel: último publicado y resumen o error. Cada publicación queda auditada (`drive_sync_publish`, módulo Importación).
 - El celular busca el inventario en `inventario/por_vendedor/<id>/` y luego `inventario/` (el `Inventario_*.json` más reciente por fecha de modificación y, a igual fecha, por nombre), y la configuración en `inventario/por_vendedor/<id>/`, `configuracion/<id>/`, `inventario/`.
+
+## Limpieza automática
+
+Una vez al día (`drive_sync/cleanup.rs`, migración 051) o con «Limpiar ahora» se borran los `.json` de `inventario/archivo/` y `configuracion/<id>/archivo/` con más de 30 días, y los de `procesadas/` y `rechazadas/` (con su `.motivo.txt`) con más de 90. Una jornada procesada solo se borra si su contenido está en la base. No toca `jornadas/` ni los inventarios vigentes. La papelera de Drive sigue ocupando espacio hasta que Google la vacía.
 
 ## Recomendación de seguridad
 
