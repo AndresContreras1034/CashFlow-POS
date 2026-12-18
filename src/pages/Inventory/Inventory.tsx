@@ -221,6 +221,13 @@ export const Inventory: React.FC = () => {
     await Promise.all(tasks);
   }, [loadCategories, loadLowStock, loadInventoryValue, loadProducts, workerMobile]);
 
+  // Llegaron ventas de otros vendedores: se vuelven a leer las existencias.
+  useEffect(() => {
+    const reload = () => { void loadAll(); };
+    window.addEventListener('cashflow:products', reload);
+    return () => window.removeEventListener('cashflow:products', reload);
+  }, [loadAll]);
+
   useEffect(() => {
     loadCategories();
     loadLowStock();

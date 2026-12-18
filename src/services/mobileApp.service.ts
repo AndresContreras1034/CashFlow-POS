@@ -22,7 +22,7 @@ const CATEGORY = { id: 1, name: 'General' };
 let connection: ReturnType<typeof openMobileDb> | null = null;
 function db() {
   connection ??= Database.load('sqlite:mobile.db')
-    .then(openMobileDb)
+    .then(sql => openMobileDb(sql))
     .catch(error => {
       // Permite reintentar si la base no abrió.
       connection = null;
@@ -343,6 +343,17 @@ export async function closeWorkday(
   const workdays = await (await db()).closeWorkday(worker, reports, stores);
   invalidateProducts();
   return workdays;
+}
+
+/** Cambiaron las existencias por fuera de este celular: hay que volver a leer. */
+export const PRODUCTS_CHANGED = 'cashflow:products';
+export function refreshProducts(): void {
+  invalidateProducts();
+  globalThis.dispatchEvent?.(new Event(PRODUCTS_CHANGED));
+}
+
+export async function advanceSales() {
+  return (await db()).advanceSales();
 }
 
 /** Se emite cuando llega una ruta nueva, para volver a leer las tiendas. */
