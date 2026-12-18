@@ -182,11 +182,14 @@ async fn rejected_sale_can_be_retried_after_fixing_the_product(pool: PgPool) {
     let first = import_workday_sales(&pool, workday()).await.unwrap();
     assert_eq!(first.imported.len(), 0);
     assert_eq!(first.rejected.len(), 1);
-    assert!(inventory_snapshot(&pool)
-        .await
-        .unwrap()
-        .applied_shift_ids
-        .is_empty());
+    // La jornada llegó, pero esa venta no se descontó: el celular la sigue restando.
+    let partial = inventory_snapshot(&pool).await.unwrap();
+    assert!(partial.applied_shift_ids.is_empty());
+    assert_eq!(partial.partial_shift_ids, vec!["shift-w1-20261209-1"]);
+    assert_eq!(
+        partial.unapplied_sale_ids,
+        vec![first.rejected[0].source_sale_id.clone()]
+    );
 
     set_barcode(&pool, variant_id, BARCODE).await;
     let second = import_workday_sales(&pool, workday()).await.unwrap();
@@ -194,6 +197,11 @@ async fn rejected_sale_can_be_retried_after_fixing_the_product(pool: PgPool) {
     assert_eq!(second.imported.len(), 1);
     assert_eq!(count(&pool, "sales").await, 1);
     assert_eq!(count(&pool, "workday_visits").await, 1);
+    assert!(inventory_snapshot(&pool)
+        .await
+        .unwrap()
+        .unapplied_sale_ids
+        .is_empty());
 }
 
 // ---------------------------------------------------------------------------

@@ -15,6 +15,11 @@ pub struct InventorySnapshot {
     pub generated_on: String,
     /// Jornadas ya incluidas en estas existencias; el celular no las descuenta otra vez.
     pub applied_shift_ids: Vec<String>,
+    /// Jornadas recibidas con alguna venta fuera: no se confirman, pero sus
+    /// demás ventas ya están descontadas.
+    pub partial_shift_ids: Vec<String>,
+    /// Las ventas que quedaron fuera; el celular las sigue restando.
+    pub unapplied_sale_ids: Vec<String>,
     pub products: Vec<SnapshotProduct>,
     pub skipped_without_barcode: i64,
     /// Tiendas asignadas a cada vendedor; cada celular toma las suyas.
@@ -83,6 +88,23 @@ pub async fn inventory_snapshot(pool: &PgPool) -> Result<InventorySnapshot, sqlx
     )
     .fetch_all(&mut *tx)
     .await?;
+    let partial_shift_ids: Vec<String> = sqlx::query_scalar(
+        "SELECT shift_id FROM workday_sales_imports
+         WHERE jsonb_array_length(COALESCE(result->'rejected', '[]'::JSONB)) > 0
+         ORDER BY id",
+    )
+    .fetch_all(&mut *tx)
+    .await?;
+    let unapplied_sale_ids: Vec<String> = sqlx::query_scalar(
+        "SELECT r.sale->>'source_sale_id'
+         FROM workday_sales_imports i
+         CROSS JOIN LATERAL jsonb_array_elements(COALESCE(i.result->'rejected', '[]'::JSONB))
+             AS r(sale)
+         WHERE r.sale->>'source_sale_id' IS NOT NULL
+         ORDER BY i.id",
+    )
+    .fetch_all(&mut *tx)
+    .await?;
     let products: Vec<SnapshotProduct> = sqlx::query_as(
         "SELECT btrim(v.barcode) AS barcode,
                 concat_ws(' · ', p.name, NULLIF(
@@ -124,6 +146,8 @@ pub async fn inventory_snapshot(pool: &PgPool) -> Result<InventorySnapshot, sqlx
         snapshot_id,
         generated_on,
         applied_shift_ids,
+        partial_shift_ids,
+        unapplied_sale_ids,
         products,
         skipped_without_barcode,
         route_stores,
