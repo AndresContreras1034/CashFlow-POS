@@ -100,6 +100,33 @@ describe('correcciones de la auditoría', () => {
   });
 });
 
+describe('inventario atrasado', () => {
+  const pull = (name: string, current: string | undefined) => {
+    const applyInventory = vi.fn(async () => ({ generatedOn: '2026-12-10', updated: 1 }));
+    const folder: SyncFolder = {
+      list: async path => path.join('/') === 'inventario' ? [{ name, isDir: false, lastModified: 1, size: 1 }] : [],
+      read: async () => '{"snapshot_id":"s"}',
+      write: async () => 'created',
+    };
+    return pullFromFolder(folder, {
+      workerId: 'w', applyInventory, applySetup: () => false,
+      currentSnapshotId: async () => current,
+      lastInventoryName: () => 'Inventario_2026-12-15_10-00.json',
+    }).then(result => ({ result, applyInventory }));
+  };
+
+  it('no reemplaza a uno más nuevo', async () => {
+    const { result, applyInventory } = await pull('Inventario_2026-12-14_06-00.json', 's');
+    expect(result.inventory).toBe('unchanged');
+    expect(applyInventory).not.toHaveBeenCalled();
+  });
+
+  it('sí aplica uno posterior, o cualquiera si el celular está vacío', async () => {
+    expect((await pull('Inventario_2026-12-16_06-00.json', 's')).result.inventory).toBe('applied');
+    expect((await pull('Inventario_2026-12-14_06-00.json', undefined)).result.inventory).toBe('applied');
+  });
+});
+
 describe('contenido firmado', () => {
   it('se sube el envoltorio exacto, sin tocar payload ni firma', () => {
     const file = { format: 'cashflow-signed-workday', format_version: 1, algorithm: 'ed25519', public_key: 'pk', signature: 'sig', payload: '{"a": 1,\n "b":2}' } as const;
