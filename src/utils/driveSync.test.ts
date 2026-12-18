@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { WorkdayExport } from '../types/workforce';
 import {
-  backoffMs, configPaths, contentKey, pickExistingDir, resolveUploadPath, stripDuplicateSuffix, uploadStatusText, enqueue, findLatest, flushQueue, inventoryPaths, loadQueue, newestFile, pullFromFolder, saveQueue,
+  looksLikeSyncFolder, safeId, backoffMs, configPaths, contentKey, pickExistingDir, resolveUploadPath, stripDuplicateSuffix, uploadStatusText, enqueue, findLatest, flushQueue, inventoryPaths, loadQueue, newestFile, pullFromFolder, saveQueue,
   signedContent, syncFileName, uploadPath, workdaySyncName, type FolderEntry, type SyncFolder,
 } from './driveSync';
 
@@ -56,6 +56,47 @@ describe('nombres', () => {
   it('un ID raro no escapa de su carpeta', () => {
     expect(uploadPath('../x/y')).toEqual(['jornadas', '__x_y']);
     expect(syncFileName('a b', '2026-01-01', 'ZZ')).toBe('Jornada_a_b_2026-01-01_ZZ.json');
+  });
+});
+
+describe('correcciones de la auditoría', () => {
+  const dir = (name: string): FolderEntry => ({ name, isDir: true, lastModified: 1, size: 0 });
+  const open = (write: SyncFolder['write']): SyncFolder => ({
+    list: async () => [dir('jornadas'), dir('w-1')], read: async () => '', write,
+  });
+
+  it('no pierde la jornada que se cierra mientras se sube otra', async () => {
+    saveQueue(enqueue([], workday('aaaaaaaa-1')));
+    let release!: () => void;
+    const gate = new Promise<void>(resolve => { release = resolve; });
+    const running = flushQueue(open(async () => { await gate; return 'created'; }), async () => '{}');
+    await new Promise(resolve => setTimeout(resolve, 10));
+    saveQueue(enqueue(loadQueue(), workday('bbbbbbbb-2')));
+    release();
+    await running;
+    expect(loadQueue().map(item => item.exportId)).toEqual(['bbbbbbbb-2']);
+  });
+
+  it('dos envíos a la vez no escriben dos veces el mismo archivo', async () => {
+    saveQueue(enqueue([], workday('aaaaaaaa-1')));
+    const write = vi.fn(async () => 'created' as const);
+    await Promise.all([1, 2].map(() => flushQueue(open(write), async () => '{}')));
+    expect(write).toHaveBeenCalledTimes(1);
+  });
+
+  it('nombra las carpetas igual que el PC', () => {
+    expect(safeId('Iv\u00e1n \u00d1')).toBe('Iv_n__');
+    expect(safeId('../x/y')).toBe('__x_y');
+    expect(safeId('.a..b')).toBe('_a_b');
+  });
+
+  it('solo acepta la carpeta del PC', async () => {
+    const holding = (...names: string[]) => ({ list: async () => names.map(dir) });
+    expect(await looksLikeSyncFolder(holding(), 'CashFlow-Sync')).toBe(true);
+    expect(await looksLikeSyncFolder(holding('CashFlow-Sync'), 'Mi unidad')).toBe(true);
+    expect(await looksLikeSyncFolder(holding('inventario', 'jornadas'), 'Sync tienda')).toBe(true);
+    expect(await looksLikeSyncFolder(holding('jornadas'), 'Descargas')).toBe(false);
+    expect(await looksLikeSyncFolder(holding(), 'jornadas')).toBe(false);
   });
 });
 

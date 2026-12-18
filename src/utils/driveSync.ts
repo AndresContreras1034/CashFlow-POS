@@ -28,11 +28,12 @@ export interface SyncFolder {
    * al final: el PC ignora todo lo que no termine en `.json`.
    * Devuelve 'exists' si ya había un archivo con ese nombre (no se pisa).
    */
-  write(path: string[], name: string, content: string): Promise<'created' | 'exists'>;
+  write(path: string[], name: string, content: string, replace?: boolean): Promise<'created' | 'exists'>;
 }
 
 /** Carácter seguro para nombre de carpeta/archivo; el PC aplica la misma regla al buscar la carpeta. */
-export const safeId = (value: string): string => value.trim().replace(/[^A-Za-z0-9._-]+/g, '_').replace(/^\.+/, '_');
+export const safeId = (value: string): string =>
+  value.trim().replace(/[^A-Za-z0-9._-]/gu, '_').replace(/\.{2,}/g, '_').replace(/^\./, '_');
 
 /** Drive/SAF agrega « (1)», « (2)»… a una carpeta repetida; para reconocerla se quita ese sufijo. */
 export const stripDuplicateSuffix = (name: string): string => name.replace(/ \(\d+\)$/, '');
@@ -82,6 +83,16 @@ export const workdaySyncName = (workday: Pick<WorkdayExport, 'worker' | 'shift' 
 /** El contenido sube tal cual lo firmó el celular: ni espacios ni orden distintos. */
 export const signedContent = (file: SignedWorkdayFile): string => JSON.stringify(file, null, 2);
 
+/**
+ * ¿La carpeta elegida es la del PC? Vale si se llama `CashFlow-Sync`, si la contiene
+ * o si ya tiene `inventario/` (el PC la crea al configurar Drive).
+ */
+export async function looksLikeSyncFolder(folder: Pick<SyncFolder, 'list'>, name: string): Promise<boolean> {
+  if (stripDuplicateSuffix(name) === SYNC_ROOT) return true;
+  const entries = await folder.list([]);
+  return Boolean(pickExistingDir(entries, SYNC_ROOT) ?? pickExistingDir(entries, 'inventario'));
+}
+
 // ---------- Cola de envío ----------
 
 export interface QueueItem {
@@ -126,35 +137,50 @@ export interface FlushResult {
   skipped: number;
 }
 
+/** Un solo envío a la vez: dos a la vez escribían el mismo archivo y se pisaban la cola. */
+let flushing: Promise<unknown> = Promise.resolve();
+
 /**
  * Intenta subir lo que está en la cola. Lo subido sale de la cola; lo que falla
  * se queda con su contador y la hora del próximo intento. `force` ignora la espera.
  */
-export async function flushQueue(
+export function flushQueue(
+  folder: SyncFolder,
+  buildContent: (exportId: string) => Promise<string>,
+  options: { force?: boolean; now?: number; retryDelayMs?: number } = {},
+): Promise<FlushResult> {
+  const run = flushing.then(() => flushNow(folder, buildContent, options));
+  flushing = run.catch(() => undefined);
+  return run;
+}
+
+async function flushNow(
   folder: SyncFolder,
   buildContent: (exportId: string) => Promise<string>,
   options: { force?: boolean; now?: number; retryDelayMs?: number } = {},
 ): Promise<FlushResult> {
   const now = options.now ?? Date.now();
   const result: FlushResult = { uploaded: [], failed: [], skipped: 0 };
-  const next: QueueItem[] = [];
+  const done = new Set<string>();
+  const retried = new Map<string, QueueItem>();
   for (const item of loadQueue()) {
     if (!options.force && item.nextAttemptAt > now) {
       result.skipped += 1;
-      next.push(item);
       continue;
     }
     try {
       await folder.write(await resolveUploadPath(folder, uploadPath(item.workerId), options.retryDelayMs), item.fileName, await buildContent(item.exportId));
       result.uploaded.push(item.fileName);
+      done.add(item.exportId);
     } catch (cause) {
       const error = cause instanceof Error ? cause.message : String(cause);
       const attempts = item.attempts + 1;
       result.failed.push({ fileName: item.fileName, error });
-      next.push({ ...item, attempts, lastError: error, nextAttemptAt: now + backoffMs(attempts) });
+      retried.set(item.exportId, { ...item, attempts, lastError: error, nextAttemptAt: now + backoffMs(attempts) });
     }
   }
-  saveQueue(next);
+  // Se relee la cola: mientras se subía pudo cerrarse otra jornada.
+  saveQueue(loadQueue().filter(item => !done.has(item.exportId)).map(item => retried.get(item.exportId) ?? item));
   return result;
 }
 

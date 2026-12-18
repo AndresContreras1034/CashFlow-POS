@@ -14,6 +14,7 @@ import app.tauri.plugin.Invoke
 import app.tauri.plugin.JSArray
 import app.tauri.plugin.JSObject
 import app.tauri.plugin.Plugin
+import org.json.JSONObject
 
 @InvokeArg
 class FolderArgs {
@@ -21,6 +22,7 @@ class FolderArgs {
   var path: Array<String> = emptyArray()
   var name: String = ""
   var content: String = ""
+  var replace: Boolean = false
 }
 
 /**
@@ -96,14 +98,23 @@ class SyncFolderPlugin(private val activity: Activity) : Plugin(activity) {
     require(args.name.endsWith(".json") && !args.name.contains('/') && args.content.isNotEmpty()) { "Archivo no válido." }
     val dir = find(tree, args.path.toList(), create = true)!!
     val existing = query(tree, dir)
-    // Mismo nombre = mismo export_id: ya está subido, no se pisa.
-    if (existing.any { it.name == args.name && !it.isDir && it.size > 0 }) {
+    // Mismo nombre = mismo export_id: ya está subido, no se pisa. Pero solo si
+    // está completo: un intento cortado puede dejar el archivo a medias.
+    val same = existing.filter { it.name == args.name && !it.isDir }
+    // Los avances se sobrescriben; quien lee descarta un archivo a medias.
+    if (args.replace && same.isNotEmpty()) {
+      val uri = DocumentsContract.buildDocumentUriUsingTree(tree, same.first().id)
+      resolver.openOutputStream(uri, "wt")?.use { it.write(args.content.toByteArray(Charsets.UTF_8)); it.flush() }
+        ?: throw IllegalStateException("No se pudo escribir en la carpeta.")
+      return@guarded JSObject().apply { put("result", "created") }
+    }
+    if (same.any { it.size > 0 && isCompleteJson(tree, it.id) }) {
       return@guarded JSObject().apply { put("result", "exists") }
     }
     val parent = DocumentsContract.buildDocumentUriUsingTree(tree, dir)
     val partName = args.name + ".part"
     // Un temporal viejo de un intento cortado se descarta.
-    existing.filter { it.name == partName || (it.name == args.name && it.size == 0L) }.forEach {
+    (existing.filter { it.name == partName } + same).forEach {
       runCatching { DocumentsContract.deleteDocument(resolver, DocumentsContract.buildDocumentUriUsingTree(tree, it.id)) }
     }
     // octet-stream: así el proveedor no le agrega otra extensión al nombre.
@@ -130,6 +141,14 @@ class SyncFolderPlugin(private val activity: Activity) : Plugin(activity) {
   }
 
   // ---- utilidades ----
+
+  /** Si no se puede leer se lanza el error (se reintenta): no se borra a ciegas. */
+  private fun isCompleteJson(tree: Uri, docId: String): Boolean {
+    val uri = DocumentsContract.buildDocumentUriUsingTree(tree, docId)
+    val bytes = resolver.openInputStream(uri)?.use { it.readBytes() }
+      ?: throw IllegalStateException("No se pudo revisar el archivo que ya existe.")
+    return runCatching { JSONObject(String(bytes, Charsets.UTF_8)) }.isSuccess
+  }
 
   private fun guarded(invoke: Invoke, body: (FolderArgs, Uri) -> JSObject) {
     try {
