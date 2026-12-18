@@ -78,13 +78,16 @@ export function peerSold(peers: Advance[], counted: Counted, now = Date.now()): 
 export async function exchangeAdvances(
   folder: SyncFolder, workerId: string, sales: AdvanceSale[],
   options: { now?: Date; retryDelayMs?: number } = {},
-): Promise<{ changed: boolean; peers: number }> {
+): Promise<{ changed: boolean; peers: number; writeError?: unknown }> {
   const now = options.now ?? new Date();
   const own: Advance = {
     format: 'cashflow-advance', format_version: 1, worker_id: workerId, generated_at: now.toISOString(), sales,
   };
   const path = await resolveUploadPath(folder, [ADVANCES_DIR], options.retryDelayMs);
-  await folder.write(path, advanceName(workerId), JSON.stringify(own), true);
+  // Aunque no se pueda publicar el propio, se leen los de los demás.
+  let writeError: unknown = null;
+  await folder.write(path, advanceName(workerId), JSON.stringify(own), true)
+    .catch(cause => { writeError = cause; });
 
   const before = loadPeers();
   const latest = new Map(before.map(peer => [peer.worker_id, peer]));
@@ -103,5 +106,5 @@ export async function exchangeAdvances(
     peer.worker_id !== workerId && now.getTime() - Date.parse(peer.generated_at) <= MAX_ADVANCE_AGE_MS);
   writeStored(PEERS_KEY, peers);
   const stock = (list: Advance[]) => JSON.stringify(list.map(peer => [peer.worker_id, peer.sales]).sort());
-  return { changed: stock(before) !== stock(peers), peers: peers.length };
+  return { changed: stock(before) !== stock(peers), peers: peers.length, ...(writeError ? { writeError } : {}) };
 }

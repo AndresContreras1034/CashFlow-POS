@@ -45,6 +45,14 @@ describe('avances', () => {
     expect(loadPeers().map(peer => peer.worker_id)).toEqual(['b']);
   });
 
+  it('si no puede publicar el propio, igual lee los demás y avisa', async () => {
+    const folder = folderWith({ 'Avance_b.json': JSON.stringify(advance('b', [sale('local-1', null, 3)])) });
+    folder.write = async () => { throw new Error('sin permiso'); };
+    const result = await exchangeAdvances(folder, 'a', [], { now: NOW, retryDelayMs: -1 });
+    expect(result.writeError).toEqual(new Error('sin permiso'));
+    expect(loadPeers()).toHaveLength(1);
+  });
+
   it('un archivo a medias conserva lo anterior y uno viejo se descarta', async () => {
     const files: Record<string, string> = { 'Avance_b.json': JSON.stringify(advance('b', [sale('local-1', null, 3)])) };
     await exchangeAdvances(folderWith(files), 'a', [], { now: NOW, retryDelayMs: -1 });
