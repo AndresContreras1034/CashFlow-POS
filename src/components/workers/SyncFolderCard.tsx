@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
-  downloadUpdates, forgetSyncFolder, pickSyncFolder, syncAdvances, uploadPending,
+  forgetSyncFolder, pickSyncFolder, syncCycle,
 } from '../../services/driveSync.service';
 import { SYNC_EVERY_MS } from '../../utils/advances';
 import { errorMessage } from '../../utils/audit';
@@ -17,7 +17,7 @@ const when = (iso: string | null) =>
 export function useDriveSync(): void {
   useEffect(() => {
     if (!isMobileApp()) return undefined;
-    const run = () => { void downloadUpdates().then(() => uploadPending()).then(() => syncAdvances()); };
+    const run = () => { void syncCycle().catch(() => undefined); };
     run();
     const hourly = setInterval(run, SYNC_EVERY_MS);
     const onVisible = () => { if (document.visibilityState === 'visible') run(); };
@@ -101,7 +101,11 @@ export function SyncFolderCard({ version }: { version?: unknown }) {
         type="button"
         className="worker-portal-file"
         disabled={busy}
-        onClick={() => void run(async () => (await pickSyncFolder()) ? 'Carpeta guardada.' : null)}
+        onClick={() => void run(async () => {
+          if (!await pickSyncFolder()) return null;
+          await syncCycle(true);
+          return 'Carpeta guardada y sincronizada.';
+        })}
       >
         {state.folderUri ? 'Cambiar carpeta' : 'Elegir carpeta'}
       </button>
@@ -112,9 +116,7 @@ export function SyncFolderCard({ version }: { version?: unknown }) {
             className="worker-portal-file"
             disabled={busy}
             onClick={() => void run(async () => {
-              const up = await uploadPending(true);
-              const down = await downloadUpdates();
-              const others = await syncAdvances();
+              const { upload: up, download: down, others } = await syncCycle(true);
               const sent = up?.uploaded.length ?? 0;
               const inventory = {
                 applied: ` Inventario nuevo aplicado (${down?.inventoryName}).`,

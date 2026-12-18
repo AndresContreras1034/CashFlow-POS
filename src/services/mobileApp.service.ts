@@ -321,6 +321,11 @@ export async function listWorkdayExports(query: { from?: string; page: number; p
   return (await db()).listExports(query);
 }
 
+/** Jornadas cerradas que ningún inventario del PC ha confirmado. */
+export async function unconfirmedWorkdays() {
+  return (await db()).unconfirmedExports();
+}
+
 export async function getWorkdayExport(exportId: string) {
   return (await db()).getExport(exportId);
 }

@@ -11,7 +11,9 @@ import { getWorkerProfile, saveMobileBusiness } from '../utils/workerProfile';
 import { parseWorkerSetup } from '../utils/workerSetupFile';
 import type { WorkdayExport } from '../types/workforce';
 import { clearPeers, exchangeAdvances } from '../utils/advances';
-import { advanceSales, applyInventory, currentSnapshotId, getWorkdayExport, refreshProducts } from './mobileApp.service';
+import {
+  advanceSales, applyInventory, currentSnapshotId, getWorkdayExport, refreshProducts, unconfirmedWorkdays,
+} from './mobileApp.service';
 
 type Call = <T>(command: string, args?: Record<string, unknown>) => Promise<T>;
 const call: Call = (command, args = {}) => invoke('sync_folder', { command, args });
@@ -26,7 +28,12 @@ export async function pickSyncFolder(): Promise<boolean> {
     if (uri !== loadSyncState().folderUri) await call('releaseFolder', { uri }).catch(() => undefined);
     throw new Error(`Esa no es la carpeta del PC. Elige «${SYNC_ROOT}» (la que se crea al configurar Drive en el PC).`);
   }
-  patchSyncState({ folderUri: picked.uri, folderName: picked.name ?? null, lastError: null });
+  patchSyncState({
+    folderUri: picked.uri, folderName: picked.name ?? null, lastError: null,
+    lastInventoryName: null, lastInventoryKey: null,
+  });
+  // Lo cerrado antes de elegir la carpeta (o perdido) también debe subir; repetir es seguro.
+  saveQueue((await unconfirmedWorkdays()).reduce(enqueueOne, loadQueue()));
   return true;
 }
 
@@ -92,9 +99,9 @@ export async function uploadPending(force = false): Promise<FlushResult | null> 
 export async function queueAndUpload(workdays: WorkdayExport[]): Promise<FlushResult | null> {
   if (!isMobileApp() || !loadSyncState().folderUri) return null;
   saveQueue(workdays.reduce(enqueueOne, loadQueue()));
-  const result = await uploadPending(true);
-  void syncAdvances();
-  return result;
+  // El avance va primero: el PC no puede importar la jornada antes de que los demás sepan cuál es.
+  await syncAdvances();
+  return uploadPending(true);
 }
 const enqueueOne = (queue: ReturnType<typeof loadQueue>, workday: WorkdayExport) => enqueue(queue, workday);
 
@@ -108,6 +115,7 @@ export function syncAdvances(): Promise<number | null> {
     if (!folder) return null;
     const result = await exchangeAdvances(folder, getWorkerProfile().id, await advanceSales());
     if (result.changed) refreshProducts();
+    if (result.writeError) patchSyncState({ lastError: message(result.writeError) });
     return result.peers;
   }).catch(cause => {
     patchSyncState({ lastError: message(cause) });
@@ -126,6 +134,7 @@ export async function downloadUpdates(): Promise<PullResult | null> {
     const result = await pullFromFolder(folder, {
       workerId: getWorkerProfile().id,
       lastInventoryKey: () => loadSyncState().lastInventoryKey,
+      lastInventoryName: () => loadSyncState().lastInventoryName,
       currentSnapshotId,
       applyInventory,
       applySetup: text => {
@@ -155,4 +164,32 @@ export async function downloadUpdates(): Promise<PullResult | null> {
     patchSyncState({ lastDownloadAt: new Date().toISOString(), lastDownloadError: message(cause) });
     return null;
   }
+}
+
+export interface CycleResult {
+  upload: FlushResult | null;
+  download: PullResult | null;
+  others: number | null;
+}
+
+let cycle: { run: Promise<CycleResult>; force: boolean } | null = null;
+
+/**
+ * Una vuelta completa. Volver a la app no lanza varias; una pedida a mano no se
+ * conforma con la automática en curso: espera y fuerza los reintentos.
+ */
+export function syncCycle(force = false): Promise<CycleResult> {
+  if (cycle && (cycle.force || !force)) return cycle.run;
+  const previous: Promise<unknown> = cycle?.run.catch(() => undefined) ?? Promise.resolve();
+  const next = {
+    force,
+    run: previous.then(async () => {
+      const download = await downloadUpdates();
+      const others = await syncAdvances();
+      const upload = await uploadPending(force);
+      return { upload, download, others };
+    }).finally(() => { if (cycle === next) cycle = null; }),
+  };
+  cycle = next;
+  return next.run;
 }
