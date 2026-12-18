@@ -12,7 +12,7 @@ vi.mock('./mobileApp.service', () => ({
   getWorkdayExport: vi.fn(), refreshProducts: () => undefined, unconfirmedWorkdays: () => unconfirmed(),
 }));
 
-import { pickSyncFolder, syncCycle } from './driveSync.service';
+import { pickSyncFolder, syncAdvances, syncCycle } from './driveSync.service';
 import { loadQueue, loadSyncState } from '../utils/driveSync';
 
 const memory = new Map<string, string>();
@@ -50,6 +50,21 @@ describe('carpeta de sincronización del celular', () => {
     ]);
     expect(await pickSyncFolder()).toBe(true);
     expect(loadQueue().map(item => item.exportId)).toEqual(['exp-1']);
+  });
+
+  it('el aviso de los avances se quita cuando la siguiente vuelta sale bien', async () => {
+    native('CashFlow-Sync', ['jornadas', 'inventario']);
+    await pickSyncFolder();
+    const working = invoke.getMockImplementation()!;
+    invoke.mockImplementation(async (name: string, request: { command: string }) => {
+      if (request.command === 'write') throw new Error('sin espacio');
+      return working(name, request);
+    });
+    await syncAdvances();
+    expect(loadSyncState().lastAdvanceError).toBe('sin espacio');
+    invoke.mockImplementation(working);
+    await syncAdvances();
+    expect(loadSyncState().lastAdvanceError).toBeNull();
   });
 
   it('una vuelta pedida a mano no se conforma con la automática en curso', async () => {

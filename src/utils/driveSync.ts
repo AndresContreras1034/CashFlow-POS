@@ -204,6 +204,8 @@ export interface SyncState {
   lastDownloadAt: string | null;
   lastDownloadSnapshotId: string | null;
   lastError: string | null;
+  /** Falló el intercambio de avances (null si la última vuelta salió bien). */
+  lastAdvanceError: string | null;
   /** Nombre del último inventario aplicado y huella de su contenido. */
   lastInventoryName: string | null;
   lastInventoryKey: string | null;
@@ -216,7 +218,7 @@ export interface SyncState {
 
 const EMPTY: SyncState = {
   folderUri: null, folderName: null, lastUploadAt: null, lastUploadFile: null,
-  lastDownloadAt: null, lastDownloadSnapshotId: null, lastError: null,
+  lastDownloadAt: null, lastDownloadSnapshotId: null, lastError: null, lastAdvanceError: null,
   lastInventoryName: null, lastInventoryKey: null, lastInventoryAppliedAt: null,
   lastInventoryGeneratedOn: null, lastDownloadError: null,
 };
