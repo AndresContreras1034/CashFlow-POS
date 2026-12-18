@@ -53,6 +53,12 @@ Stock mostrado = stock de la última foto − ventas que esa foto aún no descue
 
 Para vendedores que venden del **mismo inventario**. Cada celular sobrescribe `avances/Avance_<vendedor_id>.json` con sus ventas sin descontar y las de los últimos 14 días, y resta las de los demás que su propio inventario no incluye. Ocurre al abrir la app, al volver a ella, al cerrar la jornada, con «Sincronizar ahora» y cada hora con la app abierta (no en segundo plano). No es en vivo: dos vendedores todavía pueden vender la última unidad. Un avance de más de 7 días se ignora. No va firmado y el PC no lo importa.
 
+## Protecciones
+
+- Un inventario con fecha y hora anteriores al aplicado no lo reemplaza. Si el reloj del PC retrocedió, volver a elegir la carpeta lo desbloquea.
+- Al elegir la carpeta se encolan las jornadas que el PC no ha confirmado.
+- El avance se publica antes de subir la jornada.
+
 ## Limitaciones conocidas
 
 - El proveedor de Drive en SAF puede no soportar renombrar: en ese caso el plugin escribe el nombre final y borra el `.part`, y hay una ventana corta en la que el PC podría ver el archivo a medias. El PC debe validar JSON y firma y reintentar si falla.
