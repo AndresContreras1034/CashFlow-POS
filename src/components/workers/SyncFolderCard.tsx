@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
-  downloadUpdates, forgetSyncFolder, pickSyncFolder, uploadPending,
+  downloadUpdates, forgetSyncFolder, pickSyncFolder, syncAdvances, uploadPending,
 } from '../../services/driveSync.service';
+import { SYNC_EVERY_MS } from '../../utils/advances';
 import { errorMessage } from '../../utils/audit';
 import { loadQueue, loadSyncState, SYNC_STATE_CHANGED, uploadStatusText } from '../../utils/driveSync';
 import { isMobileApp } from '../../utils/mobileMode';
@@ -9,16 +10,21 @@ import { isMobileApp } from '../../utils/mobileMode';
 const when = (iso: string | null) =>
   iso ? new Date(iso).toLocaleString('es-CO', { dateStyle: 'medium', timeStyle: 'short' }) : 'Nunca';
 
-/** Al abrir la app, al volver la red y al volver a la app: sube lo pendiente y baja el inventario más reciente. */
+/**
+ * Al abrir la app, al volver la red o a la app y cada hora mientras está abierta:
+ * baja el inventario, sube lo pendiente e intercambia avances con los demás.
+ */
 export function useDriveSync(): void {
   useEffect(() => {
     if (!isMobileApp()) return undefined;
-    const run = () => { void downloadUpdates().then(() => uploadPending()); };
+    const run = () => { void downloadUpdates().then(() => uploadPending()).then(() => syncAdvances()); };
     run();
+    const hourly = setInterval(run, SYNC_EVERY_MS);
     const onVisible = () => { if (document.visibilityState === 'visible') run(); };
     globalThis.addEventListener('online', run);
     document.addEventListener('visibilitychange', onVisible);
     return () => {
+      clearInterval(hourly);
       globalThis.removeEventListener('online', run);
       document.removeEventListener('visibilitychange', onVisible);
     };
@@ -108,6 +114,7 @@ export function SyncFolderCard({ version }: { version?: unknown }) {
             onClick={() => void run(async () => {
               const up = await uploadPending(true);
               const down = await downloadUpdates();
+              const others = await syncAdvances();
               const sent = up?.uploaded.length ?? 0;
               const inventory = {
                 applied: ` Inventario nuevo aplicado (${down?.inventoryName}).`,
@@ -115,7 +122,7 @@ export function SyncFolderCard({ version }: { version?: unknown }) {
                 missing: ' No hay inventario publicado en la carpeta.',
                 error: ' No se pudo bajar el inventario (ver el aviso).',
               }[down?.inventory ?? 'missing'];
-              return `Sincronizado: ${sent} archivo(s) guardado(s) en Drive; llegarán al PC cuando Drive los suba.${inventory}`;
+              return `Sincronizado: ${sent} archivo(s) guardado(s) en Drive; llegarán al PC cuando Drive los suba.${inventory}${others ? ` Se restaron las ventas de ${others} vendedor(es) más.` : ''}`;
             })}
           >
             Sincronizar ahora

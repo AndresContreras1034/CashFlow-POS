@@ -1,7 +1,7 @@
 /** Puente con la carpeta de sincronización (Android, Storage Access Framework) y orquestación de subida/bajada. */
 import { invoke } from '@tauri-apps/api/core';
 import {
-  SYNC_ROOT, enqueue, flushQueue, loadQueue, loadSyncState, patchSyncState, pullFromFolder, saveQueue, signedContent,
+  SYNC_ROOT, enqueue, flushQueue, loadQueue, looksLikeSyncFolder, pickExistingDir, loadSyncState, patchSyncState, pullFromFolder, saveQueue, signedContent,
   type FlushResult, type FolderEntry, type PullResult, type SyncFolder,
 } from '../utils/driveSync';
 import { isMobileApp } from '../utils/mobileMode';
@@ -10,7 +10,8 @@ import { saveAdminEmail } from '../utils/workdayFile';
 import { getWorkerProfile, saveMobileBusiness } from '../utils/workerProfile';
 import { parseWorkerSetup } from '../utils/workerSetupFile';
 import type { WorkdayExport } from '../types/workforce';
-import { applyInventory, currentSnapshotId, getWorkdayExport } from './mobileApp.service';
+import { clearPeers, exchangeAdvances } from '../utils/advances';
+import { advanceSales, applyInventory, currentSnapshotId, getWorkdayExport, refreshProducts } from './mobileApp.service';
 
 type Call = <T>(command: string, args?: Record<string, unknown>) => Promise<T>;
 const call: Call = (command, args = {}) => invoke('sync_folder', { command, args });
@@ -19,6 +20,12 @@ const call: Call = (command, args = {}) => invoke('sync_folder', { command, args
 export async function pickSyncFolder(): Promise<boolean> {
   const picked = await call<{ uri?: string; name?: string }>('pickFolder');
   if (!picked?.uri) return false;
+  const { uri } = picked;
+  const list = async (path: string[]) => (await call<{ entries: FolderEntry[] }>('list', { uri, path })).entries;
+  if (!await looksLikeSyncFolder({ list }, picked.name ?? '')) {
+    if (uri !== loadSyncState().folderUri) await call('releaseFolder', { uri }).catch(() => undefined);
+    throw new Error(`Esa no es la carpeta del PC. Elige «${SYNC_ROOT}» (la que se crea al configurar Drive en el PC).`);
+  }
   patchSyncState({ folderUri: picked.uri, folderName: picked.name ?? null, lastError: null });
   return true;
 }
@@ -27,6 +34,8 @@ export const forgetSyncFolder = async (): Promise<void> => {
   const { folderUri } = loadSyncState();
   if (folderUri) await call('releaseFolder', { uri: folderUri }).catch(() => undefined);
   patchSyncState({ folderUri: null, folderName: null });
+  clearPeers();
+  refreshProducts();
 };
 
 /** La carpeta elegida; si dentro hay una `CashFlow-Sync`, se trabaja en ella. */
@@ -38,15 +47,16 @@ async function openFolder(): Promise<SyncFolder | null> {
   const raw: SyncFolder = {
     list: async path => (await native<{ entries: FolderEntry[] }>('list', path)).entries,
     read: async (path, name) => (await native<{ content: string }>('read', path, { name })).content,
-    write: async (path, name, content) => (await native<{ result: 'created' | 'exists' }>('write', path, { name, content })).result,
+    write: async (path, name, content, replace = false) =>
+      (await native<{ result: 'created' | 'exists' }>('write', path, { name, content, replace })).result,
   };
-  const inside = (await raw.list([])).some(entry => entry.isDir && entry.name === SYNC_ROOT);
+  const inside = pickExistingDir(await raw.list([]), SYNC_ROOT);
   if (!inside) return raw;
-  const under = (path: string[]) => [SYNC_ROOT, ...path];
+  const under = (path: string[]) => [inside.name, ...path];
   return {
     list: path => raw.list(under(path)),
     read: (path, name) => raw.read(under(path), name),
-    write: (path, name, content) => raw.write(under(path), name, content),
+    write: (path, name, content, replace) => raw.write(under(path), name, content, replace),
   };
 }
 
@@ -82,9 +92,30 @@ export async function uploadPending(force = false): Promise<FlushResult | null> 
 export async function queueAndUpload(workdays: WorkdayExport[]): Promise<FlushResult | null> {
   if (!isMobileApp() || !loadSyncState().folderUri) return null;
   saveQueue(workdays.reduce(enqueueOne, loadQueue()));
-  return uploadPending(true);
+  const result = await uploadPending(true);
+  void syncAdvances();
+  return result;
 }
 const enqueueOne = (queue: ReturnType<typeof loadQueue>, workday: WorkdayExport) => enqueue(queue, workday);
+
+let advancing: Promise<unknown> = Promise.resolve();
+
+/** Publica las ventas propias y resta las de los demás vendedores. Uno a la vez. */
+export function syncAdvances(): Promise<number | null> {
+  const run = advancing.then(async () => {
+    if (!isMobileApp() || !loadSyncState().folderUri) return null;
+    const folder = await openFolder();
+    if (!folder) return null;
+    const result = await exchangeAdvances(folder, getWorkerProfile().id, await advanceSales());
+    if (result.changed) refreshProducts();
+    return result.peers;
+  }).catch(cause => {
+    patchSyncState({ lastError: message(cause) });
+    return null;
+  });
+  advancing = run;
+  return run;
+}
 
 /** Al abrir la app: toma el inventario y la configuración más recientes de la carpeta. */
 export async function downloadUpdates(): Promise<PullResult | null> {
