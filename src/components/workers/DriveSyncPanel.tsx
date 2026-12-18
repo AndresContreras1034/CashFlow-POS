@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { open as openDialog } from '@tauri-apps/plugin-dialog';
 import {
-  describePublish, getDriveStatus, isValidPublishTime, pendingDriveFiles, publishDriveNow, setDrivePublishSchedule, setDriveRoot,
+  cleanDriveNow, describePublish, getDriveStatus, isValidPublishTime, pendingDriveFiles, publishDriveNow, setDrivePublishSchedule, setDriveRoot,
   type DriveStatus,
 } from '../../services/driveSync.service';
 import { getWorkdaySyncPolicy, setWorkdaySyncPolicy, type WorkdaySyncPolicy } from '../../services/workdayImport.service';
@@ -72,6 +72,16 @@ export function DriveSyncPanel({ status, busy, onChange, onScan, onLoad }: Props
     }
   };
 
+  const cleanNow = async () => {
+    setProblem(null);
+    try {
+      await cleanDriveNow();
+      onChange(await getDriveStatus());
+    } catch (cause) {
+      setProblem(text(cause));
+    }
+  };
+
   const saveSchedule = async (daily: boolean, time: string) => {
     if (!isValidPublishTime(time)) return;
     try {
@@ -127,6 +137,15 @@ export function DriveSyncPanel({ status, busy, onChange, onScan, onLoad }: Props
               </label>
             </div></li>
           </ul>
+          <ul className="sync-list">
+            <li><div>
+              <strong>Espacio en Drive: {((status?.folderBytes ?? 0) / 1_048_576).toFixed(1)} MB</strong>
+              <small>Cada día se borra lo archivado hace más de 30 días y las jornadas procesadas o rechazadas hace más de 90.</small>
+              <small>
+                {status?.lastCleanupAt ? `Última limpieza: ${when(status.lastCleanupAt)} · ${status.lastCleanupSummary}` : 'Aún no se ha limpiado'}
+              </small>
+            </div></li>
+          </ul>
           {publishNotice && <p className="sync-notice" role="status">{publishNotice}</p>}
           {policy && !policy.require_signature && (
             <p className="sync-impact">
@@ -141,6 +160,7 @@ export function DriveSyncPanel({ status, busy, onChange, onScan, onLoad }: Props
             <button type="button" className="workers-button" disabled={publishing} onClick={() => void publishNow()}>
               {publishing ? 'Publicando…' : 'Publicar ahora'}
             </button>
+            <button type="button" className="workers-button" onClick={() => void cleanNow()}>Limpiar ahora</button>
             <button type="button" className="workers-button" disabled={busy} onClick={() => void onScan()}>Revisar ahora</button>
             <button type="button" className="workers-button" onClick={() => void choose()}>Cambiar carpeta</button>
             <button type="button" className="workers-button" onClick={() => void disable()}>Desactivar</button>

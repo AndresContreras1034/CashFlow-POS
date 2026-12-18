@@ -22,6 +22,9 @@ export interface DriveStatus {
   lastPublishAt: string | null;
   lastPublishSummary: string | null;
   lastPublishError: string | null;
+  folderBytes: number;
+  lastCleanupAt: string | null;
+  lastCleanupSummary: string | null;
 }
 
 export interface PublishReport { published: string[]; unchanged: number; archived: number; errors: string[] }
@@ -53,6 +56,7 @@ export const fetchDriveFiles = (): Promise<DriveFile[]> => invoke('drive_sync_fe
 export const ackDriveFiles = (acks: DriveAck[]): Promise<DriveAckResult[]> => invoke('drive_sync_ack', { acks });
 
 export const publishDriveNow = (): Promise<PublishReport> => invoke('drive_sync_publish_now');
+export const cleanDriveNow = (): Promise<unknown> => invoke('drive_sync_cleanup_now');
 export const setDrivePublishSchedule = (daily: boolean, time: string): Promise<DriveStatus> =>
   invoke('drive_sync_set_publish_schedule', { daily, time });
 
