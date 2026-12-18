@@ -14,6 +14,7 @@
  * `customers` y `visits` usan los mismos nombres de columna que la base del
  * administrador, para que la información viaje sin traducciones.
  */
+import { loadPeers, peerSold, type Advance, type AdvanceSale } from '../utils/advances';
 import type { BackupHeader, BackupRow, BackupSource } from '../utils/backupFile';
 import type { CreateSaleDto, SaleDetail, VoidSaleDto } from '../types';
 import type { WorkdayExport, WorkerProfile } from '../types/workforce';
@@ -244,6 +245,12 @@ const PRODUCTS_WITH_STOCK = `
   WITH latest AS MATERIALIZED (
     SELECT payload FROM snapshots ORDER BY id DESC LIMIT 1
   ),
+  partial AS MATERIALIZED (
+    SELECT q.value AS shift_id FROM latest, json_each(latest.payload, '$.partial_shift_ids') q
+  ),
+  unapplied AS MATERIALIZED (
+    SELECT u.value AS sale_key FROM latest, json_each(latest.payload, '$.unapplied_sale_ids') u
+  ),
   snap AS MATERIALIZED (
     SELECT json_extract(j.value, '$.barcode') AS barcode,
            json_extract(j.value, '$.stock') AS stock,
@@ -259,6 +266,12 @@ const PRODUCTS_WITH_STOCK = `
     ${UNSENT_IDS}
     UNION ALL
     SELECT sale_id FROM sent_sales WHERE shift_id NOT IN (SELECT shift_id FROM applied)
+      AND shift_id NOT IN (SELECT shift_id FROM partial)
+    UNION ALL
+    -- Jornada recibida, pero esta venta en concreto no se descontó.
+    SELECT sale_id FROM sent_sales
+    WHERE shift_id IN (SELECT shift_id FROM partial)
+      AND 'sale-' || shift_id || '-' || sale_id IN (SELECT sale_key FROM unapplied)
   ),
   pending AS MATERIALIZED (
     SELECT json_extract(i.value, '$.variant_id') AS variant_id,
@@ -269,7 +282,8 @@ const PRODUCTS_WITH_STOCK = `
     GROUP BY 1
   )
   SELECT p.id, p.barcode, p.name, p.price,
-         COALESCE(snap.stock, 0) - COALESCE(pending.quantity, 0) AS stock
+         COALESCE(snap.stock, 0) - COALESCE(pending.quantity, 0) AS stock,
+         (snap.barcode IS NOT NULL OR NOT EXISTS (SELECT 1 FROM latest)) AS in_snapshot
   FROM products p
   LEFT JOIN snap ON snap.barcode = p.barcode
   LEFT JOIN pending ON pending.variant_id = p.id
@@ -295,11 +309,60 @@ export interface SalesPage {
 export const reportKey = (report: WorkerStoreReport): string =>
   `${report.report_date}:${report.store_id}:${report.submitted_at}`;
 
-export async function openMobileDb(db: SqlDb) {
+/** Ventas para el avance: las que el PC no ha descontado y las recientes ($1 = desde cuándo). */
+const ADVANCE_SALES = `
+  WITH latest AS MATERIALIZED (SELECT payload FROM snapshots ORDER BY id DESC LIMIT 1)
+  SELECT s.id, m.shift_id, s.data
+  FROM sales s LEFT JOIN sent_sales m ON m.sale_id = s.id
+  WHERE json_extract(s.data, '$.status') = 'completed' AND (
+    m.shift_id IS NULL
+    OR julianday(json_extract(s.data, '$.created_at')) >= julianday($1)
+    OR m.shift_id NOT IN (
+      SELECT a.value FROM latest, json_each(latest.payload, '$.applied_shift_ids') a
+      UNION ALL SELECT q.value FROM latest, json_each(latest.payload, '$.partial_shift_ids') q)
+    OR 'sale-' || m.shift_id || '-' || s.id IN (
+      SELECT u.value FROM latest, json_each(latest.payload, '$.unapplied_sale_ids') u))
+  ORDER BY s.id`;
+/** Quien vende pudo quedarse con un inventario viejo: se le siguen mandando estos días. */
+const ADVANCE_DAYS = 14;
+
+export async function openMobileDb(db: SqlDb, peers: () => Advance[] = loadPeers) {
   const schemaVersion = await migrate(db);
   const serial = serialQueue();
 
-  const listProducts = () => db.select<MobileProduct[]>(PRODUCTS_WITH_STOCK);
+  /** Todos, también los que el PC ya no envía: hacen falta sus códigos al cerrar la jornada. */
+  const allProducts = () => db.select<(MobileProduct & { in_snapshot: number })[]>(PRODUCTS_WITH_STOCK);
+  /** Los que se pueden vender: los del último inventario del PC. */
+  const listProducts = async (): Promise<MobileProduct[]> => {
+    const list = (await allProducts())
+      .filter(product => product.in_snapshot)
+      .map(({ in_snapshot: _, ...product }) => product);
+    const others = peers();
+    if (others.length === 0) return list;
+    const [row] = await db.select<{ payload: string }[]>('SELECT payload FROM snapshots ORDER BY id DESC LIMIT 1');
+    const snapshot = JSON.parse(row?.payload ?? '{}') as Record<string, string[] | undefined>;
+    const sold = peerSold(others, {
+      applied: new Set(snapshot.applied_shift_ids),
+      partial: new Set(snapshot.partial_shift_ids),
+      unapplied: new Set(snapshot.unapplied_sale_ids),
+    });
+    return list.map(product => ({ ...product, stock: product.stock - (sold.get(product.barcode) ?? 0) }));
+  };
+
+  /** Lo que este celular publica para que los demás lo resten. */
+  async function advanceSales(now: Date = new Date()): Promise<AdvanceSale[]> {
+    const since = new Date(now.getTime() - ADVANCE_DAYS * 86_400_000).toISOString();
+    const rows = await db.select<{ id: number; shift_id: string | null; data: string }[]>(ADVANCE_SALES, [since]);
+    const barcodes = new Map((await allProducts()).map(product => [product.id, product.barcode]));
+    return rows.map(row => ({
+      key: row.shift_id ? `sale-${row.shift_id}-${row.id}` : `local-${row.id}`,
+      shift_id: row.shift_id,
+      items: (JSON.parse(row.data) as SaleDetail).items.flatMap(item => {
+        const barcode = barcodes.get(item.variant_id);
+        return barcode ? [{ barcode, quantity: item.quantity }] : [];
+      }),
+    }));
+  }
 
   const toSale = (row: { id: number; data: string }): SaleDetail => {
     const sale = JSON.parse(row.data) as SaleDetail;
@@ -702,7 +765,7 @@ export async function openMobileDb(db: SqlDb) {
   ): Promise<WorkdayExport[]> {
     const { sales, reports: unsentReports } = await pendingWork(reports);
     const barcodes = Object.fromEntries(
-      (await listProducts()).map(product => [product.id, product.barcode]),
+      (await allProducts()).map(product => [product.id, product.barcode]),
     );
     const workdays = buildMobileWorkdays({
       worker,
@@ -742,7 +805,7 @@ export async function openMobileDb(db: SqlDb) {
     workerId?: string,
   ): Promise<{ generatedOn: string; updated: number; withoutPrice: string[] }> {
     const snapshot = parseInventorySnapshot(raw);
-    const known = new Set((await listProducts()).map(product => product.barcode));
+    const known = new Set((await allProducts()).map(product => product.barcode));
     const withoutPrice: string[] = [];
     let updated = 0;
     for (const entry of snapshot.products) {
@@ -1014,7 +1077,7 @@ export async function openMobileDb(db: SqlDb) {
 
   return {
     exportBackup, streamBackup, restoreBackup, restoreFrom, isRestoreIncomplete,
-    listProducts, listSales, listSalesPage, getSale, createSale, voidSale,
+    advanceSales, listProducts, listSales, listSalesPage, getSale, createSale, voidSale,
     pendingWork, lastExport, unconfirmedExports, listExports, getExport, workerIdConflict, rememberWorkerId, closeWorkday, applyInventory, latestSnapshotId,
     listStores, saveStore, listReports, countReports, saveReports,
   };

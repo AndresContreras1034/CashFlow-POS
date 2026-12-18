@@ -1,6 +1,7 @@
 // Respaldo comprimido contra un SQLite real: ida y vuelta, y archivos dañados.
 // @ts-expect-error El proyecto no incluye los tipos de Node.
 import { DatabaseSync } from 'node:sqlite';
+import type { peerSold } from '../utils/advances';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { MOCK_STORES } from '../test/fixtures';
 import { encodeBackup, openBackupFile, writeParts } from '../utils/backupFile';
@@ -87,6 +88,72 @@ const gzip = (text: string) => new Response(
 const gunzip = (file: Blob) => new Response(
   file.stream().pipeThrough(new DecompressionStream('gzip')),
 ).text();
+
+describe('stock tras bajar el inventario del PC', () => {
+  const product = (barcode: string, stock: number) => ({ barcode, name: barcode, stock, price: 1000 });
+  const snapshot = (products: unknown[], extra: Record<string, unknown> = {}) => ({
+    type: 'inventory_snapshot', schema_version: 1, generated_on: '2026-12-09', applied_shift_ids: [] as string[],
+    products, ...extra,
+  });
+  const sell = (db: Db, key: string, id: number, quantity: number) => db.createSale({
+    idempotency_key: key,
+    items: [{ variant_id: id, quantity }],
+    payments: [{ method: 'cash', amount: 1000 * quantity }],
+    created_by: worker.name,
+  }, MOCK_STORES[0].id);
+
+  it('solo vuelve a restar las ventas que el PC no descontó', async () => {
+    const db = await openMobileDb(memoryDb());
+    await db.applyInventory(snapshot([product('a', 10)]));
+    const [{ id }] = await db.listProducts();
+    await sell(db, 'k1', id, 2);
+    await sell(db, 'k2', id, 3);
+    const [workday] = await db.closeWorkday(worker, [], [MOCK_STORES[0]], NOW);
+    const rejected = workday.sales.find(sale => sale.items[0].quantity === 3)!;
+    // El PC descontó la venta de 2 (10 - 2 = 8) y rechazó la de 3.
+    await db.applyInventory(snapshot([product('a', 8)], {
+      partial_shift_ids: [workday.shift.id], unapplied_sale_ids: [rejected.id],
+    }));
+    expect((await db.listProducts())[0].stock).toBe(5);
+  });
+
+  it('dos celulares se restan las ventas mediante sus avances, sin contar dos veces', async () => {
+    const seller = await openMobileDb(memoryDb());
+    let shared: Parameters<typeof peerSold>[0] = [];
+    const other = await openMobileDb(memoryDb(), () => shared);
+    const stockOfOther = async () => (await other.listProducts())[0].stock;
+    await seller.applyInventory(snapshot([product('a', 10)]));
+    await other.applyInventory(snapshot([product('a', 10)]));
+    const publish = async () => {
+      shared = [{
+        format: 'cashflow-advance', format_version: 1, worker_id: 'w2',
+        generated_at: new Date().toISOString(), sales: await seller.advanceSales(),
+      }];
+    };
+    const [{ id }] = await seller.listProducts();
+    await sell(seller, 'k1', id, 4);
+    await publish();
+    expect(await stockOfOther()).toBe(6);
+    const [workday] = await seller.closeWorkday(worker, [], [MOCK_STORES[0]], NOW);
+    await publish();
+    expect(await stockOfOther()).toBe(6);
+    // El PC la importa: quien baja ese inventario ya no la resta otra vez.
+    await other.applyInventory(snapshot([product('a', 6)], { applied_shift_ids: [workday.shift.id] }));
+    expect(await stockOfOther()).toBe(6);
+  });
+
+  it('no ofrece productos que el PC dejó de enviar, pero conserva su código', async () => {
+    const db = await openMobileDb(memoryDb());
+    await db.applyInventory(snapshot([product('a', 5), product('b', 5)]));
+    const gone = (await db.listProducts()).find(item => item.barcode === 'b')!;
+    await sell(db, 'k1', gone.id, 1);
+    await db.applyInventory(snapshot([product('a', 5)]));
+    expect((await db.listProducts()).map(item => item.barcode)).toEqual(['a']);
+    await expect(sell(db, 'k2', gone.id, 1)).rejects.toThrow('no existe');
+    const [workday] = await db.closeWorkday(worker, [], [MOCK_STORES[0]], NOW);
+    expect(workday.sales[0].items[0].barcode).toBe('b');
+  });
+});
 
 describe('respaldo comprimido', () => {
   let sql: SqlDb;
