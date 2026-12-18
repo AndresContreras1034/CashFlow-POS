@@ -200,6 +200,9 @@ export interface InventorySnapshot {
   snapshot_id?: string;
   generated_on: string;
   applied_shift_ids: string[];
+  /** Jornadas recibidas con ventas fuera, y cuáles son. Los PC anteriores no lo envían. */
+  partial_shift_ids?: string[];
+  unapplied_sale_ids?: string[];
   products: CatalogEntry[];
   /** Tiendas asignadas en el PC, de todos los vendedores. Los PC anteriores no lo envían. */
   route_stores?: SnapshotStore[];
