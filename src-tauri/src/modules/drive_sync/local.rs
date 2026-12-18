@@ -115,6 +115,10 @@ impl SyncTransport for LocalFolderTransport {
         })
     }
 
+    fn remove(&self, relative_path: &str) -> Result<(), AppError> {
+        std::fs::remove_file(self.resolve(relative_path)?).map_err(|e| io_err("No se pudo borrar el archivo", e))
+    }
+
     fn move_verified(&self, from: &str, to: &str) -> Result<(), AppError> {
         let src = self.resolve(from)?;
         let dst = self.resolve(to)?;

@@ -5,20 +5,35 @@ use std::collections::HashMap;
 use super::transport::RemoteEntry;
 use super::{DIR_JORNADAS, MAX_FILE_BYTES};
 
-/// Nombre de carpeta/archivo de un vendedor, igual que en el celular: todo lo
-/// que no sea `A-Za-z0-9._-` pasa a `_`. Se usa al publicar por vendedor.
+/// Nombre de carpeta/archivo de un vendedor, igual que `safeId` en el celular:
+/// cada carácter fuera de `A-Za-z0-9._-` pasa a `_`, y también cada grupo de
+/// dos o más puntos y un punto inicial. Se usa al publicar por vendedor.
 pub fn vendor_folder(worker_id: &str) -> String {
-    worker_id
+    let chars: Vec<char> = worker_id
+        .trim()
         .chars()
         .map(|c| if c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-') { c } else { '_' })
-        .collect()
+        .collect();
+    let mut out = String::new();
+    let mut i = 0;
+    while i < chars.len() {
+        let dots = chars[i..].iter().take_while(|c| **c == '.').count();
+        if dots >= 2 || (dots == 1 && i == 0) {
+            out.push('_');
+        } else {
+            out.push(chars[i]);
+        }
+        i += dots.max(1);
+    }
+    out
 }
 
 /// Valida el `vendedor_id` de una carpeta recibida: solo `A-Za-z0-9._-`, sin
 /// `..` ni nombres que empiecen por punto (el celular ya sustituyó el resto).
 pub fn sanitize_vendor_id(id: &str) -> Option<String> {
     let ok = !id.is_empty()
-        && id.len() <= 64
+        // El PC admite IDs de hasta 100 caracteres.
+        && id.len() <= 100
         && !id.starts_with('.')
         && !id.contains("..")
         && id.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'));
@@ -115,6 +130,12 @@ mod tests {
         }
         assert_eq!(vendor_folder("Juan Pérez/1"), "Juan_P_rez_1");
         assert_eq!(vendor_folder("w-1.a_b"), "w-1.a_b");
+        // Mismos resultados que las pruebas de `safeId` en el celular.
+        assert_eq!(vendor_folder("Iv\u{e1}n \u{d1}"), "Iv_n__");
+        assert_eq!(vendor_folder("../x/y"), "__x_y");
+        assert_eq!(vendor_folder(".a..b"), "_a_b");
+        assert!(sanitize_vendor_id(&"a".repeat(100)).is_some());
+        assert!(sanitize_vendor_id(&"a".repeat(101)).is_none());
     }
 
     #[test]

@@ -21,4 +21,6 @@ pub trait SyncTransport: Send + Sync {
     /// Copia, verifica el SHA-256 y solo entonces borra el origen. Si la
     /// copia falla, el origen no se toca.
     fn move_verified(&self, from: &str, to: &str) -> Result<(), AppError>;
+    /// Borra un archivo (limpieza del historial).
+    fn remove(&self, relative_path: &str) -> Result<(), AppError>;
 }

@@ -1,5 +1,6 @@
 use tauri::{AppHandle, State};
 
+use super::cleanup::{self, CleanupReport};
 use super::publish::{self, PublishReport};
 use super::service::{self, AckResult, DriveAck, DriveFile, DriveStatus};
 use crate::db::DbPool;
@@ -40,6 +41,12 @@ pub async fn drive_sync_ack(pool: State<'_, DbPool>, acks: Vec<DriveAck>) -> Res
 #[tauri::command]
 pub async fn drive_sync_publish_now(pool: State<'_, DbPool>) -> Result<PublishReport, String> {
     publish::publish_all(&pool, "manual").await.map_err(text)
+}
+
+/// «Limpiar ahora»: borra el historial vencido de la carpeta.
+#[tauri::command]
+pub async fn drive_sync_cleanup_now(pool: State<'_, DbPool>) -> Result<CleanupReport, String> {
+    cleanup::run(&pool).await.map_err(text)
 }
 
 /// Hora diaria de publicación (`HH:MM`) y si está activa.
