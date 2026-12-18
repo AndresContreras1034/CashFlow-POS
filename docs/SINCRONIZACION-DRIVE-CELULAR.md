@@ -46,7 +46,12 @@ Stock mostrado = stock de la última foto − ventas que esa foto aún no descue
 - Venta sin enviar: se sigue restando localmente; bajar una foto nueva no la borra ni la toca. No se pierde.
 - Jornada enviada y ya importada por el PC (su `shift_id` está en `applied_shift_ids` de la foto): no se vuelve a restar, porque la foto ya la trae. No hay doble descuento.
 - Jornada enviada pero aún no importada por el PC: se sigue restando localmente hasta que el PC la importe y publique.
+- Venta rechazada por el PC en una jornada recibida (`unapplied_sale_ids`): se sigue restando, solo esa.
 - Riesgos: la foto solo evita el doble descuento si el PC la publica después de importar la jornada. Una venta en una jornada que nunca se cierra/envía no llega al PC (solo queda local). Si se borra la base del celular (o se reinstala) se pierden las ventas sin enviar: guardar el respaldo/jornada antes.
+
+## Avances entre celulares
+
+Para vendedores que venden del **mismo inventario**. Cada celular sobrescribe `avances/Avance_<vendedor_id>.json` con sus ventas sin descontar y las de los últimos 14 días, y resta las de los demás que su propio inventario no incluye. Ocurre al abrir la app, al volver a ella, al cerrar la jornada, con «Sincronizar ahora» y cada hora con la app abierta (no en segundo plano). No es en vivo: dos vendedores todavía pueden vender la última unidad. Un avance de más de 7 días se ignora. No va firmado y el PC no lo importa.
 
 ## Limitaciones conocidas
 
