@@ -109,17 +109,25 @@ export default function Sales() {
     if (!phone) return undefined;
     const reload = () => {
       void searchVariants('')
-        .then(variants => {
-          setCatalog(variants);
-          const stock = new Map(variants.map(variant => [variant.id, variant.stock]));
-          setCart(lines => lines.map(line => ({ ...line, stock: stock.get(line.variant_id) ?? line.stock })));
-        })
+        .then(setCatalog)
         .catch(catalogError => setError(String(catalogError)));
     };
     reload();
     window.addEventListener(PRODUCTS_CHANGED, reload);
     return () => window.removeEventListener(PRODUCTS_CHANGED, reload);
   }, [phone, lastSaleId]);
+
+  // Una venta a medio armar toma las existencias y precios nuevos: se guarda con estos.
+  useEffect(() => {
+    if (!phone) return;
+    const current = new Map(catalog.map(variant => [variant.id, variant]));
+    const repriced = cart.some(line => (current.get(line.variant_id)?.price ?? line.unit_price) !== line.unit_price);
+    setCart(lines => lines.map(line => {
+      const variant = current.get(line.variant_id);
+      return variant ? { ...line, stock: variant.stock, unit_price: variant.price } : line;
+    }));
+    if (repriced) setNotice('Cambió el precio de un producto del carrito. Revisa el total antes de cobrar.');
+  }, [catalog]); // solo al llegar productos nuevos
 
   useEffect(() => {
     setSelectedStoreId(current =>
