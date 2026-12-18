@@ -19,4 +19,5 @@ pub const DIR_INVENTARIO: &str = "inventario";
 pub const DIR_PROCESADAS: &str = "procesadas";
 pub const DIR_RECHAZADAS: &str = "rechazadas";
 /// Tope de tamaño de un archivo de jornada.
-pub const MAX_FILE_BYTES: u64 = 1024 * 1024;
+/// Holgado: una jornada con miles de ventas no debe quedarse fuera.
+pub const MAX_FILE_BYTES: u64 = 8 * 1024 * 1024;

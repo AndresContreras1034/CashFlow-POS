@@ -26,7 +26,7 @@ CashFlow-Sync/
 ## Lo que hace el PC
 
 - Escáner en segundo plano: arranque + 30 s, cada 5 min, y al abrir Trabajadores / «Revisar ahora».
-- Solo mira `jornadas/<vendedor>/*.json`. Ignora `.part`, `.tmp`, `.crdownload`, ocultos y todo lo que no termine exactamente en `.json`. Tope 1 MB.
+- Solo mira `jornadas/<vendedor>/*.json`. Ignora `.part`, `.tmp`, `.crdownload`, ocultos y todo lo que no termine exactamente en `.json`. Tope 8 MB.
 - Descarta archivos «solo en línea» (placeholders de Drive) hasta que se descarguen.
 - Quietud: un archivo se toma cuando su tamaño y fecha de modificación no cambiaron durante un ciclo completo.
 - Un archivo que no parsea como JSON no se registra ni se rechaza: se reintenta; tras 3 ciclos estables rotos se entrega para que la vista previa lo marque inválido.
