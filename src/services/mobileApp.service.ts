@@ -366,7 +366,7 @@ export const STORES_CHANGED = 'cashflow:stores';
 
 export async function applyInventory(raw: unknown) {
   const result = await (await db()).applyInventory(raw, getWorkerProfile().id);
-  invalidateProducts();
+  refreshProducts();
   globalThis.dispatchEvent?.(new Event(STORES_CHANGED));
   return result;
 }

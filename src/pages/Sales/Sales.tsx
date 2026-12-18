@@ -2,6 +2,7 @@ import { useState, useRef, useCallback, useEffect, useMemo } from 'react';
 import { errorMessage } from '../../utils/audit';
 import type { CreateSalePaymentDto, PaymentMethod, VariantWithProduct } from '../../types';
 import { findByBarcode, searchVariants, getVariant } from '../../services/inventory.service';
+import { PRODUCTS_CHANGED } from '../../services/mobileApp.service';
 import { createSale } from '../../services/sales.service';
 import { printSaleTicket } from '../../services/billing.service';
 import { getCustomer } from '../../services/customers.service';
@@ -102,12 +103,22 @@ export default function Sales() {
     }
   }, []);
 
-  // En el celular los productos se ven sin buscar; se recargan tras cada venta por el stock.
+  // En el celular los productos se ven sin buscar; se recargan tras cada venta por el stock
+  // y cuando la sincronización trae un inventario o ventas de otros.
   useEffect(() => {
-    if (!phone) return;
-    void searchVariants('')
-      .then(setCatalog)
-      .catch(catalogError => setError(String(catalogError)));
+    if (!phone) return undefined;
+    const reload = () => {
+      void searchVariants('')
+        .then(variants => {
+          setCatalog(variants);
+          const stock = new Map(variants.map(variant => [variant.id, variant.stock]));
+          setCart(lines => lines.map(line => ({ ...line, stock: stock.get(line.variant_id) ?? line.stock })));
+        })
+        .catch(catalogError => setError(String(catalogError)));
+    };
+    reload();
+    window.addEventListener(PRODUCTS_CHANGED, reload);
+    return () => window.removeEventListener(PRODUCTS_CHANGED, reload);
   }, [phone, lastSaleId]);
 
   useEffect(() => {
