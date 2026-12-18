@@ -2,6 +2,7 @@
 //! escritorio). Este módulo solo transporta archivos: nunca importa ventas.
 //! La importación sigue siendo la de Trabajadores, con confirmación humana.
 
+pub mod cleanup;
 pub mod handlers;
 pub mod local;
 pub mod publish;

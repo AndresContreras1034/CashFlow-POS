@@ -193,6 +193,21 @@ pub fn build_outputs(snapshot: &Value, workers: &[Worker], business: &Business, 
     outputs
 }
 
+/// Dos IDs que dan la misma carpeta compartirían inventario y tiendas: se avisa.
+fn folder_collisions(workers: &[Worker]) -> Vec<String> {
+    let mut owners: HashMap<String, &str> = HashMap::new();
+    workers
+        .iter()
+        .filter_map(|worker| {
+            let folder = vendor_folder(&worker.id);
+            let first = *owners.entry(folder.clone()).or_insert(&worker.id);
+            (first != worker.id).then(|| {
+                format!("Los IDs «{first}» y «{}» usan la misma carpeta «{folder}»; cambia uno", worker.id)
+            })
+        })
+        .collect()
+}
+
 /// Carpeta de archivo para una carpeta publicada.
 fn archive_dir(dir: &str) -> String {
     match dir.strip_prefix(&format!("{DIR_INVENTARIO}/por_vendedor/")) {
@@ -340,8 +355,11 @@ pub async fn publish_all(pool: &PgPool, reason: &str) -> Result<PublishReport, A
         root(pool).await?;
         let snapshot = crate::modules::sales::workday_import::inventory_snapshot(pool).await?;
         let value = serde_json::to_value(&snapshot).map_err(|e| AppError::Internal(e.to_string()))?;
-        let outputs = build_outputs(&value, &load_workers(pool).await?, &load_business(pool).await?, Local::now().naive_local());
-        apply(pool, outputs).await
+        let workers = load_workers(pool).await?;
+        let outputs = build_outputs(&value, &workers, &load_business(pool).await?, Local::now().naive_local());
+        let mut report = apply(pool, outputs).await?;
+        report.errors.extend(folder_collisions(&workers));
+        Ok(report)
     }
     .await;
     record(pool, reason, &result).await;
@@ -397,10 +415,17 @@ pub fn daily_due(now: NaiveDateTime, time: &str, last: Option<chrono::NaiveDate>
     last != Some(now.date()) && (now.hour(), now.minute()) >= (h, m)
 }
 
+const RETRY_DAILY: std::time::Duration = std::time::Duration::from_secs(15 * 60);
+
+fn published_ok(result: &Result<PublishReport, AppError>) -> bool {
+    result.as_ref().is_ok_and(|report| report.errors.is_empty())
+}
+
 /// Tarea de fondo: revisa cada minuto si toca la publicación diaria.
 pub fn spawn(pool: PgPool) {
     tauri::async_runtime::spawn(async move {
         tokio::time::sleep(std::time::Duration::from_secs(45)).await;
+        let mut retry_after: Option<std::time::Instant> = None;
         loop {
             let row: Option<(bool, String, Option<chrono::NaiveDate>)> = sqlx::query_as(
                 "SELECT publish_daily, publish_time, last_daily_on FROM drive_sync_settings
@@ -412,14 +437,21 @@ pub fn spawn(pool: PgPool) {
             .flatten();
             if let Some((true, time, last)) = row {
                 let now = Local::now().naive_local();
-                if daily_due(now, &time, last) {
-                    let _ = publish_all(&pool, "hora diaria").await;
-                    let _ = sqlx::query("UPDATE drive_sync_settings SET last_daily_on = $1 WHERE id = 1")
-                        .bind(now.date())
-                        .execute(&pool)
-                        .await;
+                let waiting = retry_after.is_some_and(|at| std::time::Instant::now() < at);
+                if !waiting && daily_due(now, &time, last) {
+                    // Solo cuenta como hecha si salió bien; si no, se reintenta.
+                    if published_ok(&publish_all(&pool, "hora diaria").await) {
+                        retry_after = None;
+                        let _ = sqlx::query("UPDATE drive_sync_settings SET last_daily_on = $1 WHERE id = 1")
+                            .bind(now.date())
+                            .execute(&pool)
+                            .await;
+                    } else {
+                        retry_after = Some(std::time::Instant::now() + RETRY_DAILY);
+                    }
                 }
             }
+            super::cleanup::run_if_due(&pool).await;
             tokio::time::sleep(std::time::Duration::from_secs(60)).await;
         }
     });
@@ -493,7 +525,9 @@ mod tests {
         let w = Worker { id: "juan perez/1".into(), name: "Juan".into() };
         let out = setup_output(&w, &Business::default(), now()).unwrap();
         assert_eq!(out.dir, "configuracion/juan_perez_1");
-        assert!(setup_output(&Worker { id: "..".into(), name: "x".into() }, &Business::default(), now()).is_none());
+        assert!(setup_output(&Worker { id: "".into(), name: "x".into() }, &Business::default(), now()).is_none());
+        let dots = setup_output(&Worker { id: "..".into(), name: "x".into() }, &Business::default(), now()).unwrap();
+        assert_eq!(dots.dir, "configuracion/_");
     }
 
     #[test]
@@ -548,6 +582,21 @@ mod tests {
         // No toca la carpeta de otro vendedor.
         assert!(t.read("inventario/por_vendedor/ana/Inventario_2026-12-01_06-00.json").is_ok());
         let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn una_publicacion_con_errores_no_cuenta_como_hecha() {
+        assert!(published_ok(&Ok(PublishReport::default())));
+        let partial = PublishReport { errors: vec!["x".into()], ..Default::default() };
+        assert!(!published_ok(&Ok(partial)));
+        assert!(!published_ok(&Err(AppError::internal("x"))));
+    }
+
+    #[test]
+    fn avisa_si_dos_ids_dan_la_misma_carpeta() {
+        let w = |id: &str| Worker { id: id.into(), name: "x".into() };
+        assert_eq!(folder_collisions(&[w("a b"), w("a_b"), w("c")]).len(), 1);
+        assert!(folder_collisions(&workers()).is_empty());
     }
 
     #[test]

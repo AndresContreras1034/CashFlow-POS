@@ -58,6 +58,10 @@ pub struct DriveStatus {
     pub last_publish_at: Option<DateTime<Utc>>,
     pub last_publish_summary: Option<String>,
     pub last_publish_error: Option<String>,
+    /// Tamaño actual de la carpeta `CashFlow-Sync`.
+    pub folder_bytes: u64,
+    pub last_cleanup_at: Option<DateTime<Utc>>,
+    pub last_cleanup_summary: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -130,7 +134,19 @@ pub async fn status(pool: &PgPool) -> Result<DriveStatus, AppError> {
             .fetch_all(pool)
             .await?;
     let count = |s: &str| counts.iter().find(|(k, _)| k == s).map_or(0, |(_, n)| *n);
+    let (last_cleanup_at, last_cleanup_summary): (Option<DateTime<Utc>>, Option<String>) =
+        sqlx::query_as("SELECT last_cleanup_at, last_cleanup_summary FROM drive_sync_settings WHERE id = 1")
+            .fetch_one(pool)
+            .await?;
+    let folder_bytes = root.as_deref().map_or(0, |r| {
+        LocalFolderTransport::new(sync_dir_of(Path::new(r)))
+            .list("")
+            .map_or(0, |files| files.iter().map(|f| f.size).sum())
+    });
     Ok(DriveStatus {
+        folder_bytes,
+        last_cleanup_at,
+        last_cleanup_summary,
         sync_dir: root.as_deref().map(|r| sync_dir_of(Path::new(r)).to_string_lossy().into_owned()),
         root_dir: root,
         last_check_at,
@@ -158,7 +174,7 @@ pub async fn set_root(pool: &PgPool, dir: Option<String>) -> Result<DriveStatus,
             ));
         }
         let sync = sync_dir_of(root);
-        for sub in [DIR_JORNADAS, DIR_INVENTARIO, DIR_PROCESADAS, DIR_RECHAZADAS] {
+        for sub in [DIR_JORNADAS, "avances", DIR_INVENTARIO, DIR_PROCESADAS, DIR_RECHAZADAS] {
             tokio::fs::create_dir_all(sync.join(sub)).await.map_err(|e| {
                 AppError::Validation(format!("No se pudo usar la carpeta de sincronización: {e}"))
             })?;
@@ -306,9 +322,12 @@ pub async fn scan_once(app: Option<&tauri::AppHandle>, pool: &PgPool) -> Result<
             b.remove(&entry.relative_path);
         }
         let sha = sha256_hex(&bytes);
+        // Un rechazado que reaparece en `jornadas/` se ofrece de nuevo: ya se
+        // había apartado, así que alguien lo devolvió o el celular lo reenvió.
         let known: Option<(String,)> = sqlx::query_as(
             "SELECT state FROM drive_sync_files
-             WHERE sha256 = $1 AND (relative_path = $2 OR state = 'processed') LIMIT 1",
+             WHERE sha256 = $1 AND (state = 'processed'
+                 OR (relative_path = $2 AND state IN ('ready', 'error'))) LIMIT 1",
         )
         .bind(&sha)
         .bind(&entry.relative_path)
@@ -320,7 +339,8 @@ pub async fn scan_once(app: Option<&tauri::AppHandle>, pool: &PgPool) -> Result<
         let _ = tokio::fs::write(inbox.join(format!("{sha}.json")), &bytes).await;
         sqlx::query(
             "INSERT INTO drive_sync_files (relative_path, sha256, state) VALUES ($1, $2, 'ready')
-             ON CONFLICT DO NOTHING",
+             ON CONFLICT (relative_path, sha256) DO UPDATE
+             SET state = 'ready', error = NULL, processed_at = NULL",
         )
         .bind(&entry.relative_path)
         .bind(&sha)
@@ -479,9 +499,10 @@ pub async fn ack(pool: &PgPool, acks: Vec<DriveAck>) -> Result<Vec<AckResult>, A
         return Err(AppError::validation("La sincronización con Drive no está configurada"));
     };
     let mut results = Vec::new();
-    let mut any_processed = false;
+    // Un archivo con error también pudo importar parte de sus ventas.
+    let mut may_have_imported = false;
     for item in acks {
-        any_processed |= item.outcome == "processed";
+        may_have_imported |= item.outcome != "rejected";
         let outcome = ack_one(pool, &transport, &item).await;
         if let Err(e) = &outcome {
             let _ = sqlx::query(
@@ -500,7 +521,7 @@ pub async fn ack(pool: &PgPool, acks: Vec<DriveAck>) -> Result<Vec<AckResult>, A
             error: outcome.err().map(|e| e.to_string()),
         });
     }
-    if any_processed {
+    if may_have_imported {
         // Las existencias cambiaron: se publica solo si el contenido es otro.
         let pool = pool.clone();
         tauri::async_runtime::spawn(async move { super::publish::publish_after_import(&pool).await });

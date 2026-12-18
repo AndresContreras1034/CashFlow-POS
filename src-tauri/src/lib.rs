@@ -710,6 +710,7 @@ pub fn run() {
             drive_sync_fetch_new,
             drive_sync_ack,
             drive_sync_publish_now,
+            drive_sync_cleanup_now,
             drive_sync_set_publish_schedule,
             get_backup_settings,
             get_backup_status,
