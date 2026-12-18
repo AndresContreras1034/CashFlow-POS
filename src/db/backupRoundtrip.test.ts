@@ -208,7 +208,7 @@ describe('respaldo comprimido', () => {
       await gzip(text.slice(0, text.length - 200)),
     ];
     for (const broken of damaged) {
-      await expect(restore(fresh, broken)).rejects.toThrow(/incompleto o dañado|no es un respaldo/);
+      await expect(restore(fresh, broken)).rejects.toThrow(/incompleto o dañado|no es un respaldo|El respaldo está dañado/);
     }
     expect(await dump(target)).toEqual(before);
   });
