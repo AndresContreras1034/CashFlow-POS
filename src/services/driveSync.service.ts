@@ -16,7 +16,8 @@ import { saveAdminEmail } from '../utils/workdayFile';
 import { getWorkerProfile, saveMobileBusiness, saveWorkerProfile } from '../utils/workerProfile';
 import { parseWorkerSetup, type WorkerSetup } from '../utils/workerSetupFile';
 import type { WorkdayExport } from '../types/workforce';
-import { clearPeers, exchangeAdvances } from '../utils/advances';
+import { advanceAlreadyPublished, clearPeers, exchangeAdvances, loadPeers } from '../utils/advances';
+import { runCoalesced } from '../utils/driveBatcher';
 import {
   advanceSales, closeWorkday, getPendingSummary, getSale, listReports, listSales, listStores, applyInventory, claimWorkerId, currentSnapshotId, getWorkdayExport, refreshProducts, unconfirmedWorkdays,
 } from './mobileApp.service';
@@ -101,10 +102,10 @@ async function adoptPcWorker(setup: WorkerSetup): Promise<void> {
 }
 
 /** Si el ID del celular no existe en el PC, adopta el vendedor del mismo nombre o avisa. */
-export async function checkPcIdentity(): Promise<void> {
+export async function checkPcIdentity(shared?: SyncFolder): Promise<void> {
   if (!isMobileApp() || !loadSyncState().folderUri) return;
   try {
-    const folder = await openFolder();
+    const folder = shared ?? await openFolder();
     if (!folder) return;
     const dirs = (await folder.list(['configuracion'])).filter(entry => entry.isDir);
     const { id, name } = getWorkerProfile();
@@ -271,7 +272,8 @@ export function sendPending(): Promise<FlushResult | null> {
       await new Promise(resolve => setTimeout(resolve, 1_100));
     }
     // El avance va primero: los demás celulares deben conocer la venta antes de que el PC la importe.
-    await syncAdvances();
+    // Si la vuelta ya lo publicó igual hace un momento, no se repite (solo se vuelve a publicar si hay venta nueva).
+    await syncAdvances(undefined, { skipIfJustPublished: true });
     return uploadPending(true);
   }).catch(cause => {
     patchSyncState({ lastError: message(cause) });
@@ -284,12 +286,16 @@ export function sendPending(): Promise<FlushResult | null> {
 let advancing: Promise<unknown> = Promise.resolve();
 
 /** Publica las ventas propias y resta las de los demás vendedores. Uno a la vez. */
-export function syncAdvances(): Promise<number | null> {
+export function syncAdvances(shared?: SyncFolder, options: { skipIfJustPublished?: boolean } = {}): Promise<number | null> {
   const run = advancing.then(async () => {
     if (!isMobileApp() || !loadSyncState().folderUri) return null;
-    const folder = await openFolder();
+    const folder = shared ?? await openFolder();
     if (!folder) return null;
-    const result = await exchangeAdvances(folder, getWorkerProfile().id, await advanceSales());
+    const sales = await advanceSales();
+    // La vuelta ya publicó exactamente estas ventas hace un momento: no se repite la llamada.
+    // Si hubo una venta nueva (o cambió su clave al cerrarse), la firma cambia y se publica antes de subir la jornada.
+    if (options.skipIfJustPublished && advanceAlreadyPublished(getWorkerProfile().id, sales)) return loadPeers().length;
+    const result = await exchangeAdvances(folder, getWorkerProfile().id, sales);
     if (result.changed) refreshProducts();
     patchSyncState({ lastAdvanceError: result.writeError ? message(result.writeError) : null });
     return result.peers;
@@ -302,10 +308,10 @@ export function syncAdvances(): Promise<number | null> {
 }
 
 /** Al abrir la app: toma el inventario y la configuración más recientes de la carpeta. */
-export async function downloadUpdates(): Promise<PullResult | null> {
+export async function downloadUpdates(shared?: SyncFolder): Promise<PullResult | null> {
   if (!isMobileApp() || !loadSyncState().folderUri) return null;
   try {
-    const folder = await openFolder();
+    const folder = shared ?? await openFolder();
     if (!folder) return null;
     const result = await pullFromFolder(folder, {
       workerId: getWorkerProfile().id,
@@ -345,10 +351,10 @@ export async function downloadUpdates(): Promise<PullResult | null> {
 }
 
 /** Lee por qué el PC apartó jornadas. Sin red se conserva el último aviso. */
-export async function checkRejections(): Promise<void> {
+export async function checkRejections(shared?: SyncFolder): Promise<void> {
   if (!isMobileApp() || !loadSyncState().folderUri) return;
   try {
-    const folder = await openFolder();
+    const folder = shared ?? await openFolder();
     if (!folder) return;
     const known = new Set(loadSyncState().rejections.map(item => item.exportId));
     const rejections = await readRejections(folder, await unconfirmedWorkdays());
@@ -434,6 +440,33 @@ async function sendLocation(): Promise<void> {
 }
 
 /**
+ * La parte de lectura de la vuelta: identidad, bajada, avances y rechazos. Se lanzan juntas y
+ * lo que piden a Drive viaja en un `batch` (2 llamadas: listas+escritura del avance, y lecturas).
+ * Si resulta que el vendedor cambió de ID (se enlazó con uno del PC), la bajada y los avances se repiten.
+ */
+async function pullAndExchange(): Promise<{ download: PullResult | null; others: number | null }> {
+  if (!isMobileApp() || !loadSyncState().folderUri) return { download: null, others: null };
+  let folder: SyncFolder | null = null;
+  try {
+    folder = await openFolder();
+  } catch (cause) {
+    patchSyncState({ lastError: message(cause) });
+  }
+  if (!folder) return { download: null, others: null };
+  const before = getWorkerProfile().id;
+  const [, download, others] = await runCoalesced<unknown>(folder, [
+    shared => checkPcIdentity(shared),
+    shared => downloadUpdates(shared),
+    shared => syncAdvances(shared),
+    shared => checkRejections(shared),
+  ]);
+  if (getWorkerProfile().id !== before) {
+    return { download: await downloadUpdates(), others: await syncAdvances() };
+  }
+  return { download: download as PullResult | null, others: others as number | null };
+}
+
+/**
  * Una vuelta completa. Volver a la app no lanza varias; una pedida a mano no se
  * conforma con la automática en curso: espera y fuerza los reintentos.
  */
@@ -443,11 +476,8 @@ export function syncCycle(force = false): Promise<CycleResult> {
   const next = {
     force,
     run: previous.then(async () => {
-      await checkPcIdentity();
-      const download = await downloadUpdates();
-      const others = await syncAdvances();
+      const { download, others } = await pullAndExchange();
       const upload = await sendPending() ?? await uploadPending(force);
-      await checkRejections();
       // Va al final y sin esperar: el GPS puede tardar y no debe frenar las ventas.
       void sendLocation();
       void pushLive();

@@ -3,7 +3,7 @@
  * `avances/` sus ventas recientes y resta las de los demás que SU último
  * inventario del PC todavía no incluye. No son jornadas: el PC no las importa.
  */
-import { pickExistingDir, resolveUploadPath, safeId, type SyncFolder } from './driveSync';
+import { readCached, resolveUploadPath, safeId, type SyncFolder } from './driveSync';
 import { readStored, writeStored } from './mobileStorage';
 
 export const ADVANCES_DIR = 'avances';
@@ -71,6 +71,19 @@ export function peerSold(peers: Advance[], counted: Counted, now = Date.now()): 
   return sold;
 }
 
+/** Lo último que se publicó bien: si no cambió, publicarlo otra vez dentro de poco no aporta nada. */
+let lastPublished: { workerId: string; signature: string; at: number } | null = null;
+const salesSignature = (sales: AdvanceSale[]): string => JSON.stringify(sales);
+
+/** true si estas mismas ventas ya se publicaron hace menos de `withinMs`. */
+export function advanceAlreadyPublished(workerId: string, sales: AdvanceSale[], withinMs = 120_000, now = Date.now()): boolean {
+  return lastPublished !== null && lastPublished.workerId === workerId
+    && lastPublished.signature === salesSignature(sales) && now - lastPublished.at < withinMs;
+}
+
+/** Solo para las pruebas. */
+export const forgetPublishedAdvance = (): void => { lastPublished = null; };
+
 /**
  * Publica el avance propio y lee los de los demás. Un archivo a medias o dañado
  * no borra lo último que se supo de ese vendedor. Devuelve true si cambió algo.
@@ -86,21 +99,32 @@ export async function exchangeAdvances(
   const path = await resolveUploadPath(folder, [ADVANCES_DIR], options.retryDelayMs);
   // Aunque no se pueda publicar el propio, se leen los de los demás.
   let writeError: unknown = null;
-  await folder.write(path, advanceName(workerId), JSON.stringify(own), true)
+  // Escribir y listar salen juntas (en el mismo `batch` si la carpeta lo permite).
+  const written = folder.write(path, advanceName(workerId), JSON.stringify(own), true)
+    .then(() => { lastPublished = { workerId, signature: salesSignature(sales), at: now.getTime() }; })
     .catch(cause => { writeError = cause; });
+  const listing = folder.list([ADVANCES_DIR]);
+  listing.catch(() => undefined);
+  await written;
 
   const before = loadPeers();
   const latest = new Map(before.map(peer => [peer.worker_id, peer]));
-  const dir = pickExistingDir(await folder.list([]), ADVANCES_DIR)?.name ?? ADVANCES_DIR;
-  for (const entry of await folder.list([dir])) {
-    if (entry.isDir || !entry.name.startsWith('Avance_') || !entry.name.endsWith('.json')) continue;
+  // El script ya resuelve la carpeta por su nombre: no hace falta listar la raíz para buscarla.
+  const entries = (await listing).filter(entry => !entry.isDir && entry.name.startsWith('Avance_') && entry.name.endsWith('.json')
+    && entry.name !== advanceName(workerId));
+  // Todas las lecturas juntas; las que Drive dice que no cambiaron salen de la memoria.
+  const read = await Promise.all(entries.map(async entry => {
     try {
-      const peer = parseAdvance(await folder.read([dir], entry.name));
-      const known = latest.get(peer.worker_id);
-      if (!known || Date.parse(peer.generated_at) >= Date.parse(known.generated_at)) latest.set(peer.worker_id, peer);
+      return parseAdvance(await readCached(folder, [ADVANCES_DIR], entry));
     } catch {
       // Se reintenta en la siguiente vuelta.
+      return null;
     }
+  }));
+  for (const peer of read) {
+    if (!peer) continue;
+    const known = latest.get(peer.worker_id);
+    if (!known || Date.parse(peer.generated_at) >= Date.parse(known.generated_at)) latest.set(peer.worker_id, peer);
   }
   const peers = [...latest.values()].filter(peer =>
     peer.worker_id !== workerId && now.getTime() - Date.parse(peer.generated_at) <= MAX_ADVANCE_AGE_MS);

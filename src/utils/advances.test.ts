@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { exchangeAdvances, loadPeers, peerSold, type Advance, type AdvanceSale } from './advances';
-import type { SyncFolder } from './driveSync';
+import { advanceAlreadyPublished, exchangeAdvances, forgetPublishedAdvance, loadPeers, peerSold, type Advance, type AdvanceSale } from './advances';
+import { clearReadCache, type SyncFolder } from './driveSync';
 
 const memory = new Map<string, string>();
 beforeEach(() => {
@@ -62,5 +62,41 @@ describe('avances', () => {
     const later = new Date(NOW.getTime() + 8 * 86_400_000);
     await exchangeAdvances(folderWith(files), 'a', [], { now: later, retryDelayMs: -1 });
     expect(loadPeers()).toEqual([]);
+  });
+});
+
+describe('avance ya publicado', () => {
+  it('recuerda lo publicado y detecta una venta nueva', async () => {
+    forgetPublishedAdvance();
+    const files: Record<string, string> = {};
+    const mine = [sale('local-1', null, 1)];
+    expect(advanceAlreadyPublished('a', mine, 120_000, NOW.getTime())).toBe(false);
+    await exchangeAdvances(folderWith(files), 'a', mine, { now: NOW });
+    expect(advanceAlreadyPublished('a', mine, 120_000, NOW.getTime() + 1000)).toBe(true);
+    expect(advanceAlreadyPublished('a', [...mine, sale('local-2', null, 1)], 120_000, NOW.getTime() + 1000)).toBe(false);
+    expect(advanceAlreadyPublished('a', mine, 120_000, NOW.getTime() + 200_000)).toBe(false);
+    expect(advanceAlreadyPublished('b', mine, 120_000, NOW.getTime() + 1000)).toBe(false);
+  });
+
+  it('si no se pudo publicar, no se da por publicado', async () => {
+    forgetPublishedAdvance();
+    const folder = folderWith({});
+    folder.write = async () => { throw new Error('sin permiso'); };
+    await exchangeAdvances(folder, 'a', [], { now: NOW });
+    expect(advanceAlreadyPublished('a', [], 120_000, NOW.getTime())).toBe(false);
+  });
+
+  it('lee todos los avances a la vez y no baja el propio ni los que no cambiaron', async () => {
+    forgetPublishedAdvance();
+    clearReadCache();
+    const files = { 'Avance_a.json': '{}', 'Avance_b.json': JSON.stringify(advance('b', [])), 'Avance_c.json': JSON.stringify(advance('c', [])) };
+    const reads: string[] = [];
+    const folder = folderWith({ ...files });
+    const read = folder.read;
+    folder.read = async (path, name) => { reads.push(name); return read(path, name); };
+    await exchangeAdvances(folder, 'a', [], { now: NOW });
+    expect(reads.sort()).toEqual(['Avance_b.json', 'Avance_c.json']);
+    await exchangeAdvances(folder, 'a', [], { now: NOW });
+    expect(reads).toHaveLength(2);
   });
 });

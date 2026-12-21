@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const invoke = vi.fn();
+const advanceSalesNow = vi.fn((): unknown[] => []);
 const unconfirmed = vi.fn(async (): Promise<unknown[]> => []);
 vi.mock('@tauri-apps/api/core', () => ({ invoke: (...args: unknown[]) => invoke(...args) }));
 vi.mock('../utils/mobileMode', () => ({ isMobileApp: () => true }));
@@ -12,18 +13,26 @@ vi.mock('../utils/workerProfile', () => ({
 const claim = vi.fn(async () => undefined);
 vi.mock('./mobileApp.service', () => ({
   claimWorkerId: (...args: unknown[]) => (claim as (...a: unknown[]) => Promise<void>)(...args),
-  advanceSales: async () => [], applyInventory: vi.fn(), currentSnapshotId: async () => undefined,
+  advanceSales: async () => advanceSalesNow(), listReports: async () => [], listStores: async () => [],
+  getPendingSummary: async () => ({ sales: 0, reports: 0 }), closeWorkday: async () => [],
+  listSales: async () => ({ data: [] }), getSale: vi.fn(), applyInventory: vi.fn(), currentSnapshotId: async () => undefined,
   getWorkdayExport: vi.fn(), refreshProducts: () => undefined, unconfirmedWorkdays: () => unconfirmed(),
 }));
 
 import { canAskPinReset, checkPcIdentity, consumePinReset, linkPcWorker, connectDrive, resendRejected, registerWorker, syncAdvances, syncCycle } from './driveSync.service';
-import { loadQueue, loadSyncState, patchSyncState } from '../utils/driveSync';
+import { clearReadCache, loadQueue, loadSyncState, patchSyncState } from '../utils/driveSync';
+import { forgetBatchSupport } from '../utils/driveLink';
+import { forgetPublishedAdvance } from '../utils/advances';
 
 const memory = new Map<string, string>();
 
 beforeEach(() => {
   memory.clear();
   invoke.mockReset();
+  clearReadCache();
+  forgetBatchSupport();
+  forgetPublishedAdvance();
+  advanceSalesNow.mockReturnValue([]);
   vi.stubGlobal('localStorage', {
     getItem: (key: string) => memory.get(key) ?? null,
     setItem: (key: string, value: string) => { memory.set(key, value); },
@@ -32,11 +41,23 @@ beforeEach(() => {
 
 /** Drive de mentira: `files` es ruta ("jornadas/V001") -> nombre de archivo -> contenido. */
 const CODE = `https://script.google.com/macros/s/abc/exec#${'k'.repeat(40)}`;
-const drive = (files: Record<string, Record<string, string>>) => {
+let httpCalls: string[] = [];
+const drive = (files: Record<string, Record<string, string>>, options: { oldScript?: boolean } = {}) => {
   const written: Array<{ path: string[]; name: string; content: string }> = [];
+  httpCalls = [];
   vi.stubGlobal('fetch', async (_: string, init: { body: string }) => {
-    const { command, ...args } = JSON.parse(init.body) as { command: string; path?: string[]; name?: string; content?: string };
-    const answer = (() => {
+    const body = JSON.parse(init.body) as { command: string; ops?: unknown[] };
+    httpCalls.push(body.command);
+    if (body.command === 'batch') {
+      if (options.oldScript) return { text: async () => JSON.stringify({ ok: false, error: 'Orden no válida.' }) };
+      const results = (body.ops ?? []).map(op => ({ ok: true, ...answerOf(op as never) }));
+      return { text: async () => JSON.stringify({ ok: true, results }) };
+    }
+    return { text: async () => JSON.stringify({ ok: true, ...answerOf(body as never) }) };
+  });
+  const answerOf = (request: { command: string; path?: string[]; name?: string; content?: string }) => {
+    const { command, ...args } = request;
+    return (() => {
       const path = (args.path ?? []).join('/');
       if (command === 'list') {
         const dirs = new Set<string>();
@@ -54,8 +75,7 @@ const drive = (files: Record<string, Record<string, string>>) => {
       if (command === 'write') { written.push({ path: args.path!, name: args.name!, content: args.content! }); return { result: 'created' }; }
       return {};
     })();
-    return { text: async () => JSON.stringify({ ok: true, ...answer }) };
-  });
+  };
   return written;
 };
 
@@ -234,3 +254,57 @@ describe('reenvío, vendedor y PIN', () => {
   });
 });
 
+
+describe('llamadas por vuelta', () => {
+  /** Una vuelta y, aparte, lo que ella lanza sin esperar (EnVivo). */
+  const cycle = async () => { await syncCycle(true); await new Promise(resolve => setTimeout(resolve, 30)); };
+  const setup = (id: string, name: string) => JSON.stringify({ format: 'cashflow-worker-setup', format_version: 1, business_name: 'Tienda', admin_email: null, worker: { id, name } });
+  const advance = (worker: string) => JSON.stringify({ format: 'cashflow-advance', format_version: 1, worker_id: worker, generated_at: new Date().toISOString(), sales: [] });
+  const files = {
+    jornadas: {}, inventario: {}, configuracion: {},
+    'configuracion/w1': { 'Configuracion_1.json': setup('w1', 'Ana') },
+    avances: { 'Avance_b.json': advance('b'), 'Avance_c.json': advance('c') },
+  };
+
+  it('una vuelta en reposo usa 3 llamadas o menos (antes unas 17)', async () => {
+    drive(files);
+    await connectDrive(CODE);
+    httpCalls = [];
+    await cycle();
+    // 1: lista + escribe el avance; 2: lee configuración y avances; 3: EnVivo.
+    expect(httpCalls).toEqual(['batch', 'batch', 'write']);
+    expect(loadSyncState().lastError).toBeNull();
+    expect(loadSyncState().lastAdvanceError).toBeNull();
+  });
+
+  it('la siguiente vuelta no vuelve a bajar lo que Drive dice que no cambió', async () => {
+    drive(files);
+    await connectDrive(CODE);
+    await cycle();
+    httpCalls = [];
+    await cycle();
+    expect(httpCalls).toEqual(['batch', 'write']);
+  });
+
+  it('con una venta nueva el avance se publica antes de subir la jornada y una sola vez', async () => {
+    const written = drive(files);
+    await connectDrive(CODE);
+    await cycle();
+    written.length = 0;
+    advanceSalesNow.mockReturnValue([{ key: 'local-1', shift_id: null, items: [{ barcode: 'a', quantity: 1 }] }]);
+    await cycle();
+    expect(written.map(item => item.name)).toEqual(['Avance_w1.json', 'EnVivo_w1.json']);
+    expect(JSON.parse(written[0].content).sales).toHaveLength(1);
+  });
+
+  it('con un script viejo sigue funcionando orden por orden', async () => {
+    drive(files, { oldScript: true });
+    await connectDrive(CODE);
+    httpCalls = [];
+    await cycle();
+    expect(httpCalls.filter(command => command === 'batch')).toHaveLength(1);
+    expect(httpCalls).toContain('read');
+    expect(loadSyncState().lastError).toBeNull();
+    expect(loadSyncState().lastAdvanceError).toBeNull();
+  });
+});
