@@ -176,10 +176,13 @@
 .inv-row:last-child td { border-bottom: none; }
 
 /* ── Product cell ── */
-.cell-product {
-  display: flex !important;
+.inv-table .cell-product {
+  display: flex;
+  flex-direction: row;
   align-items: center;
+  justify-content: flex-start;
   gap: 12px;
+  text-align: left;
 }
 
 .product-avatar {
@@ -197,9 +200,9 @@
 .product-img { width: 100%; height: 100%; object-fit: cover; }
 .product-img-placeholder { font-size: 18px; opacity: 0.4; }
 
-.product-info { display: flex; flex-direction: column; gap: 2px; }
-.product-name { color: var(--text-primary); font-weight: 500; }
-.product-brand { color: var(--text-muted); font-size: 12px; }
+.inv-table .product-info { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; text-align: left; }
+.inv-table .product-name { color: var(--text-primary); font-weight: 500; }
+.inv-table .product-brand { color: var(--text-muted); font-size: 12px; text-align: left; }
 
 /* ── Misc cells ── */
 .cat-chip {
@@ -377,10 +380,9 @@
 .inv-table thead th { text-transform: none; letter-spacing: 0; font-size: 12px; }
 .inv-row { cursor: pointer; }
 .inv-row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-.cell-product { display: flex; }
 .product-avatar { border-radius: 10px; }
 .product-initial { color: var(--text-secondary); font-size: 15px; font-weight: 700; }
-.product-name { display: flex; align-items: center; gap: 8px; font-weight: 600; }
+.inv-table .product-name { display: flex; align-items: center; justify-content: flex-start; gap: 8px; font-weight: 600; text-align: left; }
 .inv-price { font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .inv-price small { color: var(--text-muted); font-weight: 400; }
 .inv-none { color: var(--text-muted); font-weight: 400; }
