@@ -1,6 +1,7 @@
 import React from 'react';
 import type { InventoryValueDto } from '../../types';
 import { formatMoney } from '../../utils/format';
+import { pesosInWords } from '../../utils/moneyWords';
 import './StockSummaryCards.css';
 
 interface StockSummaryCardsProps {
@@ -26,6 +27,7 @@ export const StockSummaryCards: React.FC<StockSummaryCardsProps> = ({
         <span className="stock-card-label">Valor del inventario</span>
         <span className="stock-card-value">
           {value ? formatMoney(value.value_at_cost) : dash}
+          {value && <small> {pesosInWords(value.value_at_cost)}</small>}
         </span>
         <span className="stock-card-sub">a costo</span>
         {value && value.variants_without_cost > 0 && (
@@ -41,6 +43,7 @@ export const StockSummaryCards: React.FC<StockSummaryCardsProps> = ({
         <span className="stock-card-label">Valor potencial de venta</span>
         <span className="stock-card-value">
           {value ? formatMoney(value.potential_sale_value) : dash}
+          {value && <small> {pesosInWords(value.potential_sale_value)}</small>}
         </span>
         <span className="stock-card-sub">
           {value ? `${value.variants_valued} variantes valoradas` : ' '}
