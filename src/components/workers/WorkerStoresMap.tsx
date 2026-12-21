@@ -35,15 +35,28 @@ export function WorkerStoresMap({ stores: all, workers, selectedId, onSelect, ph
   onSelectRef.current = onSelect;
   const [town, setTown] = useState(ALL);
   const towns = townsOf(stores);
+  // Vendedores que se ven en este mapa y ya mandaron dónde están.
+  const located = phones.flatMap(phone => {
+    const index = workers.findIndex(worker => worker.id === phone.worker_id);
+    return index >= 0 && phone.location
+      ? [{ worker: workers[index], index, location: phone.location, at: [phone.location.latitude, phone.location.longitude] as [number, number] }]
+      : [];
+  });
+
+  const showWorker = (at: [number, number]) => {
+    setTown('');
+    mapRef.current?.setView(at, 17, { animate: false });
+  };
   // Solo se reencuadra cuando cambia el conjunto de tiendas, no al reasignar una.
   const visibleKey = stores.map(store => store.id).join('|');
 
   const showTown = (name: string) => {
     const map = mapRef.current;
     const inside = name === ALL ? stores : stores.filter(store => store.municipality === name);
+    const points = [...inside.map(store => store.coordinates), ...(name === ALL ? located.map(item => item.at) : [])];
     setTown(name);
-    if (!map || inside.length === 0) return;
-    map.fitBounds(L.latLngBounds(inside.map(store => store.coordinates)), {
+    if (!map || points.length === 0) return;
+    map.fitBounds(L.latLngBounds(points), {
       paddingTopLeft: [60, 100],
       paddingBottomRight: [60, 60],
       maxZoom: 17.5,
@@ -150,6 +163,11 @@ export function WorkerStoresMap({ stores: all, workers, selectedId, onSelect, ph
           </button>
         ))}
         <button type="button" aria-pressed={town === ALL} onClick={() => showTown(ALL)}>Ver todo</button>
+        {located.map(item => (
+          <button type="button" key={item.worker.id} className="routes-towns__worker" onClick={() => showWorker(item.at)}>
+            <i style={{ backgroundColor: getWorkerRouteColor(item.worker, item.index) }} />Ver a {item.worker.name}
+          </button>
+        ))}
       </div>
     </div>
   );

@@ -58,3 +58,4 @@
   .routes-list { max-height: 420px; }
   .routes-map-frame { height: 440px; flex: none; }
 }
+.routes-towns__worker i { display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 50%; }
