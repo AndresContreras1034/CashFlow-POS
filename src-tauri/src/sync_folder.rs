@@ -2,7 +2,9 @@
 //! Solo reenvía órdenes al plugin de Kotlin (`SyncFolderPlugin`); no hay red ni servidor aquí.
 
 /// Órdenes que acepta el plugin. Cualquier otra se rechaza antes de llegar a Android.
-const COMMANDS: [&str; 5] = ["pickFolder", "releaseFolder", "list", "read", "write"];
+const COMMANDS: [&str; 7] = [
+    "pickFolder", "releaseFolder", "list", "read", "write", "startLocation", "stopLocation",
+];
 
 fn allowed(command: &str) -> bool {
     COMMANDS.contains(&command)
