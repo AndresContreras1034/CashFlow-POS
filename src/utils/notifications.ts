@@ -1,3 +1,5 @@
+import { invoke, isTauri } from '@tauri-apps/api/core';
+
 /** Avisos del celular: quedan guardados en el dispositivo y cada uno hace vibrar. */
 export interface PhoneNotification {
   at: number;
@@ -24,6 +26,10 @@ export function notify(text: string, tone: PhoneNotification['tone'] = 'ok', now
     window.localStorage.setItem(KEY, JSON.stringify([{ at: now, text, tone }, ...listNotifications()].slice(0, MAX)));
     window.dispatchEvent(new Event(NOTIFICATIONS_CHANGED));
     navigator.vibrate?.(tone === 'ok' ? 150 : [120, 80, 120]);
+    if (isTauri() && /android/i.test(navigator.userAgent)) {
+      const title = tone === 'ok' ? 'CashFlow' : 'CashFlow: revisa esto';
+      void invoke('sync_folder', { command: 'showNotification', args: { title, text } }).catch(() => undefined);
+    }
   } catch {
     // Un aviso nunca debe tumbar una venta.
   }
