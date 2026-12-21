@@ -41,6 +41,7 @@ Dependencias reales entre módulos (`crate::modules::…`):
 
 ```mermaid
 flowchart TD
+  audit --> developer
   auth --> audit
   backup --> audit & auth
   billing --> sales & settings
@@ -49,17 +50,16 @@ flowchart TD
   debts --> audit
   drive_sync --> audit & auth & sales
   field_team --> audit & auth & drive_sync & sales
-  inventory --> audit & backup & billing
+  inventory --> audit & backup
   licensing --> audit
-  reports --> debts & inventory & sales
+  reports --> audit & commercial_calendar & debts & inventory & sales & settings
   sales --> audit & auth & inventory
   settings --> audit
   stocktake --> audit & inventory
   suppliers --> audit & debts & inventory
-  audit --> auth & developer & inventory
 ```
 
-Nota de deuda: hay ciclos entre `audit`↔`auth`, `audit`↔`inventory`, `sales`↔`inventory` e `inventory`↔`billing`/`backup`; funcionan, pero conviene aislar tipos compartidos.
+No hay ciclos entre módulos. Lo que varios comparten vive fuera de `modules/`: la sesión (`session`), la impresión ESC/POS (`printing`, que lee `settings`) y los tipos comunes (`types`: dinero, paginación y orden).
 
 | Módulo | Responsabilidad |
 |---|---|
@@ -304,10 +304,9 @@ Claves operativas (licencia y actualizador): un script cifra una copia de respal
 
 ## 8. Riesgos y deuda conocida
 
-- Pruebas de base de datos (`#[sqlx::test]`) fallan en este equipo por autenticación local; por eso las pruebas de integración de idempotencia, copia previa y restauración **no se han ejecutado contra Postgres**.
-- Migraciones 055–058 aún no aplicadas en la base de uso real (se aplican al abrir la app).
-- Falta una prueba de ciclo completo de sincronización y una de actualización de migraciones con datos.
-- Ciclos entre módulos (sección 2) y archivos grandes por módulo.
+- Las pruebas de base de datos se ejecutan con `node scripts/probar-bd.mjs`, que crea un PostgreSQL temporal y lo borra al terminar: no usa la base real ni su contraseña. La contraseña de `src-tauri/.env` sigue sin servir para `cargo test` directo en este equipo.
+- Migraciones 055–058: la app abierta en modo desarrollo ya registra «Migraciones aplicadas»; falta que el administrador confirme que esa es la base de uso real y que la copia previa está en la carpeta de respaldos.
+- Archivos grandes por módulo.
 - Claves de licencia y actualizador: respaldo cifrado pendiente de ejecutar.
 - Cuatro avisos de dependencias sin mantenimiento (`zbus_names`, `zvariant`, `zvariant_derive` y otra).
 - Las pantallas del manual no se han probado con la app abierta.
