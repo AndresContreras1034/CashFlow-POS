@@ -411,7 +411,10 @@ async fn process_workday(
     let mut new_sale_ids: Vec<i32> = Vec::new();
     let mut seen_sale_ids = HashSet::new();
 
-    for raw_sale in sales {
+    // En orden de hora: el celular las manda de la más nueva a la más vieja y los números salían al revés.
+    let mut ordered: Vec<&Value> = sales.iter().collect();
+    ordered.sort_by_key(|sale| sale.get("created_at").and_then(Value::as_str));
+    for raw_sale in ordered {
         let source_sale_id = raw_sale
             .get("id")
             .and_then(Value::as_str)
