@@ -15,7 +15,7 @@ const completedTotal = (workdays: WorkdayExport[]): number => workdays
   .filter(sale => sale.status === 'completed')
   .reduce((total, sale) => total + sale.total, 0);
 
-/** Últimos días cerrados (sin contar hoy), del más antiguo al más reciente. */
+/** Últimos días, hoy incluido, del más antiguo al más reciente. */
 export function dailyTotals(
   workers: WorkerProfile[],
   workdays: WorkdayExport[],
@@ -25,7 +25,7 @@ export function dailyTotals(
   const rows = buildCoverage(workers, workdays, state, state.today, length + 1);
   const ids = new Set(workers.map(worker => worker.id));
   return Array.from({ length }, (_, index) => {
-    const date = addDays(state.today, index - length);
+    const date = addDays(state.today, index - length + 1);
     const own = workdays.filter(item => workdayDate(item) === date && ids.has(item.worker.id));
     return {
       date,
