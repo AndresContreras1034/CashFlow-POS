@@ -1,3 +1,4 @@
+import { newIdempotencyKey } from '../../utils/debts';
 import { askConfirm } from '../../utils/askConfirm';
 import { useState, useRef, useCallback, useEffect, useMemo } from 'react';
 import { errorMessage } from '../../utils/audit';
@@ -625,7 +626,7 @@ export default function Sales() {
       }
       const fingerprint = retryFingerprint(payload);
       if (attemptRef.current?.fingerprint !== fingerprint) {
-        attemptRef.current = { fingerprint, key: crypto.randomUUID() };
+        attemptRef.current = { fingerprint, key: newIdempotencyKey() };
       }
 
       const attempt = attemptRef.current;
@@ -878,7 +879,7 @@ export default function Sales() {
 
       <div className={`sales-mobile-cart${mobileCartOpen ? ' is-open' : ''}`}>
         <div className="sales-mobile-cart-header">
-          <strong>Carrito · {cart.length} producto{cart.length === 1 ? '' : 's'}</strong>
+          <strong>{cart.length} producto{cart.length === 1 ? '' : 's'} · {formatMoney(total)}</strong>
           <button type="button" className="btn" onClick={() => setMobileCartOpen(false)}>
             Seguir vendiendo
           </button>
