@@ -175,6 +175,15 @@ describe('vendedor creado en el PC', () => {
     expect(claim).toHaveBeenCalledWith('marta');
   });
 
+  it('enlaza por el nombre parcial solo si hay un único vendedor así', async () => {
+    drive(pc);
+    expect((await registerWorker('Marta', CODE)).id).toBe('marta');
+
+    const written = drive({ ...pc, 'configuracion/w2': { 'Configuracion_1.json': setup('w2', 'Marta Gómez') } });
+    expect((await registerWorker('Marta', CODE)).id).toBe('V001');
+    expect(written).toHaveLength(1);
+  });
+
   it('avisa si el ID del celular no está en el PC y el nombre no coincide', async () => {
     drive(pc);
     await registerWorker('Marta', CODE);

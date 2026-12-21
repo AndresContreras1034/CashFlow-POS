@@ -1,7 +1,7 @@
 import { askConfirm } from '../../utils/askConfirm';
 import { useCallback, useEffect, useState } from 'react';
 import {
-  connectDrive, forgetSyncFolder, linkPcWorker, pickSyncFolder, resendRejected, syncCycle,
+  connectDrive, forgetSyncFolder, linkPcWorker, listPcWorkerNames, pickSyncFolder, resendRejected, syncCycle,
 } from '../../services/driveSync.service';
 import { SYNC_EVERY_MS } from '../../utils/advances';
 import { errorMessage } from '../../utils/audit';
@@ -44,6 +44,12 @@ export function SyncFolderCard({ version }: { version?: unknown }) {
   const [code, setCode] = useState(builtInDriveCode);
 
   const [pcName, setPcName] = useState('');
+  const [pcNames, setPcNames] = useState<string[]>([]);
+  useEffect(() => {
+    if (!state.notOnPc) return;
+    // Sin la lista todavía se puede escribir el nombre.
+    void listPcWorkerNames().then(setPcNames).catch(() => setPcNames([]));
+  }, [state.notOnPc]);
 
   const upload = uploadStatusText(state, pending);
 
@@ -87,6 +93,17 @@ export function SyncFolderCard({ version }: { version?: unknown }) {
           <p className="worker-portal-message worker-portal-message--error" role="alert">
             El PC no tiene un vendedor con tu ID, por eso no te llegan tus tiendas. Escribe tu nombre completo, como aparece en el PC.
           </p>
+          {pcNames.map(option => (
+            <button
+              key={option}
+              type="button"
+              className="worker-portal-primary"
+              disabled={busy}
+              onClick={() => void run(async () => `Listo: ahora eres ${await linkPcWorker(option)}. Abre Tiendas para verlas.`)}
+            >
+              Soy {option}
+            </button>
+          ))}
           <label>
             <span>Nombre en el PC</span>
             <input type="text" autoComplete="name" maxLength={100} value={pcName} onChange={event => setPcName(event.target.value)} />
