@@ -13,7 +13,7 @@ const when = (iso: string | null) =>
   iso ? new Date(iso).toLocaleString('es-CO', { dateStyle: 'medium', timeStyle: 'short' }) : 'Nunca';
 
 /**
- * Al abrir la app, al volver la red o a la app y cada hora mientras está abierta:
+ * Al abrir la app, al volver la red o a la app y cada 5 minutos mientras está abierta (es la señal de «en línea» del PC):
  * baja el inventario, sube lo pendiente e intercambia avances con los demás.
  */
 export function useDriveSync(): void {
@@ -21,12 +21,12 @@ export function useDriveSync(): void {
     if (!isMobileApp()) return undefined;
     const run = () => { void syncCycle().catch(() => undefined); };
     run();
-    const hourly = setInterval(run, SYNC_EVERY_MS);
+    const timer = setInterval(run, SYNC_EVERY_MS);
     const onVisible = () => { if (document.visibilityState === 'visible') run(); };
     globalThis.addEventListener('online', run);
     document.addEventListener('visibilitychange', onVisible);
     return () => {
-      clearInterval(hourly);
+      clearInterval(timer);
       globalThis.removeEventListener('online', run);
       document.removeEventListener('visibilitychange', onVisible);
     };

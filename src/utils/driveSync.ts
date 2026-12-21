@@ -219,6 +219,8 @@ export interface SyncState {
   rejections: PcRejection[];
   /** El PC tiene vendedores, pero ninguno con el ID de este celular: no llegan sus tiendas. */
   notOnPc: boolean;
+  /** Última revisión de la carpeta sin errores. */
+  lastSyncOkAt?: string | null;
 }
 
 const EMPTY: SyncState = {

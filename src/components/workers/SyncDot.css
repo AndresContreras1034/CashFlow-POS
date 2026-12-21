@@ -1,0 +1,4 @@
+.mobile-layout .sync-dot { display: inline-block; min-height: 32px; margin: 4px 0 0; padding: 4px 0; border: 0; background: transparent; font: inherit; font-size: 12px; text-align: left; color: var(--text-secondary); }
+.sync-dot span { display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 50%; background: #d71920; }
+.sync-dot--ok span { background: #3f7d58; }
+.sync-dot--warn span, .sync-dot--busy span { background: #d99a00; }
