@@ -830,6 +830,11 @@ export async function openMobileDb(db: SqlDb, peers: () => Advance[] = loadPeers
     const { route_stores: routeStores, ...stored } = snapshot;
     if (workerId && Array.isArray(routeStores)) await applyRoute(routeStores, workerId);
     await db.execute('INSERT INTO snapshots (payload) VALUES ($1)', [JSON.stringify(stored)]);
+    // Solo se usa el último: sin esto cada inventario recibido se quedaba para siempre.
+    // Las ventas y visitas viven en sus propias tablas y no se tocan.
+    await db.execute(
+      'DELETE FROM snapshots WHERE id NOT IN (SELECT id FROM snapshots ORDER BY id DESC LIMIT 3)',
+    );
     return { generatedOn: snapshot.generated_on, updated, withoutPrice };
   }
 
