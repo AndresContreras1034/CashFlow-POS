@@ -9,18 +9,56 @@ CashFlow-Sync/
   jornadas/<vendedor_id>/Jornada_<vendedor_id>_<AAAA-MM-DD>_<huella del export_id>.json
   inventario/Inventario_*.json
   inventario/por_vendedor/<vendedor_id>/Inventario_*.json   (opcional, tiene prioridad)
-  inventario/Configuracion_*.json  (o por_vendedor/<id>/ o configuracion/<id>/)
+  inventario/Configuracion_*.json  (o por_vendedor/<id>/ o configuracion/<id>/)   (opcional)
+  jornadas/<vendedor_id>/Perfil_<vendedor_id>.json   (lo crea el celular al registrarse)
 ```
 
 - `vendedor_id` es `worker.id` del `Configuracion_*.json`. Si trae caracteres fuera de `A-Z a-z 0-9 . _ -` se cambian por `_` (el PC debe aplicar la misma regla al buscar la carpeta).
 - Subida: un archivo por cierre de jornada; contenido = el envoltorio firmado de siempre (un solo `WorkdayExport` por archivo), sin cambios. Se escribe como `<nombre>.json.part` y se renombra al final; el PC ignora lo que no termine en `.json`. El mismo `export_id` da el mismo nombre: si ya existe, no se pisa (reenviar es seguro).
 - Bajada: al abrir la app y al volver la red se toma el `Inventario_*.json` más reciente (por fecha de la carpeta, luego por nombre) y el `Configuracion_*.json` más reciente cuyo `worker.id` sea el propio. El inventario pasa por el mismo `applyInventory` de siempre (incluye tiendas de ruta) y se omite si su `snapshot_id` ya es el actual. Sin red o con un archivo dañado la app sigue con el último inventario.
 
+## Conexión directa (la forma normal)
+
+El celular habla por HTTPS con un Google Apps Script publicado en la cuenta del negocio. No usa el selector de Android, ni la app de Drive, ni servicios de Google (sirve en Huawei).
+
+Lo hace el administrador una sola vez, con la **misma cuenta de Google del PC** (la carpeta `CashFlow-Sync` debe estar en «Mi unidad»):
+
+1. En https://script.google.com crear un proyecto nuevo y pegar `docs/drive-script/Codigo.gs`.
+2. Elegir la función `configurar`, pulsar **Ejecutar** y autorizar. Google avisa que la app no está verificada porque es un script propio: «Configuración avanzada» → continuar. Copiar la **Clave** del registro.
+3. **Implementar → Nueva implementación → Aplicación web**. «Ejecutar como»: yo. «Quién tiene acceso»: cualquier usuario. Copiar la URL que termina en `/exec`.
+4. El código de conexión es `URL#CLAVE` (la URL, el signo `#` y la clave, sin espacios). Enviarlo a cada vendedor.
+
+Para no repartirlo, se puede meter en el APK: crear `.env.local` en la raíz con `VITE_DRIVE_CODE=URL#CLAVE` (entre comillas) y compilar. Así el vendedor solo escribe su nombre; el APK pasa a ser tan sensible como el código.
+
+Quien tenga el código puede leer `CashFlow-Sync` y escribir jornadas: tratarlo como una contraseña. Para cambiarlo: borrar la propiedad `KEY` en «Configuración del proyecto», ejecutar `configurar` y repartir el nuevo. Si se edita el script, publicar con «Administrar implementaciones → editar → Nueva versión» para conservar la URL.
+
+Cuándo sincroniza: al abrir la app, al volver la red o la app, al cerrar la jornada y cada hora con la app abierta. Con la app cerrada no sincroniza.
+
+Respaldo si falla: lo pendiente queda en cola y se reintenta; el envío manual del archivo sigue disponible; y se puede elegir una carpeta del celular que otra app sincronice con Drive.
+
+## Firma y rechazos del PC
+
+La huella se muestra y se copia en Jornada. Si el PC aparta una jornada, el celular lee `rechazadas/<vendedor>/<archivo>.motivo.txt`, explica qué hacer y ofrece **Reenviar** (el PC vuelve a revisar lo que reaparece en `jornadas/`). El aviso se quita al reenviar o cuando el PC confirma la jornada.
+
+**Antes de desinstalar o borrar datos:** la clave de firma se pierde y hay que revocar el vínculo en el PC y vincular de nuevo. Android 10+ ofrece conservar los datos al desinstalar: márcalo si vas a reinstalar.
+
+El `device_id` es `movil-<vendedor_id>`: no cambia entre sesiones ni al actualizar. Dos celulares con el mismo ID (mismo nombre registrado) se rechazarían entre sí.
+
+## Primer uso: nombre + ID automático
+
+Si el PC ya creó al vendedor (`configuracion/<id>/`) con ese nombre, sin contar tildes ni mayúsculas, se usa su ID: las tiendas están asignadas a él. Un celular registrado con un ID que el PC no tiene avisa en Jornada y permite escribir el nombre del PC.
+
+`Configuracion_*.json` no es obligatorio. El vendedor escribe su nombre, pega el código y pulsa **Conectar con Drive**.
+
+1. El ID es el siguiente libre de `jornadas/` con forma `V001`, `V002`…, reservado creando `jornadas/<ID>/Perfil_<ID>.json` con `{format: "cashflow-worker-profile", id, name}`.
+2. Reinstalación: un perfil con el mismo nombre (sin distinguir mayúsculas) reutiliza su ID. Dos vendedores no deben usar el mismo nombre.
+3. El PC registra al vendedor con el ID y nombre de su primera jornada. Datos del negocio y correo del administrador solo llegan si además hay un archivo de configuración.
+
 ## Mecanismo
 
 Storage Access Framework, sin OAuth: `ACTION_OPEN_DOCUMENT_TREE` + `takePersistableUriPermission`. La app está hecha con Tauri 2 (móvil), así que se agregó un plugin propio de Android:
 
-- `src-tauri/gen/android/app/src/main/java/com/toonk/pos/SyncFolderPlugin.kt`: elegir carpeta, listar, leer y escribir (`.part` y renombrado) con `DocumentsContract`.
+- `src-tauri/gen/android/app/src/main/java/com/toonk/pos/SyncFolderPlugin.kt`: elegir carpeta (abre en Drive si existe), listar, leer y escribir (`.part` y renombrado) con `DocumentsContract`.
 - `src-tauri/src/sync_folder.rs`: comando `sync_folder` que solo reenvía órdenes permitidas al plugin.
 - `src/utils/driveSync.ts` (nombres, cola, reintentos, descarga; sin dependencias nativas, con pruebas) y `src/services/driveSync.service.ts` (puente y orquestación).
 - Pantalla Jornada: tarjeta «Carpeta de sincronización» (elegir, estado, última subida y bajada, pendientes, «Sincronizar ahora», dejar de usar).

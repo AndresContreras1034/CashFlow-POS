@@ -29,3 +29,15 @@ La tarjeta «Carpeta de sincronización» está en la pantalla Jornada.
 | 19 | Drive solo con Wi-Fi / subida pausada | En Drive > Ajustes > Uso de datos activar «Transfer files only over Wi-Fi», con datos móviles cerrar la jornada | La tarjeta dice «Guardado en Drive; llegará al PC cuando Drive suba el archivo» y muestra la ayuda para apagar esa opción; no se da por enviado al PC. Al apagarla (o con Wi-Fi) el archivo llega | El archivo aparece solo cuando Drive termina de subirlo |
 
 Anotar por prueba: modelo del celular, versión de Android, versión de Drive y si pasó o falló. Las pruebas 6 y 14 dependen del proveedor y son las más importantes para decidir si hace falta ajustar el plugin.
+
+## Pruebas del registro por nombre (antes de generar el APK de entrega)
+
+| # | Prueba | Resultado esperado |
+|---|--------|--------------------|
+| R1 | Huawei Y8p: escribir nombre, pegar el código y pulsar «Conectar con Drive» | Entra sin abrir «Archivos» ni pedir cuenta de Google |
+| R2 | Código incompleto, y sin internet | Aviso claro; no entra |
+| R3 | Con `CashFlow-Sync` en el Drive del PC | Se crea `jornadas\V00N\Perfil_V00N.json`; el celular recibe el inventario |
+| R4 | Segundo celular con otro nombre | Recibe el siguiente ID (V00N+1) |
+| R5 | Reinstalar y escribir el mismo nombre | Recupera su ID anterior |
+| R6 | Cerrar una jornada y revisar el PC | El PC no marca `Perfil_*.json` como inválido; el vendedor aparece con su ID y nombre |
+| R7 | Historial de ventas en el celular | «Hoy · Ayer · 7 días · Todo · Filtros» se ven en una fila y bien alineados |
