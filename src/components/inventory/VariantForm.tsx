@@ -61,7 +61,7 @@ export const VariantForm: React.FC<VariantFormProps> = ({
     cost: variant ? minorToInput(variant.cost) : '0',
     stock: variant?.stock.toString() ?? '0',
     stock_min: variant?.stock_min.toString() ?? '1',
-    allow_negative: variant?.allow_negative ?? false,
+    allow_negative: variant?.allow_negative ?? true,
     is_active: variant?.is_active ?? true,
     attributes: formatAttributes(variant?.attributes ?? {}),
   });
@@ -159,7 +159,7 @@ export const VariantForm: React.FC<VariantFormProps> = ({
             type="text"
             value={form.sku}
             onChange={setValue('sku')}
-            placeholder="Ej: SHA-001"
+            placeholder="Automático si lo dejas vacío (SKU-00012)"
           />
         </div>
 
