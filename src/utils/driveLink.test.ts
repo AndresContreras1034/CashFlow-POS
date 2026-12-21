@@ -116,6 +116,15 @@ describe('dos claves: celular y PC', () => {
     expect(asPhone({ command: 'write', path: ['inventario'], name: 'x.json', content: '{}' }).error).toContain('solo lectura');
   });
 
+  it('el celular no lee el historial de ventas ni los inventarios archivados, el PC sí', () => {
+    for (const path of [['procesadas'], ['procesadas', 'v1', '2026-12'], ['inventario', 'archivo']]) {
+      expect(asPhone({ command: 'list', path })).toMatchObject({ ok: false, error: 'Esa carpeta no es para el celular.' });
+      expect(asPhone({ command: 'read', path, name: 'a.json' })).toMatchObject({ ok: false, error: 'Esa carpeta no es para el celular.' });
+    }
+    expect(asPhone({ command: 'list', path: ['inventario'] }).ok).toBe(true);
+    expect(asAdmin({ command: 'list', path: ['procesadas'] }).ok).toBe(true);
+  });
+
   it('una clave desconocida o vacía no entra, y rutas con .. se rechazan', () => {
     for (const key of ['otra', '', undefined]) {
       expect(callWithKeys(props, { key, command: 'list', path: [] }).ok).toBe(false);
