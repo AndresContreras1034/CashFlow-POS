@@ -9,7 +9,7 @@ use serde::Serialize;
 use serde_json::Value;
 use sqlx::PgPool;
 
-use super::local::LocalFolderTransport;
+use super::local::{blocking, LocalFolderTransport};
 use super::publish::{DIR_ARCHIVO, DIR_CONFIGURACION};
 use super::service::{audit, sync_dir_of};
 use super::transport::{RemoteEntry, SyncTransport};
@@ -86,7 +86,13 @@ fn candidates(transport: &LocalFolderTransport, now_ms: i64) -> Result<Vec<Remot
 
 /// La jornada solo se borra si su contenido ya está guardado en la base.
 async fn stored(pool: &PgPool, transport: &LocalFolderTransport, path: &str) -> Result<bool, AppError> {
-    let Some(id) = export_id(&transport.read(path)?) else {
+    let bytes = blocking({
+        let transport = transport.clone();
+        let path = path.to_string();
+        move || transport.read(&path)
+    })
+    .await?;
+    let Some(id) = export_id(&bytes) else {
         return Ok(false);
     };
     Ok(sqlx::query_scalar(
@@ -100,7 +106,12 @@ async fn stored(pool: &PgPool, transport: &LocalFolderTransport, path: &str) -> 
 
 async fn clean(pool: &PgPool, transport: &LocalFolderTransport, now_ms: i64) -> Result<CleanupReport, AppError> {
     let mut report = CleanupReport::default();
-    for entry in candidates(transport, now_ms)? {
+    let found = blocking({
+        let transport = transport.clone();
+        move || candidates(&transport, now_ms)
+    })
+    .await?;
+    for entry in found {
         let path = &entry.relative_path;
         if path.starts_with(&format!("{DIR_PROCESADAS}/")) {
             match stored(pool, transport, path).await {
@@ -115,7 +126,13 @@ async fn clean(pool: &PgPool, transport: &LocalFolderTransport, now_ms: i64) -> 
                 }
             }
         }
-        match transport.remove(path) {
+        let removal = blocking({
+            let transport = transport.clone();
+            let path = path.clone();
+            move || transport.remove(&path)
+        })
+        .await;
+        match removal {
             Ok(()) => {
                 report.deleted += 1;
                 report.freed_bytes += entry.size;
