@@ -7,6 +7,7 @@ import {
 } from '../../types/customers';
 import { errorMessage } from '../../utils/audit';
 import { actorField } from '../../utils/preferences';
+import { LocationPicker, type LatLng } from './LocationPicker';
 import './CustomerForm.css';
 
 interface CustomerFormProps {
@@ -93,6 +94,42 @@ export const CustomerForm: React.FC<CustomerFormProps> = ({
     setErrors(current => (current[key] ? { ...current, [key]: undefined } : current));
   };
 
+  const [point, setPoint] = useState<LatLng | null>(
+    initial?.latitude != null && initial?.longitude != null ? { lat: initial.latitude, lng: initial.longitude } : null,
+  );
+  const [focus, setFocus] = useState<LatLng | null>(null);
+  const [locating, setLocating] = useState(false);
+  const [locateNote, setLocateNote] = useState<string | null>(null);
+
+  /** Busca la dirección en OpenStreetMap (Nominatim). Solo se envía la dirección escrita, al pulsar el botón. */
+  const locateByAddress = async () => {
+    const query = values.address.trim();
+    if (!query) {
+      setLocateNote('Escribe primero la dirección.');
+      return;
+    }
+    setLocating(true);
+    setLocateNote(null);
+    try {
+      const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&countrycodes=co&q=${encodeURIComponent(query)}`;
+      const response = await fetch(url, { headers: { Accept: 'application/json' } });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const rows = (await response.json()) as Array<{ lat: string; lon: string; display_name: string }>;
+      if (rows.length === 0) {
+        setLocateNote('No se encontró esa dirección. Agrega el municipio (ej. "Calle 5 #3-20, La Mesa, Cundinamarca") o marca el punto en el mapa.');
+        return;
+      }
+      const found = { lat: Number(rows[0].lat), lng: Number(rows[0].lon) };
+      setFocus(found);
+      setPoint(found);
+      setLocateNote(`Encontrado: ${rows[0].display_name}. Si no es el lugar, haz clic en el mapa para corregirlo.`);
+    } catch {
+      setLocateNote('No se pudo consultar el mapa (¿sin internet?). Marca el punto en el mapa con un clic.');
+    } finally {
+      setLocating(false);
+    }
+  };
+
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
     if (submittingRef.current) return;
@@ -108,6 +145,8 @@ export const CustomerForm: React.FC<CustomerFormProps> = ({
       phone: blankToNull(values.phone),
       email: blankToNull(values.email),
       address: blankToNull(values.address),
+      latitude: point ? point.lat : null,
+      longitude: point ? point.lng : null,
       notes: blankToNull(values.notes),
     };
 
@@ -221,6 +260,34 @@ export const CustomerForm: React.FC<CustomerFormProps> = ({
             onChange={event => set('address', event.target.value)}
           />
           {errors.address && <span className="customer-field-error">{errors.address}</span>}
+        </div>
+
+        <div className="customer-field customer-wide">
+          <label>Ubicación en el mapa</label>
+          <LocationPicker
+            value={point}
+            focus={focus}
+            onChange={next => {
+              setPoint(next);
+              setLocateNote(null);
+            }}
+          />
+          <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginTop: 6 }}>
+            <button type="button" className="customers-btn" disabled={locating} onClick={() => void locateByAddress()}>
+              {locating ? 'Buscando…' : 'Buscar la dirección en el mapa'}
+            </button>
+            {point && (
+              <button type="button" className="customers-btn" onClick={() => setPoint(null)}>Quitar ubicación</button>
+            )}
+          </div>
+          {locateNote && <span role="status">{locateNote}</span>}
+          {!point && (
+            <span role="alert" className="customer-field-error">
+              Este cliente no tiene ubicación: márcala en el mapa o, si no sabes dónde queda, escribe una nota con cómo llegar.
+              {values.notes.trim() === '' && ' (Campo «Notas» más abajo.)'}
+            </span>
+          )}
+          <small>Haz clic en el mapa para marcar el punto. Se envía al celular del vendedor para que sepa a dónde ir.</small>
         </div>
 
         <div className="customer-field customer-wide">

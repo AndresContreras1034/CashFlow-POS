@@ -8,6 +8,8 @@ pub struct CreateCustomerDto {
     pub phone: Option<String>,
     pub email: Option<String>,
     pub address: Option<String>,
+    pub latitude: Option<f64>,
+    pub longitude: Option<f64>,
     pub notes: Option<String>,
     pub created_by: Option<String>,
 }
@@ -21,6 +23,8 @@ pub struct UpdateCustomerDto {
     pub phone: Option<String>,
     pub email: Option<String>,
     pub address: Option<String>,
+    pub latitude: Option<f64>,
+    pub longitude: Option<f64>,
     pub notes: Option<String>,
     pub updated_by: Option<String>,
 }

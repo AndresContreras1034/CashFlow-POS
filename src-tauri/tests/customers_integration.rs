@@ -25,6 +25,8 @@ fn customer(name: &str) -> CreateCustomerDto {
         phone: None,
         email: None,
         address: None,
+        latitude: None,
+        longitude: None,
         notes: None,
         created_by: Some("test".to_string()),
     }
@@ -153,6 +155,8 @@ async fn customer_validation_edits_and_activation_are_audited(pool: PgPool) {
             phone: Some("3001234567".to_string()),
             email: None,
             address: None,
+            latitude: None,
+            longitude: None,
             notes: None,
             updated_by: Some("test".to_string()),
         },

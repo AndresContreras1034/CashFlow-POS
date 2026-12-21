@@ -59,6 +59,8 @@ struct Fields {
     phone: Option<String>,
     email: Option<String>,
     address: Option<String>,
+    latitude: Option<f64>,
+    longitude: Option<f64>,
     notes: Option<String>,
 }
 
@@ -70,6 +72,8 @@ fn normalize(
     phone: Option<String>,
     email: Option<String>,
     address: Option<String>,
+    latitude: Option<f64>,
+    longitude: Option<f64>,
     notes: Option<String>,
 ) -> Result<Fields, AppError> {
     let name = name.trim().to_string();
@@ -109,6 +113,28 @@ fn normalize(
         }
     }
 
+    let (latitude, longitude) = match (latitude, longitude) {
+        (None, None) => (None, None),
+        (Some(lat), Some(lon))
+            if lat.is_finite()
+                && lon.is_finite()
+                && (-90.0..=90.0).contains(&lat)
+                && (-180.0..=180.0).contains(&lon) =>
+        {
+            (Some(lat), Some(lon))
+        }
+        (Some(_), Some(_)) => {
+            return Err(AppError::validation(
+                "La ubicación no es válida (latitud entre -90 y 90, longitud entre -180 y 180)",
+            ))
+        }
+        _ => {
+            return Err(AppError::validation(
+                "Indica latitud y longitud, o deja ambas vacías",
+            ))
+        }
+    };
+
     Ok(Fields {
         name,
         document_type,
@@ -116,6 +142,8 @@ fn normalize(
         phone: optional_text(phone, "El teléfono", MAX_PHONE)?,
         email,
         address: optional_text(address, "La dirección", MAX_TEXT)?,
+        latitude,
+        longitude,
         notes: optional_text(notes, "Las notas", MAX_TEXT)?,
     })
 }
@@ -138,6 +166,8 @@ pub async fn create_customer(pool: &PgPool, dto: CreateCustomerDto) -> Result<Cu
         dto.phone,
         dto.email,
         dto.address,
+        dto.latitude,
+        dto.longitude,
         dto.notes,
     )?;
     repository::create_customer(
@@ -149,6 +179,8 @@ pub async fn create_customer(pool: &PgPool, dto: CreateCustomerDto) -> Result<Cu
             phone: fields.phone,
             email: fields.email,
             address: fields.address,
+            latitude: fields.latitude,
+            longitude: fields.longitude,
             notes: fields.notes,
             created_by: dto.created_by,
         },
@@ -169,6 +201,8 @@ pub async fn update_customer(
         dto.phone,
         dto.email,
         dto.address,
+        dto.latitude,
+        dto.longitude,
         dto.notes,
     )?;
     repository::update_customer(
@@ -181,6 +215,8 @@ pub async fn update_customer(
             phone: fields.phone,
             email: fields.email,
             address: fields.address,
+            latitude: fields.latitude,
+            longitude: fields.longitude,
             notes: fields.notes,
             updated_by: dto.updated_by,
         },
@@ -238,6 +274,8 @@ mod tests {
             number.map(str::to_string),
             None,
             email.map(str::to_string),
+            None,
+            None,
             None,
             None,
         )
