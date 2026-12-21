@@ -2,7 +2,7 @@
 
 ## Celular, en este orden
 
-- [ ] Instalar encima, sin desinstalar, `Descargas\CashFlow-celular-2026-12-20.apk` (el de las 22:28).
+- [ ] Instalar encima, sin desinstalar, `Descargas\CashFlow-celular-2026-12-20.apk` (el de las 22:35).
 - [ ] En el PC, «Publicar ahora». En el celular, Jornada: usar el nombre completo del PC y revisar que salgan las 3 tiendas.
 - [ ] Probar un día completo: vender (también sin internet), cerrar, vincular el celular, confirmar que llegan las ventas y que el inventario baja.
 - [ ] Probar «Olvidé mi PIN»: subir a `CashFlow-Sync/configuracion/<id>/` un archivo `RestablecerPIN_AAAA-MM-DD.json` con la fecha del día.
