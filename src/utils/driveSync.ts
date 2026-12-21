@@ -5,6 +5,7 @@
  */
 import type { SignedWorkdayFile } from './signedWorkday';
 import { readStored, writeStored } from './mobileStorage';
+import type { PcRejection } from './pcRejections';
 import type { WorkdayExport } from '../types/workforce';
 
 export const SYNC_ROOT = 'CashFlow-Sync';
@@ -214,13 +215,17 @@ export interface SyncState {
   lastInventoryGeneratedOn: string | null;
   /** Por qué falló la última bajada (null si salió bien). */
   lastDownloadError: string | null;
+  /** Jornadas sin confirmar que el PC apartó, con su motivo. */
+  rejections: PcRejection[];
+  /** El PC tiene vendedores, pero ninguno con el ID de este celular: no llegan sus tiendas. */
+  notOnPc: boolean;
 }
 
 const EMPTY: SyncState = {
   folderUri: null, folderName: null, lastUploadAt: null, lastUploadFile: null,
   lastDownloadAt: null, lastDownloadSnapshotId: null, lastError: null, lastAdvanceError: null,
   lastInventoryName: null, lastInventoryKey: null, lastInventoryAppliedAt: null,
-  lastInventoryGeneratedOn: null, lastDownloadError: null,
+  lastInventoryGeneratedOn: null, lastDownloadError: null, rejections: [], notOnPc: false,
 };
 
 /** El estado cambió: la tarjeta se vuelve a leer (la bajada corre en segundo plano). */

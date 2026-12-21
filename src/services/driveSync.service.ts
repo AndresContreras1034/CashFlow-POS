@@ -1,18 +1,20 @@
 /** Puente con la carpeta de sincronización (Android, Storage Access Framework) y orquestación de subida/bajada. */
 import { invoke } from '@tauri-apps/api/core';
 import {
-  SYNC_ROOT, enqueue, flushQueue, loadQueue, looksLikeSyncFolder, pickExistingDir, loadSyncState, patchSyncState, pullFromFolder, saveQueue, signedContent,
+  SYNC_ROOT, safeId, enqueue, newestFile, flushQueue, loadQueue, looksLikeSyncFolder, pickExistingDir, stripDuplicateSuffix, loadSyncState, patchSyncState, pullFromFolder, saveQueue, signedContent,
   type FlushResult, type FolderEntry, type PullResult, type SyncFolder,
 } from '../utils/driveSync';
+import { driveLinkFolder, isDriveLink, parseDriveLink } from '../utils/driveLink';
 import { isMobileApp } from '../utils/mobileMode';
+import { readRejections } from '../utils/pcRejections';
 import { signWorkdays } from '../utils/signedWorkday';
 import { saveAdminEmail } from '../utils/workdayFile';
-import { getWorkerProfile, saveMobileBusiness } from '../utils/workerProfile';
-import { parseWorkerSetup } from '../utils/workerSetupFile';
+import { getWorkerProfile, saveMobileBusiness, saveWorkerProfile } from '../utils/workerProfile';
+import { parseWorkerSetup, type WorkerSetup } from '../utils/workerSetupFile';
 import type { WorkdayExport } from '../types/workforce';
 import { clearPeers, exchangeAdvances } from '../utils/advances';
 import {
-  advanceSales, applyInventory, currentSnapshotId, getWorkdayExport, refreshProducts, unconfirmedWorkdays,
+  advanceSales, applyInventory, claimWorkerId, currentSnapshotId, getWorkdayExport, refreshProducts, unconfirmedWorkdays,
 } from './mobileApp.service';
 
 type Call = <T>(command: string, args?: Record<string, unknown>) => Promise<T>;
@@ -28,19 +30,151 @@ export async function pickSyncFolder(): Promise<boolean> {
     if (uri !== loadSyncState().folderUri) await call('releaseFolder', { uri }).catch(() => undefined);
     throw new Error(`Esa no es la carpeta del PC. Elige «${SYNC_ROOT}» (la que se crea al configurar Drive en el PC).`);
   }
-  patchSyncState({
-    folderUri: picked.uri, folderName: picked.name ?? null, lastError: null, lastAdvanceError: null,
-    lastInventoryName: null, lastInventoryKey: null,
-  });
-  // Lo cerrado antes de elegir la carpeta (o perdido) también debe subir; repetir es seguro.
-  saveQueue((await unconfirmedWorkdays()).reduce(enqueueOne, loadQueue()));
+  await useFolder(picked.uri, picked.name ?? null);
   return true;
+}
+
+/** Conexión directa: se prueba el código antes de guardarlo. */
+export async function connectDrive(code: string): Promise<void> {
+  const { url, key } = parseDriveLink(code);
+  const link = `${url}#${key}`;
+  await driveLinkFolder(link).list([]);
+  const { folderUri } = loadSyncState();
+  if (folderUri && !isDriveLink(folderUri)) await call('releaseFolder', { uri: folderUri }).catch(() => undefined);
+  await useFolder(link, 'Drive (conexión directa)');
+}
+
+async function useFolder(folderUri: string, folderName: string | null): Promise<void> {
+  patchSyncState({
+    folderUri, folderName, lastError: null, lastAdvanceError: null,
+    lastInventoryName: null, lastInventoryKey: null, rejections: [], notOnPc: false,
+  });
+  // Lo cerrado antes de conectar (o perdido) también debe subir; repetir es seguro.
+  saveQueue((await unconfirmedWorkdays()).reduce(enqueueOne, loadQueue()));
+}
+
+/** Número de un ID automático «V003» (null si no tiene esa forma). */
+const autoIdNumber = (name: string): number | null => {
+  const match = /^V(\d+)$/i.exec(stripDuplicateSuffix(name));
+  return match ? Number(match[1]) : null;
+};
+const formatAutoId = (n: number): string => `V${String(n).padStart(3, '0')}`;
+
+/** Para comparar nombres: sin tildes, mayúsculas ni espacios de más (como el PC). */
+const sameName = (value: string) =>
+  value.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLocaleLowerCase('es-CO').trim().replace(/\s+/g, ' ');
+
+/** Vendedor creado en el PC con ese nombre, según su `configuracion/<id>/Configuracion_*.json`. */
+async function findPcWorker(folder: SyncFolder, dirs: FolderEntry[], name: string): Promise<WorkerSetup | null> {
+  for (const dir of dirs.filter(entry => entry.isDir).slice(0, 100)) {
+    const file = newestFile(await folder.list(['configuracion', dir.name]), 'Configuracion_');
+    if (!file) continue;
+    try {
+      const setup = parseWorkerSetup(await folder.read(['configuracion', dir.name], file.name));
+      if (sameName(setup.worker.name) === sameName(name)) return setup;
+    } catch {
+      // Un archivo dañado no impide revisar los demás.
+    }
+  }
+  return null;
+}
+
+/** El celular pasa a ser ese vendedor del PC (falla si hay ventas sin confirmar de otro ID). */
+async function adoptPcWorker(setup: WorkerSetup): Promise<void> {
+  await claimWorkerId(setup.worker.id);
+  saveWorkerProfile(setup.worker.id, setup.worker.name);
+  saveMobileBusiness({ name: setup.businessName, phone: setup.businessPhone });
+  if (setup.adminEmail) saveAdminEmail(setup.adminEmail);
+  // El inventario se vuelve a aplicar para traer las tiendas de este vendedor.
+  patchSyncState({ lastInventoryKey: null, lastInventoryName: null, notOnPc: false, rejections: [] });
+}
+
+/** Si el ID del celular no existe en el PC, adopta el vendedor del mismo nombre o avisa. */
+export async function checkPcIdentity(): Promise<void> {
+  if (!isMobileApp() || !loadSyncState().folderUri) return;
+  try {
+    const folder = await openFolder();
+    if (!folder) return;
+    const dirs = (await folder.list(['configuracion'])).filter(entry => entry.isDir);
+    const { id, name } = getWorkerProfile();
+    if (dirs.length === 0 || dirs.some(dir => dir.name === safeId(id))) {
+      patchSyncState({ notOnPc: false });
+      return;
+    }
+    const setup = await findPcWorker(folder, dirs, name);
+    if (setup) await adoptPcWorker(setup);
+    else patchSyncState({ notOnPc: true });
+  } catch (cause) {
+    patchSyncState({ lastError: message(cause) });
+  }
+}
+
+/** El vendedor escribe su nombre como está en el PC para recuperar sus tiendas. */
+export async function linkPcWorker(name: string): Promise<string> {
+  const folder = await openFolder();
+  if (!folder) throw new Error('Primero conecta con Drive.');
+  const setup = await findPcWorker(folder, await folder.list(['configuracion']), name);
+  if (!setup) throw new Error('El PC no tiene un vendedor con ese nombre. Escribe el nombre completo, como aparece allí.');
+  await adoptPcWorker(setup);
+  await syncCycle(true);
+  return setup.worker.name;
+}
+
+/**
+ * Primer uso sin archivo de configuración: el vendedor escribe su nombre y pega el código de conexión.
+ * El ID es consecutivo (V001, V002…): se toma el siguiente libre de `jornadas/` y se reserva creando
+ * `jornadas/<ID>/Perfil_<ID>.json`. Si ya existe un perfil con ese mismo nombre (reinstalación), se reutiliza su ID.
+ */
+export async function registerWorker(rawName: string, code: string): Promise<{ id: string; name: string }> {
+  const name = rawName.trim().replace(/\s+/g, ' ');
+  if (!name) throw new Error('Escribe tu nombre.');
+  if (name.length > 100) throw new Error('El nombre es muy largo (máximo 100 caracteres).');
+  await connectDrive(code);
+  const folder = await openFolder();
+  if (!folder) throw new Error('No se pudo abrir la carpeta de Drive.');
+
+  // Si el PC ya creó a este vendedor, manda su ID: a él están asignadas las tiendas.
+  const pcDirs = (await folder.list(['configuracion'])).filter(entry => entry.isDir);
+  const fromPc = await findPcWorker(folder, pcDirs, name);
+  if (fromPc) {
+    await adoptPcWorker(fromPc);
+    return fromPc.worker;
+  }
+
+  const dirs = (await folder.list(['jornadas'])).filter(entry => entry.isDir);
+  const wanted = sameName(name);
+  for (const dir of dirs.slice(0, 50)) {
+    const id = stripDuplicateSuffix(dir.name);
+    const profile = (await folder.list(['jornadas', dir.name])).find(f => !f.isDir && f.name === `Perfil_${id}.json`);
+    if (!profile) continue;
+    try {
+      const data = JSON.parse(await folder.read(['jornadas', dir.name], profile.name)) as { name?: unknown };
+      if (typeof data.name === 'string' && sameName(data.name) === wanted) {
+        await claimWorkerId(id);
+        saveWorkerProfile(id, name);
+        return { id, name };
+      }
+    } catch {
+      // Un perfil dañado no impide asignar un ID nuevo.
+    }
+  }
+  const last = [...dirs, ...pcDirs].reduce((max, dir) => Math.max(max, autoIdNumber(dir.name) ?? 0), 0);
+  // 'exists': otro celular reservó ese número entre la lista y la escritura; se toma el siguiente.
+  let next = last + 1;
+  let id = formatAutoId(next);
+  while (await folder.write(['jornadas', id], `Perfil_${id}.json`, JSON.stringify({ format: 'cashflow-worker-profile', id, name }, null, 2)) === 'exists') {
+    if (next > last + 20) throw new Error('No se pudo reservar un ID. Intenta de nuevo.');
+    id = formatAutoId(++next);
+  }
+  await claimWorkerId(id);
+  saveWorkerProfile(id, name);
+  return { id, name };
 }
 
 export const forgetSyncFolder = async (): Promise<void> => {
   const { folderUri } = loadSyncState();
-  if (folderUri) await call('releaseFolder', { uri: folderUri }).catch(() => undefined);
-  patchSyncState({ folderUri: null, folderName: null, lastError: null, lastAdvanceError: null });
+  if (folderUri && !isDriveLink(folderUri)) await call('releaseFolder', { uri: folderUri }).catch(() => undefined);
+  patchSyncState({ folderUri: null, folderName: null, lastError: null, lastAdvanceError: null, rejections: [], notOnPc: false });
   clearPeers();
   refreshProducts();
 };
@@ -49,6 +183,8 @@ export const forgetSyncFolder = async (): Promise<void> => {
 async function openFolder(): Promise<SyncFolder | null> {
   const { folderUri } = loadSyncState();
   if (!folderUri) return null;
+  // El script ya apunta a CashFlow-Sync: no hay que buscarla (una consulta menos).
+  if (isDriveLink(folderUri)) return driveLinkFolder(folderUri);
   const native = <T>(command: string, path: string[], extra: Record<string, unknown> = {}) =>
     call<T>(command, { uri: folderUri, path, ...extra });
   const raw: SyncFolder = {
@@ -166,6 +302,28 @@ export async function downloadUpdates(): Promise<PullResult | null> {
   }
 }
 
+/** Lee por qué el PC apartó jornadas. Sin red se conserva el último aviso. */
+export async function checkRejections(): Promise<void> {
+  if (!isMobileApp() || !loadSyncState().folderUri) return;
+  try {
+    const folder = await openFolder();
+    if (!folder) return;
+    patchSyncState({ rejections: await readRejections(folder, await unconfirmedWorkdays()) });
+  } catch {
+    // Los fallos de conexión ya se muestran en la subida y la bajada.
+  }
+}
+
+/** Después de que el administrador vincula el celular: vuelve a subir lo rechazado. */
+export async function resendRejected(): Promise<number> {
+  const ids = new Set(loadSyncState().rejections.map(item => item.exportId));
+  const workdays = (await unconfirmedWorkdays()).filter(workday => ids.has(workday.export_id));
+  saveQueue(workdays.reduce(enqueueOne, loadQueue()));
+  const result = await uploadPending(true);
+  await checkRejections();
+  return result?.uploaded.length ?? 0;
+}
+
 export interface CycleResult {
   upload: FlushResult | null;
   download: PullResult | null;
@@ -184,9 +342,11 @@ export function syncCycle(force = false): Promise<CycleResult> {
   const next = {
     force,
     run: previous.then(async () => {
+      await checkPcIdentity();
       const download = await downloadUpdates();
       const others = await syncAdvances();
       const upload = await uploadPending(force);
+      await checkRejections();
       return { upload, download, others };
     }).finally(() => { if (cycle === next) cycle = null; }),
   };

@@ -471,7 +471,7 @@ export const TRAINING_MODULES: TrainingModule[] = [
     lessons: [
       {
         title: 'Registro inicial',
-        body: 'La primera vez cargas el archivo de configuración que te manda tu administrador. Trae tu ID y tu nombre, con los que se reconocen tus ventas y tus informes.',
+        body: 'La primera vez escribes tu nombre completo, igual que lo tiene tu administrador, y tocas Conectar con Drive. Con eso se reconocen tus ventas, tus informes y las tiendas de tu ruta.',
         tip: 'Revisa tus datos antes de guardar: después no se pueden cambiar desde la app.',
       },
       {

@@ -32,6 +32,10 @@ class FolderArgs {
  */
 @TauriPlugin
 class SyncFolderPlugin(private val activity: Activity) : Plugin(activity) {
+  private companion object {
+    val DRIVE_AUTHORITIES = arrayOf("com.google.android.apps.docs.storage", "com.google.android.apps.docs.storage.legacy")
+  }
+
   private val resolver: ContentResolver get() = activity.contentResolver
   private val rwFlags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
 
@@ -39,8 +43,19 @@ class SyncFolderPlugin(private val activity: Activity) : Plugin(activity) {
   fun pickFolder(invoke: Invoke) {
     val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply {
       addFlags(rwFlags or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION or Intent.FLAG_GRANT_PREFIX_URI_PERMISSION)
+      // Abre directo en Google Drive (no en «Archivos del teléfono») si está instalado.
+      driveRootUri()?.let { putExtra(DocumentsContract.EXTRA_INITIAL_URI, it) }
     }
     startActivityForResult(invoke, intent, "folderPicked")
+  }
+
+  private fun driveAuthority(): String? = DRIVE_AUTHORITIES.firstOrNull {
+    runCatching { activity.packageManager.resolveContentProvider(it, 0) != null }.getOrDefault(false)
+  }
+
+  /** Documento raíz de Drive; si Android no lo reconoce, el selector simplemente abre donde siempre. */
+  private fun driveRootUri(): Uri? = driveAuthority()?.let {
+    runCatching { DocumentsContract.buildDocumentUri(it, "root") }.getOrNull()
   }
 
   @ActivityCallback

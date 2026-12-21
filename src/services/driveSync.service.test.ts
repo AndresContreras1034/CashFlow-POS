@@ -4,15 +4,19 @@ const invoke = vi.fn();
 const unconfirmed = vi.fn(async (): Promise<unknown[]> => []);
 vi.mock('@tauri-apps/api/core', () => ({ invoke: (...args: unknown[]) => invoke(...args) }));
 vi.mock('../utils/mobileMode', () => ({ isMobileApp: () => true }));
+const saveProfile = vi.fn();
 vi.mock('../utils/workerProfile', () => ({
   getWorkerProfile: () => ({ id: 'w1', name: 'Ana' }), saveMobileBusiness: () => undefined,
+  saveWorkerProfile: (...args: unknown[]) => saveProfile(...args),
 }));
+const claim = vi.fn(async () => undefined);
 vi.mock('./mobileApp.service', () => ({
+  claimWorkerId: (...args: unknown[]) => (claim as (...a: unknown[]) => Promise<void>)(...args),
   advanceSales: async () => [], applyInventory: vi.fn(), currentSnapshotId: async () => undefined,
   getWorkdayExport: vi.fn(), refreshProducts: () => undefined, unconfirmedWorkdays: () => unconfirmed(),
 }));
 
-import { pickSyncFolder, syncAdvances, syncCycle } from './driveSync.service';
+import { checkPcIdentity, pickSyncFolder, registerWorker, syncAdvances, syncCycle } from './driveSync.service';
 import { loadQueue, loadSyncState } from '../utils/driveSync';
 
 const memory = new Map<string, string>();
@@ -86,3 +90,96 @@ describe('carpeta de sincronización del celular', () => {
     expect(syncCycle()).not.toBe(first);
   });
 });
+
+/** Drive de mentira: `files` es ruta ("jornadas/V001") -> nombre de archivo -> contenido. */
+const CODE = `https://script.google.com/macros/s/abc/exec#${'k'.repeat(40)}`;
+const drive = (files: Record<string, Record<string, string>>) => {
+  const written: Array<{ path: string[]; name: string; content: string }> = [];
+  vi.stubGlobal('fetch', async (_: string, init: { body: string }) => {
+    const { command, ...args } = JSON.parse(init.body) as { command: string; path?: string[]; name?: string; content?: string };
+    const answer = (() => {
+      const path = (args.path ?? []).join('/');
+      
+      if (command === 'pickFolder') return { uri: 'content://x', name: 'CashFlow-Sync' };
+      if (command === 'list') {
+        const dirs = new Set<string>();
+        for (const key of Object.keys(files)) {
+          if (path === '' && key) dirs.add(key.split('/')[0]);
+          else if (key.startsWith(`${path}/`)) dirs.add(key.slice(path.length + 1).split('/')[0]);
+        }
+        const names = Object.keys(files[path] ?? {});
+        return { entries: [
+          ...[...dirs].map(name => ({ name, isDir: true, lastModified: 1, size: 0 })),
+          ...names.map(name => ({ name, isDir: false, lastModified: 1, size: 10 })),
+        ] };
+      }
+      if (command === 'read') return { content: files[path][args.name!] };
+      if (command === 'write') { written.push({ path: args.path!, name: args.name!, content: args.content! }); return { result: 'created' }; }
+      return {};
+    })();
+    return { text: async () => JSON.stringify({ ok: true, ...answer }) };
+  });
+  return written;
+};
+
+describe('registro del vendedor por nombre', () => {
+  beforeEach(() => { saveProfile.mockReset(); claim.mockClear(); });
+
+  it('en una carpeta sin vendedores asigna V001 y crea su perfil', async () => {
+    const written = drive({ jornadas: {}, inventario: {} });
+    expect(await registerWorker('  Camilo   Pérez ', CODE)).toEqual({ id: 'V001', name: 'Camilo Pérez' });
+    expect(written).toHaveLength(1);
+    expect(written[0].path).toEqual(['jornadas', 'V001']);
+    expect(written[0].name).toBe('Perfil_V001.json');
+    expect(JSON.parse(written[0].content)).toMatchObject({ id: 'V001', name: 'Camilo Pérez' });
+    expect(saveProfile).toHaveBeenCalledWith('V001', 'Camilo Pérez');
+    expect(claim).toHaveBeenCalledWith('V001');
+  });
+
+  it('toma el siguiente número libre aunque falte alguno', async () => {
+    drive({
+      jornadas: {}, inventario: {},
+      'jornadas/V001': { 'Perfil_V001.json': '{"name":"Ana"}' },
+      'jornadas/V004': { 'Perfil_V004.json': '{"name":"Luis"}' },
+      'jornadas/otro': {},
+    });
+    expect((await registerWorker('Camilo', CODE)).id).toBe('V005');
+  });
+
+  it('si ya existe un perfil con ese nombre reutiliza su ID y no escribe nada', async () => {
+    const written = drive({
+      jornadas: {}, inventario: {},
+      'jornadas/V002': { 'Perfil_V002.json': '{"name":"CAMILO"}' },
+    });
+    expect((await registerWorker('camilo', CODE)).id).toBe('V002');
+    expect(written).toHaveLength(0);
+  });
+
+  it('pide el nombre y no guarda la conexión con un código incompleto', async () => {
+    drive({ jornadas: {}, inventario: {} });
+    await expect(registerWorker('   ', CODE)).rejects.toThrow('nombre');
+    await expect(registerWorker('Ana', 'https://script.google.com/')).rejects.toThrow('código');
+    expect(loadSyncState().folderUri).toBeNull();
+  });
+});
+
+describe('vendedor creado en el PC', () => {
+  beforeEach(() => { saveProfile.mockReset(); claim.mockClear(); });
+  const setup = (id: string, name: string) => JSON.stringify({ format: 'cashflow-worker-setup', format_version: 1, business_name: 'Tienda', admin_email: null, worker: { id, name } });
+  const pc = { jornadas: {}, inventario: {}, configuracion: {}, 'configuracion/marta': { 'Configuracion_1.json': setup('marta', 'Marta Núñez') } };
+
+  it('usa su ID al registrarse, sin importar tildes ni mayúsculas, y no crea perfil', async () => {
+    const written = drive(pc);
+    expect((await registerWorker('marta nunez', CODE)).id).toBe('marta');
+    expect(written).toHaveLength(0);
+    expect(claim).toHaveBeenCalledWith('marta');
+  });
+
+  it('avisa si el ID del celular no está en el PC y el nombre no coincide', async () => {
+    drive(pc);
+    await registerWorker('Marta', CODE);
+    await checkPcIdentity();
+    expect(loadSyncState().notOnPc).toBe(true);
+  });
+});
+

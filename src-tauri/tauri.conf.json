@@ -27,7 +27,7 @@
         "style-src": "'self' 'unsafe-inline'",
         "img-src": "'self' data: blob: https: asset: http://asset.localhost",
         "font-src": "'self' data:",
-        "connect-src": "'self' ipc: http://ipc.localhost",
+        "connect-src": "'self' ipc: http://ipc.localhost https://script.google.com https://script.googleusercontent.com",
         "object-src": "'none'",
         "base-uri": "'self'",
         "form-action": "'none'"
@@ -38,7 +38,7 @@
         "style-src": "'self' 'unsafe-inline'",
         "img-src": "'self' data: blob: https: asset: http://asset.localhost",
         "font-src": "'self' data:",
-        "connect-src": "'self' ipc: http://ipc.localhost ws://localhost:5173 ws://localhost:5174",
+        "connect-src": "'self' ipc: http://ipc.localhost https://script.google.com https://script.googleusercontent.com ws://localhost:5173 ws://localhost:5174",
         "object-src": "'none'",
         "base-uri": "'self'",
         "form-action": "'none'"

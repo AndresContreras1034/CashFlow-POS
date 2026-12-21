@@ -4,10 +4,19 @@
     <!-- Sin esto el WebView no avisa cuando vuelve la red (evento "online"). -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
+    <!-- Android 11+: sin esto no se puede saber si Google Drive está instalado (selector de carpeta). -->
+    <queries>
+        <package android:name="com.google.android.apps.docs" />
+        <provider android:authorities="com.google.android.apps.docs.storage" />
+        <provider android:authorities="com.google.android.apps.docs.storage.legacy" />
+    </queries>
+
     <!-- AndroidTV support -->
     <uses-feature android:name="android.software.leanback" android:required="false" />
 
+    <!-- hasFragileUserData: al desinstalar, Android 10+ ofrece conservar los datos (y la clave de firma). -->
     <application
+        android:hasFragileUserData="true"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:label="@string/app_name"
