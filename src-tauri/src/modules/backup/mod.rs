@@ -18,3 +18,4 @@ pub mod service;
 pub mod status;
 pub mod task;
 pub mod temp;
+pub mod verify;

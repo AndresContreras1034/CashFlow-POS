@@ -19,10 +19,13 @@ export const BackupAlertBanner: React.FC = () => {
     status.encryption_password_set,
   );
   const backupNeedsAttention = status.level === 'warning' || status.level === 'critical';
-  if (!encryptionSetupRequired && !backupNeedsAttention) return null;
+  // La restauración de prueba semanal falló: el backup existe pero puede no servir.
+  const restoreCheckFailed = status.last_restore_check_ok === false;
+  if (!encryptionSetupRequired && !backupNeedsAttention && !restoreCheckFailed) return null;
 
-  const backupMessage =
-    status.days_since_success == null
+  const backupMessage = restoreCheckFailed && !backupNeedsAttention
+    ? 'La última restauración de prueba de tu backup FALLÓ: puede que no se pueda recuperar. Haz un backup nuevo ahora.'
+    : status.days_since_success == null
       ? 'Todavía no hay ningún backup de tus datos.'
       : `Llevas ${status.days_since_success} ${status.days_since_success === 1 ? 'día' : 'días'} sin backup.`;
   const encryptionMessage = !status.encrypt_enabled
@@ -42,11 +45,17 @@ export const BackupAlertBanner: React.FC = () => {
     }
   };
 
-  const detail = error ?? (status.last_attempt_failed ? status.last_error : null);
+  const detail =
+    error ??
+    (status.last_attempt_failed
+      ? status.last_error
+      : restoreCheckFailed
+        ? status.last_restore_check_error
+        : null);
 
   return (
     <div
-      className={`backup-banner backup-banner--${encryptionSetupRequired ? 'security' : status.level}`}
+      className={`backup-banner backup-banner--${encryptionSetupRequired ? 'security' : backupNeedsAttention ? status.level : 'warning'}`}
       role="alert"
     >
       <div className="backup-banner-text">

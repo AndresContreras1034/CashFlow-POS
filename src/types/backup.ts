@@ -60,6 +60,10 @@ export interface BackupStatus {
   next_run_at: string | null;
   warn_after_days: number;
   critical_after_days: number;
+  last_restore_check_at: string | null;
+  /** null = aún no se ha hecho ninguna restauración de prueba. */
+  last_restore_check_ok: boolean | null;
+  last_restore_check_error: string | null;
 }
 
 export type BackupKind = 'manual' | 'scheduled' | 'catchup' | 'pre_restore' | 'pre_import';

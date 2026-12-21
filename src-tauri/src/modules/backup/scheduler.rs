@@ -13,6 +13,7 @@ use crate::modules::backup::{
     models::BackupKind,
     notify, repository, service,
     status::{self, AlertLevel},
+    verify,
 };
 
 const TICK: Duration = Duration::from_secs(60);
@@ -52,7 +53,12 @@ async fn tick(app: &AppHandle, pool: &PgPool) -> Result<(), AppError> {
         return Ok(());
     }
     let dir = default_backup_dir(app).map_err(AppError::Internal)?;
-    run_if_due(pool, &dir).await.map(|_| ())
+    run_if_due(pool, &dir).await?;
+    // Restauración de prueba semanal; un fallo aquí no debe frenar los backups.
+    if let Err(e) = verify::run_if_due(pool).await {
+        tracing::warn!(error = %e, "No se pudo hacer la restauración de prueba");
+    }
+    Ok(())
 }
 
 /// Hace el backup si toca (hora programada, catch-up o nivel crítico).
