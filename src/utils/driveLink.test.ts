@@ -1,7 +1,7 @@
 /// <reference types="vite/client" />
 import source from '../../docs/drive-script/Codigo.gs?raw';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { driveLinkFolder, parseDriveLink } from './driveLink';
+import { driveLinkFolder, forgetBatchSupport, MAX_BATCH_OPS, parseDriveLink } from './driveLink';
 
 const KEY = 'a'.repeat(64);
 const CODE = `https://script.google.com/macros/s/AKf_x-1/exec#${KEY}`;
@@ -17,11 +17,16 @@ const fakeFile = (name: string, content: string) => ({
   setContent(next: string) { this.content = next; },
   getBlob() { return { getDataAsString: () => this.content }; },
 });
+let nextId = 1;
 class FakeFolder {
+  id = `f${nextId++}`;
+  trashed = false;
   folders: FakeFolder[] = [];
   files: ReturnType<typeof fakeFile>[] = [];
   constructor(private name: string) {}
   getName() { return this.name; }
+  getId() { return this.id; }
+  isTrashed() { return this.trashed; }
   getDateCreated() { return new Date(1); }
   getLastUpdated() { return new Date(1); }
   getFolders() { return iterator(this.folders); }
@@ -146,5 +151,216 @@ describe('dos claves: celular y PC', () => {
     const same = { KEY: 'igual', ADMIN_KEY: 'igual' };
     expect(callWithKeys(same, { key: 'igual', command: 'list_tree', path: [] }).ok).toBe(false);
     expect(callWithKeys(same, { key: 'igual', command: 'remove', path: ['inventario'], name: 'Inventario_1.json' }).ok).toBe(false);
+  });
+});
+
+type Answer = { ok: boolean; error?: string; results?: Array<Record<string, unknown>>; entries?: { name: string }[] };
+
+describe('comando batch', () => {
+  const props = { KEY: 'clave-celular', ADMIN_KEY: 'clave-pc' };
+  const run = (key: string, request: Record<string, unknown>, drive = newDrive()) =>
+    callWithKeys(props, { key, command: 'batch', ...request }, drive) as unknown as Answer;
+
+  it('junta lecturas, listas y escrituras en una llamada, en orden', () => {
+    const drive = newDrive();
+    const answer = run('clave-celular', { ops: [
+      { command: 'write', path: ['jornadas', 'V1'], name: 'a.json', content: '{"a":1}' },
+      { command: 'list', path: ['jornadas', 'V1'] },
+      { command: 'read', path: ['inventario'], name: 'Inventario_1.json' },
+    ] }, drive);
+    expect(answer.ok).toBe(true);
+    expect(answer.results).toEqual([
+      { ok: true, result: 'created' },
+      { ok: true, entries: [{ name: 'a.json', isDir: false, lastModified: 1000, size: 7 }] },
+      { ok: true, content: '{"a":1}' },
+    ]);
+  });
+
+  it('un error en una operación no tumba las demás', () => {
+    const answer = run('clave-celular', { ops: [
+      { command: 'read', path: ['inventario'], name: 'no-existe.json' },
+      { command: 'list', path: ['inventario'] },
+      { command: 'write', path: ['inventario'], name: 'x.json', content: '{}' },
+      { command: 'list', path: ['..'] },
+    ] });
+    expect(answer.ok).toBe(true);
+    expect(answer.results?.map(r => r.ok)).toEqual([false, true, false, false]);
+    expect(answer.results?.[0].error).toContain('No existe');
+    expect(answer.results?.[2].error).toContain('solo lectura');
+    expect(answer.results?.[3].error).toBe('Ruta no válida.');
+  });
+
+  it('el celular no puede listar todo, borrar ni leer lo bloqueado; el PC sí', () => {
+    const ops = [
+      { command: 'list_tree', path: [] },
+      { command: 'remove', path: ['inventario'], name: 'Inventario_1.json' },
+      { command: 'list', path: ['procesadas'] },
+      { command: 'read', path: ['inventario', 'archivo'], name: 'a.json' },
+    ];
+    const phone = run('clave-celular', { ops });
+    expect(phone.results).toEqual([
+      { ok: false, error: 'Orden no válida.' }, { ok: false, error: 'Orden no válida.' },
+      { ok: false, error: 'Esa carpeta no es para el celular.' }, { ok: false, error: 'Esa carpeta no es para el celular.' },
+    ]);
+    const drive = newDrive();
+    const admin = run('clave-pc', { ops: [ops[0], ops[2], ops[1]] }, drive);
+    expect(admin.results?.map(r => r.ok)).toEqual([true, true, true]);
+    expect(callWithKeys(props, { key: 'clave-pc', command: 'list_tree', path: [] }, drive).entries).toEqual([]);
+  });
+
+  it('las reglas de escritura del celular siguen igual dentro del batch', () => {
+    const w = (name: string, content: string, path = ['jornadas', 'V1']) =>
+      ({ command: 'write', path, name, content, replace: true });
+    const answer = run('clave-celular', { ops: [
+      w('Jornada_V1_a.json', '{"a":1}'), w('Jornada_V1_a.json', '{"a":2}'),
+      w('EnVivo_V1.json', '{"a":1}'), w('EnVivo_V1.json', '{"a":2}'),
+      w('x.json', '{}', ['jornadas', 'a', 'b', 'c']), w('x.txt', 'x'),
+    ] });
+    expect(answer.results).toEqual([
+      { ok: true, result: 'created' }, { ok: true, result: 'exists' },
+      { ok: true, result: 'created' }, { ok: true, result: 'created' },
+      { ok: false, error: 'Ruta demasiado profunda.' }, { ok: false, error: 'Archivo no válido.' },
+    ]);
+  });
+
+  it('el PC escribe y borra dentro del batch con las reglas de siempre', () => {
+    const drive = newDrive();
+    const answer = run('clave-pc', { ops: [
+      { command: 'write', path: ['inventario'], name: 'Inventario_2.json', content: '{}' },
+      { command: 'remove', path: ['inventario'], name: 'Inventario_1.json' },
+      { command: 'remove', path: ['inventario'], name: 'Inventario_1.json' },
+    ] }, drive);
+    expect(answer.results?.map(r => r.ok)).toEqual([true, true, false]);
+    expect(callWithKeys(props, { key: 'clave-pc', command: 'list_tree', path: [] }, drive).entries?.map(e => e.path)).toEqual(['inventario/Inventario_2.json']);
+  });
+
+  it('acepta 25 operaciones, rechaza 26 y no se anida', () => {
+    const list = { command: 'list', path: ['inventario'] };
+    expect(run('clave-celular', { ops: Array(25).fill(list) }).results).toHaveLength(25);
+    expect(run('clave-celular', { ops: Array(26).fill(list) })).toMatchObject({ ok: false, error: expect.stringContaining('máximo 25') });
+    expect(run('clave-celular', { ops: 'no' })).toMatchObject({ ok: false, error: 'Orden no válida.' });
+    const nested = run('clave-pc', { ops: [{ command: 'batch', ops: [list] }, null, list] });
+    expect(nested.results?.map(r => r.ok)).toEqual([false, false, true]);
+    expect(nested.results?.[0].error).toBe('Orden no válida.');
+  });
+
+  it('con clave mala no se ejecuta nada', () => {
+    expect(run('otra', { ops: [{ command: 'list', path: [] }] })).toMatchObject({ ok: false, error: 'La clave de conexión no es válida.' });
+  });
+});
+
+describe('carpeta raíz en caché', () => {
+  const props = { KEY: 'k', ADMIN_KEY: 'a' };
+  /** Cada llamada es una ejecución nueva (como en Apps Script); la caché sí se comparte. */
+  function setup() {
+    const root = new FakeFolder('CashFlow-Sync');
+    root.createFolder('inventario');
+    const mine = new FakeFolder('Mi unidad');
+    mine.folders.push(root);
+    const store = new Map<string, string>();
+    const searches = { byName: 0 };
+    const drive = {
+      getRootFolder: () => ({ getFoldersByName: (n: string) => { searches.byName++; return mine.getFoldersByName(n); } }),
+      getFolderById: (id: string) => { if (id !== root.id) throw new Error('No existe'); return root; },
+    };
+    const cache = { get: (k: string) => store.get(k) ?? null, put: (k: string, v: string) => { store.set(k, v); }, remove: (k: string) => { store.delete(k); } };
+    const call = (request: Record<string, unknown>) => {
+      const doPost = new Function('DriveApp', 'PropertiesService', 'LockService', 'ContentService', 'CacheService', `${source}\nreturn doPost;`)(
+        drive,
+        { getScriptProperties: () => ({ getProperty: (name: string) => (props as Record<string, string>)[name] ?? null }) },
+        { getScriptLock: () => ({ waitLock: () => undefined, releaseLock: () => undefined }) },
+        { MimeType: { JSON: 'json' }, createTextOutput: (text: string) => ({ setMimeType: () => text }) },
+        { getScriptCache: () => cache },
+      ) as (event: unknown) => string;
+      return JSON.parse(doPost({ postData: { contents: JSON.stringify({ key: 'k', ...request }) } })) as Answer;
+    };
+    return { root, mine, store, searches, call };
+  }
+
+  it('busca por nombre una vez y luego usa el ID guardado', () => {
+    const { searches, call, store } = setup();
+    expect(call({ command: 'list', path: ['inventario'] }).ok).toBe(true);
+    expect(searches.byName).toBe(1);
+    expect(store.size).toBe(1);
+    expect(call({ command: 'list', path: ['inventario'] }).ok).toBe(true);
+    expect(call({ command: 'batch', ops: [{ command: 'list', path: [] }] }).ok).toBe(true);
+    expect(searches.byName).toBe(1);
+  });
+
+  it('si la carpeta guardada se fue a la papelera o ya no existe, vuelve a buscar por nombre', () => {
+    const { root, searches, call, store } = setup();
+    call({ command: 'list', path: [] });
+    root.trashed = true;
+    expect(call({ command: 'list', path: [] }).ok).toBe(true);
+    expect(searches.byName).toBe(2);
+    root.trashed = false;
+    store.set('ROOT_ID', 'inventada');
+    expect(call({ command: 'list', path: [] }).ok).toBe(true);
+    expect(searches.byName).toBe(3);
+  });
+
+  it('una carpeta duplicada sigue dando error claro', () => {
+    const { mine, call } = setup();
+    mine.folders.push(new FakeFolder('CashFlow-Sync'));
+    expect(call({ command: 'list', path: [] })).toMatchObject({ ok: false, error: expect.stringContaining('más de una carpeta') });
+  });
+});
+
+describe('batch desde el celular', () => {
+  let calls: string[];
+  beforeEach(() => {
+    forgetBatchSupport();
+    serveScript();
+    const real = globalThis.fetch as unknown as (url: string, init: { body: string }) => Promise<unknown>;
+    calls = [];
+    vi.stubGlobal('fetch', async (url: string, init: { body: string }) => {
+      calls.push(JSON.parse(init.body).command);
+      return real(url, init);
+    });
+  });
+
+  it('manda todo en una sola llamada y devuelve cada resultado', async () => {
+    const folder = driveLinkFolder(CODE);
+    const results = await folder.batch!([
+      { command: 'list', path: ['inventario'] },
+      { command: 'read', path: ['inventario'], name: 'Inventario_1.json' },
+      { command: 'read', path: ['inventario'], name: 'falta.json' },
+      { command: 'write', path: ['jornadas', 'V1'], name: 'a.json', content: '{}' },
+    ]);
+    expect(calls).toEqual(['batch']);
+    expect(results.map(r => r.ok)).toEqual([true, true, false, true]);
+    expect(results[1]).toEqual({ ok: true, content: '{"a":1}' });
+  });
+
+  it('parte en llamadas de 25', async () => {
+    const op = { command: 'list' as const, path: ['inventario'] };
+    const results = await driveLinkFolder(CODE).batch!(Array(MAX_BATCH_OPS * 2 + 1).fill(op));
+    expect(results).toHaveLength(51);
+    expect(calls).toEqual(['batch', 'batch', 'batch']);
+  });
+
+  it('con un script viejo («Orden no válida.») hace las órdenes una por una y lo recuerda', async () => {
+    const real = globalThis.fetch as unknown as (url: string, init: { body: string }) => Promise<unknown>;
+    vi.stubGlobal('fetch', async (url: string, init: { body: string }) => {
+      const command = JSON.parse(init.body).command as string;
+      if (command === 'batch') calls.push(command);
+      if (command === 'batch') return { text: async () => JSON.stringify({ ok: false, error: 'Orden no válida.' }) };
+      return real(url, init);
+    });
+    const ops = [
+      { command: 'list' as const, path: ['inventario'] },
+      { command: 'read' as const, path: ['inventario'], name: 'Inventario_1.json' },
+      { command: 'read' as const, path: ['inventario'], name: 'falta.json' },
+    ];
+    const folder = driveLinkFolder(CODE);
+    expect((await folder.batch!(ops)).map(r => r.ok)).toEqual([true, true, false]);
+    expect(calls).toEqual(['batch', 'list', 'read', 'read']);
+    calls.length = 0;
+    await folder.batch!(ops);
+    expect(calls).toEqual(['list', 'read', 'read']);
+  });
+
+  it('un error de clave no se confunde con un script viejo', async () => {
+    await expect(driveLinkFolder(CODE.replace(KEY, 'b'.repeat(64))).batch!([{ command: 'list', path: [] }])).rejects.toThrow('clave');
   });
 });
