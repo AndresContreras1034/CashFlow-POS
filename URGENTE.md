@@ -10,7 +10,7 @@ Se actualiza mientras dure la sesión. Marcado = hecho. Sin tocar datos ni equip
 
 ## Prioridad 2: cosas por verificar
 - [ ] Pestaña **Faltantes** (stock negativo + «Pedido hecho»): probarla con datos reales.
-- [ ] Arreglar la autenticación local de `sqlx::test` para ejecutar las pruebas de base de datos (idempotencia, copia previa, restauración, faltantes).
+- [x] Pruebas de base de datos en local: `node scripts/probar-bd.mjs` (base temporal; la contraseña de `.env` sigue sin servir para `cargo test` directo).
 - [ ] Ensayo del release 0.1.4: instalación limpia y actualización desde 0.1.3.
 - [ ] Probar con la app abierta lo que describe el manual (nunca se ha hecho).
 
@@ -20,6 +20,6 @@ Se actualiza mientras dure la sesión. Marcado = hecho. Sin tocar datos ni equip
 - [x] Nombres e IDs repetidos de trabajadores.
 - [x] SAD del PC (`docs/SAD-PC.md`).
 - [x] Pestaña Faltantes: backend, interfaz, pruebas y manual (falta probarla con datos reales).
-- [ ] B-21: prueba del ciclo completo de sincronización.
-- [ ] B-30: prueba de actualización de migraciones con datos.
-- [ ] Deuda del SAD: ciclos entre módulos (`audit`↔`auth`, `sales`↔`inventory`).
+- [x] B-21: prueba del ciclo completo de sincronización.
+- [x] B-30: prueba de actualización de migraciones con datos.
+- [x] Deuda del SAD: ciclos entre módulos (`audit`↔`auth`, `sales`↔`inventory`).
