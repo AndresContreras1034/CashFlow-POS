@@ -311,6 +311,7 @@ export async function downloadUpdates(): Promise<PullResult | null> {
     patchSyncState({
       lastDownloadAt: new Date().toISOString(),
       lastDownloadError: failure,
+      ...(failure ? {} : { lastSyncOkAt: new Date().toISOString() }),
       ...(result.snapshotId && result.inventory !== 'error' ? { lastDownloadSnapshotId: result.snapshotId } : {}),
       ...(result.inventory === 'applied' && result.inventoryName ? {
         lastInventoryName: result.inventoryName,
