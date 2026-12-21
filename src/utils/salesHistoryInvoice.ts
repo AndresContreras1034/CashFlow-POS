@@ -1,10 +1,25 @@
 import type { CustomerOverview, SaleDetail } from '../types';
 import type { WorkdayExport } from '../types/workforce';
 import type { WorkdayInvoice } from './workdayInvoicePdf';
+import type { RouteStore } from './routeStores';
+
+/** La tienda de la ruta, con los datos que pide la factura. */
+export const storeAsCustomer = (store: RouteStore): CustomerOverview => ({
+  id: store.id,
+  name: store.name,
+  document_type: null,
+  document_number: null,
+  phone: store.phone ?? null,
+  email: null,
+  address: [store.address, store.municipality].filter(Boolean).join(', '),
+  created_at: '',
+  created_by: '',
+} as unknown as CustomerOverview);
 
 export function createSalesHistoryInvoice(
   sale: SaleDetail,
   customer: CustomerOverview | null,
+  sellerName?: string,
 ): WorkdayInvoice {
   const customerKey = customer ? `customer:${customer.id}` : null;
   const visitId = `sales-history-visit-${sale.id}`;
@@ -45,7 +60,7 @@ export function createSalesHistoryInvoice(
     export_id: `sales-history-${sale.id}`,
     exported_at: sale.created_at,
     source: { application: 'Mundo de Sabores', device_id: 'sales-history' },
-    worker: { id: sale.created_by, name: sale.created_by },
+    worker: { id: sale.created_by, name: sellerName || sale.created_by },
     route: null,
     shift: {
       id: `sales-history-shift-${sale.id}`,
