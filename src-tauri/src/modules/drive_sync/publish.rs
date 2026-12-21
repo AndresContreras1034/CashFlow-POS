@@ -2,7 +2,7 @@
 //! vendedor) y configuración por vendedor, escritos de forma atómica en la
 //! carpeta sincronizada. Solo se escribe cuando cambió el contenido.
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::OnceLock;
 
@@ -239,9 +239,24 @@ pub fn publish_outputs(
     known: &HashMap<String, (String, String)>,
 ) -> PublishReport {
     let mut report = PublishReport::default();
+    // Un solo listado por carpeta raíz dice qué archivos siguen en Drive; leer cada uno entero
+    // solo para comprobarlo bajaba megas por cada vendedor en cada publicación.
+    let mut present: HashSet<String> = HashSet::new();
+    let mut listed_all = true;
+    let tops: BTreeSet<&str> = outputs
+        .iter()
+        .filter_map(|o| o.relative_path.split('/').next())
+        .collect();
+    for top in tops {
+        match transport.list(top) {
+            Ok(entries) => present.extend(entries.into_iter().map(|e| e.relative_path)),
+            Err(_) => listed_all = false,
+        }
+    }
     for output in outputs {
         let up_to_date = known.get(&output.target).is_some_and(|(hash, path)| {
-            *hash == output.hash && transport.read(path).is_ok()
+            *hash == output.hash
+                && if listed_all { present.contains(path) } else { transport.read(path).is_ok() }
         });
         if up_to_date {
             report.unchanged += 1;
