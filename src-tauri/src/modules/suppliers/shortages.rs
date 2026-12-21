@@ -198,7 +198,7 @@ pub async fn get_shortages(
          LEFT JOIN ordered o ON o.variant_id = v.id
          LEFT JOIN assigned_suppliers a ON a.variant_id = v.id
          LEFT JOIN suppliers sup ON sup.id = a.supplier_id
-         WHERE v.stock < 0
+         WHERE v.stock < 0 AND v.is_active AND p.is_active
          ORDER BY v.stock ASC, p.name ASC"
     ))
     .bind(window)

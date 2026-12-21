@@ -4,7 +4,11 @@
   gap: 20px;
   padding: 28px 32px;
   min-height: 100%;
+  flex-shrink: 0;
 }
+/* Sin esto, al haber muchos productos el navegador aplasta los bloques con
+   overflow oculto (las pestañas Productos/Faltantes quedaban de 2 px). */
+.inv-page > * { flex-shrink: 0; }
 
 /* ── Header ── */
 .inv-header {
@@ -389,4 +393,10 @@
 .action-btn { border-color: var(--border); font-size: 12px; font-weight: 600; }
 
 .inv-table .product-avatar { background: var(--accent-dim); }
+
+@container app-content (max-width: 900px) {
+  .inv-page { padding: 20px 16px; }
+  .inv-header { flex-wrap: wrap; }
+  .inv-header-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+}
 .product-initial { color: var(--accent); }

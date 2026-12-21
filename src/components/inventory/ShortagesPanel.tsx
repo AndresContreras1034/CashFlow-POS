@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { getShortages, registerShortageOrder } from '../../services/suppliers.service';
+import type { LowStockItemDto } from '../../types';
 import type { ShortageOverview } from '../../types/suppliers';
 import { errorMessage } from '../../utils/audit';
 import { formatAttributes, formatMoney } from '../../utils/format';
@@ -10,6 +11,8 @@ interface Props {
   addToast: (message: string, type: 'success' | 'error' | 'info') => void;
   /** Se avisa al registrar un pedido para que el resto de la pantalla se refresque. */
   onChanged?: () => void;
+  /** En cero o bajo el mínimo: por reponer, aunque todavía no se deba nada. */
+  pending?: LowStockItemDto[];
 }
 
 /**
@@ -17,7 +20,7 @@ interface Props {
  * el negativo se ve como una deuda que crece; aquí se decide cuánto pedir.
  * «Pedido hecho» NO sube el stock: este sube al recibir la mercancía.
  */
-export const ShortagesPanel: React.FC<Props> = ({ addToast, onChanged }) => {
+export const ShortagesPanel: React.FC<Props> = ({ addToast, onChanged, pending = [] }) => {
   const [coverDays, setCoverDays] = useState(14);
   const [data, setData] = useState<ShortageOverview | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -82,8 +85,54 @@ export const ShortagesPanel: React.FC<Props> = ({ addToast, onChanged }) => {
     );
   }
   const summary = data?.summary;
+  const upcoming = pending.length > 0 && (
+    <section className="shortages-upcoming" aria-label="Por reponer sin stock negativo">
+      <h2>En cero o bajo el mínimo ({pending.length})</h2>
+      <p className="shortages-note">
+        Todavía no se debe nada de estos, pero conviene reponerlos. Se piden desde Proveedores.
+      </p>
+      <div className="inv-table-wrap">
+        <table className="inv-table">
+          <thead>
+            <tr>
+              <th>Producto</th>
+              <th className="col-right">Existencias</th>
+              <th className="col-right">Mínimo</th>
+              <th>Estado</th>
+            </tr>
+          </thead>
+          <tbody>
+            {pending.map(item => {
+              const attrs = formatAttributes(item.attributes);
+              return (
+                <tr key={item.variant_id}>
+                  <td>
+                    <strong>{item.product_name}</strong>
+                    {attrs && <small className="shortages-sub">{attrs}</small>}
+                  </td>
+                  <td className="col-right">{item.stock.toLocaleString('es-CO')}</td>
+                  <td className="col-right">{item.stock_min.toLocaleString('es-CO')}</td>
+                  <td>
+                    <span className={`inv-tag ${item.stock <= 0 ? 'inv-tag--out' : 'inv-tag--low'}`}>
+                      {item.stock <= 0 ? 'Agotado' : 'Bajo mínimo'}
+                    </span>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  );
+
   if (!summary || items.length === 0) {
-    return <p className="shortages-muted">No hay productos con stock negativo. Nada que surtir por ahora.</p>;
+    return (
+      <>
+        <p className="shortages-muted">No hay productos con stock negativo: no se le debe nada a nadie.</p>
+        {upcoming}
+      </>
+    );
   }
 
   return (
@@ -189,6 +238,7 @@ export const ShortagesPanel: React.FC<Props> = ({ addToast, onChanged }) => {
           </tbody>
         </table>
       </div>
+      {upcoming}
     </section>
   );
 };
