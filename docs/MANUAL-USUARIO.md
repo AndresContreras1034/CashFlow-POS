@@ -4,16 +4,16 @@
 
 Este manual es para vendedores de ruta. La aplicación sirve para vender en las tiendas, anotar las visitas, llevar las existencias que carga cada vendedor y entregar el trabajo del día al administrador. Funciona sin internet.
 
-Describe la versión del código del 14 de diciembre de 2026. La aplicación **todavía no se ha probado en un celular real**. Una parte se probó en un celular simulado en un computador. Las funciones marcadas con la palabra *Sin probar:* no se han ejecutado ni siquiera ahí: se describen según lo que hace el programa, y si algo no sale como dice, avisa al administrador.
+Describe la versión del 20 de diciembre de 2026. La mayor parte de la aplicación **no se ha probado todavía en un celular real**; la sincronización con Drive se probó desde un computador. Las funciones marcadas con *Sin probar:* se describen según lo que hace el programa: si algo no sale como dice, avisa al administrador.
 
 Los textos en **negrita** son los que aparecen en la pantalla. Los valores de los ejemplos son inventados.
 
 ### Lo más importante
 
-1. Carga el inventario que te manda el administrador antes de salir.
-2. Antes de confirmar una venta, revisa la tienda.
-3. Al terminar el día, cierra la jornada, guarda el archivo y **envíalo**. La aplicación no lo envía sola.
-4. Guarda respaldos seguido: las ventas sin enviar solo están en tu celular.
+1. Regístrate con tu **nombre completo, igual que lo tiene el administrador**. De eso dependen tus tiendas.
+2. Antes de salir, abre **Jornada** con internet y toca **Sincronizar ahora**.
+3. Antes de confirmar una venta, revisa la tienda.
+4. Al terminar el día, cierra la jornada con internet y revisa que no quede nada pendiente por subir.
 5. No desinstales la aplicación ni borres sus datos sin hablar con el administrador.
 
 ### Lo que la aplicación no hace
@@ -29,16 +29,16 @@ Tabla: Funciones que el vendedor no tiene en el celular
 | Elegir o registrar el cliente de una venta | La venta queda como **Consumidor final** |
 | Cambiar precios o crear productos | Llegan con el inventario del administrador |
 | Editar o borrar una tienda | Revisa bien los datos antes de crearla |
-| Enviar archivos por sí sola | Comparte la jornada y envíala tú |
+| Sincronizar con la aplicación cerrada | Ábrela con internet |
 
 ## Antes de empezar
 
 ### Qué necesitas
 
-- La aplicación instalada en tu celular Android.
-- Tu **archivo de configuración**: el administrador te crea como vendedor en el PC y te lo manda.
-- El archivo de inventario que genera el administrador.
-- Una forma de enviarle archivos, por ejemplo correo o mensajería.
+- La aplicación instalada en tu celular Android. No necesita la aplicación de Google Drive ni una cuenta de Google en el celular, así que sirve en celulares sin servicios de Google.
+- Internet para registrarte y para enviar y recibir.
+- Tu nombre completo tal como lo registró el administrador en el computador.
+- El **código de conexión**, solo si la aplicación te lo pide. Lo entrega el administrador y es como una contraseña: no lo reenvíes.
 
 ### Cuándo se necesita internet
 
@@ -48,48 +48,45 @@ Tabla: Uso de internet según la tarea
 |---|---|
 | Vender, ver el inventario y el historial | No |
 | Registrar visitas y cerrar la jornada | No |
-| Ver el mapa de una tienda | Sí |
-| Abrir la ruta en Google Maps | Sí |
-| Enviar el archivo o subir un respaldo | Sí |
+| Registrarte la primera vez | Sí |
+| Enviar la jornada y recibir inventario y tiendas | Sí |
+| Ver el mapa de una tienda o la ruta en Google Maps | Sí |
 
 ## Primer uso
 
 ### Configurar el celular
 
-La primera vez aparece la pantalla **Configura tu celular**. La aplicación no funciona hasta que cargas el archivo que genera el administrador; no se pueden escribir los datos a mano.
+1. La primera vez aparece **Configura tu celular**.
+2. En **Tu nombre**, escribe tu nombre completo, igual que en el computador. No importan las tildes ni las mayúsculas.
+3. Si aparece **Código de conexión**, pega el que te envió el administrador.
+4. Toca **Conectar con Drive** y espera. Puede tardar un minuto.
 
-### Cargar el archivo de configuración
+Si el administrador ya te había creado, el celular toma tu identificación y con ella tus tiendas. Si no, te asigna una nueva (por ejemplo V001): avisa al administrador para que te asigne las tiendas a esa identificación.
 
-1. Guarda en tu celular el archivo que te mandó el administrador.
-2. Toca **Cargar archivo de configuración** y escógelo.
-3. En **Revisa tus datos**, confirma el negocio, su teléfono (si viene), tu nombre, tu ID y el correo del administrador.
-4. Toca **Son correctos, guardar**. Si algo está mal, toca **Cancelar** y pide otro archivo.
+También puedes tocar **Tengo un archivo de configuración** y escoger el que te mande el administrador.
 
-El correo queda puesto para **Compartir la última jornada**. El nombre y el teléfono del negocio salen en tus facturas en PDF.
-
-**La aplicación no ofrece cambiar el nombre ni el ID después.** Si vienen mal, avisa al administrador antes de empezar a vender. Si el archivo no trae teléfono, las facturas salen sin teléfono. Los datos del negocio no van en el respaldo: en un celular nuevo carga otra vez el archivo de configuración.
-
-Tabla: Errores al cargar la configuración
+Tabla: Errores al registrarte
 
 | Mensaje | Qué hacer |
 |---|---|
-| **El archivo llegó vacío (0 bytes).** | Descárgalo otra vez |
-| **Este archivo no es una configuración de celular.** | Escogiste otro archivo |
-| **La configuración es de una versión más nueva.** | Actualiza la aplicación |
-| **Datos incompletos o inválidos** | Pide al administrador que lo genere de nuevo |
-| **Este celular tiene ventas sin confirmar del ID** y el código | Usa ese ID o avisa al administrador |
+| **Sin conexión con Drive. Se reintentará.** | Revisa el internet y vuelve a tocar el botón |
+| **El código de conexión no está completo.** | Cópialo entero |
+| **La clave de conexión no es válida.** | Pide el código actual al administrador |
+| **Drive no respondió como se esperaba.** | Avisa al administrador |
 
 ### Entrar con tu PIN
 
-La aplicación no muestra nada hasta que entras. La primera vez, después de cargar la configuración, **crea tu PIN** de cuatro números y repítelo. Desde entonces lo pide cada vez que abres la aplicación, y también si la dejaste más de cinco minutos en segundo plano.
+La aplicación no muestra nada hasta que entras. La primera vez, después de registrarte, **crea tu PIN** de cuatro números y repítelo. Desde entonces lo pide cada vez que abres la aplicación, y también si la dejaste más de cinco minutos en segundo plano.
 
-Tras cinco intentos errados hay que esperar 30 segundos. Si olvidaste el PIN, toca **Olvidé mi PIN: cargar mi configuración** y escoge tu archivo de configuración; no se borra ninguna venta.
+Tras cinco intentos errados hay que esperar 30 segundos. Si olvidaste el PIN, toca **Olvidé mi PIN: cargar mi configuración** y escoge tu archivo de configuración (pídelo al administrador); no se borra ninguna venta.
 
 El PIN evita que otra persona abra la aplicación, pero no cifra los datos del celular.
 
 ### Las tiendas de tu ruta
 
-Las tiendas que te asigna el administrador llegan con el archivo de inventario: cárgalo desde **Jornada**, en **Recibir inventario**. Si tu ruta cambia, al recibir el nuevo archivo se agregan las tiendas nuevas y se quitan las que ya no son tuyas. Las tiendas que creaste en el celular se conservan.
+Las tiendas que te asigna el administrador llegan solas con el inventario al sincronizar. Si tu ruta cambia, se agregan las nuevas y se quitan las que ya no son tuyas. Las que creaste en el celular se conservan.
+
+Si no te aparecen y en **Jornada** dice que el PC no tiene un vendedor con tu identificación, escribe en **Nombre en el PC** tu nombre completo y toca **Usar este vendedor**. No dejará cambiar si tienes ventas que el computador todavía no ha recibido.
 
 ### La invitación a la capacitación
 
@@ -97,6 +94,24 @@ Después aparece **Bienvenido a CashFlow POS**.
 
 - **Empezar capacitación** abre las lecciones.
 - **Más tarde** cierra el aviso. Puedes abrir la capacitación desde **Inicio**.
+
+## Sincronización con Drive
+
+El celular envía y recibe por la carpeta de Drive del negocio. No tienes que abrir Drive ni escoger archivos. El computador no necesita estar prendido: lo que envías queda guardado hasta que lo prendan.
+
+La aplicación sincroniza sola al abrirla, al volver el internet, al cerrar la jornada y cada hora mientras está abierta. Para hacerlo a mano entra a **Jornada** y, en **Sincronización con Drive**, toca **Sincronizar ahora**.
+
+Tabla: Datos de la tarjeta Sincronización con Drive
+
+| Dato | Qué significa |
+|---|---|
+| **Último guardado en Drive** | Cuándo subió tu último archivo |
+| **Última revisión de la carpeta** | Cuándo buscó inventario nuevo |
+| **Inventario aplicado** | El inventario que estás usando |
+| **Pendientes por subir** | Jornadas que aún no han salido del celular |
+| **Último aviso** | El motivo del último fallo |
+
+El botón **Desconectar** y la opción **Si Drive falla** son solo para cuando lo indique el administrador.
 
 ## Cómo está organizada la aplicación
 
@@ -214,25 +229,9 @@ Ejemplo: el inventario dice que llevas 50 unidades de un dulce y vendes 4. El ce
 
 ### Recibir un inventario nuevo
 
-El administrador lo genera en su computador, en **Trabajadores**, sección **Enviar inventario**, con el botón **Descargar inventario (JSON)**.
+El inventario que publica el administrador llega solo al sincronizar. Si no puedes sincronizar, puede mandarte el archivo: guárdalo, toca **Jornada** y, en **Recibir inventario**, toca **Elegir archivo de inventario**.
 
-1. Guarda en tu celular el archivo que te mandó, por ejemplo en Descargas.
-2. Toca **Jornada**.
-3. En **Recibir inventario**, toca **Elegir archivo de inventario**.
-4. Escoge el archivo.
-
-Debe aparecer **Inventario del (fecha) aplicado a (número) producto(s).**
-
-Tabla: Mensajes al recibir un inventario
-
-| Mensaje | Qué significa y qué hacer |
-|---|---|
-| **Sin precio, no se agregaron:** y los nombres | Esos productos son nuevos y llegaron sin precio. Avisa al administrador |
-| **No se pudo leer el archivo.** | Escogiste otro archivo o llegó dañado. Pídelo otra vez |
-| **Este archivo no es un inventario enviado por el administrador.** | Es otro tipo de archivo. Escoge el de inventario |
-| **El inventario tiene datos incompletos o inválidos.** | Pide al administrador que lo genere de nuevo |
-
-Si el archivo se rechaza, tus existencias no cambian. Carga cada inventario nuevo que te manden y no vuelvas a cargar uno viejo: el último que cargues es el que manda.
+Debe quedar aplicado el inventario más reciente. No cargues uno viejo.
 
 ### Consultar el inventario
 
@@ -448,10 +447,10 @@ El archivo de la jornada lleva tus ventas y visitas pendientes de enviar, y las 
 
 1. Toca **Jornada**.
 2. Revisa el resumen, por ejemplo **3 venta(s) · $ 29.600 · 1 informe(s)**.
-3. Toca **Cerrar jornada y guardar**.
+3. Toca **Cerrar jornada y guardar**. La jornada se sube sola a Drive; si no hay internet queda pendiente.
 4. En la pantalla de archivos, escoge la carpeta y toca **Guardar** (según el idioma puede decir **Save**).
 5. Lee **Se guardó Jornada_(fecha)_(hora)_(tu nombre).json. Envíalo a tu administrador.**
-6. Envía ese archivo al administrador.
+6. Con la sincronización conectada no tienes que enviar el archivo: consérvalo como copia. Envíalo solo si el administrador lo pide.
 
 Si no tienes nada pendiente dice **No tienes nada pendiente por enviar** y el botón no se puede tocar. Si hay varios días atrasados, salen todos en un solo archivo.
 
@@ -526,16 +525,17 @@ Si falla la firma no se guarda ningún archivo; tus ventas siguen en el celular 
 
 *Sin probar:* la vinculación en el computador.
 
-El computador solo acepta jornadas firmadas de celulares que el administrador haya autorizado. Se hace una vez, al recibir tu primera jornada.
+El computador solo acepta jornadas firmadas de celulares que el administrador haya autorizado. Se hace una vez por celular.
 
-La **huella** identifica tu celular. La ves en **Jornada**, como **Huella de este celular:** seguida de cuatro grupos, por ejemplo `AB12-CD34-EF56-7890`.
+La **huella** identifica tu celular. La ves en **Jornada**, en la tarjeta **Huella de este celular**, con un botón **Copiar huella**.
 
 1. Envía tu primera jornada.
-2. Dale tu huella al administrador, dictada o en una foto.
-3. El administrador abre tu archivo, compara la huella y toca **Vincular este celular**.
-4. Luego agrega la jornada.
+2. Dale tu huella al administrador.
+3. El administrador abre tu jornada en el computador, compara la huella y toca **Vincular este celular**.
 
-Si reinstalas la aplicación o cambias de celular, **la huella cambia**. Avisa: el administrador debe quitar el vínculo anterior antes de vincular el nuevo.
+Si la jornada quedó rechazada, en **Jornada** aparece **El PC rechazó la jornada** con el motivo. Cuando el administrador te vincule, toca **Reenviar**.
+
+Si reinstalas la aplicación o cambias de celular, **la huella cambia**: el administrador debe quitar el vínculo anterior antes de vincular el nuevo.
 
 ## Nombres de los archivos
 
@@ -578,7 +578,7 @@ Haz al menos un respaldo cada día que vendas. Si no se puede guardar, aparece *
 
 Solo funciona en un celular nuevo o con la aplicación recién instalada, sin ventas, visitas, tiendas ni jornadas.
 
-1. Abre la aplicación y carga tu archivo de configuración, con **el mismo ID** de antes.
+1. Abre la aplicación y regístrate con el mismo nombre completo de antes.
 2. No vendas ni crees tiendas todavía.
 3. Toca **Jornada**.
 4. Toca **Restaurar en un celular nuevo** y escoge el respaldo. Sirven los **.json.gz** y los **.json** guardados con versiones anteriores.
@@ -599,7 +599,7 @@ Tabla: Errores al restaurar un respaldo
 | **Este celular ya tiene** ventas, visitas, tiendas o jornadas | No se restaura encima. Consulta antes de borrar nada |
 | **La última restauración no terminó** | Vuelve a escoger el mismo archivo |
 | **Una restauración del respaldo quedó a medias** | Termina la restauración antes de vender |
-| **Este respaldo es del vendedor con ID…** | Borra los datos de la aplicación, configúrala con ese ID y restaura otra vez |
+| **Este respaldo es del vendedor con ID…** | Regístrate con el nombre de ese vendedor. No borres datos sin preguntar |
 
 ### Copia de mis informes
 
@@ -617,15 +617,25 @@ Al practicar en la pantalla real se registran datos de verdad: **no confirmes ve
 
 ## Ejemplo de un día de trabajo
 
-1. Por la mañana recibes el inventario del administrador y lo cargas en **Jornada**.
+1. Por la mañana abres **Jornada** con internet y tocas **Sincronizar ahora**.
 2. Revisas en **Mis tiendas** cuáles están **Pendientes**.
 3. En la primera tienda vendes 4 bolsas de gomitas: escoges la tienda, agregas el producto, cobras y confirmas.
 4. La segunda tienda está cerrada: registras en **Visitas** el resultado **Local cerrado**.
 5. A medio día guardas un respaldo.
-6. Al terminar, revisas el resumen en **Jornada**, cierras, guardas el archivo y lo envías.
+6. Al terminar, cierras la jornada con internet y revisas que **Pendientes por subir** quede en 0.
 7. Guardas un último respaldo.
 
 ## Problemas frecuentes
+
+Tabla: Problemas de sincronización
+
+| Problema | Qué hacer |
+|---|---|
+| No aparecen tus tiendas | Sincroniza; revisa el aviso en **Jornada** y tu nombre |
+| El inventario no cambia | Toca **Sincronizar ahora**; pide al administrador que lo publique |
+| Quedan jornadas pendientes por subir | Conéctate a internet y sincroniza |
+
+### Otros problemas
 
 Tabla: Problemas y soluciones
 
@@ -645,9 +655,7 @@ Tabla: Problemas y soluciones
 
 ## Qué falta por probar
 
-Ninguna función se ha probado en un celular real. En un celular simulado sí se ejecutaron: configurar con archivo, cargar el inventario, crear una tienda, registrar una visita, vender (también sin existencias), cerrar y guardar la jornada, descargar la factura en PDF, abrir el menú de compartir, el historial y el aviso de jornadas sin confirmar, y guardar y restaurar un respaldo.
-
-*Sin probar:* el mapa y la ruta, los filtros de tiendas, las lecciones de capacitación, el envío real por correo o mensajería, y la importación y vinculación en el computador.
+*Sin probar en un celular real:* el registro con Drive, la subida y bajada de archivos, el reenvío tras un rechazo, el mapa y la ruta, las lecciones de capacitación y la vinculación en el computador.
 
 ## Glosario
 
@@ -663,6 +671,8 @@ Tabla: Términos usados en el manual
 | **Huella** | Código corto que identifica tu celular |
 | **Firma** | Sello digital que demuestra que el archivo no se cambió |
 | **Respaldo** | Copia de los datos para recuperarlos |
+| **Sincronizar** | Enviar lo pendiente y recibir lo nuevo por Drive |
+| **Código de conexión** | Clave que une el celular con la carpeta de Drive del negocio |
 | **Restaurar** | Volver a cargar un respaldo |
 | **Vuelto** | Dinero que devuelves cuando pagan con más efectivo |
 | **ID de vendedor** | Código con el que el administrador te identifica |
