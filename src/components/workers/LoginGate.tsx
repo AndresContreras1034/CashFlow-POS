@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import brandLogo from '../../assets/mundo-de-sabores-logo.jpg';
+import { canAskPinReset, consumePinReset } from '../../services/driveSync.service';
 import { errorMessage } from '../../utils/audit';
 import { isMobileApp } from '../../utils/mobileMode';
 import { PIN_LENGTH, clearPin, hasPin, savePin, verifyPin } from '../../utils/pin';
@@ -112,15 +113,31 @@ function PinScreen({ onUnlock }: { onUnlock: () => void }) {
     try {
       const setup = parseWorkerSetup(file.size === 0 ? '' : await file.text());
       if (setup.worker.id !== profile.id) throw new Error('Esa configuración es de otro vendedor.');
-      clearPin();
-      setCreating(true);
-      setFirst(null);
-      setTries(0);
-      setWaiting(false);
-      setError(null);
+      restart();
     } catch (cause) {
       setError(errorMessage(cause));
     }
+  };
+
+  const restart = () => {
+    clearPin();
+    setCreating(true);
+    setFirst(null);
+    setTries(0);
+    setWaiting(false);
+    setError(null);
+  };
+
+  const askAdmin = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      if (await consumePinReset()) restart();
+      else setError('El administrador todavía no lo ha autorizado.');
+    } catch (cause) {
+      setError(errorMessage(cause));
+    }
+    setBusy(false);
   };
 
   const title = !creating ? `Hola, ${profile.name}` : first === null ? 'Crea tu PIN' : 'Repite tu PIN';
@@ -145,6 +162,11 @@ function PinScreen({ onUnlock }: { onUnlock: () => void }) {
           </button>
         ))}
       </div>
+      {!creating && canAskPinReset() && (
+        <button type="button" className="login-gate__forgot" disabled={busy} onClick={() => void askAdmin()}>
+          Olvidé mi PIN: ya lo autorizó el administrador
+        </button>
+      )}
       {!creating && (
         <label className="login-gate__forgot">
           Olvidé mi PIN: cargar mi configuración

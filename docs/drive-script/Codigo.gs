@@ -79,7 +79,7 @@ function newestByName(folder, name) {
 /** El celular solo escribe jornadas, perfiles y avances; nunca el inventario del PC. */
 function writeFile(path, name, content, replace) {
   if (!/^[^\/\\]+\.json$/.test(name) || !content) throw new Error('Archivo no válido.');
-  if (path[0] === 'inventario' || path[0] === 'configuracion') throw new Error('Carpeta de solo lectura.');
+  if (path[0] !== 'jornadas' && path[0] !== 'avances') throw new Error('Carpeta de solo lectura.');
   var lock = LockService.getScriptLock();
   lock.waitLock(30000);
   try {

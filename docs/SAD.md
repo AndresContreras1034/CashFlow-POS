@@ -156,7 +156,7 @@ CashFlow-Sync/
   rechazadas/<id>/  + <archivo>.motivo.txt          PC -> celular
 ```
 
-El puente acepta `list`, `read` y `write` con una clave compartida; `write` no permite escribir en `inventario` ni en `configuracion`. El formato de la jornada y de la firma está en `FIRMA-JORNADAS.md` (línea del PC).
+El puente acepta `list`, `read` y `write` con una clave compartida; `write` solo permite `jornadas` y `avances`. El formato de la jornada y de la firma está en `FIRMA-JORNADAS.md` (línea del PC).
 
 ## 7. Vistas de ejecución
 
@@ -220,7 +220,7 @@ sequenceDiagram
 | Amenaza | Control | Límite conocido |
 |---|---|---|
 | Jornada alterada | Firma Ed25519 y vinculación por huella | El administrador debe comparar la huella |
-| Uso del celular por otra persona | PIN de cuatro dígitos | No cifra los datos |
+| Uso del celular por otra persona | PIN de cuatro dígitos; si se olvida, se restablece con el archivo de configuración o con un permiso del día puesto por el administrador en Drive | No cifra los datos |
 | Acceso a la carpeta de Drive | Clave compartida del script | Quien tenga la clave o el APK puede leer `CashFlow-Sync` y escribir jornadas; la clave es la misma para todos |
 | Pérdida del celular | Respaldo comprimido; revocar el vínculo | La clave de firma no se respalda |
 
@@ -249,7 +249,7 @@ Para revocar el acceso: borrar la propiedad `KEY` del script, ejecutar `configur
 - El registro y la sincronización no se han validado por completo en un Huawei real.
 - Las WebView antiguas tampoco entienden `color-mix()`: algunos fondos suaves pueden faltar.
 - Dos celulares registrados a la vez pueden competir por un ID; se reintenta, pero no es una reserva atómica.
-- La recuperación del PIN exige el archivo de configuración que envía el administrador.
+- El permiso para restablecer el PIN solo sirve con la conexión directa y depende de que el administrador confirme quién lo pide.
 - Cuotas de Apps Script: no se ha medido el comportamiento con muchos vendedores.
 - La pantalla no sincroniza con la aplicación cerrada.
 - Al desactivar un trabajador, su `configuracion/<id>/` queda en Drive: un celular que se registre con ese nombre tomaría ese ID.

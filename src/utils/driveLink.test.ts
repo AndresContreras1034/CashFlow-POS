@@ -69,6 +69,9 @@ describe('conexión directa con Drive', () => {
 
   it('el celular no puede escribir el inventario ni entrar con otra clave', async () => {
     await expect(driveLinkFolder(CODE).write(['inventario'], 'Inventario_2.json', '{}')).rejects.toThrow('solo lectura');
+    for (const path of [['configuracion', 'V001'], ['rechazadas'], ['Configuracion'], []]) {
+      await expect(driveLinkFolder(CODE).write(path, 'x.json', '{}')).rejects.toThrow('solo lectura');
+    }
     await expect(driveLinkFolder(CODE.replace(KEY, 'b'.repeat(64))).list([])).rejects.toThrow('clave');
   });
 

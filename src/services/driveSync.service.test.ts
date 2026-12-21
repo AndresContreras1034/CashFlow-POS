@@ -16,8 +16,8 @@ vi.mock('./mobileApp.service', () => ({
   getWorkdayExport: vi.fn(), refreshProducts: () => undefined, unconfirmedWorkdays: () => unconfirmed(),
 }));
 
-import { checkPcIdentity, pickSyncFolder, registerWorker, syncAdvances, syncCycle } from './driveSync.service';
-import { loadQueue, loadSyncState } from '../utils/driveSync';
+import { canAskPinReset, checkPcIdentity, consumePinReset, linkPcWorker, pickSyncFolder, resendRejected, registerWorker, syncAdvances, syncCycle } from './driveSync.service';
+import { loadQueue, loadSyncState, patchSyncState } from '../utils/driveSync';
 
 const memory = new Map<string, string>();
 /** Carpeta nativa de mentira: `root` son las subcarpetas de la elegida. */
@@ -180,6 +180,41 @@ describe('vendedor creado en el PC', () => {
     await registerWorker('Marta', CODE);
     await checkPcIdentity();
     expect(loadSyncState().notOnPc).toBe(true);
+  });
+});
+
+describe('reenvío, vendedor y PIN', () => {
+  beforeEach(() => { saveProfile.mockReset(); claim.mockClear(); });
+  const setup = (id: string, name: string) => JSON.stringify({ format: 'cashflow-worker-setup', format_version: 1, business_name: 'Tienda', admin_email: null, worker: { id, name } });
+
+  it('reenviar sube solo las jornadas rechazadas', async () => {
+    native('CashFlow-Sync', ['jornadas', 'inventario']);
+    await pickSyncFolder();
+    const day = (id: string) => ({ export_id: id, worker: { id: 'w1' }, shift: { opened_at: '2026-12-18T08:00:00' } });
+    unconfirmed.mockResolvedValue([day('exp-1'), day('exp-2')]);
+    patchSyncState({ rejections: [{ exportId: 'exp-2', day: '2026-12-18', reason: 'x', advice: 'y' }] });
+    expect(await resendRejected()).toBe(1);
+    expect(loadQueue()).toEqual([]);
+    unconfirmed.mockResolvedValue([]);
+  });
+
+  it('un celular ya registrado puede pasar a ser el vendedor del PC', async () => {
+    drive({ jornadas: {}, inventario: {}, configuracion: {}, 'configuracion/marta': { 'Configuracion_1.json': setup('marta', 'Marta Núñez') } });
+    await registerWorker('Marta', CODE);
+    await expect(linkPcWorker('Pedro')).rejects.toThrow('no tiene un vendedor');
+    expect(await linkPcWorker('marta nunez')).toBe('Marta Núñez');
+    expect(claim).toHaveBeenLastCalledWith('marta');
+  });
+
+  it('el PIN solo se restablece con un permiso de hoy y una vez', async () => {
+    const now = Date.parse('2026-12-21T15:00:00Z');
+    drive({ jornadas: {}, inventario: {}, 'configuracion/w1': { 'RestablecerPIN_2026-12-19.json': '{}' } });
+    expect(canAskPinReset()).toBe(false);
+    patchSyncState({ folderUri: CODE });
+    expect(await consumePinReset(now)).toBe(false);
+    drive({ 'configuracion/w1': { 'RestablecerPIN_2026-12-21.json': '{}' } });
+    expect(await consumePinReset(now)).toBe(true);
+    expect(await consumePinReset(now)).toBe(false);
   });
 });
 

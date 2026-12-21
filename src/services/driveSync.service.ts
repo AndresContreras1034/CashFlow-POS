@@ -5,6 +5,7 @@ import {
   type FlushResult, type FolderEntry, type PullResult, type SyncFolder,
 } from '../utils/driveSync';
 import { driveLinkFolder, isDriveLink, parseDriveLink } from '../utils/driveLink';
+import { readStored, writeStored } from '../utils/mobileStorage';
 import { isMobileApp } from '../utils/mobileMode';
 import { readRejections } from '../utils/pcRejections';
 import { signWorkdays } from '../utils/signedWorkday';
@@ -322,6 +323,29 @@ export async function resendRejected(): Promise<number> {
   const result = await uploadPending(true);
   await checkRejections();
   return result?.uploaded.length ?? 0;
+}
+
+const PIN_RESET_KEY = 'cashflow.mobile.pinReset';
+const bogotaDay = (time: number) => new Date(time - 5 * 3_600_000).toISOString().slice(0, 10);
+
+/** Solo con la conexión directa: el celular no puede escribir en `configuracion/`, así que el permiso viene del administrador. */
+export const canAskPinReset = (): boolean => isDriveLink(loadSyncState().folderUri ?? '');
+
+/**
+ * El administrador permite crear otro PIN poniendo en `configuracion/<id>/` un archivo
+ * `RestablecerPIN_<AAAA-MM-DD>.json` con la fecha de hoy (vale también el de ayer). Cada archivo sirve una vez.
+ */
+export async function consumePinReset(now = Date.now()): Promise<boolean> {
+  if (!canAskPinReset()) return false;
+  const folder = await openFolder();
+  if (!folder) return false;
+  const allowed = [now, now - 86_400_000].map(time => `RestablecerPIN_${bogotaDay(time)}.json`);
+  const used = readStored<string>(PIN_RESET_KEY);
+  const file = (await folder.list(['configuracion', safeId(getWorkerProfile().id)]))
+    .find(entry => !entry.isDir && allowed.includes(entry.name) && entry.name !== used);
+  if (!file) return false;
+  writeStored(PIN_RESET_KEY, file.name);
+  return true;
 }
 
 export interface CycleResult {

@@ -78,7 +78,7 @@ Tabla: Errores al registrarte
 
 La aplicación no muestra nada hasta que entras. La primera vez, después de registrarte, **crea tu PIN** de cuatro números y repítelo. Desde entonces lo pide cada vez que abres la aplicación, y también si la dejaste más de cinco minutos en segundo plano.
 
-Tras cinco intentos errados hay que esperar 30 segundos. Si olvidaste el PIN, toca **Olvidé mi PIN: cargar mi configuración** y escoge tu archivo de configuración (pídelo al administrador); no se borra ninguna venta.
+Tras cinco intentos errados hay que esperar 30 segundos. Si olvidaste el PIN, toca **Olvidé mi PIN: cargar mi configuración** y escoge tu archivo de configuración; no se borra ninguna venta. Sin archivo, pide al administrador que lo autorice y luego toca **Olvidé mi PIN: ya lo autorizó el administrador**.
 
 El PIN evita que otra persona abra la aplicación, pero no cifra los datos del celular.
 
