@@ -130,6 +130,33 @@ pub async fn restore_failure(pool: &PgPool, message: &str, actor: Option<String>
     .await;
 }
 
+/// Resultado de la restauración de prueba semanal.
+pub async fn restore_check(pool: &PgPool, file: &str, error: Option<&str>) {
+    let ok = error.is_none();
+    write(
+        pool,
+        NewAuditEvent {
+            correlation_id: Some(Uuid::new_v4()),
+            category: if ok { AuditCategory::Business } else { AuditCategory::Error },
+            module: AuditModule::Backup,
+            action: "restore_check".to_string(),
+            outcome: if ok { AuditOutcome::Success } else { AuditOutcome::Failure },
+            actor: None,
+            entity_type: Some("backup".to_string()),
+            entity_id: None,
+            summary: if ok {
+                format!("Restauración de prueba correcta: {file}")
+            } else {
+                format!("Restauración de prueba FALLIDA: {file}")
+            },
+            changes: None,
+            metadata: None,
+            error_message: error.map(str::to_string),
+        },
+    )
+    .await;
+}
+
 pub async fn config_change(pool: &PgPool, summary: String, actor: Option<String>) {
     write(
         pool,

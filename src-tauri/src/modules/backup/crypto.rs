@@ -132,7 +132,10 @@ fn decrypt_blocking(src: &Path, dst: Option<&Path>, password: &str) -> Result<()
     }
     let salt = &header[9..9 + SALT_LEN];
     let prefix = &header[9 + SALT_LEN..9 + SALT_LEN + PREFIX_LEN];
-    let chunk = u32::from_le_bytes(header[HEADER_LEN - 4..].try_into().expect("4 bytes"));
+    let chunk_bytes: [u8; 4] = header[HEADER_LEN - 4..]
+        .try_into()
+        .map_err(|_| NOT_ENCRYPTED.to_string())?;
+    let chunk = u32::from_le_bytes(chunk_bytes);
     if chunk == 0 || chunk > MAX_CHUNK {
         return Err(NOT_ENCRYPTED.to_string());
     }

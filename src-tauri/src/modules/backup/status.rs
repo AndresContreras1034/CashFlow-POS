@@ -35,6 +35,10 @@ pub struct BackupStatus {
     pub next_run_at: Option<DateTime<Utc>>,
     pub warn_after_days: i32,
     pub critical_after_days: i32,
+    /// Última restauración de prueba del backup (None = aún no se ha hecho).
+    pub last_restore_check_at: Option<DateTime<Utc>>,
+    pub last_restore_check_ok: Option<bool>,
+    pub last_restore_check_error: Option<String>,
 }
 
 /// Sin ningún backup exitoso => advertencia.
@@ -90,6 +94,11 @@ pub async fn get(pool: &PgPool) -> Result<BackupStatus, AppError> {
         .map_err(AppError::from)?;
     let encryption_password_set =
         secrets::exists(secrets::Secret::EncryptionPassword).map_err(AppError::Internal)?;
+    // La tabla es de la migración 057: si aún no existe, simplemente no hay datos.
+    let restore_check = crate::modules::backup::verify::last_check(pool)
+        .await
+        .ok()
+        .flatten();
 
     let hours = summary
         .last_success
@@ -130,6 +139,9 @@ pub async fn get(pool: &PgPool) -> Result<BackupStatus, AppError> {
         next_run_at,
         warn_after_days: settings.warn_after_days,
         critical_after_days: settings.critical_after_days,
+        last_restore_check_at: restore_check.as_ref().map(|row| row.checked_at),
+        last_restore_check_ok: restore_check.as_ref().map(|row| row.ok),
+        last_restore_check_error: restore_check.and_then(|row| row.error_message),
     })
 }
 

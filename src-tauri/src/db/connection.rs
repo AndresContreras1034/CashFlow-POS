@@ -38,8 +38,23 @@ pub async fn init_db() -> Result<DbPool, sqlx::Error> {
 
     tracing::info!(ok = true, "Pool de conexiones creado");
 
+    let migrator = sqlx::migrate!("./migrations");
+
+    // Las migraciones no tienen reversa: antes de aplicar las pendientes sobre
+    // una base existente se hace un backup. Si falla, no se migra.
+    if let Err(message) = super::pre_migration::backup_if_pending(&pool, &migrator).await {
+        tracing::error!(error = %message, "Backup previo a migrar fallido; no se migra");
+        return Err(sqlx::Error::Configuration(
+            format!(
+                "No se pudo crear el backup de seguridad previo a actualizar la base de datos, \
+                 así que no se aplicó ningún cambio. {message}"
+            )
+            .into(),
+        ));
+    }
+
     tracing::info!("Ejecutando migraciones...");
-    sqlx::migrate!("./migrations").run(&pool).await?;
+    migrator.run(&pool).await?;
 
     tracing::info!(ok = true, "Migraciones aplicadas");
 
