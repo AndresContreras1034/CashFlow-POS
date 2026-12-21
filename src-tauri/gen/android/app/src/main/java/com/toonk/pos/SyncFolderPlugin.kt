@@ -1,6 +1,10 @@
 package com.toonk.pos
 
+import android.Manifest
 import android.app.Activity
+import android.content.Context
+import android.content.pm.PackageManager
+import android.os.Build
 import android.content.ContentResolver
 import android.content.Intent
 import android.net.Uri
@@ -15,6 +19,13 @@ import app.tauri.plugin.JSArray
 import app.tauri.plugin.JSObject
 import app.tauri.plugin.Plugin
 import org.json.JSONObject
+
+@InvokeArg
+class LocationArgs {
+  var url: String = ""
+  var key: String = ""
+  var workerId: String = ""
+}
 
 @InvokeArg
 class FolderArgs {
@@ -84,6 +95,43 @@ class SyncFolderPlugin(private val activity: Activity) : Plugin(activity) {
     } catch (error: Exception) {
       invoke.reject(error.message)
     }
+  }
+
+  /** Arranca (o actualiza) el envío de ubicación. Sin permiso lo pide y responde started=false. */
+  @Command
+  fun startLocation(invoke: Invoke) {
+    try {
+      val args = invoke.parseArgs(LocationArgs::class.java)
+      if (!args.url.startsWith("https://script.google.com/") || args.key.isEmpty() || args.workerId.isEmpty()) {
+        invoke.reject("Datos de ubicación no válidos.")
+        return
+      }
+      activity.getSharedPreferences(LocationService.PREFS, Context.MODE_PRIVATE).edit()
+        .putString("url", args.url).putString("key", args.key).putString("worker", args.workerId).apply()
+      if (!LocationService.hasPermission(activity)) {
+        val wanted = mutableListOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
+        if (Build.VERSION.SDK_INT >= 33) wanted.add("android.permission.POST_NOTIFICATIONS")
+        activity.requestPermissions(wanted.toTypedArray(), 41)
+        invoke.resolve(JSObject().apply { put("started", false) })
+        return
+      }
+      if (Build.VERSION.SDK_INT >= 33 &&
+        activity.checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED) {
+        activity.requestPermissions(arrayOf("android.permission.POST_NOTIFICATIONS"), 42)
+      }
+      val intent = Intent(activity, LocationService::class.java)
+      if (Build.VERSION.SDK_INT >= 26) activity.startForegroundService(intent) else activity.startService(intent)
+      invoke.resolve(JSObject().apply { put("started", true) })
+    } catch (error: Exception) {
+      invoke.reject(error.message)
+    }
+  }
+
+  @Command
+  fun stopLocation(invoke: Invoke) {
+    activity.stopService(Intent(activity, LocationService::class.java))
+    activity.getSharedPreferences(LocationService.PREFS, Context.MODE_PRIVATE).edit().clear().apply()
+    invoke.resolve()
   }
 
   @Command
