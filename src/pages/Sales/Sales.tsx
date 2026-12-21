@@ -48,6 +48,8 @@ export default function Sales() {
     [stores, assignments],
   );
   const [selectedStoreId, setSelectedStoreId] = useState('');
+  /** Solo cuando no hay ninguna tienda asignada. */
+  const [withoutStore, setWithoutStore] = useState(false);
   const [scanValue, setScanValue] = useState('');
   const [searchResults, setSearchResults] = useState<VariantWithProduct[]>([]);
   const [catalog, setCatalog] = useState<VariantWithProduct[]>([]);
@@ -136,7 +138,7 @@ export default function Sales() {
     setSelectedStoreId(current =>
       assignedStores.some(store => store.id === current)
         ? current
-        : assignedStores[0]?.id ?? '',
+        : '',
     );
   }, [assignedStores]);
 
@@ -571,7 +573,7 @@ export default function Sales() {
       setError('Agrega al menos un producto al carrito');
       return;
     }
-    if (phone && !selectedStore) {
+    if (phone && !selectedStore && !(withoutStore && assignedStores.length === 0)) {
       setError('Selecciona una tienda asignada antes de registrar la venta.');
       return;
     }
@@ -648,6 +650,9 @@ export default function Sales() {
       setMobileCartOpen(false);
       setPrintError(null);
       clearCurrentCart();
+      // La siguiente venta vuelve a preguntar el lugar.
+      setSelectedStoreId('');
+      setWithoutStore(false);
       if (autoPrint) {
         try {
           await printSaleTicket(sale.id);
@@ -664,6 +669,31 @@ export default function Sales() {
   }
 
   const selectedNote = assignedStores.find(store => store.id === selectedStoreId)?.notes;
+
+  if (phone && !selectedStore && !(withoutStore && assignedStores.length === 0)) {
+    return (
+      <div className="sales-page sales-where">
+        {lastSaleId && (
+          <div className="sales-success">
+            Venta #{lastSaleId} registrada{lastSaleStoreName ? ` en ${lastSaleStoreName}` : ''}.
+          </div>
+        )}
+        <h1>¿A qué lugar vas a hacer la venta?</h1>
+        {assignedStores.map(store => (
+          <button type="button" key={store.id} onClick={() => setSelectedStoreId(store.id)}>
+            <strong>{store.name}</strong>
+            <span>{[store.address, store.municipality].filter(Boolean).join(' · ')}</span>
+          </button>
+        ))}
+        {assignedStores.length === 0 && (
+          <>
+            <p>No tienes tiendas. Créala en Visitas para que la venta quede a su nombre.</p>
+            <button type="button" onClick={() => setWithoutStore(true)}><strong>Vender sin tienda</strong></button>
+          </>
+        )}
+      </div>
+    );
+  }
 
   return (
     <div className={`sales-page${cart.length > 0 ? ' sales-page--cart' : ''}`}>
@@ -722,27 +752,15 @@ export default function Sales() {
       {/* Las clases --cart y --catalog repiten lo que harían con :has() las WebView nuevas. */}
       <div className={`sales-card${phone && scanValue.trim() === '' ? ' sales-card--catalog' : ''}`}>
         {phone && (
-          <label className="sales-store-picker">
-            <span>Vender en</span>
-            <select
-              className="form-input"
-              value={selectedStoreId}
-              onChange={event => setSelectedStoreId(event.target.value)}
-              disabled={confirming || assignedStores.length === 0}
-            >
-              {assignedStores.length === 0
-                ? <option value="">No hay tiendas asignadas</option>
-                : assignedStores.map(store => (
-                  <option key={store.id} value={store.id}>
-                    {store.name} · {store.municipality}
-                  </option>
-                ))}
-            </select>
+          <div className="sales-store-picker">
+            <span>Vendiendo en</span>
+            <button type="button" className="sales-store-current" disabled={confirming}
+              onClick={() => { setSelectedStoreId(''); setWithoutStore(false); }}>
+              <strong>{selectedStore?.name ?? 'Sin tienda'}</strong>
+              <em>Cambiar</em>
+            </button>
             {selectedNote && <small className="store-note">{selectedNote}</small>}
-            {assignedStores.length === 0 && (
-              <small>Antes de vender, crea una tienda en Visitas.</small>
-            )}
-          </label>
+          </div>
         )}
         {!phone && (
           <div className="sales-search-heading">

@@ -86,6 +86,14 @@ function groupBy<T>(items: T[], key: (item: T) => string): Map<string, T[]> {
   return groups;
 }
 
+/** Las coordenadas de la tienda, para que el PC dibuje el recorrido. */
+function storeLocation(store: RouteStore | undefined) {
+  const [latitude, longitude] = store?.coordinates ?? [];
+  return Number.isFinite(latitude) && Number.isFinite(longitude)
+    ? { latitude: latitude!, longitude: longitude! }
+    : null;
+}
+
 /**
  * Arma una jornada por cada día con ventas o visitas pendientes,
  * en el formato que lee "Recepción de jornadas" del administrador.
@@ -129,7 +137,7 @@ export function buildMobileWorkdays(
         // El celular todavía no registra la salida; no se inventa.
         departed_at: null,
         checkin_method: 'manual',
-        location: null,
+        location: storeLocation(stores.find(store => store.id === storeId)),
         outcome,
         no_sale_reason: outcome === 'no_sale' ? report?.no_sale_reason ?? 'other' : null,
         notes: report?.notes.trim() || null,

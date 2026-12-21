@@ -168,16 +168,20 @@ function drawInvoice(
   pdf.text(formatMoney(sale.total), right, y + 7, { align: 'right' });
   y += 11;
 
-  // Observaciones solo si hay, y del tamaño de su texto.
+  // Recuadro pequeño de observaciones, siempre al final de la hoja (vacío sirve para anotar a mano).
+  const boxHeight = 18;
+  const boxTop = pageHeight - margin - boxHeight;
+  if (y > boxTop - 2) pdf.addPage('a4', orientation);
+  pdf.setDrawColor(...COLORS.border);
+  pdf.setLineWidth(0.25);
+  pdf.rect(margin, boxTop, contentWidth, boxHeight);
+  pdf.setFont('helvetica', 'bold');
+  pdf.setFontSize(7);
+  pdf.text('Observaciones:', margin + 2, boxTop + 4);
   if (customer.observation) {
     pdf.setFont('helvetica', 'normal');
-    pdf.setFontSize(7.5);
-    const lines = (pdf.splitTextToSize(`Observaciones: ${customer.observation}`, contentWidth) as string[]).slice(0, 6);
-    if (y + lines.length * 3.5 > pageHeight - margin) {
-      pdf.addPage('a4', orientation);
-      y = margin;
-    }
-    pdf.text(lines, margin, y + 3);
+    const lines = (pdf.splitTextToSize(customer.observation, contentWidth - 4) as string[]).slice(0, 3);
+    pdf.text(lines, margin + 2, boxTop + 8);
   }
 }
 

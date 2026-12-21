@@ -23,6 +23,7 @@ import {
 import { formatMoney } from '../../utils/format';
 import { buildGoogleMapsRouteSegments } from '../../utils/googleMapsRoute';
 import { WorkerStoreLocationMap } from './WorkerStoreLocationMap';
+import { useToday } from './useToday';
 import { WorkerDayPanel } from './WorkerDayPanel';
 import { staleWarning, staleWorkdays } from '../../utils/unconfirmed';
 import { canSpeak } from '../../training/narration';
@@ -198,6 +199,7 @@ export default function WorkerMobilePortal() {
       .catch(cause => { if (!cancelled) setError(errorMessage(cause)); });
     return () => { cancelled = true; };
   }, [ownReports]);
+  const soldToday = useToday();
   const staleCount = staleWorkdays(pending?.unconfirmed ?? []).length;
   const section = pathname === '/worker-stores'
     ? 'stores'
@@ -384,14 +386,11 @@ export default function WorkerMobilePortal() {
         <>
           <section className="m-hero">
             <h1>Hola, {worker.name.split(/\s+/)[0]}</h1>
-            <span className="m-hero-label">Ventas por enviar</span>
-            <strong className="m-hero-total">{formatMoney(pending?.total ?? 0)}</strong>
-            <p>{pending?.sales ?? 0} venta(s) · {pending?.reports ?? 0} informe(s)</p>
+            <span className="m-hero-label">Vendido hoy</span>
+            <strong className="m-hero-total">{formatMoney(soldToday.total)}</strong>
+            <p>{soldToday.count} venta(s)</p>
             <div className="m-hero-actions">
               <Link to="/sales" className="m-hero-primary">+ Nueva venta</Link>
-              {pending && (pending.sales > 0 || pending.reports > 0) && (
-                <Link to="/worker-json" className="m-hero-secondary">Cerrar jornada</Link>
-              )}
             </div>
           </section>
           {staleCount > 0 && (
@@ -736,8 +735,8 @@ export default function WorkerMobilePortal() {
       {section === 'json' && (
         <>
           <header className="worker-portal-heading">
-            <h1>Mi jornada</h1>
-            <p>Envía tus ventas y visitas, y recibe el inventario actualizado.</p>
+            <h1>Hoy</h1>
+            <p>Lo que vendes le llega solo al administrador.</p>
             {isMobileApp() && <SyncDot />}
             {isMobileApp() && <p className="worker-portal-hint">Tu ubicación se comparte con el administrador, también con la app cerrada. Verás un aviso fijo mientras pase.</p>}
           </header>

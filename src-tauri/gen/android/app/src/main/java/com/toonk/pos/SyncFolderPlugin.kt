@@ -145,24 +145,24 @@ class SyncFolderPlugin(private val activity: Activity) : Plugin(activity) {
       if (Build.VERSION.SDK_INT >= 33 &&
         activity.checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED) {
         activity.requestPermissions(arrayOf("android.permission.POST_NOTIFICATIONS"), 42)
-        invoke.resolve()
+        invoke.resolve(JSObject().apply { put("shown", false) })
         return
       }
       val manager = activity.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
       if (Build.VERSION.SDK_INT >= 26) {
         manager.createNotificationChannel(
-          NotificationChannel("avisos", "Ventas y avisos", NotificationManager.IMPORTANCE_DEFAULT).apply { enableVibration(false) }
+          NotificationChannel("ventas", "Ventas y avisos", NotificationManager.IMPORTANCE_HIGH).apply { enableVibration(false) }
         )
       }
       val open = PendingIntent.getActivity(activity, 0, Intent(activity, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
       @Suppress("DEPRECATION")
-      val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(activity, "avisos") else Notification.Builder(activity)
+      val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(activity, "ventas") else Notification.Builder(activity)
       manager.notify(
         (System.currentTimeMillis() % Int.MAX_VALUE).toInt(),
         builder.setContentTitle(args.title).setContentText(args.text)
           .setSmallIcon(android.R.drawable.ic_dialog_info).setContentIntent(open).setAutoCancel(true).build()
       )
-      invoke.resolve()
+      invoke.resolve(JSObject().apply { put("shown", manager.areNotificationsEnabled()) })
     } catch (error: Exception) {
       invoke.reject(error.message)
     }

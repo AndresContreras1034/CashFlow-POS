@@ -4,12 +4,10 @@ import type { WorkdayExport, WorkerProfile } from '../../types/workforce';
 import { formatMoney } from '../../utils/format';
 import { isMobileApp } from '../../utils/mobileMode';
 import type { RouteStore } from '../../utils/routeStores';
-import { workdayKeyFingerprint } from '../../utils/signedWorkday';
 import { staleWarning, staleWorkdays } from '../../utils/unconfirmed';
-import { queueAndUpload } from '../../services/driveSync.service';
 import { SyncFolderCard } from './SyncFolderCard';
-import { WorkdayHistory } from './WorkdayHistory';
-import { getAdminEmail, isEmail, saveAdminEmail, saveWorkdays, shareWorkdays } from '../../utils/workdayFile';
+import { shareWorkdays } from '../../utils/workdayFile';
+import { useToday } from './useToday';
 import type { WorkerStoreReport } from '../../utils/workerStoreReports';
 
 interface Props {
@@ -24,14 +22,6 @@ type Summary = Awaited<ReturnType<typeof getPendingSummary>>;
 
 const message = (cause: unknown) => cause instanceof Error ? cause.message : String(cause);
 
-/** Un solo archivo aunque haya varios días: el administrador acepta `{ workdays: [...] }`. */
-async function exportWorkdays(workdays: WorkdayExport[]): Promise<string> {
-  const fileName = await saveWorkdays(workdays);
-  return fileName
-    ? `Se guardó ${fileName}. Envíalo a tu administrador.`
-    : 'No guardaste el archivo. Toca "Volver a guardar la última".';
-}
-
 async function sendWorkdays(workdays: WorkdayExport[]): Promise<string> {
   await shareWorkdays(workdays);
   return 'Elige la app para enviar y revisa que el archivo salga adjunto.';
@@ -42,13 +32,7 @@ export function WorkerDayPanel({ worker, reports, stores, onSummary }: Props) {
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [fingerprint, setFingerprint] = useState<string | null>(null);
-  const [email, setEmail] = useState(getAdminEmail);
-
-  useEffect(() => {
-    if (!isMobileApp()) return;
-    workdayKeyFingerprint().then(setFingerprint).catch(cause => setError(message(cause)));
-  }, []);
+  const today = useToday();
 
   const refresh = useCallback(async () => {
     if (!isMobileApp()) return;
@@ -100,134 +84,36 @@ export function WorkerDayPanel({ worker, reports, stores, onSummary }: Props) {
   }
 
   const nothingPending = !summary || (summary.sales === 0 && summary.reports === 0);
-  // «La última» no basta si quedó atrás una jornada que el PC no ha confirmado.
-  const olderUnconfirmed = summary?.unconfirmed.some(
-    workday => !summary.lastExport.some(last => last.export_id === workday.export_id),
-  );
-
   return (
     <>
       {error && <p className="worker-portal-message worker-portal-message--error" role="alert">{error}</p>}
       {notice && <p className="worker-portal-message" role="status">{notice}</p>}
       <section className="worker-portal-card worker-portal-transfer">
         <div className="worker-portal-section-heading">
-          <h2>Cerrar jornada</h2>
-          <span>Para el administrador</span>
+          <h2>Vendido hoy</h2>
+          <span>Se envía solo</span>
         </div>
+        <strong>{formatMoney(today.total)} · {today.count} venta(s)</strong>
+        <p className="worker-portal-hint">Cada venta y cada visita le llega al administrador sola; no tienes que cerrar nada.</p>
         {stale > 0 && <p className="worker-portal-message worker-portal-message--error">{staleWarning(stale)}</p>}
-        <strong>
-          {nothingPending
-            ? 'No tienes nada pendiente por enviar'
-            : `${summary.sales} venta(s) · ${formatMoney(summary.total)} · ${summary.reports} informe(s)`}
-        </strong>
+      </section>
+      <SyncFolderCard version={summary} />
+      <details className="worker-portal-card worker-portal-transfer">
+        <summary>Sin conexión con Drive</summary>
         <button
           type="button"
-          className="worker-portal-primary"
+          className="worker-portal-file"
+          disabled={busy || (nothingPending && !summary?.unconfirmed.length)}
           onClick={() => void run(async () => {
-            const workdays = await closeWorkday(worker, reports, stores);
-            // A la carpeta de Drive primero (en cola si no hay red); el archivo manual sigue siendo el respaldo.
-            const sync = await queueAndUpload(workdays).catch(() => null);
-            const saved = await exportWorkdays(workdays);
-            if (!sync) return saved;
-            return sync.failed.length > 0
-              ? `${saved} Quedó en cola para subir a Drive cuando haya red.`
-              : `${saved} También se guardó en la carpeta de Drive; llegará al PC cuando Drive la suba.`;
+            if (!nothingPending) await closeWorkday(worker, reports, stores);
+            const next = await getPendingSummary(reports);
+            return sendWorkdays(next.unconfirmed);
           })}
-          disabled={busy || nothingPending}
         >
-          Cerrar jornada y guardar
+          Compartir mis ventas por WhatsApp o correo
         </button>
-        {summary && summary.lastExport.length > 0 && (
-          <button
-            type="button"
-            className="worker-portal-file"
-            disabled={busy}
-            onClick={() => void run(() => exportWorkdays(summary.lastExport))}
-          >
-            Volver a guardar la última
-          </button>
-        )}
-        {summary && summary.lastExport.length > 0 && (
-          <button
-            type="button"
-            className="worker-portal-primary"
-            disabled={busy}
-            onClick={() => void run(() => sendWorkdays(summary.lastExport))}
-          >
-            Compartir la última jornada
-          </button>
-        )}
-        {summary && olderUnconfirmed && (
-          <button
-            type="button"
-            className="worker-portal-file"
-            disabled={busy}
-            onClick={() => void run(() => exportWorkdays(summary.unconfirmed))}
-          >
-            Guardar todas las sin confirmar ({summary.unconfirmed.length})
-          </button>
-        )}
-        {summary && olderUnconfirmed && (
-          <button
-            type="button"
-            className="worker-portal-file"
-            disabled={busy}
-            onClick={() => void run(() => sendWorkdays(summary.unconfirmed))}
-          >
-            Compartir todas las sin confirmar ({summary.unconfirmed.length})
-          </button>
-        )}
-        <label className="worker-portal-email">
-          <span>Correo del administrador (opcional)</span>
-          <input
-            type="email"
-            inputMode="email"
-            autoCapitalize="none"
-            maxLength={120}
-            value={email}
-            placeholder="administrador@ejemplo.com"
-            onChange={event => {
-              setEmail(event.target.value);
-              saveAdminEmail(event.target.value);
-            }}
-          />
-          {email.trim() !== '' && !isEmail(email) && <small>Revisa el correo: no parece completo.</small>}
-        </label>
-      </section>
-      {fingerprint && (
-        <section className="worker-portal-card worker-portal-transfer">
-          <div className="worker-portal-section-heading">
-            <h2>Huella de este celular</h2>
-            <span>Para vincularlo</span>
-          </div>
-          <strong style={{ userSelect: 'all' }}>{fingerprint}</strong>
-          <p className="worker-portal-hint">
-            El administrador la compara en el PC. Si desinstalas la app o borras sus datos, esta clave se pierde y habrá que vincular el celular otra vez.
-          </p>
-          <button
-            type="button"
-            className="worker-portal-file"
-            onClick={() => {
-              void Promise.resolve()
-                .then(() => navigator.clipboard.writeText(fingerprint))
-                .then(() => setNotice('Huella copiada.'))
-                .catch(() => setError('No se pudo copiar. Mantén presionada la huella para copiarla.'));
-            }}
-          >
-            Copiar huella
-          </button>
-        </section>
-      )}
-      {isMobileApp() && <WorkdayHistory version={summary} />}
-      <SyncFolderCard version={summary} />
-
-      <section className="worker-portal-card worker-portal-transfer">
-        <div className="worker-portal-section-heading">
-          <h2>Recibir inventario</h2>
-          <span>Del administrador</span>
-        </div>
         <label className="worker-portal-file">
-          <span>Elegir archivo de inventario</span>
+          <span>Cargar inventario desde un archivo</span>
           <input
             type="file"
             accept=".json,application/json"
@@ -238,7 +124,7 @@ export function WorkerDayPanel({ worker, reports, stores, onSummary }: Props) {
             }}
           />
         </label>
-      </section>
+      </details>
     </>
   );
 }

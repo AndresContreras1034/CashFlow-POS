@@ -14,7 +14,7 @@ const tabs = [
   { to: '/inventory', label: 'Inventario', icon: 'inventory' },
   { to: '/sales-history', label: 'Historial', icon: 'history' },
   { to: '/worker-report', label: 'Visitas', icon: 'report' },
-  { to: '/worker-json', label: 'Jornada', icon: 'json' },
+  { to: '/worker-json', label: 'Hoy', icon: 'json' },
 ];
 const allowedPaths = new Set([...tabs.map(tab => tab.to), '/worker-stores', '/training']);
 

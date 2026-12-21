@@ -1,7 +1,7 @@
 import { askConfirm } from '../../utils/askConfirm';
 import { useCallback, useEffect, useState } from 'react';
 import {
-  connectDrive, forgetSyncFolder, linkPcWorker, listPcWorkerNames, pickSyncFolder, resendRejected, syncCycle, pushLive , syncAdvances } from '../../services/driveSync.service';
+  connectDrive, forgetSyncFolder, linkPcWorker, listPcWorkerNames, pickSyncFolder, resendRejected, syncCycle, pushLive, sendPending } from '../../services/driveSync.service';
 import { ACTIVITY_EVENT } from '../../services/mobileApp.service';
 import { SYNC_EVERY_MS } from '../../utils/advances';
 import { errorMessage } from '../../utils/audit';
@@ -23,7 +23,7 @@ export function useDriveSync(): void {
     run();
     const timer = setInterval(run, SYNC_EVERY_MS);
     // Una venta o una visita se publica enseguida, sin esperar la vuelta.
-    const now = () => { void pushLive(); void syncAdvances(); };
+    const now = () => { void pushLive(); void sendPending(); };
     globalThis.addEventListener(ACTIVITY_EVENT, now);
     const onVisible = () => { if (document.visibilityState === 'visible') run(); };
     globalThis.addEventListener('online', run);
