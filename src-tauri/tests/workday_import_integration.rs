@@ -365,6 +365,12 @@ async fn stock_and_confirmed(pool: &PgPool) -> (i32, Vec<String>) {
 async fn route_sales_enter_without_stock_and_leave_it_negative(pool: PgPool) {
     use_default_vat(&pool).await;
     let variant_id = seed(&pool, 1).await;
+    // Las variantes nuevas permiten negativos por defecto (migración 052).
+    sqlx::query("UPDATE product_variants SET allow_negative = FALSE WHERE id = $1")
+        .bind(variant_id)
+        .execute(&pool)
+        .await
+        .unwrap();
 
     // La variante no permite negativos, pero la venta de ruta ya ocurrió.
     let report = import_workday_sales(&pool, another_shift(1, 3))
