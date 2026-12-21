@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import { deleteFieldWorker, type PhoneLink } from '../../services/fieldTeam.service';
+import { ago, phoneStatus, toneOf } from './phoneStatus';
 import { useSettings } from '../../context/AppContext';
 import { buildWorkerSetup, workerSetupFileName } from '../../utils/workerSetup';
 import type { WorkerProfile, WorkdayExport } from '../../types/workforce';
@@ -13,6 +15,8 @@ interface Props {
   workdays: WorkdayExport[];
   state: SyncState;
   stores: RouteStore[];
+  phones: PhoneLink[];
+  onChanged: () => Promise<void>;
   onEdit: (workerId: string) => void;
   onOpenDay: (workerId: string, date: string) => void;
   onManageStores: (workerId: string) => void;
@@ -25,9 +29,30 @@ const DAY_LABEL = {
   on_time: 'recibida', late: 'llegó tarde', missing: 'falta', excused: 'no trabajó', off: 'domingo', today: 'en curso',
 } as const;
 
-export function TeamCards({ workers, workdays, state, stores, onEdit, onOpenDay, onManageStores, onCreate }: Props) {
+export function TeamCards({ workers, workdays, state, stores, phones, onChanged, onEdit, onOpenDay, onManageStores, onCreate }: Props) {
   const { settings } = useSettings();
   const [setupNotice, setSetupNotice] = useState<string | null>(null);
+  const [removing, setRemoving] = useState<string | null>(null);
+  const [transferTo, setTransferTo] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  const remove = async (worker: WorkerProfile, storeCount: number) => {
+    setBusy(true);
+    setSetupNotice(null);
+    try {
+      const result = await deleteFieldWorker(worker.id, storeCount > 0 ? transferTo : null);
+      setSetupNotice(
+        `${worker.name} ${result.deleted ? 'se eliminó' : 'se dio de baja (tenía jornadas recibidas)'}.`
+        + (result.moved_stores ? ` Tiendas traspasadas: ${result.moved_stores}.` : ''),
+      );
+      setRemoving(null);
+    } catch (cause) {
+      setSetupNotice(String(cause));
+    } finally {
+      setBusy(false);
+      await onChanged();
+    }
+  };
 
   const downloadSetup = (worker: { id: string; name: string }) => {
     if (!settings) return;
@@ -44,6 +69,7 @@ export function TeamCards({ workers, workdays, state, stores, onEdit, onOpenDay,
   if (workers.length === 0) {
     return (
       <div className="workers-empty">
+        {setupNotice && <p className="sync-notice" role="status">{setupNotice}</p>}
         <strong>Todavía no hay trabajadores.</strong>
         <button type="button" className="workers-button workers-button--primary" onClick={onCreate}>Crear el primero</button>
       </div>
@@ -51,28 +77,45 @@ export function TeamCards({ workers, workdays, state, stores, onEdit, onOpenDay,
   }
   const rows = buildCoverage(workers, workdays, state, state.today, 8);
   const since = addDays(state.today, -7);
+  const online = workers.filter(worker => toneOf(phones.find(item => item.worker_id === worker.id)) === 'on').length;
 
   return (
     <div className="team">
       {setupNotice && <p className="sync-notice" role="status" style={{ gridColumn: '1 / -1' }}>{setupNotice}</p>}
+      <p className="team-summary">{online} de {workers.length} celulares en línea</p>
       {rows.map(({ worker, cells, missing }, index) => {
         const own = workdays.filter(item => item.worker.id === worker.id);
         const week = consolidate(own.filter(item => workdayDate(item) >= since));
         const lastDate = own.map(workdayDate).sort().pop();
         const storeCount = storesOf(stores, worker.id).length;
         const isNew = own.length === 0;
+        const phone = phones.find(item => item.worker_id === worker.id);
+        const others = workers.filter(item => item.id !== worker.id);
         return (
           <article className="team-card" key={worker.id}>
             <header>
               <span className="team-avatar" style={{ backgroundColor: getWorkerRouteColor(worker, index) }}>{initials(worker.name)}</span>
               <div>
                 <h2>{worker.name}</h2>
-                <p>{worker.role} · {storeCount} tiendas</p>
+                <p>{worker.role} · {storeCount} tiendas · ID {worker.id}</p>
               </div>
               <span className={`team-status ${isNew ? 'team-status--new' : missing.length > 0 ? 'team-status--pending' : ''}`}>
                 {isNew ? 'Sin jornadas' : missing.length > 0 ? `${missing.length} día(s) pendiente(s)` : 'Al día'}
               </span>
             </header>
+
+            <div className="team-phone">
+              <span
+                className={`team-phone__state team-phone__state--${toneOf(phone)}`}
+                title={phone ? new Date(phone.last_seen_ms).toLocaleString('es-CO') : undefined}
+              >
+                <i aria-hidden="true" />{phoneStatus(phone)}
+              </span>
+              {phone?.location && (
+                <span>📍 {ago(phone.location.captured_at_ms)} (±{Math.round(phone.location.accuracy_m)} m)</span>
+              )}
+              {phone && storeCount === 0 && <span className="team-phone__hint">Sin tiendas asignadas</span>}
+            </div>
 
             <dl className="team-metrics">
               <div><dt>Vendido en 7 días</dt><dd>{formatMoney(week.salesTotal)}</dd></div>
@@ -109,8 +152,47 @@ export function TeamCards({ workers, workdays, state, stores, onEdit, onOpenDay,
                 Ver sus tiendas
               </button>
               <button type="button" className="workers-button" onClick={() => onEdit(worker.id)}>Editar</button>
-              <button type="button" className="workers-button" onClick={() => downloadSetup(worker)}>Generar archivo de configuración</button>
+              <details className="team-more">
+                <summary className="workers-button" aria-label={`Más acciones de ${worker.name}`}>Más ⋯</summary>
+                <div>
+                  <button type="button" className="workers-button" onClick={() => downloadSetup(worker)}>Generar archivo de configuración</button>
+                  <button
+                    type="button"
+                    className="workers-button team-danger"
+                    onClick={event => {
+                      event.currentTarget.closest('details')?.removeAttribute('open');
+                      setRemoving(worker.id);
+                      setTransferTo('');
+                    }}
+                  >
+                    Eliminar trabajador
+                  </button>
+                </div>
+              </details>
             </footer>
+
+            {removing === worker.id && (
+              <div className="team-confirm">
+                {storeCount > 0 && (
+                  <label>
+                    Pasar sus {storeCount} tiendas a{' '}
+                    <select value={transferTo} onChange={event => setTransferTo(event.target.value)}>
+                      <option value="">Elige…</option>
+                      {others.map(item => <option key={item.id} value={item.id}>{item.name} ({item.id})</option>)}
+                    </select>
+                  </label>
+                )}
+                <button
+                  type="button"
+                  className="workers-button team-danger"
+                  disabled={busy || (storeCount > 0 && !transferTo)}
+                  onClick={() => void remove(worker, storeCount)}
+                >
+                  Sí, eliminar a {worker.name}
+                </button>
+                <button type="button" className="workers-button" onClick={() => setRemoving(null)}>Cancelar</button>
+              </div>
+            )}
           </article>
         );
       })}
