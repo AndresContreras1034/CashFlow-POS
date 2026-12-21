@@ -554,9 +554,9 @@ export async function openMobileDb(db: SqlDb, peers: () => Advance[] = loadPeers
   async function listStores(): Promise<RouteStore[]> {
     const rows = await db.select<{
       id: string; name: string; address: string | null; city: string | null;
-      latitude: number; longitude: number;
+      latitude: number; longitude: number; notes: string | null;
     }[]>(
-      `SELECT id, name, address, city, latitude, longitude
+      `SELECT id, name, address, city, latitude, longitude, notes
        FROM customers WHERE is_active = 1 ORDER BY created_at, name`,
     );
     return rows.map(row => ({
@@ -565,6 +565,7 @@ export async function openMobileDb(db: SqlDb, peers: () => Advance[] = loadPeers
       address: row.address ?? '',
       municipality: row.city ?? '',
       coordinates: [row.latitude, row.longitude],
+      ...(row.notes ? { notes: row.notes } : {}),
     }));
   }
 
@@ -847,13 +848,13 @@ export async function openMobileDb(db: SqlDb, peers: () => Advance[] = loadPeers
       const parts = (store.address ?? '').split(',').map(part => part.trim()).filter(Boolean);
       const city = parts.length > 1 ? parts.pop()! : '';
       await db.execute(
-        `INSERT INTO customers (id, name, address, city, latitude, longitude, created_by, created_at)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+        `INSERT INTO customers (id, name, address, city, latitude, longitude, created_by, created_at, notes)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
          ON CONFLICT (id) DO UPDATE SET name = excluded.name, address = excluded.address,
            city = excluded.city, latitude = excluded.latitude, longitude = excluded.longitude,
-           is_active = 1`,
+           notes = excluded.notes, is_active = 1`,
         [String(store.customer_id), store.name.trim(), parts.join(', '), city,
-          store.latitude ?? 0, store.longitude ?? 0, workerId, new Date().toISOString()],
+          store.latitude ?? 0, store.longitude ?? 0, workerId, new Date().toISOString(), store.notes?.trim() || null],
       );
     }
   }

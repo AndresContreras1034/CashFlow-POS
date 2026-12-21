@@ -1226,3 +1226,5 @@
   .mobile-layout .worker-portal-page .m-hero-actions { margin-top: 10px; }
   .mobile-layout .worker-portal-page .m-hero-actions a { min-height: 44px; }
 }
+
+.mobile-layout .store-note { display: block; margin: 6px 0 0; padding: 6px 10px; border-left: 3px solid #d99a00; border-radius: 6px; background: #fff7e0; color: #4a3a00; font-size: 13px; white-space: pre-line; overflow-wrap: anywhere; }
