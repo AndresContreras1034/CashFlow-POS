@@ -4,7 +4,7 @@
 
 Este manual es para quien administra el negocio. El computador **no vende ni lleva caja**: las ventas las hacen los vendedores con el celular, y aquí se reciben, se revisan y se administran el inventario, los clientes, las deudas, los proveedores y los informes. El celular tiene su propio manual.
 
-El manual describe la versión posterior a la 0.1.3. Se redactó revisando el código de la aplicación. **Las pantallas todavía no se han probado con la app abierta**: si algo no coincide, anótalo y avisa a soporte.
+El manual describe la versión 0.1.4. Se redactó revisando el código de la aplicación. **Las pantallas todavía no se han probado con la app abierta**: si algo no coincide, anótalo y avisa a soporte.
 
 ### Cómo leer este manual
 
@@ -66,7 +66,9 @@ Guarda la contraseña en un lugar seguro. Todas las acciones quedan registradas 
 
 En *Inicia sesión* escribe usuario y contraseña y pulsa **Entrar**. Para salir, pulsa **Cerrar sesión** en la parte de abajo del menú. La sesión también se cierra sola tras **30 minutos** sin usar el teclado ni el ratón.
 
-Si olvidaste la contraseña, pide a otro usuario que la restablezca en **Ajustes → Usuarios**. Si nadie puede entrar, contacta a soporte.
+Si olvidaste la contraseña, pide a otro usuario que la restablezca en **Ajustes → Usuarios**. Si nadie puede entrar, contacta a soporte: se puede restablecer desde el equipo y queda registrado en la **Auditoría**.
+
+Si una pantalla falla al abrirse, la aplicación no se queda en blanco: muestra *Algo salió mal en esta pantalla*, con los botones **Reintentar** y **Recargar la aplicación**. Tus datos no se pierden. Al cambiar de sección el aviso desaparece solo.
 
 ### El menú lateral
 
@@ -112,9 +114,35 @@ Tabla: Estados de cada archivo en la revisión
 | Ya estaba | Esa jornada ya se recibió | Nada: no se duplica |
 | Con errores | El archivo tiene datos que no se pueden leer | Leer el mensaje y pedir el archivo de nuevo |
 
-El botón **Agregar** no se activa mientras alguna firma no se acepte.
+El botón **Agregar** no se activa mientras alguna firma no se acepte. Si el mensaje dice que el celular no está vinculado, que la firma no corresponde a la clave vinculada o que fue revocado, sigue los pasos de la sección *Firma y vinculación de celulares*.
 
 Al terminar, la aplicación informa cuántas ventas se guardaron. Las ventas que tuvieron problemas se listan con su motivo y quedan en la pestaña **Ventas por resolver**.
+
+### Sincronizar con Google Drive
+
+En vez de pasar los archivos a mano, los celulares pueden dejar sus jornadas en una carpeta de Google Drive y el computador las trae desde ahí. Es la tarjeta **Google Drive** de **Trabajadores → Recepción de jornadas**. Necesitas Google Drive para escritorio instalado en este equipo.
+
+1. Pulsa **Elegir carpeta de Drive** y selecciona la carpeta que sincroniza Drive. La aplicación crea dentro las subcarpetas que necesita y comprueba que puede escribir.
+2. La tarjeta muestra la carpeta, la hora del último chequeo y los conteos: *Nuevas*, *Con error*, *Procesadas* y *En cuarentena (rechazadas)*.
+3. Cuando haya jornadas nuevas, pulsa **Traer de Drive (N nuevas)**. Se abre la misma revisión **Revisa antes de agregar** de siempre: nada se agrega sin que lo apruebes.
+4. **Revisar ahora** busca archivos nuevos sin esperar, **Limpiar ahora** borra el historial vencido y **Cambiar carpeta** o **Desactivar** modifican la conexión.
+
+**Al activar Drive se exige firma.** Cualquiera con acceso a la carpeta podría dejar un archivo falso, así que desde ese momento solo se aceptan jornadas firmadas por un celular vinculado (ver la sección siguiente). Los equipos que ya usaban Drive quedaron con la firma exigida al actualizar a esta versión. Si por alguna razón necesitas aceptar jornadas sin firma, la tarjeta ofrece el botón **Exigir firma** cuando está apagada.
+
+**Qué pasa con cada archivo.** Una jornada aprobada se mueve a *procesadas*. Una rechazada se mueve a *rechazadas* junto con un archivo de texto que explica el motivo; el celular lo lee y le indica al vendedor qué hacer. Si el vendedor la reenvía corregida, vuelve a aparecer como nueva. Cada día se borra lo archivado hace más de 30 días y las jornadas procesadas o rechazadas hace más de 90.
+
+**Reglas de la carpeta.** No pongas accesos directos, enlaces simbólicos ni uniones (*junctions*) dentro de la carpeta de sincronización: la aplicación los rechaza para no salir de ella. Los archivos que terminan en `.tmp` son temporales y se ignoran.
+
+**Publicación hacia los celulares.** El computador también deja en Drive, para cada vendedor, su archivo de configuración y su inventario con sus tiendas. Se publica solo:
+
+- al activar Drive, para **todos** los trabajadores activos, incluidos los creados antes;
+- al crear o editar un trabajador y al asignar tiendas;
+- después de confirmar un cambio de inventario;
+- cada día a la hora que elijas en **Publicar cada día a las**, y cuando pulses **Publicar ahora**.
+
+Si en ese momento no se puede publicar (por ejemplo, Drive no está abierto o la carpeta no está disponible), el cambio queda **pendiente**: la aplicación lo reintenta cada 15 minutos y al abrirse. La tarjeta muestra la última publicación y cualquier error. Solo se reescriben los archivos que cambiaron.
+
+Al dar de baja o cambiar el nombre de un trabajador, su archivo de configuración anterior no se borra de Drive: se archiva junto con los viejos, y el celular sigue viendo el vigente. Un ID nuevo cuenta como otro vendedor y tiene su propia carpeta.
 
 ### Firma y vinculación de celulares
 
@@ -210,11 +238,15 @@ En **Trabajadores → Equipo**:
 
 El ID debe ser **exactamente** el que usa el celular y no se puede cambiar después. Un vendedor nuevo también se registra solo al recibir su primera jornada.
 
+**Nombres e IDs repetidos.** Dos trabajadores no pueden llamarse igual ni tener un ID equivalente (la aplicación ignora mayúsculas, tildes y espacios: *Ana López* y *ana lopez* son el mismo nombre). Si repites uno al crear, la aplicación lo numera sola y te avisa: *Ana López* queda como *Ana López 2* y el ID `ana` como `ana-2`. Puedes cambiarlo después con **Editar**. Al editar, si el nombre nuevo ya lo usa otro trabajador, la aplicación lo rechaza y pide cambiarlo.
+
 ### Configurar el celular de un vendedor
 
 1. Revisa en **Ajustes → Negocio** el nombre del negocio, el teléfono y el correo.
 2. En la tarjeta del trabajador pulsa **Generar archivo de configuración**. Se guarda `Configuracion_AAAA-MM-DD_Nombre-del-vendedor.json`.
 3. Envíaselo al vendedor para que lo cargue en su celular.
+
+Con Google Drive activo no hace falta enviarlo: la aplicación lo publica sola al crear o editar el trabajador.
 
 El archivo lleva el ID y el nombre del vendedor, el nombre del negocio, el correo del administrador y, si lo escribiste en Ajustes, el teléfono del negocio. No contiene claves ni contraseñas. Así el ID del celular coincide exactamente con el del computador.
 
@@ -252,9 +284,13 @@ El encabezado de la factura toma el nombre, la dirección y el teléfono de **Aj
 
 Arriba aparecen el **Valor del inventario** a costo, el **Valor potencial de venta** y dos tarjetas: **Por reponer** (existencias en el mínimo o por debajo) y **Agotados**. Toca una tarjeta para ver solo esos productos y vuelve a tocarla para quitar el filtro.
 
+Si hay productos con **stock negativo** (se vendió más de lo registrado, por ejemplo porque una jornada del celular vendió sin existencias), aparece un aviso amarillo arriba con cuántos son y los primeros nombres, del más negativo al menos. Pulsa **Ver agotados** para verlos y corrige cada uno con una **Entrada** (si faltaba registrar una compra) o con un **Ajuste** tras contar.
+
 Puedes buscar por nombre, marca, SKU o código de barras; ordenar por nombre, marca, categoría o fecha; filtrar por **Activos**, **Inactivos**, **Todos** y por categoría; y cambiar cuántos productos se muestran por página. **Limpiar filtros** vuelve a la vista completa.
 
 ### Categorías
+
+La instalación ya **no trae categorías**: cada negocio crea las suyas. (Si venías de una versión anterior, las categorías de ejemplo que no tenían productos se retiran solas al actualizar; las que ya tenían productos se conservan.)
 
 1. Pulsa **Categorías**.
 2. Escribe el nombre y pulsa **Crear**.
@@ -276,14 +312,14 @@ En el producto pulsa **+ Nueva variante**.
 Tabla: Campos de una variante
 | Campo | Qué significa |
 |---|---|
-| SKU | Código interno propio (opcional) |
+| SKU | Código interno propio (opcional). Si lo dejas vacío, el sistema asigna uno solo (`SKU-00012`) |
 | Código de barras | Une el producto del computador con el del celular. **Generar código interno** crea uno |
 | Precio | Precio de venta; debe ser mayor que 0 |
 | Costo | Cuánto te cuesta; sirve para calcular el margen |
 | Stock | Existencias iniciales; después solo cambia con movimientos y ventas |
 | Stock mínimo | Cantidad a partir de la cual se avisa que hay que reponer |
 | Atributos | Lo que distingue la variante, una línea `Clave: Valor`, por ejemplo `Color: Azul` |
-| Permitir stock negativo | Permite sacar unidades aunque no haya existencias. Las ventas de jornadas entran siempre |
+| Permitir stock negativo | Viene en **Sí** por defecto. Permite sacar unidades aunque no haya existencias. Las ventas de jornadas entran siempre |
 | Estado | Activo o inactivo |
 
 Cada variante de un mismo producto necesita al menos un atributo que la distinga. Si el costo es mayor que el precio, la aplicación advierte que se vendería con pérdida.
@@ -300,6 +336,8 @@ Tabla: Tipos de movimiento
 1. Pulsa el botón en la variante.
 2. Completa los datos. La cantidad máxima por movimiento es 1.000.000.
 3. En salida y ajuste pulsa **Continuar**, revisa y pulsa **Confirmar**. En entrada pulsa **Registrar entrada**.
+
+Si pulsas dos veces o reintentas tras un error de conexión, la entrada o la salida **no se aplica dos veces**: cada formulario lleva una clave propia y la repetición se ignora. Para registrar otra entrada igual, cierra el formulario y ábrelo de nuevo.
 
 Los motivos son: *Dañado*, *Perdido*, *Vencido*, *Robo*, *Uso interno*, *Corrección de conteo* y *Otro*. Si un ajuste **sube** las existencias, solo se admiten *Corrección de conteo* u *Otro*. Con *Otro* debes escribir una nota.
 
@@ -335,7 +373,7 @@ Tabla: Columnas de la plantilla de Excel
 | Stock | Sí | Entero, 0 o mayor |
 | Stock mínimo | No | Entero, 0 o mayor |
 | Atributos | No | `Clave: Valor`, separados por punto y coma |
-| Permitir stock negativo | No | `Sí` o `No` |
+| Permitir stock negativo | No (vacío = Sí) | `Sí` o `No` |
 
 **Exportar a Excel** genera un archivo con las variantes activas, inactivas y con stock bajo.
 
@@ -372,7 +410,10 @@ Una venta anulada o devuelta no se puede volver a anular.
 1. Pulsa **Nuevo cliente**.
 2. Escribe el **Nombre** (obligatorio, hasta 150 caracteres).
 3. Opcionalmente completa **Tipo de documento** y **Número de documento** (van juntos), **Teléfono**, **Email**, **Dirección** y **Notas**.
-4. Pulsa **Registrar cliente**.
+4. En **Ubicación en el mapa**, haz clic donde queda el cliente. También puedes pulsar **Buscar la dirección en el mapa** (consulta OpenStreetMap con la dirección escrita; conviene incluir el municipio) y luego corregir el punto con un clic. **Quitar ubicación** lo borra.
+5. Pulsa **Registrar cliente**.
+
+Si el cliente no tiene ubicación, el formulario avisa: márcala en el mapa o escribe en **Notas** cómo llegar. La ubicación se usa en el mapa y viaja al celular del vendedor para que sepa a dónde ir (si no la pones, se usa la que el celular reportó en una jornada).
 
 ### Consultar y editar
 
@@ -380,7 +421,7 @@ En **Directorio** puedes buscar por nombre, documento, teléfono o email y filtr
 
 ### Mapa y zonas
 
-La pestaña **Mapa y zonas** muestra las tiendas y zonas (San Antonio del Tequendama, La Mesa, El Colegio, Anapoima y Tena). El color identifica al vendedor asignado. Toca un punto para ver sus clientes, ventas acumuladas y última compra. Un cliente aparece en un municipio cuando su dirección menciona su nombre.
+La pestaña **Mapa y zonas** muestra los clientes con ubicación (puntos naranja) y las rutas de los vendedores; el color identifica al vendedor asignado. Ya no hay municipios fijos. Toca un cliente para abrir su ficha. Debajo del mapa se listan los clientes **sin ubicación**, con su nota, para completarlos.
 
 ## Deudas
 
@@ -591,6 +632,13 @@ Está en **Ajustes → Copias de seguridad**. Si no la configuras, puedes perder
 
 Si el equipo está apagado a la hora programada, el respaldo se hace poco después de abrir la aplicación.
 
+### Copias automáticas de seguridad
+
+La aplicación hace dos comprobaciones por su cuenta, sin que configures nada:
+
+- **Copia antes de actualizar la base de datos.** Cuando una versión nueva trae cambios en la base, la aplicación hace una copia antes de aplicarlos. Queda en la carpeta de respaldos con un nombre como `cashflow_premigracion_v057_2026-12-21_103000.dump` (cifrada si tienes el cifrado activo) y se conservan las 5 últimas. **Si la copia falla, no se actualiza nada** y la aplicación te lo dice; no cambies de versión hasta resolverlo (por ejemplo, revisa la carpeta de respaldos y que PostgreSQL esté disponible) o llama a soporte.
+- **Prueba de restauración semanal.** Una vez por semana la aplicación restaura el último respaldo en una base temporal, comprueba que se puede leer y la borra; tus datos reales no se tocan. El resultado queda en la **Auditoría**. Si la prueba **falla**, aparece un aviso rojo: *La última restauración de prueba de tu backup FALLÓ*. Haz un backup nuevo con **Hacer ahora** (se vuelve a probar al día siguiente) y, si el aviso sigue, llama a soporte. Un respaldo que no se puede restaurar no sirve.
+
 ### Envío por correo
 
 Es opcional y usa Gmail.
@@ -618,6 +666,12 @@ Tabla: Problemas frecuentes y soluciones
 | *El alquiler venció* o *Licencia no válida* | Pedir la renovación e importar el archivo de licencia |
 | No conecta con la base de datos | Comprobar que PostgreSQL esté encendido y revisar usuario y contraseña |
 | La sesión se cerró sola | Volver a entrar; ocurre tras 30 minutos sin actividad |
+| *Algo salió mal en esta pantalla* | Pulsar **Reintentar**; si sigue, **Recargar la aplicación**. Los datos no se pierden. Avisar a soporte con el *Detalle técnico* |
+| Al crear un trabajador quedó con un número («Ana 2») | Ya existía uno con ese nombre o ID; es el comportamiento esperado. Cámbialo con **Editar** si quieres |
+| Una jornada de Drive se rechaza y el vendedor no sabe por qué | El motivo queda en un archivo junto a la jornada rechazada; el celular lo muestra. Corrige (por ejemplo, vincula el celular) y que la reenvíe |
+| Un cambio no llegó al celular | Pulsar **Publicar ahora** en la tarjeta de Google Drive; si Drive estaba cerrado, se reintenta solo cada 15 minutos |
+| *La última restauración de prueba de tu backup FALLÓ* | Hacer un backup nuevo con **Hacer ahora** y revisar la configuración; si sigue, llamar a soporte |
+| La aplicación no se actualiza y dice que falló la copia previa | Revisar la carpeta de respaldos, el espacio libre y que PostgreSQL esté encendido; llamar a soporte antes de forzar nada |
 | La jornada dice que el celular no está vinculado | Comparar la huella y vincular |
 | El botón **Agregar** de una jornada no se activa | Revisar el mensaje de firma del archivo |
 | Faltan productos en el celular | Ponerles código de barras y enviar el inventario de nuevo |

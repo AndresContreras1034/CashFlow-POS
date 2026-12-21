@@ -40,7 +40,7 @@ Detalle técnico y notas por dimensión: `AUDITORIA-2026-12-13.md`.
 
 - [x] Secreto `TAURI_SIGNING_PRIVATE_KEY` creado en GitHub (2026-12-14). Lo
   comparte la rama del celular.
-- [ ] 🔴 Respaldo de claves con contraseña nueva: ver §2 del pendiente del celular.
+- [ ] 🔴 Respaldo de claves con contraseña nueva: el script ya existe (`node scripts/respaldar-claves.mjs respaldar <carpeta>`, ver `docs/RESPALDO-CLAVES.md`); falta **ejecutarlo** y guardar el archivo en dos sitios. Ver también §2 del pendiente del celular.
 - [ ] ⚪ Certificado de firma de Windows (Authenticode). Sin él, la primera
   instalación muestra el aviso de SmartScreen; las actualizaciones no.
 

@@ -7,6 +7,27 @@
 
 ---
 
+## Estado actualizado — 2026-12-21
+
+> **Las secciones 1 a 4 de abajo son la foto del 2026-12-13 y se conservan como histórico.** Desde entonces cambió lo siguiente; para el estado vigente y lo que falta, ver `docs/AUDITORIA-CONSOLIDADA-2026-12-20.md`.
+
+**Veredicto vigente:** ya no es «no apto por falta de login». Quedan pendientes de piloto (ver abajo), no de seguridad básica.
+
+| Hallazgo del 2026-12-13 | Hoy |
+|---|---|
+| #1 Sin autenticación | ✅ Login Argon2id, sesión en el backend y control de comandos «denegado por defecto» (`modules/auth/gate.rs`). **No hay roles**: se decidió que el PC es solo del administrador. |
+| #2 Venta sin caja abierta | ➖ No aplica: el PC ya no vende ni lleva caja. |
+| #3 Jornadas sin autenticar | ✅ Firma Ed25519 por celular; se exige al activar Drive (migración 056). |
+| #4 Sin logs | ✅ Logs en archivo con rotación y registro de pánicos. |
+| #5 CSP y dependencias | ✅ CSP definida (aún con `style-src 'unsafe-inline'`). `npm audit`: 0 vulnerabilidades. `cargo audit`: sin vulnerabilidades, 4 avisos de crates sin mantenimiento. |
+| #8 Sin CI | ✅ `.github/workflows/ci.yml` (tsc, vitest, build, clippy, pruebas con PostgreSQL). |
+| #9 Backup depende de la app | ✅ Tarea programada de Windows (`--scheduled-backup`). |
+| Migraciones sin reversa | 🟡 Mitigado: backup automático antes de migrar y restauración de prueba semanal. |
+
+**Abierto:** pruebas de integración con PostgreSQL no ejecutables en el equipo de desarrollo (autenticación de `sqlx::test`); respaldo de las claves privadas (`docs/RESPALDO-CLAVES.md`); ensayo de la versión 0.1.4; sin roles ni supervisor (decisión consciente); el actor declarado por el cliente sigue aceptándose como respaldo en algunos módulos (ventas, deudas, calendario).
+
+---
+
 ## 1. Veredicto
 
 **NO APTO** para producción: no hay autenticación ni roles (cualquiera que abra la app puede vender, anular, dar descuentos o restaurar la base, y el "actor" lo declara el cliente), aunque el núcleo de ventas y dinero está bien construido.
