@@ -119,6 +119,10 @@ pub struct StockEntryDto {
     pub unit_cost: Option<i64>,
     pub notes: Option<String>,
     pub created_by: Option<String>,
+    /// Clave que identifica esta operación del usuario. Si llega repetida
+    /// (doble clic, reintento), no se vuelve a aplicar.
+    #[serde(default)]
+    pub idempotency_key: Option<uuid::Uuid>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -131,6 +135,9 @@ pub struct StockOutDto {
     pub notes: Option<String>,
     pub created_by: Option<String>,
     pub sale_id: Option<i32>,
+    /// Ver `StockEntryDto::idempotency_key`.
+    #[serde(default)]
+    pub idempotency_key: Option<uuid::Uuid>,
 }
 
 #[derive(Debug, Deserialize)]

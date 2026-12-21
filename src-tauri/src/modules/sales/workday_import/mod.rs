@@ -824,6 +824,7 @@ async fn import_one_sale(
                 notes: Some(format!("Importación móvil · venta {}", sale.id)),
                 created_by: Some(worker_name.to_string()),
                 sale_id: Some(sale_id),
+                idempotency_key: None,
             },
         )
         .await

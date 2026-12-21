@@ -1,20 +1,17 @@
 /// Calcula el dígito verificador EAN-13 para los primeros 12 dígitos.
 pub fn ean13_check_digit(first12: &str) -> Option<u32> {
-    if first12.len() != 12 || !first12.chars().all(|character| character.is_ascii_digit()) {
+    let digits: Vec<u32> = first12
+        .chars()
+        .map(|character| character.to_digit(10))
+        .collect::<Option<_>>()?;
+    if digits.len() != 12 {
         return None;
     }
 
-    let sum: u32 = first12
-        .chars()
+    let sum: u32 = digits
+        .iter()
         .enumerate()
-        .map(|(index, character)| {
-            let digit = character.to_digit(10).unwrap();
-            if index % 2 == 0 {
-                digit
-            } else {
-                digit * 3
-            }
-        })
+        .map(|(index, &digit)| if index % 2 == 0 { digit } else { digit * 3 })
         .sum();
     Some((10 - sum % 10) % 10)
 }

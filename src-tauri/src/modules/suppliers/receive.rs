@@ -205,6 +205,7 @@ pub async fn receive_purchase_list(
                 unit_cost: line.unit_cost,
                 notes: Some(note.clone()),
                 created_by: actor.clone(),
+                idempotency_key: None,
             },
             MovementType::Purchase,
         )
