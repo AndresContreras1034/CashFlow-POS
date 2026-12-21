@@ -1,0 +1,22 @@
+.ask-confirm {
+  width: min(92vw, 360px);
+  margin: auto;
+  padding: 20px;
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+}
+.ask-confirm::backdrop { background: var(--overlay-bg); }
+.ask-confirm p { margin: 0 0 18px; line-height: 1.45; white-space: pre-line; }
+.ask-confirm form { display: flex; gap: 10px; }
+.ask-confirm button {
+  flex: 1;
+  min-height: 48px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font: 600 1rem var(--font-sans);
+}
+.ask-confirm button:last-child { border-color: var(--accent); background: var(--accent); color: #fff; }

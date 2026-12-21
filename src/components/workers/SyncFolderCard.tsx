@@ -1,3 +1,4 @@
+import { askConfirm } from '../../utils/askConfirm';
 import { useCallback, useEffect, useState } from 'react';
 import {
   connectDrive, forgetSyncFolder, linkPcWorker, pickSyncFolder, resendRejected, syncCycle,
@@ -166,7 +167,7 @@ export function SyncFolderCard({ version }: { version?: unknown }) {
           className="worker-portal-file"
           disabled={busy}
           onClick={() => void run(async () => {
-            if (state.folderUri && !window.confirm('Esto reemplaza la conexión con Drive. Hazlo solo si te lo pide el administrador. ¿Seguir?')) return null;
+            if (state.folderUri && !(await askConfirm('Esto reemplaza la conexión con Drive. Hazlo solo si te lo pide el administrador. ¿Seguir?'))) return null;
             if (!await pickSyncFolder()) return null;
             await syncCycle(true);
             return 'Carpeta guardada y sincronizada.';

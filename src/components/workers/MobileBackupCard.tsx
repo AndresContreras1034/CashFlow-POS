@@ -1,3 +1,4 @@
+import { askConfirm } from '../../utils/askConfirm';
 import React, { useEffect, useState } from 'react';
 import {
   exportMobileBackup,
@@ -46,7 +47,7 @@ export const MobileBackupCard: React.FC<{ pendingSales: number }> = ({ pendingSa
 
   const restore = async (file: File | undefined) => {
     if (!file) return;
-    if (!window.confirm('¿Restaurar este respaldo? Solo funciona en un celular nuevo o reinstalado.')) return;
+    if (!(await askConfirm('¿Restaurar este respaldo? Solo funciona en un celular nuevo o reinstalado.', 'Restaurar'))) return;
     setBusy(true);
     setMessage(null);
     try {
