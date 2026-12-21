@@ -213,6 +213,7 @@ export interface SnapshotStore {
   worker_id: string;
   name: string;
   address: string | null;
+  notes?: string | null;
   latitude: number | null;
   longitude: number | null;
 }

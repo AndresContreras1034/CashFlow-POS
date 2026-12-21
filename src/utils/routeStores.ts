@@ -7,6 +7,7 @@ export interface RouteStore {
   municipality: string;
   coordinates: [number, number];
   osmUrl?: string;
+  notes?: string;
   approximate?: boolean;
 }
 

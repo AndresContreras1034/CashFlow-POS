@@ -655,6 +655,8 @@ export default function Sales() {
     }
   }
 
+  const selectedNote = assignedStores.find(store => store.id === selectedStoreId)?.notes;
+
   return (
     <div className={`sales-page${cart.length > 0 ? ' sales-page--cart' : ''}`}>
       <header className="sales-page-heading">
@@ -728,6 +730,7 @@ export default function Sales() {
                   </option>
                 ))}
             </select>
+            {selectedNote && <small className="store-note">{selectedNote}</small>}
             {assignedStores.length === 0 && (
               <small>Antes de vender, crea una tienda en Visitas.</small>
             )}

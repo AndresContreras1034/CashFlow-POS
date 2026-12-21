@@ -1104,3 +1104,5 @@
 .mobile-layout .sales-page .sales-mobile-cart .sales-quantity-controls .btn { min-width: 40px; min-height: 40px; }
 .mobile-layout .sales-page .sales-mobile-cart .sales-quantity-controls .sales-qty-input { width: 52px; min-height: 40px; }
 .mobile-layout .sales-page .sales-mobile-cart .sales-table td[data-label="Quitar"] .btn { min-width: 36px; min-height: 36px; padding: 0; border: 0; background: transparent; }
+
+.mobile-layout .store-note { display: block; margin: 6px 0 0; padding: 6px 10px; border-left: 3px solid #d99a00; border-radius: 6px; background: #fff7e0; color: #4a3a00; font-size: 13px; white-space: pre-line; overflow-wrap: anywhere; }

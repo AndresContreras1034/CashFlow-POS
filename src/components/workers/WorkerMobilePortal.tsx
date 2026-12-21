@@ -792,6 +792,7 @@ function StoreCard({
         <h2>{store.name}</h2>
         {status && <span className={`worker-portal-visit-badge is-${status.tone}`}>{status.label}</span>}
         <p>{store.address}, {store.municipality}</p>
+        {store.notes && <p className="store-note">{store.notes}</p>}
         <span className={`worker-portal-location-badge${store.approximate ? ' is-approximate' : ''}`}>
           {store.approximate ? 'Ubicación aproximada' : 'Ubicación verificada'}
         </span>
