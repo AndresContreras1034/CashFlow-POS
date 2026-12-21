@@ -83,11 +83,10 @@ describe('driveSync.service', () => {
     expect(describePublish({ published: [], unchanged: 0, archived: 0, errors: ['x'] })).toContain('Con error: x');
   });
 
-  it('Drive está activo con carpeta local o con conexión directa', () => {
-    const base = { rootDir: null, remoteUrl: null } as DriveStatus;
+  it('Drive está activo solo con la conexión directa', () => {
+    const base = { remoteUrl: null } as DriveStatus;
     expect(isDriveActive(null)).toBe(false);
     expect(isDriveActive(base)).toBe(false);
-    expect(isDriveActive({ ...base, rootDir: 'C:\\Drive' })).toBe(true);
     expect(isDriveActive({ ...base, remoteUrl: 'https://script.example/exec' })).toBe(true);
   });
 

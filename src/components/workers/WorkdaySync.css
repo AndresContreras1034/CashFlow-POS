@@ -67,6 +67,8 @@
 .sync-list small.sync-warning { color: var(--warning); }
 .sync-impact { margin: 10px 0 0; color: var(--text-secondary); font-size: 12px; }
 .sync-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.sync-connection { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; max-width: 520px; }
+.sync-connection input { padding: 8px 10px; border: 1px solid var(--border-color, #cbd5e1); border-radius: 6px; }
 .sync-empty { margin: 0; color: var(--text-muted); font-size: 13px; }
 
 @media (max-width: 900px) {

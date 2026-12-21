@@ -8,8 +8,6 @@ import { isWorkdayReceived } from './workdayImport.service';
 export const DRIVE_NEW_EVENT = 'drive-sync:new';
 
 export interface DriveStatus {
-  rootDir: string | null;
-  syncDir: string | null;
   /** Dirección del script de Drive (conexión directa); no es secreta. */
   remoteUrl: string | null;
   /** Hay una clave guardada en Windows. La clave nunca llega al frontend. */
@@ -26,7 +24,6 @@ export interface DriveStatus {
   lastPublishAt: string | null;
   lastPublishSummary: string | null;
   lastPublishError: string | null;
-  folderBytes: number;
   lastCleanupAt: string | null;
   lastCleanupSummary: string | null;
 }
@@ -37,7 +34,7 @@ export interface DriveFile {
   fileName: string;
   relativePath: string;
   sha256: string;
-  /** Texto del archivo tal como está en la carpeta. */
+  /** Texto del archivo tal como está en Drive. */
   raw: string;
 }
 
@@ -54,7 +51,6 @@ export interface DriveAck {
 export interface DriveAckResult { relativePath: string; ok: boolean; error: string | null }
 
 export const getDriveStatus = (): Promise<DriveStatus> => invoke('drive_sync_status');
-export const setDriveRoot = (dir: string | null): Promise<DriveStatus> => invoke('drive_sync_set_root', { dir });
 export const scanDriveNow = (): Promise<DriveStatus> => invoke('drive_sync_scan_now');
 export const fetchDriveFiles = (): Promise<DriveFile[]> => invoke('drive_sync_fetch_new');
 export const ackDriveFiles = (acks: DriveAck[]): Promise<DriveAckResult[]> => invoke('drive_sync_ack', { acks });
@@ -73,9 +69,9 @@ export const testDriveRemote = (url: string, key: string): Promise<RemoteTest> =
   invoke('drive_sync_test_remote', { url, key: key.trim() === '' ? null : key });
 export const clearDriveRemote = (): Promise<DriveStatus> => invoke('drive_sync_clear_remote');
 
-/** ¿Hay Drive en uso, sea por carpeta local o por conexión directa? */
+/** ¿Hay conexión directa con Drive configurada? */
 export const isDriveActive = (status: DriveStatus | null): boolean =>
-  status != null && (status.rootDir != null || status.remoteUrl != null);
+  status != null && status.remoteUrl != null;
 
 /** Mensaje para el tendero tras probar la conexión. */
 export const describeRemoteTest = (test: RemoteTest): string =>

@@ -49,7 +49,7 @@ interface Props {
   onReload: () => Promise<void>;
   onToggleAbsence: (workerId: string, date: string) => void;
   onOpenDay: (workerId: string, date: string) => void;
-  /** Estado de la carpeta de Drive y cómo refrescarlo (lo maneja Trabajadores). */
+  /** Estado de la conexión con Drive y cómo refrescarlo (lo maneja Trabajadores). */
   drive: DriveStatus | null;
   onDriveChange: (status: DriveStatus | null) => void;
   onDriveScan: () => Promise<void>;
