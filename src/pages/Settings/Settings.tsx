@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { ToastContainer, ToastData } from '../../components/ui/Toast';
 import { useSettings } from '../../context/AppContext';
@@ -17,6 +17,7 @@ import {
   type NavigationShortcuts,
   type NavigationVisibility,
 } from '../../utils/shortcuts';
+import { filterSections } from '../../utils/settingsSearch';
 import { APP_THEMES, applyTheme, loadSavedTheme, type AppTheme } from '../../utils/theme';
 import { applyDeveloperMode, readDeveloperMode } from '../../utils/developerMode';
 import { BackupSettingsForm } from '../../components/backup/BackupSettingsForm';
@@ -29,13 +30,13 @@ import './Settings.css';
 
 type Section = 'users' | 'updates' | 'business' | 'money' | 'regional' | 'inventory' | 'ticket' | 'appearance' | 'navigation' | 'shortcuts' | 'calendar' | 'backup' | 'ai' | 'developer' | 'tutorial';
 
-const SECTION_GROUPS: { title: string; items: { id: Section; label: string; hint: string }[] }[] = [
+const SECTION_GROUPS: { title: string; items: { id: Section; label: string; hint: string; keywords?: string }[] }[] = [
   {
     title: 'Mi negocio',
     items: [
-      { id: 'business', label: 'Negocio', hint: 'Nombre, NIT, contacto y logo' },
-      { id: 'money', label: 'Dinero e impuestos', hint: 'Moneda, decimales e IVA' },
-      { id: 'ticket', label: 'Ticket', hint: 'Qué sale en el recibo' },
+      { id: 'business', label: 'Negocio', hint: 'Nombre, NIT, contacto y logo', keywords: 'dirección teléfono correo rut' },
+      { id: 'money', label: 'Dinero e impuestos', hint: 'Moneda, decimales e IVA', keywords: 'impuesto tasa pesos' },
+      { id: 'ticket', label: 'Ticket', hint: 'Qué sale en el recibo', keywords: 'impresora factura encabezado pie' },
       { id: 'inventory', label: 'Inventario', hint: 'Aviso de stock bajo' },
       { id: 'regional', label: 'Regional', hint: 'Zona horaria' },
       { id: 'calendar', label: 'Calendario comercial', hint: 'Fechas y temporadas' },
@@ -44,7 +45,7 @@ const SECTION_GROUPS: { title: string; items: { id: Section; label: string; hint
   {
     title: 'Apariencia',
     items: [
-      { id: 'appearance', label: 'Temas', hint: 'Colores de la aplicación' },
+      { id: 'appearance', label: 'Temas', hint: 'Colores de la aplicación', keywords: 'oscuro claro apariencia' },
       { id: 'navigation', label: 'Menú lateral', hint: 'Qué secciones se muestran' },
       { id: 'shortcuts', label: 'Atajos', hint: 'Teclas rápidas' },
     ],
@@ -52,8 +53,8 @@ const SECTION_GROUPS: { title: string; items: { id: Section; label: string; hint
   {
     title: 'Sistema',
     items: [
-      { id: 'users', label: 'Usuarios', hint: 'Acceso y contraseñas' },
-      { id: 'backup', label: 'Copias de seguridad', hint: 'Protege tus datos' },
+      { id: 'users', label: 'Usuarios', hint: 'Acceso y contraseñas', keywords: 'clave administrador' },
+      { id: 'backup', label: 'Copias de seguridad', hint: 'Protege tus datos', keywords: 'backup respaldo restaurar' },
       { id: 'updates', label: 'Actualizaciones', hint: 'Versión instalada y nuevas' },
       { id: 'ai', label: 'Asesor de IA', hint: 'Recomendaciones de ventas' },
       { id: 'tutorial', label: 'Tutoriales', hint: 'Aprende a usar la app' },
@@ -330,6 +331,59 @@ export const Settings: React.FC = () => {
     setSection(nextSection);
   };
 
+  const [query, setQuery] = useState('');
+  const tabsRef = useRef<HTMLDivElement>(null);
+  const formRef = useRef<HTMLFormElement>(null);
+  const groups = filterSections(SECTION_GROUPS, query);
+  const matches = groups.flatMap(group => group.items);
+  // Solo una pestaña entra en el orden del Tab; entre ellas se pasa con las flechas.
+  const focusableId = matches.some(item => item.id === section) ? section : matches[0]?.id;
+
+  // Mantiene visible la sección activa y vuelve arriba el contenido al cambiar.
+  useEffect(() => {
+    const list = tabsRef.current;
+    const active = list?.querySelector<HTMLElement>('[aria-selected="true"]');
+    if (list && active) {
+      const listBox = list.getBoundingClientRect();
+      const box = active.getBoundingClientRect();
+      if (box.top < listBox.top) list.scrollTop -= listBox.top - box.top + 24;
+      else if (box.bottom > listBox.bottom) list.scrollTop += box.bottom - listBox.bottom + 8;
+    }
+    if (formRef.current) formRef.current.scrollTop = 0;
+  }, [section, query]);
+
+  const openFromNav = (id: Section) => {
+    goTo(id);
+    setQuery('');
+  };
+
+  const focusTab = (id: Section) =>
+    tabsRef.current?.querySelector<HTMLElement>(`#settings-tab-${id}`)?.focus();
+
+  const handleTabsKey = (event: React.KeyboardEvent) => {
+    const step: Record<string, number> = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 };
+    const current = matches.findIndex(item => `settings-tab-${item.id}` === (event.target as HTMLElement).id);
+    if (current < 0) return;
+    let next: number;
+    if (event.key in step) next = (current + step[event.key] + matches.length) % matches.length;
+    else if (event.key === 'Home') next = 0;
+    else if (event.key === 'End') next = matches.length - 1;
+    else return;
+    event.preventDefault();
+    goTo(matches[next].id);
+    focusTab(matches[next].id);
+  };
+
+  const handleSearchKey = (event: React.KeyboardEvent) => {
+    if (event.key === 'Escape') setQuery('');
+    if (matches.length === 0) return;
+    if (event.key === 'Enter') openFromNav(matches[0].id);
+    if (event.key === 'ArrowDown') {
+      event.preventDefault();
+      focusTab(focusableId ?? matches[0].id);
+    }
+  };
+
   const set = (field: TextField) => (
     event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>,
   ) => {
@@ -584,8 +638,28 @@ export const Settings: React.FC = () => {
       </div>
 
       <div className="settings-layout">
-      <div className="settings-tabs" role="tablist" aria-label="Secciones de ajustes" aria-orientation="vertical">
-        {SECTION_GROUPS.map(group => (
+      <div className="settings-nav">
+      <input
+        type="search"
+        className="form-input settings-search"
+        placeholder="Buscar un ajuste…"
+        aria-label="Buscar sección de ajustes"
+        value={query}
+        onChange={event => setQuery(event.target.value)}
+        onKeyDown={handleSearchKey}
+      />
+      {matches.length === 0 && (
+        <p className="settings-hint" role="status">Ninguna sección coincide con “{query.trim()}”.</p>
+      )}
+      <div
+        ref={tabsRef}
+        className={`settings-tabs ${query.trim() ? 'settings-tabs--searching' : ''}`}
+        role="tablist"
+        aria-label="Secciones de ajustes"
+        aria-orientation="vertical"
+        onKeyDown={handleTabsKey}
+      >
+        {groups.map(group => (
           <div className="settings-group" key={group.title} role="presentation">
             <span className="settings-group-title" aria-hidden="true">{group.title}</span>
             {group.items.map(item => (
@@ -595,8 +669,10 @@ export const Settings: React.FC = () => {
                 type="button"
                 role="tab"
                 aria-selected={section === item.id}
+                tabIndex={item.id === focusableId ? 0 : -1}
+                title={item.hint}
                 className={`settings-tab ${section === item.id ? 'settings-tab--active' : ''}`}
-                onClick={() => goTo(item.id)}
+                onClick={() => openFromNav(item.id)}
               >
                 <strong>{item.label}</strong>
                 <small>{item.hint}</small>
@@ -605,8 +681,9 @@ export const Settings: React.FC = () => {
           </div>
         ))}
       </div>
+      </div>
 
-      <form className="settings-form" onSubmit={handleSubmit} noValidate>
+      <form ref={formRef} className="settings-form" onSubmit={handleSubmit} noValidate>
         {section === 'business' && (
           <section className="settings-section">
             <h2 className="settings-section-title">Datos del negocio</h2>
