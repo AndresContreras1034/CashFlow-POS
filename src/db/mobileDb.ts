@@ -554,9 +554,9 @@ export async function openMobileDb(db: SqlDb, peers: () => Advance[] = loadPeers
   async function listStores(): Promise<RouteStore[]> {
     const rows = await db.select<{
       id: string; name: string; address: string | null; city: string | null;
-      latitude: number; longitude: number; notes: string | null;
+      latitude: number; longitude: number; notes: string | null; phone: string | null;
     }[]>(
-      `SELECT id, name, address, city, latitude, longitude, notes
+      `SELECT id, name, address, city, latitude, longitude, notes, phone
        FROM customers WHERE is_active = 1 ORDER BY created_at, name`,
     );
     return rows.map(row => ({
@@ -566,6 +566,7 @@ export async function openMobileDb(db: SqlDb, peers: () => Advance[] = loadPeers
       municipality: row.city ?? '',
       coordinates: [row.latitude, row.longitude],
       ...(row.notes ? { notes: row.notes } : {}),
+      ...(row.phone ? { phone: row.phone } : {}),
     }));
   }
 
@@ -853,13 +854,13 @@ export async function openMobileDb(db: SqlDb, peers: () => Advance[] = loadPeers
       const parts = (store.address ?? '').split(',').map(part => part.trim()).filter(Boolean);
       const city = parts.length > 1 ? parts.pop()! : '';
       await db.execute(
-        `INSERT INTO customers (id, name, address, city, latitude, longitude, created_by, created_at, notes)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+        `INSERT INTO customers (id, name, address, city, latitude, longitude, created_by, created_at, notes, phone)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
          ON CONFLICT (id) DO UPDATE SET name = excluded.name, address = excluded.address,
            city = excluded.city, latitude = excluded.latitude, longitude = excluded.longitude,
-           notes = excluded.notes, is_active = 1`,
+           notes = excluded.notes, phone = excluded.phone, is_active = 1`,
         [String(store.customer_id), store.name.trim(), parts.join(', '), city,
-          store.latitude ?? 0, store.longitude ?? 0, workerId, new Date().toISOString(), store.notes?.trim() || null],
+          store.latitude ?? 0, store.longitude ?? 0, workerId, new Date().toISOString(), store.notes?.trim() || null, store.phone?.trim() || null],
       );
     }
   }

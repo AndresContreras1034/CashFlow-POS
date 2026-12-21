@@ -8,6 +8,7 @@ export interface RouteStore {
   coordinates: [number, number];
   osmUrl?: string;
   notes?: string;
+  phone?: string;
   approximate?: boolean;
 }
 

@@ -150,7 +150,7 @@ export function buildMobileWorkdays(
         name: store.name,
         document_type: null,
         document_number: null,
-        phone: null,
+        phone: store.phone ?? null,
         email: null,
         address: store.address,
         city: store.municipality,
@@ -214,6 +214,7 @@ export interface SnapshotStore {
   name: string;
   address: string | null;
   notes?: string | null;
+  phone?: string | null;
   latitude: number | null;
   longitude: number | null;
 }

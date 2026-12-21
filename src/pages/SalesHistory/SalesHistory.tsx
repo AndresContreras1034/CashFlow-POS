@@ -16,9 +16,9 @@ import {
   createWorkdayInvoicesPdf,
   type InvoiceOrientation,
 } from '../../utils/workdayInvoicePdf';
-import { createSalesHistoryInvoice } from '../../utils/salesHistoryInvoice';
-import { isMobileApp, useMobileLayout } from '../../utils/mobileMode';
+import { createSalesHistoryInvoice, storeAsCustomer } from '../../utils/salesHistoryInvoice';
 import { getWorkerProfile } from '../../utils/workerProfile';
+import { isMobileApp, useMobileLayout } from '../../utils/mobileMode';
 import { saveFile } from '../../utils/saveFile';
 import { exportName, localDay, unusedName } from '../../utils/exportName';
 import { getSettings } from '../../services/settings.service';
@@ -260,10 +260,14 @@ export default function SalesHistory() {
     setPdfError(null);
     setPdfSuccess(false);
     try {
-      const customer = selected.customer_id === null
-        ? null
-        : await getCustomer(selected.customer_id);
-      const invoice = createSalesHistoryInvoice(selected, customer);
+      // En el celular la venta es de una tienda de la ruta: de ahí salen cliente, celular y dirección.
+      const store = stores.find(item => item.id === selected.store_id);
+      const customer = selected.customer_id !== null
+        ? await getCustomer(selected.customer_id)
+        : store ? storeAsCustomer(store) : null;
+      const invoice = createSalesHistoryInvoice(
+        selected, customer, isMobileApp() ? getWorkerProfile().name : undefined,
+      );
       const pdf = createWorkdayInvoicesPdf([invoice], pdfOrientation, await getSettings());
       const bytes = new Uint8Array(pdf.output('arraybuffer'));
       if (bytes.length === 0 || bytes.length > 20 * 1024 * 1024) {
