@@ -1,5 +1,9 @@
 //! Escaneo, entrega y confirmación de archivos de la carpeta sincronizada.
 
+use crate::modules::drive_sync::{
+    phones::{read_phones, remove_worker_files, PhoneLink},
+    scanner::vendor_folder,
+};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
 
@@ -296,6 +300,8 @@ pub async fn scan_once(app: Option<&tauri::AppHandle>, pool: &PgPool) -> Result<
         }
     };
 
+    register_phones(pool).await?;
+
     let mut candidates = Vec::new();
     for entry in entries {
         match classify(&entry) {
@@ -389,6 +395,42 @@ pub async fn scan_once(app: Option<&tauri::AppHandle>, pool: &PgPool) -> Result<
         }
     }
     Ok(current)
+}
+
+/// Los celulares de la carpeta; vacío sin Drive configurado.
+pub async fn phones(pool: &PgPool) -> Result<Vec<PhoneLink>, AppError> {
+    let Some(transport) = transport(pool).await? else {
+        return Ok(Vec::new());
+    };
+    blocking(move || read_phones(&transport)).await
+}
+
+/// Un celular recién conectado aparece en Trabajadores sin esperar su primera
+/// jornada, y recibe su configuración e inventario.
+async fn register_phones(pool: &PgPool) -> Result<(), AppError> {
+    let mut added = false;
+    for phone in phones(pool).await? {
+        added |= crate::modules::field_team::service::register_phone(pool, &phone.worker_id, &phone.name).await?;
+    }
+    if added {
+        crate::modules::drive_sync::publish::request_publish(pool, "celular nuevo").await;
+    }
+    Ok(())
+}
+
+/// Borra de la carpeta lo que identifica a un vendedor eliminado.
+pub async fn forget_worker(pool: &PgPool, worker_id: &str) -> Result<usize, AppError> {
+    let folder = vendor_folder(worker_id);
+    sqlx::query("DELETE FROM drive_publish_targets WHERE target IN ($1, $2)")
+        .bind(format!("vendor:{folder}"))
+        .bind(format!("setup:{folder}"))
+        .execute(pool)
+        .await?;
+    let Some(transport) = transport(pool).await? else {
+        return Ok(0);
+    };
+    let id = worker_id.to_string();
+    blocking(move || Ok(remove_worker_files(&transport, &id))).await
 }
 
 async fn record_check(pool: &PgPool, error: Option<String>) {

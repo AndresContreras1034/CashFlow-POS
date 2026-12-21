@@ -217,6 +217,127 @@ pub async fn save_worker(pool: &PgPool, dto: SaveFieldWorkerDto) -> Result<Field
     Ok(saved)
 }
 
+/// Registra un celular con su propio ID. No toca a un trabajador que ya exista
+/// (tampoco lo reactiva). Devuelve true si lo creó.
+pub async fn register_phone(pool: &PgPool, id: &str, name: &str) -> Result<bool, AppError> {
+    let mut tx = pool.begin().await?;
+    sqlx::query("LOCK TABLE field_workers IN SHARE ROW EXCLUSIVE MODE")
+        .execute(&mut *tx)
+        .await?;
+    let others: Vec<(String, String)> = sqlx::query_as("SELECT id, name FROM field_workers")
+        .fetch_all(&mut *tx)
+        .await?;
+    if others.iter().any(|(other, _)| id_key(other) == id_key(id)) {
+        return Ok(false);
+    }
+    // El ID no se cambia (es el del celular); el nombre sí se numera si ya existe.
+    let (_, name) = unique_identity(id, name, &others);
+    sqlx::query("INSERT INTO field_workers (id, name) VALUES ($1, $2)")
+        .bind(id)
+        .bind(&name)
+        .execute(&mut *tx)
+        .await?;
+    audit_repository::insert_event(
+        &mut tx,
+        team_event(
+            "field_worker.create",
+            "field_worker",
+            id.to_string(),
+            format!("Trabajador {name} registrado desde su celular"),
+            json!({ "name": name }),
+        ),
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(true)
+}
+
+#[derive(Debug, PartialEq, Serialize)]
+pub struct WorkerRemoval {
+    /// False: tenía jornadas recibidas y solo se dio de baja, para no perder el historial.
+    pub deleted: bool,
+    pub moved_stores: u64,
+}
+
+/// Elimina un trabajador pasando antes sus tiendas a otro.
+pub async fn delete_worker(
+    pool: &PgPool,
+    id: &str,
+    transfer_to: Option<&str>,
+) -> Result<WorkerRemoval, AppError> {
+    let mut tx = pool.begin().await?;
+    sqlx::query("LOCK TABLE field_workers IN SHARE ROW EXCLUSIVE MODE")
+        .execute(&mut *tx)
+        .await?;
+    let name: Option<String> = sqlx::query_scalar("SELECT name FROM field_workers WHERE id = $1")
+        .bind(id)
+        .fetch_optional(&mut *tx)
+        .await?;
+    let Some(name) = name else {
+        return Err(AppError::validation("El trabajador no existe"));
+    };
+    let stores: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM route_assignments WHERE worker_id = $1")
+        .bind(id)
+        .fetch_one(&mut *tx)
+        .await?;
+    let mut moved_stores = 0;
+    if stores > 0 {
+        let target: Option<String> = sqlx::query_scalar(
+            "SELECT id FROM field_workers WHERE id = $1 AND id <> $2 AND is_active",
+        )
+        .bind(transfer_to)
+        .bind(id)
+        .fetch_optional(&mut *tx)
+        .await?;
+        let Some(target) = target else {
+            return Err(AppError::validation("Elige a qué trabajador activo pasan sus tiendas"));
+        };
+        moved_stores = sqlx::query(
+            "UPDATE route_assignments SET worker_id = $1, assigned_at = NOW() WHERE worker_id = $2",
+        )
+        .bind(&target)
+        .bind(id)
+        .execute(&mut *tx)
+        .await?
+        .rows_affected();
+    }
+    let has_history: bool = sqlx::query_scalar(
+        "SELECT EXISTS(SELECT 1 FROM workday_sales_imports WHERE payload -> 'worker' ->> 'id' = $1)",
+    )
+    .bind(id)
+    .fetch_one(&mut *tx)
+    .await?;
+    if has_history {
+        sqlx::query("UPDATE field_workers SET is_active = FALSE, updated_at = NOW() WHERE id = $1")
+            .bind(id)
+            .execute(&mut *tx)
+            .await?;
+    } else {
+        sqlx::query("DELETE FROM field_absences WHERE worker_id = $1")
+            .bind(id)
+            .execute(&mut *tx)
+            .await?;
+        sqlx::query("DELETE FROM field_workers WHERE id = $1")
+            .bind(id)
+            .execute(&mut *tx)
+            .await?;
+    }
+    let verb = if has_history { "dado de baja" } else { "eliminado" };
+    audit_repository::insert_event(
+        &mut tx,
+        team_event(
+            "field_worker.delete",
+            "field_worker",
+            id.to_string(),
+            format!("Trabajador {name} {verb}"),
+            json!({ "name": name, "moved_stores": moved_stores, "transfer_to": transfer_to }),
+        ),
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(WorkerRemoval { deleted: !has_history, moved_stores })
+}
+
 pub async fn list_route_stores(pool: &PgPool) -> Result<Vec<RouteStore>, AppError> {
     Ok(sqlx::query_as(
         "SELECT c.id AS customer_id, c.name, c.address, COALESCE(c.latitude, l.latitude) AS latitude,

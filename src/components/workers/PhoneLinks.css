@@ -1,0 +1,9 @@
+.phone-links { margin-bottom: 16px; }
+.phone-links h2 { margin: 0 0 8px; font-size: 1rem; }
+.phone-links ul { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.phone-links li { padding: 10px 14px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg-surface); }
+.phone-links__row, .phone-links__confirm { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.phone-links__confirm { margin-top: 10px; }
+.phone-links__who { flex: 1 1 200px; }
+.phone-links__state { color: var(--text-secondary); font-size: 0.85rem; }
+.phone-links__state--on { color: var(--success); font-weight: 600; }

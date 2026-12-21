@@ -4,6 +4,7 @@ import { WorkdaySync } from '../../components/workers/WorkdaySync';
 import { PendingSales } from '../../components/workers/PendingSales';
 import { listPendingSales, type PendingSale } from '../../services/workdayImport.service';
 import { DailySales, type SalesView } from '../../components/workers/DailySales';
+import { PhoneLinks } from '../../components/workers/PhoneLinks';
 import { StoreRoutes, type StoreFilter } from '../../components/workers/StoreRoutes';
 import {
   assignRouteStore, listFieldWorkers, listRouteStores, loadWorkdayBoard, saveFieldWorker,
@@ -275,6 +276,8 @@ export default function Workers() {
               ))}
             </p>
           )}
+
+          <PhoneLinks team={team} stores={stores} onChanged={reload} />
 
           {syncState.today && <TeamCards
             workers={workers}
