@@ -485,6 +485,41 @@ export function computeWorkdayStats(w: WorkdayExport): WorkdayStats {
   };
 }
 
+/**
+ * El celular envía cada venta o visita apenas ocurre: para verlas como un día se juntan
+ * por vendedor, sin perder ningún paso (dos informes o dos ventas son dos paradas).
+ */
+export function mergeByWorker(workdays: WorkdayExport[]): WorkdayExport[] {
+  const groups = new Map<string, WorkdayExport[]>();
+  for (const workday of workdays) {
+    const group = groups.get(workday.worker.id);
+    if (group) group.push(workday);
+    else groups.set(workday.worker.id, [workday]);
+  }
+  return [...groups.values()].map(group => {
+    if (group.length === 1) return group[0];
+    const ordered = [...group].sort((a, b) => a.shift.opened_at.localeCompare(b.shift.opened_at));
+    const visits = ordered.flatMap(item => item.visits)
+      .sort((a, b) => a.arrived_at.localeCompare(b.arrived_at))
+      .map((visit, index) => ({ ...visit, sequence: index + 1 }));
+    const sales = ordered.flatMap(item => item.sales).sort((a, b) => a.created_at.localeCompare(b.created_at));
+    const customers = new Map(ordered.flatMap(item => item.customers_registered).map(item => [item.key, item]));
+    const completed = sales.filter(sale => sale.status === 'completed');
+    return {
+      ...ordered[0],
+      shift: { ...ordered[0].shift, closed_at: ordered.map(item => item.shift.closed_at).sort().reverse()[0] },
+      visits,
+      sales,
+      customers_registered: [...customers.values()],
+      summary: {
+        visits_count: visits.length,
+        sales_count: completed.length,
+        sales_total: completed.reduce((total, sale) => total + sale.total, 0),
+      },
+    };
+  });
+}
+
 export function consolidate(workdays: WorkdayExport[]): ConsolidatedStats {
   const stats = workdays.map(computeWorkdayStats);
   const byMethod: Record<PaymentMethod, number> = { cash: 0, card: 0, transfer: 0 };

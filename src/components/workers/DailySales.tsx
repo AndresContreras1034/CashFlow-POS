@@ -11,7 +11,7 @@ import { dailyTotals } from '../../utils/dailySales';
 import { withCustomerData } from '../../utils/invoiceCustomers';
 import { formatMoney } from '../../utils/format';
 import { getWorkerRouteColor } from '../../utils/routes';
-import { clockTime, computeWorkdayStats, consolidate, formatDuration, formatPercent } from '../../utils/workday';
+import { clockTime, computeWorkdayStats, mergeByWorker, consolidate, formatDuration, formatPercent } from '../../utils/workday';
 import {
   collectWorkdayInvoices, type WorkdayInvoice,
 } from '../../utils/workdayInvoices';
@@ -89,7 +89,7 @@ export function DailySales({ workers, workdays, state, view, onViewChange, onGoT
   const isLoadingDay = detail?.date !== date;
 
   const dayWorkdays = useMemo(
-    () => isLoadingDay ? [] : detail!.workdays.filter(item => scope.some(person => person.id === item.worker.id)),
+    () => isLoadingDay ? [] : mergeByWorker(detail!.workdays.filter(item => scope.some(person => person.id === item.worker.id))),
     [detail, isLoadingDay, scope],
   );
   const totals = useMemo(() => consolidate(dayWorkdays), [dayWorkdays]);
@@ -193,7 +193,7 @@ export function DailySales({ workers, workdays, state, view, onViewChange, onGoT
         <>
           <div className="sales-kpis">
             <article className="sales-kpi--hero"><span>Vendido</span><strong>{formatMoney(totals.salesTotal)}</strong><small>{totals.salesCount} facturas · promedio {formatMoney(totals.avgTicket)}</small></article>
-            <article><span>Tiendas visitadas</span><strong>{totals.visits}</strong><small>{totals.invoicedVisits} compraron ({formatPercent(totals.conversion)})</small></article>
+            <article><span>Visitas</span><strong>{totals.visits}</strong><small>{totals.invoicedVisits} compraron ({formatPercent(totals.conversion)})</small></article>
             <article><span>Clientes nuevos</span><strong>{totals.newCustomers}</strong><small>registrados en la calle</small></article>
           </div>
 
@@ -273,8 +273,15 @@ export function DailySales({ workers, workdays, state, view, onViewChange, onGoT
           <section className="sales-card">
             <header>
               <div><h3>Facturas</h3><p>{invoices.length} del día</p></div>
+              <label className="sales-invoice-scope">
+                <span>De quién</span>
+                <select value={worker?.id ?? ''} onChange={event => select({ workerId: event.target.value || null })}>
+                  <option value="">Todo el equipo</option>
+                  {workers.map(person => <option key={person.id} value={person.id}>{person.name}</option>)}
+                </select>
+              </label>
               <button type="button" className="workers-button workers-button--primary" disabled={isSavingPdf || invoices.length === 0} onClick={() => void downloadPdf(invoices, fileName('Facturas', date, 'pdf', worker?.name ?? 'Equipo'))}>
-                {isSavingPdf ? 'Guardando…' : 'Descargar todas en PDF'}
+                {isSavingPdf ? 'Guardando…' : `Descargar PDF de ${worker?.name ?? 'todo el equipo'}`}
               </button>
             </header>
             {pdfError && <p className="workers-form-error" role="alert">{pdfError}</p>}

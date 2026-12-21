@@ -4,6 +4,7 @@ import 'leaflet/dist/leaflet.css';
 import type { GeoPoint, WorkdayExport, WorkdaySale, WorkdayVisit } from '../../types/workforce';
 import { clockTime } from '../../utils/workday';
 import { formatMoney } from '../../utils/format';
+import { listRouteStores } from '../../services/fieldTeam.service';
 
 interface RouteStop {
   visit: WorkdayVisit;
@@ -26,7 +27,7 @@ function getOutcome(visit: WorkdayVisit, sale: WorkdaySale | undefined): { label
   return { label: 'Sin venta', color: '#dc2626' };
 }
 
-function getStops(workday: WorkdayExport): RouteStop[] {
+function getStops(workday: WorkdayExport, known: ReadonlyMap<string, GeoPoint>): RouteStop[] {
   return [...workday.visits]
     .sort((a, b) => a.sequence - b.sequence)
     .map(visit => {
@@ -35,7 +36,8 @@ function getStops(workday: WorkdayExport): RouteStop[] {
       const outcome = getOutcome(visit, sale);
       return {
         visit,
-        location: visit.location ?? plannedStop?.location ?? null,
+        // Sin coordenadas en la visita se usan las de la tienda guardada en el PC.
+        location: visit.location ?? plannedStop?.location ?? known.get(visit.customer_key ?? '') ?? null,
         sale,
         name: visit.customer_name ?? plannedStop?.customer_name ?? `Tienda ${visit.sequence}`,
         outcome: outcome.label,
@@ -53,7 +55,18 @@ export function WorkdayRouteSummary({ workday }: { workday: WorkdayExport }) {
   const mapRef = useRef<L.Map | null>(null);
   const markersRef = useRef(new Map<string, L.Marker>());
   const [activeStop, setActiveStop] = useState<string | null>(null);
-  const stops = useMemo(() => getStops(workday), [workday]);
+  const [known, setKnown] = useState<ReadonlyMap<string, GeoPoint>>(new Map());
+  useEffect(() => {
+    let current = true;
+    void listRouteStores().then(stores => {
+      if (!current) return;
+      setKnown(new Map(stores.flatMap(store => store.coordinates
+        ? [[`TDA:${store.id}`, { latitude: store.coordinates[0], longitude: store.coordinates[1] }] as const]
+        : [])));
+    }).catch(() => undefined);
+    return () => { current = false; };
+  }, []);
+  const stops = useMemo(() => getStops(workday, known), [workday, known]);
 
   const focusStop = (visitId: string) => {
     const marker = markersRef.current.get(visitId);
