@@ -105,6 +105,28 @@ export function DriveSyncPanel({ status, busy, onChange, onScan, onLoad }: Props
         </div>
       ) : (
         <>
+          <p className="sync-impact">
+            {status?.lastCheckAt ? `Último chequeo: ${when(status.lastCheckAt)}` : 'Aún sin chequear'}
+            {' · '}{status?.processed ?? 0} procesada(s)
+            {status?.errors ? ` · ${status.errors} con error` : ''}
+          </p>
+          {status?.lastError && <p className="sync-warning">{status.lastError}</p>}
+          {status?.lastPublishError && <p className="sync-warning">{status.lastPublishError}</p>}
+          {publishNotice && <p className="sync-notice" role="status">{publishNotice}</p>}
+          {policy && !policy.require_signature && (
+            <p className="sync-impact">
+              Recomendado: exigir firma. Con Drive, cualquiera con acceso a la carpeta podría dejar un archivo.{' '}
+              <button type="button" className="workers-link-button" onClick={() => void requireSignature()}>Exigir firma</button>
+            </p>
+          )}
+          <div className="sync-actions">
+            <button type="button" className="workers-button workers-button--primary" disabled={busy || pending === 0} onClick={onLoad}>
+              Traer de Drive ({pending} nueva{pending === 1 ? '' : 's'})
+            </button>
+            <button type="button" className="workers-button" disabled={busy} onClick={() => void onScan()}>Revisar ahora</button>
+          </div>
+          <details className="sync-more">
+            <summary>Ajustes de Drive</summary>
           <ul className="sync-list">
             <li><div>
               <strong>{status?.syncDir}</strong>
@@ -146,25 +168,15 @@ export function DriveSyncPanel({ status, busy, onChange, onScan, onLoad }: Props
               </small>
             </div></li>
           </ul>
-          {publishNotice && <p className="sync-notice" role="status">{publishNotice}</p>}
-          {policy && !policy.require_signature && (
-            <p className="sync-impact">
-              Recomendado: exigir firma. Con Drive, cualquiera con acceso a la carpeta podría dejar un archivo.{' '}
-              <button type="button" className="workers-link-button" onClick={() => void requireSignature()}>Exigir firma</button>
-            </p>
-          )}
-          <div className="sync-actions">
-            <button type="button" className="workers-button workers-button--primary" disabled={busy || pending === 0} onClick={onLoad}>
-              Traer de Drive ({pending} nueva{pending === 1 ? '' : 's'})
-            </button>
+            <div className="sync-actions">
             <button type="button" className="workers-button" disabled={publishing} onClick={() => void publishNow()}>
               {publishing ? 'Publicando…' : 'Publicar ahora'}
             </button>
             <button type="button" className="workers-button" onClick={() => void cleanNow()}>Limpiar ahora</button>
-            <button type="button" className="workers-button" disabled={busy} onClick={() => void onScan()}>Revisar ahora</button>
             <button type="button" className="workers-button" onClick={() => void choose()}>Cambiar carpeta</button>
             <button type="button" className="workers-button" onClick={() => void disable()}>Desactivar</button>
-          </div>
+            </div>
+          </details>
         </>
       )}
       {problem && <p className="sync-error" role="alert">{problem}</p>}

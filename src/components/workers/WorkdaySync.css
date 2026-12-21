@@ -78,3 +78,6 @@
 .sync-policy { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); cursor: pointer; }
 .sync-policy span { display: flex; flex-direction: column; gap: 2px; }
 .sync-policy small { color: var(--text-secondary); }
+.sync-more > summary { cursor: pointer; color: var(--text-secondary); font-size: 13px; font-weight: 600; }
+.sync-more[open] { display: grid; gap: 14px; }
+.sync-more[open] > summary { margin-bottom: 4px; }

@@ -288,22 +288,6 @@ export function WorkdaySync({ workers, registeredIds, workdays, state, onReload,
         onLoad={() => void loadFromDrive()}
       />
 
-      <label
-        className={`sync-drop ${isDragging ? 'sync-drop--active' : ''}`}
-        onDragOver={event => { event.preventDefault(); setIsDragging(true); }}
-        onDragLeave={() => setIsDragging(false)}
-        onDrop={drop}
-      >
-        <strong>{isReading ? 'Leyendo archivos…' : 'Arrastra aquí los archivos JSON, o haz clic para elegirlos'}</strong>
-        <span>De cualquier trabajador y de cualquier fecha, varios a la vez. El sistema los ubica en su día y no duplica los repetidos.</span>
-        <input
-          type="file"
-          accept=".json,application/json"
-          multiple
-          disabled={isReading}
-          onChange={event => { void readFiles(event.target.files); event.target.value = ''; }}
-        />
-      </label>
 
       {notice && <p className="sync-notice" role="status">{notice}</p>}
       {restock && <RestockPanel rows={restock.rows} summary={restock.summary} businessName={settings?.business_name} />}
@@ -424,6 +408,26 @@ export function WorkdaySync({ workers, registeredIds, workdays, state, onReload,
           )}
         </section>
 
+      </div>
+
+      <details className="sync-more sync-card">
+        <summary>Herramientas manuales: archivos a mano, inventario, celulares y registro</summary>
+      <label
+        className={`sync-drop ${isDragging ? 'sync-drop--active' : ''}`}
+        onDragOver={event => { event.preventDefault(); setIsDragging(true); }}
+        onDragLeave={() => setIsDragging(false)}
+        onDrop={drop}
+      >
+        <strong>{isReading ? 'Leyendo archivos…' : 'Arrastra aquí los archivos JSON, o haz clic para elegirlos'}</strong>
+        <span>De cualquier trabajador y de cualquier fecha, varios a la vez. El sistema los ubica en su día y no duplica los repetidos.</span>
+        <input
+          type="file"
+          accept=".json,application/json"
+          multiple
+          disabled={isReading}
+          onChange={event => { void readFiles(event.target.files); event.target.value = ''; }}
+        />
+      </label>
         <section className="sync-card">
           <header><div><h2>Enviar inventario</h2><p>El camino de vuelta: un archivo con las existencias actuales.</p></div></header>
           <ul className="sync-stock">
@@ -436,8 +440,6 @@ export function WorkdaySync({ workers, registeredIds, workdays, state, onReload,
             <button type="button" className="workers-button workers-button--primary" onClick={() => void downloadInventory()}>Descargar inventario (JSON)</button>
           </div>
         </section>
-      </div>
-
       {log.length > 0 && (
         <section className="sync-card">
           <header>
@@ -456,6 +458,7 @@ export function WorkdaySync({ workers, registeredIds, workdays, state, onReload,
       )}
 
       <WorkdayDevices version={devicesVersion} />
+      </details>
     </div>
   );
 }
