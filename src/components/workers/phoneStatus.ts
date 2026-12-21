@@ -20,9 +20,20 @@ export const toneOf = (phone: PhoneLink | undefined): string => {
   return silent <= ONLINE_MS ? 'on' : silent <= LOST_MS ? 'off' : 'lost';
 };
 
+const timeOf = (ms: number): string =>
+  new Date(ms).toLocaleTimeString('es-CO', { hour: 'numeric', minute: '2-digit' });
+
+/** «a las 6:53 p. m.» si fue hoy; con el día si fue antes. */
+export const lastSeenAt = (ms: number, now = new Date()): string => {
+  const seen = new Date(ms);
+  if (seen.toDateString() === now.toDateString()) return `a las ${timeOf(ms)}`;
+  const day = seen.toLocaleDateString('es-CO', { day: 'numeric', month: 'numeric' });
+  return `el ${day} a las ${timeOf(ms)}`;
+};
+
 export const phoneStatus = (phone: PhoneLink | undefined): string => {
   if (!phone) return 'Sin celular conectado';
   return Date.now() - phone.last_seen_ms <= ONLINE_MS
     ? `En línea · ${ago(phone.last_seen_ms)}`
-    : `Desconectado · última conexión ${ago(phone.last_seen_ms)}`;
+    : `Última vez ${lastSeenAt(phone.last_seen_ms)}`;
 };
