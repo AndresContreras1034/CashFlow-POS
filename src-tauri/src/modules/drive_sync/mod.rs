@@ -7,9 +7,13 @@ pub mod handlers;
 pub mod local;
 pub mod phones;
 pub mod publish;
+pub mod remote;
+pub mod remote_config;
 pub mod scanner;
 pub mod service;
 pub mod transport;
+#[cfg(test)]
+mod testing;
 
 pub use handlers::*;
 

@@ -1,6 +1,7 @@
 use tauri::{AppHandle, State};
 
 use crate::db::DbPool;
+use crate::modules::drive_sync::publish::publish_soon;
 use crate::modules::inventory::{dto::ExportSummaryDto, export};
 use crate::modules::inventory::{
     dto::{
@@ -15,6 +16,15 @@ use crate::modules::inventory::{
     },
     service,
 };
+
+/// Si el cambio salió bien, avisa al publicador: el inventario llega a los celulares a los pocos
+/// segundos, sin esperar la hora diaria ni pulsar «Publicar ahora».
+fn published<T>(pool: &DbPool, result: Result<T, String>, reason: &'static str) -> Result<T, String> {
+    if result.is_ok() {
+        publish_soon(pool, reason);
+    }
+    result
+}
 
 // ============================================================
 // CATEGORÍAS
@@ -39,9 +49,13 @@ pub async fn create_category(
     pool: State<'_, DbPool>,
     dto: CreateCategoryDto,
 ) -> Result<Category, String> {
-    service::create_category(&pool, dto)
-        .await
-        .map_err(|e| e.to_string())
+    published(
+        &pool,
+        service::create_category(&pool, dto)
+            .await
+            .map_err(|e| e.to_string()),
+        "categoría",
+    )
 }
 
 #[tauri::command]
@@ -50,9 +64,13 @@ pub async fn update_category(
     id: i32,
     dto: UpdateCategoryDto,
 ) -> Result<Category, String> {
-    service::update_category(&pool, id, dto)
-        .await
-        .map_err(|e| e.to_string())
+    published(
+        &pool,
+        service::update_category(&pool, id, dto)
+            .await
+            .map_err(|e| e.to_string()),
+        "categoría",
+    )
 }
 
 // ============================================================
@@ -81,9 +99,13 @@ pub async fn create_product(
     pool: State<'_, DbPool>,
     dto: CreateProductDto,
 ) -> Result<Product, String> {
-    service::create_product(&pool, dto)
-        .await
-        .map_err(|e| e.to_string())
+    published(
+        &pool,
+        service::create_product(&pool, dto)
+            .await
+            .map_err(|e| e.to_string()),
+        "producto",
+    )
 }
 
 #[tauri::command]
@@ -92,16 +114,24 @@ pub async fn update_product(
     id: i32,
     dto: UpdateProductDto,
 ) -> Result<Product, String> {
-    service::update_product(&pool, id, dto)
-        .await
-        .map_err(|e| e.to_string())
+    published(
+        &pool,
+        service::update_product(&pool, id, dto)
+            .await
+            .map_err(|e| e.to_string()),
+        "producto",
+    )
 }
 
 #[tauri::command]
 pub async fn deactivate_product(pool: State<'_, DbPool>, id: i32) -> Result<Product, String> {
-    service::deactivate_product(&pool, id)
-        .await
-        .map_err(|e| e.to_string())
+    published(
+        &pool,
+        service::deactivate_product(&pool, id)
+            .await
+            .map_err(|e| e.to_string()),
+        "producto",
+    )
 }
 
 // ============================================================
@@ -150,9 +180,13 @@ pub async fn create_variant(
     pool: State<'_, DbPool>,
     dto: CreateVariantDto,
 ) -> Result<ProductVariant, String> {
-    service::create_variant(&pool, dto)
-        .await
-        .map_err(|e| e.to_string())
+    published(
+        &pool,
+        service::create_variant(&pool, dto)
+            .await
+            .map_err(|e| e.to_string()),
+        "variante",
+    )
 }
 
 #[tauri::command]
@@ -161,9 +195,13 @@ pub async fn update_variant(
     id: i32,
     dto: UpdateVariantDto,
 ) -> Result<ProductVariant, String> {
-    service::update_variant(&pool, id, dto)
-        .await
-        .map_err(|e| e.to_string())
+    published(
+        &pool,
+        service::update_variant(&pool, id, dto)
+            .await
+            .map_err(|e| e.to_string()),
+        "variante",
+    )
 }
 
 #[tauri::command]
@@ -193,9 +231,13 @@ pub async fn register_stock_entry(
     pool: State<'_, DbPool>,
     dto: StockEntryDto,
 ) -> Result<ProductVariant, String> {
-    service::register_stock_entry(&pool, dto)
-        .await
-        .map_err(|e| e.to_string())
+    published(
+        &pool,
+        service::register_stock_entry(&pool, dto)
+            .await
+            .map_err(|e| e.to_string()),
+        "existencias",
+    )
 }
 
 #[tauri::command]
@@ -203,9 +245,13 @@ pub async fn register_initial_stock(
     pool: State<'_, DbPool>,
     dto: StockEntryDto,
 ) -> Result<ProductVariant, String> {
-    service::register_initial_stock(&pool, dto)
-        .await
-        .map_err(|e| e.to_string())
+    published(
+        &pool,
+        service::register_initial_stock(&pool, dto)
+            .await
+            .map_err(|e| e.to_string()),
+        "existencias",
+    )
 }
 
 #[tauri::command]
@@ -213,9 +259,13 @@ pub async fn register_manual_entry(
     pool: State<'_, DbPool>,
     dto: StockEntryDto,
 ) -> Result<ProductVariant, String> {
-    service::register_manual_entry(&pool, dto)
-        .await
-        .map_err(|e| e.to_string())
+    published(
+        &pool,
+        service::register_manual_entry(&pool, dto)
+            .await
+            .map_err(|e| e.to_string()),
+        "existencias",
+    )
 }
 
 #[tauri::command]
@@ -223,9 +273,13 @@ pub async fn register_manual_out(
     pool: State<'_, DbPool>,
     dto: StockOutDto,
 ) -> Result<ProductVariant, String> {
-    service::register_manual_out(&pool, dto)
-        .await
-        .map_err(|e| e.to_string())
+    published(
+        &pool,
+        service::register_manual_out(&pool, dto)
+            .await
+            .map_err(|e| e.to_string()),
+        "existencias",
+    )
 }
 
 #[tauri::command]
@@ -233,9 +287,13 @@ pub async fn adjust_stock(
     pool: State<'_, DbPool>,
     dto: StockAdjustmentDto,
 ) -> Result<ProductVariant, String> {
-    service::adjust_stock(&pool, dto)
-        .await
-        .map_err(|e| e.to_string())
+    published(
+        &pool,
+        service::adjust_stock(&pool, dto)
+            .await
+            .map_err(|e| e.to_string()),
+        "existencias",
+    )
 }
 
 // ============================================================
@@ -305,9 +363,13 @@ pub async fn execute_import_inventory(
         .await
         .map_err(|e| e.to_string())?;
 
-    import::execute_import(&pool, &file_path)
-        .await
-        .map_err(|e| e.to_string())
+    published(
+        &pool,
+        import::execute_import(&pool, &file_path)
+            .await
+            .map_err(|e| e.to_string()),
+        "importación",
+    )
 }
 
 #[tauri::command]

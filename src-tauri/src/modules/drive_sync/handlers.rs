@@ -2,6 +2,7 @@ use tauri::{AppHandle, State};
 
 use super::cleanup::{self, CleanupReport};
 use super::publish::{self, PublishReport};
+use super::remote_config::{self, RemoteTest};
 use super::service::{self, AckResult, DriveAck, DriveFile, DriveStatus};
 use crate::db::DbPool;
 use crate::errors::app_error::AppError;
@@ -60,5 +61,34 @@ pub async fn drive_sync_set_publish_schedule(
     time: String,
 ) -> Result<DriveStatus, String> {
     publish::set_schedule(&pool, daily, &time).await.map_err(text)?;
+    service::status(&pool).await.map_err(text)
+}
+
+/// Guarda la conexión directa con Drive: la dirección en la base y la clave
+/// solo en el Administrador de credenciales de Windows. Clave vacía = conserva
+/// la ya guardada. Nunca devuelve la clave.
+#[tauri::command]
+pub async fn drive_sync_set_remote(
+    pool: State<'_, DbPool>,
+    url: String,
+    key: Option<String>,
+) -> Result<DriveStatus, String> {
+    remote_config::save(&pool, url, key).await.map_err(text)?;
+    // Como al elegir carpeta: se publica a los celulares por el nuevo medio.
+    publish::request_publish(&pool, "conexión directa con Drive").await;
+    service::status(&pool).await.map_err(text)
+}
+
+/// Prueba la conexión con lo escrito (o con la clave guardada si va vacía) y
+/// dice cuántos archivos ve en Drive.
+#[tauri::command]
+pub async fn drive_sync_test_remote(url: String, key: Option<String>) -> Result<RemoteTest, String> {
+    remote_config::test(Some(url), key).await.map_err(text)
+}
+
+/// Quita la conexión directa (dirección y clave): vuelve a la carpeta local.
+#[tauri::command]
+pub async fn drive_sync_clear_remote(pool: State<'_, DbPool>) -> Result<DriveStatus, String> {
+    remote_config::clear(&pool).await.map_err(text)?;
     service::status(&pool).await.map_err(text)
 }

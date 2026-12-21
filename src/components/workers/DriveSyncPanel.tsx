@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { open as openDialog } from '@tauri-apps/plugin-dialog';
 import {
-  cleanDriveNow, describePublish, getDriveStatus, isValidPublishTime, pendingDriveFiles, publishDriveNow, setDrivePublishSchedule, setDriveRoot,
+  cleanDriveNow, clearDriveRemote, describePublish, describeRemoteTest, getDriveStatus, isDriveActive, isValidPublishTime, pendingDriveFiles,
+  publishDriveNow, setDrivePublishSchedule, setDriveRemote, setDriveRoot, testDriveRemote,
   type DriveStatus,
 } from '../../services/driveSync.service';
 import { getWorkdaySyncPolicy, setWorkdaySyncPolicy, type WorkdaySyncPolicy } from '../../services/workdayImport.service';
@@ -23,7 +24,12 @@ export function DriveSyncPanel({ status, busy, onChange, onScan, onLoad }: Props
   const [publishing, setPublishing] = useState(false);
   const [publishNotice, setPublishNotice] = useState<string | null>(null);
   const [policy, setPolicy] = useState<WorkdaySyncPolicy | null>(null);
-  const active = status?.rootDir != null;
+  const [remoteUrl, setRemoteUrl] = useState('');
+  const [remoteKey, setRemoteKey] = useState('');
+  const [remoteBusy, setRemoteBusy] = useState(false);
+  const [remoteNotice, setRemoteNotice] = useState<string | null>(null);
+  const active = isDriveActive(status);
+  const remoteActive = status?.remoteUrl != null;
   const pending = pendingDriveFiles(status);
 
   useEffect(() => {
@@ -50,6 +56,41 @@ export function DriveSyncPanel({ status, busy, onChange, onScan, onLoad }: Props
     }
   };
 
+  // La dirección guardada se muestra en el campo; la clave nunca vuelve del PC.
+  useEffect(() => {
+    if (status?.remoteUrl != null) setRemoteUrl(status.remoteUrl);
+  }, [status?.remoteUrl]);
+
+  const runRemote = async (work: () => Promise<void>) => {
+    setProblem(null);
+    setRemoteNotice(null);
+    setRemoteBusy(true);
+    try {
+      await work();
+    } catch (cause) {
+      setProblem(text(cause));
+    } finally {
+      setRemoteBusy(false);
+    }
+  };
+
+  const testRemote = () => runRemote(async () => {
+    setRemoteNotice(describeRemoteTest(await testDriveRemote(remoteUrl, remoteKey)));
+  });
+
+  const saveRemote = () => runRemote(async () => {
+    onChange(await setDriveRemote(remoteUrl, remoteKey));
+    setRemoteKey('');
+    setRemoteNotice('Listo. Se guardó la conexión directa con Drive.');
+  });
+
+  const removeRemote = () => runRemote(async () => {
+    onChange(await clearDriveRemote());
+    setRemoteUrl('');
+    setRemoteKey('');
+    setRemoteNotice(status?.rootDir ? 'Se quitó la conexión directa. Se usa la carpeta de Drive del equipo.' : 'Se quitó la conexión directa.');
+  });
+
   const requireSignature = async () => {
     try {
       setPolicy(await setWorkdaySyncPolicy(true));
@@ -58,12 +99,15 @@ export function DriveSyncPanel({ status, busy, onChange, onScan, onLoad }: Props
     }
   };
 
-  const publishNow = async () => {
+  /** Publica el inventario para los celulares y revisa de una vez las jornadas que mandaron. */
+  const syncNow = async () => {
     setProblem(null);
     setPublishNotice(null);
     setPublishing(true);
     try {
-      setPublishNotice(describePublish(await publishDriveNow()));
+      const report = await publishDriveNow();
+      await onScan();
+      setPublishNotice(`${describePublish(report)} Se revisaron también las jornadas nuevas de los celulares.`);
       onChange(await getDriveStatus());
     } catch (cause) {
       setProblem(text(cause));
@@ -169,8 +213,8 @@ export function DriveSyncPanel({ status, busy, onChange, onScan, onLoad }: Props
             </div></li>
           </ul>
             <div className="sync-actions">
-            <button type="button" className="workers-button" disabled={publishing} onClick={() => void publishNow()}>
-              {publishing ? 'Publicando…' : 'Publicar ahora'}
+            <button type="button" className="workers-button" disabled={publishing} onClick={() => void syncNow()}>
+              {publishing ? 'Sincronizando…' : 'Sincronizar ahora'}
             </button>
             <button type="button" className="workers-button" onClick={() => void cleanNow()}>Limpiar ahora</button>
             <button type="button" className="workers-button" onClick={() => void choose()}>Cambiar carpeta</button>
@@ -179,6 +223,50 @@ export function DriveSyncPanel({ status, busy, onChange, onScan, onLoad }: Props
           </details>
         </>
       )}
+      <details className="sync-more" open={remoteActive}>
+        <summary>Conexión directa con Drive (sin instalar Drive para escritorio)</summary>
+        <p className="sync-impact">
+          Con esta opción el PC habla con Drive por internet y no necesita la aplicación de Drive. Pega la dirección y la clave
+          que te dieron al preparar el script. Si no la usas, todo sigue funcionando con la carpeta de Drive.
+        </p>
+        <label className="sync-field">
+          Dirección del script
+          <input
+            type="url"
+            value={remoteUrl}
+            placeholder="https://script.google.com/macros/s/…/exec"
+            autoComplete="off"
+            onChange={event => setRemoteUrl(event.target.value)}
+          />
+        </label>
+        <label className="sync-field">
+          Clave del PC
+          <input
+            type="password"
+            value={remoteKey}
+            placeholder={status?.remoteKeySaved ? 'Clave guardada (déjalo vacío para conservarla)' : 'Pega aquí la clave'}
+            autoComplete="off"
+            onChange={event => setRemoteKey(event.target.value)}
+          />
+        </label>
+        {remoteActive && (
+          <small className={status?.remoteKeySaved ? undefined : 'sync-warning'}>
+            {status?.remoteKeySaved ? 'Clave guardada' : 'Falta la clave: escríbela y pulsa Guardar'}
+          </small>
+        )}
+        {remoteNotice && <p className="sync-notice" role="status">{remoteNotice}</p>}
+        <div className="sync-actions">
+          <button type="button" className="workers-button" disabled={remoteBusy || remoteUrl.trim() === ''} onClick={() => void testRemote()}>
+            {remoteBusy ? 'Un momento…' : 'Probar conexión'}
+          </button>
+          <button type="button" className="workers-button workers-button--primary" disabled={remoteBusy || remoteUrl.trim() === ''} onClick={() => void saveRemote()}>
+            Guardar
+          </button>
+          {remoteActive && (
+            <button type="button" className="workers-button" disabled={remoteBusy} onClick={() => void removeRemote()}>Quitar</button>
+          )}
+        </div>
+      </details>
       {problem && <p className="sync-error" role="alert">{problem}</p>}
     </section>
   );
