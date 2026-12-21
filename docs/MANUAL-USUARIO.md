@@ -286,6 +286,20 @@ Arriba aparecen el **Valor del inventario** a costo, el **Valor potencial de ven
 
 Si hay productos con **stock negativo** (se vendió más de lo registrado, por ejemplo porque una jornada del celular vendió sin existencias), aparece un aviso amarillo arriba con cuántos son y los primeros nombres, del más negativo al menos. Pulsa **Ver agotados** para verlos y corrige cada uno con una **Entrada** (si faltaba registrar una compra) o con un **Ajuste** tras contar.
 
+### Faltantes: lo que se vendió sin tener
+
+Como no hay un día fijo para surtir, el negativo se maneja como una deuda con los clientes que crece con las ventas. En **Inventario** pulsa la pestaña **Faltantes** (muestra entre paréntesis cuántos productos están en negativo).
+
+Arriba verás cinco tarjetas: productos en negativo, unidades que se deben, cuántos **crecen esta semana**, lo **ya pedido que no ha llegado** y lo que **falta por pedir** (con el costo estimado). La tabla trae, por producto:
+
+- **Se debe**: las unidades en negativo.
+- **En negativo desde**: cuánto lleva sin interrupción.
+- **Tendencia**: *Creciendo* (se vendió más esta semana que la anterior), *Estable* o *Sin ventas esta semana*.
+- **Ya pedido**: unidades de pedidos hechos que aún no llegan, y el número del pedido.
+- **Pedir**: la cantidad recomendada, editable. Es lo que se debe, más lo que se venderá en los días que elijas cubrir (7, 14 o 30), menos lo ya pedido. Nunca sale negativa.
+
+Marca los productos y pulsa **Pedido hecho (N)**. Eso crea un pedido en estado *pedida* en **Proveedores → Compras**. **No sube el stock**: el negativo sigue ahí hasta que recibas la mercancía y la registres en esa misma pantalla; solo entonces sube. Mientras tanto, lo pedido se descuenta de la recomendación, para no pedir dos veces lo mismo.
+
 Puedes buscar por nombre, marca, SKU o código de barras; ordenar por nombre, marca, categoría o fecha; filtrar por **Activos**, **Inactivos**, **Todos** y por categoría; y cambiar cuántos productos se muestran por página. **Limpiar filtros** vuelve a la vista completa.
 
 ### Categorías
