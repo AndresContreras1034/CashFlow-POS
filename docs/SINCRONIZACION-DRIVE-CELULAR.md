@@ -36,6 +36,10 @@ Cuándo sincroniza: al abrir la app, al volver la red o la app, al cerrar la jor
 
 Respaldo si falla: lo pendiente queda en cola y se reintenta; el envío manual del archivo sigue disponible; y se puede elegir una carpeta del celular que otra app sincronice con Drive.
 
+## Restablecer el PIN de un vendedor
+
+En Drive, dentro de `CashFlow-Sync/configuracion/<id>/`, el administrador sube un archivo llamado `RestablecerPIN_AAAA-MM-DD.json` con la fecha de hoy (el contenido no importa). El vendedor toca «Olvidé mi PIN: ya lo autorizó el administrador». Vale ese día y el siguiente, una sola vez. Confirmar antes por teléfono que quien lo pide es el vendedor.
+
 ## Firma y rechazos del PC
 
 La huella se muestra y se copia en Jornada. Si el PC aparta una jornada, el celular lee `rechazadas/<vendedor>/<archivo>.motivo.txt`, explica qué hacer y ofrece **Reenviar** (el PC vuelve a revisar lo que reaparece en `jornadas/`). El aviso se quita al reenviar o cuando el PC confirma la jornada.
