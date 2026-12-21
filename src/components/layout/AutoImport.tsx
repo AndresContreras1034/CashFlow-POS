@@ -2,9 +2,9 @@ import { useCallback, useEffect, useState } from 'react';
 import { runAutoImport, trustDevice, type BlockedWorkday } from '../../services/autoImport';
 import './AutoImport.css';
 
-const EVERY_MS = 60_000;
+const EVERY_MS = 30_000;
 
-/** Trae las jornadas de Drive cada minuto y pregunta solo cuando no reconoce un celular. */
+/** Trae las jornadas de Drive cada 30 segundos y pregunta solo cuando no reconoce un celular. */
 export function AutoImport() {
   const [blocked, setBlocked] = useState<BlockedWorkday[]>([]);
   const [message, setMessage] = useState<string | null>(null);

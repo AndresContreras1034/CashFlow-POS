@@ -144,6 +144,10 @@ impl RemoteScriptTransport {
 }
 
 impl SyncTransport for RemoteScriptTransport {
+    fn writes_are_atomic(&self) -> bool {
+        true
+    }
+
     fn list(&self, prefix: &str) -> Result<Vec<RemoteEntry>, AppError> {
         let dir = split_dir(prefix)?;
         parse_entries(&self.call("list_tree", &dir, json!({}))?, &dir)

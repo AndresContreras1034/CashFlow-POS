@@ -326,7 +326,9 @@ pub async fn scan_once(app: Option<&tauri::AppHandle>, pool: &PgPool) -> Result<
             Verdict::Ignore => {}
         }
     }
-    let stable: Vec<_> = {
+    let stable: Vec<_> = if transport.writes_are_atomic() {
+        candidates.clone()
+    } else {
         let mut t = tracker().lock().map_err(|_| AppError::internal("estado del escáner"))?;
         t.settle(&candidates).into_iter().cloned().collect()
     };
@@ -628,9 +630,9 @@ pub async fn ack(pool: &PgPool, acks: Vec<DriveAck>) -> Result<Vec<AckResult>, A
 }
 
 const STARTUP_DELAY: std::time::Duration = std::time::Duration::from_secs(30);
-const INTERVAL: std::time::Duration = std::time::Duration::from_secs(60);
+const INTERVAL: std::time::Duration = std::time::Duration::from_secs(30);
 
-/// Tarea de fondo: arranque +30 s y luego cada minuto.
+/// Tarea de fondo: arranque +30 s y luego cada 30 s.
 pub fn spawn(app: tauri::AppHandle, pool: PgPool) {
     tauri::async_runtime::spawn(async move {
         tokio::time::sleep(STARTUP_DELAY).await;
