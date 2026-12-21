@@ -37,3 +37,17 @@ export function notify(text: string, tone: PhoneNotification['tone'] = 'ok', now
 
 export const lastSeenAt = (): number => Number(window.localStorage.getItem(SEEN_KEY)) || 0;
 export const markSeen = (at: number): void => window.localStorage.setItem(SEEN_KEY, String(at));
+
+/** Para comprobar que Android deja ver los avisos. */
+export async function testNotification(): Promise<string> {
+  try {
+    const result = await invoke<{ shown?: boolean }>('sync_folder', {
+      command: 'showNotification', args: { title: 'CashFlow', text: 'Así se verán tus avisos.' },
+    });
+    return result?.shown
+      ? 'Enviado: baja la barra de notificaciones.'
+      : 'Android lo bloqueó. Acepta el permiso, o actívalo en Ajustes > Apps > CashFlow > Notificaciones.';
+  } catch (cause) {
+    return `No se pudo: ${String(cause)}`;
+  }
+}

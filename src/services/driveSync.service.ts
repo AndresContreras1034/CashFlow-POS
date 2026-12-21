@@ -18,7 +18,7 @@ import { parseWorkerSetup, type WorkerSetup } from '../utils/workerSetupFile';
 import type { WorkdayExport } from '../types/workforce';
 import { clearPeers, exchangeAdvances } from '../utils/advances';
 import {
-  advanceSales, getSale, listReports, listSales, listStores, applyInventory, claimWorkerId, currentSnapshotId, getWorkdayExport, refreshProducts, unconfirmedWorkdays,
+  advanceSales, closeWorkday, getPendingSummary, getSale, listReports, listSales, listStores, applyInventory, claimWorkerId, currentSnapshotId, getWorkdayExport, refreshProducts, unconfirmedWorkdays,
 } from './mobileApp.service';
 
 type Call = <T>(command: string, args?: Record<string, unknown>) => Promise<T>;
@@ -269,6 +269,38 @@ export async function queueAndUpload(workdays: WorkdayExport[]): Promise<FlushRe
 }
 const enqueueOne = (queue: ReturnType<typeof loadQueue>, workday: WorkdayExport) => enqueue(queue, workday);
 
+let sending: Promise<unknown> = Promise.resolve();
+let resent = false;
+
+/** Sin «cerrar jornada»: cada venta o visita se empaqueta y se sube sola. */
+export function sendPending(): Promise<FlushResult | null> {
+  const run = sending.then(async () => {
+    const { id, name } = getWorkerProfile();
+    if (!isMobileApp() || !loadSyncState().folderUri || !id) return null;
+    // Una vez por arranque se repite lo que el PC no ha confirmado (repetir no duplica ventas).
+    if (!resent) {
+      saveQueue((await unconfirmedWorkdays()).reduce(enqueueOne, loadQueue()));
+      resent = true;
+    }
+    const reports = await listReports(id, colombiaDay(Date.now()));
+    const pending = await getPendingSummary(reports);
+    if (pending.sales > 0 || pending.reports > 0) {
+      const workdays = await closeWorkday({ id, name, role: 'Vendedor de ruta' }, reports, await listStores(id));
+      saveQueue(workdays.reduce(enqueueOne, loadQueue()));
+      // El ID de cada envío lleva la hora al segundo: dos no pueden caer en el mismo.
+      await new Promise(resolve => setTimeout(resolve, 1_100));
+    }
+    // El avance va primero: los demás celulares deben conocer la venta antes de que el PC la importe.
+    await syncAdvances();
+    return uploadPending(true);
+  }).catch(cause => {
+    patchSyncState({ lastError: message(cause) });
+    return null;
+  });
+  sending = run;
+  return run;
+}
+
 let advancing: Promise<unknown> = Promise.resolve();
 
 /** Publica las ventas propias y resta las de los demás vendedores. Uno a la vez. */
@@ -341,7 +373,7 @@ export async function checkRejections(): Promise<void> {
     const known = new Set(loadSyncState().rejections.map(item => item.exportId));
     const rejections = await readRejections(folder, await unconfirmedWorkdays());
     patchSyncState({ rejections });
-    if (rejections.some(item => !known.has(item.exportId))) notify('El PC apartó una jornada. Revísala en Jornada.', 'warn');
+    if (rejections.some(item => !known.has(item.exportId))) notify('El PC apartó una jornada. Revísala en Hoy.', 'warn');
   } catch {
     // Los fallos de conexión ya se muestran en la subida y la bajada.
   }
@@ -439,8 +471,7 @@ export function syncCycle(force = false): Promise<CycleResult> {
       await checkPcIdentity();
       const download = await downloadUpdates();
       const others = await syncAdvances();
-      const upload = await uploadPending(force);
-      if (upload?.uploaded.length) notify('Tus ventas llegaron a Drive.');
+      const upload = await sendPending() ?? await uploadPending(force);
       await checkRejections();
       // Va al final y sin esperar: el GPS puede tardar y no debe frenar las ventas.
       void sendLocation();

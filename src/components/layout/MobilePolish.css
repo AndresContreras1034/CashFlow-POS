@@ -773,3 +773,10 @@
 .mobile-layout .sales-page .sales-methods button[aria-pressed="true"] { border-color: var(--accent); background: var(--accent); color: #fff; }
 .mobile-layout .sales-page .sales-payment-actions .btn:only-child { order: 0; border-color: transparent; background: transparent; color: var(--text-muted); font-size: 13px; }
 .mobile-layout .sales-page .sales-confirm-btn { min-height: 56px; font-size: 18px; }
+
+.sales-where { display: grid; gap: 10px; align-content: start; }
+.sales-where h1 { margin: 4px 0 6px; font-size: 22px; line-height: 1.25; }
+.sales-where > button { display: grid; gap: 4px; width: 100%; min-height: 62px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 14px; background: var(--bg-surface); color: var(--text-primary); font: inherit; text-align: left; }
+.sales-where > button span { font-size: 12px; opacity: .7; }
+.sales-store-current { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 46px; padding: 8px 14px; border: 1px solid var(--accent); border-radius: 12px; background: var(--bg-surface); color: var(--text-primary); font: inherit; text-align: left; }
+.sales-store-current em { font-style: normal; font-size: 12px; font-weight: 600; color: var(--accent); }
