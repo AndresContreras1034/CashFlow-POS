@@ -62,6 +62,7 @@ async fn applying_count_keeps_a_sale_made_after_the_count(pool: PgPool) {
             notes: None,
             created_by: Some("cashier".into()),
             sale_id: None,
+            idempotency_key: None,
         },
         MovementType::Sale,
     )

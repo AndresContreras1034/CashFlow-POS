@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import type {
   ProductVariant,
   StockEntryDto,
@@ -32,6 +32,9 @@ export const StockMoveForm: React.FC<StockMoveFormProps> = ({
   const [notes, setNotes] = useState('');
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [confirming, setConfirming] = useState(false);
+  // Una clave por formulario abierto: un doble clic o un reintento no aplica
+  // el movimiento dos veces (el backend ignora una clave ya usada).
+  const idempotencyKey = useRef<string>(crypto.randomUUID());
 
   const actionLabel =
     mode === 'entry'
@@ -107,6 +110,7 @@ export const StockMoveForm: React.FC<StockMoveFormProps> = ({
         quantity: qty,
         unit_cost: unitCost.trim() ? (parseMoneyInput(unitCost) ?? undefined) : undefined,
         notes: cleanNotes,
+        idempotency_key: idempotencyKey.current,
       };
     }
     if (mode === 'out') {
@@ -115,6 +119,7 @@ export const StockMoveForm: React.FC<StockMoveFormProps> = ({
         quantity: qty,
         reason: effectiveReason || undefined,
         notes: cleanNotes,
+        idempotency_key: idempotencyKey.current,
       };
     }
     return {

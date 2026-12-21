@@ -167,6 +167,8 @@ export interface StockEntryDto {
   unit_cost?: number;
   notes?: string;
   created_by?: string;
+  /** Una clave por operación del usuario; evita aplicarla dos veces. */
+  idempotency_key?: string;
 }
 
 export interface StockOutDto {
@@ -176,6 +178,8 @@ export interface StockOutDto {
   reason?: MovementReason;
   notes?: string;
   created_by?: string;
+  /** Una clave por operación del usuario; evita aplicarla dos veces. */
+  idempotency_key?: string;
 }
 
 export interface StockAdjustmentDto {

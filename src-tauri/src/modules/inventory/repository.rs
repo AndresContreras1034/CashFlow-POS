@@ -573,15 +573,34 @@ pub async fn create_variant(
          RETURNING *",
         dto.product_id,
         dto.attributes,
-        dto.sku,
+        dto.sku.as_deref().map(str::trim).filter(|s| !s.is_empty()),
         dto.barcode,
         dto.price,
         cost,
         dto.stock_min.unwrap_or(0),
-        dto.allow_negative.unwrap_or(false)
+        dto.allow_negative.unwrap_or(true)
     )
     .fetch_one(&mut *tx)
     .await?;
+
+    // Sin SKU escrito, el sistema lo asigna (SKU-00012; si ya existe, SKU-00012-1).
+    if variant.sku.is_none() {
+        let generated: String = sqlx::query_scalar(
+            "UPDATE product_variants v
+             SET sku = CASE
+                 WHEN EXISTS (SELECT 1 FROM product_variants o
+                              WHERE o.sku = 'SKU-' || lpad(v.id::text, 5, '0'))
+                 THEN 'SKU-' || lpad(v.id::text, 5, '0') || '-1'
+                 ELSE 'SKU-' || lpad(v.id::text, 5, '0')
+             END
+             WHERE v.id = $1
+             RETURNING v.sku",
+        )
+        .bind(variant.id)
+        .fetch_one(&mut *tx)
+        .await?;
+        variant.sku = Some(generated);
+    }
 
     if initial_stock > 0 {
         variant = sqlx::query_as!(
@@ -787,23 +806,40 @@ pub async fn apply_stock_entry(
     .await?;
 
     // 3. Registrar movimiento
-    sqlx::query!(
+    sqlx::query(
         "INSERT INTO inventory_movements
-             (variant_id, movement_type, quantity, stock_before, stock_after, unit_cost, notes, created_by)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
-        dto.variant_id,
-        movement_type as MovementType,
-        dto.quantity,
-        stock_before,
-        stock_after,
-        dto.unit_cost.unwrap_or(0),
-        dto.notes,
-        dto.created_by.as_deref().unwrap_or("system")
+             (variant_id, movement_type, quantity, stock_before, stock_after, unit_cost, notes,
+              created_by, idempotency_key)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)",
     )
+    .bind(dto.variant_id)
+    .bind(movement_type)
+    .bind(dto.quantity)
+    .bind(stock_before)
+    .bind(stock_after)
+    .bind(dto.unit_cost.unwrap_or(0))
+    .bind(dto.notes)
+    .bind(dto.created_by.as_deref().unwrap_or("system"))
+    .bind(dto.idempotency_key)
     .execute(&mut *conn)
     .await?;
 
     Ok(variant)
+}
+
+/// Movimiento ya registrado con esta clave de idempotencia: (variante, cantidad).
+/// Debe llamarse con la variante bloqueada (`lock_variant_stock`) para que dos
+/// envíos simultáneos con la misma clave se serialicen.
+pub async fn find_movement_by_key(
+    conn: &mut PgConnection,
+    key: Uuid,
+) -> Result<Option<(i32, i32)>, sqlx::Error> {
+    sqlx::query_as::<_, (i32, i32)>(
+        "SELECT variant_id, quantity FROM inventory_movements WHERE idempotency_key = $1",
+    )
+    .bind(key)
+    .fetch_optional(&mut *conn)
+    .await
 }
 
 /// Aplica salida de stock usando una conexión/transacción
@@ -878,22 +914,23 @@ async fn stock_out(
     .await?;
 
     // 4. Registrar movimiento vinculado a la venta si existe sale_id
-    sqlx::query!(
+    sqlx::query(
         "INSERT INTO inventory_movements
              (variant_id, movement_type, quantity, stock_before, stock_after,
-              unit_cost, sale_id, reason, notes, created_by)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)",
-        dto.variant_id,
-        movement_type as MovementType,
-        dto.quantity,
-        stock_before,
-        stock_after,
-        dto.unit_cost.unwrap_or(0),
-        dto.sale_id,
-        dto.reason as Option<MovementReason>,
-        dto.notes,
-        dto.created_by.as_deref().unwrap_or("system")
+              unit_cost, sale_id, reason, notes, created_by, idempotency_key)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)",
     )
+    .bind(dto.variant_id)
+    .bind(movement_type)
+    .bind(dto.quantity)
+    .bind(stock_before)
+    .bind(stock_after)
+    .bind(dto.unit_cost.unwrap_or(0))
+    .bind(dto.sale_id)
+    .bind(dto.reason)
+    .bind(dto.notes)
+    .bind(dto.created_by.as_deref().unwrap_or("system"))
+    .bind(dto.idempotency_key)
     .execute(&mut *conn)
     .await?;
 

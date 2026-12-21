@@ -408,6 +408,7 @@ pub async fn create_sale(pool: &PgPool, dto: CreateSaleDto) -> Result<SaleDetail
                 notes: Some(format!("Venta #{}", sale.id)),
                 created_by: Some(created_by.clone()),
                 sale_id: Some(sale.id),
+                idempotency_key: None,
             },
             MovementType::Sale,
         )

@@ -1,5 +1,8 @@
 use pos_lib::modules::inventory::{
-    dto::{CreateVariantDto, KardexFilterDto, NullableField, StockEntryDto, UpdateVariantDto},
+    dto::{
+        CreateVariantDto, KardexFilterDto, NullableField, StockEntryDto, StockOutDto,
+        UpdateVariantDto,
+    },
     repository, service,
 };
 use serde_json::json;
@@ -189,6 +192,7 @@ async fn stock_entry_rejects_excessive_quantity_and_invalid_cost(pool: PgPool) {
                 unit_cost,
                 notes: None,
                 created_by: None,
+                idempotency_key: None,
             },
         )
         .await;
@@ -222,6 +226,7 @@ async fn stock_entry_accepts_cent_precision_when_currency_has_two_decimals(pool:
             unit_cost: Some(105),
             notes: None,
             created_by: None,
+            idempotency_key: None,
         },
     )
     .await
@@ -249,6 +254,7 @@ async fn stock_entry_overflow_is_rejected_without_changing_stock(pool: PgPool) {
             unit_cost: None,
             notes: None,
             created_by: None,
+            idempotency_key: None,
         },
     )
     .await;
@@ -355,4 +361,84 @@ async fn kardex_orders_equal_timestamps_by_id_and_paginates(pool: PgPool) {
     assert_eq!(total, 3);
     assert_eq!(rows.len(), 2);
     assert!(rows[0].id > rows[1].id);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn manual_entry_with_same_key_is_applied_once(pool: PgPool) {
+    let product_id = seed_product(&pool).await;
+    let variant = service::create_variant(&pool, create_dto(product_id, 1_000, None))
+        .await
+        .unwrap();
+    let key = uuid::Uuid::new_v4();
+    let entry = || StockEntryDto {
+        variant_id: variant.id,
+        quantity: 5,
+        unit_cost: None,
+        notes: None,
+        created_by: None,
+        idempotency_key: Some(key),
+    };
+
+    let first = service::register_manual_entry(&pool, entry()).await.unwrap();
+    let replay = service::register_manual_entry(&pool, entry()).await.unwrap();
+    assert_eq!(first.stock, 5);
+    assert_eq!(replay.stock, 5, "el reenvío no debe sumar otra vez");
+
+    let movements: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM inventory_movements WHERE idempotency_key = $1",
+    )
+    .bind(key)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(movements, 1);
+
+    // Misma clave con otra cantidad: es un error, no una repetición.
+    let mut other = entry();
+    other.quantity = 9;
+    assert!(service::register_manual_entry(&pool, other).await.is_err());
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn manual_out_replay_succeeds_even_if_stock_no_longer_covers_it(pool: PgPool) {
+    let product_id = seed_product(&pool).await;
+    let variant = service::create_variant(&pool, create_dto(product_id, 1_000, None))
+        .await
+        .unwrap();
+    service::register_manual_entry(
+        &pool,
+        StockEntryDto {
+            variant_id: variant.id,
+            quantity: 3,
+            unit_cost: None,
+            notes: None,
+            created_by: None,
+            idempotency_key: None,
+        },
+    )
+    .await
+    .unwrap();
+    sqlx::query("UPDATE product_variants SET allow_negative = FALSE WHERE id = $1")
+        .bind(variant.id)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    let key = uuid::Uuid::new_v4();
+    let out = || StockOutDto {
+        variant_id: variant.id,
+        quantity: 3,
+        unit_cost: None,
+        reason: Some(pos_lib::modules::inventory::models::MovementReason::Damaged),
+        notes: None,
+        created_by: None,
+        sale_id: None,
+        idempotency_key: Some(key),
+    };
+    let first = service::register_manual_out(&pool, out()).await.unwrap();
+    assert_eq!(first.stock, 0);
+    // Reintento: el stock ya es 0 y la salida original no cabe otra vez, pero
+    // es la misma operación y debe resolverse sin error ni segunda resta.
+    let replay = service::register_manual_out(&pool, out()).await.unwrap();
+    assert_eq!(replay.stock, 0);
 }

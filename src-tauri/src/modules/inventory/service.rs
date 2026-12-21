@@ -324,6 +324,30 @@ fn stock_event(
     }
 }
 
+/// ¿Esta clave de idempotencia ya se aplicó? Bloquea la variante primero para que
+/// dos envíos simultáneos con la misma clave se serialicen: el segundo ve el
+/// movimiento del primero. Si la clave existe pero con otros datos, es un error.
+async fn replayed_movement(
+    tx: &mut sqlx::PgConnection,
+    key: uuid::Uuid,
+    variant_id: i32,
+    quantity: i32,
+) -> Result<bool, AppError> {
+    repository::lock_variant_stock(tx, variant_id)
+        .await
+        .map_err(AppError::from)?;
+    match repository::find_movement_by_key(tx, key)
+        .await
+        .map_err(AppError::from)?
+    {
+        None => Ok(false),
+        Some((v, q)) if v == variant_id && q == quantity => Ok(true),
+        Some(_) => Err(AppError::validation(
+            "Esta operación ya se registró con otros datos. Recarga e inténtalo de nuevo",
+        )),
+    }
+}
+
 /// Entrada de stock y evento de auditoría en una sola transacción.
 async fn record_stock_entry(
     pool: &PgPool,
@@ -337,8 +361,17 @@ async fn record_stock_entry(
     let unit_cost = dto.unit_cost;
     let notes = dto.notes.clone();
     let movement = movement_type.clone();
+    let variant_id = dto.variant_id;
+    let key = dto.idempotency_key;
 
     let mut tx = pool.begin().await.map_err(AppError::from)?;
+
+    if let Some(key) = key {
+        if replayed_movement(&mut tx, key, variant_id, quantity).await? {
+            drop(tx);
+            return get_variant(pool, variant_id).await;
+        }
+    }
 
     let variant = repository::apply_stock_entry(&mut tx, dto, movement_type)
         .await
@@ -440,6 +473,19 @@ pub async fn register_manual_out(
 
     validate_reason(dto.reason, &dto.notes)?;
 
+    // Reenvío de una salida que ya se aplicó: se resuelve ANTES de validar el
+    // stock, porque la salida original ya lo bajó y ahora podría no alcanzar.
+    if let Some(key) = dto.idempotency_key {
+        let mut conn = pool.acquire().await.map_err(AppError::from)?;
+        let found = repository::find_movement_by_key(&mut conn, key)
+            .await
+            .map_err(AppError::from)?;
+        drop(conn);
+        if found == Some((dto.variant_id, dto.quantity)) {
+            return get_variant(pool, dto.variant_id).await;
+        }
+    }
+
     let variant = get_variant(pool, dto.variant_id).await?;
 
     // Validación anticipada antes de ir a la DB
@@ -468,6 +514,13 @@ pub async fn register_manual_out(
     let notes = dto.notes.clone();
 
     let mut tx = pool.begin().await.map_err(AppError::from)?;
+
+    if let Some(key) = dto.idempotency_key {
+        if replayed_movement(&mut tx, key, dto.variant_id, quantity).await? {
+            drop(tx);
+            return get_variant(pool, dto.variant_id).await;
+        }
+    }
 
     let dto = crate::modules::inventory::dto::StockOutDto {
         unit_cost: None,
