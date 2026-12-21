@@ -571,3 +571,13 @@
 .workers-route-stops li strong { font-size: 13px; }
 .workers-route-stops li .workers-route-stop-body > span { font-size: 12px; }
 .workers-route-stops li small { font-size: 11px; }
+
+.workers-notice {
+  margin: 0 0 12px;
+  padding: 10px 14px;
+  border: 1px solid #f59e0b;
+  border-left-width: 4px;
+  border-radius: 8px;
+  background: #fffbeb;
+  color: #78350f;
+}
