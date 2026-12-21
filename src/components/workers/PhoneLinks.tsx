@@ -113,6 +113,11 @@ export function PhoneLinks({ team, stores, onChanged }: Props) {
                 >
                   <i aria-hidden="true" />{status(phone)}
                 </span>
+                {phone?.location && (
+                  <span className="phone-links__summary">
+                    Ubicación {ago(phone.location.captured_at_ms)} (±{Math.round(phone.location.accuracy_m)} m)
+                  </span>
+                )}
                 {phone && storeCount === 0 && <span className="phone-links__hint">Sin tiendas asignadas</span>}
                 <button
                   type="button"

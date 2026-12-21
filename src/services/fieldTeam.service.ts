@@ -40,8 +40,9 @@ export const saveFieldWorker = (dto: FieldWorker): Promise<FieldWorker> =>
 
 export interface PhoneLink {
   worker_id: string;
-  name: string;
+  name: string | null;
   last_seen_ms: number;
+  location: { latitude: number; longitude: number; accuracy_m: number; captured_at_ms: number } | null;
 }
 
 export const listPhoneLinks = (): Promise<PhoneLink[]> => invoke('list_phone_links');
