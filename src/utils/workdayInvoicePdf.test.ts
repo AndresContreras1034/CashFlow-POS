@@ -25,10 +25,10 @@ describe('workday invoice PDF', () => {
     const text = (business?: { business_name?: string; phone?: string | null }) =>
       (createWorkdayInvoicesPdf([invoice], 'portrait', business).internal.pages[1] as unknown as string[]).join('\n');
     const configured = text({ business_name: 'Dulcería Ejemplo', phone: '601 000 0000' });
-    expect(configured).toContain('(TEL: 601 000 0000)');
+    expect(configured).toContain('(Tel: 601 000 0000)');
     expect(configured).not.toContain('(Mundo de Sabores)');
     for (const missing of [undefined, { phone: null }, { phone: '  ' }]) {
-      expect(text(missing)).not.toContain('TEL:');
+      expect(text(missing)).not.toContain('Tel:');
       expect(text(missing)).toContain('(Mundo de Sabores)');
     }
   });
