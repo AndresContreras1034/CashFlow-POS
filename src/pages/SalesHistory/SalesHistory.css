@@ -725,7 +725,13 @@
 }
 
 /* ---------- Resumen, chips, esqueleto y estado vacío ---------- */
-.sales-history-presets { flex-wrap: wrap; }
+.sales-history-presets {
+  flex-wrap: wrap;
+  /* Ocupa toda la fila de la cuadrícula de filtros (antes quedaba apretada en una celda). */
+  grid-column: 1 / -1;
+  align-items: center;
+}
+.sales-history-presets .btn { white-space: nowrap; }
 
 .sales-history-chip { border-radius: 999px; }
 .sales-history-chip.is-active {
