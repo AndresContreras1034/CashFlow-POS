@@ -1,0 +1,13 @@
+.notifications { padding: 8px 10px 0; }
+.notifications-button { display: flex; align-items: center; gap: 8px; width: 100%; padding: 8px 10px; border: 1px solid rgba(255, 255, 255, 0.18); border-radius: 8px; background: transparent; color: inherit; font: inherit; font-size: 13px; cursor: pointer; }
+.notifications-button:hover { background: rgba(255, 255, 255, 0.08); }
+.notifications-badge { margin-left: auto; min-width: 22px; padding: 1px 6px; border-radius: 999px; background: #e5484d; color: #fff; font-size: 11px; font-weight: 700; text-align: center; }
+.notifications-backdrop { position: fixed; inset: 0; z-index: 90; border: 0; background: transparent; }
+.notifications-panel { position: fixed; top: 12px; bottom: 12px; left: calc(var(--sidebar-width, 220px) + 8px); z-index: 91; display: flex; flex-direction: column; width: min(380px, 60vw); overflow: hidden; border: 1px solid var(--border); border-radius: 12px; background: var(--bg-surface); color: var(--text-primary); box-shadow: 0 16px 48px rgba(0, 0, 0, 0.28); }
+.notifications-panel header { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 12px 14px; border-bottom: 1px solid var(--border); }
+.notifications-panel header a { color: var(--accent); font-size: 12px; }
+.notifications-panel ul { flex: 1; margin: 0; padding: 0; overflow-y: auto; list-style: none; }
+.notifications-panel li { display: grid; gap: 3px; padding: 10px 14px; border-bottom: 1px solid var(--border); border-left: 3px solid transparent; font-size: 13px; overflow-wrap: anywhere; }
+.notifications-panel li small { color: var(--text-muted); font-size: 11px; }
+.notifications-panel li.is-new { border-left-color: var(--accent); background: var(--bg-base); }
+.notifications-panel li.is-failure { border-left-color: #e5484d; }
