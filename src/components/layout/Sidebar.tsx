@@ -15,6 +15,7 @@ import { BackupStatusBadge } from '../backup/BackupStatusBadge';
 import { useAuth } from '../auth/AuthGate';
 import '../auth/AuthGate.css';
 import brandLogo from '../../assets/mundo-de-sabores-logo.png';
+import { Notifications } from './Notifications';
 import './Sidebar.css';
 
 const SidebarSession: React.FC = () => {
@@ -173,6 +174,7 @@ export const Sidebar: React.FC = () => {
         />
       </div>
       <SidebarClock timezone={settings.timezone} />
+      <Notifications />
 
       <nav className="sidebar-nav">
         {NAVIGATION_SHORTCUTS.filter(item => navigationVisibility[item.path] !== false).map(item => (
