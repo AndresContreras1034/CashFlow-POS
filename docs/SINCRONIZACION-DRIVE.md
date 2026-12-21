@@ -12,6 +12,7 @@ CashFlow-Sync/
   inventario/                       Inventario_*.json (PC -> celular)
   inventario/por_vendedor/<id>/     opcional, por vendedor
   configuracion/<id>/               Configuracion_*.json (PC -> celular, preferida)
+  jornadas/<vendedor_id>/Perfil_<vendedor_id>.json   (celular -> PC; el PC lo ignora, no es una jornada)
   procesadas/<vendedor_id>/<YYYY-MM>/   jornadas ya recibidas
   rechazadas/<vendedor_id>/             rechazos definitivos + <archivo>.motivo.txt
 ```
@@ -19,6 +20,8 @@ CashFlow-Sync/
 `vendedor_id`: el celular cambia por `_` todo carácter fuera de `A-Za-z0-9._-`, en carpeta y nombre. El PC aplica la misma regla (`vendor_folder`) al publicar y solo acepta carpetas que cumplan `A-Za-z0-9._-` (sin `..`, sin `/`, `\` ni nombre que empiece por punto).
 
 ## Lo que hace el celular
+
+- Primer uso sin archivo de configuración: el vendedor escribe su nombre y elige la carpeta de Drive. El celular toma el siguiente ID libre (`V001`, `V002`…) mirando `jornadas/` y lo reserva creando `jornadas/<ID>/Perfil_<ID>.json` (`{format, id, name}`). Si ya hay un perfil con el mismo nombre, reutiliza ese ID. El PC registra al vendedor (ID + nombre) al importar su primera jornada. `Perfil_*.json` se ignora en el escáner (`scanner.rs`); un PC anterior a este cambio lo mostraría como archivo inválido.
 
 - Sube `Jornada_<id>_<fecha>_<huella del export_id>.json` escrita como `.json.part` y renombrada. Si el proveedor no renombra, escribe el nombre final y borra el `.part`: hay una ventana con archivo a medias.
 - Puede firmar la jornada (ver `FIRMA-JORNADAS.md`); con firma el PC valida origen y vincula el celular.

@@ -56,6 +56,10 @@ pub fn parse_candidate(relative_path: &str) -> Option<(String, String)> {
     if !lower.ends_with(".json") || file.starts_with('.') || file.starts_with('~') {
         return None;
     }
+    // `Perfil_<ID>.json` lo crea el celular al registrarse (nombre + ID): no es una jornada.
+    if file.starts_with("Perfil_") {
+        return None;
+    }
     Some((vendor, file.to_string()))
 }
 
@@ -117,6 +121,7 @@ mod tests {
             "jornadas/v1/a.json.tmp", "jornadas/v1/a.json (1).tmp", "jornadas/v1/a.json.crdownload",
             "jornadas/a.json", "jornadas/v1/x/a.json", "inventario/v1/a.json",
             "jornadas/../a.json", "jornadas/v1/.a.json", "jornadas/v1/~a.json",
+            "jornadas/V003/Perfil_V003.json",
         ] {
             assert!(parse_candidate(bad).is_none(), "{bad}");
         }
