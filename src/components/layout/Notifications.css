@@ -1,5 +1,5 @@
 .notifications { padding: 8px 10px 0; }
-.notifications-button { display: flex; align-items: center; gap: 8px; width: 100%; padding: 8px 10px; border: 1px solid rgba(255, 255, 255, 0.18); border-radius: 8px; background: transparent; color: inherit; font: inherit; font-size: 13px; cursor: pointer; }
+.notifications-button { display: flex; align-items: center; gap: 8px; width: 100%; padding: 8px 10px; border: 1px solid rgba(255, 255, 255, 0.18); border-radius: 8px; background: transparent; color: rgba(255, 255, 255, 0.9); font: inherit; font-size: 13px; cursor: pointer; }
 .notifications-button:hover { background: rgba(255, 255, 255, 0.08); }
 .notifications-badge { margin-left: auto; min-width: 22px; padding: 1px 6px; border-radius: 999px; background: #e5484d; color: #fff; font-size: 11px; font-weight: 700; text-align: center; }
 .notifications-backdrop { position: fixed; inset: 0; z-index: 90; border: 0; background: transparent; }
