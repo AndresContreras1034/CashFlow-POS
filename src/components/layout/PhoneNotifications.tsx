@@ -1,0 +1,59 @@
+import { useEffect, useState } from 'react';
+import {
+  lastSeenAt, listNotifications, markSeen, NOTIFICATIONS_CHANGED, type PhoneNotification,
+} from '../../utils/notifications';
+import './PhoneNotifications.css';
+
+const when = (at: number) => new Date(at).toLocaleString('es-CO', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+
+export function PhoneNotifications() {
+  const [items, setItems] = useState<PhoneNotification[]>(() => listNotifications());
+  const [seen, setSeen] = useState(lastSeenAt);
+  const [open, setOpen] = useState(false);
+
+  useEffect(() => {
+    const load = () => setItems(listNotifications());
+    window.addEventListener(NOTIFICATIONS_CHANGED, load);
+    return () => window.removeEventListener(NOTIFICATIONS_CHANGED, load);
+  }, []);
+
+  const unread = items.filter(item => item.at > seen).length;
+  const close = () => {
+    const newest = items[0]?.at ?? seen;
+    markSeen(newest);
+    setSeen(newest);
+    setOpen(false);
+  };
+
+  return (
+    <>
+      <button
+        type="button"
+        className="phone-bell"
+        aria-label={unread > 0 ? `Notificaciones, ${unread} sin ver` : 'Notificaciones'}
+        onClick={() => (open ? close() : setOpen(true))}
+      >
+        <span aria-hidden="true">🔔</span>
+        {unread > 0 && <b>{unread > 9 ? '9+' : unread}</b>}
+      </button>
+      {open && (
+        <section className="phone-notifications" aria-label="Notificaciones">
+          <header>
+            <strong>Notificaciones</strong>
+            <button type="button" onClick={close}>Cerrar</button>
+          </header>
+          {items.length === 0 ? <p>Aquí verás tus ventas y los avisos de sincronización.</p> : (
+            <ul>
+              {items.map((item, index) => (
+                <li key={`${item.at}-${index}`} className={`is-${item.tone}${item.at > seen ? ' is-new' : ''}`}>
+                  <span>{item.text}</span>
+                  <small>{when(item.at)}</small>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
+    </>
+  );
+}

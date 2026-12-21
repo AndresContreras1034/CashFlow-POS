@@ -3,6 +3,7 @@ import { useSettings } from '../../context/AppContext';
 import { useAuth } from '../../context/AuthContext';
 import { getWorkerProfile } from '../../utils/workerProfile';
 import { useDriveSync } from '../workers/SyncFolderCard';
+import { PhoneNotifications } from './PhoneNotifications';
 import brandLogo from '../../assets/mundo-de-sabores-logo.jpg';
 import './MobileLayout.css';
 import './MobilePolish.css';
@@ -45,6 +46,7 @@ export function MobileLayout({ children }: { children: React.ReactNode }) {
             <small>Portal de ruta</small>
           </span>
         </Link>
+        <PhoneNotifications />
         {user ? (
           <button
             type="button"

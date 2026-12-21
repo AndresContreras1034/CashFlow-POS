@@ -10,6 +10,7 @@ import { printSaleTicket } from '../../services/billing.service';
 import { getCustomer } from '../../services/customers.service';
 import { CustomerPicker, type CustomerRef } from '../../components/customers/CustomerPicker';
 import { isMobileApp } from '../../utils/mobileMode';
+import { notify } from '../../utils/notifications';
 import { oversellQuestion } from '../../utils/oversell';
 import { formatMoney, parseMoneyInput, minorToInput, moneyStep } from '../../utils/format';
 import { actorField } from '../../utils/preferences';
@@ -636,6 +637,7 @@ export default function Sales() {
       );
       attemptRef.current = null;
       setLastSaleId(sale.id);
+      if (phone) notify(`Venta registrada: ${formatMoney(sale.total)}${selectedStore ? ` en ${selectedStore.name}` : ''}`);
       setLastSaleStoreName(phone ? selectedStore?.name ?? null : null);
       setMobileCartOpen(false);
       setPrintError(null);
