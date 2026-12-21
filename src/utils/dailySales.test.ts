@@ -15,7 +15,9 @@ describe('dailySales', () => {
   it('marca como parcial el día en que falta una jornada', () => {
     const days = dailyTotals(MOCK_WORKER_PROFILES, SEED_HISTORY, STATE);
     expect(days).toHaveLength(10);
-    expect(days[days.length - 1]?.date).toBe('2026-12-08');
+    expect(days[days.length - 1]?.date).toBe(FIXTURE_TODAY);
+    // Hoy sigue en curso: no cuenta como jornada faltante.
+    expect(days[days.length - 1]?.missing).toEqual([]);
     expect(days[days.length - 1]?.total).toBe(0);
     expect(days.find(day => day.date === '2026-12-07')?.missing.map(worker => worker.id)).toEqual(['w2']);
     expect(days.find(day => day.date === '2026-12-05')?.missing).toEqual([]);
