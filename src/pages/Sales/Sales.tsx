@@ -1,3 +1,4 @@
+import { askConfirm } from '../../utils/askConfirm';
 import { useState, useRef, useCallback, useEffect, useMemo } from 'react';
 import { errorMessage } from '../../utils/audit';
 import type { CreateSalePaymentDto, PaymentMethod, VariantWithProduct } from '../../types';
@@ -618,7 +619,7 @@ export default function Sales() {
       if (phone && oversold) {
         const question = oversellQuestion(cart);
         if (question) {
-          if (!window.confirm(question)) return;
+          if (!(await askConfirm(question, 'Vender así'))) return;
           allowOversell = true;
         }
       }
