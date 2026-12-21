@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
-  forgetSyncFolder, pickSyncFolder, syncCycle,
+  connectDrive, forgetSyncFolder, linkPcWorker, pickSyncFolder, resendRejected, syncCycle,
 } from '../../services/driveSync.service';
 import { SYNC_EVERY_MS } from '../../utils/advances';
 import { errorMessage } from '../../utils/audit';
 import { loadQueue, loadSyncState, SYNC_STATE_CHANGED, uploadStatusText } from '../../utils/driveSync';
+import { builtInDriveCode } from '../../utils/driveLink';
 import { isMobileApp } from '../../utils/mobileMode';
 
 const when = (iso: string | null) =>
@@ -39,6 +40,10 @@ export function SyncFolderCard({ version }: { version?: unknown }) {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
+  const [code, setCode] = useState(builtInDriveCode);
+
+  const [pcName, setPcName] = useState('');
+
   const upload = uploadStatusText(state, pending);
 
   const reload = useCallback(() => {
@@ -71,15 +76,52 @@ export function SyncFolderCard({ version }: { version?: unknown }) {
   return (
     <section className="worker-portal-card worker-portal-transfer">
       <div className="worker-portal-section-heading">
-        <h2>Carpeta de sincronización</h2>
+        <h2>Sincronización con Drive</h2>
         <span>Drive</span>
       </div>
       {error && <p className="worker-portal-message worker-portal-message--error" role="alert">{error}</p>}
       {notice && <p className="worker-portal-message" role="status">{notice}</p>}
+      {state.notOnPc && (
+        <>
+          <p className="worker-portal-message worker-portal-message--error" role="alert">
+            El PC no tiene un vendedor con tu ID, por eso no te llegan tus tiendas. Escribe tu nombre completo, como aparece en el PC.
+          </p>
+          <label>
+            <span>Nombre en el PC</span>
+            <input type="text" autoComplete="name" maxLength={100} value={pcName} onChange={event => setPcName(event.target.value)} />
+          </label>
+          <button
+            type="button"
+            className="worker-portal-primary"
+            disabled={busy || pcName.trim() === ''}
+            onClick={() => void run(async () => `Listo: ahora eres ${await linkPcWorker(pcName)}. Abre Tiendas para verlas.`)}
+          >
+            Usar este vendedor
+          </button>
+        </>
+      )}
+      {state.rejections.map(item => (
+        <p key={item.exportId} className="worker-portal-message worker-portal-message--error" role="alert">
+          <strong>El PC rechazó la jornada del {item.day}.</strong> {item.reason} {item.advice}
+        </p>
+      ))}
+      {state.rejections.length > 0 && (
+        <button
+          type="button"
+          className="worker-portal-primary"
+          disabled={busy}
+          onClick={() => void run(async () => {
+            const sent = await resendRejected();
+            return sent > 0 ? `${sent} jornada(s) reenviada(s). El PC las volverá a revisar.` : 'No se pudo reenviar todavía. Se reintentará.';
+          })}
+        >
+          Reenviar
+        </button>
+      )}
       <p>
         {state.folderUri
-          ? <>Carpeta: <strong>{state.folderName ?? 'elegida'}</strong></>
-          : 'Sin carpeta. Elige CashFlow-Sync dentro de Drive para enviar la jornada y recibir el inventario sola. El envío manual sigue disponible.'}
+          ? <>Conectado: <strong>{state.folderName ?? 'carpeta elegida'}</strong></>
+          : 'Sin conexión. Pega el código que te envió el administrador para enviar la jornada y recibir el inventario solo. El envío manual sigue disponible.'}
       </p>
       {state.folderUri && (
         <ul className="worker-portal-sync-status">
@@ -98,18 +140,41 @@ export function SyncFolderCard({ version }: { version?: unknown }) {
           {state.lastAdvanceError && <li role="alert">No se pudo sincronizar con los otros vendedores: {state.lastAdvanceError}</li>}
         </ul>
       )}
+      {!builtInDriveCode() && (
+        <label>
+          <span>Código de conexión</span>
+          <input type="text" autoComplete="off" autoCapitalize="none" spellCheck={false} value={code} onChange={event => setCode(event.target.value)} />
+        </label>
+      )}
       <button
         type="button"
         className="worker-portal-file"
-        disabled={busy}
+        disabled={busy || code.trim() === ''}
         onClick={() => void run(async () => {
-          if (!await pickSyncFolder()) return null;
+          await connectDrive(code);
+          setCode(builtInDriveCode());
           await syncCycle(true);
-          return 'Carpeta guardada y sincronizada.';
+          return 'Conectado y sincronizado.';
         })}
       >
-        {state.folderUri ? 'Cambiar carpeta' : 'Elegir carpeta'}
+        Conectar con Drive
       </button>
+      <details>
+        <summary>Si Drive falla (con el administrador)</summary>
+        <button
+          type="button"
+          className="worker-portal-file"
+          disabled={busy}
+          onClick={() => void run(async () => {
+            if (state.folderUri && !window.confirm('Esto reemplaza la conexión con Drive. Hazlo solo si te lo pide el administrador. ¿Seguir?')) return null;
+            if (!await pickSyncFolder()) return null;
+            await syncCycle(true);
+            return 'Carpeta guardada y sincronizada.';
+          })}
+        >
+          Usar una carpeta del celular
+        </button>
+      </details>
       {state.folderUri && (
         <>
           <button
@@ -134,9 +199,9 @@ export function SyncFolderCard({ version }: { version?: unknown }) {
             type="button"
             className="worker-portal-file"
             disabled={busy}
-            onClick={() => void run(async () => { await forgetSyncFolder(); return 'Carpeta olvidada.'; })}
+            onClick={() => void run(async () => { await forgetSyncFolder(); return 'Conexión quitada.'; })}
           >
-            Dejar de usar la carpeta
+            Desconectar
           </button>
         </>
       )}

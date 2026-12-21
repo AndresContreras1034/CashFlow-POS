@@ -193,10 +193,31 @@ export function WorkerDayPanel({ worker, reports, stores, onSummary }: Props) {
           />
           {email.trim() !== '' && !isEmail(email) && <small>Revisa el correo: no parece completo.</small>}
         </label>
-        {fingerprint && (
-          <small>Huella de este celular: <strong>{fingerprint}</strong></small>
-        )}
       </section>
+      {fingerprint && (
+        <section className="worker-portal-card worker-portal-transfer">
+          <div className="worker-portal-section-heading">
+            <h2>Huella de este celular</h2>
+            <span>Para vincularlo</span>
+          </div>
+          <strong style={{ userSelect: 'all' }}>{fingerprint}</strong>
+          <p className="worker-portal-hint">
+            El administrador la compara en el PC. Si desinstalas la app o borras sus datos, esta clave se pierde y habrá que vincular el celular otra vez.
+          </p>
+          <button
+            type="button"
+            className="worker-portal-file"
+            onClick={() => {
+              void Promise.resolve()
+                .then(() => navigator.clipboard.writeText(fingerprint))
+                .then(() => setNotice('Huella copiada.'))
+                .catch(() => setError('No se pudo copiar. Mantén presionada la huella para copiarla.'));
+            }}
+          >
+            Copiar huella
+          </button>
+        </section>
+      )}
       {isMobileApp() && <WorkdayHistory version={summary} />}
       <SyncFolderCard version={summary} />
 

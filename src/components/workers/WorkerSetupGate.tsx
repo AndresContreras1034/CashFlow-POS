@@ -1,6 +1,8 @@
 import { useState, type ReactNode } from 'react';
 import brandLogo from '../../assets/mundo-de-sabores-logo.jpg';
 import { claimWorkerId } from '../../services/mobileApp.service';
+import { registerWorker } from '../../services/driveSync.service';
+import { builtInDriveCode } from '../../utils/driveLink';
 import { errorMessage } from '../../utils/audit';
 import { isMobileApp } from '../../utils/mobileMode';
 import { hasWorkerProfile, saveMobileBusiness, saveWorkerProfile } from '../../utils/workerProfile';
@@ -15,6 +17,8 @@ export function WorkerSetupGate({ children }: { children: ReactNode }) {
 
   const [loaded, setLoaded] = useState<WorkerSetup | null>(null);
   const [busy, setBusy] = useState(false);
+  const [name, setName] = useState('');
+  const [code, setCode] = useState(builtInDriveCode);
 
   if (ready) return <>{children}</>;
 
@@ -26,6 +30,19 @@ export function WorkerSetupGate({ children }: { children: ReactNode }) {
       saveWorkerProfile(setup.worker.id, setup.worker.name);
       if (setup.adminEmail) saveAdminEmail(setup.adminEmail);
       saveMobileBusiness({ name: setup.businessName, phone: setup.businessPhone });
+      setReady(true);
+    } catch (cause) {
+      setError(errorMessage(cause));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const registerByName = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      await registerWorker(name, code);
       setReady(true);
     } catch (cause) {
       setError(errorMessage(cause));
@@ -73,15 +90,44 @@ export function WorkerSetupGate({ children }: { children: ReactNode }) {
           </button>
         </form>
       ) : (
-        <form onSubmit={event => event.preventDefault()}>
+        <form
+          onSubmit={event => {
+            event.preventDefault();
+            void registerByName();
+          }}
+        >
           <img src={brandLogo} alt="Mundo de Sabores" />
           <h1>Configura tu celular</h1>
-          <p>
-            La app empieza a funcionar cuando tu administrador te crea como vendedor y te manda
-            tu archivo de configuración.
-          </p>
+          <p>{builtInDriveCode() ? 'Escribe tu nombre. Tu ID se asigna solo.' : 'Escribe tu nombre y pega el código de conexión que te envió el administrador. Tu ID se asigna solo.'}</p>
+          <label>
+            <span>Tu nombre</span>
+            <input
+              type="text"
+              autoComplete="name"
+              maxLength={100}
+              value={name}
+              onChange={event => setName(event.target.value)}
+            />
+          </label>
+          {!builtInDriveCode() && (
+            <label>
+              <span>Código de conexión</span>
+              <input
+                type="text"
+                autoComplete="off"
+                autoCapitalize="none"
+                spellCheck={false}
+                value={code}
+                onChange={event => setCode(event.target.value)}
+              />
+            </label>
+          )}
+          <button type="submit" disabled={busy || name.trim() === '' || code.trim() === ''}>
+            {busy ? 'Conectando…' : 'Conectar con Drive'}
+          </button>
+          {error && <p role="alert">{error}</p>}
           <label className="worker-setup-file">
-            <span>Cargar archivo de configuración</span>
+            <span>Tengo un archivo de configuración</span>
             <input
               type="file"
               accept=".json,application/json"
@@ -91,7 +137,6 @@ export function WorkerSetupGate({ children }: { children: ReactNode }) {
               }}
             />
           </label>
-          {error && <p role="alert">{error}</p>}
         </form>
       )}
     </main>
