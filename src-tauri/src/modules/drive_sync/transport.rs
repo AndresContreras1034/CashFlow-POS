@@ -23,4 +23,10 @@ pub trait SyncTransport: Send + Sync {
     fn move_verified(&self, from: &str, to: &str) -> Result<(), AppError>;
     /// Borra un archivo (limpieza del historial).
     fn remove(&self, relative_path: &str) -> Result<(), AppError>;
+    /// Si un archivo nunca se ve a medias (el script lo escribe de una vez), no hace
+    /// falta esperar dos revisiones iguales antes de leerlo. Una carpeta de Drive
+    /// para escritorio sí puede mostrarlo a medio copiar.
+    fn writes_are_atomic(&self) -> bool {
+        false
+    }
 }
