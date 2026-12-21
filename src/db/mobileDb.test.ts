@@ -92,6 +92,14 @@ describe('base de datos del celular', () => {
     expect(await db.listStores()).toHaveLength(1);
   });
 
+  it('no acumula inventarios viejos y conserva las ventas', async () => {
+    await sell(2);
+    for (let index = 0; index < 8; index += 1) await db.applyInventory(inventory(10));
+    const [row] = await sql.select<{ total: number }[]>('SELECT COUNT(*) AS total FROM snapshots');
+    expect(row.total).toBe(3);
+    expect(await db.listSales()).toHaveLength(1);
+  });
+
   it('devuelve en la jornada el id del último inventario cargado', async () => {
     await db.applyInventory({ ...inventory(10), snapshot_id: 'viejo' });
     await db.applyInventory({ ...inventory(10), snapshot_id: 'nuevo' });
