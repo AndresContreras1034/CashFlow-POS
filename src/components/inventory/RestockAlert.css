@@ -1,0 +1,17 @@
+.restock-alert {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  border: 1px solid var(--warning);
+  border-left-width: 4px;
+  border-radius: 10px;
+  background: var(--warning-dim);
+  color: var(--text-primary);
+}
+
+.restock-alert-icon { color: var(--warning); font-size: 20px; line-height: 1; }
+.restock-alert-body { display: flex; flex: 1; min-width: 0; flex-direction: column; gap: 2px; font-size: 13px; }
+.restock-alert-body strong { font-size: 14px; }
+.restock-alert-names { color: var(--text-secondary); font-size: 12px; }
+.restock-alert .btn { flex-shrink: 0; border-color: var(--warning); color: var(--text-primary); }

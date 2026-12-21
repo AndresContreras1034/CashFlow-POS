@@ -53,7 +53,7 @@ export const StockSummaryCards: React.FC<StockSummaryCardsProps> = ({
       </div>
 
       {([
-        { key: 'low', label: 'Por reponer', count: lowCount, tone: 'low' },
+        { key: 'low', label: 'Bajo el mínimo', count: lowCount, tone: 'low' },
         { key: 'out_of_stock', label: 'Agotados', count: outCount, tone: 'out' },
       ] as const).map(card => (
         <button

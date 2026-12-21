@@ -19,7 +19,7 @@ import {
 } from '../../types';
 import { formatMoney } from '../../utils/format';
 import { StockSummaryCards } from '../../components/inventory/StockSummaryCards';
-import { NegativeStockAlert } from '../../components/inventory/NegativeStockAlert';
+import { RestockAlert } from '../../components/inventory/RestockAlert';
 import { ShortagesPanel } from '../../components/inventory/ShortagesPanel';
 import {
   listCategories,
@@ -214,7 +214,8 @@ export const Inventory: React.FC = () => {
       await createProduct(dto as CreateProductDto);
       setShowCreate(false);
       addToast('Producto creado correctamente', 'success');
-      await loadProducts(); // recargamos desde el backend para mantener paginación y total correctos
+      // Recargamos desde el backend: paginación, total y avisos de reposición.
+      await Promise.all([loadProducts(), loadLowStock(), loadInventoryValue()]);
     } catch (error) {
       addToast('No se pudo crear el producto', 'error');
     } finally {
@@ -229,7 +230,7 @@ export const Inventory: React.FC = () => {
       await updateProduct(editProduct.id, dto as UpdateProductDto);
       setEditProduct(null);
       addToast('Producto actualizado', 'success');
-      await loadProducts();
+      await Promise.all([loadProducts(), loadLowStock(), loadInventoryValue()]);
     } catch (error) {
       addToast('No se pudo actualizar el producto', 'error');
     } finally {
@@ -307,7 +308,7 @@ export const Inventory: React.FC = () => {
         </div>
       </div>
 
-      <NegativeStockAlert items={lowStock} onShow={() => setFilterStock('out_of_stock')} />
+      <RestockAlert items={lowStock} showAction={view !== 'shortages'} onShow={() => setView('shortages')} />
 
       <div className="filter-tabs inv-view-tabs" role="tablist" aria-label="Vista del inventario">
         <button
@@ -331,7 +332,11 @@ export const Inventory: React.FC = () => {
       </div>
 
       {view === 'shortages' ? (
-        <ShortagesPanel addToast={addToast} onChanged={loadAll} />
+        <ShortagesPanel
+          addToast={addToast}
+          onChanged={loadAll}
+          pending={lowStock.filter(item => item.stock >= 0)}
+        />
       ) : (
       <>
       <StockSummaryCards
@@ -472,7 +477,7 @@ export const Inventory: React.FC = () => {
                             )}
                             {stats.low > 0 && (
                               <em className="inv-tag inv-tag--low">
-                                {stats.count > 1 ? `${stats.low} por reponer` : 'Por reponer'}
+                                {stats.count > 1 ? `${stats.low} bajo mínimo` : 'Bajo mínimo'}
                               </em>
                             )}
                             <strong>{stats.total.toLocaleString('es-CO')}</strong>

@@ -122,7 +122,7 @@ export const TOURS: TourDef[] = [
         element: '.stock-summary',
         title: 'Resumen y alertas',
         description:
-          'Cuánto vale tu inventario y qué falta. Toca “Por reponer” o “Agotados” para ver solo esos productos.',
+          'Cuánto vale tu inventario y qué falta. Toca “Bajo el mínimo” o “Agotados” para ver solo esos productos.',
         side: 'bottom',
       },
       {
@@ -139,7 +139,7 @@ export const TOURS: TourDef[] = [
         side: 'bottom',
       },
       {
-        element: '.filter-tabs',
+        element: '.inv-filters .filter-tabs',
         title: 'Activos / Inactivos',
         description:
           'Por defecto ves solo productos activos. Los inactivos no se venden pero conservan su historial.',
