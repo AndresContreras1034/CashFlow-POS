@@ -16,6 +16,8 @@ use super::transport::{sha256_hex, RemoteEntry, SyncTransport};
 use crate::errors::app_error::AppError;
 
 const TIMEOUT: Duration = Duration::from_secs(60);
+/// Lo más que acepta el script en un `batch`.
+const BATCH_MAX: usize = 25;
 
 pub struct RemoteScriptTransport {
     url: String,
@@ -165,6 +167,41 @@ impl SyncTransport for RemoteScriptTransport {
             .ok_or_else(|| internal("La respuesta del script no trae el contenido del archivo."))
     }
 
+    fn read_many(&self, paths: &[String]) -> Vec<Result<Vec<u8>, AppError>> {
+        let one_by_one = |paths: &[String]| paths.iter().map(|path| self.read(path)).collect::<Vec<_>>();
+        let mut out: Vec<Result<Vec<u8>, AppError>> = Vec::with_capacity(paths.len());
+        for chunk in paths.chunks(BATCH_MAX) {
+            let ops: Result<Vec<Value>, AppError> = chunk
+                .iter()
+                .map(|path| split_file(path).map(|(dir, name)| json!({ "command": "read", "path": dir, "name": name })))
+                .collect();
+            let results = ops
+                .and_then(|ops| self.call("batch", &[], json!({ "ops": ops })))
+                .and_then(|data| {
+                    data.get("results")
+                        .and_then(Value::as_array)
+                        .filter(|results| results.len() == chunk.len())
+                        .cloned()
+                        .ok_or_else(|| internal("La respuesta del script no trae los resultados."))
+                });
+            match results {
+                Ok(results) => out.extend(results.iter().map(|item| {
+                    if item.get("ok").and_then(Value::as_bool) == Some(true) {
+                        item.get("content")
+                            .and_then(Value::as_str)
+                            .map(|text| text.as_bytes().to_vec())
+                            .ok_or_else(|| internal("La respuesta del script no trae el contenido del archivo."))
+                    } else {
+                        Err(internal("Drive rechazó la lectura."))
+                    }
+                })),
+                // Script anterior sin `batch` (o respuesta rara): de una en una, como siempre.
+                Err(_) => out.extend(one_by_one(chunk)),
+            }
+        }
+        out
+    }
+
     fn write(&self, relative_path: &str, bytes: &[u8]) -> Result<(), AppError> {
         let (dir, name) = split_file(relative_path)?;
         // El script guarda texto: los archivos de la sincronización son JSON o texto.
@@ -196,7 +233,7 @@ impl SyncTransport for RemoteScriptTransport {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use super::super::testing::{fake_script, KEY};
+    use super::super::testing::{fake_script, fake_script_with, KEY};
     use std::io::{Read, Write};
     use std::net::TcpListener;
 
@@ -214,6 +251,26 @@ mod tests {
         t.remove("jornadas/V001/Jornada_1.json").unwrap();
         assert!(t.read("jornadas/V001/Jornada_1.json").is_err());
         assert_eq!(files.lock().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn lee_varios_juntos_con_batch_y_sin_batch_de_uno_en_uno() {
+        for with_batch in [true, false] {
+            let (url, _files) = fake_script_with(with_batch);
+            let t = RemoteScriptTransport::new(url, KEY).unwrap();
+            t.write("jornadas/V001/Perfil_V001.json", b"{\"a\":1}").unwrap();
+            t.write("jornadas/V002/Perfil_V002.json", b"{\"b\":2}").unwrap();
+            let paths = vec![
+                "jornadas/V001/Perfil_V001.json".to_string(),
+                "jornadas/V999/No_existe.json".to_string(),
+                "jornadas/V002/Perfil_V002.json".to_string(),
+            ];
+            let out = t.read_many(&paths);
+            assert_eq!(out.len(), 3, "batch={with_batch}");
+            assert_eq!(out[0].as_ref().unwrap(), b"{\"a\":1}");
+            assert!(out[1].is_err(), "una que falta no tumba las demás");
+            assert_eq!(out[2].as_ref().unwrap(), b"{\"b\":2}");
+        }
     }
 
     #[test]

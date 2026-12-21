@@ -12,6 +12,11 @@ pub const KEY: &str = "clave-secreta-de-prueba";
 
 /// Servidor falso con la misma lógica que `Codigo.gs`, en memoria.
 pub fn fake_script() -> (String, Arc<Mutex<BTreeMap<String, String>>>) {
+    fake_script_with(true)
+}
+
+/// Igual, pero con o sin el comando `batch` (un script anterior no lo tiene).
+pub fn fake_script_with(batch: bool) -> (String, Arc<Mutex<BTreeMap<String, String>>>) {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let url = format!("http://{}/exec", listener.local_addr().unwrap());
     let files: Arc<Mutex<BTreeMap<String, String>>> = Arc::default();
@@ -38,7 +43,7 @@ pub fn fake_script() -> (String, Arc<Mutex<BTreeMap<String, String>>>) {
                     break String::new();
                 }
             };
-            let reply = handle(&shared, &body);
+            let reply = handle(&shared, &body, batch);
             let _ = write!(
                 stream,
                 "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
@@ -50,10 +55,25 @@ pub fn fake_script() -> (String, Arc<Mutex<BTreeMap<String, String>>>) {
     (url, files)
 }
 
-fn handle(files: &Mutex<BTreeMap<String, String>>, body: &str) -> String {
+fn handle(files: &Mutex<BTreeMap<String, String>>, body: &str, batch: bool) -> String {
     let Ok(request) = serde_json::from_str::<Value>(body) else { return "<html>login</html>".into() };
     if request["key"] != KEY {
         return json!({ "ok": false, "error": "La clave de conexión no es válida." }).to_string();
+    }
+    if batch && request["command"] == "batch" {
+        let results: Vec<Value> = request["ops"]
+            .as_array()
+            .map(|ops| {
+                ops.iter()
+                    .map(|op| {
+                        let mut op = op.clone();
+                        op["key"] = json!(KEY);
+                        serde_json::from_str(&handle(files, &op.to_string(), false)).unwrap_or(Value::Null)
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        return json!({ "ok": true, "results": results }).to_string();
     }
     let dir: Vec<&str> = request["path"].as_array().unwrap().iter().filter_map(Value::as_str).collect();
     let name = request["name"].as_str().unwrap_or_default();
