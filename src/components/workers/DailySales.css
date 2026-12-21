@@ -83,3 +83,6 @@
   .sales-team button { grid-template-columns: 1fr auto 14px; }
   .sales-team .sales-meter, .sales-team small { display: none; }
 }
+
+.sales-invoice-scope { display: flex; align-items: center; gap: 8px; margin-left: auto; font-size: 12px; }
+.sales-invoice-scope select { padding: 7px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg-surface); color: var(--text-primary); font: inherit; }
