@@ -7,7 +7,7 @@ import { pickExistingDir, resolveUploadPath, safeId, type SyncFolder } from './d
 import { readStored, writeStored } from './mobileStorage';
 
 export const ADVANCES_DIR = 'avances';
-export const SYNC_EVERY_MS = 5 * 60_000;
+export const SYNC_EVERY_MS = 60_000;
 /** Un avance más viejo se ignora (celular perdido o reinstalado). */
 export const MAX_ADVANCE_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 
