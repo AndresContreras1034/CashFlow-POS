@@ -15,6 +15,7 @@ use crate::modules::suppliers::purchase_lists::{
     SetListStatusDto, UpdateItemDto, UpdatePurchaseListDto,
 };
 use crate::modules::suppliers::receive::{self, ReceiveListDto, ReceiveResult};
+use crate::modules::suppliers::shortages;
 use crate::modules::suppliers::{
     bulk::{self, BulkLinkResult, LinkableIds, LinkablePage},
     dto::{
@@ -260,6 +261,33 @@ pub async fn set_supplier_active(
         service::set_supplier_active(&pool, id, dto).await,
     )
     .await
+}
+
+#[tauri::command]
+pub async fn get_shortages(
+    pool: State<'_, DbPool>,
+    window_days: Option<i32>,
+    cover_days: Option<i32>,
+) -> Result<shortages::ShortageOverview, String> {
+    shortages::get_shortages(&pool, window_days, cover_days)
+        .await
+        .map_err(|error: AppError| error.to_string())
+}
+
+/// «Pedido hecho»: registra el pedido sin tocar el stock.
+#[tauri::command]
+pub async fn register_shortage_order(
+    pool: State<'_, DbPool>,
+    dto: shortages::RegisterOrderDto,
+) -> Result<shortages::RegisteredOrder, String> {
+    let context = FailureContext {
+        module: AuditModule::Suppliers,
+        action: "purchase_list_ordered_from_shortages",
+        entity_type: Some("purchase_list"),
+        entity_id: None,
+        actor: declared_actor(&dto.created_by),
+    };
+    finish(&pool, context, shortages::register_order(&pool, dto).await).await
 }
 
 #[tauri::command]

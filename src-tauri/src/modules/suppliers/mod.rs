@@ -10,3 +10,4 @@ pub mod repository;
 pub mod restock;
 pub mod router;
 pub mod service;
+pub mod shortages;

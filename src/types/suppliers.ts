@@ -296,3 +296,56 @@ export interface RestockFilterDto {
   window_days?: number;
   cover_days?: number;
 }
+
+// ---- Faltantes (stock negativo) ----
+export type ShortageTrend = 'growing' | 'steady' | 'stopped';
+
+export interface ShortageItem {
+  variant_id: number;
+  product_name: string;
+  brand: string | null;
+  attributes: unknown;
+  sku: string | null;
+  barcode: string | null;
+  category_name: string;
+  stock: number;
+  owed: number;
+  negative_since: string | null;
+  sold_7d: number;
+  sold_prev_7d: number;
+  sold_window: number;
+  trend: ShortageTrend;
+  on_order: number;
+  order_list_ids: number[];
+  recommended: number;
+  unit_cost: number | null;
+  supplier_id: number | null;
+  supplier_name: string | null;
+}
+
+export interface ShortageSummary {
+  products: number;
+  owed_units: number;
+  growing: number;
+  on_order_units: number;
+  to_order_units: number;
+  estimated_cost: number;
+  items_without_cost: number;
+}
+
+export interface ShortageOverview {
+  summary: ShortageSummary;
+  items: ShortageItem[];
+}
+
+export interface RegisterShortageOrderDto {
+  title?: string;
+  notes?: string;
+  items: { variant_id: number; quantity: number }[];
+  created_by?: string;
+}
+
+export interface RegisteredOrder {
+  list_id: number;
+  items: number;
+}
