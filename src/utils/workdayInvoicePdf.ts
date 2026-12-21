@@ -13,6 +13,9 @@ export {
   collectWorkdayInvoices, filterWorkdayInvoicesByDate,
 } from './workdayInvoices';
 
+/** Teléfonos de pedidos de la distribuidora: van arriba en todas las facturas. */
+const ORDER_PHONES = '3222600191 - 3118550045';
+
 const COLORS = {
   ink: [55, 55, 55] as const,
   border: [145, 145, 145] as const,
@@ -25,6 +28,8 @@ function customerDetails(workday: WorkdayExport, sale: WorkdaySale) {
   const planned = workday.route?.stops.find(stop => stop.customer_key === key);
   return {
     name: registered?.name ?? visit?.customer_name ?? planned?.customer_name ?? (key ? 'Cliente' : 'Consumidor final'),
+    phone: registered?.phone?.trim() || '—',
+    address: registered?.address?.trim() || '—',
     observation: sale.observations?.trim() || '',
   };
 }
@@ -78,7 +83,7 @@ function drawInvoice(
   invoice: WorkdayInvoice,
   orientation: InvoiceOrientation,
   startPage: boolean,
-  business: { name: string; phone: string },
+  business: { name: string },
 ) {
   if (!startPage) pdf.addPage('a4', orientation);
   const pageHeight = pdf.internal.pageSize.getHeight();
@@ -111,30 +116,31 @@ function drawInvoice(
     pdf.setFont('helvetica', 'normal');
   };
 
+  // El número de factura, muy pequeño, arriba del todo.
+  pdf.setTextColor(...COLORS.ink);
+  pdf.setFont('helvetica', 'normal');
+  pdf.setFontSize(6);
+  pdf.text(sale.invoice, right, margin - 4, { align: 'right' });
+
   pdf.addImage(logoData, 'JPEG', margin, y, 24, 16.4);
   const businessX = margin + 28;
-  // El número de factura y la fecha ocupan los últimos 40 mm.
-  const businessWidth = right - businessX - 40;
-  pdf.setTextColor(...COLORS.ink);
+  const businessWidth = right - businessX;
   pdf.setFont('helvetica', 'bold');
   let nameSize = 14;
   pdf.setFontSize(nameSize);
   while (nameSize > 9 && pdf.getTextWidth(business.name) > businessWidth) pdf.setFontSize(--nameSize);
   if (business.name) pdf.text((pdf.splitTextToSize(business.name, businessWidth) as string[])[0], businessX, y + 7);
-  pdf.setFont('helvetica', 'normal');
-  pdf.setFontSize(8);
-  if (business.phone) pdf.text(`Tel: ${business.phone}`, businessX, y + 13);
-  pdf.setFont('helvetica', 'bold');
-  pdf.setFontSize(11);
-  pdf.text(sale.invoice, right, y + 6, { align: 'right' });
-  pdf.setFont('helvetica', 'normal');
-  pdf.setFontSize(8);
-  pdf.text(formattedDate(sale.created_at), right, y + 12, { align: 'right' });
+  pdf.setFontSize(10);
+  pdf.text(ORDER_PHONES, businessX, y + 13);
   y += 20;
   line();
-  drawInlineField(pdf, 'CLIENTE', customer.name, margin, y + 6, contentWidth * 0.62);
-  drawInlineField(pdf, 'VENDEDOR', workday.worker.name, margin + contentWidth * 0.66, y + 6, contentWidth * 0.34);
-  y += 10;
+  const half = contentWidth * 0.5;
+  drawInlineField(pdf, 'FECHA DEL PEDIDO', formattedDate(sale.created_at), margin, y + 6, half);
+  drawInlineField(pdf, 'VENDEDOR', workday.worker.name || '—', margin + half, y + 6, half);
+  drawInlineField(pdf, 'CLIENTE', customer.name, margin, y + 12, half);
+  drawInlineField(pdf, 'CELULAR', customer.phone, margin + half, y + 12, half);
+  drawInlineField(pdf, 'DIRECCIÓN', customer.address, margin, y + 18, contentWidth);
+  y += 22;
   line();
   tableHeader();
 
@@ -191,7 +197,6 @@ export function createWorkdayInvoicesPdf(
   const business = {
     name: oneLine(settings?.business_name),
     address: oneLine(settings?.address),
-    phone: oneLine(settings?.phone),
   };
   invoices.forEach((invoice, index) => drawInvoice(pdf, invoice, orientation, index === 0, business));
   return pdf;
