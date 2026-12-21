@@ -25,7 +25,11 @@ export function getAssignedStores(
   assignments: StoreAssignments,
   workerId: string,
 ): RouteStore[] {
-  return stores
-    .filter(store => assignments[store.id] === workerId)
+  const own = stores.filter(store => assignments[store.id] === workerId);
+  const key = (store: RouteStore) => `${store.name}|${store.municipality}`.trim().toLocaleLowerCase('es');
+  const fromPc = new Set(own.filter(store => !store.id.startsWith('store-')).map(key));
+  // La tienda creada aquí vuelve del PC con su número: se muestra una sola vez.
+  return own
+    .filter(store => !store.id.startsWith('store-') || !fromPc.has(key(store)))
     .sort((a, b) => b.coordinates[0] - a.coordinates[0] || a.coordinates[1] - b.coordinates[1]);
 }

@@ -4,6 +4,7 @@ import type {
 } from '../types/workforce';
 import type { RouteStore } from './routeStores';
 import type { WorkerStoreReport } from './workerStoreReports';
+import type { VisitTiming } from './visitLog';
 
 export interface MobileSale {
   sale: SaleDetail;
@@ -19,6 +20,8 @@ export interface WorkdayInput {
   reports: WorkerStoreReport[];
   stores: RouteStore[];
   now: Date;
+  /** Llegadas y salidas marcadas; las ya enviadas solo dan la hora de llegada. */
+  timings?: VisitTiming[];
   /** `snapshot_id` del último inventario cargado, si lo trae. */
   catalogSnapshotId?: string;
 }
@@ -89,7 +92,7 @@ function groupBy<T>(items: T[], key: (item: T) => string): Map<string, T[]> {
 /** Las coordenadas de la tienda, para que el PC dibuje el recorrido. */
 function storeLocation(store: RouteStore | undefined) {
   const [latitude, longitude] = store?.coordinates ?? [];
-  return Number.isFinite(latitude) && Number.isFinite(longitude)
+  return Number.isFinite(latitude) && Number.isFinite(longitude) && (latitude !== 0 || longitude !== 0)
     ? { latitude: latitude!, longitude: longitude! }
     : null;
 }
@@ -99,20 +102,28 @@ function storeLocation(store: RouteStore | undefined) {
  * en el formato que lee "Recepción de jornadas" del administrador.
  */
 export function buildMobileWorkdays(
-  { worker, sales, reports, stores, now, catalogSnapshotId }: WorkdayInput,
+  { worker, sales, reports, stores, now, catalogSnapshotId, timings = [] }: WorkdayInput,
 ): WorkdayExport[] {
   const stamp = bogotaIso(now).slice(0, 19).replace(/\D/g, '');
   // Se agrupa por día en una sola pasada: con ventas atrasadas, filtrar todas
   // las ventas una vez por día volvía lento el cierre.
   const salesByDate = groupBy(sales, item => bogotaDate(item.sale.created_at));
   const reportsByDate = groupBy(reports, report => report.report_date);
-  const dates = [...new Set([...salesByDate.keys(), ...reportsByDate.keys()])].sort();
+  const timingsByDate = groupBy(timings, timing => bogotaDate(timing.arrivedAt));
+  const departuresByDate = groupBy(
+    timings.filter(timing => timing.departedAt && !timing.sent),
+    timing => bogotaDate(timing.arrivedAt),
+  );
+  const dates = [...new Set([...salesByDate.keys(), ...reportsByDate.keys(), ...departuresByDate.keys()])].sort();
 
   return dates.map((date): WorkdayExport => {
     const shiftId = `shift-${worker.id}-${date.replace(/-/g, '')}-${stamp}`;
     const daySales = salesByDate.get(date) ?? [];
     const dayReports = reportsByDate.get(date) ?? [];
+    const departures = departuresByDate.get(date) ?? [];
+    const dayTimings = timingsByDate.get(date) ?? [];
     const events = [
+      ...departures.map(timing => ({ storeId: timing.storeId as string | null, at: bogotaIso(timing.arrivedAt) })),
       ...daySales.map(item => ({ storeId: item.sale.store_id ?? null, at: bogotaIso(item.sale.created_at) })),
       ...dayReports.map(report => ({ storeId: report.store_id, at: reportTime(report) })),
     ].sort((a, b) => a.at.localeCompare(b.at));
@@ -122,11 +133,16 @@ export function buildMobileWorkdays(
       if (event.storeId && !firstByStore.has(event.storeId)) firstByStore.set(event.storeId, event.at);
     }
 
-    const visits: WorkdayVisit[] = [...firstByStore].map(([storeId, arrivedAt], index) => {
+    const visits: WorkdayVisit[] = [...firstByStore].map(([storeId, firstAt], index) => {
+      // La misma llegada en cada envío: así el PC sabe que es la misma visita.
+      const own = dayTimings.filter(item => item.storeId === storeId);
+      const timing = departures.find(item => item.storeId === storeId)
+        ?? own.find(item => !item.departedAt) ?? own[own.length - 1];
+      const arrivedAt = timing ? bogotaIso(timing.arrivedAt) : firstAt;
       const report = dayReports.find(item => item.store_id === storeId);
       const sold = daySales.some(item => item.sale.store_id === storeId && item.sale.status === 'completed');
       // Si hubo venta, ese es el resultado, aunque el informe dijera otra cosa.
-      const outcome = sold ? 'invoiced' : report?.outcome ?? 'no_sale';
+      const outcome = sold ? 'invoiced' : report?.outcome ?? timing?.outcome ?? 'no_sale';
       return {
         id: `visit-${shiftId}-${index + 1}`,
         sequence: index + 1,
@@ -134,12 +150,12 @@ export function buildMobileWorkdays(
         customer_key: customerKey(storeId),
         customer_name: stores.find(store => store.id === storeId)?.name ?? null,
         arrived_at: arrivedAt,
-        // El celular todavía no registra la salida; no se inventa.
-        departed_at: null,
+        // Solo la que marcó el vendedor; no se inventa.
+        departed_at: timing?.departedAt ? bogotaIso(timing.departedAt) : null,
         checkin_method: 'manual',
         location: storeLocation(stores.find(store => store.id === storeId)),
         outcome,
-        no_sale_reason: outcome === 'no_sale' ? report?.no_sale_reason ?? 'other' : null,
+        no_sale_reason: outcome === 'no_sale' ? report?.no_sale_reason ?? timing?.noSaleReason ?? 'other' : null,
         notes: report?.notes.trim() || null,
       };
     });
@@ -168,7 +184,9 @@ export function buildMobileWorkdays(
 
     const completed = workdaySales.filter(sale => sale.status === 'completed');
     // El cierre debe ser posterior a la apertura, incluso con un solo registro.
-    const closedAt = bogotaIso(new Date(Date.parse(events[events.length - 1].at) + 60_000));
+    const ends = [...events.map(event => event.at), ...visits.flatMap(visit => visit.departed_at ?? [])];
+    const closedAt = bogotaIso(new Date(Math.max(...ends.map(end => Date.parse(end))) + 60_000));
+    const openedAt = [events[0].at, ...visits.map(visit => visit.arrived_at)].sort()[0];
 
     return {
       schema_version: 1,
@@ -179,7 +197,7 @@ export function buildMobileWorkdays(
       route: null,
       shift: {
         id: shiftId,
-        opened_at: events[0].at,
+        opened_at: openedAt,
         closed_at: closedAt,
         timezone: 'America/Bogota',
         start_location: null,

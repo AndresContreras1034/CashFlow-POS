@@ -501,7 +501,7 @@ export const TRAINING_MODULES: TrainingModule[] = [
     lessons: [
       {
         title: 'Elige la tienda',
-        body: 'Antes de registrar una venta debes elegir la tienda a la que se la vendes, entre las que tienes asignadas. Sin tienda, la app no deja confirmar.',
+        body: 'Antes de vender eliges la tienda, entre las que tienes asignadas. Si la venta es de paso, toca «Vender sin cliente».',
       },
       {
         title: 'Agrega productos',

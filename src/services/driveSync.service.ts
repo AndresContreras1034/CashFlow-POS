@@ -4,6 +4,7 @@ import { uploadPath, resolveUploadPath,
   SYNC_ROOT, safeId, enqueue, newestFile, flushQueue, loadQueue, looksLikeSyncFolder, pickExistingDir, stripDuplicateSuffix, loadSyncState, patchSyncState, pullFromFolder, saveQueue, signedContent,
   type FlushResult, type FolderEntry, type PullResult, type SyncFolder,
 } from '../utils/driveSync';
+import { pendingDepartures } from '../utils/visitLog';
 import { shareLocation } from '../utils/location';
 import { buildLiveDay, colombiaDay } from '../utils/liveDay';
 import { notify } from '../utils/notifications';
@@ -170,9 +171,15 @@ export async function registerWorker(rawName: string, code: string): Promise<{ i
 
   const dirs = (await folder.list(['jornadas'])).filter(entry => entry.isDir);
   const wanted = sameName(name);
+  /** Carpetas reservadas que quedaron vacías porque el registro no terminó. */
+  const unused: number[] = [];
   for (const dir of dirs.slice(0, 50)) {
     const id = stripDuplicateSuffix(dir.name);
-    const profile = (await folder.list(['jornadas', dir.name])).find(f => !f.isDir && f.name === `Perfil_${id}.json`);
+    const files = await folder.list(['jornadas', dir.name]);
+    const number = autoIdNumber(dir.name);
+    if (files.length === 0 && number !== null && dir.name === formatAutoId(number)
+      && !pcDirs.some(item => item.name === dir.name)) unused.push(number);
+    const profile = files.find(f => !f.isDir && f.name === `Perfil_${id}.json`);
     if (!profile) continue;
     try {
       const data = JSON.parse(await folder.read(['jornadas', dir.name], profile.name)) as { name?: unknown };
@@ -186,13 +193,16 @@ export async function registerWorker(rawName: string, code: string): Promise<{ i
     }
   }
   const last = [...dirs, ...pcDirs].reduce((max, dir) => Math.max(max, autoIdNumber(dir.name) ?? 0), 0);
+  // Primero las vacías, para no gastar un número en cada intento.
   // 'exists': otro celular reservó ese número entre la lista y la escritura; se toma el siguiente.
-  let next = last + 1;
-  let id = formatAutoId(next);
-  while (await folder.write(['jornadas', id], `Perfil_${id}.json`, JSON.stringify({ format: 'cashflow-worker-profile', id, name }, null, 2)) === 'exists') {
-    if (next > last + 20) throw new Error('No se pudo reservar un ID. Intenta de nuevo.');
-    id = formatAutoId(++next);
+  const candidates = [...unused.sort((a, b) => a - b), ...Array.from({ length: 20 }, (_, index) => last + 1 + index)];
+  let id = '';
+  for (const number of candidates) {
+    const free = formatAutoId(number);
+    const profile = JSON.stringify({ format: 'cashflow-worker-profile', id: free, name }, null, 2);
+    if (await folder.write(['jornadas', free], `Perfil_${free}.json`, profile) !== 'exists') { id = free; break; }
   }
+  if (!id) throw new Error('No se pudo reservar un ID. Intenta de nuevo.');
   await claimWorkerId(id);
   saveWorkerProfile(id, name);
   return { id, name };
@@ -284,7 +294,7 @@ export function sendPending(): Promise<FlushResult | null> {
     }
     const reports = await listReports(id, colombiaDay(Date.now()));
     const pending = await getPendingSummary(reports);
-    if (pending.sales > 0 || pending.reports > 0) {
+    if (pending.sales > 0 || pending.reports > 0 || pendingDepartures().length > 0) {
       const workdays = await closeWorkday({ id, name, role: 'Vendedor de ruta' }, reports, await listStores(id));
       saveQueue(workdays.reduce(enqueueOne, loadQueue()));
       // El ID de cada envío lleva la hora al segundo: dos no pueden caer en el mismo.

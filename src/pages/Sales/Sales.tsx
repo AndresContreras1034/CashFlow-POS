@@ -31,6 +31,7 @@ import {
   removeHeld,
   type HeldSale,
 } from '../../utils/heldSales';
+import { StorePicker } from '../../components/sales/StorePicker';
 import './Sales.css';
 
 function attributesLabel(attrs: Record<string, string>) {
@@ -48,7 +49,7 @@ export default function Sales() {
     [stores, assignments],
   );
   const [selectedStoreId, setSelectedStoreId] = useState('');
-  /** Solo cuando no hay ninguna tienda asignada. */
+  /** Venta de paso, sin tienda ni cliente. */
   const [withoutStore, setWithoutStore] = useState(false);
   const [scanValue, setScanValue] = useState('');
   const [searchResults, setSearchResults] = useState<VariantWithProduct[]>([]);
@@ -573,8 +574,8 @@ export default function Sales() {
       setError('Agrega al menos un producto al carrito');
       return;
     }
-    if (phone && !selectedStore && !(withoutStore && assignedStores.length === 0)) {
-      setError('Selecciona una tienda asignada antes de registrar la venta.');
+    if (phone && !selectedStore && !withoutStore) {
+      setError('Escoge una tienda o «Vender sin cliente».');
       return;
     }
     submittingRef.current = true;
@@ -670,7 +671,7 @@ export default function Sales() {
 
   const selectedNote = assignedStores.find(store => store.id === selectedStoreId)?.notes;
 
-  if (phone && !selectedStore && !(withoutStore && assignedStores.length === 0)) {
+  if (phone && !selectedStore && !withoutStore) {
     return (
       <div className="sales-page sales-where">
         {lastSaleId && (
@@ -679,18 +680,11 @@ export default function Sales() {
           </div>
         )}
         <h1>¿A qué lugar vas a hacer la venta?</h1>
-        {assignedStores.map(store => (
-          <button type="button" key={store.id} onClick={() => setSelectedStoreId(store.id)}>
-            <strong>{store.name}</strong>
-            <span>{[store.address, store.municipality].filter(Boolean).join(' · ')}</span>
-          </button>
-        ))}
-        {assignedStores.length === 0 && (
-          <>
-            <p>No tienes tiendas. Créala en Visitas para que la venta quede a su nombre.</p>
-            <button type="button" onClick={() => setWithoutStore(true)}><strong>Vender sin tienda</strong></button>
-          </>
+        <button type="button" onClick={() => setWithoutStore(true)}><strong>Vender sin cliente</strong></button>
+        {assignedStores.length > 0 && (
+          <StorePicker stores={assignedStores} workerId={getWorkerProfile().id} onSelect={setSelectedStoreId} />
         )}
+        {assignedStores.length === 0 && <p>No tienes tiendas. Créala en Visitas para que la venta quede a su nombre.</p>}
       </div>
     );
   }
@@ -756,7 +750,7 @@ export default function Sales() {
             <span>Vendiendo en</span>
             <button type="button" className="sales-store-current" disabled={confirming}
               onClick={() => { setSelectedStoreId(''); setWithoutStore(false); }}>
-              <strong>{selectedStore?.name ?? 'Sin tienda'}</strong>
+              <strong>{selectedStore?.name ?? 'Sin cliente'}</strong>
               <em>Cambiar</em>
             </button>
             {selectedNote && <small className="store-note">{selectedNote}</small>}

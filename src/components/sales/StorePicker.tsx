@@ -1,0 +1,121 @@
+import { useEffect, useMemo, useState } from 'react';
+import { leaveStore, listReports, listSales } from '../../services/mobileApp.service';
+import { arrive, currentVisit } from '../../utils/visitLog';
+import { clockTime } from '../../utils/workday';
+import { bogotaIso } from '../../utils/mobileWorkday';
+import { colombiaDay } from '../../utils/liveDay';
+import type { RouteStore } from '../../utils/routeStores';
+import { pickStores } from '../../utils/storePicker';
+
+/** Con pocas tiendas se ven todas de un vistazo y el buscador sobra. */
+const SEARCH_FROM = 6;
+
+interface Props {
+  stores: RouteStore[];
+  workerId: string;
+  onSelect: (storeId: string) => void;
+}
+
+export function StorePicker({ stores, workerId, onSelect }: Props) {
+  const [query, setQuery] = useState('');
+  const [municipality, setMunicipality] = useState('');
+  const [visited, setVisited] = useState<ReadonlySet<string>>(new Set());
+
+  useEffect(() => {
+    let current = true;
+    const today = colombiaDay(Date.now());
+    void Promise.all([
+      listSales({ status: 'completed', date_from: today, date_to: today, page_size: 500 }),
+      listReports(workerId, today),
+    ]).then(([sales, reports]) => {
+      if (!current) return;
+      setVisited(new Set([
+        ...sales.data.flatMap(sale => sale.store_id ? [sale.store_id] : []),
+        ...reports.filter(report => report.report_date === today).map(report => report.store_id),
+      ]));
+    }).catch(() => { /* La marca es informativa; se puede vender igual. */ });
+    return () => { current = false; };
+  }, [workerId]);
+
+  const [open, setOpen] = useState(() => currentVisit());
+  const openStore = stores.find(store => store.id === open?.storeId);
+
+  const select = (storeId: string) => {
+    arrive(storeId);
+    onSelect(storeId);
+  };
+
+  const leave = async (storeId: string) => {
+    const today = colombiaDay(Date.now());
+    // Se consulta al salir: la venta puede haberse registrado hace un momento.
+    const [sales, reports] = await Promise.all([
+      listSales({ status: 'completed', date_from: today, date_to: today, page_size: 500 }),
+      listReports(workerId, today),
+    ]);
+    const report = reports.find(item => item.report_date === today && item.store_id === storeId);
+    // Solo lo vendido en esta visita: pudo haber comprado en una anterior.
+    const since = Date.parse(open?.arrivedAt ?? '');
+    const sold = sales.data.some(sale => sale.store_id === storeId && Date.parse(sale.created_at) >= since);
+    const outcome = sold ? 'invoiced' : report?.outcome ?? 'no_sale';
+    leaveStore(storeId, { outcome, noSaleReason: outcome === 'no_sale' ? report?.no_sale_reason ?? 'other' : null });
+    setOpen(currentVisit());
+  };
+
+  const municipalities = useMemo(
+    () => [...new Set(stores.map(store => store.municipality).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'es')),
+    [stores],
+  );
+  const shown = useMemo(
+    () => pickStores(stores, { query, municipality, visited }),
+    [stores, query, municipality, visited],
+  );
+  const done = stores.filter(store => visited.has(store.id)).length;
+
+  return (
+    <>
+      {open && openStore && (
+        <div className="sales-where-open">
+          <span>Estás en <strong>{openStore.name}</strong> desde las {clockTime(bogotaIso(open.arrivedAt))}</span>
+          <button type="button" onClick={() => void leave(open.storeId)}>Ya salí</button>
+        </div>
+      )}
+      {stores.length >= SEARCH_FROM && (
+        <div className="sales-where-tools">
+          <input
+            type="search"
+            className="form-input"
+            placeholder="Buscar tienda o dirección"
+            aria-label="Buscar tienda o dirección"
+            value={query}
+            onChange={event => setQuery(event.target.value)}
+          />
+          {municipalities.length > 1 && (
+            <div className="sales-where-chips" role="group" aria-label="Filtrar por municipio">
+              {['', ...municipalities].map(name => (
+                <button type="button" key={name} aria-pressed={municipality === name} onClick={() => setMunicipality(name)}>
+                  {name || 'Todos'}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+      <p className="sales-where-count" aria-live="polite">
+        {shown.length === stores.length ? `${stores.length} tiendas` : `${shown.length} de ${stores.length}`}
+        {done > 0 && ` · ${done} atendidas hoy`}
+      </p>
+      <ul className="sales-where-list">
+        {shown.map(store => (
+          <li key={store.id}>
+            <button type="button" onClick={() => select(store.id)}>
+              <strong>{store.name}</strong>
+              {visited.has(store.id) && <em>Atendida</em>}
+              <span>{[store.address, store.municipality].filter(Boolean).join(' · ')}</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+      {shown.length === 0 && <p>No hay tiendas con esa búsqueda.</p>}
+    </>
+  );
+}
