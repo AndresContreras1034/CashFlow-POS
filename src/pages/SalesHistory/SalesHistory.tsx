@@ -1,4 +1,5 @@
 import { useEffect, useState, useCallback, useRef } from 'react';
+import { useImportTick } from '../../hooks/useImportTick';
 import { todayInTimeZone } from '../../utils/debts';
 import { fileName } from '../../utils/fileNames';
 import { save } from '@tauri-apps/plugin-dialog';
@@ -116,9 +117,10 @@ export default function SalesHistory() {
     }
   }, [applied, page, ensureNames]);
 
+  const importTick = useImportTick();
   useEffect(() => {
     load();
-  }, [load]);
+  }, [load, importTick]);
 
   function applyFilters(e: React.FormEvent) {
     e.preventDefault();

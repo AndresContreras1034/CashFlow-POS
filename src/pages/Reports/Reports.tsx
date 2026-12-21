@@ -1,4 +1,5 @@
 import { lazy, Suspense, useState } from 'react';
+import { useImportTick } from '../../hooks/useImportTick';
 import type { ReportFilter } from '../../types/reports';
 import { useSettings } from '../../context/AppContext';
 import { WorkerSalesTab } from '../../components/reports/WorkerSalesTab';
@@ -53,6 +54,7 @@ export default function Reports() {
     compare_previous: true,
     compare_year_over_year: false,
   }));
+  const importTick = useImportTick();
   const [activeTab, setActiveTab] = useState<'summary' | 'products' | 'inventory' | 'payables' | 'workers'>('summary');
   const [categoryId, setCategoryId] = useState<number | null>(null);
   const [rankBy, setRankBy] = useState<'units' | 'revenue' | 'profit'>('revenue');
@@ -217,7 +219,7 @@ export default function Reports() {
           className="reports-tab-panel"
         >
           <Suspense fallback={<p className="reports-empty">Cargando resumen…</p>}>
-            <DashboardTab filter={filter} />
+            <DashboardTab key={importTick} filter={filter} />
           </Suspense>
         </div>
       ) : activeTab === 'products' ? (
@@ -229,6 +231,7 @@ export default function Reports() {
         >
           <Suspense fallback={<p className="reports-empty">Cargando productos…</p>}>
             <ProductsTab
+              key={importTick}
               filter={filter}
               categoryId={categoryId}
               onCategoryIdChange={setCategoryId}
@@ -248,6 +251,7 @@ export default function Reports() {
         >
           <Suspense fallback={<p className="reports-empty">Cargando inventario…</p>}>
             <InventoryTab
+              key={importTick}
               filter={filter}
               categoryId={inventoryCategoryId}
               onCategoryIdChange={setInventoryCategoryId}
@@ -265,6 +269,7 @@ export default function Reports() {
         >
           <Suspense fallback={<p className="reports-empty">Cargando obligaciones…</p>}>
             <PayablesTab
+              key={importTick}
               filter={filter}
               creditorLimit={creditorLimit}
               onCreditorLimitChange={setCreditorLimit}
@@ -280,7 +285,7 @@ export default function Reports() {
           aria-labelledby="reports-tab-workers"
           className="reports-tab-panel"
         >
-          <WorkerSalesTab />
+          <WorkerSalesTab key={importTick} />
         </div>
       )}
     </div>

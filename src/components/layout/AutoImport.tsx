@@ -12,7 +12,7 @@ export function AutoImport() {
 
   const check = useCallback(async () => {
     try {
-      const result = await runAutoImport();
+      const result = await runAutoImport(false);
       setBlocked(result.blocked);
       if (result.saved > 0 || result.problems.length > 0) {
         setMessage(
