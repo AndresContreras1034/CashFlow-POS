@@ -50,23 +50,11 @@ export function pickExistingDir(entries: FolderEntry[], wanted: string): FolderE
 }
 
 /**
- * Antes de crear la carpeta del vendedor, lista de nuevo (Drive puede tener la lista
- * en caché), reintenta una vez tras una breve espera y reutiliza la que exista.
- * Devuelve la ruta con el nombre real de la carpeta; solo conserva el nombre pedido si de verdad no existe.
+ * La ruta de subida tal cual. El script de Drive busca la carpeta por su nombre y la crea
+ * una sola vez (con candado), así que ya no hay que listar antes ni esperar por duplicadas.
  */
-export async function resolveUploadPath(
-  folder: SyncFolder, path: string[], retryDelayMs = 1500,
-): Promise<string[]> {
-  const resolved: string[] = [];
-  for (const segment of path) {
-    let found = pickExistingDir(await folder.list(resolved), segment);
-    if (!found && retryDelayMs >= 0) {
-      await new Promise(resolve => setTimeout(resolve, retryDelayMs));
-      found = pickExistingDir(await folder.list(resolved), segment);
-    }
-    resolved.push(found?.name ?? segment);
-  }
-  return resolved;
+export async function resolveUploadPath(_folder: SyncFolder, path: string[], _retryDelayMs?: number): Promise<string[]> {
+  return [...path];
 }
 
 export const uploadPath = (workerId: string): string[] => ['jornadas', safeId(workerId)];
@@ -270,14 +258,29 @@ export interface Download {
   content: string;
 }
 
+/** Lo último leído de cada archivo: si Drive informa la misma fecha y tamaño, no se vuelve a bajar. */
+const readCache = new Map<string, { lastModified: number; size: number; content: string }>();
+
 /** Primer archivo con ese prefijo, buscando de la carpeta más específica a la general. */
 export async function findLatest(folder: SyncFolder, paths: string[][], prefix: string): Promise<Download | null> {
   for (const path of paths) {
     const entry = newestFile(await folder.list(path), prefix);
-    if (entry) return { path, name: entry.name, content: await folder.read(path, entry.name) };
+    if (!entry) continue;
+    const key = `${path.join('/')}/${entry.name}`;
+    const cached = readCache.get(key);
+    // Sin fecha (0) no se confía: se baja siempre.
+    if (cached && entry.lastModified > 0 && cached.lastModified === entry.lastModified && cached.size === entry.size) {
+      return { path, name: entry.name, content: cached.content };
+    }
+    const content = await folder.read(path, entry.name);
+    readCache.set(key, { lastModified: entry.lastModified, size: entry.size, content });
+    return { path, name: entry.name, content };
   }
   return null;
 }
+
+/** Solo para las pruebas. */
+export const clearReadCache = (): void => readCache.clear();
 
 /**
  * Huella del archivo (FNV-1a de 32 bits). El `snapshot_id` del PC identifica el catálogo de

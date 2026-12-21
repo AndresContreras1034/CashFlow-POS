@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { WorkdayExport } from '../types/workforce';
 import {
-  safeId, backoffMs, configPaths, contentKey, pickExistingDir, resolveUploadPath, stripDuplicateSuffix, uploadStatusText, enqueue, findLatest, flushQueue, inventoryPaths, loadQueue, newestFile, pullFromFolder, saveQueue,
+  safeId, backoffMs, configPaths, contentKey, pickExistingDir, resolveUploadPath, stripDuplicateSuffix, uploadStatusText, enqueue, findLatest, flushQueue, inventoryPaths, loadQueue, newestFile, pullFromFolder, clearReadCache, saveQueue,
   signedContent, syncFileName, uploadPath, workdaySyncName, type FolderEntry, type SyncFolder,
 } from './driveSync';
 
@@ -328,22 +328,34 @@ describe('carpeta del vendedor ya existente o duplicada', () => {
     expect(await resolveUploadPath(folder, ['jornadas', 'w-1'], 0)).toEqual(['jornadas', 'w-1']);
   });
 
-  it('reintenta una vez cuando el primer listado está desactualizado', async () => {
-    const stale = dirFolder([[dir('jornadas')], [], [dir('w-1 (1)', 3)]]);
-    expect(await resolveUploadPath(stale.folder, ['jornadas', 'w-1'], 0)).toEqual(['jornadas', 'w-1 (1)']);
-    expect(stale.calls()).toBe(3);
-  });
-
   it('solo conserva el nombre pedido si de verdad no existe', async () => {
     const { folder } = dirFolder([[dir('jornadas')], []]);
     expect(await resolveUploadPath(folder, ['jornadas', 'w-1'], 0)).toEqual(['jornadas', 'w-1']);
   });
 
-  it('flushQueue escribe dentro de la carpeta reutilizada', async () => {
+  it('flushQueue sube directo, sin listar carpetas antes (el script resuelve el nombre)', async () => {
     saveQueue(enqueue([], workday('abcdef12-1')));
-    const { folder, written } = dirFolder([[dir('jornadas')], [dir('w-1 (1)', 3)]]);
+    const { folder, written, calls } = dirFolder([[dir('jornadas')], [dir('w-1 (1)', 3)]]);
     await flushQueue(folder, async () => 'x', { retryDelayMs: 0 });
-    expect(written).toEqual([['jornadas', 'w-1 (1)']]);
+    expect(written).toEqual([['jornadas', 'w-1']]);
+    expect(calls()).toBe(0);
+  });
+
+  it('findLatest no vuelve a bajar un archivo que Drive informa igual (misma fecha y tamaño)', async () => {
+    clearReadCache();
+    let reads = 0;
+    let stamp = 1000;
+    const folder: SyncFolder = {
+      async list() { return [{ name: 'Inventario_2026-12-21_10-00.json', isDir: false, lastModified: stamp, size: 5 }]; },
+      async read() { reads += 1; return `{"v":${reads}}`; },
+      async write() { return 'created'; },
+    };
+    expect((await findLatest(folder, [['inventario']], 'Inventario_'))?.content).toBe('{"v":1}');
+    expect((await findLatest(folder, [['inventario']], 'Inventario_'))?.content).toBe('{"v":1}');
+    expect(reads).toBe(1);
+    stamp = 2000; // el PC lo reescribió en el mismo minuto
+    expect((await findLatest(folder, [['inventario']], 'Inventario_'))?.content).toBe('{"v":2}');
+    expect(reads).toBe(2);
   });
 });
 
