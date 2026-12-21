@@ -1,7 +1,7 @@
 use super::barcode::ean13_check_digit;
 use super::dto::LabelData;
 use super::export::format_attributes;
-use crate::modules::billing::ticket::format_money;
+use crate::types::money::format_money;
 
 const COLS: usize = 32;
 pub const MAX_COPIES: u32 = 100;

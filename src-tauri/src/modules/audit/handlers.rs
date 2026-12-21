@@ -3,7 +3,7 @@ use uuid::Uuid;
 
 use crate::db::DbPool;
 use crate::modules::audit::{dto::AuditEventFilterDto, models::AuditEvent, service};
-use crate::modules::inventory::dto::PaginatedResponse;
+use crate::types::pagination::PaginatedResponse;
 
 #[tauri::command]
 pub async fn list_audit_events(

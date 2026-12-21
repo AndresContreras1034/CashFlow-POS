@@ -733,7 +733,7 @@ pub async fn print_variant_labels(
     let bytes =
         super::label::build_labels(&data, copies).map_err(|error| AppError::validation(&error))?;
 
-    crate::modules::billing::printer::print_raw(pool, &bytes)
+    crate::printing::print_raw(pool, &bytes)
         .await
         .map_err(|error| AppError::internal(&error))
 }

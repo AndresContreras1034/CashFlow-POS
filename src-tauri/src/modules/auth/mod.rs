@@ -12,5 +12,6 @@ pub mod handlers;
 pub mod password;
 pub mod repository;
 pub mod router;
-pub mod session;
+/// Vive en la raíz para que `audit` no dependa de `auth`.
+pub use crate::session;
 pub mod throttle;

@@ -4,7 +4,7 @@ use serde_json::Value as JsonValue;
 use uuid::Uuid;
 
 use crate::modules::audit::models::{AuditCategory, AuditModule, AuditOutcome};
-use crate::modules::inventory::dto::SortDir;
+use crate::types::pagination::SortDir;
 
 // ============================================================
 // ESCRITURA
