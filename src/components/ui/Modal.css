@@ -50,6 +50,8 @@
   padding: 0 4px;
   transition: color var(--transition);
 }
-.modal-close:hover { color: var(--text-primary); }
+.modal-close:hover { color: var(--text-primary); background: var(--bg-hover); }
+.modal-close { min-width: 32px; min-height: 32px; border-radius: 6px; display: inline-flex; align-items: center; justify-content: center; }
+.modal-panel:focus { outline: none; }
 
 .modal-body { padding: 20px 22px; overflow-y: auto; }

@@ -152,3 +152,18 @@
   color: var(--text-muted);
   font-size: 13.5px;
 }
+
+/* Foco visible con teclado en toda la app (baja especificidad: los estilos propios lo sustituyen). */
+:where(button, a, input, select, textarea, [tabindex]):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Respeta a quien pide menos movimiento. */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
