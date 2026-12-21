@@ -13,8 +13,32 @@ interface Props {
 
 const REFRESH_MS = 30_000;
 
-const when = (ms: number) =>
-  new Date(ms).toLocaleString('es-CO', { dateStyle: 'medium', timeStyle: 'short' });
+/** El celular avisa cada 5 minutos con la app abierta; el margen cubre lo que tarda Drive. */
+const ONLINE_MS = 12 * 60_000;
+
+const ago = (ms: number): string => {
+  const minutes = Math.max(0, Math.floor((Date.now() - ms) / 60_000));
+  if (minutes < 1) return 'hace un momento';
+  if (minutes < 60) return `hace ${minutes} min`;
+  const hours = Math.floor(minutes / 60);
+  return hours < 24 ? `hace ${hours} h` : `hace ${Math.floor(hours / 24)} d`;
+};
+
+/** Tras un día entero sin señal ya conviene llamar al vendedor. */
+const LOST_MS = 24 * 60 * 60_000;
+
+const toneOf = (phone: PhoneLink | undefined): string => {
+  if (!phone) return 'none';
+  const silent = Date.now() - phone.last_seen_ms;
+  return silent <= ONLINE_MS ? 'on' : silent <= LOST_MS ? 'off' : 'lost';
+};
+
+const status = (phone: PhoneLink | undefined): string => {
+  if (!phone) return 'Sin celular conectado';
+  return Date.now() - phone.last_seen_ms <= ONLINE_MS
+    ? `En línea · ${ago(phone.last_seen_ms)}`
+    : `Desconectado · última conexión ${ago(phone.last_seen_ms)}`;
+};
 
 /** Qué trabajadores tienen un celular conectado, y eliminar los que sobran. */
 export function PhoneLinks({ team, stores, onChanged }: Props) {
@@ -67,6 +91,10 @@ export function PhoneLinks({ team, stores, onChanged }: Props) {
   return (
     <section className="phone-links" aria-label="Celulares">
       <h2>Celulares</h2>
+      <p className="phone-links__summary">
+        {active.filter(worker => toneOf(phones.find(item => item.worker_id === worker.id)) === 'on').length}
+        {' de '}{active.length} en línea
+      </p>
       {message && <p role="status">{message}</p>}
       <ul>
         {active.map(worker => {
@@ -79,9 +107,13 @@ export function PhoneLinks({ team, stores, onChanged }: Props) {
                 <span className="phone-links__who">
                   <strong>{worker.name}</strong> <small>ID {worker.id} · {storeCount} tiendas</small>
                 </span>
-                <span className={phone ? 'phone-links__state phone-links__state--on' : 'phone-links__state'}>
-                  {phone ? `Sincronizado · última señal ${when(phone.last_seen_ms)}` : 'Sin celular conectado'}
+                <span
+                  className={`phone-links__state phone-links__state--${toneOf(phone)}`}
+                  title={phone ? new Date(phone.last_seen_ms).toLocaleString('es-CO') : undefined}
+                >
+                  <i aria-hidden="true" />{status(phone)}
                 </span>
+                {phone && storeCount === 0 && <span className="phone-links__hint">Sin tiendas asignadas</span>}
                 <button
                   type="button"
                   className="workers-button"
