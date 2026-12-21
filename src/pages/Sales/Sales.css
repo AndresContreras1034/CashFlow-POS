@@ -1049,3 +1049,44 @@
     transition: none;
   }
 }
+
+/* ============================================================
+   CELULAR (todo bajo .mobile-layout para no tocar el escritorio)
+   ============================================================ */
+
+/* Sin :has() (WebView antiguas) el catálogo quedaba dentro de una tarjeta blanca
+   y el botón del carrito tapaba el último producto. */
+.mobile-layout .sales-page .sales-card.sales-card--catalog {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.mobile-layout .sales-page.sales-page--cart { padding-bottom: 96px; }
+
+/* El botón es fijo respecto a la pantalla: en horizontal o tablet se salía de la app (768 px). */
+.mobile-layout .sales-page .sales-mobile-cart-trigger {
+  max-width: 744px;
+  margin: 0 auto;
+}
+
+/* Poco alto: celular acostado o teclado abierto. */
+@media (max-height: 500px) {
+  .mobile-layout .sales-page { gap: 8px; padding-top: 10px; }
+  .mobile-layout .sales-page .sales-page-heading { display: none; }
+  .mobile-layout .sales-page .sales-store-picker { margin-bottom: 8px; }
+  .mobile-layout .sales-page .sales-mobile-cart-trigger {
+    bottom: calc(var(--mobile-tabs-height, 64px) + 4px);
+    min-height: 44px;
+  }
+  /* Mientras se escribe, el botón no tapa los resultados (solo donde hay :has). */
+  .mobile-layout .sales-page .sales-card:has(.sales-scan-form input:focus) ~ .sales-mobile-cart-trigger { display: none; }
+}
+
+/* Con letra grande «Seguir vendiendo» ocupa dos líneas y tocaba el borde superior. */
+.mobile-layout .sales-page .sales-mobile-cart .sales-mobile-cart-header {
+  flex-shrink: 0;
+  padding-top: 6px;
+  padding-top: calc(env(safe-area-inset-top) + 6px);
+  padding-bottom: 6px;
+}
