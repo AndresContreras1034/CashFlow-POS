@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import { useImportTick } from '../../hooks/useImportTick';
 import { useSettings } from '../../context/AppContext';
 import { fileMoment, fileName } from '../../utils/fileNames';
 import { useNavigate } from 'react-router-dom';
@@ -198,15 +199,16 @@ export const Inventory: React.FC = () => {
     await Promise.all([loadCategories(), loadLowStock(), loadInventoryValue(), loadProducts()]);
   }, [loadCategories, loadLowStock, loadInventoryValue, loadProducts]);
 
+  const importTick = useImportTick();
   useEffect(() => {
     loadCategories();
     loadLowStock();
     loadInventoryValue();
-  }, [loadCategories, loadLowStock, loadInventoryValue]);
+  }, [loadCategories, loadLowStock, loadInventoryValue, importTick]);
 
   useEffect(() => {
     loadProducts();
-  }, [loadProducts]);
+  }, [loadProducts, importTick]);
 
   const handleCreate = async (dto: CreateProductDto | UpdateProductDto) => {
     setSaving(true);

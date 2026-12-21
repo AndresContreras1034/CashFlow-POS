@@ -283,6 +283,11 @@ function handle(request) {
   var admin = role(request) === 'admin';
   var path = (request.path || []).map(checkSegment);
   var command = request.command;
+  // La clave del celular va dentro del APK: no debe poder leer el historial de ventas ni los archivos viejos.
+  if (!admin && (command === 'list' || command === 'read') &&
+      (path[0] === 'procesadas' || (path[0] === 'inventario' && path[1] === 'archivo'))) {
+    throw new Error('Esa carpeta no es para el celular.');
+  }
   if (command === 'list') return { entries: listEntries(walk(path, false)) };
   if (command === 'read') {
     var folder = walk(path, false);

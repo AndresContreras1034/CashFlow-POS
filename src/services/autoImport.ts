@@ -30,9 +30,9 @@ export interface AutoImportResult {
 
 let running: Promise<AutoImportResult> | null = null;
 
-async function run(): Promise<AutoImportResult> {
+async function run(scan: boolean): Promise<AutoImportResult> {
   const result: AutoImportResult = { saved: 0, blocked: [], problems: [] };
-  await scanDriveNow();
+  if (scan) await scanDriveNow();
   const driveFiles = await fetchDriveFiles();
   if (driveFiles.length === 0) return result;
   const [board, team, inventory] = await Promise.all([loadWorkdayBoard(), listFieldWorkers(), getInventorySnapshot()]);
@@ -47,8 +47,10 @@ async function run(): Promise<AutoImportResult> {
     try {
       let inspection = await inspectWorkdayFile(payload!);
       // Se confía en el vendedor, no en la huella: el celular de alguien del equipo se vincula solo.
-      // Uno revocado a mano sí se pregunta, para poder bloquear un celular perdido.
-      if (!inspection.accepted && inspection.public_key && inspection.device_status !== 'revoked'
+      // Uno revocado a mano, o con otra clave que la ya vinculada, sí se pregunta: así nadie que
+      // conozca la clave del celular puede quitarle el vínculo al de verdad ni firmar en su nombre.
+      if (!inspection.accepted && inspection.public_key
+        && inspection.device_status !== 'revoked' && inspection.device_status !== 'key_mismatch'
         && team.some(worker => worker.id === workday.worker.id && worker.is_active)) {
         await trustDevice(inspection, workday.worker.name);
         inspection = await inspectWorkdayFile(payload!);
@@ -75,9 +77,9 @@ async function run(): Promise<AutoImportResult> {
   return result;
 }
 
-/** Una vuelta a la vez. */
-export function runAutoImport(): Promise<AutoImportResult> {
-  running ??= run().finally(() => { running = null; });
+/** Una vuelta a la vez. `scan: false` usa lo que el escaneo de fondo del PC ya encontró. */
+export function runAutoImport(scan = true): Promise<AutoImportResult> {
+  running ??= run(scan).finally(() => { running = null; });
   return running;
 }
 

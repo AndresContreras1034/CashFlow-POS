@@ -125,12 +125,22 @@ impl RemoteScriptTransport {
             .build()
             .map_err(|_| internal("No se pudo preparar la conexión con Drive."))?;
         // Cuerpo de texto sin cabeceras propias, como el celular: el script no atiende la consulta previa.
-        let text = client
-            .post(&self.url)
-            .body(body.to_string())
-            .send()
-            .and_then(|response| response.text())
-            .map_err(|_| internal("Sin conexión con Drive. Se reintentará."))?;
+        // Un corte breve de red no debe perder la vuelta: se reintenta dos veces con espera creciente.
+        let mut text = None;
+        for (attempt, wait_ms) in [0u64, 800, 2500].into_iter().enumerate() {
+            if wait_ms > 0 {
+                std::thread::sleep(std::time::Duration::from_millis(wait_ms));
+            }
+            match client.post(&self.url).body(body.to_string()).send().and_then(|response| response.text()) {
+                Ok(t) => {
+                    text = Some(t);
+                    break;
+                }
+                Err(_) if attempt < 2 => continue,
+                Err(_) => {}
+            }
+        }
+        let text = text.ok_or_else(|| internal("Sin conexión con Drive. Se reintentará."))?;
         let data: Value = serde_json::from_str(&text).map_err(|_| {
             internal("El script de Drive no respondió como se esperaba. Revisa que la implementación sea pública y esté al día.")
         })?;
