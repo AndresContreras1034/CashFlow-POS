@@ -2,7 +2,7 @@
  * Rechazos del PC: deja `rechazadas/<vendedor>/<archivo>.json` y al lado
  * `<archivo>.json.motivo.txt`. Aquí se leen solo los de jornadas aún sin confirmar.
  */
-import { PART_SUFFIX, safeId, uploadPath, workdaySyncName, type SyncFolder } from './driveSync';
+import { PART_SUFFIX, safeId, uploadPath, workdaySyncName, type FolderEntry, type SyncFolder } from './driveSync';
 import type { WorkdayExport } from '../types/workforce';
 
 export interface PcRejection {
@@ -41,16 +41,27 @@ const isNoteOf = (note: string, fileName: string): boolean => {
 
 export async function readRejections(folder: SyncFolder, workdays: WorkdayExport[]): Promise<PcRejection[]> {
   const found: PcRejection[] = [];
+  // Una lista por vendedor (no por jornada), todas a la vez.
+  const noteLists = new Map<string, Promise<FolderEntry[]>>();
+  for (const workday of workdays) {
+    const vendor = safeId(workday.worker.id);
+    if (noteLists.has(vendor)) continue;
+    const listing = folder.list(['rechazadas', vendor]);
+    listing.catch(() => undefined);
+    noteLists.set(vendor, listing);
+  }
+  const uploadLists = new Map<string, Promise<FolderEntry[]>>();
   for (const workday of workdays) {
     const fileName = workdaySyncName(workday);
     const vendor = safeId(workday.worker.id);
     const dir = ['rechazadas', vendor];
-    const notes = (await folder.list(dir))
+    const notes = ((await noteLists.get(vendor)) ?? [])
       .filter(entry => !entry.isDir && !entry.name.endsWith(PART_SUFFIX) && isNoteOf(entry.name, fileName))
       .sort((a, b) => b.lastModified - a.lastModified);
     if (notes.length === 0) continue;
     // Si ya se reenvió y el PC aún no lo revisa, no se repite el aviso viejo.
-    if ((await folder.list(uploadPath(workday.worker.id))).some(entry => entry.name === fileName)) continue;
+    if (!uploadLists.has(vendor)) uploadLists.set(vendor, folder.list(uploadPath(workday.worker.id)));
+    if ((await uploadLists.get(vendor) ?? []).some(entry => entry.name === fileName)) continue;
     const note = await folder.read(dir, notes[0].name);
     const reason = /^Motivo: (.*)$/m.exec(note)?.[1].trim() || 'sin detalle';
     found.push({

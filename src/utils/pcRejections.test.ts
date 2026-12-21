@@ -40,3 +40,17 @@ describe('rechazos del PC', () => {
     expect(await readRejections(folder({}), [workday])).toEqual([]);
   });
 });
+
+describe('lista por vendedor', () => {
+  it('con varias jornadas del mismo vendedor lista rechazadas y jornadas una sola vez', async () => {
+    const other = { export_id: 'exp-2', worker: { id: 'V001' }, shift: { opened_at: '2026-12-19T08:00:00' } } as WorkdayExport;
+    const lists: string[] = [];
+    const base = folder({
+      'rechazadas/V001': { [`${name}.motivo.txt`]: 'Motivo: x', [`${workdaySyncName(other)}.motivo.txt`]: 'Motivo: y' },
+    });
+    const counting: SyncFolder = { ...base, list: async path => { lists.push(path.join('/')); return base.list(path); } };
+    const found = await readRejections(counting, [workday, other]);
+    expect(found).toHaveLength(2);
+    expect(lists.sort()).toEqual(['jornadas/V001', 'rechazadas/V001']);
+  });
+});

@@ -18,8 +18,21 @@ export interface FolderEntry {
   size: number;
 }
 
+/** Una operación dentro de `batch` (mismo formato que manda el script de Drive). */
+export type BatchOp =
+  | { command: 'list'; path: string[] }
+  | { command: 'read'; path: string[]; name: string }
+  | { command: 'write'; path: string[]; name: string; content: string; replace?: boolean };
+
+/** Resultado de una operación: lo mismo que devolvería sola, o su error. */
+export type BatchResult =
+  | { ok: true; entries?: FolderEntry[]; content?: string; result?: 'created' | 'exists' }
+  | { ok: false; error: string };
+
 /** Lo mínimo que se le pide a la carpeta de sincronización (hoy, el script de Drive por HTTPS). */
 export interface SyncFolder {
+  /** Varias operaciones en una sola llamada (máximo 25 por llamada; las parte solas). Un error no tumba las demás. */
+  batch?(ops: BatchOp[]): Promise<BatchResult[]>;
   /** Lista una subcarpeta. Si no existe devuelve []. */
   list(path: string[]): Promise<FolderEntry[]>;
   read(path: string[], name: string): Promise<string>;
@@ -29,6 +42,21 @@ export interface SyncFolder {
    * Devuelve 'exists' si ya había un archivo con ese nombre (no se pisa).
    */
   write(path: string[], name: string, content: string, replace?: boolean): Promise<'created' | 'exists'>;
+}
+
+/** Ejecuta las operaciones una por una (como antes de existir `batch`); cada error queda en su resultado. */
+export async function runOpsOneByOne(folder: Pick<SyncFolder, 'list' | 'read' | 'write'>, ops: BatchOp[]): Promise<BatchResult[]> {
+  const results: BatchResult[] = [];
+  for (const op of ops) {
+    try {
+      if (op.command === 'list') results.push({ ok: true, entries: await folder.list(op.path) });
+      else if (op.command === 'read') results.push({ ok: true, content: await folder.read(op.path, op.name) });
+      else results.push({ ok: true, result: await folder.write(op.path, op.name, op.content, op.replace) });
+    } catch (cause) {
+      results.push({ ok: false, error: cause instanceof Error ? cause.message : String(cause) });
+    }
+  }
+  return results;
 }
 
 /** Carácter seguro para nombre de carpeta/archivo; el PC aplica la misma regla al buscar la carpeta. */
@@ -261,20 +289,28 @@ export interface Download {
 /** Lo último leído de cada archivo: si Drive informa la misma fecha y tamaño, no se vuelve a bajar. */
 const readCache = new Map<string, { lastModified: number; size: number; content: string }>();
 
+/** Lee un archivo; si Drive informa la misma fecha y tamaño que la última vez, no lo baja otra vez. */
+export async function readCached(folder: SyncFolder, path: string[], entry: FolderEntry): Promise<string> {
+  const key = `${path.join('/')}/${entry.name}`;
+  const cached = readCache.get(key);
+  // Sin fecha (0) no se confía: se baja siempre.
+  if (cached && entry.lastModified > 0 && cached.lastModified === entry.lastModified && cached.size === entry.size) {
+    return cached.content;
+  }
+  const content = await folder.read(path, entry.name);
+  readCache.set(key, { lastModified: entry.lastModified, size: entry.size, content });
+  return content;
+}
+
 /** Primer archivo con ese prefijo, buscando de la carpeta más específica a la general. */
-export async function findLatest(folder: SyncFolder, paths: string[][], prefix: string): Promise<Download | null> {
+export async function findLatest(
+  folder: SyncFolder, paths: string[][], prefix: string,
+  list: (path: string[]) => Promise<FolderEntry[]> = path => folder.list(path),
+): Promise<Download | null> {
   for (const path of paths) {
-    const entry = newestFile(await folder.list(path), prefix);
+    const entry = newestFile(await list(path), prefix);
     if (!entry) continue;
-    const key = `${path.join('/')}/${entry.name}`;
-    const cached = readCache.get(key);
-    // Sin fecha (0) no se confía: se baja siempre.
-    if (cached && entry.lastModified > 0 && cached.lastModified === entry.lastModified && cached.size === entry.size) {
-      return { path, name: entry.name, content: cached.content };
-    }
-    const content = await folder.read(path, entry.name);
-    readCache.set(key, { lastModified: entry.lastModified, size: entry.size, content });
-    return { path, name: entry.name, content };
+    return { path, name: entry.name, content: await readCached(folder, path, entry) };
   }
   return null;
 }
@@ -324,57 +360,81 @@ const message = (cause: unknown) => (cause instanceof Error ? cause.message : St
  */
 export async function pullFromFolder(folder: SyncFolder, deps: PullDeps): Promise<PullResult> {
   const result: PullResult = { inventory: 'missing', setup: 'missing', errors: [] };
-  try {
-    const file = await findLatest(folder, inventoryPaths(deps.workerId), 'Inventario_');
-    if (file) {
-      const raw: unknown = JSON.parse(file.content);
-      const snapshotId = (raw as { snapshot_id?: unknown } | null)?.snapshot_id;
-      if (typeof snapshotId === 'string') result.snapshotId = snapshotId;
-      result.inventoryName = file.name;
-      result.inventoryKey = contentKey(file.name, file.content);
-      // Mismo snapshot_id NO basta: no cambia aunque cambie el stock. Se compara también el archivo.
-      const sameFile = result.inventoryKey === (deps.lastInventoryKey?.() ?? null);
-      // Si la base del celular se vació (otro snapshot_id), se vuelve a aplicar aunque el archivo sea el mismo.
-      const sameSnapshot = typeof snapshotId !== 'string' || snapshotId === await deps.currentSnapshotId();
-      // Drive puede mostrar tarde un archivo viejo: no reemplaza a uno más nuevo.
-      const stamp = inventoryStamp(file.name);
-      const last = inventoryStamp(deps.lastInventoryName?.());
-      const older = stamp !== null && last !== null && stamp < last
-        && await deps.currentSnapshotId() !== undefined;
-      if (older || (sameFile && sameSnapshot)) {
-        result.inventory = 'unchanged';
-      } else {
-        result.generatedOn = (await deps.applyInventory(raw)).generatedOn;
-        result.inventory = 'applied';
-      }
+  // Todas las carpetas se listan a la vez (una sola llamada si la carpeta junta pedidos) y cada una una sola vez.
+  const listings = new Map<string, Promise<FolderEntry[]>>();
+  const list = (path: string[]): Promise<FolderEntry[]> => {
+    const key = path.join('/');
+    let listing = listings.get(key);
+    if (!listing) {
+      listing = folder.list(path);
+      listing.catch(() => undefined);
+      listings.set(key, listing);
     }
-  } catch (cause) {
-    result.inventory = 'error';
-    result.errors.push(`Inventario: ${message(cause)}`);
-  }
-  try {
-    // Varios vendedores pueden compartir carpeta: se toma el más reciente que sea de este.
-    search: for (const path of configPaths(deps.workerId)) {
-      const entries = (await folder.list(path))
-        .filter(entry => !entry.isDir && entry.name.startsWith('Configuracion_') && isJson(entry.name))
-        .sort((a, b) => b.lastModified - a.lastModified || b.name.localeCompare(a.name))
-        .slice(0, MAX_SETUP_CANDIDATES);
-      for (const entry of entries) {
-        try {
-          if (deps.applySetup(await folder.read(path, entry.name))) {
-            result.setup = 'applied';
-            break search;
-          }
-        } catch (cause) {
-          // Un archivo ajeno o dañado no impide leer el siguiente.
-          result.setup = 'error';
-          result.errors.push(`Configuración ${entry.name}: ${message(cause)}`);
+    return listing;
+  };
+  const paths = [...inventoryPaths(deps.workerId), ...configPaths(deps.workerId)];
+  for (const path of paths) void list(path);
+
+  const inventoryErrors: string[] = [];
+  const pullInventory = async (): Promise<void> => {
+    try {
+      const file = await findLatest(folder, inventoryPaths(deps.workerId), 'Inventario_', list);
+      if (file) {
+        const raw: unknown = JSON.parse(file.content);
+        const snapshotId = (raw as { snapshot_id?: unknown } | null)?.snapshot_id;
+        if (typeof snapshotId === 'string') result.snapshotId = snapshotId;
+        result.inventoryName = file.name;
+        result.inventoryKey = contentKey(file.name, file.content);
+        // Mismo snapshot_id NO basta: no cambia aunque cambie el stock. Se compara también el archivo.
+        const sameFile = result.inventoryKey === (deps.lastInventoryKey?.() ?? null);
+        // Si la base del celular se vació (otro snapshot_id), se vuelve a aplicar aunque el archivo sea el mismo.
+        const sameSnapshot = typeof snapshotId !== 'string' || snapshotId === await deps.currentSnapshotId();
+        // Drive puede mostrar tarde un archivo viejo: no reemplaza a uno más nuevo.
+        const stamp = inventoryStamp(file.name);
+        const last = inventoryStamp(deps.lastInventoryName?.());
+        const older = stamp !== null && last !== null && stamp < last
+          && await deps.currentSnapshotId() !== undefined;
+        if (older || (sameFile && sameSnapshot)) {
+          result.inventory = 'unchanged';
+        } else {
+          result.generatedOn = (await deps.applyInventory(raw)).generatedOn;
+          result.inventory = 'applied';
         }
       }
+    } catch (cause) {
+      result.inventory = 'error';
+      inventoryErrors.push(`Inventario: ${message(cause)}`);
     }
-  } catch (cause) {
-    result.setup = 'error';
-    result.errors.push(`Configuración: ${message(cause)}`);
-  }
+  };
+  const setupErrors: string[] = [];
+  const pullSetup = async (): Promise<void> => {
+    try {
+      // Varios vendedores pueden compartir carpeta: se toma el más reciente que sea de este.
+      search: for (const path of configPaths(deps.workerId)) {
+        const entries = (await list(path))
+          .filter(entry => !entry.isDir && entry.name.startsWith('Configuracion_') && isJson(entry.name))
+          .sort((a, b) => b.lastModified - a.lastModified || b.name.localeCompare(a.name))
+          .slice(0, MAX_SETUP_CANDIDATES);
+        for (const entry of entries) {
+          try {
+            if (deps.applySetup(await readCached(folder, path, entry))) {
+              result.setup = 'applied';
+              break search;
+            }
+          } catch (cause) {
+            // Un archivo ajeno o dañado no impide leer el siguiente.
+            result.setup = 'error';
+            setupErrors.push(`Configuración ${entry.name}: ${message(cause)}`);
+          }
+        }
+      }
+    } catch (cause) {
+      result.setup = 'error';
+      setupErrors.push(`Configuración: ${message(cause)}`);
+    }
+  };
+  // Inventario y configuración a la vez: sus lecturas también salen juntas.
+  await Promise.all([pullInventory(), pullSetup()]);
+  result.errors.push(...inventoryErrors, ...setupErrors);
   return result;
 }
