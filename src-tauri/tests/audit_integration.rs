@@ -34,6 +34,8 @@ fn customer_dto() -> CreateCustomerDto {
         phone: None,
         email: None,
         address: None,
+        latitude: None,
+        longitude: None,
         notes: None,
         created_by: Some("Ana".to_string()),
     }

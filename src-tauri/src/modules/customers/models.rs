@@ -11,6 +11,8 @@ pub struct Customer {
     pub phone: Option<String>,
     pub email: Option<String>,
     pub address: Option<String>,
+    pub latitude: Option<f64>,
+    pub longitude: Option<f64>,
     pub notes: Option<String>,
     pub is_active: bool,
     pub created_by: String,

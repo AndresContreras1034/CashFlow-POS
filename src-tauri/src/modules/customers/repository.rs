@@ -42,10 +42,10 @@ impl From<sqlx::Error> for CustomerError {
     }
 }
 
-const COLS: &str = "id, name, document_type, document_number, phone, email, address, notes, \
+const COLS: &str = "id, name, document_type, document_number, phone, email, address, latitude, longitude, notes, \
                     is_active, created_by, created_at, updated_at";
 const COLS_C: &str = "c.id, c.name, c.document_type, c.document_number, c.phone, c.email, \
-                      c.address, c.notes, c.is_active, c.created_by, c.created_at, c.updated_at";
+                      c.address, c.latitude, c.longitude, c.notes, c.is_active, c.created_by, c.created_at, c.updated_at";
 
 const OVERVIEW_FROM: &str = "FROM customers c
     LEFT JOIN LATERAL (
@@ -112,8 +112,9 @@ pub async fn create_customer(
 
     let customer = sqlx::query_as::<_, Customer>(&format!(
         "INSERT INTO customers
-             (name, document_type, document_number, phone, email, address, notes, created_by)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+             (name, document_type, document_number, phone, email, address, notes, created_by,
+              latitude, longitude)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
          RETURNING {COLS}"
     ))
     .bind(&dto.name)
@@ -124,6 +125,8 @@ pub async fn create_customer(
     .bind(&dto.address)
     .bind(&dto.notes)
     .bind(&created_by)
+    .bind(dto.latitude)
+    .bind(dto.longitude)
     .fetch_one(&mut *tx)
     .await?;
 
@@ -162,7 +165,8 @@ pub async fn update_customer(
     let after = sqlx::query_as::<_, Customer>(&format!(
         "UPDATE customers
          SET name = $2, document_type = $3, document_number = $4,
-             phone = $5, email = $6, address = $7, notes = $8
+             phone = $5, email = $6, address = $7, notes = $8,
+             latitude = $9, longitude = $10
          WHERE id = $1
          RETURNING {COLS}"
     ))
@@ -174,6 +178,8 @@ pub async fn update_customer(
     .bind(&dto.email)
     .bind(&dto.address)
     .bind(&dto.notes)
+    .bind(dto.latitude)
+    .bind(dto.longitude)
     .fetch_one(&mut *tx)
     .await?;
 

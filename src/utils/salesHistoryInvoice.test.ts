@@ -47,6 +47,8 @@ const customer: CustomerOverview = {
   phone: '3142802480',
   email: null,
   address: 'Calle 3 # 2-08, Mesitas, Cundinamarca',
+  latitude: null,
+  longitude: null,
   notes: null,
   is_active: true,
   created_by: 'Katalina',

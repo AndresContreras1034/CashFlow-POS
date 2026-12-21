@@ -126,7 +126,9 @@ pub async fn inventory_snapshot(pool: &PgPool) -> Result<InventorySnapshot, sqlx
     .fetch_one(&mut *tx)
     .await?;
     let route_stores: Vec<SnapshotStore> = sqlx::query_as(
-        "SELECT c.id AS customer_id, a.worker_id, c.name, c.address, l.latitude, l.longitude
+        "SELECT c.id AS customer_id, a.worker_id, c.name, c.address,
+                COALESCE(c.latitude, l.latitude) AS latitude,
+                COALESCE(c.longitude, l.longitude) AS longitude
          FROM route_assignments a
          JOIN customers c ON c.id = a.customer_id AND c.is_active
          LEFT JOIN LATERAL (
