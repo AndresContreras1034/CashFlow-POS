@@ -1,0 +1,211 @@
+//! Actualización de una base con datos: se crea como la dejó una versión
+//! anterior, se llena y se aplican las migraciones restantes. Nada de lo que
+//! ya había puede cambiar ni perderse.
+
+use std::borrow::Cow;
+
+use serde_json::Value;
+use sqlx::{migrate::Migrator, PgPool};
+
+static ALL: Migrator = sqlx::migrate!("./migrations");
+
+/// Última migración de la versión 0.1.3 (etiqueta `rutas-pc-v0.1.3`).
+const RELEASE_0_1_3: i64 = 45;
+/// Estado previo a las migraciones 055 en adelante, con Drive ya disponible.
+const BEFORE_055: i64 = 54;
+
+/// Migra hasta `version`, como lo haría una instalación de ese momento.
+async fn migrate_to(pool: &PgPool, version: i64) {
+    let migrator = Migrator {
+        migrations: Cow::Owned(
+            ALL.iter()
+                .filter(|m| m.version <= version)
+                .cloned()
+                .collect(),
+        ),
+        ..Migrator::DEFAULT
+    };
+    migrator.run(pool).await.unwrap();
+}
+
+async fn exec(pool: &PgPool, sql: &str) {
+    sqlx::raw_sql(sql).execute(pool).await.unwrap();
+}
+
+/// Datos de una instalación en uso, solo con columnas que ya existían en 045.
+async fn seed(pool: &PgPool) {
+    exec(
+        pool,
+        "UPDATE app_settings SET business_name = 'Dulcería de prueba', tax_rate_bps = 1900 WHERE id = 1;
+         INSERT INTO categories (name) VALUES ('Dulces');
+         INSERT INTO products (category_id, name)
+             SELECT id, 'Gomitas' FROM categories WHERE name = 'Dulces';
+         INSERT INTO products (category_id, name)
+             SELECT id, 'Camiseta' FROM categories WHERE name = 'Ropa';
+         INSERT INTO product_variants (product_id, attributes, barcode, price, cost, stock, stock_min)
+             SELECT id, '{}', '7700000000012', 5500, 3000, 40, 5 FROM products WHERE name = 'Gomitas';
+         INSERT INTO product_variants (product_id, attributes, barcode, price, stock, allow_negative)
+             SELECT id, '{\"talla\":\"M\"}', '7700000000029', 2800, -3, TRUE
+             FROM products WHERE name = 'Camiseta';
+         INSERT INTO customers (name, document_type, document_number, address)
+             VALUES ('Tienda La Esquina', 'NIT', '900123', 'Calle 4');
+         INSERT INTO sales (customer_id, subtotal, tax, total, created_by)
+             SELECT id, 11000, 1756, 11000, 'ana' FROM customers;
+         INSERT INTO sale_items (sale_id, variant_id, quantity, unit_price, tax, subtotal)
+             SELECT s.id, v.id, 2, 5500, 1756, 11000 FROM sales s, product_variants v
+             WHERE v.barcode = '7700000000012';
+         INSERT INTO sale_payments (sale_id, method, amount) SELECT id, 'cash', 11000 FROM sales;
+         INSERT INTO inventory_movements
+             (variant_id, movement_type, quantity, stock_before, stock_after, sale_id, created_by)
+             SELECT v.id, 'sale', 2, 42, 40, s.id, 'ana' FROM sales s, product_variants v
+             WHERE v.barcode = '7700000000012';
+         INSERT INTO debts
+             (creditor_name, category, nature, concept, original_amount, issued_on, idempotency_key)
+             VALUES ('Proveedor', 'business_operation', 'operating', 'Factura', 90000,
+                     '2026-10-01', gen_random_uuid());
+         INSERT INTO debt_payments (debt_id, amount, paid_on, method, idempotency_key)
+             SELECT id, 30000, '2026-10-05', 'cash', gen_random_uuid() FROM debts;",
+    )
+    .await;
+}
+
+const TABLES: [&str; 11] = [
+    "app_settings",
+    "products",
+    "product_variants",
+    "customers",
+    "sales",
+    "sale_items",
+    "sale_payments",
+    "inventory_movements",
+    "debts",
+    "debt_payments",
+    "debt_overview",
+];
+
+async fn rows(pool: &PgPool, table: &str) -> Vec<Value> {
+    sqlx::query_scalar(&format!(
+        "SELECT to_jsonb(t) FROM {table} t ORDER BY to_jsonb(t)->>'id'"
+    ))
+    .fetch_all(pool)
+    .await
+    .unwrap()
+}
+
+async fn snapshot(pool: &PgPool) -> Vec<(&'static str, Vec<Value>)> {
+    let mut all = Vec::new();
+    for table in TABLES {
+        all.push((table, rows(pool, table).await));
+    }
+    all
+}
+
+/// Las columnas nuevas pueden aparecer; las que había conservan su valor.
+async fn assert_preserved(pool: &PgPool, before: &[(&'static str, Vec<Value>)]) {
+    for (table, old_rows) in before {
+        let new_rows = rows(pool, table).await;
+        assert_eq!(new_rows.len(), old_rows.len(), "filas de {table}");
+        for (old, new) in old_rows.iter().zip(&new_rows) {
+            for (column, value) in old.as_object().unwrap() {
+                assert_eq!(new.get(column), Some(value), "{table}.{column}");
+            }
+        }
+    }
+}
+
+async fn applied(pool: &PgPool) -> i64 {
+    sqlx::query_scalar("SELECT COUNT(*) FROM _sqlx_migrations WHERE success")
+        .fetch_one(pool)
+        .await
+        .unwrap()
+}
+
+#[sqlx::test(migrations = false)]
+async fn upgrading_from_the_last_release_keeps_the_data(pool: PgPool) {
+    migrate_to(&pool, RELEASE_0_1_3).await;
+    seed(&pool).await;
+    let before = snapshot(&pool).await;
+
+    ALL.run(&pool).await.unwrap();
+    assert_preserved(&pool, &before).await;
+    assert_eq!(applied(&pool).await, ALL.iter().count() as i64);
+
+    // 054: solo se van las categorías de fábrica sin productos.
+    let categories: Vec<String> = sqlx::query_scalar("SELECT name FROM categories ORDER BY name")
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+    assert_eq!(categories, ["Dulces", "Ropa"]);
+
+    // 048: la regla de stock sigue viva como trigger.
+    assert!(
+        sqlx::query("UPDATE product_variants SET stock = -1 WHERE barcode = '7700000000012'")
+            .execute(&pool)
+            .await
+            .is_err()
+    );
+
+    // 052: las variantes nuevas admiten negativo; la existente no cambió.
+    let allow: bool = sqlx::query_scalar(
+        "INSERT INTO product_variants (product_id, attributes, price)
+         SELECT id, '{\"nueva\":\"si\"}', 100 FROM products WHERE name = 'Gomitas'
+         RETURNING allow_negative",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert!(allow);
+
+    // Volver a abrir la app no aplica nada más.
+    ALL.run(&pool).await.unwrap();
+    assert_eq!(applied(&pool).await, ALL.iter().count() as i64);
+}
+
+async fn requires_signature(pool: &PgPool) -> bool {
+    sqlx::query_scalar("SELECT require_signature FROM workday_sync_policy WHERE id = 1")
+        .fetch_one(pool)
+        .await
+        .unwrap()
+}
+
+#[sqlx::test(migrations = false)]
+async fn upgrading_with_drive_configured_turns_on_signatures(pool: PgPool) {
+    migrate_to(&pool, BEFORE_055).await;
+    seed(&pool).await;
+    exec(
+        &pool,
+        "UPDATE drive_sync_settings SET root_dir = 'C:\\Drive' WHERE id = 1;
+         UPDATE workday_sync_policy SET require_signature = FALSE WHERE id = 1;",
+    )
+    .await;
+    let before = snapshot(&pool).await;
+
+    ALL.run(&pool).await.unwrap();
+    assert_preserved(&pool, &before).await;
+    assert!(requires_signature(&pool).await, "056");
+    let pending: bool =
+        sqlx::query_scalar("SELECT publish_pending FROM drive_sync_settings WHERE id = 1")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert!(!pending, "058");
+    let keys: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM inventory_movements WHERE idempotency_key IS NOT NULL",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(keys, 0, "055");
+}
+
+#[sqlx::test(migrations = false)]
+async fn upgrading_without_drive_leaves_signatures_as_they_were(pool: PgPool) {
+    migrate_to(&pool, BEFORE_055).await;
+    exec(
+        &pool,
+        "UPDATE workday_sync_policy SET require_signature = FALSE WHERE id = 1",
+    )
+    .await;
+    ALL.run(&pool).await.unwrap();
+    assert!(!requires_signature(&pool).await);
+}
