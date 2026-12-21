@@ -11,6 +11,9 @@
   height: 100vh;
   height: 100dvh;
   margin: 0 auto;
+  /* En horizontal, la cámara o los botones del sistema quedan a un lado. */
+  box-sizing: border-box;
+  padding: 0 env(safe-area-inset-right) 0 env(safe-area-inset-left);
   overflow: hidden;
   background: var(--bg-base);
   color: var(--text-primary);

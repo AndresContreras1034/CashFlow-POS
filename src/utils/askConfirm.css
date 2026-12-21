@@ -1,6 +1,9 @@
 .ask-confirm {
   width: min(92vw, 360px);
   margin: auto;
+  /* Pregunta larga, letra grande u horizontal: se desplaza dentro del cuadro. */
+  max-height: calc(100% - 24px);
+  overflow-y: auto;
   padding: 20px;
   border: 1px solid var(--border);
   border-radius: 18px;
@@ -8,10 +11,10 @@
   color: var(--text-primary);
 }
 .ask-confirm::backdrop { background: var(--overlay-bg); }
-.ask-confirm p { margin: 0 0 18px; line-height: 1.45; white-space: pre-line; }
-.ask-confirm form { display: flex; gap: 10px; }
+.ask-confirm p { margin: 0 0 18px; line-height: 1.45; white-space: pre-line; overflow-wrap: anywhere; }
+.ask-confirm form { display: flex; flex-wrap: wrap; gap: 10px; }
 .ask-confirm button {
-  flex: 1;
+  flex: 1 1 100px;
   min-height: 48px;
   border: 1px solid var(--border);
   border-radius: 14px;

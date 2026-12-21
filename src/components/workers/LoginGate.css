@@ -3,6 +3,8 @@
   flex-direction: column;
   align-items: center;
   gap: 8px;
+  /* Las WebView sin `dvh` se quedan con 100%: sin alto, no se podía desplazar. */
+  height: 100%;
   height: 100dvh;
   overflow-y: auto;
   box-sizing: border-box;
@@ -33,4 +35,29 @@
   .login-gate img { width: 72px; }
   .login-gate__pad { grid-template-columns: repeat(3, 60px); gap: 8px 18px; }
   .login-gate__pad button { width: 60px; height: 60px; }
+}
+
+/* En horizontal el teclado va al lado: debajo, la mitad quedaba fuera de la pantalla. */
+@media (orientation: landscape) and (max-height: 500px) {
+  .login-gate {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-auto-rows: min-content;
+    align-content: center;
+    column-gap: 24px;
+    row-gap: 4px;
+    padding: calc(8px + env(safe-area-inset-top)) calc(24px + env(safe-area-inset-right))
+      calc(8px + env(safe-area-inset-bottom)) calc(24px + env(safe-area-inset-left));
+  }
+  .login-gate > * { grid-column: 1; justify-self: center; }
+  .login-gate img { width: 64px; margin-top: 0; }
+  .login-gate__dots { padding: 8px 0 0; }
+  .login-gate__pad {
+    grid-column: 2;
+    grid-row: 1 / span 8;
+    align-self: center;
+    grid-template-columns: repeat(3, 60px);
+    gap: 8px 16px;
+  }
+  .login-gate__forgot { margin-top: 0; padding: 6px; }
 }
