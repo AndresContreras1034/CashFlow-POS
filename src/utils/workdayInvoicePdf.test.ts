@@ -18,20 +18,19 @@ describe('workday invoice PDF', () => {
     }
   });
 
-  it('prints name, address and phone from settings, and nothing made up', () => {
+  it('prints only name and phone from settings, and nothing made up', () => {
     const invoices = collectWorkdayInvoices(MOCK_INITIAL_WORKDAYS).slice(0, 1);
     const content = (settings?: Parameters<typeof createWorkdayInvoicesPdf>[2]) =>
       (createWorkdayInvoicesPdf(invoices, 'portrait', settings).internal.pages[1] as unknown as string[]).join('\n');
 
     const filled = content({ business_name: ' Dulces  La Mesa ', address: '  Carrera 7 # 12-34,\nLa Mesa ', phone: ' 601 000 0000 ' });
     expect(filled).toContain('(Dulces La Mesa) Tj');
-    expect(filled).toContain('Carrera 7 # 12-34, La Mesa');
-    expect(filled).toContain('(TEL: 601 000 0000) Tj');
+    // Factura simple: sin dirección ni documentos.
+    expect(filled).not.toMatch(/Carrera|DIRECCI|CIUDAD|CELULAR|CC:|NIT/);
+    expect(filled).toContain('(Tel: 601 000 0000) Tj');
     for (const empty of [undefined, null, '   ']) {
       const text = content({ business_name: 'Negocio', address: empty, phone: empty });
-      // «DIRECCIÓN: —» en la codificación del PDF.
-      expect(text).toMatch(/\(DIRECCI.N: .\) Tj/);
-      expect(text).not.toContain('TEL:');
+      expect(text).not.toContain('Tel:');
     }
     expect(content()).not.toMatch(/Mundo|3222600191|318550045/);
   });
