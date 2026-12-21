@@ -26,7 +26,7 @@ import { actorField } from '../../utils/preferences';
 import type { ToastType } from '../ui/Toast';
 import { DueBadge, StatusBadge } from './DebtBadges';
 import { PaymentForm } from './PaymentForm';
-import './Debtdetail.css';
+import './DebtDetail.css';
 
 const money = (minor: number): string => formatMoney(minor);
 
