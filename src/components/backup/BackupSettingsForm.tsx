@@ -225,6 +225,10 @@ export const BackupSettingsForm: React.FC<Props> = ({ onToast }) => {
     ) {
       return;
     }
+    if (form.smtp_enabled && !form.smtp_username.trim()) {
+      onToast('Escribe la cuenta de Gmail que envía los correos, o apaga el envío por correo', 'warning');
+      return;
+    }
     setSaving(true);
     try {
       const updated = await updateBackupSettings({
@@ -309,10 +313,6 @@ export const BackupSettingsForm: React.FC<Props> = ({ onToast }) => {
           </button>
         </div>
       </section>
-
-      <BackupTaskSection onToast={onToast} />
-
-      <BackupMirrorSection onToast={onToast} />
 
       <section className="settings-section">
         <h2 className="settings-section-title">Programación</h2>
@@ -475,24 +475,6 @@ export const BackupSettingsForm: React.FC<Props> = ({ onToast }) => {
           </div>
         </div>
 
-        <div className="form-actions">
-          <button
-            type="button"
-            className="btn btn-ghost"
-            onClick={() => setForm(toForm(saved))}
-            disabled={saving || !dirty}
-          >
-            Descartar cambios
-          </button>
-          <button
-            type="button"
-            className="btn btn-primary"
-            onClick={handleSave}
-            disabled={saving || !dirty}
-          >
-            {saving ? 'Guardando…' : 'Guardar ajustes de backup'}
-          </button>
-        </div>
       </section>
 
       <section className="settings-section">
@@ -558,6 +540,18 @@ export const BackupSettingsForm: React.FC<Props> = ({ onToast }) => {
           </label>
         </div>
 
+        {!form.smtp_enabled && (
+          <div className="settings-notice" role="alert">
+            El envío por correo está APAGADO: no se mandará ningún correo de backup. Activa
+            «Enviar un correo al terminar cada backup» y guarda.
+          </div>
+        )}
+        {form.smtp_enabled && !form.smtp_username.trim() && (
+          <div className="settings-notice" role="alert">
+            Falta la cuenta de Gmail que envía. Sin ella no se puede mandar ningún correo.
+          </div>
+        )}
+
         <div className="form-row">
           <div className="form-field">
             <label className="form-label" htmlFor="smtp-user">Cuenta de Gmail que envía</label>
@@ -604,7 +598,7 @@ export const BackupSettingsForm: React.FC<Props> = ({ onToast }) => {
           </div>
         </div>
         <span className="settings-hint">
-          Para Gmail déjalo en smtp.gmail.com, 465 y TLS directo. Guarda los ajustes antes de probar el envío.
+          Para Gmail déjalo en smtp.gmail.com, 465 y TLS directo. Guarda los ajustes (barra inferior) antes de probar el envío.
         </span>
       </section>
 
@@ -612,6 +606,47 @@ export const BackupSettingsForm: React.FC<Props> = ({ onToast }) => {
         <h2 className="settings-section-title">Destinatarios de los correos</h2>
         <BackupRecipients onToast={onToast} />
       </section>
+
+      {(dirty || saving) && (
+        <div
+          role="status"
+          style={{
+            position: 'sticky',
+            bottom: 0,
+            zIndex: 5,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 12,
+            padding: '12px 16px',
+            background: 'var(--bg-surface)',
+            border: '1px solid var(--warning)',
+            borderRadius: 'var(--radius-sm)',
+            boxShadow: '0 -4px 16px rgba(0,0,0,0.12)',
+          }}
+        >
+          <strong>Tienes cambios sin guardar</strong>
+          <div className="form-actions" style={{ padding: 0 }}>
+            <button
+              type="button"
+              className="btn btn-ghost"
+              onClick={() => setForm(toForm(saved))}
+              disabled={saving}
+            >
+              Descartar cambios
+            </button>
+            <button type="button" className="btn btn-primary" onClick={handleSave} disabled={saving}>
+              {saving ? 'Guardando…' : 'Guardar ajustes de backup'}
+            </button>
+          </div>
+        </div>
+      )}
+
+      <h2 className="settings-section-title" style={{ marginTop: 8 }}>Opciones adicionales (se guardan por separado)</h2>
+      <BackupTaskSection onToast={onToast} />
+
+      <BackupMirrorSection onToast={onToast} />
+
 
       <section className="settings-section">
         <h2 className="settings-section-title">Restaurar</h2>
