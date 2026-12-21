@@ -34,11 +34,36 @@ function newKey() {
   return (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, '');
 }
 
+/**
+ * La carpeta raíz. Su ID se guarda en la caché del script (30 min) para no buscarla por nombre
+ * en cada llamada; si ya no existe o está en la papelera, se vuelve a buscar por nombre.
+ * Dentro de una misma ejecución se reutiliza el objeto ya encontrado.
+ */
+var ROOT_CACHE_KEY = 'ROOT_ID';
+var ROOT_CACHE_SECONDS = 1800;
+var rootMemo = null;
+
+function rootCache() {
+  try { return typeof CacheService !== 'undefined' ? CacheService.getScriptCache() : null; } catch (error) { return null; }
+}
+
 function rootFolder() {
+  if (rootMemo) return rootMemo;
+  var cache = rootCache();
+  var cachedId = cache ? cache.get(ROOT_CACHE_KEY) : null;
+  if (cachedId) {
+    try {
+      var cached = DriveApp.getFolderById(cachedId);
+      if (!cached.isTrashed()) { rootMemo = cached; return cached; }
+    } catch (error) { /* ya no existe: se busca por nombre */ }
+    try { cache.remove(ROOT_CACHE_KEY); } catch (error) { /* sin caché no pasa nada */ }
+  }
   var found = DriveApp.getRootFolder().getFoldersByName(ROOT_NAME);
   if (!found.hasNext()) throw new Error('No existe la carpeta ' + ROOT_NAME + ' en Mi unidad.');
   var folder = found.next();
   if (found.hasNext()) throw new Error('Hay más de una carpeta ' + ROOT_NAME + ' en Mi unidad; deja solo una.');
+  if (cache) { try { cache.put(ROOT_CACHE_KEY, folder.getId(), ROOT_CACHE_SECONDS); } catch (error) { /* opcional */ } }
+  rootMemo = folder;
   return folder;
 }
 
@@ -46,9 +71,14 @@ function rootFolder() {
 function childFolder(parent, name) {
   var found = parent.getFoldersByName(name);
   var best = null;
+  var bestDate = null;
   while (found.hasNext()) {
     var folder = found.next();
-    if (!best || folder.getDateCreated() < best.getDateCreated()) best = folder;
+    if (!best) { best = folder; continue; }
+    // La fecha solo se pide si hay repetidas, y una vez por carpeta.
+    if (bestDate === null) bestDate = best.getDateCreated();
+    var date = folder.getDateCreated();
+    if (date < bestDate) { best = folder; bestDate = date; }
   }
   return best;
 }
@@ -56,9 +86,14 @@ function childFolder(parent, name) {
 function newestByName(folder, name) {
   var found = folder.getFilesByName(name);
   var best = null;
+  var bestDate = null;
   while (found.hasNext()) {
     var file = found.next();
-    if (!best || file.getLastUpdated() > best.getLastUpdated()) best = file;
+    if (!best) { best = file; continue; }
+    // La fecha solo se pide si hay repetidos, y una vez por archivo.
+    if (bestDate === null) bestDate = best.getLastUpdated();
+    var date = file.getLastUpdated();
+    if (date > bestDate) { best = file; bestDate = date; }
   }
   return best;
 }
@@ -126,6 +161,24 @@ function listTree(path) {
 }
 
 /**
+ * Un solo candado por llamada: dentro de `batch` se toma una vez y las escrituras lo reutilizan.
+ */
+var lockHeld = false;
+
+function withLock(fn) {
+  if (lockHeld) return fn();
+  var lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  lockHeld = true;
+  try {
+    return fn();
+  } finally {
+    lockHeld = false;
+    lock.releaseLock();
+  }
+}
+
+/**
  * El celular solo escribe jornadas, perfiles y avances (archivos .json); nunca el inventario
  * del PC. El PC (`admin`) escribe donde haga falta y siempre reemplaza.
  */
@@ -140,9 +193,7 @@ function writeFile(path, name, content, replace, admin) {
     if (/^Jornada_/.test(name)) replace = false;
   }
   if (String(content).length > MAX_CONTENT) throw new Error('Archivo demasiado grande.');
-  var lock = LockService.getScriptLock();
-  lock.waitLock(30000);
-  try {
+  return withLock(function () {
     var folder = walk(path, true);
     var existing = newestByName(folder, name);
     if (existing) {
@@ -152,9 +203,7 @@ function writeFile(path, name, content, replace, admin) {
       folder.createFile(name, String(content), /\.json$/i.test(name) ? 'application/json' : 'text/plain');
     }
     return 'created';
-  } finally {
-    lock.releaseLock();
-  }
+  });
 }
 
 /**
@@ -164,9 +213,7 @@ function writeFile(path, name, content, replace, admin) {
  */
 function removeFile(path, name) {
   checkSegment(name);
-  var lock = LockService.getScriptLock();
-  lock.waitLock(30000);
-  try {
+  withLock(function () {
     var folder = walk(path, false);
     var file = folder && newestByName(folder, name);
     if (!file) throw new Error('No existe ' + name + '.');
@@ -175,9 +222,7 @@ function removeFile(path, name) {
     } catch (error) {
       file.setTrashed(true);
     }
-  } finally {
-    lock.releaseLock();
-  }
+  });
 }
 
 /* ---------------------------------------------------------------------------
@@ -226,14 +271,25 @@ function cleanFolder(folder, parts, state) {
   while (files.hasNext()) {
     if (Date.now() - state.start > CLEAN_BUDGET_MS) { state.partial = true; return; }
     var file = files.next();
-    var path = parts.concat([file.getName()]);
+    var fileName = file.getName();
+    var path = parts.concat([fileName]);
     var days = retentionDays(path);
-    if (days > 0 && Date.now() - file.getLastUpdated().getTime() > days * DAY_MS) {
-      state.freed += file.getSize();
-      try { Drive.Files.remove(file.getId()); } catch (error) { file.setTrashed(true); }
-      state.deleted++;
-    } else if (state.versions && (parts[0] === 'avances' || /^EnVivo_/.test(file.getName()))) {
-      try { state.revisions += trimRevisions(file); } catch (error) { state.versions = false; }
+    var isLive = parts[0] === 'avances' || /^EnVivo_/.test(fileName);
+    // Se mira sin candado; el candado solo se toma para tocar este archivo (así no frena las escrituras).
+    if (days === 0 && !(state.versions && isLive)) continue;
+    var updated = file.getLastUpdated().getTime();
+    var lock = LockService.getScriptLock();
+    if (!lock.tryLock(10000)) { state.partial = true; return; }
+    try {
+      if (days > 0 && Date.now() - updated > days * DAY_MS) {
+        state.freed += file.getSize();
+        try { Drive.Files.remove(file.getId()); } catch (error) { file.setTrashed(true); }
+        state.deleted++;
+      } else if (state.versions && isLive) {
+        try { state.revisions += trimRevisions(file); } catch (error) { state.versions = false; }
+      }
+    } finally {
+      lock.releaseLock();
     }
   }
   var folders = folder.getFolders();
@@ -246,14 +302,18 @@ function cleanFolder(folder, parts, state) {
 
 /** Se ejecuta sola cada noche; también se puede ejecutar a mano desde el editor. */
 function limpiar() {
-  var lock = LockService.getScriptLock();
-  lock.waitLock(30000);
+  // Sin candado general: cada archivo se limpia con su propio candado corto (ver cleanFolder).
   var state = { start: Date.now(), deleted: 0, freed: 0, revisions: 0, versions: true, partial: false };
-  try {
-    cleanFolder(rootFolder(), [], state);
-    try { Drive.Files.emptyTrash(); } catch (error) { Logger.log('Papelera sin vaciar: ' + error.message); }
-  } finally {
-    lock.releaseLock();
+  cleanFolder(rootFolder(), [], state);
+  var lock = LockService.getScriptLock();
+  if (lock.tryLock(10000)) {
+    try {
+      Drive.Files.emptyTrash();
+    } catch (error) {
+      Logger.log('Papelera sin vaciar: ' + error.message);
+    } finally {
+      lock.releaseLock();
+    }
   }
   Logger.log('Limpieza: ' + state.deleted + ' archivo(s), ' + Math.ceil(state.freed / 1024) + ' KB, ' +
     state.revisions + ' versión(es) vieja(s)' + (state.partial ? ' (quedó a medias: seguirá mañana)' : '') +
@@ -282,8 +342,11 @@ function role(request) {
   throw new Error('La clave de conexión no es válida.');
 }
 
-function handle(request) {
-  var admin = role(request) === 'admin';
+/** Máximo de operaciones por llamada `batch`. */
+var MAX_BATCH = 25;
+
+/** Una orden con el rol ya conocido. Devuelve el resultado sin el `ok`. */
+function execute(request, admin) {
   var path = (request.path || []).map(checkSegment);
   var command = request.command;
   // La clave del celular va dentro del APK: no debe poder leer el historial de ventas ni los archivos viejos.
@@ -310,6 +373,36 @@ function handle(request) {
     return {};
   }
   throw new Error('Orden no válida.');
+}
+
+/**
+ * Varias órdenes en una sola llamada (cada llamada a Apps Script tarda segundos).
+ * Cada una pasa por `execute`: mismas validaciones y permisos que su orden suelta.
+ * Un error en una no tumba las demás. No se anidan.
+ */
+function runBatch(ops, admin) {
+  if (!Array.isArray(ops)) throw new Error('Orden no válida.');
+  if (ops.length > MAX_BATCH) throw new Error('Demasiadas operaciones (máximo ' + MAX_BATCH + ').');
+  var needsLock = ops.some(function (op) { return op && (op.command === 'write' || op.command === 'remove'); });
+  var run = function () {
+    return ops.map(function (op) {
+      try {
+        if (!op || typeof op !== 'object' || op.command === 'batch') throw new Error('Orden no válida.');
+        var out = execute(op, admin);
+        out.ok = true;
+        return out;
+      } catch (error) {
+        return { ok: false, error: String((error && error.message) || error) };
+      }
+    });
+  };
+  return { results: needsLock ? withLock(run) : run() };
+}
+
+function handle(request) {
+  var admin = role(request) === 'admin';
+  if (request.command === 'batch') return runBatch(request.ops, admin);
+  return execute(request, admin);
 }
 
 function doPost(e) {
