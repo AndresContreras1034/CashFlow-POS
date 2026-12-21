@@ -4,6 +4,7 @@ import { generateInternalBarcode } from '../../services/inventory.service';
 import {
   calcMargin, formatMargin, parseMoneyInput, minorToInput, moneyStep, MONEY_DEFAULTS,
 } from '../../utils/format';
+import { pesosInWords } from '../../utils/moneyWords';
 import './ProductForm.css';
 
 interface VariantFormProps {
@@ -198,6 +199,7 @@ export const VariantForm: React.FC<VariantFormProps> = ({
             onChange={setValue('price')}
             placeholder="Ej: 28000"
           />
+          {parseMoneyInput(form.price) !== null && <span className="form-hint">{pesosInWords(parseMoneyInput(form.price) ?? 0)}</span>}
           {errors.price && <span className="form-error">{errors.price}</span>}
         </div>
 
@@ -212,6 +214,7 @@ export const VariantForm: React.FC<VariantFormProps> = ({
             onChange={setValue('cost')}
             placeholder="Ej: 15000"
           />
+          {parseMoneyInput(form.cost) !== null && <span className="form-hint">{pesosInWords(parseMoneyInput(form.cost) ?? 0)}</span>}
           {errors.cost && <span className="form-error">{errors.cost}</span>}
         </div>
       </div>
