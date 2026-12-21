@@ -126,6 +126,8 @@ export interface WorkerProfile {
   id: string;
   name: string;
   role: string;
+  /** `YYYY-MM-DD` en que entró al equipo; solo lo trae el PC. */
+  since?: string | null;
 }
 
 export interface VisitStat {

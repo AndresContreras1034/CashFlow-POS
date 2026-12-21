@@ -40,3 +40,13 @@ describe('workdaySync', () => {
     expect(preview.items.map(item => item.status)).toEqual(['ready', 'duplicate']);
   });
 });
+
+describe('seguimiento desde que entra a trabajar', () => {
+  it('no pide jornadas de antes ni muestra esos días', () => {
+    const worker = { id: 'nuevo', name: 'Nuevo', role: 'Vendedor', since: '2026-12-18' };
+    const [row] = buildCoverage([worker], [], { receipts: {}, absences: [] }, '2026-12-21');
+    expect(row.cells.map(cell => cell.date)).toEqual(['2026-12-18', '2026-12-19', '2026-12-20', '2026-12-21']);
+    // El 20 es domingo y el 21 es hoy.
+    expect(row.missing).toEqual(['2026-12-18', '2026-12-19']);
+  });
+});
