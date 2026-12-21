@@ -1,6 +1,7 @@
 use tauri::State;
 
 use crate::db::DbPool;
+use crate::modules::drive_sync::publish::publish_soon;
 use crate::errors::app_error::AppError;
 use crate::modules::audit::{
     actor::declared_actor,
@@ -43,6 +44,15 @@ pub async fn get_customer_names(
         .map_err(|error: AppError| error.to_string())
 }
 
+/// Una tienda de ruta sale de los clientes asignados: si el cambio salió bien, se publica a los
+/// celulares a los pocos segundos (nombre, dirección, teléfono o si sigue activa).
+fn published<T>(pool: &DbPool, result: Result<T, String>) -> Result<T, String> {
+    if result.is_ok() {
+        publish_soon(pool, "tienda");
+    }
+    result
+}
+
 #[tauri::command]
 pub async fn create_customer(
     pool: State<'_, DbPool>,
@@ -55,7 +65,7 @@ pub async fn create_customer(
         entity_id: None,
         actor: declared_actor(&dto.created_by),
     };
-    finish(&pool, context, service::create_customer(&pool, dto).await).await
+    published(&pool, finish(&pool, context, service::create_customer(&pool, dto).await).await)
 }
 
 #[tauri::command]
@@ -71,12 +81,15 @@ pub async fn update_customer(
         entity_id: Some(id.to_string()),
         actor: declared_actor(&dto.updated_by),
     };
-    finish(
+    published(
         &pool,
-        context,
-        service::update_customer(&pool, id, dto).await,
+        finish(
+            &pool,
+            context,
+            service::update_customer(&pool, id, dto).await,
+        )
+        .await,
     )
-    .await
 }
 
 #[tauri::command]
@@ -92,10 +105,13 @@ pub async fn set_customer_active(
         entity_id: Some(id.to_string()),
         actor: declared_actor(&dto.updated_by),
     };
-    finish(
+    published(
         &pool,
-        context,
-        service::set_customer_active(&pool, id, dto).await,
+        finish(
+            &pool,
+            context,
+            service::set_customer_active(&pool, id, dto).await,
+        )
+        .await,
     )
-    .await
 }
