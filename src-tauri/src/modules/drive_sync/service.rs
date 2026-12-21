@@ -7,7 +7,7 @@ use chrono::{DateTime, Local, Utc};
 use serde::{Deserialize, Serialize};
 use sqlx::PgPool;
 
-use super::local::{sha256_hex, LocalFolderTransport};
+use super::local::{blocking, sha256_hex, LocalFolderTransport};
 use super::scanner::{classify, parse_candidate, QuietTracker, Verdict};
 use super::transport::SyncTransport;
 use super::{
@@ -138,11 +138,15 @@ pub async fn status(pool: &PgPool) -> Result<DriveStatus, AppError> {
         sqlx::query_as("SELECT last_cleanup_at, last_cleanup_summary FROM drive_sync_settings WHERE id = 1")
             .fetch_one(pool)
             .await?;
-    let folder_bytes = root.as_deref().map_or(0, |r| {
-        LocalFolderTransport::new(sync_dir_of(Path::new(r)))
-            .list("")
-            .map_or(0, |files| files.iter().map(|f| f.size).sum())
-    });
+    let folder_bytes = match root.as_deref() {
+        Some(r) => {
+            let t = LocalFolderTransport::new(sync_dir_of(Path::new(r)));
+            blocking(move || t.list("").map(|files| files.iter().map(|f| f.size).sum()))
+                .await
+                .unwrap_or(0)
+        }
+        None => 0,
+    };
     Ok(DriveStatus {
         folder_bytes,
         last_cleanup_at,
@@ -163,6 +167,11 @@ pub async fn status(pool: &PgPool) -> Result<DriveStatus, AppError> {
     })
 }
 
+/// ¿Se acaba de activar Drive (antes sin carpeta, ahora con carpeta)?
+fn requires_signature_on_enable(previous: Option<&str>, new: Option<&str>) -> bool {
+    previous.is_none() && new.is_some()
+}
+
 /// Valida y guarda la carpeta (o la desactiva con `None`), y crea la estructura.
 pub async fn set_root(pool: &PgPool, dir: Option<String>) -> Result<DriveStatus, AppError> {
     let dir = dir.map(|d| d.trim().to_string()).filter(|d| !d.is_empty());
@@ -173,24 +182,40 @@ pub async fn set_root(pool: &PgPool, dir: Option<String>) -> Result<DriveStatus,
                 "Elige la carpeta con el selector (ruta completa de la carpeta de Google Drive)",
             ));
         }
+        if !tokio::fs::metadata(root).await.map(|m| m.is_dir()).unwrap_or(false) {
+            return Err(AppError::Validation(format!(
+                "La carpeta elegida no existe o no está disponible: {dir}. Si es Google Drive, abre Drive para escritorio, espera a que cargue y elige la carpeta de nuevo (o una carpeta local sincronizada, no un acceso directo)."
+            )));
+        }
         let sync = sync_dir_of(root);
         for sub in [DIR_JORNADAS, "avances", DIR_INVENTARIO, DIR_PROCESADAS, DIR_RECHAZADAS] {
-            tokio::fs::create_dir_all(sync.join(sub)).await.map_err(|e| {
-                AppError::Validation(format!("No se pudo usar la carpeta de sincronización: {e}"))
+            let target = sync.join(sub);
+            tokio::fs::create_dir_all(&target).await.map_err(|e| {
+                AppError::Validation(format!(
+                    "No se pudo crear {}: {e}",
+                    target.display()
+                ))
             })?;
         }
         let probe = sync.join(".cashflow-prueba-escritura");
         tokio::fs::write(&probe, b"ok").await.map_err(|e| {
-            AppError::Validation(format!("No se puede escribir en la carpeta de sincronización: {e}"))
+            AppError::Validation(format!("No se puede escribir en {}: {e}", sync.display()))
         })?;
         let _ = tokio::fs::remove_file(&probe).await;
     }
+    let previous = root_dir(pool).await?;
     sqlx::query(
         "UPDATE drive_sync_settings SET root_dir = $1, last_error = NULL, updated_at = NOW() WHERE id = 1",
     )
     .bind(&dir)
     .execute(pool)
     .await?;
+    // Con Drive, cualquiera con acceso a la carpeta podría dejar un archivo:
+    // al activar la sincronización se exige firma. Se puede desactivar después
+    // en el panel; solo se aplica al pasar de «sin Drive» a «con Drive».
+    if requires_signature_on_enable(previous.as_deref(), dir.as_deref()) {
+        crate::modules::sales::workday_devices::set_require_signature(pool, true).await?;
+    }
     if let Ok(mut t) = tracker().lock() {
         *t = QuietTracker::default();
     }
@@ -295,7 +320,13 @@ pub async fn scan_once(app: Option<&tauri::AppHandle>, pool: &PgPool) -> Result<
     let inbox = inbox_dir();
     let _ = tokio::fs::create_dir_all(&inbox).await;
     for entry in stable {
-        let bytes = match transport.read(&entry.relative_path) {
+        let bytes = match blocking({
+            let t = transport.clone();
+            let path = entry.relative_path.clone();
+            move || t.read(&path)
+        })
+        .await
+        {
             Ok(b) => b,
             Err(e) => {
                 warnings.push(format!("{}: {e}", entry.relative_path));
@@ -383,7 +414,13 @@ pub async fn fetch_new(pool: &PgPool) -> Result<Vec<DriveFile>, AppError> {
     for (relative_path, sha) in rows {
         let bytes = match tokio::fs::read(inbox.join(format!("{sha}.json"))).await {
             Ok(b) if sha256_hex(&b) == sha => b,
-            _ => match transport.read(&relative_path) {
+            _ => match blocking({
+                let t = transport.clone();
+                let path = relative_path.clone();
+                move || t.read(&path)
+            })
+            .await
+            {
                 Ok(b) if sha256_hex(&b) == sha => b,
                 _ => {
                     // El archivo ya no está (o cambió): deja de ser pendiente.
@@ -442,29 +479,39 @@ async fn ack_one(pool: &PgPool, transport: &LocalFolderTransport, ack: &DriveAck
     };
 
     // Solo se mueve el archivo que el usuario revisó: si cambió, se queda.
-    let current_matches = transport
-        .read(&ack.relative_path)
-        .map(|b| sha256_hex(&b) == ack.sha256)
-        .unwrap_or(false);
-    let mut destination = None;
-    if current_matches {
-        let to = if state == "processed" {
-            let dir = format!("{DIR_PROCESADAS}/{vendor}/{}", Local::now().format("%Y-%m"));
-            unique_name(transport, &dir, &file, &ack.sha256)
-        } else {
-            let dir = format!("{DIR_RECHAZADAS}/{vendor}");
-            let to = unique_name(transport, &dir, &file, &ack.sha256);
-            let note = format!(
-                "Archivo: {file}\nRechazado: {}\nMotivo: {}\n",
-                Local::now().format("%Y-%m-%d %H:%M"),
-                if reason.is_empty() { "sin detalle" } else { &reason }
-            );
-            transport.write(&format!("{to}.motivo.txt"), note.as_bytes())?;
-            to
-        };
-        transport.move_verified(&ack.relative_path, &to)?;
-        destination = Some(to);
-    }
+    // Todo el trabajo con archivos va junto en un hilo aparte.
+    let destination = blocking({
+        let transport = transport.clone();
+        let relative_path = ack.relative_path.clone();
+        let expected_sha = ack.sha256.clone();
+        let reason = reason.clone();
+        move || -> Result<Option<String>, AppError> {
+            let current_matches = transport
+                .read(&relative_path)
+                .map(|b| sha256_hex(&b) == expected_sha)
+                .unwrap_or(false);
+            if !current_matches {
+                return Ok(None);
+            }
+            let to = if state == "processed" {
+                let dir = format!("{DIR_PROCESADAS}/{vendor}/{}", Local::now().format("%Y-%m"));
+                unique_name(&transport, &dir, &file, &expected_sha)
+            } else {
+                let dir = format!("{DIR_RECHAZADAS}/{vendor}");
+                let to = unique_name(&transport, &dir, &file, &expected_sha);
+                let note = format!(
+                    "Archivo: {file}\nRechazado: {}\nMotivo: {}\n",
+                    Local::now().format("%Y-%m-%d %H:%M"),
+                    if reason.is_empty() { "sin detalle" } else { &reason }
+                );
+                transport.write(&format!("{to}.motivo.txt"), note.as_bytes())?;
+                to
+            };
+            transport.move_verified(&relative_path, &to)?;
+            Ok(Some(to))
+        }
+    })
+    .await?;
     sqlx::query(
         "UPDATE drive_sync_files
          SET state = $3, processed_at = NOW(), error = $4, export_ids = $5
@@ -543,4 +590,17 @@ pub fn spawn(app: tauri::AppHandle, pool: PgPool) {
             tokio::time::sleep(INTERVAL).await;
         }
     });
+}
+
+#[cfg(test)]
+mod signature_policy_tests {
+    use super::requires_signature_on_enable;
+
+    #[test]
+    fn exige_firma_solo_al_activar_drive() {
+        assert!(requires_signature_on_enable(None, Some("C:\\Drive")));
+        assert!(!requires_signature_on_enable(Some("C:\\Drive"), Some("D:\\Otra")));
+        assert!(!requires_signature_on_enable(Some("C:\\Drive"), None));
+        assert!(!requires_signature_on_enable(None, None));
+    }
 }

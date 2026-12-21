@@ -21,8 +21,9 @@ pub async fn save_field_worker(
     let saved = service::save_worker(&pool, dto)
         .await
         .map_err(|e| e.to_string())?;
-    // Configuración del celular en Drive (si está configurado); no bloquea el guardado.
-    crate::modules::drive_sync::publish::publish_worker_setup(&pool, &saved.id).await;
+    // Configuración e inventario del celular en Drive (si está configurado). Si no se
+    // puede ahora, queda pendiente y sale solo; no bloquea el guardado.
+    crate::modules::drive_sync::publish::request_publish(&pool, &format!("trabajador {}", saved.id)).await;
     Ok(saved)
 }
 
@@ -41,7 +42,10 @@ pub async fn assign_route_store(
 ) -> Result<(), String> {
     service::assign_store(&pool, customer_id, worker_id)
         .await
-        .map_err(|e| e.to_string())
+        .map_err(|e| e.to_string())?;
+    // Las tiendas de cada vendedor van en su inventario por vendedor.
+    crate::modules::drive_sync::publish::request_publish(&pool, "tiendas asignadas").await;
+    Ok(())
 }
 
 #[tauri::command]

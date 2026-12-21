@@ -18,7 +18,10 @@ pub async fn drive_sync_status(pool: State<'_, DbPool>) -> Result<DriveStatus, S
 /// `dir` vacío o ausente desactiva la sincronización.
 #[tauri::command]
 pub async fn drive_sync_set_root(pool: State<'_, DbPool>, dir: Option<String>) -> Result<DriveStatus, String> {
-    service::set_root(&pool, dir).await.map_err(text)
+    service::set_root(&pool, dir).await.map_err(text)?;
+    // Al activar Drive se publican todos los trabajadores, incluidos los creados antes.
+    publish::request_publish(&pool, "activación de Drive").await;
+    service::status(&pool).await.map_err(text)
 }
 
 /// Escanea ya (al abrir Trabajadores o pulsar Actualizar).

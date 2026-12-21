@@ -7,8 +7,22 @@ use sha2::{Digest, Sha256};
 use super::transport::{RemoteEntry, SyncTransport};
 use crate::errors::app_error::AppError;
 
+#[derive(Clone)]
 pub struct LocalFolderTransport {
     root: PathBuf,
+}
+
+/// Corre E/S de archivos en un hilo aparte: con carpetas grandes o archivos de
+/// Drive «solo en línea» (que se descargan al abrirse), hacerlo en el hilo
+/// async congelaría las demás tareas de la app.
+pub async fn blocking<T, F>(work: F) -> Result<T, AppError>
+where
+    T: Send + 'static,
+    F: FnOnce() -> Result<T, AppError> + Send + 'static,
+{
+    tokio::task::spawn_blocking(work)
+        .await
+        .map_err(|e| AppError::Internal(format!("Tarea de archivos interrumpida: {e}")))?
 }
 
 pub fn sha256_hex(bytes: &[u8]) -> String {
@@ -32,6 +46,32 @@ fn is_online_only(_meta: &std::fs::Metadata) -> bool {
     false
 }
 
+/// Nombre temporal junto al destino: `<archivo>.<id>.tmp`.
+fn tmp_path_for(path: &Path) -> PathBuf {
+    let mut name = path.file_name().map(|n| n.to_os_string()).unwrap_or_default();
+    name.push(format!(".{}.tmp", uuid::Uuid::new_v4().simple()));
+    path.with_file_name(name)
+}
+
+/// Escribe y fuerza el volcado a disco antes de dar el archivo por escrito.
+fn write_synced(path: &Path, bytes: &[u8]) -> Result<(), AppError> {
+    use std::io::Write;
+    let mut file = std::fs::File::create(path).map_err(|e| io_err("No se pudo escribir el archivo", e))?;
+    file.write_all(bytes)
+        .and_then(|()| file.sync_all())
+        .map_err(|e| io_err("No se pudo escribir el archivo", e))
+}
+
+fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), AppError> {
+    let tmp = tmp_path_for(path);
+    let result = write_synced(&tmp, bytes)
+        .and_then(|()| std::fs::rename(&tmp, path).map_err(|e| io_err("No se pudo renombrar el archivo", e)));
+    if result.is_err() {
+        let _ = std::fs::remove_file(&tmp);
+    }
+    result
+}
+
 impl LocalFolderTransport {
     pub fn new(root: impl Into<PathBuf>) -> Self {
         Self { root: root.into() }
@@ -49,7 +89,33 @@ impl LocalFolderTransport {
         {
             return Err(AppError::validation("Ruta de sincronización no válida"));
         }
-        Ok(self.root.join(rel))
+        let path = self.root.join(rel);
+        self.ensure_no_links(rel)?;
+        Ok(path)
+    }
+
+    /// Rechaza enlaces simbólicos y junctions dentro de la raíz: sin esto, una
+    /// carpeta enlazada hacia afuera haría que leer, mover o BORRAR salga de la
+    /// carpeta de sincronización. Solo se miran los componentes bajo la raíz
+    /// (la raíz misma la eligió el usuario). `symlink_metadata` no confunde con
+    /// enlaces los archivos «solo en línea» de Drive, que no son symlinks.
+    fn ensure_no_links(&self, relative: &Path) -> Result<(), AppError> {
+        let mut current = self.root.clone();
+        for component in relative.components() {
+            current.push(component);
+            match std::fs::symlink_metadata(&current) {
+                Ok(meta) if meta.file_type().is_symlink() => {
+                    return Err(AppError::validation(
+                        "La carpeta de sincronización contiene un acceso directo o enlace, que no se admite",
+                    ));
+                }
+                Ok(_) => {}
+                // Lo que no existe aún (se va a crear) no puede ser un enlace.
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => break,
+                Err(e) => return Err(io_err("No se pudo comprobar la ruta", e)),
+            }
+        }
+        Ok(())
     }
 
     fn walk(&self, dir: &Path, out: &mut Vec<RemoteEntry>) -> Result<(), AppError> {
@@ -107,12 +173,7 @@ impl SyncTransport for LocalFolderTransport {
             std::fs::create_dir_all(parent).map_err(|e| io_err("No se pudo crear la carpeta", e))?;
         }
         // Escritura atómica: .tmp (que el escáner ignora) y renombrar.
-        let tmp = path.with_extension("tmp");
-        std::fs::write(&tmp, bytes).map_err(|e| io_err("No se pudo escribir el archivo", e))?;
-        std::fs::rename(&tmp, &path).map_err(|e| {
-            let _ = std::fs::remove_file(&tmp);
-            io_err("No se pudo renombrar el archivo", e)
-        })
+        write_atomic(&path, bytes)
     }
 
     fn remove(&self, relative_path: &str) -> Result<(), AppError> {
@@ -127,13 +188,25 @@ impl SyncTransport for LocalFolderTransport {
         if let Some(parent) = dst.parent() {
             std::fs::create_dir_all(parent).map_err(|e| io_err("No se pudo crear la carpeta", e))?;
         }
-        std::fs::write(&dst, &bytes).map_err(|e| io_err("No se pudo copiar el archivo", e))?;
-        let copied = std::fs::read(&dst).map_err(|e| io_err("No se pudo verificar la copia", e))?;
-        if sha256_hex(&copied) != expected {
-            let _ = std::fs::remove_file(&dst);
-            return Err(AppError::Internal(
-                "La copia no coincide con el original; el archivo no se movió".into(),
-            ));
+        // Atómico: se copia a un .tmp (que el escáner y Drive no toman por un
+        // archivo real), se verifica y SOLO ENTONCES aparece con su nombre final.
+        // Así un corte a mitad nunca deja un destino a medias. Si el corte llega
+        // entre el renombrado y el borrado, quedan dos copias idénticas: el
+        // origen se vuelve a mover en el siguiente ciclo (mismo hash).
+        let tmp = tmp_path_for(&dst);
+        let result = (|| {
+            write_synced(&tmp, &bytes)?;
+            let copied = std::fs::read(&tmp).map_err(|e| io_err("No se pudo verificar la copia", e))?;
+            if sha256_hex(&copied) != expected {
+                return Err(AppError::Internal(
+                    "La copia no coincide con el original; el archivo no se movió".into(),
+                ));
+            }
+            std::fs::rename(&tmp, &dst).map_err(|e| io_err("No se pudo finalizar la copia", e))
+        })();
+        if let Err(e) = result {
+            let _ = std::fs::remove_file(&tmp);
+            return Err(e);
         }
         std::fs::remove_file(&src).map_err(|e| io_err("No se pudo borrar el origen", e))
     }
@@ -181,5 +254,62 @@ mod tests {
         assert!(t.move_verified("jornadas/v1/a.json", "procesadas/x.json").is_err());
         assert_eq!(t.read("jornadas/v1/a.json").unwrap(), b"{}");
         let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn mover_no_deja_temporales_ni_destino_a_medias() {
+        let root = temp_root();
+        let t = LocalFolderTransport::new(&root);
+        t.write("jornadas/a.json", b"{\"x\":1}").unwrap();
+        t.move_verified("jornadas/a.json", "procesadas/a.json").unwrap();
+        let names: Vec<String> = t
+            .list("procesadas")
+            .unwrap()
+            .into_iter()
+            .map(|e| e.relative_path)
+            .collect();
+        assert_eq!(names, vec!["procesadas/a.json".to_string()]);
+        assert!(t.list("jornadas").unwrap().is_empty());
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn fallo_al_mover_no_deja_temporal() {
+        let root = temp_root();
+        let t = LocalFolderTransport::new(&root);
+        t.write("jornadas/a.json", b"{}").unwrap();
+        std::fs::create_dir_all(root.join("procesadas/a.json")).unwrap();
+        assert!(t.move_verified("jornadas/a.json", "procesadas/a.json").is_err());
+        let leftovers: Vec<_> = std::fs::read_dir(root.join("procesadas"))
+            .unwrap()
+            .flatten()
+            .filter(|e| e.file_name().to_string_lossy().ends_with(".tmp"))
+            .collect();
+        assert!(leftovers.is_empty());
+        assert_eq!(t.read("jornadas/a.json").unwrap(), b"{}");
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn rechaza_enlaces_dentro_de_la_raiz() {
+        let root = temp_root();
+        let outside = temp_root();
+        std::fs::write(outside.join("secreto.json"), b"{}").unwrap();
+        std::fs::create_dir_all(root.join("jornadas")).unwrap();
+        let link = root.join("jornadas/enlace");
+        #[cfg(unix)]
+        let created = std::os::unix::fs::symlink(&outside, &link).is_ok();
+        #[cfg(windows)]
+        let created = std::os::windows::fs::symlink_dir(&outside, &link).is_ok();
+        if !created {
+            // Sin permiso para crear enlaces (Windows sin modo desarrollador).
+            return;
+        }
+        let t = LocalFolderTransport::new(&root);
+        assert!(t.read("jornadas/enlace/secreto.json").is_err());
+        assert!(t.remove("jornadas/enlace/secreto.json").is_err());
+        assert!(outside.join("secreto.json").exists());
+        let _ = std::fs::remove_dir_all(&root);
+        let _ = std::fs::remove_dir_all(&outside);
     }
 }

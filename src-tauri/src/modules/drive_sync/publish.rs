@@ -348,9 +348,25 @@ async fn record(pool: &PgPool, reason: &str, result: &Result<PublishReport, AppE
     audit(pool, "drive_sync_publish", outcome, None, text, error).await;
 }
 
-/// Publica inventario (general y por vendedor) y configuración de todos.
+async fn set_pending(pool: &PgPool, pending: bool) {
+    let _ = sqlx::query("UPDATE drive_sync_settings SET publish_pending = $1 WHERE id = 1")
+        .bind(pending)
+        .execute(pool)
+        .await;
+}
+
+/// Publica inventario (general y por vendedor) y configuración de TODOS los
+/// trabajadores activos, incluidos los creados antes de activar Drive. Los
+/// archivos que no cambiaron no se reescriben.
+///
+/// Si algo no se pudo escribir, queda marcado como pendiente y se reintenta solo.
 pub async fn publish_all(pool: &PgPool, reason: &str) -> Result<PublishReport, AppError> {
     let _guard = lock().lock().await;
+    let configured = root(pool).await.is_ok();
+    // Se limpia al empezar: un cambio que llegue mientras se publica lo vuelve a marcar.
+    if configured {
+        set_pending(pool, false).await;
+    }
     let result = async {
         root(pool).await?;
         let snapshot = crate::modules::sales::workday_import::inventory_snapshot(pool).await?;
@@ -358,30 +374,42 @@ pub async fn publish_all(pool: &PgPool, reason: &str) -> Result<PublishReport, A
         let workers = load_workers(pool).await?;
         let outputs = build_outputs(&value, &workers, &load_business(pool).await?, Local::now().naive_local());
         let mut report = apply(pool, outputs).await?;
+        if !report.errors.is_empty() {
+            set_pending(pool, true).await;
+        }
+        // Los IDs que chocan son un problema de datos, no transitorio: se avisa, sin reintentar.
         report.errors.extend(folder_collisions(&workers));
         Ok(report)
     }
     .await;
+    if configured && result.is_err() {
+        set_pending(pool, true).await;
+    }
     record(pool, reason, &result).await;
     result
 }
 
-/// Publica solo la configuración de un trabajador (al crearlo o editarlo).
-/// Sin Drive configurado no hace nada.
-pub async fn publish_worker_setup(pool: &PgPool, worker_id: &str) {
-    let _guard = lock().lock().await;
+/// Algo cambió (trabajador creado o editado, tiendas asignadas, Drive activado):
+/// se marca como pendiente y se publica ya. Si no se puede en este momento
+/// (Drive sin abrir, carpeta no disponible), queda pendiente y sale solo: cada
+/// 15 minutos y al abrir la app. Sin Drive configurado no hace nada.
+pub async fn request_publish(pool: &PgPool, reason: &str) {
     if root(pool).await.is_err() {
         return;
     }
-    let result = async {
-        let worker = load_workers(pool).await?.into_iter().find(|w| w.id == worker_id);
-        let Some(worker) = worker else { return Ok(PublishReport::default()) };
-        let business = load_business(pool).await?;
-        let outputs: Vec<Output> = setup_output(&worker, &business, Local::now().naive_local()).into_iter().collect();
-        apply(pool, outputs).await
+    set_pending(pool, true).await;
+    let _ = publish_all(pool, reason).await;
+}
+
+/// Qué publicación toca ahora, si alguna: la diaria o la de cambios pendientes.
+pub fn publish_reason(daily_enabled: bool, daily_is_due: bool, pending: bool) -> Option<&'static str> {
+    if daily_enabled && daily_is_due {
+        Some("hora diaria")
+    } else if pending {
+        Some("cambios pendientes")
+    } else {
+        None
     }
-    .await;
-    record(pool, &format!("configuración de {worker_id}"), &result).await;
 }
 
 /// Tras confirmar un import: publica solo si el catálogo cambió.
@@ -427,25 +455,28 @@ pub fn spawn(pool: PgPool) {
         tokio::time::sleep(std::time::Duration::from_secs(45)).await;
         let mut retry_after: Option<std::time::Instant> = None;
         loop {
-            let row: Option<(bool, String, Option<chrono::NaiveDate>)> = sqlx::query_as(
-                "SELECT publish_daily, publish_time, last_daily_on FROM drive_sync_settings
-                 WHERE id = 1 AND root_dir IS NOT NULL",
+            let row: Option<(bool, String, Option<chrono::NaiveDate>, bool)> = sqlx::query_as(
+                "SELECT publish_daily, publish_time, last_daily_on, publish_pending
+                 FROM drive_sync_settings WHERE id = 1 AND root_dir IS NOT NULL",
             )
             .fetch_optional(&pool)
             .await
             .ok()
             .flatten();
-            if let Some((true, time, last)) = row {
+            if let Some((daily, time, last, pending)) = row {
                 let now = Local::now().naive_local();
                 let waiting = retry_after.is_some_and(|at| std::time::Instant::now() < at);
-                if !waiting && daily_due(now, &time, last) {
+                let reason = publish_reason(daily, daily_due(now, &time, last), pending);
+                if let (false, Some(reason)) = (waiting, reason) {
                     // Solo cuenta como hecha si salió bien; si no, se reintenta.
-                    if published_ok(&publish_all(&pool, "hora diaria").await) {
+                    if published_ok(&publish_all(&pool, reason).await) {
                         retry_after = None;
-                        let _ = sqlx::query("UPDATE drive_sync_settings SET last_daily_on = $1 WHERE id = 1")
-                            .bind(now.date())
-                            .execute(&pool)
-                            .await;
+                        if reason == "hora diaria" {
+                            let _ = sqlx::query("UPDATE drive_sync_settings SET last_daily_on = $1 WHERE id = 1")
+                                .bind(now.date())
+                                .execute(&pool)
+                                .await;
+                        }
                     } else {
                         retry_after = Some(std::time::Instant::now() + RETRY_DAILY);
                     }
@@ -607,5 +638,16 @@ mod tests {
         assert!(daily_due(now(), "06:00", Some(today.pred_opt().unwrap())));
         assert!(!daily_due(now(), "06:00", Some(today)));
         assert!(!daily_due(now(), "basura", None));
+    }
+
+    #[test]
+    fn decide_que_publicacion_toca() {
+        assert_eq!(publish_reason(true, true, false), Some("hora diaria"));
+        assert_eq!(publish_reason(true, true, true), Some("hora diaria"));
+        assert_eq!(publish_reason(true, false, true), Some("cambios pendientes"));
+        // La publicación diaria apagada no impide publicar lo pendiente.
+        assert_eq!(publish_reason(false, true, true), Some("cambios pendientes"));
+        assert_eq!(publish_reason(true, false, false), None);
+        assert_eq!(publish_reason(false, true, false), None);
     }
 }
