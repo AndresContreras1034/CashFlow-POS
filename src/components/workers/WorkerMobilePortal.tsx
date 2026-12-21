@@ -739,7 +739,7 @@ export default function WorkerMobilePortal() {
             <h1>Mi jornada</h1>
             <p>Envía tus ventas y visitas, y recibe el inventario actualizado.</p>
             {isMobileApp() && <SyncDot />}
-            {isMobileApp() && <p className="worker-portal-hint">Con la app abierta, tu ubicación se comparte con el administrador.</p>}
+            {isMobileApp() && <p className="worker-portal-hint">Tu ubicación se comparte con el administrador, también con la app cerrada. Verás un aviso fijo mientras pase.</p>}
           </header>
           <WorkerDayPanel worker={worker} reports={ownReports} stores={stores} onSummary={setPending} />
           {error && <p className="worker-portal-message worker-portal-message--error" role="alert">{error}</p>}

@@ -5,6 +5,7 @@ import { uploadPath, resolveUploadPath,
   type FlushResult, type FolderEntry, type PullResult, type SyncFolder,
 } from '../utils/driveSync';
 import { shareLocation } from '../utils/location';
+import { notify } from '../utils/notifications';
 import { driveLinkFolder, isDriveLink, parseDriveLink } from '../utils/driveLink';
 import { readStored, writeStored } from '../utils/mobileStorage';
 import { isMobileApp } from '../utils/mobileMode';
@@ -197,6 +198,7 @@ export async function registerWorker(rawName: string, code: string): Promise<{ i
 }
 
 export const forgetSyncFolder = async (): Promise<void> => {
+  await call('stopLocation').catch(() => undefined);
   const { folderUri } = loadSyncState();
   if (folderUri && !isDriveLink(folderUri)) await call('releaseFolder', { uri: folderUri }).catch(() => undefined);
   patchSyncState({ folderUri: null, folderName: null, lastError: null, lastAdvanceError: null, rejections: [], notOnPc: false });
@@ -321,6 +323,7 @@ export async function downloadUpdates(): Promise<PullResult | null> {
         lastInventoryGeneratedOn: result.generatedOn ?? null,
       } : {}),
     });
+    if (result.inventory === 'applied') notify('Llegó inventario nuevo del PC.');
     return result;
   } catch (cause) {
     patchSyncState({ lastDownloadAt: new Date().toISOString(), lastDownloadError: message(cause) });
@@ -334,7 +337,10 @@ export async function checkRejections(): Promise<void> {
   try {
     const folder = await openFolder();
     if (!folder) return;
-    patchSyncState({ rejections: await readRejections(folder, await unconfirmedWorkdays()) });
+    const known = new Set(loadSyncState().rejections.map(item => item.exportId));
+    const rejections = await readRejections(folder, await unconfirmedWorkdays());
+    patchSyncState({ rejections });
+    if (rejections.some(item => !known.has(item.exportId))) notify('El PC apartó una jornada. Revísala en Jornada.', 'warn');
   } catch {
     // Los fallos de conexión ya se muestran en la subida y la bajada.
   }
@@ -384,8 +390,14 @@ let cycle: { run: Promise<CycleResult>; force: boolean } | null = null;
 async function sendLocation(): Promise<void> {
   if (!isMobileApp() || !loadSyncState().folderUri) return;
   try {
-    const folder = await openFolder();
     const { id } = getWorkerProfile();
+    const uri = loadSyncState().folderUri;
+    // Con la conexión directa lo hace un servicio de Android, que sigue con la app cerrada.
+    if (id && uri && isDriveLink(uri)) {
+      await call('startLocation', { ...parseDriveLink(uri), workerId: safeId(id) });
+      return;
+    }
+    const folder = await openFolder();
     if (folder && id) await shareLocation(folder, await resolveUploadPath(folder, uploadPath(id)), id);
   } catch {
     // La ubicación es opcional: los errores de Drive ya los muestra el resto de la vuelta.
@@ -406,6 +418,7 @@ export function syncCycle(force = false): Promise<CycleResult> {
       const download = await downloadUpdates();
       const others = await syncAdvances();
       const upload = await uploadPending(force);
+      if (upload?.uploaded.length) notify('Tus ventas llegaron a Drive.');
       await checkRejections();
       // Va al final y sin esperar: el GPS puede tardar y no debe frenar las ventas.
       void sendLocation();
