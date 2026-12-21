@@ -16,7 +16,7 @@ flowchart LR
     UI -- invoke --> BE
     BE -- sqlx --> DB
   end
-  BE -- carpeta local --> GD[Google Drive para escritorio]
+  BE -- HTTPS (script de Apps Script) --> GD[Google Drive]
   GD <-- sincroniza --> Cel([Celulares de vendedores])
   BE -- ESC/POS o impresora Windows --> Imp[Impresora de tickets]
   BE -- SMTP --> Mail[Correo Gmail - opcional]
@@ -30,7 +30,7 @@ flowchart LR
 | Interfaz | React 19, Vite 7, TypeScript estricto, vitest | Rutas con carga diferida y `ErrorBoundary` global y por pantalla |
 | Backend | Rust, Tauri 2, sqlx 0.8 | Comandos `#[tauri::command]` agrupados por módulo |
 | Base de datos | PostgreSQL (puerto configurable) | 58 migraciones solo hacia adelante, aplicadas al abrir |
-| Drive | Carpeta local sincronizada por Drive para escritorio | La app **no habla con la API de Google**: lee y escribe archivos (`SyncTransport`) |
+| Drive | Script de Apps Script del negocio, por HTTPS con clave | La app no usa OAuth ni la API de Google directamente: lee y escribe archivos por el script (`SyncTransport` → `RemoteScriptTransport`) |
 | Impresora | Módulo `billing/printer` | **[sin verificar]** el detalle del protocolo |
 | Correo | `lettre` (SMTP/TLS) | Solo avisos y envío de respaldos |
 | Actualizador | `tauri-plugin-updater` | Firmado con clave de actualización (fuera del repo) |
@@ -68,7 +68,7 @@ No hay ciclos entre módulos. Lo que varios comparten vive fuera de `modules/`: 
 | `stocktake` | Toma de inventario por conteo |
 | `customers` / `debts` / `suppliers` | Clientes y mapa; cuentas por pagar; proveedores y listas de compra |
 | `field_team` | Trabajadores, tiendas asignadas, ausencias |
-| `drive_sync` | Escaneo, publicación, limpieza y transporte de la carpeta de Drive |
+| `drive_sync` | Escaneo, publicación, limpieza y transporte hacia Drive |
 | `backup` | Respaldos (pg_dump), cifrado, retención, correo, restauración, prueba de restauración semanal |
 | `licensing` | Licencia por instalación (perpetua o alquiler) |
 | `auth`, `audit`, `settings`, `reports`, `billing`, `commercial_calendar`, `developer` | Sesión y usuarios; bitácora; ajustes; informes; tickets e impresión; calendario comercial; utilidades de desarrollo |
@@ -176,7 +176,7 @@ erDiagram
   license_state { smallint id PK  text installation_id  text license_file }
   backup_history { int id PK  varchar status  varchar file_name  bigint size_bytes  varchar sha256  bool encrypted  bigint last_migration }
   backup_restore_checks { int id PK  int backup_id FK  timestamptz checked_at  bool ok  text error_message }
-  drive_sync_settings { int id PK  text root_dir  bool publish_daily  text publish_time  bool publish_pending }
+  drive_sync_settings { int id PK  text remote_url  bool publish_daily  text publish_time  bool publish_pending }
   drive_sync_files { text relative_path PK  text sha256 PK  text state  text error }
   drive_publish_targets { text target PK }
 ```
@@ -295,7 +295,7 @@ Claves operativas (licencia y actualizador): un script cifra una copia de respal
 ## 7. Decisiones de arquitectura
 
 1. **Sin servidor**: un solo equipo con PostgreSQL local; el celular se comunica por archivos en Drive (simple, sin exponer puertos, funciona sin internet propio).
-2. **Transporte intercambiable** (`SyncTransport`): hoy carpeta local; permite otro medio sin tocar la lógica.
+2. **Transporte intercambiable** (`SyncTransport`): hoy el script remoto; permite otro medio sin tocar la lógica.
 3. **Importes enteros** y movimientos de inventario como fuente de verdad (kardex).
 4. **Migraciones solo hacia adelante** con copia previa obligatoria.
 5. **Consultas `query!` verificadas en compilación**; lo nuevo usa `sqlx::query` en tiempo de ejecución para no regenerar la caché `.sqlx`.

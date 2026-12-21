@@ -1,6 +1,6 @@
 # Sincronización por carpeta de Google Drive (contrato PC - celular)
 
-El PC y los celulares intercambian archivos JSON por una carpeta que **Drive para escritorio** sincroniza. No hay OAuth ni secretos en la app: el PC solo lee y escribe archivos locales. La app nunca importa sola; «Traer de Drive» abre la misma vista previa «Revisa antes de agregar» y exige confirmación.
+El PC y los celulares intercambian archivos JSON por una carpeta de Google Drive. El PC habla con ella por **conexión directa** (HTTPS) con un script de Apps Script del negocio (`docs/drive-script/Codigo.gs`); no necesita Drive para escritorio. La dirección del script se guarda en la base y la clave solo en el Administrador de credenciales de Windows. La app nunca importa sola; «Traer de Drive» abre la misma vista previa «Revisa antes de agregar» y exige confirmación.
 
 ## Raíz y estructura
 
