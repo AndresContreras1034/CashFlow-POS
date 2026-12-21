@@ -4,6 +4,11 @@
     <!-- Sin esto el WebView no avisa cuando vuelve la red (evento "online"). -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
+    <!-- Ubicación del vendedor para el administrador, solo con la app abierta. -->
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-feature android:name="android.hardware.location.gps" android:required="false" />
+
     <!-- Android 11+: sin esto no se puede saber si Google Drive está instalado (selector de carpeta). -->
     <queries>
         <package android:name="com.google.android.apps.docs" />

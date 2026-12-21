@@ -1,9 +1,10 @@
 /** Puente con la carpeta de sincronización (Android, Storage Access Framework) y orquestación de subida/bajada. */
 import { invoke } from '@tauri-apps/api/core';
-import {
+import { uploadPath, resolveUploadPath,
   SYNC_ROOT, safeId, enqueue, newestFile, flushQueue, loadQueue, looksLikeSyncFolder, pickExistingDir, stripDuplicateSuffix, loadSyncState, patchSyncState, pullFromFolder, saveQueue, signedContent,
   type FlushResult, type FolderEntry, type PullResult, type SyncFolder,
 } from '../utils/driveSync';
+import { shareLocation } from '../utils/location';
 import { driveLinkFolder, isDriveLink, parseDriveLink } from '../utils/driveLink';
 import { readStored, writeStored } from '../utils/mobileStorage';
 import { isMobileApp } from '../utils/mobileMode';
@@ -380,6 +381,17 @@ export interface CycleResult {
 
 let cycle: { run: Promise<CycleResult>; force: boolean } | null = null;
 
+async function sendLocation(): Promise<void> {
+  if (!isMobileApp() || !loadSyncState().folderUri) return;
+  try {
+    const folder = await openFolder();
+    const { id } = getWorkerProfile();
+    if (folder && id) await shareLocation(folder, await resolveUploadPath(folder, uploadPath(id)), id);
+  } catch {
+    // La ubicación es opcional: los errores de Drive ya los muestra el resto de la vuelta.
+  }
+}
+
 /**
  * Una vuelta completa. Volver a la app no lanza varias; una pedida a mano no se
  * conforma con la automática en curso: espera y fuerza los reintentos.
@@ -395,6 +407,8 @@ export function syncCycle(force = false): Promise<CycleResult> {
       const others = await syncAdvances();
       const upload = await uploadPending(force);
       await checkRejections();
+      // Va al final y sin esperar: el GPS puede tardar y no debe frenar las ventas.
+      void sendLocation();
       return { upload, download, others };
     }).finally(() => { if (cycle === next) cycle = null; }),
   };
