@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { MOCK_INITIAL_WORKDAYS } from '../utils/testing/workdayFixtures';
 import {
-  buildAcks, describePublish, isValidPublishTime, pendingDriveFiles, resultOfError, resultOfReport, toImportFiles,
-  type DriveFile, type ExportResult,
+  buildAcks, describePublish, describeRemoteTest, isDriveActive, isValidPublishTime, pendingDriveFiles, resultOfError, resultOfReport, toImportFiles,
+  type DriveFile, type DriveStatus, type ExportResult,
 } from './driveSync.service';
 import type { WorkdayImportReport } from './workdayImport.service';
 
@@ -81,5 +81,18 @@ describe('driveSync.service', () => {
     expect(describePublish({ published: [], unchanged: 3, archived: 0, errors: [] })).toContain('no hubo cambios');
     expect(describePublish({ published: ['a', 'b'], unchanged: 0, archived: 0, errors: [] })).toContain('2 archivo(s)');
     expect(describePublish({ published: [], unchanged: 0, archived: 0, errors: ['x'] })).toContain('Con error: x');
+  });
+
+  it('Drive está activo con carpeta local o con conexión directa', () => {
+    const base = { rootDir: null, remoteUrl: null } as DriveStatus;
+    expect(isDriveActive(null)).toBe(false);
+    expect(isDriveActive(base)).toBe(false);
+    expect(isDriveActive({ ...base, rootDir: 'C:\\Drive' })).toBe(true);
+    expect(isDriveActive({ ...base, remoteUrl: 'https://script.example/exec' })).toBe(true);
+  });
+
+  it('describe la prueba de conexión sin datos técnicos', () => {
+    expect(describeRemoteTest({ files: 0 })).toContain('Todavía no hay archivos');
+    expect(describeRemoteTest({ files: 4 })).toContain('4 archivo(s)');
   });
 });

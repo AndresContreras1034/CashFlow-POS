@@ -11,7 +11,8 @@ use chrono::{DateTime, Local, Utc};
 use serde::{Deserialize, Serialize};
 use sqlx::PgPool;
 
-use super::local::{blocking, sha256_hex, LocalFolderTransport};
+use super::local::{blocking, sha256_hex};
+use super::remote_config::{self, DynTransport};
 use super::scanner::{classify, parse_candidate, QuietTracker, Verdict};
 use super::transport::SyncTransport;
 use super::{
@@ -51,6 +52,10 @@ fn scan_lock() -> &'static tokio::sync::Mutex<()> {
 pub struct DriveStatus {
     pub root_dir: Option<String>,
     pub sync_dir: Option<String>,
+    /// Dirección del script de Drive (conexión directa); no es secreta.
+    pub remote_url: Option<String>,
+    /// ¿Hay clave guardada en Windows? Nunca se devuelve la clave.
+    pub remote_key_saved: bool,
     pub last_check_at: Option<DateTime<Utc>>,
     pub last_error: Option<String>,
     pub ready: i64,
@@ -142,17 +147,22 @@ pub async fn status(pool: &PgPool) -> Result<DriveStatus, AppError> {
         sqlx::query_as("SELECT last_cleanup_at, last_cleanup_summary FROM drive_sync_settings WHERE id = 1")
             .fetch_one(pool)
             .await?;
-    let folder_bytes = match root.as_deref() {
-        Some(r) => {
-            let t = LocalFolderTransport::new(sync_dir_of(Path::new(r)));
+    let (_, remote_url) = remote_config::stored_targets(pool).await?;
+    // Con la conexión directa no se consulta la nube en cada estado (tardaría
+    // y falla sin internet): el tamaño solo se calcula para la carpeta local.
+    let folder_bytes = match (remote_url.as_deref(), root.as_deref()) {
+        (None, Some(r)) => {
+            let t = super::local::LocalFolderTransport::new(sync_dir_of(Path::new(r)));
             blocking(move || t.list("").map(|files| files.iter().map(|f| f.size).sum()))
                 .await
                 .unwrap_or(0)
         }
-        None => 0,
+        _ => 0,
     };
     Ok(DriveStatus {
         folder_bytes,
+        remote_key_saved: remote_url.is_some() && remote_config::has_stored_key(),
+        remote_url,
         last_cleanup_at,
         last_cleanup_summary,
         sync_dir: root.as_deref().map(|r| sync_dir_of(Path::new(r)).to_string_lossy().into_owned()),
@@ -269,10 +279,9 @@ pub(super) async fn audit(
     }
 }
 
-async fn transport(pool: &PgPool) -> Result<Option<LocalFolderTransport>, AppError> {
-    Ok(root_dir(pool)
-        .await?
-        .map(|r| LocalFolderTransport::new(sync_dir_of(Path::new(&r)))))
+/// Script remoto si está configurado; si no, la carpeta local; si no, nada.
+pub(super) async fn transport(pool: &PgPool) -> Result<Option<DynTransport>, AppError> {
+    remote_config::current_transport(pool).await
 }
 
 /// Un ciclo del escáner: detecta, deja en staging y avisa. No importa nada.
@@ -285,12 +294,11 @@ pub async fn scan_once(app: Option<&tauri::AppHandle>, pool: &PgPool) -> Result<
     };
     let mut warnings: Vec<String> = Vec::new();
 
-    let listed = tokio::task::spawn_blocking({
-        let t = LocalFolderTransport::new(sync_dir_of(Path::new(&root_dir(pool).await?.unwrap_or_default())));
+    let listed = blocking({
+        let t = transport.clone();
         move || t.list(DIR_JORNADAS)
     })
-    .await
-    .map_err(|e| AppError::Internal(e.to_string()))?;
+    .await;
 
     let entries = match listed {
         Ok(e) => e,
@@ -402,7 +410,7 @@ pub async fn phones(pool: &PgPool) -> Result<Vec<PhoneLink>, AppError> {
     let Some(transport) = transport(pool).await? else {
         return Ok(Vec::new());
     };
-    blocking(move || read_phones(&transport)).await
+    blocking(move || read_phones(&*transport)).await
 }
 
 /// Un celular recién conectado aparece en Trabajadores sin esperar su primera
@@ -431,7 +439,7 @@ pub async fn forget_worker(pool: &PgPool, worker_id: &str) -> Result<usize, AppE
         return Ok(0);
     };
     let id = worker_id.to_string();
-    blocking(move || Ok(remove_worker_files(&transport, &id))).await
+    blocking(move || Ok(remove_worker_files(&*transport, &id))).await
 }
 
 async fn record_check(pool: &PgPool, error: Option<String>) {
@@ -487,7 +495,7 @@ pub async fn fetch_new(pool: &PgPool) -> Result<Vec<DriveFile>, AppError> {
     Ok(files)
 }
 
-fn unique_name(transport: &LocalFolderTransport, dir: &str, file: &str, sha: &str) -> String {
+fn unique_name(transport: &dyn SyncTransport, dir: &str, file: &str, sha: &str) -> String {
     let first = format!("{dir}/{file}");
     if transport.read(&first).is_err() {
         return first;
@@ -496,7 +504,7 @@ fn unique_name(transport: &LocalFolderTransport, dir: &str, file: &str, sha: &st
     format!("{dir}/{stem}_{}.json", &sha[..8.min(sha.len())])
 }
 
-async fn ack_one(pool: &PgPool, transport: &LocalFolderTransport, ack: &DriveAck) -> Result<(), AppError> {
+async fn ack_one(pool: &PgPool, transport: &DynTransport, ack: &DriveAck) -> Result<(), AppError> {
     let (vendor, file) = parse_candidate(&ack.relative_path)
         .ok_or_else(|| AppError::validation("Ruta de archivo no válida"))?;
     let reason = ack.reason.clone().unwrap_or_default();
@@ -538,10 +546,10 @@ async fn ack_one(pool: &PgPool, transport: &LocalFolderTransport, ack: &DriveAck
             }
             let to = if state == "processed" {
                 let dir = format!("{DIR_PROCESADAS}/{vendor}/{}", Local::now().format("%Y-%m"));
-                unique_name(&transport, &dir, &file, &expected_sha)
+                unique_name(&*transport, &dir, &file, &expected_sha)
             } else {
                 let dir = format!("{DIR_RECHAZADAS}/{vendor}");
-                let to = unique_name(&transport, &dir, &file, &expected_sha);
+                let to = unique_name(&*transport, &dir, &file, &expected_sha);
                 let note = format!(
                     "Archivo: {file}\nRechazado: {}\nMotivo: {}\n",
                     Local::now().format("%Y-%m-%d %H:%M"),

@@ -1,7 +1,6 @@
 //! Limpieza de la carpeta sincronizada para que no crezca sin límite. Solo
 //! borra historial: nunca `jornadas/` ni los inventarios vigentes.
 
-use std::path::Path;
 use std::sync::OnceLock;
 
 use chrono::Utc;
@@ -9,9 +8,10 @@ use serde::Serialize;
 use serde_json::Value;
 use sqlx::PgPool;
 
-use super::local::{blocking, LocalFolderTransport};
+use super::local::blocking;
+use super::remote_config::DynTransport;
 use super::publish::{DIR_ARCHIVO, DIR_CONFIGURACION};
-use super::service::{audit, sync_dir_of};
+use super::service::{audit, transport};
 use super::transport::{RemoteEntry, SyncTransport};
 use super::{DIR_INVENTARIO, DIR_PROCESADAS, DIR_RECHAZADAS};
 use crate::errors::app_error::AppError;
@@ -76,7 +76,7 @@ fn export_id(bytes: &[u8]) -> Option<String> {
     inner.as_ref().unwrap_or(&value).get("export_id")?.as_str().map(str::to_string)
 }
 
-fn candidates(transport: &LocalFolderTransport, now_ms: i64) -> Result<Vec<RemoteEntry>, AppError> {
+fn candidates(transport: &dyn SyncTransport, now_ms: i64) -> Result<Vec<RemoteEntry>, AppError> {
     let mut found = Vec::new();
     for dir in [DIR_INVENTARIO, DIR_CONFIGURACION, DIR_PROCESADAS, DIR_RECHAZADAS] {
         found.extend(transport.list(dir)?.into_iter().filter(|e| expired(e, now_ms)));
@@ -85,7 +85,7 @@ fn candidates(transport: &LocalFolderTransport, now_ms: i64) -> Result<Vec<Remot
 }
 
 /// La jornada solo se borra si su contenido ya está guardado en la base.
-async fn stored(pool: &PgPool, transport: &LocalFolderTransport, path: &str) -> Result<bool, AppError> {
+async fn stored(pool: &PgPool, transport: &DynTransport, path: &str) -> Result<bool, AppError> {
     let bytes = blocking({
         let transport = transport.clone();
         let path = path.to_string();
@@ -104,11 +104,11 @@ async fn stored(pool: &PgPool, transport: &LocalFolderTransport, path: &str) -> 
     .await?)
 }
 
-async fn clean(pool: &PgPool, transport: &LocalFolderTransport, now_ms: i64) -> Result<CleanupReport, AppError> {
+async fn clean(pool: &PgPool, transport: &DynTransport, now_ms: i64) -> Result<CleanupReport, AppError> {
     let mut report = CleanupReport::default();
     let found = blocking({
         let transport = transport.clone();
-        move || candidates(&transport, now_ms)
+        move || candidates(&*transport, now_ms)
     })
     .await?;
     for entry in found {
@@ -150,11 +150,9 @@ fn lock() -> &'static tokio::sync::Mutex<()> {
 
 pub async fn run(pool: &PgPool) -> Result<CleanupReport, AppError> {
     let _guard = lock().lock().await;
-    let (root,): (Option<String>,) = sqlx::query_as("SELECT root_dir FROM drive_sync_settings WHERE id = 1")
-        .fetch_one(pool)
-        .await?;
-    let root = root.ok_or_else(|| AppError::validation("La sincronización con Drive no está configurada"))?;
-    let transport = LocalFolderTransport::new(sync_dir_of(Path::new(&root)));
+    let transport = transport(pool)
+        .await?
+        .ok_or_else(|| AppError::validation("La sincronización con Drive no está configurada"))?;
     let report = clean(pool, &transport, Utc::now().timestamp_millis()).await?;
     sqlx::query(
         "UPDATE drive_sync_settings SET last_cleanup_at = NOW(), last_cleanup_summary = $1 WHERE id = 1",
@@ -180,7 +178,7 @@ pub async fn run(pool: &PgPool) -> Result<CleanupReport, AppError> {
 pub async fn run_if_due(pool: &PgPool) {
     let due: Result<Option<bool>, _> = sqlx::query_scalar(
         "SELECT last_cleanup_at IS NULL OR last_cleanup_at < NOW() - INTERVAL '1 day'
-         FROM drive_sync_settings WHERE id = 1 AND root_dir IS NOT NULL",
+         FROM drive_sync_settings WHERE id = 1 AND (root_dir IS NOT NULL OR remote_url IS NOT NULL)",
     )
     .fetch_optional(pool)
     .await;
@@ -193,7 +191,9 @@ pub async fn run_if_due(pool: &PgPool) {
 
 #[cfg(test)]
 mod tests {
+    use super::super::local::LocalFolderTransport;
     use super::*;
+    use std::sync::Arc;
 
     const NOW: i64 = 200 * DAY_MS;
 
@@ -236,10 +236,44 @@ mod tests {
         assert_eq!(export_id(b"roto"), None);
     }
 
+    #[test]
+    fn halla_y_borra_lo_vencido_por_el_script_remoto_sin_base() {
+        use super::super::remote::RemoteScriptTransport;
+        use super::super::testing::{fake_script, KEY};
+        let (url, files) = fake_script();
+        let t = RemoteScriptTransport::new(url, KEY).unwrap();
+        t.write("inventario/archivo/Inventario_a.json", b"{}").unwrap();
+        t.write("inventario/Inventario_b.json", b"{}").unwrap();
+        let later = Utc::now().timestamp_millis() + 400 * DAY_MS;
+        let found = candidates(&t, later).unwrap();
+        assert_eq!(found.len(), 1, "{found:?}");
+        t.remove(&found[0].relative_path).unwrap();
+        assert!(files.lock().unwrap().contains_key("inventario/Inventario_b.json"));
+        assert_eq!(files.lock().unwrap().len(), 1);
+    }
+
+    #[sqlx::test(migrations = "./migrations")]
+    async fn limpia_tambien_por_el_script_remoto(pool: PgPool) {
+        use super::super::remote::RemoteScriptTransport;
+        use super::super::testing::{fake_script, KEY};
+        let (url, files) = fake_script();
+        let t: DynTransport = Arc::new(RemoteScriptTransport::new(url, KEY).unwrap());
+        t.write("inventario/archivo/Inventario_a.json", b"{}").unwrap();
+        t.write("inventario/Inventario_b.json", b"{}").unwrap();
+        t.write("procesadas/ana/2026-01/j.json", br#"{"export_id":"no-existe"}"#).unwrap();
+        let later = Utc::now().timestamp_millis() + 400 * DAY_MS;
+        let report = clean(&pool, &t, later).await.unwrap();
+        assert_eq!((report.deleted, report.kept_unverified), (1, 1), "{:?}", report.errors);
+        let left = files.lock().unwrap();
+        assert!(!left.contains_key("inventario/archivo/Inventario_a.json"));
+        assert!(left.contains_key("inventario/Inventario_b.json"));
+        assert!(left.contains_key("procesadas/ana/2026-01/j.json"));
+    }
+
     #[sqlx::test(migrations = "./migrations")]
     async fn borra_lo_vencido_pero_no_una_jornada_que_no_esta_en_la_base(pool: PgPool) {
         let root = std::env::temp_dir().join(format!("cashflow-clean-{}", uuid::Uuid::new_v4()));
-        let t = LocalFolderTransport::new(&root);
+        let t: DynTransport = Arc::new(LocalFolderTransport::new(&root));
         t.write("inventario/archivo/Inventario_a.json", b"{}").unwrap();
         t.write("inventario/Inventario_b.json", b"{}").unwrap();
         t.write("procesadas/ana/2026-01/j.json", br#"{"export_id":"no-existe"}"#).unwrap();

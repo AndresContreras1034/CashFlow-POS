@@ -10,6 +10,10 @@ export const DRIVE_NEW_EVENT = 'drive-sync:new';
 export interface DriveStatus {
   rootDir: string | null;
   syncDir: string | null;
+  /** Dirección del script de Drive (conexión directa); no es secreta. */
+  remoteUrl: string | null;
+  /** Hay una clave guardada en Windows. La clave nunca llega al frontend. */
+  remoteKeySaved: boolean;
   lastCheckAt: string | null;
   lastError: string | null;
   ready: number;
@@ -59,6 +63,25 @@ export const publishDriveNow = (): Promise<PublishReport> => invoke('drive_sync_
 export const cleanDriveNow = (): Promise<unknown> => invoke('drive_sync_cleanup_now');
 export const setDrivePublishSchedule = (daily: boolean, time: string): Promise<DriveStatus> =>
   invoke('drive_sync_set_publish_schedule', { daily, time });
+
+export interface RemoteTest { files: number }
+
+/** Guarda la conexión directa. Clave vacía = conserva la ya guardada. */
+export const setDriveRemote = (url: string, key: string): Promise<DriveStatus> =>
+  invoke('drive_sync_set_remote', { url, key: key.trim() === '' ? null : key });
+export const testDriveRemote = (url: string, key: string): Promise<RemoteTest> =>
+  invoke('drive_sync_test_remote', { url, key: key.trim() === '' ? null : key });
+export const clearDriveRemote = (): Promise<DriveStatus> => invoke('drive_sync_clear_remote');
+
+/** ¿Hay Drive en uso, sea por carpeta local o por conexión directa? */
+export const isDriveActive = (status: DriveStatus | null): boolean =>
+  status != null && (status.rootDir != null || status.remoteUrl != null);
+
+/** Mensaje para el tendero tras probar la conexión. */
+export const describeRemoteTest = (test: RemoteTest): string =>
+  test.files === 0
+    ? 'Conexión correcta. Todavía no hay archivos en Drive.'
+    : `Conexión correcta. Se ven ${test.files} archivo(s) en Drive.`;
 
 /** Resumen corto de una publicación para mostrar al usuario. */
 export const describePublish = (report: PublishReport): string => {

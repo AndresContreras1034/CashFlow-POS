@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { getDriveStatus, type DriveStatus } from '../../services/driveSync.service';
+import { getDriveStatus, isDriveActive, type DriveStatus } from '../../services/driveSync.service';
 import '../backup/BackupStatusBadge.css';
 
 const EVERY_MS = 30_000;
@@ -22,7 +22,7 @@ export function SyncStatusBadge() {
     const timer = window.setInterval(load, EVERY_MS);
     return () => window.clearInterval(timer);
   }, []);
-  if (!status?.rootDir) return null;
+  if (!status || !isDriveActive(status)) return null;
 
   const last = Math.max(0, ...[status.lastCheckAt, status.lastPublishAt].map(value => (value ? Date.parse(value) : 0)));
   const minutes = last ? Math.max(0, Math.floor((Date.now() - last) / 60_000)) : null;

@@ -3,7 +3,7 @@
 //! carpeta sincronizada. Solo se escribe cuando cambió el contenido.
 
 use std::collections::HashMap;
-use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::OnceLock;
 
 use chrono::{Local, NaiveDateTime, Timelike};
@@ -11,9 +11,9 @@ use serde::Serialize;
 use serde_json::{json, Value};
 use sqlx::PgPool;
 
-use super::local::{sha256_hex, LocalFolderTransport};
+use super::local::{blocking, sha256_hex};
 use super::scanner::{sanitize_vendor_id, vendor_folder};
-use super::service::{audit, sync_dir_of};
+use super::service::{audit, transport};
 use super::transport::{RemoteEntry, SyncTransport};
 use super::DIR_INVENTARIO;
 use crate::errors::app_error::AppError;
@@ -292,26 +292,27 @@ async fn load_workers(pool: &PgPool) -> Result<Vec<Worker>, AppError> {
     Ok(rows.into_iter().map(|(id, name)| Worker { id, name }).collect())
 }
 
-async fn root(pool: &PgPool) -> Result<String, AppError> {
-    let row: (Option<String>,) = sqlx::query_as("SELECT root_dir FROM drive_sync_settings WHERE id = 1")
-        .fetch_one(pool)
-        .await?;
-    row.0.ok_or_else(|| AppError::validation("La sincronización con Drive no está configurada"))
+/// ¿Hay Drive configurado (carpeta local o script remoto)? No toca la red ni la clave.
+async fn drive_configured(pool: &PgPool) -> Result<(), AppError> {
+    let (root, url) = super::remote_config::stored_targets(pool).await?;
+    if root.is_none() && url.is_none() {
+        return Err(AppError::validation("La sincronización con Drive no está configurada"));
+    }
+    Ok(())
 }
 
 async fn apply(pool: &PgPool, outputs: Vec<Output>) -> Result<PublishReport, AppError> {
-    let sync = sync_dir_of(Path::new(&root(pool).await?));
+    let sync = transport(pool)
+        .await?
+        .ok_or_else(|| AppError::validation("La sincronización con Drive no está configurada"))?;
     let rows: Vec<(String, String, String)> =
         sqlx::query_as("SELECT target, sha256, relative_path FROM drive_publish_targets")
             .fetch_all(pool)
             .await?;
     let known: HashMap<_, _> = rows.into_iter().map(|(t, h, p)| (t, (h, p))).collect();
     let planned = outputs.clone();
-    let report = tokio::task::spawn_blocking(move || {
-        publish_outputs(&LocalFolderTransport::new(sync), &outputs, &known)
-    })
-    .await
-    .map_err(|e| AppError::Internal(e.to_string()))?;
+    // Con el script remoto cada archivo es una llamada de red: va en un hilo aparte.
+    let report = blocking(move || Ok(publish_outputs(&*sync, &outputs, &known))).await?;
     for output in planned.iter().filter(|o| report.published.contains(&o.relative_path)) {
         sqlx::query(
             "INSERT INTO drive_publish_targets (target, sha256, relative_path) VALUES ($1, $2, $3)
@@ -362,13 +363,13 @@ async fn set_pending(pool: &PgPool, pending: bool) {
 /// Si algo no se pudo escribir, queda marcado como pendiente y se reintenta solo.
 pub async fn publish_all(pool: &PgPool, reason: &str) -> Result<PublishReport, AppError> {
     let _guard = lock().lock().await;
-    let configured = root(pool).await.is_ok();
+    let configured = drive_configured(pool).await.is_ok();
     // Se limpia al empezar: un cambio que llegue mientras se publica lo vuelve a marcar.
     if configured {
         set_pending(pool, false).await;
     }
     let result = async {
-        root(pool).await?;
+        drive_configured(pool).await?;
         let snapshot = crate::modules::sales::workday_import::inventory_snapshot(pool).await?;
         let value = serde_json::to_value(&snapshot).map_err(|e| AppError::Internal(e.to_string()))?;
         let workers = load_workers(pool).await?;
@@ -394,11 +395,38 @@ pub async fn publish_all(pool: &PgPool, reason: &str) -> Result<PublishReport, A
 /// (Drive sin abrir, carpeta no disponible), queda pendiente y sale solo: cada
 /// 15 minutos y al abrir la app. Sin Drive configurado no hace nada.
 pub async fn request_publish(pool: &PgPool, reason: &str) {
-    if root(pool).await.is_err() {
+    if drive_configured(pool).await.is_err() {
         return;
     }
     set_pending(pool, true).await;
     let _ = publish_all(pool, reason).await;
+}
+
+/// Espera antes de publicar un cambio del catálogo: varios cambios seguidos (un producto con
+/// sus variantes y su stock) salen en una sola publicación.
+const PUBLISH_DELAY: std::time::Duration = std::time::Duration::from_secs(4);
+static PUBLISH_SCHEDULED: AtomicBool = AtomicBool::new(false);
+
+/// `true` si esta llamada debe programar la publicación; `false` si ya hay una esperando.
+fn claim_publish_slot(flag: &AtomicBool) -> bool {
+    !flag.swap(true, Ordering::SeqCst)
+}
+
+/// El catálogo cambió (categoría, producto, variante o existencias): publica en segundo plano a los
+/// pocos segundos, para que el celular lo reciba en su siguiente vuelta. No espera a Drive, así la
+/// pantalla no se queda esperando una subida lenta o sin internet; si falla, queda pendiente y sale
+/// solo (cada minuto). Sin Drive configurado no hace nada.
+pub fn publish_soon(pool: &PgPool, reason: &'static str) {
+    if !claim_publish_slot(&PUBLISH_SCHEDULED) {
+        return;
+    }
+    let pool = pool.clone();
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(PUBLISH_DELAY).await;
+        // Un cambio que llegue durante la publicación programa otra.
+        PUBLISH_SCHEDULED.store(false, Ordering::SeqCst);
+        request_publish(&pool, reason).await;
+    });
 }
 
 /// Qué publicación toca ahora, si alguna: la diaria o la de cambios pendientes.
@@ -414,7 +442,7 @@ pub fn publish_reason(daily_enabled: bool, daily_is_due: bool, pending: bool) ->
 
 /// Tras confirmar un import: publica solo si el catálogo cambió.
 pub async fn publish_after_import(pool: &PgPool) {
-    if root(pool).await.is_ok() {
+    if drive_configured(pool).await.is_ok() {
         let _ = publish_all(pool, "tras importar").await;
     }
 }
@@ -457,7 +485,7 @@ pub fn spawn(pool: PgPool) {
         loop {
             let row: Option<(bool, String, Option<chrono::NaiveDate>, bool)> = sqlx::query_as(
                 "SELECT publish_daily, publish_time, last_daily_on, publish_pending
-                 FROM drive_sync_settings WHERE id = 1 AND root_dir IS NOT NULL",
+                 FROM drive_sync_settings WHERE id = 1 AND (root_dir IS NOT NULL OR remote_url IS NOT NULL)",
             )
             .fetch_optional(&pool)
             .await
@@ -490,7 +518,18 @@ pub fn spawn(pool: PgPool) {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn varios_cambios_seguidos_programan_una_sola_publicacion() {
+        let flag = super::AtomicBool::new(false);
+        assert!(super::claim_publish_slot(&flag));
+        assert!(!super::claim_publish_slot(&flag));
+        assert!(!super::claim_publish_slot(&flag));
+        flag.store(false, super::Ordering::SeqCst);
+        assert!(super::claim_publish_slot(&flag));
+    }
+
     use super::*;
+    use crate::modules::drive_sync::local::LocalFolderTransport;
     use chrono::NaiveDate;
 
     fn now() -> NaiveDateTime {
@@ -590,6 +629,38 @@ mod tests {
         let third = publish_outputs(&t, &later, &known);
         assert_eq!(third.published.len(), 1);
         let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn publica_y_archiva_igual_por_el_script_remoto() {
+        use crate::modules::drive_sync::remote::RemoteScriptTransport;
+        use crate::modules::drive_sync::testing::{fake_script, KEY};
+        let (url, files) = fake_script();
+        let t = RemoteScriptTransport::new(url, KEY).unwrap();
+        for day in 1..=9 {
+            t.write(&format!("inventario/Inventario_2026-12-0{day}_06-00.json"), b"{}").unwrap();
+        }
+        let outs = build_outputs(&snapshot(), &workers(), &Business::default(), now());
+        let first = publish_outputs(&t, &outs, &HashMap::new());
+        assert!(first.errors.is_empty(), "{:?}", first.errors);
+        assert_eq!(first.published.len(), outs.len());
+        assert!(first.archived >= 3, "{first:?}");
+        assert!(files.lock().unwrap().contains_key(&outs[0].relative_path));
+        let known: HashMap<_, _> = outs.iter().map(|o| (o.target.clone(), (o.hash.clone(), o.relative_path.clone()))).collect();
+        let second = publish_outputs(&t, &outs, &known);
+        assert!(second.published.is_empty() && second.errors.is_empty());
+    }
+
+    #[test]
+    fn sin_internet_la_publicacion_deja_el_error_y_no_se_cae() {
+        use crate::modules::drive_sync::remote::RemoteScriptTransport;
+        // Puerto cerrado: simula no tener conexión.
+        let t = RemoteScriptTransport::new("http://127.0.0.1:1/exec", "una-clave-privada").unwrap();
+        let outs = build_outputs(&snapshot(), &workers(), &Business::default(), now());
+        let report = publish_outputs(&t, &outs, &HashMap::new());
+        assert!(report.published.is_empty());
+        assert_eq!(report.errors.len(), outs.len());
+        assert!(report.errors.iter().all(|e| !e.contains("una-clave-privada")));
     }
 
     #[test]
