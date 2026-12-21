@@ -4,19 +4,18 @@ use crate::modules::drive_sync::{
     phones::{read_phones, remove_worker_files, PhoneLink},
     scanner::vendor_folder,
 };
-use std::path::{Path, PathBuf};
-use std::sync::{Mutex, OnceLock};
+use std::path::PathBuf;
+use std::sync::OnceLock;
 
 use chrono::{DateTime, Local, Utc};
 use serde::{Deserialize, Serialize};
 use sqlx::PgPool;
 
-use super::local::{blocking, sha256_hex};
 use super::remote_config::{self, DynTransport};
-use super::scanner::{classify, parse_candidate, QuietTracker, Verdict};
-use super::transport::SyncTransport;
+use super::scanner::{classify, parse_candidate, Verdict};
+use super::transport::{blocking, sha256_hex, SyncTransport};
 use super::{
-    DIR_INVENTARIO, DIR_JORNADAS, DIR_PROCESADAS, DIR_RECHAZADAS, MAX_FILE_BYTES, SYNC_DIR,
+    DIR_JORNADAS, DIR_PROCESADAS, DIR_RECHAZADAS, MAX_FILE_BYTES,
 };
 use crate::errors::app_error::AppError;
 use crate::modules::audit::{
@@ -28,20 +27,6 @@ use crate::modules::audit::{
 /// Evento Tauri que avisa de archivos nuevos (payload: cantidad pendiente).
 pub const EVENT_NEW: &str = "drive-sync:new";
 
-fn tracker() -> &'static Mutex<QuietTracker> {
-    static T: OnceLock<Mutex<QuietTracker>> = OnceLock::new();
-    T.get_or_init(|| Mutex::new(QuietTracker::default()))
-}
-
-/// Ciclos seguidos que un archivo lleva sin ser JSON válido.
-fn broken_counts() -> &'static Mutex<std::collections::HashMap<String, u32>> {
-    static B: OnceLock<Mutex<std::collections::HashMap<String, u32>>> = OnceLock::new();
-    B.get_or_init(Default::default)
-}
-
-/// Tras tantos ciclos estables sin parsear, se entrega para que se rechace.
-const BROKEN_GRACE_CYCLES: u32 = 3;
-
 fn scan_lock() -> &'static tokio::sync::Mutex<()> {
     static L: OnceLock<tokio::sync::Mutex<()>> = OnceLock::new();
     L.get_or_init(|| tokio::sync::Mutex::new(()))
@@ -50,8 +35,6 @@ fn scan_lock() -> &'static tokio::sync::Mutex<()> {
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DriveStatus {
-    pub root_dir: Option<String>,
-    pub sync_dir: Option<String>,
     /// Dirección del script de Drive (conexión directa); no es secreta.
     pub remote_url: Option<String>,
     /// ¿Hay clave guardada en Windows? Nunca se devuelve la clave.
@@ -67,8 +50,6 @@ pub struct DriveStatus {
     pub last_publish_at: Option<DateTime<Utc>>,
     pub last_publish_summary: Option<String>,
     pub last_publish_error: Option<String>,
-    /// Tamaño actual de la carpeta `CashFlow-Sync`.
-    pub folder_bytes: u64,
     pub last_cleanup_at: Option<DateTime<Utc>>,
     pub last_cleanup_summary: Option<String>,
 }
@@ -102,15 +83,6 @@ pub struct AckResult {
     pub error: Option<String>,
 }
 
-/// Carpeta de trabajo: la elegida, o ella misma si ya se llama `CashFlow-Sync`.
-pub fn sync_dir_of(root: &Path) -> PathBuf {
-    if root.file_name().is_some_and(|n| n == SYNC_DIR) {
-        root.to_path_buf()
-    } else {
-        root.join(SYNC_DIR)
-    }
-}
-
 fn inbox_dir() -> PathBuf {
     let base = std::env::var_os("LOCALAPPDATA")
         .map(PathBuf::from)
@@ -118,21 +90,14 @@ fn inbox_dir() -> PathBuf {
     base.join("CashFlow").join("drive-inbox")
 }
 
-async fn root_dir(pool: &PgPool) -> Result<Option<String>, AppError> {
-    let row: (Option<String>,) = sqlx::query_as("SELECT root_dir FROM drive_sync_settings WHERE id = 1")
-        .fetch_one(pool)
-        .await?;
-    Ok(row.0)
-}
-
 pub async fn status(pool: &PgPool) -> Result<DriveStatus, AppError> {
     type Row = (
-        Option<String>, Option<DateTime<Utc>>, Option<String>,
+        Option<DateTime<Utc>>, Option<String>,
         bool, String, Option<DateTime<Utc>>, Option<String>, Option<String>,
     );
-    let (root, last_check_at, last_error, publish_daily, publish_time, last_publish_at, last_publish_summary, last_publish_error): Row =
+    let (last_check_at, last_error, publish_daily, publish_time, last_publish_at, last_publish_summary, last_publish_error): Row =
         sqlx::query_as(
-            "SELECT root_dir, last_check_at, last_error, publish_daily, publish_time,
+            "SELECT last_check_at, last_error, publish_daily, publish_time,
                     last_publish_at, last_publish_summary, last_publish_error
              FROM drive_sync_settings WHERE id = 1",
         )
@@ -147,26 +112,12 @@ pub async fn status(pool: &PgPool) -> Result<DriveStatus, AppError> {
         sqlx::query_as("SELECT last_cleanup_at, last_cleanup_summary FROM drive_sync_settings WHERE id = 1")
             .fetch_one(pool)
             .await?;
-    let (_, remote_url) = remote_config::stored_targets(pool).await?;
-    // Con la conexión directa no se consulta la nube en cada estado (tardaría
-    // y falla sin internet): el tamaño solo se calcula para la carpeta local.
-    let folder_bytes = match (remote_url.as_deref(), root.as_deref()) {
-        (None, Some(r)) => {
-            let t = super::local::LocalFolderTransport::new(sync_dir_of(Path::new(r)));
-            blocking(move || t.list("").map(|files| files.iter().map(|f| f.size).sum()))
-                .await
-                .unwrap_or(0)
-        }
-        _ => 0,
-    };
+    let remote_url = remote_config::stored_url(pool).await?;
     Ok(DriveStatus {
-        folder_bytes,
         remote_key_saved: remote_url.is_some() && remote_config::has_stored_key(),
         remote_url,
         last_cleanup_at,
         last_cleanup_summary,
-        sync_dir: root.as_deref().map(|r| sync_dir_of(Path::new(r)).to_string_lossy().into_owned()),
-        root_dir: root,
         last_check_at,
         last_error,
         ready: count("ready"),
@@ -179,73 +130,6 @@ pub async fn status(pool: &PgPool) -> Result<DriveStatus, AppError> {
         last_publish_summary,
         last_publish_error,
     })
-}
-
-/// ¿Se acaba de activar Drive (antes sin carpeta, ahora con carpeta)?
-fn requires_signature_on_enable(previous: Option<&str>, new: Option<&str>) -> bool {
-    previous.is_none() && new.is_some()
-}
-
-/// Valida y guarda la carpeta (o la desactiva con `None`), y crea la estructura.
-pub async fn set_root(pool: &PgPool, dir: Option<String>) -> Result<DriveStatus, AppError> {
-    let dir = dir.map(|d| d.trim().to_string()).filter(|d| !d.is_empty());
-    if let Some(dir) = &dir {
-        let root = Path::new(dir);
-        if !root.is_absolute() {
-            return Err(AppError::validation(
-                "Elige la carpeta con el selector (ruta completa de la carpeta de Google Drive)",
-            ));
-        }
-        if !tokio::fs::metadata(root).await.map(|m| m.is_dir()).unwrap_or(false) {
-            return Err(AppError::Validation(format!(
-                "La carpeta elegida no existe o no está disponible: {dir}. Si es Google Drive, abre Drive para escritorio, espera a que cargue y elige la carpeta de nuevo (o una carpeta local sincronizada, no un acceso directo)."
-            )));
-        }
-        let sync = sync_dir_of(root);
-        for sub in [DIR_JORNADAS, "avances", DIR_INVENTARIO, DIR_PROCESADAS, DIR_RECHAZADAS] {
-            let target = sync.join(sub);
-            tokio::fs::create_dir_all(&target).await.map_err(|e| {
-                AppError::Validation(format!(
-                    "No se pudo crear {}: {e}",
-                    target.display()
-                ))
-            })?;
-        }
-        let probe = sync.join(".cashflow-prueba-escritura");
-        tokio::fs::write(&probe, b"ok").await.map_err(|e| {
-            AppError::Validation(format!("No se puede escribir en {}: {e}", sync.display()))
-        })?;
-        let _ = tokio::fs::remove_file(&probe).await;
-    }
-    let previous = root_dir(pool).await?;
-    sqlx::query(
-        "UPDATE drive_sync_settings SET root_dir = $1, last_error = NULL, updated_at = NOW() WHERE id = 1",
-    )
-    .bind(&dir)
-    .execute(pool)
-    .await?;
-    // Con Drive, cualquiera con acceso a la carpeta podría dejar un archivo:
-    // al activar la sincronización se exige firma. Se puede desactivar después
-    // en el panel; solo se aplica al pasar de «sin Drive» a «con Drive».
-    if requires_signature_on_enable(previous.as_deref(), dir.as_deref()) {
-        crate::modules::sales::workday_devices::set_require_signature(pool, true).await?;
-    }
-    if let Ok(mut t) = tracker().lock() {
-        *t = QuietTracker::default();
-    }
-    audit(
-        pool,
-        "drive_sync_configure",
-        AuditOutcome::Success,
-        None,
-        match &dir {
-            Some(d) => format!("Carpeta de sincronización con Drive: {d}"),
-            None => "Sincronización con Drive desactivada".to_string(),
-        },
-        None,
-    )
-    .await;
-    status(pool).await
 }
 
 pub(super) async fn audit(
@@ -279,7 +163,7 @@ pub(super) async fn audit(
     }
 }
 
-/// Script remoto si está configurado; si no, la carpeta local; si no, nada.
+/// Transporte del script remoto si está configurado; si no, nada.
 pub(super) async fn transport(pool: &PgPool) -> Result<Option<DynTransport>, AppError> {
     remote_config::current_transport(pool).await
 }
@@ -319,23 +203,13 @@ pub async fn scan_once(app: Option<&tauri::AppHandle>, pool: &PgPool) -> Result<
                 entry.relative_path,
                 MAX_FILE_BYTES / 1024
             )),
-            Verdict::OnlineOnly => warnings.push(format!(
-                "{} aún no se descargó de Drive (solo en línea)",
-                entry.relative_path
-            )),
             Verdict::Ignore => {}
         }
     }
-    let stable: Vec<_> = if transport.writes_are_atomic() {
-        candidates.clone()
-    } else {
-        let mut t = tracker().lock().map_err(|_| AppError::internal("estado del escáner"))?;
-        t.settle(&candidates).into_iter().cloned().collect()
-    };
 
     let inbox = inbox_dir();
     let _ = tokio::fs::create_dir_all(&inbox).await;
-    for entry in stable {
+    for entry in candidates {
         let bytes = match blocking({
             let t = transport.clone();
             let path = entry.relative_path.clone();
@@ -351,22 +225,6 @@ pub async fn scan_once(app: Option<&tauri::AppHandle>, pool: &PgPool) -> Result<
         };
         if bytes.len() as u64 > MAX_FILE_BYTES {
             continue;
-        }
-        // Puede ser un archivo a medias (proveedor sin renombrado atómico):
-        // no se registra hasta que parsee o lleve varios ciclos roto.
-        if serde_json::from_slice::<serde::de::IgnoredAny>(&bytes).is_err() {
-            let cycles = {
-                let mut b = broken_counts().lock().map_err(|_| AppError::internal("estado del escáner"))?;
-                let n = b.entry(entry.relative_path.clone()).or_insert(0);
-                *n += 1;
-                *n
-            };
-            if cycles < BROKEN_GRACE_CYCLES {
-                warnings.push(format!("{} aún no es un JSON completo; se reintenta", entry.relative_path));
-                continue;
-            }
-        } else if let Ok(mut b) = broken_counts().lock() {
-            b.remove(&entry.relative_path);
         }
         let sha = sha256_hex(&bytes);
         // Un rechazado que reaparece en `jornadas/` se ofrece de nuevo: ya se
@@ -650,17 +508,4 @@ pub fn spawn(app: tauri::AppHandle, pool: PgPool) {
             tokio::time::sleep(INTERVAL).await;
         }
     });
-}
-
-#[cfg(test)]
-mod signature_policy_tests {
-    use super::requires_signature_on_enable;
-
-    #[test]
-    fn exige_firma_solo_al_activar_drive() {
-        assert!(requires_signature_on_enable(None, Some("C:\\Drive")));
-        assert!(!requires_signature_on_enable(Some("C:\\Drive"), Some("D:\\Otra")));
-        assert!(!requires_signature_on_enable(Some("C:\\Drive"), None));
-        assert!(!requires_signature_on_enable(None, None));
-    }
 }

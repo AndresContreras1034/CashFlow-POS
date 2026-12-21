@@ -1,11 +1,10 @@
 //! Transporte por HTTPS hacia el script de Apps Script del negocio
-//! (`docs/drive-script/Codigo.gs`). Sirve para no depender de «Drive para
-//! escritorio»: el PC lee y escribe la carpeta `CashFlow-Sync` directamente en
-//! la nube. Lo elige `remote_config::select_transport` cuando hay una dirección
-//! de script guardada; la clave vive solo en el Administrador de credenciales.
+//! (`docs/drive-script/Codigo.gs`): el PC lee y escribe la carpeta
+//! `CashFlow-Sync` directamente en la nube. Lo elige
+//! `remote_config::select_transport` con la dirección de script guardada; la
+//! clave vive solo en el Administrador de credenciales.
 //!
-//! Usa el cliente HTTP bloqueante, así que se llama desde `blocking(...)`, igual
-//! que el transporte local. El cliente se crea en cada llamada: así este valor
+//! Usa el cliente HTTP bloqueante, así que se llama desde `blocking(...)`. El cliente se crea en cada llamada: así este valor
 //! se puede crear o soltar desde código async sin que el cliente bloqueante
 //! entre en pánico.
 
@@ -13,8 +12,7 @@ use std::time::Duration;
 
 use serde_json::{json, Value};
 
-use super::local::sha256_hex;
-use super::transport::{RemoteEntry, SyncTransport};
+use super::transport::{sha256_hex, RemoteEntry, SyncTransport};
 use crate::errors::app_error::AppError;
 
 const TIMEOUT: Duration = Duration::from_secs(60);
@@ -95,7 +93,6 @@ fn parse_entries(data: &Value, dir: &[String]) -> Result<Vec<RemoteEntry>, AppEr
             relative_path: path.to_string(),
             size: entry.get("size").and_then(Value::as_u64).unwrap_or(0),
             modified_ms: entry.get("lastModified").and_then(Value::as_i64).unwrap_or(0),
-            online_only: false,
         });
     }
     out.sort_by(|a, b| a.relative_path.cmp(&b.relative_path));
@@ -154,10 +151,6 @@ impl RemoteScriptTransport {
 }
 
 impl SyncTransport for RemoteScriptTransport {
-    fn writes_are_atomic(&self) -> bool {
-        true
-    }
-
     fn list(&self, prefix: &str) -> Result<Vec<RemoteEntry>, AppError> {
         let dir = split_dir(prefix)?;
         parse_entries(&self.call("list_tree", &dir, json!({}))?, &dir)

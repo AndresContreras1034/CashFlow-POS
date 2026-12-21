@@ -11,10 +11,9 @@ use serde::Serialize;
 use serde_json::{json, Value};
 use sqlx::PgPool;
 
-use super::local::{blocking, sha256_hex};
 use super::scanner::{sanitize_vendor_id, vendor_folder};
 use super::service::{audit, transport};
-use super::transport::{RemoteEntry, SyncTransport};
+use super::transport::{blocking, sha256_hex, RemoteEntry, SyncTransport};
 use super::DIR_INVENTARIO;
 use crate::errors::app_error::AppError;
 use crate::modules::audit::models::AuditOutcome;
@@ -307,10 +306,9 @@ async fn load_workers(pool: &PgPool) -> Result<Vec<Worker>, AppError> {
     Ok(rows.into_iter().map(|(id, name)| Worker { id, name }).collect())
 }
 
-/// ¿Hay Drive configurado (carpeta local o script remoto)? No toca la red ni la clave.
+/// ¿Hay Drive configurado (dirección del script)? No toca la red ni la clave.
 async fn drive_configured(pool: &PgPool) -> Result<(), AppError> {
-    let (root, url) = super::remote_config::stored_targets(pool).await?;
-    if root.is_none() && url.is_none() {
+    if super::remote_config::stored_url(pool).await?.is_none() {
         return Err(AppError::validation("La sincronización con Drive no está configurada"));
     }
     Ok(())
@@ -500,7 +498,7 @@ pub fn spawn(pool: PgPool) {
         loop {
             let row: Option<(bool, String, Option<chrono::NaiveDate>, bool)> = sqlx::query_as(
                 "SELECT publish_daily, publish_time, last_daily_on, publish_pending
-                 FROM drive_sync_settings WHERE id = 1 AND (root_dir IS NOT NULL OR remote_url IS NOT NULL)",
+                 FROM drive_sync_settings WHERE id = 1 AND remote_url IS NOT NULL",
             )
             .fetch_optional(&pool)
             .await
@@ -544,7 +542,8 @@ mod tests {
     }
 
     use super::*;
-    use crate::modules::drive_sync::local::LocalFolderTransport;
+    use crate::modules::drive_sync::remote::RemoteScriptTransport;
+    use crate::modules::drive_sync::testing::{fake_script, KEY};
     use chrono::NaiveDate;
 
     fn now() -> NaiveDateTime {
@@ -570,12 +569,6 @@ mod tests {
             Worker { id: "ana".into(), name: "Ana Pérez".into() },
             Worker { id: "luis".into(), name: "Luis".into() },
         ]
-    }
-
-    fn temp_root() -> std::path::PathBuf {
-        let dir = std::env::temp_dir().join(format!("cashflow-pub-{}", uuid::Uuid::new_v4()));
-        std::fs::create_dir_all(&dir).unwrap();
-        dir
     }
 
     #[test]
@@ -628,8 +621,8 @@ mod tests {
 
     #[test]
     fn publica_una_vez_y_no_repite_sin_cambios() {
-        let root = temp_root();
-        let t = LocalFolderTransport::new(&root);
+        let (url, _files) = fake_script();
+        let t = RemoteScriptTransport::new(url, KEY).unwrap();
         let outs = build_outputs(&snapshot(), &workers(), &Business::default(), now());
         let first = publish_outputs(&t, &outs, &HashMap::new());
         assert_eq!(first.published.len(), outs.len());
@@ -643,13 +636,10 @@ mod tests {
         t.move_verified(&outs[0].relative_path, "x/borrado.json").unwrap();
         let third = publish_outputs(&t, &later, &known);
         assert_eq!(third.published.len(), 1);
-        let _ = std::fs::remove_dir_all(root);
     }
 
     #[test]
     fn publica_y_archiva_igual_por_el_script_remoto() {
-        use crate::modules::drive_sync::remote::RemoteScriptTransport;
-        use crate::modules::drive_sync::testing::{fake_script, KEY};
         let (url, files) = fake_script();
         let t = RemoteScriptTransport::new(url, KEY).unwrap();
         for day in 1..=9 {
@@ -668,7 +658,6 @@ mod tests {
 
     #[test]
     fn sin_internet_la_publicacion_deja_el_error_y_no_se_cae() {
-        use crate::modules::drive_sync::remote::RemoteScriptTransport;
         // Puerto cerrado: simula no tener conexión.
         let t = RemoteScriptTransport::new("http://127.0.0.1:1/exec", "una-clave-privada").unwrap();
         let outs = build_outputs(&snapshot(), &workers(), &Business::default(), now());
@@ -680,8 +669,8 @@ mod tests {
 
     #[test]
     fn conserva_siete_y_archiva_el_resto() {
-        let root = temp_root();
-        let t = LocalFolderTransport::new(&root);
+        let (url, _files) = fake_script();
+        let t = RemoteScriptTransport::new(url, KEY).unwrap();
         for day in 1..=9 {
             t.write(&format!("inventario/Inventario_2026-12-0{day}_06-00.json"), b"{}").unwrap();
         }
@@ -698,7 +687,6 @@ mod tests {
         assert_eq!(t.list("inventario/archivo").unwrap().len(), 3);
         // No toca la carpeta de otro vendedor.
         assert!(t.read("inventario/por_vendedor/ana/Inventario_2026-12-01_06-00.json").is_ok());
-        let _ = std::fs::remove_dir_all(root);
     }
 
     #[test]

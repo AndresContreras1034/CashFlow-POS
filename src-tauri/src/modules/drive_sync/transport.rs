@@ -1,7 +1,25 @@
-//! Abstracción del medio por el que llegan los archivos. Hoy solo existe la
-//! carpeta local; otro transporte (p. ej. API de Drive) implementaría lo mismo.
+//! Abstracción del medio por el que llegan los archivos. Hoy el único medio es
+//! la conexión directa con el script de Drive (`remote.rs`).
+
+use sha2::{Digest, Sha256};
 
 use crate::errors::app_error::AppError;
+
+/// Corre una llamada bloqueante (HTTPS al script) en un hilo aparte: hacerlo en
+/// el hilo async congelaría las demás tareas de la app.
+pub async fn blocking<T, F>(work: F) -> Result<T, AppError>
+where
+    T: Send + 'static,
+    F: FnOnce() -> Result<T, AppError> + Send + 'static,
+{
+    tokio::task::spawn_blocking(work)
+        .await
+        .map_err(|e| AppError::Internal(format!("Tarea de archivos interrumpida: {e}")))?
+}
+
+pub fn sha256_hex(bytes: &[u8]) -> String {
+    hex::encode(Sha256::digest(bytes))
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RemoteEntry {
@@ -9,8 +27,6 @@ pub struct RemoteEntry {
     pub relative_path: String,
     pub size: u64,
     pub modified_ms: i64,
-    /// El contenido está solo en la nube (no descargado todavía).
-    pub online_only: bool,
 }
 
 pub trait SyncTransport: Send + Sync {
@@ -23,10 +39,4 @@ pub trait SyncTransport: Send + Sync {
     fn move_verified(&self, from: &str, to: &str) -> Result<(), AppError>;
     /// Borra un archivo (limpieza del historial).
     fn remove(&self, relative_path: &str) -> Result<(), AppError>;
-    /// Si un archivo nunca se ve a medias (el script lo escribe de una vez), no hace
-    /// falta esperar dos revisiones iguales antes de leerlo. Una carpeta de Drive
-    /// para escritorio sí puede mostrarlo a medio copiar.
-    fn writes_are_atomic(&self) -> bool {
-        false
-    }
 }

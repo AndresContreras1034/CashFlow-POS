@@ -5,21 +5,19 @@
 //! nunca en la base, ni en archivos, ni en registros, ni se devuelve al
 //! frontend (este solo sabe «hay clave guardada: sí/no»).
 
-use std::path::Path;
 use std::sync::Arc;
 
 use keyring::{Entry, Error as KeyringError};
 use serde::Serialize;
 use sqlx::PgPool;
 
-use super::local::{blocking, LocalFolderTransport};
 use super::remote::RemoteScriptTransport;
-use super::service::{audit, sync_dir_of};
-use super::transport::SyncTransport;
+use super::service::audit;
+use super::transport::{blocking, SyncTransport};
 use crate::errors::app_error::AppError;
 use crate::modules::audit::models::AuditOutcome;
 
-/// Transporte elegido según la configuración (carpeta local o script remoto).
+/// Transporte de sincronización (hoy siempre el script remoto).
 pub type DynTransport = Arc<dyn SyncTransport>;
 
 const SERVICE: &str = "CashFlow-POS";
@@ -57,35 +55,38 @@ fn delete_key() -> Result<(), AppError> {
     }
 }
 
-/// Elige el transporte: si hay script remoto → remoto; si no, la carpeta local;
-/// sin ninguno, `None`. La clave se pide solo cuando hace falta.
+/// Elige el transporte: con dirección de script guardada → remoto; sin ella,
+/// `None` («no configurado»). La clave se pide solo cuando hace falta.
 pub fn select_transport(
-    root_dir: Option<&str>,
     remote_url: Option<&str>,
     key: impl FnOnce() -> Result<Option<String>, AppError>,
 ) -> Result<Option<DynTransport>, AppError> {
-    if let Some(url) = remote_url.map(str::trim).filter(|u| !u.is_empty()) {
-        let key = key()?.ok_or_else(|| {
-            AppError::validation("Falta la clave de la conexión directa con Drive. Vuelve a guardarla en los ajustes de Drive.")
-        })?;
-        return Ok(Some(Arc::new(RemoteScriptTransport::new(url, key)?)));
-    }
-    Ok(root_dir
-        .filter(|r| !r.trim().is_empty())
-        .map(|r| Arc::new(LocalFolderTransport::new(sync_dir_of(Path::new(r)))) as DynTransport))
+    let Some(url) = remote_url.map(str::trim).filter(|u| !u.is_empty()) else {
+        return Ok(None);
+    };
+    let key = key()?.ok_or_else(|| {
+        AppError::validation("Falta la clave de la conexión directa con Drive. Vuelve a guardarla en los ajustes de Drive.")
+    })?;
+    Ok(Some(Arc::new(RemoteScriptTransport::new(url, key)?)))
 }
 
-/// (carpeta local, dirección del script) guardadas.
-pub async fn stored_targets(pool: &PgPool) -> Result<(Option<String>, Option<String>), AppError> {
-    Ok(sqlx::query_as("SELECT root_dir, remote_url FROM drive_sync_settings WHERE id = 1")
+/// Dirección del script guardada, si hay.
+pub async fn stored_url(pool: &PgPool) -> Result<Option<String>, AppError> {
+    let row: (Option<String>,) = sqlx::query_as("SELECT remote_url FROM drive_sync_settings WHERE id = 1")
         .fetch_one(pool)
-        .await?)
+        .await?;
+    Ok(row.0.filter(|u| !u.trim().is_empty()))
 }
 
 /// El transporte configurado hoy, o `None` si no hay Drive configurado.
 pub async fn current_transport(pool: &PgPool) -> Result<Option<DynTransport>, AppError> {
-    let (root, url) = stored_targets(pool).await?;
-    select_transport(root.as_deref(), url.as_deref(), stored_key)
+    select_transport(stored_url(pool).await?.as_deref(), stored_key)
+}
+
+/// Al pasar de «sin Drive» a «con Drive» se exige firma en las jornadas:
+/// con Drive, cualquiera con acceso a la carpeta podría dejar un archivo.
+fn requires_signature_on_enable(previous_url: Option<&str>) -> bool {
+    previous_url.is_none_or(|u| u.trim().is_empty())
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
@@ -123,7 +124,7 @@ pub async fn save(pool: &PgPool, url: String, key: Option<String>) -> Result<(),
     };
     // Valida dirección y clave antes de tocar nada.
     RemoteScriptTransport::new(url.clone(), final_key)?;
-    let (root, previous_url) = stored_targets(pool).await?;
+    let previous_url = stored_url(pool).await?;
     if let Some(k) = &typed {
         save_key(k)?;
     }
@@ -133,8 +134,7 @@ pub async fn save(pool: &PgPool, url: String, key: Option<String>) -> Result<(),
     .bind(&url)
     .execute(pool)
     .await?;
-    // Igual que al elegir carpeta: al pasar de «sin Drive» a «con Drive» se exige firma.
-    if root.is_none() && previous_url.is_none() {
+    if requires_signature_on_enable(previous_url.as_deref()) {
         crate::modules::sales::workday_devices::set_require_signature(pool, true).await?;
     }
     audit(
@@ -149,7 +149,7 @@ pub async fn save(pool: &PgPool, url: String, key: Option<String>) -> Result<(),
     Ok(())
 }
 
-/// Quita la conexión directa (dirección y clave): vuelve a la carpeta local.
+/// Quita la conexión directa (dirección y clave): Drive queda sin configurar.
 pub async fn clear(pool: &PgPool) -> Result<(), AppError> {
     delete_key()?;
     sqlx::query("UPDATE drive_sync_settings SET remote_url = NULL, last_error = NULL, updated_at = NOW() WHERE id = 1")
@@ -178,32 +178,28 @@ mod tests {
 
     #[test]
     fn sin_configuracion_no_hay_transporte() {
-        assert!(select_transport(None, None, no_key).unwrap().is_none());
-        assert!(select_transport(Some(" "), Some(" "), no_key).unwrap().is_none());
+        assert!(select_transport(None, no_key).unwrap().is_none());
+        assert!(select_transport(Some(" "), no_key).unwrap().is_none());
     }
 
     #[test]
-    fn por_defecto_sigue_la_carpeta_local_sin_pedir_la_clave() {
-        let root = std::env::temp_dir().join(format!("cashflow-sel-{}", uuid::Uuid::new_v4()));
-        let t = select_transport(root.to_str(), None, no_key).unwrap().unwrap();
-        t.write("jornadas/a.json", b"{}").unwrap();
-        assert!(root.join("CashFlow-Sync").join("jornadas").join("a.json").exists());
-        let _ = std::fs::remove_dir_all(root);
-    }
-
-    #[test]
-    fn con_script_remoto_gana_sobre_la_carpeta_local() {
+    fn con_script_remoto_el_transporte_es_el_remoto() {
         let (url, files) = fake_script();
-        let root = std::env::temp_dir().join(format!("cashflow-sel-{}", uuid::Uuid::new_v4()));
-        let t = select_transport(root.to_str(), Some(&url), || Ok(Some(KEY.to_string()))).unwrap().unwrap();
+        let t = select_transport(Some(&url), || Ok(Some(KEY.to_string()))).unwrap().unwrap();
         t.write("jornadas/a.json", b"{}").unwrap();
         assert!(files.lock().unwrap().contains_key("jornadas/a.json"));
-        assert!(!root.exists());
+    }
+
+    #[test]
+    fn al_activar_drive_por_primera_vez_se_exige_firma() {
+        assert!(requires_signature_on_enable(None));
+        assert!(requires_signature_on_enable(Some("  ")));
+        assert!(!requires_signature_on_enable(Some("https://script.google.com/macros/s/x/exec")));
     }
 
     #[test]
     fn sin_clave_guardada_da_un_error_que_no_menciona_secretos() {
-        let error = select_transport(None, Some("https://script.example/exec"), || Ok(None)).err().unwrap();
+        let error = select_transport(Some("https://script.example/exec"), || Ok(None)).err().unwrap();
         assert!(error.to_string().contains("Falta la clave"));
     }
 

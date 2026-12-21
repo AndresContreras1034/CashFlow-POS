@@ -82,13 +82,13 @@ struct LocationFile {
     captured_at: chrono::DateTime<chrono::Utc>,
 }
 
-/// Un JSON pequeño de la carpeta; dañado o solo en la nube, se ignora.
+/// Un JSON pequeño de la carpeta; dañado o demasiado grande, se ignora.
 fn small<T: serde::de::DeserializeOwned>(
     transport: &dyn SyncTransport,
     entry: Option<&RemoteEntry>,
     max: u64,
 ) -> Option<T> {
-    let entry = entry.filter(|e| !e.online_only && e.size <= max)?;
+    let entry = entry.filter(|e| e.size <= max)?;
     serde_json::from_slice(&transport.read(&entry.relative_path).ok()?).ok()
 }
 
