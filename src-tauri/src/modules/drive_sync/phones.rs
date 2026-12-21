@@ -12,6 +12,8 @@ use crate::modules::drive_sync::{
 const DIR_AVANCES: &str = "avances";
 const DIR_CONFIGURACION: &str = "configuracion";
 const MAX_PROFILE_BYTES: u64 = 4 * 1024;
+/// Un día largo de ruta (cientos de ventas y visitas) cabe de sobra.
+const MAX_LIVE_BYTES: u64 = 256 * 1024;
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct PhoneLink {
@@ -21,6 +23,38 @@ pub struct PhoneLink {
     /// Último archivo que el celular escribió (ms desde 1970).
     pub last_seen_ms: i64,
     pub location: Option<PhoneLocation>,
+    /// Lo que lleva hoy, antes de cerrar la jornada.
+    pub live: Option<LiveDay>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct LiveDay {
+    pub day: String,
+    pub sales: Vec<LiveSale>,
+    pub visits: Vec<LiveVisit>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct LiveSale {
+    pub at: String,
+    pub store: String,
+    pub total: i64,
+    pub items: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct LiveVisit {
+    pub at: String,
+    pub store: String,
+    pub outcome: String,
+}
+
+#[derive(Deserialize)]
+struct LiveFile {
+    format: String,
+    worker_id: String,
+    #[serde(flatten)]
+    day: LiveDay,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -52,8 +86,9 @@ struct LocationFile {
 fn small<T: serde::de::DeserializeOwned>(
     transport: &dyn SyncTransport,
     entry: Option<&RemoteEntry>,
+    max: u64,
 ) -> Option<T> {
-    let entry = entry.filter(|e| !e.online_only && e.size <= MAX_PROFILE_BYTES)?;
+    let entry = entry.filter(|e| !e.online_only && e.size <= max)?;
     serde_json::from_slice(&transport.read(&entry.relative_path).ok()?).ok()
 }
 
@@ -87,20 +122,23 @@ pub fn read_phones(transport: &dyn SyncTransport) -> Result<Vec<PhoneLink>, AppE
             .collect();
         let Some(last_seen_ms) = files.iter().map(|e| e.modified_ms).max() else { continue };
         let find = |file: String| files.iter().copied().find(|e| e.relative_path == format!("{own}{file}"));
-        let profile: Option<Profile> = small(transport, find(format!("Perfil_{folder}.json"))).filter(|p: &Profile| {
+        let profile: Option<Profile> = small(transport, find(format!("Perfil_{folder}.json")), MAX_PROFILE_BYTES).filter(|p: &Profile| {
             p.format == "cashflow-worker-profile"
                 && vendor_folder(&p.id) == folder
                 && !p.name.trim().is_empty()
                 && p.name.trim().chars().count() <= 100
         });
         let location: Option<LocationFile> =
-            small(transport, find(format!("Ubicacion_{folder}.json"))).filter(|l: &LocationFile| {
+            small(transport, find(format!("Ubicacion_{folder}.json")), MAX_PROFILE_BYTES).filter(|l: &LocationFile| {
                 l.format == "cashflow-location"
                     && vendor_folder(&l.worker_id) == folder
                     && (-90.0..=90.0).contains(&l.latitude)
                     && (-180.0..=180.0).contains(&l.longitude)
                     && l.accuracy_m >= 0.0
             });
+        let live = small::<LiveFile>(transport, find(format!("EnVivo_{folder}.json")), MAX_LIVE_BYTES)
+            .filter(|l| l.format == "cashflow-live" && vendor_folder(&l.worker_id) == folder)
+            .map(|l| l.day);
         phones.push(PhoneLink {
             worker_id: profile
                 .as_ref()
@@ -109,6 +147,7 @@ pub fn read_phones(transport: &dyn SyncTransport) -> Result<Vec<PhoneLink>, AppE
                 .unwrap_or_else(|| folder.clone()),
             name: profile.map(|p| p.name.trim().to_string()),
             last_seen_ms,
+            live,
             location: location.map(|l| PhoneLocation {
                 latitude: l.latitude,
                 longitude: l.longitude,
@@ -129,6 +168,7 @@ pub fn remove_worker_files(transport: &dyn SyncTransport, worker_id: &str) -> us
         format!("{DIR_JORNADAS}/{folder}/Perfil_{folder}.json"),
         format!("{DIR_AVANCES}/Avance_{folder}.json"),
         format!("{DIR_JORNADAS}/{folder}/Ubicacion_{folder}.json"),
+        format!("{DIR_JORNADAS}/{folder}/EnVivo_{folder}.json"),
     ];
     for dir in [
         format!("{DIR_CONFIGURACION}/{folder}"),

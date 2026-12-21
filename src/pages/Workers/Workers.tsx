@@ -58,7 +58,7 @@ export default function Workers() {
     if (activeSection !== 'stores' && activeSection !== 'team') return;
     const load = () => void listPhoneLinks().then(setPhones).catch(() => undefined);
     load();
-    const timer = window.setInterval(load, 30_000);
+    const timer = window.setInterval(load, 10_000);
     return () => window.clearInterval(timer);
   }, [activeSection]);
 

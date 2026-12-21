@@ -38,7 +38,14 @@ export const listFieldWorkers = (): Promise<FieldWorker[]> => invoke('list_field
 export const saveFieldWorker = (dto: FieldWorker): Promise<FieldWorker> =>
   invoke('save_field_worker', { dto });
 
+export interface LiveDay {
+  day: string;
+  sales: { at: string; store: string; total: number; items: number }[];
+  visits: { at: string; store: string; outcome: string }[];
+}
+
 export interface PhoneLink {
+  live?: LiveDay | null;
   worker_id: string;
   name: string | null;
   last_seen_ms: number;
