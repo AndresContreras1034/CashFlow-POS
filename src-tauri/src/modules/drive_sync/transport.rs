@@ -33,6 +33,11 @@ pub trait SyncTransport: Send + Sync {
     /// Archivos (recursivo) bajo `prefix`.
     fn list(&self, prefix: &str) -> Result<Vec<RemoteEntry>, AppError>;
     fn read(&self, relative_path: &str) -> Result<Vec<u8>, AppError>;
+    /// Lee varios archivos; el resultado va en el mismo orden. Una conexión puede juntarlos en
+    /// una sola llamada; por defecto se leen de uno en uno.
+    fn read_many(&self, paths: &[String]) -> Vec<Result<Vec<u8>, AppError>> {
+        paths.iter().map(|path| self.read(path)).collect()
+    }
     fn write(&self, relative_path: &str, bytes: &[u8]) -> Result<(), AppError>;
     /// Copia, verifica el SHA-256 y solo entonces borra el origen. Si la
     /// copia falla, el origen no se toca.

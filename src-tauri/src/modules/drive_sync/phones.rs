@@ -84,12 +84,12 @@ struct LocationFile {
 
 /// Un JSON pequeño de la carpeta; dañado o demasiado grande, se ignora.
 fn small<T: serde::de::DeserializeOwned>(
-    transport: &dyn SyncTransport,
+    fetched: &std::collections::HashMap<String, Vec<u8>>,
     entry: Option<&RemoteEntry>,
     max: u64,
 ) -> Option<T> {
     let entry = entry.filter(|e| e.size <= max)?;
-    serde_json::from_slice(&transport.read(&entry.relative_path).ok()?).ok()
+    serde_json::from_slice(fetched.get(&entry.relative_path)?).ok()
 }
 
 /// Cada carpeta de `jornadas/` o avance es un celular que ha escrito alguna vez.
@@ -111,6 +111,28 @@ pub fn read_phones(transport: &dyn SyncTransport) -> Result<Vec<PhoneLink>, AppE
             folders.insert(folder.to_string());
         }
     }
+    // Perfil, ubicación y «en vivo» de todos los celulares se piden juntos (una sola llamada).
+    let sizes: std::collections::HashMap<&str, u64> =
+        jornadas.iter().map(|e| (e.relative_path.as_str(), e.size)).collect();
+    let mut wanted: Vec<String> = Vec::new();
+    for folder in &folders {
+        for (file, max) in [
+            (format!("Perfil_{folder}.json"), MAX_PROFILE_BYTES),
+            (format!("Ubicacion_{folder}.json"), MAX_PROFILE_BYTES),
+            (format!("EnVivo_{folder}.json"), MAX_LIVE_BYTES),
+        ] {
+            let path = format!("{DIR_JORNADAS}/{folder}/{file}");
+            if sizes.get(path.as_str()).is_some_and(|size| *size <= max) {
+                wanted.push(path);
+            }
+        }
+    }
+    let fetched: std::collections::HashMap<String, Vec<u8>> = wanted
+        .iter()
+        .cloned()
+        .zip(transport.read_many(&wanted))
+        .filter_map(|(path, bytes)| bytes.ok().map(|b| (path, b)))
+        .collect();
     let mut phones = Vec::new();
     for folder in folders {
         let own = format!("{DIR_JORNADAS}/{folder}/");
@@ -122,21 +144,21 @@ pub fn read_phones(transport: &dyn SyncTransport) -> Result<Vec<PhoneLink>, AppE
             .collect();
         let Some(last_seen_ms) = files.iter().map(|e| e.modified_ms).max() else { continue };
         let find = |file: String| files.iter().copied().find(|e| e.relative_path == format!("{own}{file}"));
-        let profile: Option<Profile> = small(transport, find(format!("Perfil_{folder}.json")), MAX_PROFILE_BYTES).filter(|p: &Profile| {
+        let profile: Option<Profile> = small(&fetched, find(format!("Perfil_{folder}.json")), MAX_PROFILE_BYTES).filter(|p: &Profile| {
             p.format == "cashflow-worker-profile"
                 && vendor_folder(&p.id) == folder
                 && !p.name.trim().is_empty()
                 && p.name.trim().chars().count() <= 100
         });
         let location: Option<LocationFile> =
-            small(transport, find(format!("Ubicacion_{folder}.json")), MAX_PROFILE_BYTES).filter(|l: &LocationFile| {
+            small(&fetched, find(format!("Ubicacion_{folder}.json")), MAX_PROFILE_BYTES).filter(|l: &LocationFile| {
                 l.format == "cashflow-location"
                     && vendor_folder(&l.worker_id) == folder
                     && (-90.0..=90.0).contains(&l.latitude)
                     && (-180.0..=180.0).contains(&l.longitude)
                     && l.accuracy_m >= 0.0
             });
-        let live = small::<LiveFile>(transport, find(format!("EnVivo_{folder}.json")), MAX_LIVE_BYTES)
+        let live = small::<LiveFile>(&fetched, find(format!("EnVivo_{folder}.json")), MAX_LIVE_BYTES)
             .filter(|l| l.format == "cashflow-live" && vendor_folder(&l.worker_id) == folder)
             .map(|l| l.day);
         phones.push(PhoneLink {
