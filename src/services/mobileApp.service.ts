@@ -222,10 +222,15 @@ export async function getProductStockStats(productIds: number[]): Promise<Produc
 
 // ---------- Ventas ----------
 
+/** Algo cambió hoy (venta, anulación o visita): se le cuenta al PC enseguida. */
+export const ACTIVITY_EVENT = 'cashflow-activity';
+const activity = () => { globalThis.dispatchEvent?.(new Event(ACTIVITY_EVENT)); };
+
 export async function createSale(dto: CreateSaleDto, storeId: string | null): Promise<SaleDetail> {
   const sale = await (await db()).createSale(dto, storeId);
   if (sale.status === 'completed') applySaleToCache(sale.items);
   else invalidateProducts();
+  activity();
   return sale;
 }
 
@@ -236,6 +241,7 @@ export async function getSale(id: number): Promise<SaleDetail> {
 export async function voidSale(id: number, dto: VoidSaleDto): Promise<SaleDetail> {
   const sale = await (await db()).voidSale(id, dto);
   invalidateProducts();
+  activity();
   return sale;
 }
 
@@ -299,6 +305,7 @@ export async function countReports(workerId: string): Promise<number> {
 
 export async function saveReports(reports: WorkerStoreReport[]): Promise<void> {
   await (await db()).saveReports(reports);
+  activity();
 }
 
 // ---------- Jornada ----------
