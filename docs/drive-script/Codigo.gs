@@ -135,6 +135,9 @@ function writeFile(path, name, content, replace, admin) {
   if (!admin) {
     if (!/\.json$/.test(name) || !content) throw new Error('Archivo no válido.');
     if (path[0] !== 'jornadas' && path[0] !== 'avances') throw new Error('Carpeta de solo lectura.');
+    // Sin carpetas sin fin ni jornadas pisadas: una jornada enviada no se reemplaza desde el celular.
+    if (path.length > 3) throw new Error('Ruta demasiado profunda.');
+    if (/^Jornada_/.test(name)) replace = false;
   }
   if (String(content).length > MAX_CONTENT) throw new Error('Archivo demasiado grande.');
   var lock = LockService.getScriptLock();

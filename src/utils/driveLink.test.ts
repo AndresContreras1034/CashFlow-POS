@@ -125,6 +125,16 @@ describe('dos claves: celular y PC', () => {
     expect(asAdmin({ command: 'list', path: ['procesadas'] }).ok).toBe(true);
   });
 
+  it('el celular no pisa una jornada ya enviada ni crea rutas muy profundas', () => {
+    const w = (name: string, content: string, path = ['jornadas', 'V1']) =>
+      asPhone({ command: 'write', path, name, content, replace: true });
+    expect(w('Jornada_V1_a.json', '{"a":1}').ok).toBe(true);
+    expect(w('Jornada_V1_a.json', '{"a":2}')).toMatchObject({ ok: true, result: 'exists' });
+    expect(w('EnVivo_V1.json', '{"a":1}').ok).toBe(true);
+    expect(w('EnVivo_V1.json', '{"a":2}')).toMatchObject({ ok: true, result: 'created' });
+    expect(w('x.json', '{}', ['jornadas', 'a', 'b', 'c'])).toMatchObject({ ok: false, error: 'Ruta demasiado profunda.' });
+  });
+
   it('una clave desconocida o vacía no entra, y rutas con .. se rechazan', () => {
     for (const key of ['otra', '', undefined]) {
       expect(callWithKeys(props, { key, command: 'list', path: [] }).ok).toBe(false);
