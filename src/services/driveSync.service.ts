@@ -5,6 +5,7 @@ import { uploadPath, resolveUploadPath,
   type FlushResult, type FolderEntry, type PullResult, type SyncFolder,
 } from '../utils/driveSync';
 import { shareLocation } from '../utils/location';
+import { buildLiveDay, colombiaDay } from '../utils/liveDay';
 import { notify } from '../utils/notifications';
 import { driveLinkFolder, isDriveLink, parseDriveLink } from '../utils/driveLink';
 import { readStored, writeStored } from '../utils/mobileStorage';
@@ -17,7 +18,7 @@ import { parseWorkerSetup, type WorkerSetup } from '../utils/workerSetupFile';
 import type { WorkdayExport } from '../types/workforce';
 import { clearPeers, exchangeAdvances } from '../utils/advances';
 import {
-  advanceSales, applyInventory, claimWorkerId, currentSnapshotId, getWorkdayExport, refreshProducts, unconfirmedWorkdays,
+  advanceSales, getSale, listReports, listSales, listStores, applyInventory, claimWorkerId, currentSnapshotId, getWorkdayExport, refreshProducts, unconfirmedWorkdays,
 } from './mobileApp.service';
 
 type Call = <T>(command: string, args?: Record<string, unknown>) => Promise<T>;
@@ -387,6 +388,27 @@ export interface CycleResult {
 
 let cycle: { run: Promise<CycleResult>; force: boolean } | null = null;
 
+let living: Promise<unknown> = Promise.resolve();
+
+/** Publica lo de hoy (ventas y visitas). Si no hay señal, va en la siguiente vuelta. */
+export function pushLive(): Promise<unknown> {
+  living = living.then(async () => {
+    if (!isMobileApp() || !loadSyncState().folderUri) return;
+    const folder = await openFolder();
+    const { id } = getWorkerProfile();
+    if (!folder || !id) return;
+    const today = colombiaDay(Date.now());
+    const [sales, reports, stores] = await Promise.all([
+      listSales({ date_from: today, date_to: today, page_size: 200 })
+        .then(page => Promise.all(page.data.map(sale => getSale(sale.id)))),
+      listReports(id, today), listStores(id),
+    ]);
+    const path = await resolveUploadPath(folder, uploadPath(id));
+    await folder.write(path, `EnVivo_${safeId(id)}.json`, JSON.stringify(buildLiveDay(id, sales, reports, stores)), true);
+  }).catch(() => undefined);
+  return living;
+}
+
 async function sendLocation(): Promise<void> {
   if (!isMobileApp() || !loadSyncState().folderUri) return;
   try {
@@ -422,6 +444,7 @@ export function syncCycle(force = false): Promise<CycleResult> {
       await checkRejections();
       // Va al final y sin esperar: el GPS puede tardar y no debe frenar las ventas.
       void sendLocation();
+      void pushLive();
       return { upload, download, others };
     }).finally(() => { if (cycle === next) cycle = null; }),
   };
