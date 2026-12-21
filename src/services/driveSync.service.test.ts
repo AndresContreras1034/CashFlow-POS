@@ -16,20 +16,10 @@ vi.mock('./mobileApp.service', () => ({
   getWorkdayExport: vi.fn(), refreshProducts: () => undefined, unconfirmedWorkdays: () => unconfirmed(),
 }));
 
-import { canAskPinReset, checkPcIdentity, consumePinReset, linkPcWorker, pickSyncFolder, resendRejected, registerWorker, syncAdvances, syncCycle } from './driveSync.service';
+import { canAskPinReset, checkPcIdentity, consumePinReset, linkPcWorker, connectDrive, resendRejected, registerWorker, syncAdvances, syncCycle } from './driveSync.service';
 import { loadQueue, loadSyncState, patchSyncState } from '../utils/driveSync';
 
 const memory = new Map<string, string>();
-/** Carpeta nativa de mentira: `root` son las subcarpetas de la elegida. */
-const native = (name: string, root: string[]) => invoke.mockImplementation(
-  async (_: string, { command, args }: { command: string; args: { path?: string[] } }) => {
-    if (command === 'pickFolder') return { uri: 'content://x', name };
-    if (command === 'list') {
-      return { entries: args.path?.length ? [] : root.map(entry => ({ name: entry, isDir: true, lastModified: 1, size: 0 })) };
-    }
-    return { result: 'created' };
-  },
-);
 
 beforeEach(() => {
   memory.clear();
@@ -37,57 +27,6 @@ beforeEach(() => {
   vi.stubGlobal('localStorage', {
     getItem: (key: string) => memory.get(key) ?? null,
     setItem: (key: string, value: string) => { memory.set(key, value); },
-  });
-});
-
-describe('carpeta de sincronización del celular', () => {
-  it('rechaza una carpeta que no es la del PC', async () => {
-    native('Descargas', ['fotos']);
-    await expect(pickSyncFolder()).rejects.toThrow('CashFlow-Sync');
-    expect(loadSyncState().folderUri).toBeNull();
-  });
-
-  it('al elegirla encola las jornadas que el PC no ha confirmado', async () => {
-    native('CashFlow-Sync', ['jornadas', 'inventario']);
-    unconfirmed.mockResolvedValueOnce([
-      { export_id: 'exp-1', worker: { id: 'w1' }, shift: { opened_at: '2026-12-18T08:00:00' } },
-    ]);
-    expect(await pickSyncFolder()).toBe(true);
-    expect(loadQueue().map(item => item.exportId)).toEqual(['exp-1']);
-  });
-
-  it('el aviso de los avances se quita cuando la siguiente vuelta sale bien', async () => {
-    native('CashFlow-Sync', ['jornadas', 'inventario']);
-    await pickSyncFolder();
-    const working = invoke.getMockImplementation()!;
-    invoke.mockImplementation(async (name: string, request: { command: string }) => {
-      if (request.command === 'write') throw new Error('sin espacio');
-      return working(name, request);
-    });
-    await syncAdvances();
-    expect(loadSyncState().lastAdvanceError).toBe('sin espacio');
-    invoke.mockImplementation(working);
-    await syncAdvances();
-    expect(loadSyncState().lastAdvanceError).toBeNull();
-  });
-
-  it('una vuelta pedida a mano no se conforma con la automática en curso', async () => {
-    native('CashFlow-Sync', ['jornadas', 'inventario']);
-    await pickSyncFolder();
-    const automatic = syncCycle();
-    const manual = syncCycle(true);
-    expect(manual).not.toBe(automatic);
-    expect(syncCycle()).toBe(manual);
-    await manual;
-  });
-
-  it('varios avisos seguidos comparten una sola vuelta', async () => {
-    native('CashFlow-Sync', ['jornadas', 'inventario']);
-    await pickSyncFolder();
-    const first = syncCycle();
-    expect(syncCycle()).toBe(first);
-    await first;
-    expect(syncCycle()).not.toBe(first);
   });
 });
 
@@ -99,8 +38,6 @@ const drive = (files: Record<string, Record<string, string>>) => {
     const { command, ...args } = JSON.parse(init.body) as { command: string; path?: string[]; name?: string; content?: string };
     const answer = (() => {
       const path = (args.path ?? []).join('/');
-      
-      if (command === 'pickFolder') return { uri: 'content://x', name: 'CashFlow-Sync' };
       if (command === 'list') {
         const dirs = new Set<string>();
         for (const key of Object.keys(files)) {
@@ -121,6 +58,66 @@ const drive = (files: Record<string, Record<string, string>>) => {
   });
   return written;
 };
+
+describe('conexión con Drive del celular', () => {
+  const empty = { jornadas: {}, inventario: {} };
+
+  it('un código incompleto no se guarda', async () => {
+    drive(empty);
+    await expect(connectDrive('https://script.google.com/')).rejects.toThrow('código');
+    expect(loadSyncState().folderUri).toBeNull();
+  });
+
+  it('al conectar encola las jornadas que el PC no ha confirmado', async () => {
+    drive(empty);
+    unconfirmed.mockResolvedValueOnce([
+      { export_id: 'exp-1', worker: { id: 'w1' }, shift: { opened_at: '2026-12-18T08:00:00' } },
+    ]);
+    await connectDrive(CODE);
+    expect(loadQueue().map(item => item.exportId)).toEqual(['exp-1']);
+  });
+
+  it('una carpeta elegida con el selector de Android (versión anterior) se descarta con un aviso', async () => {
+    drive(empty);
+    patchSyncState({ folderUri: 'content://com.android.providers.downloads.documents/tree/x', folderName: 'CashFlow-Sync' });
+    await syncCycle(true);
+    expect(loadSyncState().folderUri).toBeNull();
+    expect(loadSyncState().lastError).toContain('ya no se usa');
+  });
+
+  it('el aviso de los avances se quita cuando la siguiente vuelta sale bien', async () => {
+    drive(empty);
+    await connectDrive(CODE);
+    const working = globalThis.fetch;
+    vi.stubGlobal('fetch', async (url: string, init: { body: string }) => (JSON.parse(init.body).command === 'write'
+      ? { text: async () => JSON.stringify({ ok: false, error: 'sin espacio' }) }
+      : working(url, init as never)));
+    await syncAdvances();
+    expect(loadSyncState().lastAdvanceError).toBe('sin espacio');
+    vi.stubGlobal('fetch', working);
+    await syncAdvances();
+    expect(loadSyncState().lastAdvanceError).toBeNull();
+  });
+
+  it('una vuelta pedida a mano no se conforma con la automática en curso', async () => {
+    drive(empty);
+    await connectDrive(CODE);
+    const automatic = syncCycle();
+    const manual = syncCycle(true);
+    expect(manual).not.toBe(automatic);
+    expect(syncCycle()).toBe(manual);
+    await manual;
+  });
+
+  it('varios avisos seguidos comparten una sola vuelta', async () => {
+    drive(empty);
+    await connectDrive(CODE);
+    const first = syncCycle();
+    expect(syncCycle()).toBe(first);
+    await first;
+    expect(syncCycle()).not.toBe(first);
+  });
+});
 
 describe('registro del vendedor por nombre', () => {
   beforeEach(() => { saveProfile.mockReset(); claim.mockClear(); });
@@ -207,8 +204,8 @@ describe('reenvío, vendedor y PIN', () => {
   const setup = (id: string, name: string) => JSON.stringify({ format: 'cashflow-worker-setup', format_version: 1, business_name: 'Tienda', admin_email: null, worker: { id, name } });
 
   it('reenviar sube solo las jornadas rechazadas', async () => {
-    native('CashFlow-Sync', ['jornadas', 'inventario']);
-    await pickSyncFolder();
+    drive({ jornadas: {}, inventario: {} });
+    await connectDrive(CODE);
     const day = (id: string) => ({ export_id: id, worker: { id: 'w1' }, shift: { opened_at: '2026-12-18T08:00:00' } });
     unconfirmed.mockResolvedValue([day('exp-1'), day('exp-2')]);
     patchSyncState({ rejections: [{ exportId: 'exp-2', day: '2026-12-18', reason: 'x', advice: 'y' }] });

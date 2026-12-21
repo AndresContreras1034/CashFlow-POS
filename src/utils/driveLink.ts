@@ -1,6 +1,6 @@
 /**
  * Conexión directa con Drive: habla por HTTPS con el script publicado en la cuenta del
- * negocio (`docs/drive-script/Codigo.gs`). No usa el selector de Android ni servicios de Google.
+ * negocio (`docs/drive-script/Codigo.gs`). No usa servicios de Google ni el selector de carpetas de Android.
  */
 import type { FolderEntry, SyncFolder } from './driveSync';
 

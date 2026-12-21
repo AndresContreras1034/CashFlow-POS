@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { WorkdayExport } from '../types/workforce';
 import {
-  looksLikeSyncFolder, safeId, backoffMs, configPaths, contentKey, pickExistingDir, resolveUploadPath, stripDuplicateSuffix, uploadStatusText, enqueue, findLatest, flushQueue, inventoryPaths, loadQueue, newestFile, pullFromFolder, saveQueue,
+  safeId, backoffMs, configPaths, contentKey, pickExistingDir, resolveUploadPath, stripDuplicateSuffix, uploadStatusText, enqueue, findLatest, flushQueue, inventoryPaths, loadQueue, newestFile, pullFromFolder, saveQueue,
   signedContent, syncFileName, uploadPath, workdaySyncName, type FolderEntry, type SyncFolder,
 } from './driveSync';
 
@@ -96,15 +96,6 @@ describe('correcciones de la auditoría', () => {
     expect(safeId('Iv\u00e1n \u00d1')).toBe('Iv_n__');
     expect(safeId('../x/y')).toBe('__x_y');
     expect(safeId('.a..b')).toBe('_a_b');
-  });
-
-  it('solo acepta la carpeta del PC', async () => {
-    const holding = (...names: string[]) => ({ list: async () => names.map(dir) });
-    expect(await looksLikeSyncFolder(holding(), 'CashFlow-Sync')).toBe(true);
-    expect(await looksLikeSyncFolder(holding('CashFlow-Sync'), 'Mi unidad')).toBe(true);
-    expect(await looksLikeSyncFolder(holding('inventario', 'jornadas'), 'Sync tienda')).toBe(true);
-    expect(await looksLikeSyncFolder(holding('jornadas'), 'Descargas')).toBe(false);
-    expect(await looksLikeSyncFolder(holding(), 'jornadas')).toBe(false);
   });
 });
 
