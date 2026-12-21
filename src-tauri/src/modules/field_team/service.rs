@@ -23,6 +23,9 @@ pub struct FieldWorker {
     pub name: String,
     pub role: String,
     pub is_active: bool,
+    /// Día (hora del negocio) en que quedó en el equipo: antes no se le piden jornadas.
+    #[sqlx(default)]
+    pub since: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -104,7 +107,9 @@ fn team_event(
 
 pub async fn list_workers(pool: &PgPool) -> Result<Vec<FieldWorker>, AppError> {
     Ok(sqlx::query_as(
-        "SELECT id, name, role, is_active FROM field_workers ORDER BY NOT is_active, name, id",
+        "SELECT id, name, role, is_active,
+                to_char(created_at AT TIME ZONE 'America/Bogota', 'YYYY-MM-DD') AS since
+         FROM field_workers ORDER BY NOT is_active, name, id",
     )
     .fetch_all(pool)
     .await?)

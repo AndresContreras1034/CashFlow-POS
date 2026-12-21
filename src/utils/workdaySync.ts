@@ -49,8 +49,20 @@ export function buildCoverage(
   today: string,
   length = 10,
 ): CoverageRow[] {
-  const dates = Array.from({ length }, (_, index) => addDays(today, index - length + 1));
-  return workers.map(worker => {
+  // Cada uno cuenta desde que entró (o desde su primera jornada, si es anterior).
+  const startOf = (worker: WorkerProfile): string | null => {
+    if (!worker.since) return null;
+    const first = workdays.filter(item => item.worker.id === worker.id).map(workdayDate).sort()[0];
+    return first && first < worker.since ? first : worker.since;
+  };
+  const starts = workers.map(startOf);
+  const earliest = starts.length > 0 && starts.every(start => start !== null)
+    ? [...starts as string[]].sort()[0]
+    : null;
+  const dates = Array.from({ length }, (_, index) => addDays(today, index - length + 1))
+    // No se muestran días anteriores a la primera persona del equipo.
+    .filter(date => date === today || earliest === null || date >= earliest);
+  return workers.map((worker, position) => {
     const cells = dates.map((date): DayCell => {
       const own = workdays.filter(item => item.worker.id === worker.id && workdayDate(item) === date);
       let status: DayStatus;
@@ -63,7 +75,7 @@ export function buildCoverage(
         status = late ? 'late' : 'on_time';
       } else if (state.absences.includes(dayKey(worker.id, date))) status = 'excused';
       else if (date === today) status = 'today';
-      else status = isSunday(date) ? 'off' : 'missing';
+      else status = isSunday(date) || date < (starts[position] ?? '') ? 'off' : 'missing';
       return { date, status, workdays: own };
     });
     return { worker, cells, missing: cells.filter(cell => cell.status === 'missing').map(cell => cell.date) };
