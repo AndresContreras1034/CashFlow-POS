@@ -12,6 +12,8 @@ use crate::modules::audit::{
     repository as audit_repository,
 };
 use crate::modules::auth::session;
+use crate::modules::drive_sync::publish::file_slug;
+use crate::modules::drive_sync::scanner::vendor_folder;
 
 use crate::modules::sales::workday_import::{ALREADY_RECEIVED, DISMISSED};
 
@@ -108,18 +110,78 @@ pub async fn list_workers(pool: &PgPool) -> Result<Vec<FieldWorker>, AppError> {
     .await?)
 }
 
+/// Clave con la que dos IDs se consideran el mismo: la carpeta que usan en Drive y
+/// en el celular (sin distinguir mayúsculas, como Windows). Dos IDs con la misma
+/// clave compartirían inventario, tiendas y jornadas.
+fn id_key(id: &str) -> String {
+    vendor_folder(id).to_lowercase()
+}
+
+/// Clave de un nombre: sin tildes, mayúsculas ni signos («Ana López» = «ana lopez»).
+fn name_key(name: &str) -> String {
+    file_slug(name).to_lowercase()
+}
+
+/// Para un trabajador NUEVO: si su ID o su nombre ya los usa otro, les pone un
+/// número (`ana` → `ana-2`, «Ana» → «Ana 2») hasta que dejen de coincidir.
+/// Devuelve (id, nombre) finales.
+pub(crate) fn unique_identity(id: &str, name: &str, others: &[(String, String)]) -> (String, String) {
+    let taken_id = |candidate: &str| others.iter().any(|(other, _)| id_key(other) == id_key(candidate));
+    let taken_name = |candidate: &str| others.iter().any(|(_, other)| name_key(other) == name_key(candidate));
+
+    let mut final_id = id.to_string();
+    let mut n = 1;
+    while taken_id(&final_id) {
+        n += 1;
+        let suffix = format!("-{n}");
+        let keep: String = id.chars().take(100usize.saturating_sub(suffix.chars().count())).collect();
+        final_id = format!("{keep}{suffix}");
+    }
+    let mut final_name = name.to_string();
+    let mut n = 1;
+    while taken_name(&final_name) {
+        n += 1;
+        let suffix = format!(" {n}");
+        let keep: String = name.chars().take(100usize.saturating_sub(suffix.chars().count())).collect();
+        final_name = format!("{keep}{suffix}");
+    }
+    (final_id, final_name)
+}
+
 /// Crea el trabajador o actualiza el que ya tenga ese ID.
+///
+/// Al CREAR, si el ID o el nombre ya los usa otro trabajador, se les añade un
+/// número (`ana-2`, «Ana 2») en lugar de pisar al existente. Al EDITAR, si el
+/// nombre nuevo ya lo usa otro, se pide cambiarlo.
 pub async fn save_worker(pool: &PgPool, dto: SaveFieldWorkerDto) -> Result<FieldWorker, AppError> {
-    let id = required(&dto.id, "El ID", 100)?;
-    let name = required(&dto.name, "El nombre", 100)?;
+    let mut id = required(&dto.id, "El ID", 100)?;
+    let mut name = required(&dto.name, "El nombre", 100)?;
     let role = required(&dto.role, "El cargo", 100)?;
     let mut tx = pool.begin().await?;
+    // Dos altas simultáneas no pueden elegir el mismo número.
+    sqlx::query("LOCK TABLE field_workers IN SHARE ROW EXCLUSIVE MODE")
+        .execute(&mut *tx)
+        .await?;
     let before: Option<FieldWorker> = sqlx::query_as(
         "SELECT id, name, role, is_active FROM field_workers WHERE id = $1 FOR UPDATE",
     )
     .bind(&id)
     .fetch_optional(&mut *tx)
     .await?;
+    let others: Vec<(String, String)> =
+        sqlx::query_as("SELECT id, name FROM field_workers WHERE id <> $1")
+            .bind(&id)
+            .fetch_all(&mut *tx)
+            .await?;
+    if before.is_some() {
+        if others.iter().any(|(_, other)| name_key(other) == name_key(&name)) {
+            return Err(AppError::Validation(format!(
+                "Ya hay otro trabajador llamado «{name}». Cambia el nombre (por ejemplo «{name} 2»)."
+            )));
+        }
+    } else {
+        (id, name) = unique_identity(&id, &name, &others);
+    }
     let saved: FieldWorker = sqlx::query_as(
         "INSERT INTO field_workers (id, name, role, is_active) VALUES ($1, $2, $3, $4)
          ON CONFLICT (id) DO UPDATE SET
@@ -157,7 +219,8 @@ pub async fn save_worker(pool: &PgPool, dto: SaveFieldWorkerDto) -> Result<Field
 
 pub async fn list_route_stores(pool: &PgPool) -> Result<Vec<RouteStore>, AppError> {
     Ok(sqlx::query_as(
-        "SELECT c.id AS customer_id, c.name, c.address, l.latitude, l.longitude, a.worker_id
+        "SELECT c.id AS customer_id, c.name, c.address, COALESCE(c.latitude, l.latitude) AS latitude,
+                COALESCE(c.longitude, l.longitude) AS longitude, a.worker_id
          FROM customers c
          LEFT JOIN route_assignments a ON a.customer_id = c.id
          LEFT JOIN LATERAL (
@@ -448,4 +511,51 @@ pub async fn worker_sales(pool: &PgPool, months: i32) -> Result<Vec<WorkerSales>
     .bind(months)
     .fetch_all(pool)
     .await?)
+}
+
+#[cfg(test)]
+mod identity_tests {
+    use super::unique_identity;
+
+    fn others(list: &[(&str, &str)]) -> Vec<(String, String)> {
+        list.iter().map(|(a, b)| (a.to_string(), b.to_string())).collect()
+    }
+
+    #[test]
+    fn sin_choque_no_cambia_nada() {
+        let (id, name) = unique_identity("luis", "Luis Pérez", &others(&[("ana", "Ana López")]));
+        assert_eq!((id.as_str(), name.as_str()), ("luis", "Luis Pérez"));
+    }
+
+    #[test]
+    fn nombre_repetido_recibe_numero_sin_importar_tildes_ni_mayusculas() {
+        let (id, name) = unique_identity("ana2", "ANA LOPEZ", &others(&[("ana", "Ana López")]));
+        assert_eq!(id, "ana2");
+        assert_eq!(name, "ANA LOPEZ 2");
+    }
+
+    #[test]
+    fn id_que_da_la_misma_carpeta_recibe_numero() {
+        // «Ana» y «ana» son la misma carpeta en Windows.
+        let (id, _) = unique_identity("Ana", "Otra Ana", &others(&[("ana", "Ana López")]));
+        assert_eq!(id, "Ana-2");
+        // «a b» y «a_b» también: el espacio pasa a «_».
+        let (id, _) = unique_identity("a b", "X", &others(&[("a_b", "Y")]));
+        assert_eq!(id, "a b-2");
+    }
+
+    #[test]
+    fn busca_el_primer_numero_libre() {
+        let existing = others(&[("ana", "Ana"), ("ana-2", "Ana 2"), ("ana-3", "Ana 3")]);
+        let (id, name) = unique_identity("ana", "Ana", &existing);
+        assert_eq!((id.as_str(), name.as_str()), ("ana-4", "Ana 4"));
+    }
+
+    #[test]
+    fn respeta_el_maximo_de_100_caracteres() {
+        let long = "x".repeat(100);
+        let (id, _) = unique_identity(&long, "N", &others(&[(&long, "M")]));
+        assert_eq!(id.chars().count(), 100);
+        assert!(id.ends_with("-2"));
+    }
 }

@@ -49,6 +49,7 @@ export default function Workers() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [showForm, setShowForm] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+  const [savedNotice, setSavedNotice] = useState<string | null>(null);
   const workers = useMemo(() => team.filter(worker => worker.is_active), [team]);
   const workdays = syncState.imported;
 
@@ -102,12 +103,14 @@ export default function Workers() {
       setFormError('Completa el ID, el nombre y el cargo.');
       return;
     }
-    if (!editingId && team.some(item => item.id === worker.id)) {
-      setFormError('Ya existe un trabajador con ese ID.');
-      return;
-    }
     try {
-      await saveFieldWorker(worker);
+      // Si el ID o el nombre ya existen, el sistema los numera («Ana» → «Ana 2», «ana» → «ana-2»).
+      const saved = await saveFieldWorker(worker);
+      setSavedNotice(
+        saved.id !== worker.id || saved.name !== worker.name
+          ? `Ya había un trabajador con ese nombre o ID, así que se guardó como «${saved.name}» (ID ${saved.id}). Puedes cambiarlo con Editar.`
+          : null,
+      );
       setShowForm(false);
       await reload();
     } catch (cause) {
@@ -177,6 +180,12 @@ export default function Workers() {
       </nav>
 
       {loadError && <p className="workers-form-error" role="alert">{loadError}</p>}
+      {savedNotice && (
+        <p className="workers-notice" role="status">
+          {savedNotice}{' '}
+          <button type="button" className="workers-link-button" onClick={() => setSavedNotice(null)}>Entendido</button>
+        </p>
+      )}
 
       {activeSection === 'sync' && syncState.today && (
         <WorkdaySync
