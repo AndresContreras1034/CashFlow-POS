@@ -8,6 +8,9 @@ a mano al actualizar, MENOR para funciones nuevas, PARCHE para correcciones. Las
 ## [Sin publicar]
 
 ### Agregado
+- Inventario → **Faltantes**: vista del stock negativo como deuda que crece (desde cuándo, tendencia semanal, lo ya pedido, cantidad recomendada) y botón **Pedido hecho**, que registra el pedido sin subir el stock.
+
+### Agregado
 - Antes de aplicar migraciones pendientes sobre una base existente, la app hace un backup (`cashflow_premigracion_v<última>_<fecha>.dump`, se conservan los 5 últimos). Si ese backup falla, no se migra. Emergencia: variable `CASHFLOW_SKIP_PREMIGRATION_BACKUP=1`.
 - Restauración de prueba semanal: la app restaura el último backup en una base temporal, comprueba que se lee y la borra. Si falla, aparece un aviso (se reintenta al día siguiente) y queda en Auditoría.
 - `scripts/respaldar-claves.mjs`: respalda en un solo archivo cifrado con contraseña las claves de licencias y del actualizador (ver `docs/RESPALDO-CLAVES.md`).
