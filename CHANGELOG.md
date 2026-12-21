@@ -7,6 +7,19 @@ a mano al actualizar, MENOR para funciones nuevas, PARCHE para correcciones. Las
 
 ## [Sin publicar]
 
+### Agregado
+- Antes de aplicar migraciones pendientes sobre una base existente, la app hace un backup (`cashflow_premigracion_v<última>_<fecha>.dump`, se conservan los 5 últimos). Si ese backup falla, no se migra. Emergencia: variable `CASHFLOW_SKIP_PREMIGRATION_BACKUP=1`.
+- Restauración de prueba semanal: la app restaura el último backup en una base temporal, comprueba que se lee y la borra. Si falla, aparece un aviso (se reintenta al día siguiente) y queda en Auditoría.
+- `scripts/respaldar-claves.mjs`: respalda en un solo archivo cifrado con contraseña las claves de licencias y del actualizador (ver `docs/RESPALDO-CLAVES.md`).
+- Entradas y salidas manuales de stock con clave de operación: un doble clic o un reintento no se aplica dos veces.
+
+### Cambiado
+- Al activar la sincronización con Drive se exige firma en las jornadas. En equipos que ya usan Drive, la migración 056 lo activa (se puede desactivar en Trabajadores → Drive).
+- Mover archivos en la carpeta de Drive es atómico (se copia a un temporal, se verifica y se renombra) y se rechazan enlaces simbólicos o junctions dentro de la carpeta.
+
+### Migraciones nuevas
+- 055: clave de idempotencia en movimientos de inventario. 056: firma obligatoria si ya hay Drive. 057: resultados de la restauración de prueba.
+
 ## [0.1.4] — sin publicar todavía
 
 ### Agregado
