@@ -380,7 +380,14 @@ pub async fn scan_once(app: Option<&tauri::AppHandle>, pool: &PgPool) -> Result<
         .bind(&entry.relative_path)
         .fetch_optional(pool)
         .await?;
-        if known.is_some() {
+        if let Some((state,)) = known {
+            // Ya se importó y está archivado: el celular lo reenvió (lo hace en cada arranque con
+            // lo que no ve confirmado). Se quita para no leerlo en cada escaneo para siempre.
+            if state == "processed" {
+                let t = transport.clone();
+                let path = entry.relative_path.clone();
+                let _ = blocking(move || t.remove(&path)).await;
+            }
             continue;
         }
         let _ = tokio::fs::write(inbox.join(format!("{sha}.json")), &bytes).await;
