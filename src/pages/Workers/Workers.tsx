@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { TeamCards } from '../../components/workers/TeamCards';
+import { WORKDAYS_IMPORTED } from '../../services/autoImport';
 import { WorkdaySync } from '../../components/workers/WorkdaySync';
 import { PendingSales } from '../../components/workers/PendingSales';
 import { listPendingSales, type PendingSale } from '../../services/workdayImport.service';
@@ -77,6 +78,11 @@ export default function Workers() {
     }
   }, []);
   useEffect(() => { void reload(); }, [reload]);
+  useEffect(() => {
+    const refresh = () => void reload();
+    window.addEventListener(WORKDAYS_IMPORTED, refresh);
+    return () => window.removeEventListener(WORKDAYS_IMPORTED, refresh);
+  }, [reload]);
   // Un celular que ya se registró en la carpeta pero aún no está en la lista.
   useEffect(() => {
     if (phones.some(phone => !team.some(worker => worker.id === phone.worker_id))) void reload();

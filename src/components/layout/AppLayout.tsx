@@ -2,6 +2,7 @@ import React from 'react';
 import { Sidebar } from './Sidebar';
 import { BackupAlertBanner } from '../backup/BackupAlertBanner';
 import { UpdateBanner } from '../updates/UpdateBanner';
+import { AutoImport } from './AutoImport';
 import './AppLayout.css';
 
 interface AppLayoutProps { children: React.ReactNode; }
@@ -12,7 +13,8 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => (
     <main className="app-main">
       <BackupAlertBanner />
       <UpdateBanner />
-      {children}
+      <AutoImport />
+        {children}
     </main>
   </div>
 );
