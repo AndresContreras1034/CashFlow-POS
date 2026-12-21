@@ -8,8 +8,10 @@ const CODE = `https://script.google.com/macros/s/AKf_x-1/exec#${KEY}`;
 
 const iterator = <T>(items: T[]) => { let i = 0; return { hasNext: () => i < items.length, next: () => items[i++] }; };
 const fakeFile = (name: string, content: string) => ({
-  name, content,
+  name, content, trashed: false,
   getName: () => name,
+  getId: () => name,
+  setTrashed(value: boolean) { this.trashed = value; },
   getLastUpdated: () => new Date(1000),
   getSize: () => content.length,
   setContent(next: string) { this.content = next; },
@@ -23,9 +25,9 @@ class FakeFolder {
   getDateCreated() { return new Date(1); }
   getLastUpdated() { return new Date(1); }
   getFolders() { return iterator(this.folders); }
-  getFiles() { return iterator(this.files); }
+  getFiles() { return iterator(this.files.filter(f => !f.trashed)); }
   getFoldersByName(n: string) { return iterator(this.folders.filter(f => f.name === n)); }
-  getFilesByName(n: string) { return iterator(this.files.filter(f => f.name === n)); }
+  getFilesByName(n: string) { return iterator(this.files.filter(f => f.name === n && !f.trashed)); }
   createFolder(n: string) { const f = new FakeFolder(n); this.folders.push(f); return f; }
   createFile(n: string, c: string) { this.files.push(fakeFile(n, c)); }
 }
@@ -78,5 +80,52 @@ describe('conexión directa con Drive', () => {
   it('sin red lo dice claro', async () => {
     vi.stubGlobal('fetch', async () => { throw new TypeError('offline'); });
     await expect(driveLinkFolder(CODE).list([])).rejects.toThrow('Sin conexión');
+  });
+});
+
+/** El mismo script con las dos claves reales: la del celular y la del PC. */
+function newDrive() {
+  const drive = new FakeFolder('Mi unidad');
+  drive.createFolder('CashFlow-Sync').createFolder('inventario').createFile('Inventario_1.json', '{"a":1}');
+  return drive;
+}
+
+function callWithKeys(props: Record<string, string>, request: Record<string, unknown>, drive = newDrive()) {
+  const doPost = new Function('DriveApp', 'PropertiesService', 'LockService', 'ContentService', `${source}\nreturn doPost;`)(
+    { getRootFolder: () => drive },
+    { getScriptProperties: () => ({ getProperty: (name: string) => props[name] ?? null }) },
+    { getScriptLock: () => ({ waitLock: () => undefined, releaseLock: () => undefined }) },
+    { MimeType: { JSON: 'json' }, createTextOutput: (text: string) => ({ setMimeType: () => text }) },
+  ) as (event: unknown) => string;
+  return JSON.parse(doPost({ postData: { contents: JSON.stringify(request) } })) as { ok: boolean; error?: string; entries?: { path: string }[] };
+}
+
+describe('dos claves: celular y PC', () => {
+  const props = { KEY: 'clave-celular', ADMIN_KEY: 'clave-pc' };
+  const drive = newDrive();
+  const asPhone = (request: Record<string, unknown>) => callWithKeys(props, { key: 'clave-celular', ...request }, drive);
+  const asAdmin = (request: Record<string, unknown>) => callWithKeys(props, { key: 'clave-pc', ...request }, drive);
+
+  it('el PC lista todo, escribe el inventario y borra; el celular no puede nada de eso', () => {
+    expect(asAdmin({ command: 'list_tree', path: [] }).entries?.map(e => e.path)).toEqual(['inventario/Inventario_1.json']);
+    expect(asAdmin({ command: 'write', path: ['inventario'], name: 'Inventario_2.json', content: '{}' }).ok).toBe(true);
+    expect(asAdmin({ command: 'remove', path: ['inventario'], name: 'Inventario_1.json' }).ok).toBe(true);
+    expect(asAdmin({ command: 'list_tree', path: [] }).entries?.map(e => e.path)).toEqual(['inventario/Inventario_2.json']);
+    expect(asPhone({ command: 'list_tree', path: [] })).toMatchObject({ ok: false, error: 'Orden no válida.' });
+    expect(asPhone({ command: 'remove', path: ['inventario'], name: 'Inventario_2.json' })).toMatchObject({ ok: false, error: 'Orden no válida.' });
+    expect(asPhone({ command: 'write', path: ['inventario'], name: 'x.json', content: '{}' }).error).toContain('solo lectura');
+  });
+
+  it('una clave desconocida o vacía no entra, y rutas con .. se rechazan', () => {
+    for (const key of ['otra', '', undefined]) {
+      expect(callWithKeys(props, { key, command: 'list', path: [] }).ok).toBe(false);
+    }
+    expect(asAdmin({ command: 'remove', path: ['..'], name: 'a.json' }).error).toBe('Ruta no válida.');
+  });
+
+  it('si las dos claves fueran iguales, el celular nunca llega a administrador', () => {
+    const same = { KEY: 'igual', ADMIN_KEY: 'igual' };
+    expect(callWithKeys(same, { key: 'igual', command: 'list_tree', path: [] }).ok).toBe(false);
+    expect(callWithKeys(same, { key: 'igual', command: 'remove', path: ['inventario'], name: 'Inventario_1.json' }).ok).toBe(false);
   });
 });
