@@ -5,6 +5,7 @@
 pub mod cleanup;
 pub mod handlers;
 pub mod local;
+pub mod phones;
 pub mod publish;
 pub mod scanner;
 pub mod service;

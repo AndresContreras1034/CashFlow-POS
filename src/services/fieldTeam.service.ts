@@ -38,6 +38,19 @@ export const listFieldWorkers = (): Promise<FieldWorker[]> => invoke('list_field
 export const saveFieldWorker = (dto: FieldWorker): Promise<FieldWorker> =>
   invoke('save_field_worker', { dto });
 
+export interface PhoneLink {
+  worker_id: string;
+  name: string;
+  last_seen_ms: number;
+}
+
+export const listPhoneLinks = (): Promise<PhoneLink[]> => invoke('list_phone_links');
+
+export const deleteFieldWorker = (
+  id: string, transferTo: string | null,
+): Promise<{ deleted: boolean; moved_stores: number }> =>
+  invoke('delete_field_worker', { id, transferTo });
+
 export async function listRouteStores(): Promise<RouteStore[]> {
   const rows = await invoke<RouteStoreRow[]>('list_route_stores');
   return rows.map(row => ({

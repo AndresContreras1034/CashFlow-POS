@@ -597,6 +597,8 @@ pub fn run() {
             export_inventory_snapshot,
             list_field_workers,
             save_field_worker,
+            delete_field_worker,
+            list_phone_links,
             list_route_stores,
             assign_route_store,
             set_field_absence,

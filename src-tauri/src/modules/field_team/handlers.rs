@@ -2,8 +2,9 @@ use chrono::NaiveDate;
 use tauri::State;
 
 use crate::db::DbPool;
+use crate::modules::drive_sync::phones::PhoneLink;
 use crate::modules::field_team::service::{
-    self, FieldWorker, RouteStore, SaveFieldWorkerDto, WorkdayBoard, WorkerSales,
+    self, FieldWorker, RouteStore, SaveFieldWorkerDto, WorkdayBoard, WorkerRemoval, WorkerSales,
 };
 
 #[tauri::command]
@@ -25,6 +26,35 @@ pub async fn save_field_worker(
     // puede ahora, queda pendiente y sale solo; no bloquea el guardado.
     crate::modules::drive_sync::publish::request_publish(&pool, &format!("trabajador {}", saved.id)).await;
     Ok(saved)
+}
+
+#[tauri::command]
+pub async fn list_phone_links(pool: State<'_, DbPool>) -> Result<Vec<PhoneLink>, String> {
+    crate::modules::drive_sync::service::phones(&pool)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn delete_field_worker(
+    pool: State<'_, DbPool>,
+    id: String,
+    transfer_to: Option<String>,
+) -> Result<WorkerRemoval, String> {
+    let removal = service::delete_worker(&pool, &id, transfer_to.as_deref())
+        .await
+        .map_err(|e| e.to_string())?;
+    // Si no se pudo limpiar la carpeta, el perfil volvería a registrarlo: se avisa.
+    let failed = crate::modules::drive_sync::service::forget_worker(&pool, &id)
+        .await
+        .map_err(|e| e.to_string())?;
+    crate::modules::drive_sync::publish::request_publish(&pool, "trabajador eliminado").await;
+    if failed > 0 {
+        return Err(format!(
+            "El trabajador se quitó, pero {failed} archivos de Drive no se pudieron borrar. Revisa que Drive esté abierto."
+        ));
+    }
+    Ok(removal)
 }
 
 #[tauri::command]
