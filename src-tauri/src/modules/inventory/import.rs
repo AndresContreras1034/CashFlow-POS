@@ -227,7 +227,8 @@ fn parse_row(row: &[Data], row_number: usize) -> Result<ParsedRow, (String, Stri
     }
 
     let allow_negative = match get_str(11).map(|value| norm(&value)).as_deref() {
-        None | Some("no") | Some("false") | Some("0") => false,
+        None => true,
+        Some("no") | Some("false") | Some("0") => false,
         Some("si") | Some("yes") | Some("true") | Some("1") => true,
         Some(_) => return Err(fail("«Permitir stock negativo» debe ser Sí o No")),
     };
