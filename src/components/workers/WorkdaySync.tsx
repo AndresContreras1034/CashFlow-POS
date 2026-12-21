@@ -7,6 +7,7 @@ import {
   type InventorySnapshot, type PriceWarning, type SignatureInspection, type SignedWorkdayFile,
 } from '../../services/workdayImport.service';
 import { PRICE_REFERENCE_LABEL, unwrapSignedFiles } from '../../utils/workdaySignature';
+import { trustDevice } from '../../services/autoImport';
 import { WorkdayDevices } from './WorkdayDevices';
 import { DriveSyncPanel } from './DriveSyncPanel';
 import {
@@ -173,6 +174,18 @@ export function WorkdaySync({ workers, registeredIds, workdays, state, onReload,
     }
   };
 
+  /** El celular cambió de clave (reinstalado): se reemplaza la anterior. */
+  const acceptDevice = async (workday: WorkdayExport, inspection: SignatureInspection) => {
+    if (!preview) return;
+    try {
+      await trustDevice(inspection, workday.worker.name);
+      setDevicesVersion(version => version + 1);
+      await inspectSignatures(preview.accepted);
+    } catch (cause) {
+      setProblems([`No se pudo aceptar el celular: ${String(cause)}`]);
+    }
+  };
+
   const describePrice = (warning: PriceWarning, reference: string | null) => {
     const against = PRICE_REFERENCE_LABEL[reference ?? ''] ?? 'el precio de referencia';
     return warning.expected_price === null
@@ -325,6 +338,11 @@ export function WorkdaySync({ workers, registeredIds, workdays, state, onReload,
                     return (
                       <>
                         <small className={tone}>{inspection.signed ? '🔒 ' : ''}{inspection.message}</small>
+                        {inspection.device_status === 'key_mismatch' && (
+                          <button type="button" className="workers-button workers-button--primary" onClick={() => void acceptDevice(workday, inspection)}>
+                            Aceptar este celular (huella {inspection.fingerprint})
+                          </button>
+                        )}
                         {(inspection.device_status === 'unpaired' || inspection.device_status === 'revoked') && (
                           <button type="button" className="workers-button" onClick={() => void pairDevice(workday, inspection)}>
                             Vincular este celular (huella {inspection.fingerprint})

@@ -620,9 +620,9 @@ pub async fn ack(pool: &PgPool, acks: Vec<DriveAck>) -> Result<Vec<AckResult>, A
 }
 
 const STARTUP_DELAY: std::time::Duration = std::time::Duration::from_secs(30);
-const INTERVAL: std::time::Duration = std::time::Duration::from_secs(300);
+const INTERVAL: std::time::Duration = std::time::Duration::from_secs(60);
 
-/// Tarea de fondo: arranque +30 s y luego cada 5 minutos.
+/// Tarea de fondo: arranque +30 s y luego cada minuto.
 pub fn spawn(app: tauri::AppHandle, pool: PgPool) {
     tauri::async_runtime::spawn(async move {
         tokio::time::sleep(STARTUP_DELAY).await;
