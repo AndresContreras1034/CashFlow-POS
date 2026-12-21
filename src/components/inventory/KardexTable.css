@@ -77,13 +77,14 @@
   font-size: 12.5px;
 }
 
-.cell-product {
+.kardex-table .cell-product {
   display: flex;
   flex-direction: column;
   gap: 2px;
+  text-align: left;
 }
 
-.product-name {
+.kardex-table .product-name {
   color: var(--text-primary);
   font-weight: 500;
 }
