@@ -1180,3 +1180,49 @@
   padding-left: 18px;
   font-size: 13px;
 }
+
+/* ---------- Ajustes para celular: pantallas angostas, letra grande y horizontal ---------- */
+
+/* El tema del celular le ponía borde a este campo: quedaba una caja dentro de otra. */
+.mobile-layout .worker-portal-store-search input:not([type="checkbox"]):not([type="file"]) {
+  min-height: 44px;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.mobile-layout .worker-portal-visit-badge { justify-self: start; }
+
+/* Con la letra grande, lo que no cabe al lado baja en vez de apretarse. */
+.mobile-layout .worker-portal-section-heading,
+.mobile-layout .worker-portal-store-overview { flex-wrap: wrap; }
+.mobile-layout .worker-portal-store-overview-copy { flex: 1 1 150px; min-width: 0; }
+.mobile-layout .worker-portal-store-overview .worker-portal-route-button { flex: 1 0 auto; }
+
+.mobile-layout .worker-portal-report-list article > div,
+.mobile-layout .worker-portal-workdays li div,
+.mobile-layout .worker-portal-sync-status { min-width: 0; overflow-wrap: anywhere; }
+
+.mobile-layout .worker-portal-transfer summary {
+  min-height: 44px;
+  padding: 11px 0;
+  cursor: pointer;
+}
+
+/* Leaflet usa z-index altos: así el mapa no tapa avisos ni ventanas. */
+.mobile-layout .worker-store-location-map { isolation: isolate; }
+
+@media (max-height: 500px) {
+  /* Un mapa más alto que la pantalla no dejaba desplazar la página. */
+  .mobile-layout .worker-store-location-map {
+    height: 180px;
+    height: max(160px, 45vh);
+  }
+
+  .mobile-layout .worker-portal-page { gap: 12px; padding-top: 12px; padding-bottom: 16px; }
+  .mobile-layout .worker-portal-page .m-hero { padding: 14px 16px; }
+  .mobile-layout .worker-portal-page .m-hero h1 { margin-bottom: 6px; font-size: 19px; }
+  .mobile-layout .worker-portal-page .m-hero-total { font-size: 28px; }
+  .mobile-layout .worker-portal-page .m-hero-actions { margin-top: 10px; }
+  .mobile-layout .worker-portal-page .m-hero-actions a { min-height: 44px; }
+}

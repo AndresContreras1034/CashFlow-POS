@@ -582,3 +582,30 @@
     padding: 19px 14px calc(var(--mobile-tabs-height, 72px) + 20px);
   }
 }
+
+/* ── Solo celular (.mobile-layout): no cambia el escritorio ── */
+
+/* El icono y el texto del aviso quedan juntos aunque la letra sea grande. */
+.mobile-layout .inv-page .inv-low-stock-banner {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  row-gap: 8px;
+}
+.mobile-layout .inv-page .low-stock-pills { grid-column: 1 / -1; min-width: 0; }
+.mobile-layout .inv-page .low-pill { max-width: 100%; overflow-wrap: anywhere; }
+
+/* Página arriba y los dos botones del mismo ancho: antes se escalonaban. */
+.mobile-layout .inv-page .inv-pagination .inv-pagination-controls {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+.mobile-layout .inv-page .inv-pagination .inv-pagination-page { grid-row: 1; grid-column: 1 / -1; }
+.mobile-layout .inv-page .inv-pagination .inv-pagination-controls .btn { grid-row: 2; justify-content: center; }
+
+@media (max-height: 500px) {
+  .mobile-layout .inv-page { gap: 10px; padding-top: 10px; }
+  .mobile-layout .inv-page .inv-title { font-size: 20px; }
+  .mobile-layout .inv-page .stock-card { padding: 8px 12px; }
+  .mobile-layout .inv-page .inv-low-stock-banner { padding: 8px 11px; }
+}
