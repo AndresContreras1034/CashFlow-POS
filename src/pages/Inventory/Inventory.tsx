@@ -19,6 +19,7 @@ import {
 } from '../../types';
 import { formatMoney } from '../../utils/format';
 import { StockSummaryCards } from '../../components/inventory/StockSummaryCards';
+import { NegativeStockAlert } from '../../components/inventory/NegativeStockAlert';
 import {
   listCategories,
   listProducts,
@@ -302,6 +303,8 @@ export const Inventory: React.FC = () => {
           </button>
         </div>
       </div>
+
+      <NegativeStockAlert items={lowStock} onShow={() => setFilterStock('out_of_stock')} />
 
       <StockSummaryCards
         value={inventoryValue}

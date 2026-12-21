@@ -1,5 +1,5 @@
 import React, {
-  createContext, useCallback, useContext, useEffect, useState,
+  createContext, useCallback, useContext, useEffect, useMemo, useState,
 } from 'react';
 import type { AppSettings } from '../types';
 import { getSettings } from '../services/settings.service';
@@ -44,9 +44,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     void refreshSettings();
   }, [refreshSettings]);
 
+  // Mismo objeto mientras nada cambie: evita re-dibujar a todos los que usan useSettings.
+  const value = useMemo(
+    () => (settings ? { settings, refreshSettings, applySettings } : null),
+    [settings, refreshSettings, applySettings],
+  );
+
   if (error) {
     return (
-      <div style={{ padding: 32, color: 'var(--text-primary)', fontFamily: 'var(--font-sans)' }}>
+      <div role="alert" style={{ padding: 32, color: 'var(--text-primary)', fontFamily: 'var(--font-sans)' }}>
         <p>{error}</p>
         <button className="btn btn-primary" style={{ marginTop: 12 }} onClick={refreshSettings}>
           Reintentar
@@ -55,7 +61,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     );
   }
 
-  if (!settings) {
+  if (!settings || !value) {
     return (
       <main
         role="status"
@@ -79,7 +85,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }
 
   return (
-    <AppContext.Provider value={{ settings, refreshSettings, applySettings }}>
+    <AppContext.Provider value={value}>
       <React.Fragment key={`${settings.currency}-${settings.currency_decimals}`}>
         {children}
       </React.Fragment>

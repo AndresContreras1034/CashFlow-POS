@@ -6,6 +6,7 @@ import { AuthGate } from '../components/auth/AuthGate';
 import { AppProvider } from '../context/AppContext';
 import { LicenseGate } from '../components/licensing/LicenseGate';
 import { DbSetupGate } from '../components/setup/DbSetupGate';
+import { RouteErrorBoundary } from '../components/ui/ErrorBoundary';
 import { TourHelpButton } from '../tour';
 import { TrainingWelcome } from '../training';
 
@@ -43,6 +44,7 @@ export const AppRouter: React.FC = () => (
         <AuthGate>
         <AppProvider>
         <AppLayout>
+          <RouteErrorBoundary>
           <React.Suspense fallback={<p role="status" aria-live="polite">Cargando página…</p>}>
             <Routes>
             <Route path="/" element={<Navigate to="/inventory" replace />} />
@@ -84,6 +86,7 @@ export const AppRouter: React.FC = () => (
             <Route path="/settings" element={<Settings />} />
             </Routes>
           </React.Suspense>
+          </RouteErrorBoundary>
           <TourHelpButton />
           <TrainingWelcome />
         </AppLayout>

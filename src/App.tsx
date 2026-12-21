@@ -1,6 +1,7 @@
 import './styles/theme.css';
 import './styles/base.css';
 import { AppRouter } from './routes/AppRouter';
+import { ErrorBoundary } from './components/ui/ErrorBoundary';
 import { useEffect } from 'react';
 import { invoke, isTauri } from '@tauri-apps/api/core';
 
@@ -14,7 +15,10 @@ function App() {
   }, []);
 
   return (
-    <AppRouter />
+    // Último recurso: si falla algo fuera de las páginas (puertas, layout), no queda la ventana en blanco.
+    <ErrorBoundary scope="app">
+      <AppRouter />
+    </ErrorBoundary>
   );
 }
 
