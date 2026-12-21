@@ -1,3 +1,5 @@
+import { SyncDot } from './SyncDot';
+import { newIdempotencyKey } from '../../utils/debts';
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { errorMessage } from '../../utils/audit';
@@ -308,7 +310,7 @@ export default function WorkerMobilePortal() {
     }
 
     const store: RouteStore = {
-      id: `store-${crypto.randomUUID()}`,
+      id: `store-${newIdempotencyKey()}`,
       name,
       address,
       municipality,
@@ -736,6 +738,7 @@ export default function WorkerMobilePortal() {
           <header className="worker-portal-heading">
             <h1>Mi jornada</h1>
             <p>Envía tus ventas y visitas, y recibe el inventario actualizado.</p>
+            {isMobileApp() && <SyncDot />}
           </header>
           <WorkerDayPanel worker={worker} reports={ownReports} stores={stores} onSummary={setPending} />
           {error && <p className="worker-portal-message worker-portal-message--error" role="alert">{error}</p>}

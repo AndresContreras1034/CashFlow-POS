@@ -1,3 +1,4 @@
+import { newIdempotencyKey } from './debts';
 import type { CartLine } from './cart';
 import { cartSubtotal, isCourtesyMode } from './cart';
 
@@ -117,7 +118,7 @@ export function addHeld(
 
   const heldEntry: HeldSale = {
     ...entry,
-    id: crypto.randomUUID(),
+    id: newIdempotencyKey(),
     saved_at: new Date().toISOString(),
   };
   const next = [...list, heldEntry];
