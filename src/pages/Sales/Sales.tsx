@@ -192,6 +192,12 @@ export default function Sales() {
     hasInvalidDiscount,
   } = computeCheckout({ lines: cart, payments, isCourtesyFlag: isCourtesy, cashReceived });
   const heldIssuesRemain = cart.some((line) => heldLineIssues[line.variant_id] !== undefined);
+  // En el celular, con una sola forma de pago se cobra el total: no hay que escribirlo.
+  const singlePayment = phone && payments.length === 1;
+  useEffect(() => {
+    if (!singlePayment || courtesyMode) return;
+    setPayments(prev => (prev.length !== 1 || prev[0].amount === total ? prev : [{ ...prev[0], amount: total }]));
+  }, [singlePayment, courtesyMode, total, payments]);
 
   useEffect(() => {
     if (cashNet === 0 || courtesyMode) setCashReceivedInput('');
@@ -937,7 +943,7 @@ export default function Sales() {
                     {attributesLabel(line.attributes) && (
                       <div className="sales-line-attrs">{attributesLabel(line.attributes)}</div>
                     )}
-                    <div className="sales-line-attrs">Stock: {line.stock}</div>
+                    {(!phone || line.quantity > line.stock) && <div className="sales-line-attrs">Stock: {line.stock}</div>}
                     {heldLineIssues[line.variant_id] && (
                       <div className="sales-held-line-issue">
                         {heldLineIssues[line.variant_id]}
@@ -1052,7 +1058,15 @@ export default function Sales() {
 
           {!courtesyMode && (
             <>
-              {payments.map((p, i) => (
+              {singlePayment ? (
+                <div className="sales-methods" role="group" aria-label="Forma de pago">
+                  {([['cash', 'Efectivo'], ['transfer', 'Transferencia'], ['card', 'Tarjeta']] as const).map(([method, label]) => (
+                    <button type="button" key={method} aria-pressed={payments[0].method === method} onClick={() => updatePaymentMethod(0, method)}>
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              ) : payments.map((p, i) => (
                 <div className="sales-payment-row" key={i}>
                   <select
                     className="form-input"
@@ -1082,11 +1096,13 @@ export default function Sales() {
 
               <div className="sales-payment-actions">
                 <button className="btn" onClick={addPaymentLine}>
-                  + Agregar forma de pago
+                  {phone ? 'Dividir el pago' : '+ Agregar forma de pago'}
                 </button>
-                <button className="btn" onClick={fillRemainingOnFirstPayment}>
-                  Llenar con el total
-                </button>
+                {!singlePayment && (
+                  <button className="btn" onClick={fillRemainingOnFirstPayment}>
+                    Llenar con el total
+                  </button>
+                )}
               </div>
             </>
           )}
@@ -1143,7 +1159,7 @@ export default function Sales() {
             </div>
           )}
 
-          <div
+          {(!phone || remaining !== 0 || courtesyMode) && <div
             className={
               'sales-remaining ' + (remaining === 0 ? 'sales-remaining-ok' : 'sales-remaining-pending')
             }
@@ -1155,7 +1171,7 @@ export default function Sales() {
               : remaining > 0
               ? `Falta ${formatMoney(remaining)}`
               : `Sobran ${formatMoney(-remaining)}`}
-          </div>
+          </div>}
 
           {oversold && (
             <div className="sales-stock-warning">
@@ -1185,7 +1201,7 @@ export default function Sales() {
             }
             onClick={handleConfirmSale}
           >
-            {confirming ? 'Registrando...' : 'Confirmar venta'}
+            {confirming ? 'Registrando...' : phone ? `Cobrar ${formatMoney(total)}` : 'Confirmar venta'}
           </button>
         </div>
       )}

@@ -763,3 +763,13 @@
   .mobile-layout .mobile-layout__tab-icon { width: 38px; height: 24px; }
   .mobile-layout .mobile-layout__tab-icon svg { width: 18px; height: 18px; }
 }
+
+/* ---------- Carrito compacto y cobro en un toque ---------- */
+.mobile-layout .sales-page .sales-mobile-cart .sales-table tbody tr { margin-bottom: 8px; padding: 10px 12px; row-gap: 6px; }
+.mobile-layout .sales-page .sales-mobile-cart .sales-quantity-controls .btn,
+.mobile-layout .sales-page .sales-mobile-cart .sales-quantity-controls .sales-qty-input { min-height: 40px; height: 40px; }
+.mobile-layout .sales-page .sales-methods { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 8px; }
+.mobile-layout .sales-page .sales-methods button { min-height: 48px; border: 1.5px solid var(--border); border-radius: 12px; background: var(--bg-surface); color: var(--text-secondary); font: inherit; font-size: 13px; font-weight: 650; }
+.mobile-layout .sales-page .sales-methods button[aria-pressed="true"] { border-color: var(--accent); background: var(--accent); color: #fff; }
+.mobile-layout .sales-page .sales-payment-actions .btn:only-child { order: 0; border-color: transparent; background: transparent; color: var(--text-muted); font-size: 13px; }
+.mobile-layout .sales-page .sales-confirm-btn { min-height: 56px; font-size: 18px; }
