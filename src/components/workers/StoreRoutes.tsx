@@ -1,3 +1,4 @@
+import type { PhoneLink } from '../../services/fieldTeam.service';
 import { useMemo, useState } from 'react';
 import type { WorkerProfile, WorkdayExport } from '../../types/workforce';
 import { lastVisitByStore } from '../../utils/dailySales';
@@ -13,6 +14,7 @@ interface Props {
   workers: WorkerProfile[];
   workdays: WorkdayExport[];
   stores: RouteStore[];
+  phones: PhoneLink[];
   onAssign: (storeId: string, workerId: string | null) => void;
   filter: StoreFilter;
   onFilterChange: (filter: StoreFilter) => void;
@@ -21,7 +23,7 @@ interface Props {
 const shortDate = (date: string) => `${date.slice(8, 10)}/${date.slice(5, 7)}`;
 const normalize = (value: string) => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
-export function StoreRoutes({ workers, workdays, stores, onAssign, filter, onFilterChange }: Props) {
+export function StoreRoutes({ workers, workdays, stores, phones, onAssign, filter, onFilterChange }: Props) {
   const [query, setQuery] = useState('');
   const [onlyFollowUp, setOnlyFollowUp] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -130,8 +132,8 @@ export function StoreRoutes({ workers, workdays, stores, onAssign, filter, onFil
         </section>
 
         <div className="routes-map-wrap">
-          <WorkerStoresMap stores={visible} workers={workers} selectedId={selectedId} onSelect={setSelectedId} />
-          <small>{visible.filter(store => store.coordinates).length} de {stores.length} tiendas en el mapa. Las tiendas salen de Clientes; la ubicación llega con las jornadas.</small>
+          <WorkerStoresMap phones={phones} stores={visible} workers={workers} selectedId={selectedId} onSelect={setSelectedId} />
+          <small>{visible.filter(store => store.coordinates).length} de {stores.length} tiendas en el mapa. Las tiendas salen de Clientes; el punto redondo es dónde estaba cada vendedor con la app abierta.</small>
         </div>
       </div>
     </div>

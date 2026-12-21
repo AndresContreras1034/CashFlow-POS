@@ -410,7 +410,8 @@ pub async fn phones(pool: &PgPool) -> Result<Vec<PhoneLink>, AppError> {
 async fn register_phones(pool: &PgPool) -> Result<(), AppError> {
     let mut added = false;
     for phone in phones(pool).await? {
-        added |= crate::modules::field_team::service::register_phone(pool, &phone.worker_id, &phone.name).await?;
+        let Some(name) = &phone.name else { continue };
+        added |= crate::modules::field_team::service::register_phone(pool, &phone.worker_id, name).await?;
     }
     if added {
         crate::modules::drive_sync::publish::request_publish(pool, "celular nuevo").await;

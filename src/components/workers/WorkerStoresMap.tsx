@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import type { WorkerProfile } from '../../types/workforce';
+import type { PhoneLink } from '../../services/fieldTeam.service';
 import { getWorkerRouteColor, UNASSIGNED_COLOR, type RouteStore } from '../../utils/routes';
 
 interface WorkerStoresMapProps {
@@ -9,6 +10,7 @@ interface WorkerStoresMapProps {
   workers: WorkerProfile[];
   selectedId: string | null;
   onSelect: (storeId: string) => void;
+  phones?: PhoneLink[];
 }
 
 const ALL = 'all';
@@ -23,7 +25,7 @@ const townsOf = (stores: RouteStore[]) => {
   return [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'es'));
 };
 
-export function WorkerStoresMap({ stores: all, workers, selectedId, onSelect }: WorkerStoresMapProps) {
+export function WorkerStoresMap({ stores: all, workers, selectedId, onSelect, phones = [] }: WorkerStoresMapProps) {
   const stores = useMemo(() => all.filter((store): store is Located => store.coordinates !== null), [all]);
   const mapElement = useRef<HTMLDivElement>(null);
   const mapRef = useRef<L.Map | null>(null);
@@ -98,6 +100,25 @@ export function WorkerStoresMap({ stores: all, workers, selectedId, onSelect }: 
       markersRef.current.set(store.id, marker);
     });
   }, [stores, workers]);
+
+  const phoneLayerRef = useRef<L.LayerGroup | null>(null);
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    phoneLayerRef.current?.remove();
+    const layer = L.layerGroup().addTo(map);
+    phoneLayerRef.current = layer;
+    phones.forEach(phone => {
+      const index = workers.findIndex(worker => worker.id === phone.worker_id);
+      if (!phone.location || index < 0) return;
+      const color = getWorkerRouteColor(workers[index], index);
+      const tip = document.createElement('span');
+      tip.textContent = `${workers[index].name} · ${new Date(phone.location.captured_at_ms).toLocaleString('es-CO', { dateStyle: 'short', timeStyle: 'short' })}`;
+      L.circleMarker([phone.location.latitude, phone.location.longitude], {
+        radius: 9, color: '#fff', weight: 3, fillColor: color, fillOpacity: 1,
+      }).bindTooltip(tip, { permanent: true, direction: 'top', offset: [0, -10] }).addTo(layer);
+    });
+  }, [phones, workers]);
 
   // Arranca acercado al municipio con más tiendas, para que se vean las calles.
   useEffect(() => {

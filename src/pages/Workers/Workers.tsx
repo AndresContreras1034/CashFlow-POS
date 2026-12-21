@@ -7,7 +7,7 @@ import { DailySales, type SalesView } from '../../components/workers/DailySales'
 import { PhoneLinks } from '../../components/workers/PhoneLinks';
 import { StoreRoutes, type StoreFilter } from '../../components/workers/StoreRoutes';
 import {
-  assignRouteStore, listFieldWorkers, listRouteStores, loadWorkdayBoard, saveFieldWorker,
+  assignRouteStore, listFieldWorkers, listPhoneLinks, listRouteStores, type PhoneLink, loadWorkdayBoard, saveFieldWorker,
   setFieldAbsence, type FieldWorker,
 } from '../../services/fieldTeam.service';
 import {
@@ -53,6 +53,15 @@ export default function Workers() {
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
   const workers = useMemo(() => team.filter(worker => worker.is_active), [team]);
   const workdays = syncState.imported;
+  const [phones, setPhones] = useState<PhoneLink[]>([]);
+  // La ubicación de cada celular se vuelve a leer mientras se ve el mapa.
+  useEffect(() => {
+    if (activeSection !== 'stores') return;
+    const load = () => void listPhoneLinks().then(setPhones).catch(() => undefined);
+    load();
+    const timer = window.setInterval(load, 30_000);
+    return () => window.clearInterval(timer);
+  }, [activeSection]);
 
   const reload = useCallback(async () => {
     try {
@@ -301,6 +310,7 @@ export default function Workers() {
           workers={workers}
           workdays={workdays}
           stores={stores}
+          phones={phones}
           onAssign={(storeId, workerId) => void persist(() => assignRouteStore(storeId, workerId))}
           filter={storeFilter}
           onFilterChange={setStoreFilter}
