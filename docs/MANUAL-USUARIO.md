@@ -120,18 +120,18 @@ Al terminar, la aplicación informa cuántas ventas se guardaron. Las ventas que
 
 ### Sincronizar con Google Drive
 
-En vez de pasar los archivos a mano, los celulares pueden dejar sus jornadas en una carpeta de Google Drive y el computador las trae desde ahí. Es la tarjeta **Google Drive** de **Trabajadores → Recepción de jornadas**. Necesitas Google Drive para escritorio instalado en este equipo.
+En vez de pasar los archivos a mano, los celulares pueden dejar sus jornadas en una carpeta de Google Drive y el computador las trae desde ahí por conexión directa. Es la tarjeta **Google Drive** de **Trabajadores → Recepción de jornadas**. No necesitas instalar Google Drive para escritorio.
 
-1. Pulsa **Elegir carpeta de Drive** y selecciona la carpeta que sincroniza Drive. La aplicación crea dentro las subcarpetas que necesita y comprueba que puede escribir.
-2. La tarjeta muestra la carpeta, la hora del último chequeo y los conteos: *Nuevas*, *Con error*, *Procesadas* y *En cuarentena (rechazadas)*.
+1. Escribe la dirección y la clave del script de Drive y pulsa **Probar conexión** y luego **Guardar**. La clave queda guardada solo en Windows; la tarjeta muestra «Clave guardada».
+2. La tarjeta muestra la hora del último chequeo y los conteos: *Nuevas*, *Con error*, *Procesadas* y *En cuarentena (rechazadas)*.
 3. Cuando haya jornadas nuevas, pulsa **Traer de Drive (N nuevas)**. Se abre la misma revisión **Revisa antes de agregar** de siempre: nada se agrega sin que lo apruebes.
-4. **Revisar ahora** busca archivos nuevos sin esperar, **Limpiar ahora** borra el historial vencido y **Cambiar carpeta** o **Desactivar** modifican la conexión.
+4. **Revisar ahora** busca archivos nuevos sin esperar, **Limpiar ahora** borra el historial vencido y **Quitar conexión** desactiva Drive. **Sincronizar ahora** publica a los celulares y revisa las jornadas nuevas.
 
 **Al activar Drive se exige firma.** Cualquiera con acceso a la carpeta podría dejar un archivo falso, así que desde ese momento solo se aceptan jornadas firmadas por un celular vinculado (ver la sección siguiente). Los equipos que ya usaban Drive quedaron con la firma exigida al actualizar a esta versión. Si por alguna razón necesitas aceptar jornadas sin firma, la tarjeta ofrece el botón **Exigir firma** cuando está apagada.
 
 **Qué pasa con cada archivo.** Una jornada aprobada se mueve a *procesadas*. Una rechazada se mueve a *rechazadas* junto con un archivo de texto que explica el motivo; el celular lo lee y le indica al vendedor qué hacer. Si el vendedor la reenvía corregida, vuelve a aparecer como nueva. Cada día se borra lo archivado hace más de 30 días y las jornadas procesadas o rechazadas hace más de 90.
 
-**Reglas de la carpeta.** No pongas accesos directos, enlaces simbólicos ni uniones (*junctions*) dentro de la carpeta de sincronización: la aplicación los rechaza para no salir de ella. Los archivos que terminan en `.tmp` son temporales y se ignoran.
+Los archivos que terminan en `.tmp` son temporales y se ignoran.
 
 **Publicación hacia los celulares.** El computador también deja en Drive, para cada vendedor, su archivo de configuración y su inventario con sus tiendas. Se publica solo:
 
