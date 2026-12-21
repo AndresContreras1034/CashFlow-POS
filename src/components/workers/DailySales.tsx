@@ -8,6 +8,7 @@ import { loadWorkdayDay } from '../../services/fieldTeam.service';
 import { savePurchasePdf } from '../../services/purchases.service';
 import { errorMessage } from '../../utils/audit';
 import { dailyTotals } from '../../utils/dailySales';
+import { withCustomerData } from '../../utils/invoiceCustomers';
 import { formatMoney } from '../../utils/format';
 import { getWorkerRouteColor } from '../../utils/routes';
 import { clockTime, computeWorkdayStats, consolidate, formatDuration, formatPercent } from '../../utils/workday';
@@ -117,6 +118,7 @@ export function DailySales({ workers, workdays, state, view, onViewChange, onGoT
     setPdfError(null);
     try {
       const { createWorkdayInvoicesPdf } = await import('../../utils/workdayInvoicePdf');
+      documents = await withCustomerData(documents);
       const bytes = new Uint8Array(createWorkdayInvoicesPdf(documents, 'portrait', settings).output('arraybuffer'));
       if (bytes.length === 0 || bytes.length > 20 * 1024 * 1024) throw new Error('El PDF está vacío o supera el límite de 20 MB.');
       const path = await save({ defaultPath: name, filters: [{ name: 'PDF', extensions: ['pdf'] }] });
