@@ -12,7 +12,7 @@ const ago = (minutes: number): string => {
   return hours < 24 ? `hace ${hours} h` : `hace ${Math.floor(hours / 24)} d`;
 };
 
-/** Cuándo fue la última vez que el PC revisó o publicó en la carpeta de Drive. */
+/** Cuándo fue la última vez que el PC revisó o publicó en Drive. */
 export function SyncStatusBadge() {
   const [status, setStatus] = useState<DriveStatus | null>(null);
   const navigate = useNavigate();
