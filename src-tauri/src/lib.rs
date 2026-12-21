@@ -711,7 +711,6 @@ pub fn run() {
             // Backup
             // =================================================
             drive_sync_status,
-            drive_sync_set_root,
             drive_sync_scan_now,
             drive_sync_fetch_new,
             drive_sync_ack,

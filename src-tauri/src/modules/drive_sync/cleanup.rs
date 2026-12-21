@@ -8,11 +8,10 @@ use serde::Serialize;
 use serde_json::Value;
 use sqlx::PgPool;
 
-use super::local::blocking;
 use super::remote_config::DynTransport;
 use super::publish::{DIR_ARCHIVO, DIR_CONFIGURACION};
 use super::service::{audit, transport};
-use super::transport::{RemoteEntry, SyncTransport};
+use super::transport::{blocking, RemoteEntry, SyncTransport};
 use super::{DIR_INVENTARIO, DIR_PROCESADAS, DIR_RECHAZADAS};
 use crate::errors::app_error::AppError;
 use crate::modules::audit::models::AuditOutcome;
@@ -178,7 +177,7 @@ pub async fn run(pool: &PgPool) -> Result<CleanupReport, AppError> {
 pub async fn run_if_due(pool: &PgPool) {
     let due: Result<Option<bool>, _> = sqlx::query_scalar(
         "SELECT last_cleanup_at IS NULL OR last_cleanup_at < NOW() - INTERVAL '1 day'
-         FROM drive_sync_settings WHERE id = 1 AND (root_dir IS NOT NULL OR remote_url IS NOT NULL)",
+         FROM drive_sync_settings WHERE id = 1 AND remote_url IS NOT NULL",
     )
     .fetch_optional(pool)
     .await;
@@ -191,14 +190,13 @@ pub async fn run_if_due(pool: &PgPool) {
 
 #[cfg(test)]
 mod tests {
-    use super::super::local::LocalFolderTransport;
     use super::*;
     use std::sync::Arc;
 
     const NOW: i64 = 200 * DAY_MS;
 
     fn aged(path: &str, days: i64) -> RemoteEntry {
-        RemoteEntry { relative_path: path.into(), size: 1, modified_ms: NOW - days * DAY_MS, online_only: false }
+        RemoteEntry { relative_path: path.into(), size: 1, modified_ms: NOW - days * DAY_MS }
     }
 
     #[test]
@@ -268,21 +266,5 @@ mod tests {
         assert!(!left.contains_key("inventario/archivo/Inventario_a.json"));
         assert!(left.contains_key("inventario/Inventario_b.json"));
         assert!(left.contains_key("procesadas/ana/2026-01/j.json"));
-    }
-
-    #[sqlx::test(migrations = "./migrations")]
-    async fn borra_lo_vencido_pero_no_una_jornada_que_no_esta_en_la_base(pool: PgPool) {
-        let root = std::env::temp_dir().join(format!("cashflow-clean-{}", uuid::Uuid::new_v4()));
-        let t: DynTransport = Arc::new(LocalFolderTransport::new(&root));
-        t.write("inventario/archivo/Inventario_a.json", b"{}").unwrap();
-        t.write("inventario/Inventario_b.json", b"{}").unwrap();
-        t.write("procesadas/ana/2026-01/j.json", br#"{"export_id":"no-existe"}"#).unwrap();
-        let later = Utc::now().timestamp_millis() + 100 * DAY_MS;
-        let report = clean(&pool, &t, later).await.unwrap();
-        assert_eq!((report.deleted, report.kept_unverified), (1, 1), "{:?}", report.errors);
-        assert!(t.read("inventario/archivo/Inventario_a.json").is_err());
-        assert!(t.read("inventario/Inventario_b.json").is_ok());
-        assert!(t.read("procesadas/ana/2026-01/j.json").is_ok());
-        let _ = std::fs::remove_dir_all(root);
     }
 }

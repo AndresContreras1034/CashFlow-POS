@@ -16,15 +16,6 @@ pub async fn drive_sync_status(pool: State<'_, DbPool>) -> Result<DriveStatus, S
     service::status(&pool).await.map_err(text)
 }
 
-/// `dir` vacío o ausente desactiva la sincronización.
-#[tauri::command]
-pub async fn drive_sync_set_root(pool: State<'_, DbPool>, dir: Option<String>) -> Result<DriveStatus, String> {
-    service::set_root(&pool, dir).await.map_err(text)?;
-    // Al activar Drive se publican todos los trabajadores, incluidos los creados antes.
-    publish::request_publish(&pool, "activación de Drive").await;
-    service::status(&pool).await.map_err(text)
-}
-
 /// Escanea ya (al abrir Trabajadores o pulsar Actualizar).
 #[tauri::command]
 pub async fn drive_sync_scan_now(app: AppHandle, pool: State<'_, DbPool>) -> Result<DriveStatus, String> {
@@ -74,7 +65,7 @@ pub async fn drive_sync_set_remote(
     key: Option<String>,
 ) -> Result<DriveStatus, String> {
     remote_config::save(&pool, url, key).await.map_err(text)?;
-    // Como al elegir carpeta: se publica a los celulares por el nuevo medio.
+    // Al activar Drive se publica a los celulares por el nuevo medio.
     publish::request_publish(&pool, "conexión directa con Drive").await;
     service::status(&pool).await.map_err(text)
 }
@@ -86,7 +77,7 @@ pub async fn drive_sync_test_remote(url: String, key: Option<String>) -> Result<
     remote_config::test(Some(url), key).await.map_err(text)
 }
 
-/// Quita la conexión directa (dirección y clave): vuelve a la carpeta local.
+/// Quita la conexión directa (dirección y clave): Drive queda sin configurar.
 #[tauri::command]
 pub async fn drive_sync_clear_remote(pool: State<'_, DbPool>) -> Result<DriveStatus, String> {
     remote_config::clear(&pool).await.map_err(text)?;
