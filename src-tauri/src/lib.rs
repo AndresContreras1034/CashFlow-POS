@@ -683,6 +683,8 @@ pub fn run() {
             list_supplier_variants,
             list_variant_suppliers,
             get_restock_overview,
+            get_shortages,
+            register_shortage_order,
             get_supplier_restock,
             get_supplier_payables,
             // =================================================

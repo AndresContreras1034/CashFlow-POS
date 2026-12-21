@@ -8,9 +8,12 @@ import type {
   LinkableIds,
   LinkablePage,
   LinkSupplierVariantDto,
+  RegisteredOrder,
+  RegisterShortageOrderDto,
   RestockFilterDto,
   RestockGroup,
   RestockOverview,
+  ShortageOverview,
   SetSupplierCategoriesDto,
   SetSupplierActiveDto,
   Supplier,
@@ -109,3 +112,13 @@ export const getSupplierRestock = (
 
 export const getSupplierPayables = (supplierId: number): Promise<SupplierPayables> =>
   invoke('get_supplier_payables', { supplierId });
+
+export const getShortages = (
+  windowDays?: number | null,
+  coverDays?: number | null,
+): Promise<ShortageOverview> => invoke('get_shortages', { windowDays, coverDays });
+
+/** «Pedido hecho»: crea el pedido sin tocar el stock (sube al recibirlo). */
+export const registerShortageOrder = (
+  dto: RegisterShortageOrderDto,
+): Promise<RegisteredOrder> => invoke('register_shortage_order', { dto });

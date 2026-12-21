@@ -20,6 +20,7 @@ import {
 import { formatMoney } from '../../utils/format';
 import { StockSummaryCards } from '../../components/inventory/StockSummaryCards';
 import { NegativeStockAlert } from '../../components/inventory/NegativeStockAlert';
+import { ShortagesPanel } from '../../components/inventory/ShortagesPanel';
 import {
   listCategories,
   listProducts,
@@ -86,6 +87,8 @@ export const Inventory: React.FC = () => {
 
   const [showCreate, setShowCreate] = useState(false);
   const [showImport, setShowImport] = useState(false);
+  const [view, setView] = useState<'products' | 'shortages'>('products');
+  const negativeCount = lowStock.filter(item => item.stock < 0).length;
   const [showCategories, setShowCategories] = useState(false);
   const [editProduct, setEditProduct] = useState<ProductWithCategory | null>(null);
   const [saving, setSaving] = useState(false);
@@ -306,6 +309,31 @@ export const Inventory: React.FC = () => {
 
       <NegativeStockAlert items={lowStock} onShow={() => setFilterStock('out_of_stock')} />
 
+      <div className="filter-tabs inv-view-tabs" role="tablist" aria-label="Vista del inventario">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={view === 'products'}
+          className={`filter-tab ${view === 'products' ? 'filter-tab--active' : ''}`}
+          onClick={() => setView('products')}
+        >
+          Productos
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={view === 'shortages'}
+          className={`filter-tab ${view === 'shortages' ? 'filter-tab--active' : ''}`}
+          onClick={() => setView('shortages')}
+        >
+          Faltantes{negativeCount > 0 ? ` (${negativeCount})` : ''}
+        </button>
+      </div>
+
+      {view === 'shortages' ? (
+        <ShortagesPanel addToast={addToast} onChanged={loadAll} />
+      ) : (
+      <>
       <StockSummaryCards
         value={inventoryValue}
         lowCount={lowCount}
@@ -502,6 +530,8 @@ export const Inventory: React.FC = () => {
             </div>
           </div>
         </>
+      )}
+      </>
       )}
 
       {showCreate && (

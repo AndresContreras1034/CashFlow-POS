@@ -1,6 +1,6 @@
 pub use super::handlers::{
     add_purchase_items, add_recommended_to_list, create_purchase_list, create_supplier,
-    get_purchase_list, get_restock_overview, get_supplier, get_supplier_payables,
+    get_purchase_list, get_restock_overview, get_shortages, register_shortage_order, get_supplier, get_supplier_payables,
     get_supplier_restock, link_supplier_variant, link_supplier_variants, list_linkable_variant_ids,
     list_purchasable_variant_ids, list_purchase_lists, list_supplier_categories,
     list_supplier_variants, list_suppliers, list_variant_suppliers, receive_purchase_list,
