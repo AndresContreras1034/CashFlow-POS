@@ -1,4 +1,4 @@
-.team { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr)); gap: 14px; }
+.team { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr)); align-items: start; gap: 14px; }
 .team-card { display: grid; min-width: 0; gap: 16px; padding: 18px; border: 1px solid var(--border-subtle); border-radius: 12px; background: var(--bg-surface); }
 .team-card header { display: flex; align-items: center; gap: 12px; }
 .team-card header > div { flex: 1; min-width: 0; }
@@ -20,3 +20,19 @@
 .team-day--missing { border: 1px dashed var(--danger); background: var(--danger-dim); color: var(--danger); }
 .team-day--excused { background: var(--bg-hover); }
 .team-card footer { display: flex; flex-wrap: wrap; gap: 8px; }
+.team-summary { grid-column: 1 / -1; margin: 0; color: var(--text-secondary); font-size: 12px; }
+.team-phone { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; padding: 9px 12px; border-radius: 8px; background: var(--bg-hover); color: var(--text-secondary); font-size: 12px; }
+.team-phone__state i { display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 50%; background: var(--text-secondary); }
+.team-phone__state--on { color: var(--success); font-weight: 700; }
+.team-phone__state--on i { background: var(--success); }
+.team-phone__state--off i { background: var(--warning); }
+.team-phone__state--lost { color: var(--danger); }
+.team-phone__state--lost i { background: var(--danger); }
+.team-phone__hint { color: var(--warning); }
+.team-card footer > .workers-button, .team-more > summary { font-size: 12px; }
+.team-more { position: relative; margin-left: auto; }
+.team-more > summary { display: inline-flex; align-items: center; cursor: pointer; list-style: none; }
+.team-more > summary::-webkit-details-marker { display: none; }
+.team-more > div { position: absolute; right: 0; bottom: calc(100% + 6px); z-index: 5; display: grid; gap: 4px; min-width: 250px; padding: 8px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg-surface); box-shadow: 0 10px 30px rgba(0, 0, 0, 0.18); }
+.team-danger { color: var(--danger); }
+.team-confirm { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid var(--danger); border-radius: 8px; font-size: 12px; }

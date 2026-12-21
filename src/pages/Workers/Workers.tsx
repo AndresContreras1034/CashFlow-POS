@@ -4,7 +4,6 @@ import { WorkdaySync } from '../../components/workers/WorkdaySync';
 import { PendingSales } from '../../components/workers/PendingSales';
 import { listPendingSales, type PendingSale } from '../../services/workdayImport.service';
 import { DailySales, type SalesView } from '../../components/workers/DailySales';
-import { PhoneLinks } from '../../components/workers/PhoneLinks';
 import { StoreRoutes, type StoreFilter } from '../../components/workers/StoreRoutes';
 import {
   assignRouteStore, listFieldWorkers, listPhoneLinks, listRouteStores, type PhoneLink, loadWorkdayBoard, saveFieldWorker,
@@ -54,9 +53,9 @@ export default function Workers() {
   const workers = useMemo(() => team.filter(worker => worker.is_active), [team]);
   const workdays = syncState.imported;
   const [phones, setPhones] = useState<PhoneLink[]>([]);
-  // La ubicación de cada celular se vuelve a leer mientras se ve el mapa.
+  // El estado y la ubicación de cada celular se releen mientras se ven el equipo o el mapa.
   useEffect(() => {
-    if (activeSection !== 'stores') return;
+    if (activeSection !== 'stores' && activeSection !== 'team') return;
     const load = () => void listPhoneLinks().then(setPhones).catch(() => undefined);
     load();
     const timer = window.setInterval(load, 30_000);
@@ -78,6 +77,10 @@ export default function Workers() {
     }
   }, []);
   useEffect(() => { void reload(); }, [reload]);
+  // Un celular que ya se registró en la carpeta pero aún no está en la lista.
+  useEffect(() => {
+    if (phones.some(phone => !team.some(worker => worker.id === phone.worker_id))) void reload();
+  }, [phones]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const persist = async (action: () => Promise<unknown>) => {
     try {
@@ -286,13 +289,13 @@ export default function Workers() {
             </p>
           )}
 
-          <PhoneLinks team={team} stores={stores} onChanged={reload} />
-
           {syncState.today && <TeamCards
             workers={workers}
             workdays={workdays}
             state={syncState}
             stores={stores}
+            phones={phones}
+            onChanged={reload}
             onOpenDay={openDay}
             onEdit={workerId => openForm(team.find(worker => worker.id === workerId))}
             onManageStores={workerId => {
