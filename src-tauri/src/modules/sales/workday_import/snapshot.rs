@@ -34,6 +34,7 @@ pub struct SnapshotStore {
     pub address: Option<String>,
     /// Notas del cliente en el PC: el vendedor las ve al visitarlo.
     pub notes: Option<String>,
+    pub phone: Option<String>,
     pub latitude: Option<f64>,
     pub longitude: Option<f64>,
 }
@@ -128,7 +129,7 @@ pub async fn inventory_snapshot(pool: &PgPool) -> Result<InventorySnapshot, sqlx
     .fetch_one(&mut *tx)
     .await?;
     let route_stores: Vec<SnapshotStore> = sqlx::query_as(
-        "SELECT c.id AS customer_id, a.worker_id, c.name, c.address, c.notes,
+        "SELECT c.id AS customer_id, a.worker_id, c.name, c.address, c.notes, c.phone,
                 COALESCE(c.latitude, l.latitude) AS latitude,
                 COALESCE(c.longitude, l.longitude) AS longitude
          FROM route_assignments a
