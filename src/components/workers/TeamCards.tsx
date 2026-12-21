@@ -117,6 +117,28 @@ export function TeamCards({ workers, workdays, state, stores, phones, onChanged,
               {phone && storeCount === 0 && <span className="team-phone__hint">Sin tiendas asignadas</span>}
             </div>
 
+            {phone?.live?.day === state.today && (phone.live.sales.length > 0 || phone.live.visits.length > 0) && (
+              <div className="team-live">
+                <strong>
+                  Hoy en vivo: {phone.live.sales.length} venta(s) · {formatMoney(phone.live.sales.reduce((sum, sale) => sum + sale.total, 0))}
+                </strong>
+                <ul>
+                  {[
+                    ...phone.live.sales.map(sale => ({ at: sale.at, store: sale.store, detail: formatMoney(sale.total), bought: true })),
+                    // La visita con venta ya sale como venta.
+                    ...phone.live.visits.filter(visit => visit.outcome !== 'invoiced')
+                      .map(visit => ({ at: visit.at, store: visit.store, detail: 'Sin venta', bought: false })),
+                  ].sort((a, b) => b.at.localeCompare(a.at)).slice(0, 6).map(item => (
+                    <li key={`${item.at}-${item.detail}`}>
+                      <time>{new Date(item.at).toLocaleTimeString('es-CO', { hour: 'numeric', minute: '2-digit' })}</time>
+                      <span>{item.store || 'Sin tienda'}</span>
+                      <b className={item.bought ? '' : 'team-live__none'}>{item.detail}</b>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
             <dl className="team-metrics">
               <div><dt>Vendido en 7 días</dt><dd>{formatMoney(week.salesTotal)}</dd></div>
               <div><dt>Visitas</dt><dd>{week.visits}</dd></div>
