@@ -15,6 +15,7 @@ import { exportName, localDay, unusedName } from '../utils/exportName';
 import { saveInParts } from '../utils/saveFile';
 import { encodeBackup, openBackupFile, writeParts } from '../utils/backupFile';
 import { parseWorkerStoreReports, type WorkerStoreReport } from '../utils/workerStoreReports';
+import { depart, markDeparturesSent, pendingDepartures, readVisits } from '../utils/visitLog';
 
 const LOW_STOCK = 5;
 const CATEGORY = { id: 1, name: 'General' };
@@ -308,6 +309,12 @@ export async function saveReports(reports: WorkerStoreReport[]): Promise<void> {
   activity();
 }
 
+/** El vendedor marca que salió: se envía como una venta, apenas ocurre. */
+export function leaveStore(storeId: string, result: Parameters<typeof depart>[1]): void {
+  depart(storeId, result);
+  activity();
+}
+
 // ---------- Jornada ----------
 
 export async function getPendingSummary(reports: WorkerStoreReport[]) {
@@ -352,7 +359,9 @@ export async function closeWorkday(
   reports: WorkerStoreReport[],
   stores: RouteStore[],
 ) {
-  const workdays = await (await db()).closeWorkday(worker, reports, stores);
+  const visits = readVisits();
+  const workdays = await (await db()).closeWorkday(worker, reports, stores, new Date(), visits);
+  markDeparturesSent(pendingDepartures(visits));
   invalidateProducts();
   return workdays;
 }

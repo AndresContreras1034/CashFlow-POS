@@ -146,6 +146,16 @@ describe('registro del vendedor por nombre', () => {
     expect((await registerWorker('Camilo', CODE)).id).toBe('V005');
   });
 
+  it('reutiliza la carpeta vacía de un intento que no terminó', async () => {
+    drive({
+      inventario: {}, jornadas: {},
+      'jornadas/V001': { 'Perfil_V001.json': '{"name":"Ana"}' },
+      'jornadas/V002': {},
+      'jornadas/V003': {},
+    });
+    expect((await registerWorker('test', CODE)).id).toBe('V002');
+  });
+
   it('si ya existe un perfil con ese nombre reutiliza su ID y no escribe nada', async () => {
     const written = drive({
       jornadas: {}, inventario: {},

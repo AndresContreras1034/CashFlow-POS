@@ -20,6 +20,7 @@ import type { CreateSaleDto, SaleDetail, VoidSaleDto } from '../types';
 import type { WorkdayExport, WorkerProfile } from '../types/workforce';
 import type { RouteStore } from '../utils/routeStores';
 import { buildMobileWorkdays, parseInventorySnapshot, type SnapshotStore } from '../utils/mobileWorkday';
+import type { VisitTiming } from '../utils/visitLog';
 import type { WorkerStoreReport } from '../utils/workerStoreReports';
 
 /** Coincide con `Database` de `@tauri-apps/plugin-sql`. */
@@ -759,13 +760,15 @@ export async function openMobileDb(db: SqlDb, peers: () => Advance[] = loadPeers
     reports: WorkerStoreReport[],
     stores: RouteStore[],
     now: Date = new Date(),
-  ) => writable(() => closeWorkdayNow(worker, reports, stores, now));
+    timings: VisitTiming[] = [],
+  ) => writable(() => closeWorkdayNow(worker, reports, stores, now, timings));
 
   async function closeWorkdayNow(
     worker: WorkerProfile,
     reports: WorkerStoreReport[],
     stores: RouteStore[],
     now: Date = new Date(),
+    timings: VisitTiming[] = [],
   ): Promise<WorkdayExport[]> {
     const { sales, reports: unsentReports } = await pendingWork(reports);
     const barcodes = Object.fromEntries(
@@ -777,6 +780,7 @@ export async function openMobileDb(db: SqlDb, peers: () => Advance[] = loadPeers
       reports: unsentReports,
       stores,
       now,
+      timings,
       catalogSnapshotId: await latestSnapshotId(),
     });
     if (workdays.length === 0) throw new Error('No hay ventas ni visitas nuevas para enviar.');

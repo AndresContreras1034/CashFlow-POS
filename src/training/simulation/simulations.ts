@@ -209,7 +209,7 @@ export const SIMULATIONS: Simulation[] = [
       },
     ],
     steps: [
-      { screen: 'sell', target: 'store', type: 'La Esperanza', say: 'Primero elige la tienda a la que le vendes. Sin tienda no se puede confirmar.' },
+      { screen: 'sell', target: 'store', type: 'La Esperanza', say: 'Primero elige la tienda a la que le vendes. Si es de paso, puedes vender sin cliente.' },
       { screen: 'sell', target: 'p1', say: 'Toca un producto para agregarlo. El contador del carrito sube.', set: { cart: 'Ver carrito · 1' } },
       { screen: 'sell', target: 'p2', say: 'Toca otro producto para sumarlo. Si buscas uno, escribe su nombre o su código.', set: { cart: 'Ver carrito · 2' } },
       { screen: 'sell', target: 'cart', say: 'Cuando termines, abre el carrito para revisar las cantidades.' },
