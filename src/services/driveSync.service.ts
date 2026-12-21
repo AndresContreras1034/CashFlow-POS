@@ -65,19 +65,42 @@ const formatAutoId = (n: number): string => `V${String(n).padStart(3, '0')}`;
 const sameName = (value: string) =>
   value.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLocaleLowerCase('es-CO').trim().replace(/\s+/g, ' ');
 
-/** Vendedor creado en el PC con ese nombre, según su `configuracion/<id>/Configuracion_*.json`. */
-async function findPcWorker(folder: SyncFolder, dirs: FolderEntry[], name: string): Promise<WorkerSetup | null> {
+/** Los vendedores creados en el PC, según sus `configuracion/<id>/Configuracion_*.json`. */
+async function readPcWorkers(folder: SyncFolder, dirs: FolderEntry[]): Promise<WorkerSetup[]> {
+  const setups: WorkerSetup[] = [];
   for (const dir of dirs.filter(entry => entry.isDir).slice(0, 100)) {
     const file = newestFile(await folder.list(['configuracion', dir.name]), 'Configuracion_');
     if (!file) continue;
     try {
-      const setup = parseWorkerSetup(await folder.read(['configuracion', dir.name], file.name));
-      if (sameName(setup.worker.name) === sameName(name)) return setup;
+      setups.push(parseWorkerSetup(await folder.read(['configuracion', dir.name], file.name)));
     } catch {
       // Un archivo dañado no impide revisar los demás.
     }
   }
-  return null;
+  return setups;
+}
+
+/** El de ese nombre; o el único cuyo nombre contiene todas las palabras («Andres» → «Andres Contreras»). */
+async function findPcWorker(folder: SyncFolder, dirs: FolderEntry[], name: string): Promise<WorkerSetup | null> {
+  const setups = await readPcWorkers(folder, dirs);
+  const wanted = sameName(name);
+  const exact = setups.find(setup => sameName(setup.worker.name) === wanted);
+  if (exact) return exact;
+  const words = wanted.split(' ').filter(Boolean);
+  if (words.length === 0) return null;
+  const partial = setups.filter(setup => {
+    const theirs = sameName(setup.worker.name).split(' ');
+    return words.every(word => theirs.includes(word));
+  });
+  return partial.length === 1 ? partial[0] : null;
+}
+
+/** Nombres que el PC tiene, para escoger con un toque. */
+export async function listPcWorkerNames(): Promise<string[]> {
+  const folder = await openFolder();
+  if (!folder) return [];
+  const setups = await readPcWorkers(folder, await folder.list(['configuracion']));
+  return setups.map(setup => setup.worker.name);
 }
 
 /** El celular pasa a ser ese vendedor del PC (falla si hay ventas sin confirmar de otro ID). */
