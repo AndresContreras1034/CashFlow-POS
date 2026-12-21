@@ -1,11 +1,10 @@
-/** Puente con la carpeta de sincronización (Android, Storage Access Framework) y orquestación de subida/bajada. */
+/** Conexión directa con Drive (script de la cuenta del negocio) y orquestación de subida/bajada. */
 import { invoke } from '@tauri-apps/api/core';
 import { uploadPath, resolveUploadPath,
-  SYNC_ROOT, safeId, enqueue, newestFile, flushQueue, loadQueue, looksLikeSyncFolder, pickExistingDir, stripDuplicateSuffix, loadSyncState, patchSyncState, pullFromFolder, saveQueue, signedContent,
+  safeId, enqueue, newestFile, flushQueue, loadQueue, stripDuplicateSuffix, loadSyncState, patchSyncState, pullFromFolder, saveQueue, signedContent,
   type FlushResult, type FolderEntry, type PullResult, type SyncFolder,
 } from '../utils/driveSync';
 import { pendingDepartures } from '../utils/visitLog';
-import { shareLocation } from '../utils/location';
 import { buildLiveDay, colombiaDay } from '../utils/liveDay';
 import { notify } from '../utils/notifications';
 import { driveLinkFolder, isDriveLink, parseDriveLink } from '../utils/driveLink';
@@ -25,27 +24,11 @@ import {
 type Call = <T>(command: string, args?: Record<string, unknown>) => Promise<T>;
 const call: Call = (command, args = {}) => invoke('sync_folder', { command, args });
 
-/** Elegir la carpeta guarda el permiso de forma persistente (takePersistableUriPermission). */
-export async function pickSyncFolder(): Promise<boolean> {
-  const picked = await call<{ uri?: string; name?: string }>('pickFolder');
-  if (!picked?.uri) return false;
-  const { uri } = picked;
-  const list = async (path: string[]) => (await call<{ entries: FolderEntry[] }>('list', { uri, path })).entries;
-  if (!await looksLikeSyncFolder({ list }, picked.name ?? '')) {
-    if (uri !== loadSyncState().folderUri) await call('releaseFolder', { uri }).catch(() => undefined);
-    throw new Error(`Esa no es la carpeta del PC. Elige «${SYNC_ROOT}» (la que se crea al configurar Drive en el PC).`);
-  }
-  await useFolder(picked.uri, picked.name ?? null);
-  return true;
-}
-
 /** Conexión directa: se prueba el código antes de guardarlo. */
 export async function connectDrive(code: string): Promise<void> {
   const { url, key } = parseDriveLink(code);
   const link = `${url}#${key}`;
   await driveLinkFolder(link).list([]);
-  const { folderUri } = loadSyncState();
-  if (folderUri && !isDriveLink(folderUri)) await call('releaseFolder', { uri: folderUri }).catch(() => undefined);
   await useFolder(link, 'Drive (conexión directa)');
 }
 
@@ -210,35 +193,22 @@ export async function registerWorker(rawName: string, code: string): Promise<{ i
 
 export const forgetSyncFolder = async (): Promise<void> => {
   await call('stopLocation').catch(() => undefined);
-  const { folderUri } = loadSyncState();
-  if (folderUri && !isDriveLink(folderUri)) await call('releaseFolder', { uri: folderUri }).catch(() => undefined);
   patchSyncState({ folderUri: null, folderName: null, lastError: null, lastAdvanceError: null, rejections: [], notOnPc: false });
   clearPeers();
   refreshProducts();
 };
 
-/** La carpeta elegida; si dentro hay una `CashFlow-Sync`, se trabaja en ella. */
+/** La conexión directa con Drive; null si no hay ninguna. */
 async function openFolder(): Promise<SyncFolder | null> {
   const { folderUri } = loadSyncState();
   if (!folderUri) return null;
+  if (!isDriveLink(folderUri)) {
+    // Una carpeta elegida con el selector de Android (versión anterior): ya no se usa.
+    patchSyncState({ folderUri: null, folderName: null, lastError: 'La carpeta del celular ya no se usa. Conecta con Drive de nuevo.' });
+    return null;
+  }
   // El script ya apunta a CashFlow-Sync: no hay que buscarla (una consulta menos).
-  if (isDriveLink(folderUri)) return driveLinkFolder(folderUri);
-  const native = <T>(command: string, path: string[], extra: Record<string, unknown> = {}) =>
-    call<T>(command, { uri: folderUri, path, ...extra });
-  const raw: SyncFolder = {
-    list: async path => (await native<{ entries: FolderEntry[] }>('list', path)).entries,
-    read: async (path, name) => (await native<{ content: string }>('read', path, { name })).content,
-    write: async (path, name, content, replace = false) =>
-      (await native<{ result: 'created' | 'exists' }>('write', path, { name, content, replace })).result,
-  };
-  const inside = pickExistingDir(await raw.list([]), SYNC_ROOT);
-  if (!inside) return raw;
-  const under = (path: string[]) => [inside.name, ...path];
-  return {
-    list: path => raw.list(under(path)),
-    read: (path, name) => raw.read(under(path), name),
-    write: (path, name, content, replace) => raw.write(under(path), name, content, replace),
-  };
+  return driveLinkFolder(folderUri);
 }
 
 const message = (cause: unknown) => (cause instanceof Error ? cause.message : String(cause));
@@ -456,13 +426,8 @@ async function sendLocation(): Promise<void> {
   try {
     const { id } = getWorkerProfile();
     const uri = loadSyncState().folderUri;
-    // Con la conexión directa lo hace un servicio de Android, que sigue con la app cerrada.
-    if (id && uri && isDriveLink(uri)) {
-      await call('startLocation', { ...parseDriveLink(uri), workerId: safeId(id) });
-      return;
-    }
-    const folder = await openFolder();
-    if (folder && id) await shareLocation(folder, await resolveUploadPath(folder, uploadPath(id)), id);
+    // Lo hace un servicio de Android, que sigue con la app cerrada.
+    if (id && uri && isDriveLink(uri)) await call('startLocation', { ...parseDriveLink(uri), workerId: safeId(id) });
   } catch {
     // La ubicación es opcional: los errores de Drive ya los muestra el resto de la vuelta.
   }

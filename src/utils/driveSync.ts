@@ -8,7 +8,6 @@ import { readStored, writeStored } from './mobileStorage';
 import type { PcRejection } from './pcRejections';
 import type { WorkdayExport } from '../types/workforce';
 
-export const SYNC_ROOT = 'CashFlow-Sync';
 export const PART_SUFFIX = '.part';
 
 export interface FolderEntry {
@@ -19,7 +18,7 @@ export interface FolderEntry {
   size: number;
 }
 
-/** Lo mínimo que se le pide a la carpeta elegida (en Android, Storage Access Framework). */
+/** Lo mínimo que se le pide a la carpeta de sincronización (hoy, el script de Drive por HTTPS). */
 export interface SyncFolder {
   /** Lista una subcarpeta. Si no existe devuelve []. */
   list(path: string[]): Promise<FolderEntry[]>;
@@ -93,16 +92,6 @@ export const workdaySyncName = (workday: Pick<WorkdayExport, 'worker' | 'shift' 
 
 /** El contenido sube tal cual lo firmó el celular: ni espacios ni orden distintos. */
 export const signedContent = (file: SignedWorkdayFile): string => JSON.stringify(file, null, 2);
-
-/**
- * ¿La carpeta elegida es la del PC? Vale si se llama `CashFlow-Sync`, si la contiene
- * o si ya tiene `inventario/` (el PC la crea al configurar Drive).
- */
-export async function looksLikeSyncFolder(folder: Pick<SyncFolder, 'list'>, name: string): Promise<boolean> {
-  if (stripDuplicateSuffix(name) === SYNC_ROOT) return true;
-  const entries = await folder.list([]);
-  return Boolean(pickExistingDir(entries, SYNC_ROOT) ?? pickExistingDir(entries, 'inventario'));
-}
 
 // ---------- Cola de envío ----------
 

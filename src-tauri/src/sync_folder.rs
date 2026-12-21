@@ -1,11 +1,8 @@
-//! Carpeta de sincronización (Drive) elegida con el selector de documentos de Android.
-//! Solo reenvía órdenes al plugin de Kotlin (`SyncFolderPlugin`); no hay red ni servidor aquí.
+//! Servicios nativos de Android (ubicación y avisos). Solo reenvía órdenes al plugin de
+//! Kotlin (`SyncFolderPlugin`); la sincronización con Drive va directo por HTTPS desde la app.
 
 /// Órdenes que acepta el plugin. Cualquier otra se rechaza antes de llegar a Android.
-const COMMANDS: [&str; 8] = [
-    "pickFolder", "releaseFolder", "list", "read", "write", "startLocation", "stopLocation",
-    "showNotification",
-];
+const COMMANDS: [&str; 3] = ["startLocation", "stopLocation", "showNotification"];
 
 fn allowed(command: &str) -> bool {
     COMMANDS.contains(&command)
@@ -53,8 +50,11 @@ mod tests {
 
     #[test]
     fn only_known_commands_reach_the_plugin() {
-        assert!(allowed("write"));
-        assert!(!allowed("delete"));
-        assert!(!allowed(""));
+        assert!(allowed("startLocation"));
+        assert!(allowed("showNotification"));
+        // Las órdenes de carpeta del selector de Android ya no existen.
+        for gone in ["pickFolder", "releaseFolder", "list", "read", "write", "delete", ""] {
+            assert!(!allowed(gone), "{gone}");
+        }
     }
 }

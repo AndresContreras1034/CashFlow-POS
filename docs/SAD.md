@@ -64,11 +64,10 @@ flowchart LR
   Card --> Sync[driveSync.service]
   Sync --> Port{{SyncFolder: list / read / write}}
   Port --> Link[driveLink: HTTPS al script]
-  Port --> Saf[Plugin Kotlin: carpeta del celular]
   Sync --> App[mobileApp.service] --> Db[mobileDb]
 ```
 
-`SyncFolder` es la frontera clave: la lógica de cola, descarga, avances y rechazos no sabe si detrás hay Drive por HTTPS o una carpeta del celular.
+`SyncFolder` es la frontera clave: la lógica de cola, descarga, avances y rechazos solo conoce `list / read / write`, no el HTTPS del script. El selector de carpetas de Android se quitó: la conexión directa es el único camino automático y el envío manual del archivo queda como respaldo.
 
 ### 5.2 Modelo de datos (SQLite)
 

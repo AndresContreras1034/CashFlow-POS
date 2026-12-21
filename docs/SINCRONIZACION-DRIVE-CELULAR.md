@@ -1,6 +1,6 @@
 # Sincronización por Drive: lado celular
 
-Complemento del archivo firmado de jornada (`src/utils/signedWorkday.ts`, rama del PC: `docs/FIRMA-JORNADAS.md`). Sin servidor: el PC lee y escribe la carpeta `CashFlow-Sync` con Drive para escritorio; el celular lo hace con la app de Drive de Android.
+Complemento del archivo firmado de jornada (`src/utils/signedWorkday.ts`, rama del PC: `docs/FIRMA-JORNADAS.md`). Sin servidor propio: el celular y el PC leen y escriben la carpeta `CashFlow-Sync` de la cuenta de Drive del negocio por HTTPS, a través del mismo script de Apps Script (cada uno con su clave).
 
 ## Carpeta
 
@@ -34,7 +34,7 @@ Quien tenga el código puede leer `CashFlow-Sync` y escribir jornadas: tratarlo 
 
 Cuándo sincroniza: al abrir la app, al volver la red o la app, al cerrar la jornada y cada hora con la app abierta. Con la app cerrada no sincroniza.
 
-Respaldo si falla: lo pendiente queda en cola y se reintenta; el envío manual del archivo sigue disponible; y se puede elegir una carpeta del celular que otra app sincronice con Drive.
+Respaldo si falla: lo pendiente queda en cola y se reintenta solo; y el envío manual del archivo de jornada (WhatsApp, USB) sigue disponible, con su importación en el PC.
 
 ## Restablecer el PIN de un vendedor
 
@@ -60,14 +60,14 @@ Si el PC ya creó al vendedor (`configuracion/<id>/`) con ese nombre, sin contar
 
 ## Mecanismo
 
-Storage Access Framework, sin OAuth: `ACTION_OPEN_DOCUMENT_TREE` + `takePersistableUriPermission`. La app está hecha con Tauri 2 (móvil), así que se agregó un plugin propio de Android:
+Conexión directa por HTTPS con el script de Drive (`src/utils/driveLink.ts`); no usa el selector de carpetas de Android, ni la app de Drive, ni OAuth. La app está hecha con Tauri 2 (móvil) y queda un plugin propio de Android solo para lo que necesita el sistema:
 
-- `src-tauri/gen/android/app/src/main/java/com/toonk/pos/SyncFolderPlugin.kt`: elegir carpeta (abre en Drive si existe), listar, leer y escribir (`.part` y renombrado) con `DocumentsContract`.
-- `src-tauri/src/sync_folder.rs`: comando `sync_folder` que solo reenvía órdenes permitidas al plugin.
+- `src-tauri/gen/android/app/src/main/java/com/toonk/pos/SyncFolderPlugin.kt`: ubicación (también con la app cerrada) y avisos en la barra de notificaciones.
+- `src-tauri/src/sync_folder.rs`: comando `sync_folder` que solo reenvía esas tres órdenes permitidas al plugin.
 - `src/utils/driveSync.ts` (nombres, cola, reintentos, descarga; sin dependencias nativas, con pruebas) y `src/services/driveSync.service.ts` (puente y orquestación).
-- Pantalla Jornada: tarjeta «Carpeta de sincronización» (elegir, estado, última subida y bajada, pendientes, «Sincronizar ahora», dejar de usar).
+- Pantalla Jornada: tarjeta «Carpeta de sincronización» (pegar el código, estado, última subida y bajada, pendientes, «Sincronizar ahora», dejar de usar).
 
-Si la carpeta elegida contiene una subcarpeta `CashFlow-Sync`, se trabaja dentro de ella; si no, la elegida es la raíz.
+Un celular que todavía tuviera guardada una carpeta elegida con el selector de la versión anterior la descarta al abrir y pide conectar con Drive de nuevo.
 
 ## Cola y reintentos
 
@@ -97,8 +97,8 @@ Para vendedores que venden del **mismo inventario**. Cada celular sobrescribe `a
 
 ## Protecciones
 
-- Un inventario con fecha y hora anteriores al aplicado no lo reemplaza. Si el reloj del PC retrocedió, volver a elegir la carpeta lo desbloquea.
-- Al elegir la carpeta se encolan las jornadas que el PC no ha confirmado.
+- Un inventario con fecha y hora anteriores al aplicado no lo reemplaza. Si el reloj del PC retrocedió, volver a conectar con Drive lo desbloquea.
+- Al conectar con Drive se encolan las jornadas que el PC no ha confirmado.
 - El avance se publica antes de subir la jornada.
 
 ## Limitaciones conocidas

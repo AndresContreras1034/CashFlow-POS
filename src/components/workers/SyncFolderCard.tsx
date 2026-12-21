@@ -1,7 +1,6 @@
-import { askConfirm } from '../../utils/askConfirm';
 import { useCallback, useEffect, useState } from 'react';
 import {
-  connectDrive, forgetSyncFolder, linkPcWorker, listPcWorkerNames, pickSyncFolder, resendRejected, syncCycle, pushLive, sendPending } from '../../services/driveSync.service';
+  connectDrive, forgetSyncFolder, linkPcWorker, listPcWorkerNames, resendRejected, syncCycle, pushLive, sendPending } from '../../services/driveSync.service';
 import { ACTIVITY_EVENT } from '../../services/mobileApp.service';
 import { SYNC_EVERY_MS } from '../../utils/advances';
 import { errorMessage } from '../../utils/audit';
@@ -37,7 +36,7 @@ export function useDriveSync(): void {
   }, []);
 }
 
-/** «Carpeta de sincronización»: elegir la carpeta de Drive, ver estado y cola, reintentar. */
+/** «Carpeta de sincronización»: conectar con Drive, ver estado y cola, reintentar. */
 export function SyncFolderCard({ version }: { version?: unknown }) {
   const [state, setState] = useState(loadSyncState);
   const [pending, setPending] = useState(() => loadQueue().length);
@@ -181,22 +180,6 @@ export function SyncFolderCard({ version }: { version?: unknown }) {
       >
         Conectar con Drive
       </button>
-      <details>
-        <summary>Si Drive falla (con el administrador)</summary>
-        <button
-          type="button"
-          className="worker-portal-file"
-          disabled={busy}
-          onClick={() => void run(async () => {
-            if (state.folderUri && !(await askConfirm('Esto reemplaza la conexión con Drive. Hazlo solo si te lo pide el administrador. ¿Seguir?'))) return null;
-            if (!await pickSyncFolder()) return null;
-            await syncCycle(true);
-            return 'Carpeta guardada y sincronizada.';
-          })}
-        >
-          Usar una carpeta del celular
-        </button>
-      </details>
       {state.folderUri && (
         <>
           <button
