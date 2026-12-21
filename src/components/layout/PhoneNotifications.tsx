@@ -33,7 +33,10 @@ export function PhoneNotifications() {
         aria-label={unread > 0 ? `Notificaciones, ${unread} sin ver` : 'Notificaciones'}
         onClick={() => (open ? close() : setOpen(true))}
       >
-        <span aria-hidden="true">🔔</span>
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M6 9a6 6 0 0 1 12 0c0 6 2.5 7 2.5 7h-17S6 15 6 9Z" />
+          <path d="M10 19.5a2.2 2.2 0 0 0 4 0" />
+        </svg>
         {unread > 0 && <b>{unread > 9 ? '9+' : unread}</b>}
       </button>
       {open && (

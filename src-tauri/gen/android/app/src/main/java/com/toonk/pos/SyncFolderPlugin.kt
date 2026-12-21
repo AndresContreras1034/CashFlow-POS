@@ -2,6 +2,10 @@ package com.toonk.pos
 
 import android.Manifest
 import android.app.Activity
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
@@ -19,6 +23,12 @@ import app.tauri.plugin.JSArray
 import app.tauri.plugin.JSObject
 import app.tauri.plugin.Plugin
 import org.json.JSONObject
+
+@InvokeArg
+class NoticeArgs {
+  var title: String = ""
+  var text: String = ""
+}
 
 @InvokeArg
 class LocationArgs {
@@ -122,6 +132,37 @@ class SyncFolderPlugin(private val activity: Activity) : Plugin(activity) {
       val intent = Intent(activity, LocationService::class.java)
       if (Build.VERSION.SDK_INT >= 26) activity.startForegroundService(intent) else activity.startService(intent)
       invoke.resolve(JSObject().apply { put("started", true) })
+    } catch (error: Exception) {
+      invoke.reject(error.message)
+    }
+  }
+
+  /** Aviso en la barra de notificaciones de Android. La vibración la hace la app. */
+  @Command
+  fun showNotification(invoke: Invoke) {
+    try {
+      val args = invoke.parseArgs(NoticeArgs::class.java)
+      if (Build.VERSION.SDK_INT >= 33 &&
+        activity.checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED) {
+        activity.requestPermissions(arrayOf("android.permission.POST_NOTIFICATIONS"), 42)
+        invoke.resolve()
+        return
+      }
+      val manager = activity.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+      if (Build.VERSION.SDK_INT >= 26) {
+        manager.createNotificationChannel(
+          NotificationChannel("avisos", "Ventas y avisos", NotificationManager.IMPORTANCE_DEFAULT).apply { enableVibration(false) }
+        )
+      }
+      val open = PendingIntent.getActivity(activity, 0, Intent(activity, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+      @Suppress("DEPRECATION")
+      val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(activity, "avisos") else Notification.Builder(activity)
+      manager.notify(
+        (System.currentTimeMillis() % Int.MAX_VALUE).toInt(),
+        builder.setContentTitle(args.title).setContentText(args.text)
+          .setSmallIcon(android.R.drawable.ic_dialog_info).setContentIntent(open).setAutoCancel(true).build()
+      )
+      invoke.resolve()
     } catch (error: Exception) {
       invoke.reject(error.message)
     }
