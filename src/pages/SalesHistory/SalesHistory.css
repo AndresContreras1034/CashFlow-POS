@@ -809,3 +809,68 @@
 .sales-history-day strong { font-size: 13px; }
 .sales-history-day span { color: var(--text-muted); font-size: 12px; text-transform: none; }
 .sales-history-page--worker .sales-history-day { display: block; grid-column: 1 / -1; }
+
+/* =========================================================
+   CELULAR (todo bajo .mobile-layout para no tocar el escritorio)
+   ========================================================= */
+
+/* La lista en tarjetas dependía de un ancho de hasta 700 px: en horizontal o en
+   tablet la tabla se desarmaba. En el celular son tarjetas a cualquier ancho. */
+.mobile-layout .sales-history-page--worker .sales-history-card { overflow-x: hidden; }
+.mobile-layout .sales-history-page--worker .sales-history-table {
+  display: block;
+  width: 100%;
+  min-width: 0;
+}
+.mobile-layout .sales-history-page--worker .sales-history-table thead { display: none; }
+.mobile-layout .sales-history-page--worker .sales-history-table tbody {
+  display: grid;
+  gap: 8px;
+  width: 100%;
+  box-sizing: border-box;
+}
+.mobile-layout .sales-history-page--worker .sales-history-row {
+  display: grid;
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+}
+.mobile-layout .sales-history-page--worker .sales-history-table td {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  border: 0;
+  overflow-wrap: anywhere;
+}
+.mobile-layout .sales-history-page--worker .sales-history-day td {
+  flex-direction: row;
+  flex-wrap: wrap;
+}
+.mobile-layout .sales-history-page--worker .sales-history-pagination {
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+/* Un total grande se cortaba a media cifra: si no cabe, pasa a su propia fila. */
+.mobile-layout .sales-history-summary { display: flex; flex-wrap: wrap; }
+.mobile-layout .sales-history-summary > div { flex: 1 1 130px; }
+
+/* La ✕ quedaba suelta en otra línea; va arriba a la derecha. */
+.mobile-layout .sales-history-modal-header { position: relative; }
+.mobile-layout .sales-history-modal-header h2 {
+  flex: 1 1 100%;
+  min-height: 44px;
+  padding-right: 52px;
+  line-height: 44px;
+}
+.mobile-layout .sales-history-modal-header .sales-history-close {
+  position: absolute;
+  top: 0;
+  right: 0;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  justify-content: center;
+}

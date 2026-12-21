@@ -655,7 +655,7 @@ export default function Sales() {
   }
 
   return (
-    <div className="sales-page">
+    <div className={`sales-page${cart.length > 0 ? ' sales-page--cart' : ''}`}>
       <header className="sales-page-heading">
         <span className="sales-page-eyebrow">VENTA EN RUTA</span>
         <h1>Ventas</h1>
@@ -708,7 +708,8 @@ export default function Sales() {
         </div>
       )}
 
-      <div className="sales-card">
+      {/* Las clases --cart y --catalog repiten lo que harían con :has() las WebView nuevas. */}
+      <div className={`sales-card${phone && scanValue.trim() === '' ? ' sales-card--catalog' : ''}`}>
         {phone && (
           <label className="sales-store-picker">
             <span>Vender en</span>
@@ -824,7 +825,7 @@ export default function Sales() {
         )}
       </div>
 
-      {cart.length > 0 && (
+      {cart.length > 0 && !mobileCartOpen && (
         <button
           className="sales-mobile-cart-trigger"
           type="button"

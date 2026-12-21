@@ -581,7 +581,7 @@ export default function SalesHistory() {
                     >
                       {printing ? 'Imprimiendo…' : 'Reimprimir (COPIA)'}
                     </button>}
-                    <button className="btn" onClick={closeDetail}>✕</button>
+                    <button className="btn sales-history-close" aria-label="Cerrar" onClick={closeDetail}>✕</button>
                   </div>
                 </div>
 
