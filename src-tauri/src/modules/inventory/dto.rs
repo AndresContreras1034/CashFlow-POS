@@ -1,4 +1,5 @@
 use chrono::NaiveDate;
+pub use crate::types::pagination::{PaginatedResponse, SortDir};
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value as JsonValue;
 
@@ -173,22 +174,6 @@ impl ProductSortBy {
     }
 }
 
-#[derive(Debug, Clone, Copy, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum SortDir {
-    Asc,
-    Desc,
-}
-
-impl SortDir {
-    pub fn as_str(&self) -> &'static str {
-        match self {
-            SortDir::Asc => "asc",
-            SortDir::Desc => "desc",
-        }
-    }
-}
-
 #[derive(Debug, Deserialize)]
 pub struct ProductFilterDto {
     pub category_id: Option<i32>,
@@ -216,29 +201,6 @@ pub struct KardexFilterDto {
 // ============================================================
 // RESPUESTAS PAGINADAS
 // ============================================================
-
-#[derive(Debug, Serialize)]
-pub struct PaginatedResponse<T: Serialize> {
-    pub data: Vec<T>,
-    pub total: i64,
-    pub page: i64,
-    pub page_size: i64,
-    pub total_pages: i64,
-}
-
-impl<T: Serialize> PaginatedResponse<T> {
-    pub fn new(data: Vec<T>, total: i64, page: i64, page_size: i64) -> Self {
-        let total_pages = (total + page_size - 1) / page_size;
-
-        Self {
-            data,
-            total,
-            page,
-            page_size,
-            total_pages,
-        }
-    }
-}
 
 // ============================================================
 // ALERTAS DE STOCK

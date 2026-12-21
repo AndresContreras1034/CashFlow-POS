@@ -1,4 +1,4 @@
-use crate::modules::auth::session;
+use crate::session;
 
 /// Actor de una operación iniciada por el usuario.
 ///

@@ -1,6 +1,7 @@
 //! Construcción del ticket en comandos ESC/POS, para papel térmico de 58mm
 //! (impresora DIG-58IIA, 32 caracteres por línea aprox.).
 
+use crate::types::money::format_money;
 use crate::modules::billing::models::{TicketData, TicketLine};
 use crate::modules::sales::models::SaleStatus;
 
@@ -268,37 +269,6 @@ fn two_col(left: &str, right: &str) -> String {
         .saturating_sub(left_trunc.len())
         .saturating_sub(right.len());
     format!("{}{}{}", left_trunc, " ".repeat(padding.max(1)), right)
-}
-
-/// Amounts are stored in hundredths. Zero-decimal currencies round to the nearest unit.
-pub(crate) fn format_money(cents: i64, decimals: u8) -> String {
-    let negative = cents < 0;
-    let absolute = cents.unsigned_abs();
-    let (units, fraction) = if decimals == 0 {
-        ((absolute + 50) / 100, None)
-    } else {
-        (absolute / 100, Some(absolute % 100))
-    };
-    let digits = units.to_string();
-    let mut grouped = String::new();
-    for (i, c) in digits.chars().rev().enumerate() {
-        if i > 0 && i % 3 == 0 {
-            grouped.push('.');
-        }
-        grouped.push(c);
-    }
-    let grouped: String = grouped.chars().rev().collect();
-
-    let body = match fraction {
-        Some(value) => format!("{grouped},{value:02}"),
-        None => grouped,
-    };
-
-    if negative && absolute != 0 {
-        format!("-$ {body}")
-    } else {
-        format!("$ {body}")
-    }
 }
 
 fn wrap(text: &str, width: usize) -> Vec<String> {

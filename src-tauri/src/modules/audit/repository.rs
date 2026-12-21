@@ -5,7 +5,7 @@ use crate::modules::audit::{
     dto::{AuditEventFilterDto, NewAuditEvent},
     models::{AuditCategory, AuditEvent, AuditModule, AuditOutcome},
 };
-use crate::modules::inventory::dto::SortDir;
+use crate::types::pagination::SortDir;
 
 /// Tope de eventos que devuelve `list_by_correlation`. Una operación normal
 /// (venta, cierre de caja) tiene unos pocos eventos; el tope protege ante una

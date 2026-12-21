@@ -4,7 +4,9 @@ pub mod errors;
 pub mod logging;
 pub mod middleware;
 pub mod modules;
+pub mod printing;
 pub mod router;
+pub mod session;
 pub mod types;
 
 use db::connection::probe_health;

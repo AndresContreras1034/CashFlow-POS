@@ -53,6 +53,37 @@ pub fn tax_included_in(gross: i64, bps: i32, decimals: u8) -> i64 {
     round_ratio_to_currency(gross as i128 * bps as i128, 10_000 + bps as i128, decimals)
 }
 
+/// Amounts are stored in hundredths. Zero-decimal currencies round to the nearest unit.
+pub(crate) fn format_money(cents: i64, decimals: u8) -> String {
+    let negative = cents < 0;
+    let absolute = cents.unsigned_abs();
+    let (units, fraction) = if decimals == 0 {
+        ((absolute + 50) / 100, None)
+    } else {
+        (absolute / 100, Some(absolute % 100))
+    };
+    let digits = units.to_string();
+    let mut grouped = String::new();
+    for (i, c) in digits.chars().rev().enumerate() {
+        if i > 0 && i % 3 == 0 {
+            grouped.push('.');
+        }
+        grouped.push(c);
+    }
+    let grouped: String = grouped.chars().rev().collect();
+
+    let body = match fraction {
+        Some(value) => format!("{grouped},{value:02}"),
+        None => grouped,
+    };
+
+    if negative && absolute != 0 {
+        format!("-$ {body}")
+    } else {
+        format!("$ {body}")
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

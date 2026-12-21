@@ -3,7 +3,7 @@ use uuid::Uuid;
 
 use crate::errors::app_error::AppError;
 use crate::modules::audit::{dto::AuditEventFilterDto, models::AuditEvent, repository};
-use crate::modules::inventory::dto::PaginatedResponse;
+use crate::types::pagination::PaginatedResponse;
 
 fn validate_filter(filter: &AuditEventFilterDto) -> Result<(), AppError> {
     if let (Some(from), Some(to)) = (filter.date_from, filter.date_to) {
