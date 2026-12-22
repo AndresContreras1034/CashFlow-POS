@@ -55,3 +55,5 @@ src-tauri/pgsql/*
 # Llaves de firma
 *.jks
 *.keystore
+
+cashflow-diagnostico-*.zip
