@@ -271,3 +271,56 @@ async fn prices_are_checked_against_the_inventory_sent_to_the_phone(pool: PgPool
     assert_eq!(report.price_warnings[0].expected_price, Some(PRICE + 1000));
     assert_eq!(report.price_warnings[0].received_price, PRICE);
 }
+
+/// Un vendedor creado solo porque su celular dejó un Perfil_<ID>.json (register_phone) y un
+/// celular nuevo que firma con su propia clave NO pueden importar nada hasta que el
+/// administrador vincule el celular; ya vinculado, sigue importando sin pedir nada más.
+#[sqlx::test(migrations = "./migrations")]
+async fn a_phone_registered_worker_cannot_import_until_the_device_is_paired(pool: PgPool) {
+    seed(&pool, 10).await;
+    assert!(
+        pos_lib::modules::field_team::service::register_phone(&pool, "w1", "Andrés Rojas")
+            .await
+            .unwrap()
+    );
+
+    // Celular nuevo, firma con clave propia: la vista previa lo marca sin vincular y no se importa.
+    let preview = workday_devices::inspect(&pool, sign(9, &workday()))
+        .await
+        .unwrap();
+    assert!(preview.signed && !preview.accepted);
+    assert_eq!(preview.device_status, Some(workday_devices::DeviceStatus::Unpaired));
+    let error = import_workday_sales(&pool, sign(9, &workday()))
+        .await
+        .unwrap_err()
+        .to_string();
+    assert!(error.contains("no está vinculado"), "{error}");
+    let imported: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM workday_sales_imports")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(imported, 0);
+
+    // Tras vincular, entra; y el mismo celular ya vinculado sigue entrando solo.
+    pair(&pool, 9).await;
+    let report = import_workday_sales(&pool, sign(9, &workday()))
+        .await
+        .unwrap();
+    assert_eq!(report.imported.len(), 1);
+    let mut next = workday();
+    next["export_id"] = json!("exp-siguiente");
+    next["sales"][0]["id"] = json!("sale-2");
+    next["sales"][0]["invoice"] = json!("W1-2");
+    let report = import_workday_sales(&pool, sign(9, &next)).await.unwrap();
+    assert!(report.signed);
+    assert_eq!(report.imported.len(), 1);
+
+    // Otro celular que firma con otra clave el mismo device_id: no coincide, no entra.
+    let mut third = workday();
+    third["export_id"] = json!("exp-tercera");
+    let error = import_workday_sales(&pool, sign(10, &third))
+        .await
+        .unwrap_err()
+        .to_string();
+    assert!(error.contains("no corresponde"), "{error}");
+}

@@ -105,3 +105,8 @@ fn sign_workday(key: &SigningKey, workday_json: &str) -> serde_json::Value {
 
 Las pruebas del PC que fijan este contrato están en
 `src-tauri/tests/workday_signing_integration.rs`.
+
+## Vinculación de celulares nuevos (cambio 2026-12-21)
+
+- **Un celular nuevo ya no se vincula solo.** Antes, `autoImport.ts` vinculaba automáticamente cualquier celular sin vincular cuyo `worker.id` fuera de un vendedor activo. Como la clave del APK es común, quien la tuviera podía firmar jornadas a nombre de un vendedor. Ahora esa jornada queda «sin vincular» (aviso arriba: «celular nuevo sin vincular · huella …») hasta que el administrador pulse **Aceptar este celular** (o **Vincular este celular** en Trabajadores → Sincronizar). Un celular ya vinculado con la misma clave sigue importando solo.
+- **Riesgo residual (hallazgo 2):** `register_phone` crea un vendedor activo a partir de cualquier `Perfil_<ID>.json` que aparezca en la carpeta de Drive. Ya no basta para importar ventas (falta vincular el celular y comprobar la huella), pero quien tenga acceso de escritura a la carpeta puede hacer aparecer vendedores falsos en la lista. Mitigación: revisar Trabajadores y borrar los que no se reconozcan; no compartir la carpeta de Drive. Además, si la política «exigir firma» está apagada, un archivo **sin firma** sigue aceptándose (se activa sola al configurar Drive por primera vez; no la apagues).

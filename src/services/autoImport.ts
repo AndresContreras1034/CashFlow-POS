@@ -45,16 +45,11 @@ async function run(scan: boolean): Promise<AutoImportResult> {
   for (const workday of preview.accepted) {
     const payload: WorkdayExport | ReturnType<typeof signedByExportId.get> = signedByExportId.get(workday.export_id) ?? workday;
     try {
-      let inspection = await inspectWorkdayFile(payload!);
-      // Se confía en el vendedor, no en la huella: el celular de alguien del equipo se vincula solo.
-      // Uno revocado a mano, o con otra clave que la ya vinculada, sí se pregunta: así nadie que
-      // conozca la clave del celular puede quitarle el vínculo al de verdad ni firmar en su nombre.
-      if (!inspection.accepted && inspection.public_key
-        && inspection.device_status !== 'revoked' && inspection.device_status !== 'key_mismatch'
-        && team.some(worker => worker.id === workday.worker.id && worker.is_active)) {
-        await trustDevice(inspection, workday.worker.name);
-        inspection = await inspectWorkdayFile(payload!);
-      }
+      const inspection = await inspectWorkdayFile(payload!);
+      // Un celular nuevo (sin vincular), revocado o con otra clave NO se vincula solo: la clave del
+      // celular viaja en el APK y cualquiera que la tenga podría firmar a nombre de un vendedor.
+      // Queda pendiente hasta que el administrador pulse «Aceptar/Vincular este celular».
+      // Uno ya vinculado con la misma clave sigue importando solo.
       if (!inspection.accepted) {
         result.blocked.push({ exportId: workday.export_id, workerName: workday.worker.name, date: workdayDate(workday), inspection });
         blockedFiles.push(...preview.items.filter(item => item.workday?.export_id === workday.export_id).map(item => item.fileName));
