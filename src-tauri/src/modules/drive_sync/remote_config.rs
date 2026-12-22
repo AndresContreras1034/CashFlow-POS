@@ -30,13 +30,14 @@ fn entry() -> Result<Entry, AppError> {
 
 /// Mensajes fijos: el texto del error del almacén nunca incluye la clave, pero
 /// tampoco hace falta mostrarlo.
+#[cfg(test)]
 pub fn stored_key() -> Result<Option<String>, AppError> {
     // Las pruebas nunca tocan el Administrador de credenciales real: usan la clave del servidor falso.
-    #[cfg(test)]
-    {
-        return Ok(Some(super::testing::KEY.to_string()));
-    }
-    #[cfg(not(test))]
+    Ok(Some(super::testing::KEY.to_string()))
+}
+
+#[cfg(not(test))]
+pub fn stored_key() -> Result<Option<String>, AppError> {
     stored_key_from_windows()
 }
 
