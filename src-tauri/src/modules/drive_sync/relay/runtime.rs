@@ -70,6 +70,12 @@ pub struct Runtime {
     requests: u32,
     pub fail_streak: u32,
     next_attempt: Option<Instant>,
+    /// Pausa por cuota diaria agotada del relé (no cuenta como falla).
+    pause_until: Option<Instant>,
+    /// Segundos Unix hasta los que dura la pausa (para mostrarla).
+    pub paused_until_ts: Option<i64>,
+    /// Tope de cuerpo que declara el relé en `/v1/status` (`limits.max_body_bytes`).
+    pub max_body_bytes: Option<u64>,
     last_poll: Option<Instant>,
     last_success: Option<Instant>,
     pub last_ok_at: Option<DateTime<Utc>>,
@@ -130,6 +136,9 @@ impl Runtime {
         if kind == ReqKind::Poll && self.polls >= POLL_CAP_PER_DAY {
             return Err(Refusal::PollCapReached);
         }
+        if let Some(at) = self.pause_until.filter(|at| *at > now) {
+            return Err(Refusal::Backoff((at - now).as_secs() + 1));
+        }
         if !user {
             if let Some(at) = self.next_attempt.filter(|at| *at > now) {
                 return Err(Refusal::Backoff((at - now).as_secs() + 1));
@@ -167,6 +176,8 @@ impl Runtime {
         self.last_ok_at = Some(at);
         self.last_error = None;
         self.rejected = None;
+        self.pause_until = None;
+        self.paused_until_ts = None;
     }
 
     /// Fallo del relé (red, 5xx, 429): sube el retroceso. `jitter` en [0,1) viene de fuera.
@@ -175,6 +186,15 @@ impl Runtime {
         self.last_error = Some(message);
         let wait = backoff(self.fail_streak, jitter).max(Duration::from_secs(retry_after.unwrap_or(0)).min(MAX_BACKOFF));
         self.next_attempt = Some(now + wait);
+    }
+
+    /// El relé agotó su cuota diaria (`503 quota_exhausted`): se pausa hasta `retry_after` segundos
+    /// (más una variación para que no todos reanuden a la vez). No es una falla: la cola se conserva.
+    pub fn on_pause(&mut self, now: Instant, retry_after: u64, unix_now: i64, jitter: f64) {
+        let wait = retry_after.max(60) + (jitter.clamp(0.0, 1.0) * 300.0) as u64;
+        self.pause_until = Some(now + Duration::from_secs(wait));
+        self.paused_until_ts = Some(unix_now + wait as i64);
+        self.last_success = Some(now);
     }
 
     /// El relé no acepta a este PC (`unknown_device`, `device_revoked`): se espera lo máximo.

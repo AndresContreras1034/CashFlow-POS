@@ -485,12 +485,12 @@ async fn publicacion_a_cada_celular_cifrada_sin_repetir_lo_que_no_cambio(pool: P
 
     let first = relay.down_messages(&ana);
     let kinds: Vec<&str> = first.iter().map(|m| m.kind.as_str()).collect();
-    assert!(kinds.contains(&"agenda") && kinds.contains(&"config"), "{kinds:?}");
-    // El de la clave registrada va cifrado y el PC lo puede abrir con esa clave; el otro, en claro.
+    assert!(kinds.contains(&"agenda") && kinds.contains(&"config") && kinds.contains(&"inventory"), "{kinds:?}");
+    // Hacia el celular todo va en claro (`encrypted:false`), aunque tenga clave registrada.
+    let _ = phone_seed;
     let setup_msg = first.iter().find(|m| m.export_id.starts_with("config-")).unwrap();
-    assert!(setup_msg.encrypted);
-    let plain = envelope::open(&setup_msg.body, &[phone_seed], &setup_msg.kind, &setup_msg.export_id).unwrap();
-    let setup: Value = serde_json::from_slice(&plain).unwrap();
+    assert!(!setup_msg.encrypted);
+    let setup: Value = serde_json::from_str(&setup_msg.body).unwrap();
     assert_eq!(setup["format"], "cashflow-worker-setup");
     assert_eq!(setup["worker"]["id"], "w1");
     let open_one = relay.down_messages(&sin_clave);
@@ -773,11 +773,10 @@ async fn contra_el_servidor_real(pool: PgPool) {
     let inbox = phone_call(&phone, "GET", "/v1/inbox?since=0&limit=50".into(), None).await.unwrap();
     let items = inbox["items"].as_array().unwrap();
     let kinds: Vec<&str> = items.iter().map(|i| i["kind"].as_str().unwrap()).collect();
-    assert!(kinds.contains(&"agenda") && kinds.contains(&"config"), "{kinds:?}");
+    assert!(kinds.contains(&"agenda") && kinds.contains(&"config") && kinds.contains(&"inventory"), "{kinds:?}");
     for item in items {
-        assert_eq!(item["encrypted"], true);
-        let opened = envelope::open(item["body"].as_str().unwrap(), &[phone_x], item["kind"].as_str().unwrap(), item["export_id"].as_str().unwrap()).unwrap();
-        assert!(serde_json::from_slice::<Value>(&opened).is_ok());
+        assert_eq!(item["encrypted"], false);
+        assert!(serde_json::from_str::<Value>(item["body"].as_str().unwrap()).is_ok());
         let ack_target = format!("/v1/messages/{}/ack", item["id"].as_str().unwrap());
         phone_call(&phone, "POST", ack_target, Some("{}".into())).await.unwrap();
     }
@@ -792,4 +791,28 @@ async fn contra_el_servidor_real(pool: PgPool) {
     config::rotate(&pool, secret_store()).await.unwrap();
     assert!(service::scan_once(None, &pool).await.is_ok());
     assert!(config::status(&pool).await.unwrap().last_error.is_none());
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn cuota_agotada_del_rele_es_una_pausa_sin_falla_ni_alerta_roja(pool: PgPool) {
+    let _gate = fresh().await;
+    let relay = setup(&pool, Mode::Relay).await;
+    relay.state.lock().unwrap().quota_pause = Some(3600);
+    let status = service::scan_once(None, &pool).await.unwrap();
+    assert!(status.last_error.as_deref().unwrap_or_default().contains("pausa"), "{:?}", status.last_error);
+    assert_eq!(rt(|r| r.fail_streak), 0, "una pausa no cuenta como falla");
+    let alerts = config::status(&pool).await.unwrap().alerts;
+    assert!(alerts.iter().any(|a| a.code == "relay_paused" && a.level == "warning"), "{alerts:?}");
+    assert!(alerts.iter().all(|a| a.level != "critical" && a.code != "unreachable"), "{alerts:?}");
+    // Durante la pausa no se insiste, ni siquiera con el botón de probar.
+    let before = relay.count("GET /v1/pending") + relay.count("GET /v1/status");
+    let _ = service::scan_once(None, &pool).await;
+    assert_eq!(relay.count("GET /v1/pending") + relay.count("GET /v1/status"), before);
+    // Al terminar la pausa reanuda y la cola (conservada en el relé) llega.
+    relay.state.lock().unwrap().quota_pause = None;
+    let phone = relay.add_phone("Andrés", Some("w1"), None);
+    relay.phone_sends(&phone, "workday", "exp-q", &serde_json::to_string(&workday("exp-q", 1)).unwrap(), false);
+    rt(|r| *r = Runtime::default());
+    rt(|r| r.poll_gap_override = Some(Duration::ZERO));
+    assert_eq!(service::scan_once(None, &pool).await.unwrap().ready, 1);
 }

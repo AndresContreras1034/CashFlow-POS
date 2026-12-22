@@ -55,6 +55,8 @@ pub struct State {
     pub skew: i64,
     /// Las próximas N peticiones autenticadas responden 503.
     pub fail_next: u32,
+    /// Cuota diaria agotada: toda petición autenticada da `503 quota_exhausted` con este `retry_after`.
+    pub quota_pause: Option<u64>,
     pub log: Vec<String>,
 }
 
@@ -151,6 +153,9 @@ fn handle(shared: &Mutex<State>, method: &str, target: &str, headers: &[(String,
     let (Some(device), Some(ts), Some(nonce), Some(sig)) = (header("x-device"), header("x-ts"), header("x-nonce"), header("x-sig")) else {
         return error(401, "missing_auth", "faltan cabeceras");
     };
+    if let Some(wait) = st.quota_pause {
+        return (503, json!({"error": {"code": "quota_exhausted", "message": "cuota diaria agotada", "retry_after": wait}}), vec![("Retry-After", wait.to_string())]);
+    }
     if st.fail_next > 0 {
         st.fail_next -= 1;
         return (503, json!({"error": {"code": "store_unavailable", "message": "base no disponible"}}), vec![("Retry-After", "1".into())]);
@@ -321,7 +326,7 @@ fn handle(shared: &Mutex<State>, method: &str, target: &str, headers: &[(String,
             let (Some(kind), Some(export_id), Some(body_text)) = (text("kind"), text("export_id"), text("body")) else {
                 return error(400, "bad_request", "faltan campos");
             };
-            if !["agenda", "config", "notice"].contains(&kind.as_str()) {
+            if !["agenda", "config", "notice", "inventory"].contains(&kind.as_str()) {
                 return error(400, "unknown_kind", "kind no permitido");
             }
             let encrypted = json_body.get("encrypted").and_then(Value::as_bool).unwrap_or(false);
@@ -347,6 +352,7 @@ impl FakeRelay {
             nonces: HashSet::new(),
             skew: 0,
             fail_next: 0,
+            quota_pause: None,
             log: vec![],
         }));
         let shared = state.clone();
