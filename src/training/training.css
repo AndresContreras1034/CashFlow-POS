@@ -399,13 +399,9 @@
 
 .sim-frame { overflow: hidden; margin: 0 auto; width: 100%; border: 1px solid var(--border); border-radius: 12px; background: #fff; color: #1f2937; box-shadow: 0 6px 24px rgb(0 0 0 / 14%); }
 .sim-frame--pc { max-width: 640px; }
-.sim-frame--movil { max-width: 340px; border-radius: 28px; border-width: 6px; }
 .sim-frame__bar { display: flex; align-items: center; gap: 6px; padding: 8px 12px; background: #eef1f5; font-size: 12px; }
 .sim-frame__bar span { width: 9px; height: 9px; border-radius: 50%; background: #c5cad3; }
 .sim-frame__bar b { margin-left: 8px; font-weight: 650; }
-.sim-frame--movil .sim-frame__bar span { display: none; }
-.sim-frame--movil .sim-frame__bar { justify-content: center; }
-.sim-frame--movil .sim-frame__bar b { margin: 0; }
 
 .sim-screen { position: relative; display: grid; gap: 10px; align-content: start; min-height: 280px; padding: 14px; font-size: 13px; }
 .sim-group { display: flex; flex-wrap: wrap; gap: 8px; }

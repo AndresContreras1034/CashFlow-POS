@@ -90,16 +90,17 @@ describe('racha, puntos y niveles', () => {
   });
 
   it('otorga insignias y el certificado solo con todos los módulos', () => {
-    const ids = modulesFor('movil').map(module => module.id);
+    const ids = modulesFor('pc').map(module => module.id);
     const done = (id: string): [string, ModuleProgress] => [id, { lessons: [0, 1], score: 100, completedAt: '2026-12-21' }];
     const partial: TrainingProgress = Object.fromEntries([done(ids[0])]);
-    const badges = computeBadges({ audience: 'movil', progress: partial, sims: {}, extras: emptyExtras(), now: at('2026-12-21') });
+    const badges = computeBadges({ audience: 'pc', progress: partial, sims: {}, extras: emptyExtras(), now: at('2026-12-21') });
     expect(badges.find(badge => badge.id === 'aprobado')?.earned).toBe(true);
     expect(badges.find(badge => badge.id === 'graduado')?.earned).toBe(false);
-    expect(canCertify('movil', partial)).toBe(false);
+    expect(canCertify('pc', partial)).toBe(false);
     const all: TrainingProgress = Object.fromEntries(ids.map(done));
-    expect(canCertify('movil', all)).toBe(true);
-    expect(canCertify('pc', all)).toBe(false);
+    expect(canCertify('pc', all)).toBe(true);
+    const missingOne: TrainingProgress = Object.fromEntries(ids.slice(1).map(done));
+    expect(canCertify('pc', missingOne)).toBe(false);
   });
 });
 
@@ -110,9 +111,12 @@ describe('buscador de ayuda', () => {
     expect(results[0].moduleId).toBe('pc-historial');
   });
 
-  it('separa lo del celular de lo del computador', () => {
-    expect(searchHelp('jornada', 'movil').every(result => result.kind === 'term' || result.moduleId?.startsWith('movil-'))).toBe(true);
-    expect(searchHelp('arqueo', 'movil').filter(result => result.kind !== 'term')).toEqual([]);
+  it('no ofrece nada de caja ni turnos, y sí lo nuevo del PC', () => {
+    for (const word of ['arqueo', 'turno', 'informe z']) {
+      expect(searchHelp(word, 'pc').filter(result => result.kind !== 'term'), word).toEqual([]);
+    }
+    expect(searchHelp('faltantes pedido hecho', 'pc').find(result => result.kind === 'lesson')?.moduleId).toBe('pc-stock');
+    expect(searchHelp('aceptar este celular', 'pc').some(result => result.moduleId === 'pc-drive')).toBe(true);
   });
 
   it('no devuelve nada con búsquedas vacías o solo palabras de relleno', () => {
@@ -133,7 +137,7 @@ describe('pantallas nuevas', () => {
   });
 
   it('el panel muestra nivel, racha, insignias y certificado bloqueado', () => {
-    const html = wrap(<ProgressPanel audience="pc" progress={{}} extras={emptyExtras()} onExtras={() => undefined} phone={false} />);
+    const html = wrap(<ProgressPanel audience="pc" progress={{}} extras={emptyExtras()} onExtras={() => undefined} />);
     expect(html).toContain('Aprendiz');
     expect(html).toContain('Empieza tu racha hoy');
     expect(html).toContain('Insignias');
@@ -149,9 +153,10 @@ describe('pantallas nuevas', () => {
   });
 
   it('la cola de repaso mezcla preguntas falladas y retos por mejorar, solo de su recorrido', () => {
-    const extras = { ...emptyExtras(), missed: ['pc-historial#0', 'movil-vender#0'], challenges: { 'rt-pc-anular': 'ok' as const, 'rt-pc-copia-ticket': 'best' as const } };
-    expect(reviewQueue(extras, 'pc')).toEqual(['q:pc-historial#0', 'rt-pc-anular']);
-    expect(reviewQueue(extras, 'movil')).toEqual(['q:movil-vender#0']);
+    const extras = { ...emptyExtras(), missed: ['pc-historial#0', 'pc-drive#0'], challenges: { 'rt-pc-anular': 'ok' as const, 'rt-pc-copia-ticket': 'best' as const } };
+    expect(reviewQueue(extras, 'pc')).toEqual(['q:pc-historial#0', 'q:pc-drive#0', 'rt-pc-anular']);
+    // Una pregunta de un módulo que ya no existe (p. ej. del celular) no entra al repaso.
+    expect(reviewQueue({ ...extras, missed: ['movil-vender#0'] }, 'pc')).toEqual(['rt-pc-anular']);
   });
 
   it('el buscador se pinta y el repaso vacío dice que está al día', () => {

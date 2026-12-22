@@ -44,7 +44,7 @@ export interface Simulation {
   moduleId: string;
   title: string;
   /** Marco: ventana de computador o celular. */
-  frame: 'pc' | 'movil';
+  frame: 'pc';
   summary: string;
   screens: SimScreen[];
   steps: SimStep[];

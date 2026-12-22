@@ -1,7 +1,6 @@
 import type { Simulation } from './engine';
 
 export const SIMULATIONS: Simulation[] = [
-  /* ============================================================ ESCRITORIO */
   {
     id: 'sim-pc-inventario',
     moduleId: 'pc-inventario',
@@ -63,138 +62,40 @@ export const SIMULATIONS: Simulation[] = [
       { screen: 'detail', target: 'stockin', say: 'Por último, registra el stock inicial con una entrada. Sin stock, el producto no se puede vender.', show: ['ready'] },
     ],
   },
-
-  /* ============================================================== CELULAR */
   {
-    id: 'sim-movil-inicio',
-    moduleId: 'movil-inicio',
-    title: 'Conoce las pestañas',
-    summary: 'Un recorrido por la barra de abajo.',
-    frame: 'movil',
+    id: 'sim-pc-drive',
+    moduleId: 'pc-drive',
+    title: 'Traer las jornadas de Drive',
+    summary: 'Sincroniza, revisa lo que llegó y agrégalo.',
+    frame: 'pc',
     screens: [
       {
-        id: 'home',
-        title: 'Inicio',
+        id: 'panel',
+        title: 'Trabajadores · Recepción de jornadas',
         elements: [
-          { id: 'hello', kind: 'text', label: 'Hola, Laura. Hoy llevas 3 ventas.' },
-          { id: 'tab-inicio', kind: 'nav', label: 'Inicio' },
-          { id: 'tab-vender', kind: 'nav', label: 'Vender' },
-          { id: 'tab-inventario', kind: 'nav', label: 'Inventario' },
-          { id: 'tab-historial', kind: 'nav', label: 'Historial' },
-          { id: 'tab-visitas', kind: 'nav', label: 'Visitas' },
-          { id: 'tab-jornada', kind: 'nav', label: 'Jornada' },
+          { id: 'saved', kind: 'text', label: 'Clave guardada' },
+          { id: 'sync', kind: 'button', label: 'Sincronizar ahora' },
+          { id: 'load', kind: 'button', label: 'Traer de Drive (2 nuevas)', primary: true },
+        ],
+      },
+      {
+        id: 'review',
+        title: 'Revisa antes de agregar',
+        elements: [
+          { id: 'j1', kind: 'row', label: 'Luis Pérez · 21 dic', sub: 'Lista · 9 visitas · $ 184.500' },
+          { id: 'j2', kind: 'row', label: 'Ana Gómez · 21 dic', sub: 'Lista · 7 visitas · $ 96.000' },
+          { id: 'pair', kind: 'button', label: 'Aceptar este celular' },
+          { id: 'add', kind: 'button', label: 'Agregar 2 jornada(s)', primary: true },
+          { id: 'ok', kind: 'text', label: '✓ 2 jornadas guardadas. Lo que falle queda en Ventas por resolver.', hidden: true },
         ],
       },
     ],
     steps: [
-      { screen: 'home', target: 'tab-inicio', say: 'Abajo tienes seis pestañas. Inicio es tu resumen del día.' },
-      { screen: 'home', target: 'tab-vender', say: 'En Vender registras las ventas a tus tiendas.' },
-      { screen: 'home', target: 'tab-inventario', say: 'Inventario muestra cuánto te queda de cada producto.' },
-      { screen: 'home', target: 'tab-historial', say: 'Historial guarda todas tus ventas, y puedes anular una si te equivocaste.' },
-      { screen: 'home', target: 'tab-visitas', say: 'En Visitas dejas constancia de cada tienda que visitas, aunque no hayas vendido.' },
-      { screen: 'home', target: 'tab-jornada', say: 'Y en Jornada cierras el día para entregarle todo al administrador. Todo funciona sin internet.' },
-    ],
-  },
-  {
-    id: 'sim-movil-vender',
-    moduleId: 'movil-vender',
-    title: 'Registrar una venta en una tienda',
-    summary: 'Elige la tienda, agrega productos y confirma.',
-    frame: 'movil',
-    screens: [
-      {
-        id: 'sell',
-        title: 'Vender',
-        elements: [
-          { id: 'store', kind: 'field', label: 'Tienda', sub: 'Elige la tienda' },
-          { id: 'p1', kind: 'row', label: 'Gomitas Trululu 80 g', sub: '$ 4.200 · 38 en stock' },
-          { id: 'p2', kind: 'row', label: 'Chocolatina Jet', sub: '$ 1.500 · 120 en stock' },
-          { id: 'cart', kind: 'button', label: 'Ver carrito · 0', primary: true },
-        ],
-      },
-      {
-        id: 'cartview',
-        title: 'Carrito',
-        elements: [
-          { id: 'l1', kind: 'row', label: 'Gomitas Trululu 80 g × 1', sub: '$ 4.200' },
-          { id: 'l2', kind: 'row', label: 'Chocolatina Jet × 1', sub: '$ 1.500' },
-          { id: 'total', kind: 'tile', label: 'Total', value: '$ 5.700' },
-          { id: 'confirm', kind: 'button', label: 'Confirmar venta', primary: true },
-          { id: 'ok', kind: 'text', label: '✓ Venta guardada. Tu stock ya se descontó.', hidden: true },
-        ],
-      },
-    ],
-    steps: [
-      { screen: 'sell', target: 'store', type: 'La Esperanza', say: 'Primero elige la tienda a la que le vendes. Sin tienda no se puede confirmar.' },
-      { screen: 'sell', target: 'p1', say: 'Toca un producto para agregarlo. El contador del carrito sube.', set: { cart: 'Ver carrito · 1' } },
-      { screen: 'sell', target: 'p2', say: 'Toca otro producto para sumarlo. Si buscas uno, escribe su nombre o su código.', set: { cart: 'Ver carrito · 2' } },
-      { screen: 'sell', target: 'cart', say: 'Cuando termines, abre el carrito para revisar las cantidades.' },
-      { screen: 'cartview', target: 'confirm', say: 'Si todo está bien, confirma. La venta queda en el historial y el stock se descuenta al instante, aunque no tengas internet.', show: ['ok'] },
-    ],
-  },
-  {
-    id: 'sim-movil-visitas',
-    moduleId: 'movil-visitas',
-    title: 'Registrar una visita sin venta',
-    summary: 'Deja constancia cuando no vendiste.',
-    frame: 'movil',
-    screens: [
-      {
-        id: 'visit',
-        title: 'Visitas',
-        elements: [
-          { id: 'store', kind: 'field', label: 'Tienda', sub: 'Elige la tienda' },
-          { id: 'date', kind: 'field', label: 'Fecha', value: 'Hoy' },
-          { id: 'o-closed', kind: 'chip', label: 'Local cerrado' },
-          { id: 'o-nosale', kind: 'chip', label: 'Sin venta' },
-          { id: 'o-notfound', kind: 'chip', label: 'No encontrado' },
-          { id: 'o-resched', kind: 'chip', label: 'Reagendar' },
-          { id: 'reason', kind: 'field', label: 'Motivo', sub: '¿Por qué no hubo venta?', hidden: true },
-          { id: 'save', kind: 'button', label: 'Guardar informe', primary: true },
-          { id: 'ok', kind: 'text', label: '✓ Informe guardado. Tu administrador lo verá al cerrar la jornada.', hidden: true },
-        ],
-      },
-    ],
-    steps: [
-      { screen: 'visit', target: 'store', type: 'Tienda Don Pepe', say: 'Abre la pestaña Visitas y elige la tienda que visitaste.' },
-      { screen: 'visit', target: 'date', say: 'La fecha viene en hoy. Cámbiala solo si registras una visita de otro día.' },
-      { screen: 'visit', target: 'o-nosale', say: 'Escoge el resultado. Aquí fuiste, pero no vendiste.', show: ['reason'] },
-      { screen: 'visit', target: 'reason', type: 'Todavía tiene inventario', say: 'Escribe el motivo. Le sirve a tu administrador para entender cómo va la ruta.' },
-      { screen: 'visit', target: 'save', say: 'Guarda el informe. Así queda constancia de la visita.', show: ['ok'] },
-    ],
-  },
-  {
-    id: 'sim-movil-cierre',
-    moduleId: 'movil-cierre',
-    title: 'Cerrar la jornada',
-    summary: 'Entrega tu día de trabajo al administrador.',
-    frame: 'movil',
-    screens: [
-      {
-        id: 'day',
-        title: 'Jornada',
-        elements: [
-          { id: 'sales', kind: 'tile', label: 'Ventas', value: '7' },
-          { id: 'money', kind: 'tile', label: 'Dinero', value: '$ 184.500' },
-          { id: 'reports', kind: 'tile', label: 'Informes', value: '2' },
-          { id: 'close', kind: 'button', label: 'Cerrar jornada y guardar', primary: true },
-          { id: 'resave', kind: 'button', label: 'Volver a guardar la última' },
-        ],
-      },
-      {
-        id: 'saved',
-        title: 'Jornada cerrada',
-        elements: [
-          { id: 'file', kind: 'row', label: 'jornada-2026-12-12.json', sub: 'Guardado en tu celular' },
-          { id: 'send', kind: 'button', label: 'Enviar a mi administrador', primary: true },
-        ],
-      },
-    ],
-    steps: [
-      { screen: 'day', target: 'money', say: 'Antes de cerrar, revisa el resumen: cuántas ventas, cuánto dinero y cuántos informes llevas.' },
-      { screen: 'day', target: 'close', say: 'Pulsa Cerrar jornada y guardar. Se crea un archivo con todo tu día.' },
-      { screen: 'saved', target: 'file', say: 'Este archivo es tu día de trabajo. Guárdalo en un lugar donde lo encuentres.' },
-      { screen: 'saved', target: 'send', say: 'Envíaselo a tu administrador. Con él se actualiza el stock con tus ventas. Si no lo guardaste, usa Volver a guardar la última.' },
+      { screen: 'panel', target: 'saved', say: 'La conexión con Drive ya está configurada: la clave solo se muestra como Clave guardada.' },
+      { screen: 'panel', target: 'sync', say: 'Sincronizar ahora publica el inventario a los celulares y revisa las jornadas nuevas.' },
+      { screen: 'panel', target: 'load', say: 'Cuando hay jornadas esperando, pulsa Traer de Drive.' },
+      { screen: 'review', target: 'j1', say: 'Revisa cada jornada: vendedor, día, visitas y total. Nada se guarda todavía.' },
+      { screen: 'review', target: 'add', say: 'Si todo está bien, pulsa Agregar. Si un celular llega con otra clave, primero tendrás que aceptarlo.', show: ['ok'] },
     ],
   },
 ];

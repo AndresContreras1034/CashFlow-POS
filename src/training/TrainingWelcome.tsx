@@ -1,11 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { useMobileLayout } from '../utils/mobileMode';
 import { modulesFor } from './content';
 import { recordWelcomeChoice, shouldShowWelcome } from './progress';
 
-const totalMinutes = (audience: 'pc' | 'movil') =>
-  Math.round(modulesFor(audience).reduce((sum, module) => sum + module.minutes, 0) / 5) * 5;
+const totalMinutes = () =>
+  Math.round(modulesFor('pc').reduce((sum, module) => sum + module.minutes, 0) / 5) * 5;
 import './training.css';
 
 /** Se muestra una sola vez, la primera vez que se abre la app. */
@@ -13,7 +12,6 @@ export function TrainingWelcome() {
   const [open, setOpen] = useState(shouldShowWelcome);
   const navigate = useNavigate();
   const { pathname } = useLocation();
-  const phone = useMobileLayout();
   const startRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
@@ -52,10 +50,10 @@ export function TrainingWelcome() {
         <h2 id="training-welcome-title">Bienvenido a CashFlow POS</h2>
         <p>
           ¿Quieres hacer la <strong>capacitación</strong>? Son lecciones cortas con voz, práctica
-          sobre la pantalla real, una evaluación y un glosario. Dura unos {totalMinutes(phone ? 'movil' : 'pc')} minutos y puedes pausarla cuando quieras.
+          sobre la pantalla real, una evaluación y un glosario. Dura unos {totalMinutes()} minutos y puedes pausarla cuando quieras.
         </p>
         <ul>
-          <li>Verás cómo vender, controlar el inventario y cerrar el día sin errores.</li>
+          <li>Verás cómo controlar el inventario, supervisar a tus vendedores y recibir sus jornadas sin errores.</li>
           <li>Tu avance se guarda: sigues donde lo dejaste.</li>
         </ul>
         <div className="training-welcome__actions">
@@ -67,7 +65,7 @@ export function TrainingWelcome() {
           </button>
         </div>
         <small>
-          Podrás abrirla cuando quieras desde {phone ? 'la pestaña Inicio' : 'Ajustes → Tutoriales'}.
+          Podrás abrirla cuando quieras desde Ajustes → Tutoriales o la opción Capacitación del menú.
         </small>
       </div>
     </div>

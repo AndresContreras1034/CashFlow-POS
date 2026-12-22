@@ -22,7 +22,49 @@ export const GLOSSARY: GlossaryTerm[] = [
   {
     id: 'anulacion',
     term: 'Anulación',
-    definition: 'Cancelar una venta registrada por error. Repone el stock y, si hubo efectivo, lo devuelve al cliente. Exige escribir el motivo y no se puede deshacer.',
+    definition: 'Cancelar una venta registrada por error. Repone el stock y exige escribir el motivo. No se puede deshacer.',
+  },
+  {
+    id: 'ausencia',
+    term: 'Ausencia («No trabajó»)',
+    definition: 'Marca que se pone a un vendedor en un día sin jornada porque no trabajó. Así ese día no cuenta como pendiente.',
+  },
+  {
+    id: 'drive',
+    term: 'Conexión con Drive',
+    definition: 'Forma en que las jornadas viajan del celular al computador y los datos del computador a los celulares: por internet, mediante un script de Google. Se configura en Trabajadores con la dirección del script y su clave.',
+    example: 'La clave se guarda en el Administrador de credenciales de Windows; en pantalla solo se ve «Clave guardada».',
+  },
+  {
+    id: 'faltante',
+    term: 'Faltante (stock negativo)',
+    definition: 'Producto cuyo stock quedó por debajo de cero porque llegaron ventas del celular sin existencias en el sistema. En Inventario → Faltantes se ve como lo que se debe a las tiendas.',
+    example: 'Si el stock es −12, se deben 12 unidades.',
+  },
+  {
+    id: 'firma',
+    term: 'Firma de jornadas',
+    definition: 'Cada jornada llega firmada por el celular que la hizo. El computador solo acepta las de celulares vinculados, y puedes exigir firma en todas.',
+  },
+  {
+    id: 'huella',
+    term: 'Huella del celular',
+    definition: 'Código corto que identifica la clave de un celular. Al vincularlo o aceptarlo, debe coincidir con la que muestra el celular.',
+  },
+  {
+    id: 'pedido-hecho',
+    term: 'Pedido hecho',
+    definition: 'Botón de Inventario → Faltantes que anota lo que ya pediste al proveedor. No sube el stock: lo hace la recepción de la mercancía.',
+  },
+  {
+    id: 'venta-por-resolver',
+    term: 'Venta por resolver',
+    definition: 'Venta de una jornada que no se pudo guardar. Aparece en Trabajadores → Ventas por resolver con su motivo, y puedes reintentarla o descartarla con un motivo.',
+  },
+  {
+    id: 'vincular-celular',
+    term: 'Vincular celular',
+    definition: 'Registrar un celular como de confianza al recibir su primera jornada firmada. Si llega con otra clave, se pide «Aceptar este celular».',
   },
   {
     id: 'auditoria',
@@ -36,19 +78,9 @@ export const GLOSSARY: GlossaryTerm[] = [
     example: 'Programa una copia diaria y guarda una también fuera del computador (memoria USB o nube).',
   },
   {
-    id: 'carrito',
-    term: 'Carrito',
-    definition: 'Lista de productos de una venta que aún no está cobrada. Hasta que se confirma el pago no descuenta stock.',
-  },
-  {
     id: 'codigo-barras',
     term: 'Código de barras',
     definition: 'Número impreso en el producto que el escáner lee para encontrarlo al instante. Cada variante tiene el suyo.',
-  },
-  {
-    id: 'cortesia',
-    term: 'Venta de cortesía',
-    definition: 'Entrega de productos sin cobro. El total queda en $0, descuenta stock y exige escribir el motivo; queda marcada en el historial.',
   },
   {
     id: 'costo',
@@ -79,7 +111,7 @@ export const GLOSSARY: GlossaryTerm[] = [
   {
     id: 'jornada',
     term: 'Jornada',
-    definition: 'Día de trabajo de un vendedor en ruta: sus ventas y visitas. Al cerrarla se guarda un archivo para el administrador.',
+    definition: 'Día de trabajo de un vendedor en ruta: sus ventas y visitas. El celular la sube a Drive y el computador la trae para que la revises y la agregues.',
   },
   {
     id: 'kardex',
@@ -104,13 +136,13 @@ export const GLOSSARY: GlossaryTerm[] = [
   },
   {
     id: 'reembolso',
-    term: 'Reembolso (devolución)',
-    definition: 'Devolver el dinero de una venta ya entregada. Repone el stock y deja constancia; a diferencia de anular, el producto ya salió del negocio.',
+    term: 'Devolución',
+    definition: 'Devolver una venta ya entregada. Repone el stock y deja constancia; a diferencia de anular, el producto ya había salido del negocio.',
   },
   {
     id: 'ruta',
     term: 'Ruta',
-    definition: 'Conjunto de tiendas que un vendedor visita. En el celular puedes abrirla por etapas en Google Maps.',
+    definition: 'Conjunto de tiendas que visita un vendedor. La armas en Trabajadores → Tiendas y rutas eligiendo el vendedor encargado de cada tienda.',
   },
   {
     id: 'sku',
@@ -129,31 +161,15 @@ export const GLOSSARY: GlossaryTerm[] = [
     example: 'Si el mínimo es 5 y quedan 4, la variante aparece como stock bajo.',
   },
   {
-    id: 'toma-inventario',
-    term: 'Toma de inventario',
-    definition: 'Conteo físico de la mercancía comparado con el sistema. Cuentas sin ver el stock del sistema; al final se aplican todas las diferencias juntas.',
-  },
-  {
     id: 'variante',
     term: 'Variante',
     definition: 'Versión vendible de un producto (talla, color, sabor…). Tiene su propio precio, costo, stock y código de barras.',
     example: 'El producto “Camiseta” tiene las variantes Azul-M, Azul-L y Roja-M.',
   },
   {
-    id: 'venta-espera',
-    term: 'Venta en espera',
-    definition: 'Carrito guardado para atender a otro cliente y retomarlo después. No está registrada ni reserva stock.',
-  },
-  {
     id: 'visita',
     term: 'Visita',
     definition: 'Registro de que el vendedor pasó por una tienda, con su resultado: venta realizada, local cerrado, sin venta, no encontrado o reagendar.',
-  },
-  {
-    id: 'vuelto',
-    term: 'Vuelto',
-    definition: 'Dinero que devuelves al cliente cuando entrega más efectivo del total. El sistema lo calcula solo.',
-    example: 'Total $18.500, el cliente da $20.000: el vuelto es $1.500.',
   },
 ];
 
