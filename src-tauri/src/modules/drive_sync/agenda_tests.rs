@@ -40,7 +40,8 @@ fn agenda_se_publica_en_la_carpeta_del_trabajador_y_no_se_repite() {
     let (url, files) = fake_script();
     let t = RemoteScriptTransport::new(url, KEY).unwrap();
     let now = Utc::now();
-    let first = agenda_output("ana", "deliverer", &template(), &delivery(), now).unwrap();
+    let template = template();
+    let first = agenda_output("ana", "deliverer", &template, &delivery(), now).unwrap();
     assert_eq!(first.relative_path, "configuracion/ana/agenda.json");
     let report = publish_outputs(&t, std::slice::from_ref(&first), &HashMap::new());
     assert!(report.errors.is_empty(), "{:?}", report.errors);
@@ -53,13 +54,13 @@ fn agenda_se_publica_en_la_carpeta_del_trabajador_y_no_se_repite() {
 
     // Otra publicación horas después, mismo contenido: no se reescribe.
     let known: HashMap<_, _> = HashMap::from([(first.target.clone(), (first.hash.clone(), first.relative_path.clone()))]);
-    let later = agenda_output("ana", "deliverer", &template(), &delivery(), now + chrono::Duration::hours(5)).unwrap();
+    let later = agenda_output("ana", "deliverer", &template, &delivery(), now + chrono::Duration::hours(5)).unwrap();
     let second = publish_outputs(&t, std::slice::from_ref(&later), &known);
     assert!(second.published.is_empty() && second.errors.is_empty());
     assert_eq!(second.unchanged, 1);
 
     // Un cambio real sí se publica y sobreescribe el mismo archivo.
-    let changed = agenda_output("ana", "deliverer", &template(), &[], now).unwrap();
+    let changed = agenda_output("ana", "deliverer", &template, &[], now).unwrap();
     let third = publish_outputs(&t, std::slice::from_ref(&changed), &known);
     assert_eq!(third.published.len(), 1);
     let stored: Value = serde_json::from_str(files.lock().unwrap().get("configuracion/ana/agenda.json").unwrap()).unwrap();
