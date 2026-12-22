@@ -247,6 +247,42 @@ const BASE_MODULES: TrainingModule[] = [
     terms: ['anulacion', 'reembolso'],
   },
   {
+    id: 'pc-devoluciones',
+    audience: 'pc',
+    icon: '↩️',
+    title: 'Devoluciones',
+    minutes: 4,
+    goal: 'Registrar lo que un cliente devuelve de una venta, sin tocar la venta original y con el stock al día.',
+    route: '/returns',
+    lessons: [
+      {
+        title: 'Registrar una devolución',
+        body: 'Una devolución siempre va ligada a una venta. Busca la venta por su número, por cliente o por fechas, escribe cuántas unidades regresan de cada producto (nunca más de lo vendido menos lo ya devuelto) y elige el motivo. El valor devuelto se calcula con el mismo descuento e IVA con que se vendió.',
+        steps: ['Pulsa «Nueva devolución» y busca la venta.', 'Escribe la cantidad de cada producto y elige su destino.', 'Revisa el valor devuelto y pulsa «Confirmar devolución».'],
+        tip: 'Si un producto llegó dañado o vencido, elige «Merma»: no vuelve al stock.',
+      },
+      {
+        title: 'Anular y consultar',
+        body: 'La lista permite filtrar por fechas, ruta, entregador y motivo, ver los totales y exportar a CSV o PDF. Una devolución confirmada solo se anula con un motivo, y solo si el stock que repuso sigue ahí. La venta original nunca cambia, y mientras tenga devoluciones confirmadas no se puede anular.',
+      },
+    ],
+    quiz: [
+      {
+        question: 'Un cliente devuelve productos vencidos. ¿Qué destino eliges?',
+        options: ['Vuelve al stock', 'Merma', 'Ninguno'],
+        answer: 1,
+        why: 'Lo vencido no se puede volver a vender: va a merma y el stock no sube.',
+      },
+      {
+        question: '¿Cuánto se puede devolver de un producto vendido?',
+        options: ['Lo que se quiera', 'Hasta lo vendido menos lo ya devuelto', 'Solo la venta completa'],
+        answer: 1,
+        why: 'El programa rechaza devolver más de lo disponible; se permiten varias devoluciones parciales.',
+      },
+    ],
+    terms: ['anulacion'],
+  },
+  {
     id: 'pc-clientes',
     audience: 'pc',
     icon: '👥',

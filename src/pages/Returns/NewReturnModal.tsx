@@ -1,0 +1,395 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Modal } from '../../components/ui/Modal';
+import { CustomerPicker, type CustomerRef } from '../../components/customers/CustomerPicker';
+import { useSettings } from '../../context/AppContext';
+import { listSales } from '../../services/sales.service';
+import {
+  createSaleReturn,
+  getReturnableSale,
+  listDeliverersForReturns,
+  listRoutesForReturns,
+  previewSaleReturn,
+} from '../../services/returns.service';
+import type { Sale } from '../../types';
+import type {
+  OptionsResult,
+  ReturnDestination,
+  ReturnPreview,
+  ReturnReason,
+  ReturnableSale,
+} from '../../types/returns';
+import { errorMessage } from '../../utils/audit';
+import { newIdempotencyKey, todayInTimeZone } from '../../utils/debts';
+import { formatAttributes, formatDate, formatMoney } from '../../utils/format';
+import { actorField } from '../../utils/preferences';
+import { parseSaleNumber } from '../../utils/salesFilters';
+import {
+  DESTINATION_LABELS,
+  REASON_CODES,
+  REASON_LABELS,
+  parseQuantity,
+  reasonNeedsNote,
+} from '../../utils/returns';
+
+interface Props {
+  onClose: () => void;
+  onCreated: () => void;
+}
+
+interface Row {
+  quantity: string;
+  destination: ReturnDestination;
+}
+
+const EMPTY_OPTIONS: OptionsResult = { options: [], notice: null };
+
+export function NewReturnModal({ onClose, onCreated }: Props) {
+  const { settings } = useSettings();
+  const today = todayInTimeZone(settings.timezone);
+  // Una sola clave por devolución: un reintento tras un error no la duplica.
+  const key = useRef(newIdempotencyKey());
+
+  const [saleNumber, setSaleNumber] = useState('');
+  const [customer, setCustomer] = useState<CustomerRef | null>(null);
+  const [dateFrom, setDateFrom] = useState('');
+  const [dateTo, setDateTo] = useState('');
+  const [found, setFound] = useState<Sale[] | null>(null);
+  const [searching, setSearching] = useState(false);
+
+  const [sale, setSale] = useState<ReturnableSale | null>(null);
+  const [rows, setRows] = useState<Record<number, Row>>({});
+  const [reason, setReason] = useState<ReturnReason>('damaged');
+  const [note, setNote] = useState('');
+  const [date, setDate] = useState(today);
+  const [routes, setRoutes] = useState<OptionsResult>(EMPTY_OPTIONS);
+  const [deliverers, setDeliverers] = useState<OptionsResult>(EMPTY_OPTIONS);
+  const [routeId, setRouteId] = useState('');
+  const [delivererId, setDelivererId] = useState('');
+
+  const [preview, setPreview] = useState<ReturnPreview | null>(null);
+  const [previewError, setPreviewError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const previewRequest = useRef(0);
+
+  useEffect(() => {
+    listRoutesForReturns().then(setRoutes).catch(cause => setError(errorMessage(cause)));
+    listDeliverersForReturns().then(setDeliverers).catch(cause => setError(errorMessage(cause)));
+  }, []);
+
+  const search = async () => {
+    setError(null);
+    setFound(null);
+    const number = saleNumber.trim() ? parseSaleNumber(saleNumber) : null;
+    if (saleNumber.trim() && number === null) {
+      setError('El número de venta no es válido. Ejemplo: 12 o T-000012.');
+      return;
+    }
+    if (number === null && !customer && !dateFrom && !dateTo) {
+      setError('Escribe un número de venta, o elige un cliente o un rango de fechas.');
+      return;
+    }
+    setSearching(true);
+    try {
+      const response = await listSales({
+        sale_id: number,
+        customer_id: customer?.id ?? null,
+        date_from: dateFrom || null,
+        date_to: dateTo || null,
+        status: 'completed',
+        page_size: 15,
+      });
+      setFound(response.data);
+    } catch (cause) {
+      setError(errorMessage(cause));
+    } finally {
+      setSearching(false);
+    }
+  };
+
+  const chooseSale = async (saleId: number) => {
+    setError(null);
+    try {
+      const detail = await getReturnableSale(saleId);
+      setSale(detail);
+      setRows(
+        Object.fromEntries(
+          detail.items.map(item => [item.sale_item_id, { quantity: '', destination: 'restock' as const }]),
+        ),
+      );
+      setPreview(null);
+    } catch (cause) {
+      setError(errorMessage(cause));
+    }
+  };
+
+  /** Líneas válidas con cantidad > 0, o el motivo por el que aún no se puede calcular. */
+  const selection = useMemo(() => {
+    if (!sale) return { items: [], problem: null as string | null };
+    const items = [];
+    for (const item of sale.items) {
+      const row = rows[item.sale_item_id];
+      if (!row || row.quantity.trim() === '') continue;
+      const quantity = parseQuantity(row.quantity, item.available);
+      if (quantity === null) {
+        return {
+          items: [],
+          problem: `${item.product_name}: escribe un número entero entre 0 y ${item.available}.`,
+        };
+      }
+      if (quantity > 0) {
+        items.push({ sale_item_id: item.sale_item_id, quantity, destination: row.destination });
+      }
+    }
+    return { items, problem: null };
+  }, [sale, rows]);
+
+  useEffect(() => {
+    if (!sale || selection.problem || selection.items.length === 0) {
+      setPreview(null);
+      setPreviewError(selection.problem);
+      return;
+    }
+    const id = ++previewRequest.current;
+    setPreviewError(null);
+    previewSaleReturn(sale.sale_id, selection.items)
+      .then(result => {
+        if (id === previewRequest.current) setPreview(result);
+      })
+      .catch(cause => {
+        if (id === previewRequest.current) {
+          setPreview(null);
+          setPreviewError(errorMessage(cause));
+        }
+      });
+  }, [sale, selection]);
+
+  const noteMissing = reasonNeedsNote(reason) && note.trim() === '';
+  const canSave =
+    !!sale?.returnable && selection.items.length > 0 && !selection.problem && !noteMissing &&
+    !!date && !!preview && !previewError && !saving;
+
+  const save = async () => {
+    if (!sale || !canSave) return;
+    setSaving(true);
+    setError(null);
+    try {
+      const deliverer = deliverers.options.find(option => option.id === delivererId);
+      await createSaleReturn({
+        idempotency_key: key.current,
+        sale_id: sale.sale_id,
+        route_id: routeId || null,
+        deliverer_id: delivererId || null,
+        deliverer_name: deliverer?.name ?? null,
+        return_date: date,
+        reason_code: reason,
+        reason_note: note.trim() || null,
+        items: selection.items,
+        ...actorField('created_by'),
+      });
+      onCreated();
+    } catch (cause) {
+      setError(errorMessage(cause));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const setRow = (id: number, patch: Partial<Row>) =>
+    setRows(current => ({ ...current, [id]: { ...current[id], ...patch } }));
+
+  return (
+    <Modal title="Nueva devolución" onClose={onClose} width={820}>
+      <div className="returns-form">
+        {error && <div className="returns-error" role="alert">{error}</div>}
+
+        {!sale && (
+          <section className="returns-section">
+            <h3>1. Busca la venta</h3>
+            <div className="returns-search">
+              <div className="returns-field">
+                <label htmlFor="ret-sale-number">N.º de venta</label>
+                <input id="ret-sale-number" className="form-input" value={saleNumber}
+                  onChange={e => setSaleNumber(e.target.value)} placeholder="#12 o T-000012" />
+              </div>
+              <div className="returns-field">
+                <label>Cliente</label>
+                <CustomerPicker value={customer} onChange={setCustomer} />
+              </div>
+              <div className="returns-field">
+                <label htmlFor="ret-from">Desde</label>
+                <input id="ret-from" type="date" className="form-input" value={dateFrom}
+                  onChange={e => setDateFrom(e.target.value)} />
+              </div>
+              <div className="returns-field">
+                <label htmlFor="ret-to">Hasta</label>
+                <input id="ret-to" type="date" className="form-input" value={dateTo}
+                  onChange={e => setDateTo(e.target.value)} />
+              </div>
+              <button type="button" className="btn btn-primary" disabled={searching}
+                onClick={() => void search()}>
+                {searching ? 'Buscando…' : 'Buscar'}
+              </button>
+            </div>
+            {found && found.length === 0 && (
+              <p className="returns-muted">No hay ventas completadas con ese criterio.</p>
+            )}
+            {found && found.length > 0 && (
+              <table className="returns-table">
+                <thead>
+                  <tr><th>Venta</th><th>Fecha</th><th className="num">Total</th><th /></tr>
+                </thead>
+                <tbody>
+                  {found.map(item => (
+                    <tr key={item.id}>
+                      <td>#{item.id}</td>
+                      <td>{formatDate(item.created_at)}</td>
+                      <td className="num">{formatMoney(item.total)}</td>
+                      <td className="num">
+                        <button type="button" className="btn" onClick={() => void chooseSale(item.id)}>
+                          Elegir
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </section>
+        )}
+
+        {sale && (
+          <>
+            <section className="returns-section">
+              <div className="returns-sale-head">
+                <div>
+                  <h3>Venta #{sale.sale_id}</h3>
+                  <p className="returns-muted">
+                    {sale.customer_name ?? 'Consumidor final'} · {formatDate(sale.created_at)} ·{' '}
+                    {formatMoney(sale.total)}
+                  </p>
+                </div>
+                <button type="button" className="btn" disabled={saving}
+                  onClick={() => { setSale(null); setPreview(null); }}>
+                  Cambiar venta
+                </button>
+              </div>
+              {!sale.returnable && (
+                <div className="returns-error" role="alert">{sale.blocked_reason}</div>
+              )}
+              <table className="returns-table">
+                <thead>
+                  <tr>
+                    <th>Producto</th><th className="num">Vendido</th><th className="num">Ya devuelto</th>
+                    <th className="num">Disponible</th><th>Devolver</th><th>Destino</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {sale.items.map(item => (
+                    <tr key={item.sale_item_id}>
+                      <td>
+                        {item.product_name}
+                        {formatAttributes(item.attributes) && (
+                          <span className="returns-muted"> · {formatAttributes(item.attributes)}</span>
+                        )}
+                      </td>
+                      <td className="num">{item.sold}</td>
+                      <td className="num">{item.returned}</td>
+                      <td className="num">{item.available}</td>
+                      <td>
+                        <input className="form-input returns-qty" inputMode="numeric"
+                          aria-label={`Cantidad a devolver de ${item.product_name}`}
+                          disabled={!sale.returnable || item.available === 0}
+                          value={rows[item.sale_item_id]?.quantity ?? ''}
+                          onChange={e => setRow(item.sale_item_id, { quantity: e.target.value })}
+                          placeholder="0" />
+                      </td>
+                      <td>
+                        <select className="form-input"
+                          aria-label={`Destino de ${item.product_name}`}
+                          disabled={!sale.returnable || item.available === 0}
+                          value={rows[item.sale_item_id]?.destination ?? 'restock'}
+                          onChange={e => setRow(item.sale_item_id, { destination: e.target.value as ReturnDestination })}>
+                          {(Object.keys(DESTINATION_LABELS) as ReturnDestination[]).map(code => (
+                            <option key={code} value={code}>{DESTINATION_LABELS[code]}</option>
+                          ))}
+                        </select>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </section>
+
+            <section className="returns-section">
+              <h3>2. Motivo y ruta</h3>
+              <div className="returns-grid">
+                <div className="returns-field">
+                  <label htmlFor="ret-reason">Motivo</label>
+                  <select id="ret-reason" className="form-input" value={reason}
+                    onChange={e => setReason(e.target.value as ReturnReason)}>
+                    {REASON_CODES.map(code => <option key={code} value={code}>{REASON_LABELS[code]}</option>)}
+                  </select>
+                </div>
+                <div className="returns-field">
+                  <label htmlFor="ret-date">Fecha de la devolución</label>
+                  <input id="ret-date" type="date" className="form-input" value={date}
+                    max={today} onChange={e => setDate(e.target.value)} />
+                </div>
+                <div className="returns-field returns-wide">
+                  <label htmlFor="ret-note">
+                    Nota {reasonNeedsNote(reason) ? '(obligatoria para «Otro»)' : '(opcional)'}
+                  </label>
+                  <input id="ret-note" className="form-input" maxLength={300} value={note}
+                    onChange={e => setNote(e.target.value)} />
+                </div>
+                <div className="returns-field">
+                  <label htmlFor="ret-route">Ruta</label>
+                  <select id="ret-route" className="form-input" value={routeId}
+                    disabled={routes.options.length === 0} onChange={e => setRouteId(e.target.value)}>
+                    <option value="">Sin ruta</option>
+                    {routes.options.map(option => <option key={option.id} value={option.id}>{option.name}</option>)}
+                  </select>
+                  {routes.notice && <span className="returns-muted">{routes.notice}</span>}
+                </div>
+                <div className="returns-field">
+                  <label htmlFor="ret-deliverer">Entregador</label>
+                  <select id="ret-deliverer" className="form-input" value={delivererId}
+                    disabled={deliverers.options.length === 0} onChange={e => setDelivererId(e.target.value)}>
+                    <option value="">Sin entregador</option>
+                    {deliverers.options.map(option => <option key={option.id} value={option.id}>{option.name}</option>)}
+                  </select>
+                  {deliverers.notice && <span className="returns-muted">{deliverers.notice}</span>}
+                </div>
+              </div>
+            </section>
+
+            <section className="returns-summary" aria-live="polite">
+              {previewError && <span className="returns-error-inline">{previewError}</span>}
+              {!previewError && !preview && (
+                <span className="returns-muted">Escribe las cantidades para ver el valor devuelto.</span>
+              )}
+              {preview && (
+                <span>
+                  <strong>{preview.total_units}</strong> unidades · valor devuelto{' '}
+                  <strong>{formatMoney(preview.total_value)}</strong> (IVA incluido:{' '}
+                  {formatMoney(preview.total_tax)})
+                </span>
+              )}
+            </section>
+          </>
+        )}
+
+        <div className="returns-actions">
+          <button type="button" className="btn" onClick={onClose} disabled={saving}>Cancelar</button>
+          {sale && (
+            <button type="button" className="btn btn-primary" disabled={!canSave}
+              onClick={() => void save()}>
+              {saving ? 'Guardando…' : 'Confirmar devolución'}
+            </button>
+          )}
+        </div>
+      </div>
+    </Modal>
+  );
+}
