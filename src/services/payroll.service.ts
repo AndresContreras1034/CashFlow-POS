@@ -1,0 +1,50 @@
+import { invoke } from '@tauri-apps/api/core';
+import type { WorkdayExport } from '../types/workforce';
+import { addDays } from '../utils/workdaySync';
+import type {
+  PayrollPreview, PayrollProfile, PayrollSettings, PeriodKind, Settlement, CloseResult,
+} from '../utils/payroll';
+
+export const getPayrollSettings = (): Promise<PayrollSettings> => invoke('get_payroll_settings');
+
+export const savePayrollSettings = (dto: PayrollSettings): Promise<PayrollSettings> =>
+  invoke('save_payroll_settings', { dto });
+
+export const listPayrollProfiles = (): Promise<PayrollProfile[]> => invoke('list_payroll_profiles');
+
+export const savePayrollProfile = (dto: {
+  worker_id: string; base_salary: number; salary_period: PeriodKind;
+  receives_commission: boolean; commission_bps: number | null;
+}): Promise<PayrollProfile> => invoke('save_payroll_profile', { dto });
+
+/** `on`: cualquier día (AAAA-MM-DD) del período que se quiere ver. */
+export const getPayrollPreview = (periodKind: PeriodKind, on: string): Promise<PayrollPreview> =>
+  invoke('get_payroll_preview', { periodKind, on });
+
+export const closePayroll = (
+  periodKind: PeriodKind, on: string, workerIds: string[], warnings: string[],
+): Promise<CloseResult> => invoke('close_payroll', { periodKind, on, workerIds, warnings });
+
+export const listPayrollSettlements = (limit = 200): Promise<Settlement[]> =>
+  invoke('list_payroll_settlements', { limit });
+
+export const markPayrollPaid = (id: number, paidOn: string, note: string | null): Promise<Settlement> =>
+  invoke('mark_payroll_paid', { id, paidOn, note });
+
+interface Board {
+  today: string;
+  workdays: { payload: WorkdayExport; complete: boolean }[];
+  absences: { worker_id: string; day: string }[];
+}
+
+/** Jornadas resumidas del período, para avisar de las que faltan. Solo lee. */
+export async function loadPayrollBoard(start: string, end: string): Promise<{
+  today: string; workdays: WorkdayExport[]; absences: string[];
+}> {
+  const board = await invoke<Board>('get_workday_board', { from: start, to: end > addDays(start, 399) ? addDays(start, 399) : end, summary: true });
+  return {
+    today: board.today,
+    workdays: board.workdays.filter(item => item.complete).map(item => item.payload),
+    absences: board.absences.map(item => `${item.worker_id}|${item.day}`),
+  };
+}

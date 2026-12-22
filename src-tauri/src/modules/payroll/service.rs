@@ -1,0 +1,794 @@
+use std::collections::HashMap;
+
+use chrono::NaiveDate;
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+use sqlx::{PgConnection, PgPool};
+
+use super::calc::{self, LineInput, PeriodKind};
+use crate::errors::app_error::AppError;
+use crate::modules::audit::{
+    dto::NewAuditEvent,
+    models::{AuditCategory, AuditModule, AuditOutcome},
+    repository as audit_repository,
+};
+use crate::modules::auth::session;
+
+const MAX_WARNINGS: usize = 20;
+const MAX_WARNING_CHARS: usize = 300;
+const MAX_NOTE_CHARS: usize = 500;
+
+// ------------------------------------------------------------
+// Punto de extensión: devoluciones
+// ------------------------------------------------------------
+
+/// Total (en centésimas, ≥ 0) de las devoluciones de las ventas de `worker_id`
+/// cuya devolución cae entre `from` y `to` (hora del negocio, ambos incluidos).
+///
+/// PUNTO DE EXTENSIÓN. Hoy devuelve 0: aún no existe el módulo de devoluciones.
+/// Cuando exista, basta con consultar ahí la suma de lo devuelto de ventas de
+/// esta persona (las de `imported_workday_sales` → `workday_sales_imports.worker_id`)
+/// y devolver el total; el cálculo ya lo resta de la base de la comisión
+/// (`calc::compute_line`) y lo guarda en la liquidación (`returns_total`).
+/// No hay que tocar nada más.
+pub async fn devoluciones_del_periodo(
+    _conn: &mut PgConnection,
+    _worker_id: &str,
+    _from: NaiveDate,
+    _to: NaiveDate,
+) -> Result<i64, AppError> {
+    Ok(0)
+}
+
+// ------------------------------------------------------------
+// Configuración
+// ------------------------------------------------------------
+
+#[derive(Debug, Clone, Serialize, sqlx::FromRow)]
+pub struct PayrollSettings {
+    pub period_kind: String,
+    pub default_commission_bps: i32,
+    pub commission_basis: String,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct SavePayrollSettingsDto {
+    pub period_kind: String,
+    pub default_commission_bps: i32,
+    pub commission_basis: String,
+}
+
+fn parse_basis(basis: &str) -> Result<&'static str, AppError> {
+    match basis {
+        "total" => Ok("total"),
+        "net_of_tax" => Ok("net_of_tax"),
+        _ => Err(AppError::validation(
+            "La base de la comisión debe ser el total de la venta o el total sin IVA",
+        )),
+    }
+}
+
+pub async fn get_settings(pool: &PgPool) -> Result<PayrollSettings, AppError> {
+    Ok(sqlx::query_as(
+        "SELECT period_kind, default_commission_bps, commission_basis
+         FROM payroll_settings WHERE id = 1",
+    )
+    .fetch_one(pool)
+    .await?)
+}
+
+fn payroll_event(
+    action: &str,
+    entity_type: &str,
+    entity_id: String,
+    summary: String,
+    metadata: Value,
+) -> NewAuditEvent {
+    NewAuditEvent {
+        correlation_id: None,
+        category: AuditCategory::Business,
+        module: AuditModule::Sales,
+        action: action.to_string(),
+        outcome: AuditOutcome::Success,
+        actor: session::current_actor(),
+        entity_type: Some(entity_type.to_string()),
+        entity_id: Some(entity_id),
+        summary,
+        changes: None,
+        metadata: Some(metadata),
+        error_message: None,
+    }
+}
+
+pub async fn save_settings(
+    pool: &PgPool,
+    dto: SavePayrollSettingsDto,
+) -> Result<PayrollSettings, AppError> {
+    let kind = PeriodKind::parse(&dto.period_kind)?;
+    calc::validate_bps(dto.default_commission_bps)?;
+    let basis = parse_basis(&dto.commission_basis)?;
+    let before = get_settings(pool).await?;
+    let mut tx = pool.begin().await?;
+    sqlx::query(
+        "UPDATE payroll_settings SET period_kind = $1, default_commission_bps = $2,
+                commission_basis = $3, updated_at = NOW() WHERE id = 1",
+    )
+    .bind(kind.as_str())
+    .bind(dto.default_commission_bps)
+    .bind(basis)
+    .execute(&mut *tx)
+    .await?;
+    audit_repository::insert_event(
+        &mut tx,
+        payroll_event(
+            "payroll.settings",
+            "payroll_settings",
+            "1".into(),
+            "Reglas del pago al personal actualizadas".into(),
+            json!({
+                "before": before,
+                "after": { "period_kind": kind.as_str(),
+                           "default_commission_bps": dto.default_commission_bps,
+                           "commission_basis": basis },
+            }),
+        ),
+    )
+    .await?;
+    tx.commit().await?;
+    get_settings(pool).await
+}
+
+#[derive(Debug, Serialize, sqlx::FromRow)]
+pub struct PayrollProfile {
+    pub worker_id: String,
+    pub name: String,
+    pub role: String,
+    pub is_active: bool,
+    pub base_salary: i64,
+    pub salary_period: String,
+    pub receives_commission: bool,
+    /// `None`: usa la comisión general.
+    pub commission_bps: Option<i32>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct SavePayrollProfileDto {
+    pub worker_id: String,
+    pub base_salary: i64,
+    pub salary_period: String,
+    pub receives_commission: bool,
+    pub commission_bps: Option<i32>,
+}
+
+const PROFILE_SELECT: &str = "SELECT w.id AS worker_id, w.name, w.role, w.is_active,
+            COALESCE(p.base_salary, 0) AS base_salary,
+            COALESCE(p.salary_period, 'monthly') AS salary_period,
+            COALESCE(p.receives_commission, FALSE) AS receives_commission,
+            p.commission_bps
+     FROM field_workers w LEFT JOIN payroll_profiles p ON p.worker_id = w.id";
+
+pub async fn list_profiles(pool: &PgPool) -> Result<Vec<PayrollProfile>, AppError> {
+    Ok(sqlx::query_as(&format!(
+        "{PROFILE_SELECT} ORDER BY NOT w.is_active, w.name, w.id"
+    ))
+    .fetch_all(pool)
+    .await?)
+}
+
+pub async fn save_profile(
+    pool: &PgPool,
+    dto: SavePayrollProfileDto,
+) -> Result<PayrollProfile, AppError> {
+    calc::validate_amount(dto.base_salary, "El sueldo base")?;
+    let period = PeriodKind::parse(&dto.salary_period)?;
+    if let Some(bps) = dto.commission_bps {
+        calc::validate_bps(bps)?;
+    }
+    let mut tx = pool.begin().await?;
+    let exists: Option<String> =
+        sqlx::query_scalar("SELECT id FROM field_workers WHERE id = $1 FOR SHARE")
+            .bind(&dto.worker_id)
+            .fetch_optional(&mut *tx)
+            .await?;
+    if exists.is_none() {
+        return Err(AppError::not_found("La persona no existe en el equipo"));
+    }
+    sqlx::query(
+        "INSERT INTO payroll_profiles
+             (worker_id, base_salary, salary_period, receives_commission, commission_bps)
+         VALUES ($1, $2, $3, $4, $5)
+         ON CONFLICT (worker_id) DO UPDATE SET
+             base_salary = EXCLUDED.base_salary, salary_period = EXCLUDED.salary_period,
+             receives_commission = EXCLUDED.receives_commission,
+             commission_bps = EXCLUDED.commission_bps, updated_at = NOW()",
+    )
+    .bind(&dto.worker_id)
+    .bind(dto.base_salary)
+    .bind(period.as_str())
+    .bind(dto.receives_commission)
+    .bind(dto.commission_bps)
+    .execute(&mut *tx)
+    .await?;
+    audit_repository::insert_event(
+        &mut tx,
+        payroll_event(
+            "payroll.profile",
+            "payroll_profile",
+            dto.worker_id.clone(),
+            format!("Condiciones de pago de {} actualizadas", dto.worker_id),
+            json!({
+                "base_salary": dto.base_salary,
+                "salary_period": period.as_str(),
+                "receives_commission": dto.receives_commission,
+                "commission_bps": dto.commission_bps,
+            }),
+        ),
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(sqlx::query_as(&format!("{PROFILE_SELECT} WHERE w.id = $1"))
+        .bind(&dto.worker_id)
+        .fetch_one(pool)
+        .await?)
+}
+
+// ------------------------------------------------------------
+// Liquidaciones guardadas
+// ------------------------------------------------------------
+
+#[derive(Debug, Serialize, Clone, sqlx::FromRow)]
+pub struct Settlement {
+    pub id: i64,
+    pub worker_id: String,
+    pub worker_name: String,
+    pub period_kind: String,
+    pub period_start: NaiveDate,
+    pub period_end: NaiveDate,
+    pub currency_decimals: i16,
+    pub base_salary: i64,
+    pub salary_period: String,
+    pub proration_num: i32,
+    pub proration_den: i32,
+    pub base_amount: i64,
+    pub sales_count: i64,
+    pub sales_total: i64,
+    pub returns_total: i64,
+    pub commission_base: i64,
+    pub receives_commission: bool,
+    pub commission_basis: String,
+    pub commission_bps: i32,
+    pub commission_amount: i64,
+    pub total_pay: i64,
+    pub formula: String,
+    pub warnings: Value,
+    pub closed_by: Option<String>,
+    pub closed_at: String,
+    pub paid_on: Option<NaiveDate>,
+    pub paid_note: Option<String>,
+}
+
+const SETTLEMENT_COLUMNS: &str = "id, worker_id, worker_name, period_kind, period_start, period_end,
+            currency_decimals, base_salary, salary_period, proration_num, proration_den,
+            base_amount, sales_count, sales_total, returns_total, commission_base,
+            receives_commission, commission_basis, commission_bps, commission_amount,
+            total_pay, formula, warnings, closed_by,
+            to_char(closed_at AT TIME ZONE 'America/Bogota', 'YYYY-MM-DD HH24:MI') AS closed_at,
+            paid_on, paid_note";
+
+fn settlement_select() -> String {
+    format!("SELECT {SETTLEMENT_COLUMNS} FROM payroll_settlements")
+}
+
+// ------------------------------------------------------------
+// Cálculo de un período
+// ------------------------------------------------------------
+
+/// Cifras de una persona en el período. Si ya hay liquidación cerrada, las
+/// cifras son las guardadas (no cambian aunque se cambie el %).
+#[derive(Debug, Serialize)]
+pub struct PayrollLine {
+    pub worker_id: String,
+    pub name: String,
+    pub role: String,
+    pub is_active: bool,
+    /// Tiene sueldo o comisión configurados: solo así se puede liquidar.
+    pub configured: bool,
+    pub base_salary: i64,
+    pub salary_period: String,
+    pub proration_num: i32,
+    pub proration_den: i32,
+    pub base_amount: i64,
+    pub sales_count: i64,
+    pub sales_total: i64,
+    pub returns_total: i64,
+    pub commission_base: i64,
+    pub receives_commission: bool,
+    pub commission_bps: i32,
+    /// `true` si es el porcentaje propio de la persona; `false`, el general.
+    pub own_commission: bool,
+    pub commission_amount: i64,
+    pub total_pay: i64,
+    /// Jornadas del período con ventas por resolver (cifra de ventas incompleta).
+    pub pending_workdays: i64,
+    pub formula: String,
+    pub settlement: Option<Settlement>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct PayrollPreview {
+    pub period_kind: String,
+    pub period_start: NaiveDate,
+    pub period_end: NaiveDate,
+    /// Hoy en Bogotá.
+    pub today: NaiveDate,
+    /// El período no ha terminado: las cifras todavía crecen y no se puede cerrar.
+    pub in_progress: bool,
+    pub currency_decimals: i16,
+    pub default_commission_bps: i32,
+    pub commission_basis: String,
+    pub lines: Vec<PayrollLine>,
+}
+
+#[derive(sqlx::FromRow)]
+struct SalesRow {
+    worker_id: String,
+    sales_count: i64,
+    sales_total: i64,
+}
+
+#[derive(sqlx::FromRow)]
+struct PendingRow {
+    worker_id: String,
+    pending: i64,
+}
+
+/// Ventas entregadas (importadas de los celulares), completadas (no anuladas
+/// ni devueltas), por día del negocio. La misma fuente que «ventas por
+/// vendedor» (`field_team::worker_sales`).
+async fn sales_by_worker(
+    conn: &mut PgConnection,
+    from: NaiveDate,
+    to: NaiveDate,
+    basis: &str,
+) -> Result<HashMap<String, (i64, i64)>, AppError> {
+    let amount = if basis == "net_of_tax" {
+        "GREATEST(s.total - s.tax, 0)"
+    } else {
+        "s.total"
+    };
+    let rows: Vec<SalesRow> = sqlx::query_as(&format!(
+        "SELECT x.worker_id,
+                COUNT(*)::BIGINT AS sales_count,
+                COALESCE(SUM({amount}), 0)::BIGINT AS sales_total
+         FROM imported_workday_sales i
+         JOIN workday_sales_imports x
+           ON x.device_id = i.device_id AND x.export_id = i.source_export_id
+         JOIN sales s ON s.id = i.sale_id
+         CROSS JOIN (SELECT timezone FROM app_settings WHERE id = 1) cfg
+         WHERE s.status = 'completed'
+           AND (s.created_at AT TIME ZONE cfg.timezone)::DATE BETWEEN $1 AND $2
+         GROUP BY x.worker_id"
+    ))
+    .bind(from)
+    .bind(to)
+    .fetch_all(&mut *conn)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(|r| (r.worker_id, (r.sales_count, r.sales_total)))
+        .collect())
+}
+
+/// Jornadas del período (por día en que abrió el turno) con ventas rechazadas
+/// por reintentar: lo que falta resolver. Misma regla que el panel de jornadas.
+async fn pending_by_worker(
+    conn: &mut PgConnection,
+    from: NaiveDate,
+    to: NaiveDate,
+) -> Result<HashMap<String, i64>, AppError> {
+    let rows: Vec<PendingRow> = sqlx::query_as(
+        "SELECT worker_id, COUNT(*)::BIGINT AS pending FROM (
+             SELECT DISTINCT ON (device_id, shift_id) worker_id, result
+             FROM workday_sales_imports
+             WHERE payload IS NOT NULL
+               AND left(payload -> 'shift' ->> 'opened_at', 10) BETWEEN $1 AND $2
+             ORDER BY device_id, shift_id, id DESC
+         ) latest
+         WHERE jsonb_path_exists(result, '$.rejected[*] ? (@.retryable != false)')
+         GROUP BY worker_id",
+    )
+    .bind(from.to_string())
+    .bind(to.to_string())
+    .fetch_all(&mut *conn)
+    .await?;
+    Ok(rows.into_iter().map(|r| (r.worker_id, r.pending)).collect())
+}
+
+struct Env {
+    decimals: u8,
+    today: NaiveDate,
+}
+
+async fn env(conn: &mut PgConnection) -> Result<Env, AppError> {
+    let (decimals, today): (i16, NaiveDate) = sqlx::query_as(
+        "SELECT currency_decimals, (NOW() AT TIME ZONE timezone)::DATE
+         FROM app_settings WHERE id = 1",
+    )
+    .fetch_one(&mut *conn)
+    .await?;
+    Ok(Env {
+        decimals: decimals.clamp(0, 2) as u8,
+        today,
+    })
+}
+
+fn basis_label(basis: &str) -> &'static str {
+    if basis == "net_of_tax" {
+        "ventas sin IVA"
+    } else {
+        "ventas"
+    }
+}
+
+async fn build_lines(
+    conn: &mut PgConnection,
+    kind: PeriodKind,
+    start: NaiveDate,
+    end: NaiveDate,
+    settings: &PayrollSettings,
+    decimals: u8,
+    only: Option<&[String]>,
+) -> Result<Vec<PayrollLine>, AppError> {
+    let profiles: Vec<PayrollProfile> = sqlx::query_as(&format!(
+        "{PROFILE_SELECT} ORDER BY NOT w.is_active, w.name, w.id"
+    ))
+    .fetch_all(&mut *conn)
+    .await?;
+    let sales = sales_by_worker(conn, start, end, &settings.commission_basis).await?;
+    let pending = pending_by_worker(conn, start, end).await?;
+    let closed: Vec<Settlement> = sqlx::query_as(&format!(
+        "{} WHERE period_start = $1 AND period_end = $2",
+        settlement_select()
+    ))
+    .bind(start)
+    .bind(end)
+    .fetch_all(&mut *conn)
+    .await?;
+    let mut closed: HashMap<String, Settlement> = closed
+        .into_iter()
+        .map(|r| (r.worker_id.clone(), r))
+        .collect();
+
+    let mut out = Vec::new();
+    for p in profiles {
+        if let Some(only) = only {
+            if !only.contains(&p.worker_id) {
+                continue;
+            }
+        }
+        let (sales_count, sales_total) = sales.get(&p.worker_id).copied().unwrap_or((0, 0));
+        let pending_workdays = pending.get(&p.worker_id).copied().unwrap_or(0);
+        let snapshot = closed.remove(&p.worker_id);
+        // Personas dadas de baja sin nada en el período no estorban en la lista.
+        if !p.is_active && snapshot.is_none() && sales_count == 0 && pending_workdays == 0 {
+            continue;
+        }
+        let returns_total = devoluciones_del_periodo(conn, &p.worker_id, start, end).await?;
+        let bps = p.commission_bps.unwrap_or(settings.default_commission_bps);
+        let input = LineInput {
+            base_salary: p.base_salary,
+            salary_period: PeriodKind::parse(&p.salary_period)?,
+            pay_period: kind,
+            sales_total,
+            returns_total,
+            receives_commission: p.receives_commission,
+            commission_bps: bps,
+            decimals,
+        };
+        let result = calc::compute_line(&input);
+        let formula = calc::formula_text(&input, &result, basis_label(&settings.commission_basis));
+        let mut line = PayrollLine {
+            worker_id: p.worker_id,
+            name: p.name,
+            role: p.role,
+            is_active: p.is_active,
+            configured: p.base_salary > 0 || p.receives_commission,
+            base_salary: p.base_salary,
+            salary_period: p.salary_period,
+            proration_num: result.proration_num,
+            proration_den: result.proration_den,
+            base_amount: result.base_amount,
+            sales_count,
+            sales_total,
+            returns_total,
+            commission_base: result.commission_base,
+            receives_commission: p.receives_commission,
+            commission_bps: bps,
+            own_commission: p.commission_bps.is_some(),
+            commission_amount: result.commission_amount,
+            total_pay: result.total_pay,
+            pending_workdays,
+            formula,
+            settlement: None,
+        };
+        // Con liquidación cerrada manda lo guardado, no lo que diga hoy la configuración.
+        if let Some(s) = snapshot {
+            line.configured = true;
+            line.base_salary = s.base_salary;
+            line.salary_period = s.salary_period.clone();
+            line.proration_num = s.proration_num;
+            line.proration_den = s.proration_den;
+            line.base_amount = s.base_amount;
+            line.sales_count = s.sales_count;
+            line.sales_total = s.sales_total;
+            line.returns_total = s.returns_total;
+            line.commission_base = s.commission_base;
+            line.receives_commission = s.receives_commission;
+            line.commission_bps = s.commission_bps;
+            line.commission_amount = s.commission_amount;
+            line.total_pay = s.total_pay;
+            line.formula = s.formula.clone();
+            line.settlement = Some(s);
+        }
+        out.push(line);
+    }
+    Ok(out)
+}
+
+pub async fn preview(
+    pool: &PgPool,
+    kind: PeriodKind,
+    on: NaiveDate,
+) -> Result<PayrollPreview, AppError> {
+    let (start, end) = calc::period_bounds(kind, on);
+    let settings = get_settings(pool).await?;
+    let mut conn = pool.acquire().await?;
+    let env = env(&mut conn).await?;
+    let lines = build_lines(&mut conn, kind, start, end, &settings, env.decimals, None).await?;
+    Ok(PayrollPreview {
+        period_kind: kind.as_str().to_string(),
+        period_start: start,
+        period_end: end,
+        today: env.today,
+        in_progress: env.today <= end,
+        currency_decimals: env.decimals as i16,
+        default_commission_bps: settings.default_commission_bps,
+        commission_basis: settings.commission_basis,
+        lines,
+    })
+}
+
+// ------------------------------------------------------------
+// Cerrar, pagar, historial
+// ------------------------------------------------------------
+
+#[derive(Debug, Serialize)]
+pub struct CloseResult {
+    pub period_start: NaiveDate,
+    pub period_end: NaiveDate,
+    /// Liquidaciones creadas ahora.
+    pub created: Vec<Settlement>,
+    /// Personas que ya tenían liquidación de este período: no se tocó nada.
+    pub already_closed: Vec<String>,
+    /// Personas sin sueldo ni comisión configurados: no se liquidan.
+    pub not_configured: Vec<String>,
+}
+
+/// Cierra la liquidación del período de cada persona de `worker_ids`.
+///
+/// Se calcula aquí, con la configuración de este momento, y se guarda la foto
+/// (cifras, porcentaje y fórmula). Repetir la orden no duplica: la persona que
+/// ya tiene liquidación de ese período se devuelve en `already_closed`. Un
+/// período que se cruza con otro ya liquidado de la misma persona se rechaza
+/// (se pagaría dos veces el mismo día). No se cierra un período en curso.
+pub async fn close_period(
+    pool: &PgPool,
+    kind: PeriodKind,
+    on: NaiveDate,
+    worker_ids: Vec<String>,
+    warnings: Vec<String>,
+) -> Result<CloseResult, AppError> {
+    if worker_ids.is_empty() {
+        return Err(AppError::validation("Elige al menos una persona"));
+    }
+    let (start, end) = calc::period_bounds(kind, on);
+    let warnings: Vec<String> = warnings
+        .into_iter()
+        .map(|w| w.trim().chars().take(MAX_WARNING_CHARS).collect::<String>())
+        .filter(|w| !w.is_empty())
+        .take(MAX_WARNINGS)
+        .collect();
+    let settings = get_settings(pool).await?;
+
+    let mut tx = pool.begin().await?;
+    // Dos cierres simultáneos no pueden duplicar ni cruzarse.
+    sqlx::query("LOCK TABLE payroll_settlements IN SHARE ROW EXCLUSIVE MODE")
+        .execute(&mut *tx)
+        .await?;
+    let env = env(&mut tx).await?;
+    if env.today <= end {
+        return Err(AppError::validation(
+            "El período todavía no termina: espera a que acabe para cerrar la liquidación",
+        ));
+    }
+    let lines = build_lines(
+        &mut tx,
+        kind,
+        start,
+        end,
+        &settings,
+        env.decimals,
+        Some(&worker_ids),
+    )
+    .await?;
+    for id in &worker_ids {
+        if !lines.iter().any(|l| &l.worker_id == id) {
+            return Err(AppError::Validation(format!(
+                "La persona «{id}» no existe en el equipo o no tuvo actividad en el período"
+            )));
+        }
+    }
+
+    let mut result = CloseResult {
+        period_start: start,
+        period_end: end,
+        created: Vec::new(),
+        already_closed: Vec::new(),
+        not_configured: Vec::new(),
+    };
+    for line in lines {
+        if line.settlement.is_some() {
+            result.already_closed.push(line.name);
+            continue;
+        }
+        if !line.configured {
+            result.not_configured.push(line.name);
+            continue;
+        }
+        let overlap: Option<(NaiveDate, NaiveDate)> = sqlx::query_as(
+            "SELECT period_start, period_end FROM payroll_settlements
+             WHERE worker_id = $1 AND period_start <= $3 AND period_end >= $2 LIMIT 1",
+        )
+        .bind(&line.worker_id)
+        .bind(start)
+        .bind(end)
+        .fetch_optional(&mut *tx)
+        .await?;
+        if let Some((s, e)) = overlap {
+            return Err(AppError::Validation(format!(
+                "{} ya tiene una liquidación que se cruza con este período ({s} a {e})",
+                line.name
+            )));
+        }
+        let mut all_warnings = warnings.clone();
+        if line.pending_workdays > 0 {
+            all_warnings.push(format!(
+                "{} {} con ventas por resolver al cerrar: la cifra de ventas podía estar incompleta",
+                line.pending_workdays,
+                if line.pending_workdays == 1 { "jornada" } else { "jornadas" }
+            ));
+        }
+        let saved: Settlement = sqlx::query_as(&format!(
+            "INSERT INTO payroll_settlements
+                (worker_id, worker_name, period_kind, period_start, period_end, currency_decimals,
+                 base_salary, salary_period, proration_num, proration_den, base_amount,
+                 sales_count, sales_total, returns_total, commission_base, receives_commission,
+                 commission_basis, commission_bps, commission_amount, total_pay, formula,
+                 warnings, closed_by)
+             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23)
+             RETURNING {SETTLEMENT_COLUMNS}"
+        ))
+        .bind(&line.worker_id)
+        .bind(&line.name)
+        .bind(kind.as_str())
+        .bind(start)
+        .bind(end)
+        .bind(env.decimals as i16)
+        .bind(line.base_salary)
+        .bind(&line.salary_period)
+        .bind(line.proration_num)
+        .bind(line.proration_den)
+        .bind(line.base_amount)
+        .bind(line.sales_count)
+        .bind(line.sales_total)
+        .bind(line.returns_total)
+        .bind(line.commission_base)
+        .bind(line.receives_commission)
+        .bind(&settings.commission_basis)
+        .bind(line.commission_bps)
+        .bind(line.commission_amount)
+        .bind(line.total_pay)
+        .bind(&line.formula)
+        .bind(json!(all_warnings))
+        .bind(session::current_actor())
+        .fetch_one(&mut *tx)
+        .await?;
+        audit_repository::insert_event(
+            &mut tx,
+            payroll_event(
+                "payroll.close",
+                "payroll_settlement",
+                saved.id.to_string(),
+                format!("Liquidación de {} del {start} al {end} cerrada", line.name),
+                json!({
+                    "worker_id": line.worker_id, "period_start": start, "period_end": end,
+                    "total_pay": line.total_pay, "commission_bps": line.commission_bps,
+                    "formula": line.formula,
+                }),
+            ),
+        )
+        .await?;
+        result.created.push(saved);
+    }
+    tx.commit().await?;
+    Ok(result)
+}
+
+pub async fn list_settlements(pool: &PgPool, limit: i64) -> Result<Vec<Settlement>, AppError> {
+    Ok(sqlx::query_as(&format!(
+        "{} ORDER BY period_start DESC, worker_name, id LIMIT $1",
+        settlement_select()
+    ))
+    .bind(limit.clamp(1, 1000))
+    .fetch_all(pool)
+    .await?)
+}
+
+/// Marca una liquidación como pagada (una sola vez; después no cambia).
+pub async fn mark_paid(
+    pool: &PgPool,
+    id: i64,
+    paid_on: NaiveDate,
+    note: Option<String>,
+) -> Result<Settlement, AppError> {
+    let note = note.map(|n| n.trim().to_string()).filter(|n| !n.is_empty());
+    if note.as_deref().map_or(0, |n| n.chars().count()) > MAX_NOTE_CHARS {
+        return Err(AppError::Validation(format!(
+            "La nota admite hasta {MAX_NOTE_CHARS} caracteres"
+        )));
+    }
+    let mut tx = pool.begin().await?;
+    let today = env(&mut tx).await?.today;
+    if paid_on > today {
+        return Err(AppError::validation("La fecha de pago no puede ser futura"));
+    }
+    let current: Option<Option<NaiveDate>> =
+        sqlx::query_scalar("SELECT paid_on FROM payroll_settlements WHERE id = $1 FOR UPDATE")
+            .bind(id)
+            .fetch_optional(&mut *tx)
+            .await?;
+    match current {
+        None => return Err(AppError::not_found("Liquidación no encontrada")),
+        Some(Some(_)) => {
+            return Err(AppError::conflict(
+                "Esta liquidación ya está marcada como pagada",
+            ))
+        }
+        Some(None) => {}
+    }
+    sqlx::query(
+        "UPDATE payroll_settlements
+         SET paid_on = $2, paid_note = $3, paid_marked_at = NOW() WHERE id = $1",
+    )
+    .bind(id)
+    .bind(paid_on)
+    .bind(&note)
+    .execute(&mut *tx)
+    .await?;
+    audit_repository::insert_event(
+        &mut tx,
+        payroll_event(
+            "payroll.paid",
+            "payroll_settlement",
+            id.to_string(),
+            format!("Liquidación {id} marcada como pagada el {paid_on}"),
+            json!({ "paid_on": paid_on, "note": note }),
+        ),
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(sqlx::query_as(&format!("{} WHERE id = $1", settlement_select()))
+        .bind(id)
+        .fetch_one(pool)
+        .await?)
+}

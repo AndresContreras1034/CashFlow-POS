@@ -1,0 +1,46 @@
+import { renderToString } from 'react-dom/server';
+import { describe, expect, it } from 'vitest';
+import type { PayrollLine, PayrollPreview } from '../../utils/payroll';
+import { PayrollView } from './Payroll';
+
+const line = (over: Partial<PayrollLine> = {}): PayrollLine => ({
+  worker_id: 'w1', name: 'Ana Pérez', role: 'Vendedor de ruta', is_active: true, configured: true,
+  base_salary: 75_000_000, salary_period: 'monthly', proration_num: 15, proration_den: 30, base_amount: 75_000_000,
+  sales_count: 3, sales_total: 100_000_000, returns_total: 0, commission_base: 100_000_000, receives_commission: true,
+  commission_bps: 150, own_commission: false, commission_amount: 1_500_000, total_pay: 76_500_000, pending_workdays: 0,
+  formula: 'f', settlement: null, ...over,
+});
+const preview = (lines: PayrollLine[]): PayrollPreview => ({
+  period_kind: 'biweekly', period_start: '2026-11-01', period_end: '2026-11-15', today: '2026-11-20', in_progress: false,
+  currency_decimals: 0, default_commission_bps: 150, commission_basis: 'total', lines,
+});
+
+describe('pestaña Pago al personal', () => {
+  it('sin personas dice la verdad y no pinta una tabla de ceros', () => {
+    const html = renderToString(<PayrollView preview={preview([])} notices={[]} />);
+    expect(html).toContain('Sin personas en el equipo');
+    expect(html).not.toContain('<table');
+  });
+
+  it('muestra por persona sueldo, ventas, %, comisión y total, y el total del período', () => {
+    const html = renderToString(<PayrollView preview={preview([line()])} notices={[]} />);
+    expect(html).toContain('Ana Pérez');
+    expect(html).toContain('15/30 del sueldo');
+    expect(html).toContain('1,5 % (general)');
+    expect(html).toContain('Total a pagar');
+    expect(html).toContain('Final');
+  });
+
+  it('con avisos marca la cifra como parcial', () => {
+    const html = renderToString(<PayrollView preview={preview([line({ pending_workdays: 1 })])} notices={['Ana Pérez: faltan 1 jornada por importar']} />);
+    expect(html).toContain('payroll-notices');
+    expect(html).toContain('Parcial');
+    expect(html).toContain('payroll-row--warn');
+  });
+
+  it('una persona sin configurar se ve apagada y sin total inventado', () => {
+    const html = renderToString(<PayrollView preview={preview([line({ configured: false, receives_commission: false, base_amount: 0, commission_amount: 0, total_pay: 0 })])} notices={[]} />);
+    expect(html).toContain('Sin sueldo ni comisión configurados');
+    expect(html).toContain('No recibe');
+  });
+});
