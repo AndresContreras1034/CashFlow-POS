@@ -69,6 +69,10 @@ pub struct WorkdaySalesImportReport {
     /// otro precio, pero quedan a la vista y en la auditoría.
     #[serde(default)]
     pub price_warnings: Vec<PriceWarning>,
+    /// Presentaciones vendidas cuyas unidades actuales difieren de las de ventas
+    /// anteriores: el stock se descontó con las actuales y conviene revisarlo.
+    #[serde(default)]
+    pub units_warnings: Vec<UnitsWarning>,
     /// Productos de las ventas recién guardadas que quedaron en negativo.
     #[serde(default)]
     pub negative_stock: Vec<NegativeStock>,
@@ -86,6 +90,20 @@ pub struct PriceWarning {
     /// `None` si el producto no estaba en la lista de referencia.
     pub expected_price: Option<i64>,
     pub received_price: i64,
+}
+
+/// Una presentación se vendió con unas unidades distintas a las de ventas anteriores
+/// (alguien cambió las unidades). No bloquea la importación, pero queda a la vista.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct UnitsWarning {
+    pub source_sale_id: String,
+    pub source_invoice: String,
+    pub barcode: String,
+    pub quantity: i32,
+    /// Unidades por presentación con las que se descontó el stock ahora.
+    pub current_units: i32,
+    /// Otra cantidad de unidades con la que ya se vendió antes.
+    pub previous_units: i32,
 }
 
 /// Precios contra los que se revisa cada línea vendida.
@@ -454,6 +472,7 @@ async fn process_workday(
         device_fingerprint: device_fingerprint.clone(),
         price_reference: Some(price_reference_kind.to_string()),
         price_warnings: Vec::new(),
+        units_warnings: Vec::new(),
         negative_stock: Vec::new(),
         return_reports,
     };
@@ -540,13 +559,14 @@ async fn process_workday(
         )
         .await
         {
-            Ok((imported, warnings)) => {
+            Ok((imported, warnings, unit_warnings)) => {
                 sqlx::query("RELEASE SAVEPOINT workday_sale")
                     .execute(&mut *tx)
                     .await?;
                 new_sale_ids.push(imported.sale_id);
                 report.imported.push(imported);
                 report.price_warnings.extend(warnings);
+                report.units_warnings.extend(unit_warnings);
             }
             Err(rejection @ (ImportSaleError::Rejected(_) | ImportSaleError::Retryable(_))) => {
                 let (reason, retryable) = match rejection {
@@ -652,8 +672,9 @@ async fn import_one_sale(
     tax_rate_bps: i32,
     currency_decimals: u8,
     price_reference: &PriceReference,
-) -> Result<(ImportedSale, Vec<PriceWarning>), ImportSaleError> {
+) -> Result<(ImportedSale, Vec<PriceWarning>, Vec<UnitsWarning>), ImportSaleError> {
     let mut price_warnings = Vec::new();
+    let mut units_warnings = Vec::new();
     let created_at = DateTime::parse_from_rfc3339(&sale.created_at)
         .map_err(|_| {
             ImportSaleError::Rejected("created_at no es una fecha ISO válida".to_string())
@@ -697,6 +718,29 @@ async fn import_one_sale(
         }
         let target = resolve_target(tx, &item.barcode).await?;
         let variant_id = target.variant_id;
+        if let Some(presentation_id) = target.presentation_id {
+            // Si antes se vendió con otras unidades, alguien las cambió: el stock se
+            // descuenta con las actuales y el celular pudo vender con las viejas.
+            let previous: Option<i32> = sqlx::query_scalar(
+                "SELECT units_each FROM sale_presentation_lines
+                 WHERE presentation_id = $1 AND units_each <> $2
+                 ORDER BY id DESC LIMIT 1",
+            )
+            .bind(presentation_id)
+            .bind(target.units)
+            .fetch_optional(&mut **tx)
+            .await?;
+            if let Some(previous_units) = previous {
+                units_warnings.push(UnitsWarning {
+                    source_sale_id: sale.id.clone(),
+                    source_invoice: sale.invoice.clone(),
+                    barcode: item.barcode.clone(),
+                    quantity: item.quantity,
+                    current_units: target.units,
+                    previous_units,
+                });
+            }
+        }
         let expected_price = price_reference.expected(&item.barcode, &target);
         if expected_price != Some(item.unit_price) {
             price_warnings.push(PriceWarning {
@@ -979,6 +1023,7 @@ async fn import_one_sale(
                 "source_invoice": sale.invoice,
                 "imported_by": crate::modules::auth::session::current_actor(),
                 "price_warnings": price_warnings,
+                "units_warnings": units_warnings,
             })),
             error_message: None,
         },
@@ -992,6 +1037,7 @@ async fn import_one_sale(
             sale_id,
         },
         price_warnings,
+        units_warnings,
     ))
 }
 

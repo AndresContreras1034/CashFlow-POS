@@ -20,6 +20,9 @@ a mano al actualizar, MENOR para funciones nuevas, PARCHE para correcciones. Las
 - Pago al personal: la comisión descuenta las devoluciones confirmadas de las ventas que hizo cada persona (devolución → venta → trabajador) y el cálculo avisa, con la cifra, de las ventas del período que no tienen trabajador asignado.
 - Devoluciones: la ruta y el entregador se eligen de los registros reales de Entregas, con llaves foráneas en la base (migración 065); un id inexistente se rechaza.
 
+### Corregido
+- Revisión de funciones con dinero: la nómina descuenta las devoluciones por el momento en que se registran (no por la fecha elegida, que podía caer en un período ya cerrado); las unidades y el tipo de una presentación ya vendida o enviada a los celulares no se pueden cambiar y la importación avisa si difieren de ventas anteriores; el código de una variante no puede coincidir con el de una presentación; el nombre de un entregador de hasta 120 caracteres ya no rompe la devolución. Migración 069 aditiva.
+
 ### Cambiado
 - Sin IVA en la app: se quitaron la opción «total sin IVA» de la comisión y las columnas e importes de IVA de Devoluciones (pantalla, CSV y PDF). Los datos ya guardados se conservan.
 - Devoluciones: `route_id` y `deliverer_id` pasan de UUID a entero (los de Entregas, migración 061); no había valores reales porque las listas estaban vacías.

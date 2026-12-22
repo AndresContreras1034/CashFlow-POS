@@ -350,8 +350,11 @@ function PayrollConditions({ rules, profiles, decimals, onSaved }: {
         Sueldo del período = sueldo base × (días del pago ÷ días del sueldo). Con «días comerciales» se usan los días de arriba
         (por defecto semana 7, quincena 15, mes 30); con «días reales» se cuentan los días del calendario del período pagado.
         Si el sueldo y el período son del mismo tipo se paga completo. La comisión es un porcentaje de todas las ventas completadas
-        y no anuladas que hizo cada persona en el período, menos las devoluciones confirmadas de esas ventas. Cada liquidación cerrada
-        guarda el método y los días que usó.
+        y no anuladas que hizo cada persona en el período, menos las devoluciones confirmadas de esas ventas. Las devoluciones se
+        descuentan en el período en que se REGISTRAN (no por la fecha que se haya escrito): una devolución cargada después de cerrar
+        un período se descuenta en el período en curso, y las liquidaciones ya cerradas no se modifican. Si las devoluciones superan
+        las ventas del período, la comisión es 0 y el exceso no se arrastra al siguiente. Si una venta se anula después de cerrar
+        su período, la liquidación ya cerrada no se corrige. Cada liquidación cerrada guarda el método y los días que usó.
       </p>
       {message && <p className="workers-notice" role="status">{message}</p>}
       {profiles === null ? <Skeleton rows={3} /> : profiles.length === 0 ? (

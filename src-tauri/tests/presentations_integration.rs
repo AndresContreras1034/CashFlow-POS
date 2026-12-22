@@ -331,3 +331,131 @@ async fn a_product_without_presentations_is_untouched(pool: PgPool) {
     assert_eq!(snapshot.products[0].stock, 7);
     assert!(service::list(&pool, variant).await.unwrap().is_empty());
 }
+
+fn edit(id: i32, variant_id: i32, units: i32) -> PresentationInput {
+    let mut dto = input(variant_id, "Caja", "caja", units, "manual");
+    dto.id = Some(id);
+    dto.barcode = Some("CAJA-ED".into());
+    dto.manual_price = Some(2_400_000);
+    dto
+}
+
+/// A2: cambiar las unidades de una presentación ya vendida o ya enviada a los celulares deformaría el stock.
+#[sqlx::test(migrations = "./migrations")]
+async fn units_cannot_change_once_the_presentation_was_published_or_sold(pool: PgPool) {
+    let variant = seed(&pool, 1000).await;
+    let mut caja = input(variant, "Caja", "caja", 12, "manual");
+    caja.barcode = Some("CAJA-ED".into());
+    caja.manual_price = Some(2_400_000);
+    let caja = service::save(&pool, caja).await.unwrap();
+
+    // Sin uso todavía: se puede corregir.
+    service::save(&pool, edit(caja.id, variant, 24)).await.unwrap();
+    service::save(&pool, edit(caja.id, variant, 12)).await.unwrap();
+
+    // Publicada (su código viaja en el inventario de los celulares): ya no.
+    inventory_snapshot(&pool).await.unwrap();
+    let error = service::save(&pool, edit(caja.id, variant, 24)).await.unwrap_err();
+    assert!(error.to_string().contains("no se pueden cambiar sus unidades"), "{error}");
+    let mut kind = edit(caja.id, variant, 12);
+    kind.kind = "paquete".into();
+    assert!(service::save(&pool, kind).await.is_err(), "el tipo tampoco");
+    // Lo que no cambia el descuento de stock sí se puede editar.
+    let mut renamed = edit(caja.id, variant, 12);
+    renamed.name = "Caja grande".into();
+    renamed.manual_price = Some(2_500_000);
+    assert_eq!(service::save(&pool, renamed).await.unwrap().price, 2_500_000);
+
+    // Con ventas (aunque nunca se hubiera guardado un inventario): tampoco.
+    let mut other = input(variant, "Caja B", "caja", 12, "manual");
+    other.barcode = Some("CAJA-B".into());
+    other.manual_price = Some(2_400_000);
+    let other = service::save(&pool, other).await.unwrap();
+    sqlx::query("DELETE FROM inventory_snapshots").execute(&pool).await.unwrap();
+    import_workday_sales(&pool, workday("ea", "sa", vec![line("CAJA-B", 1, 2_400_000)], 2_400_000))
+        .await
+        .unwrap();
+    let mut sold = input(variant, "Caja B", "caja", 24, "manual");
+    sold.id = Some(other.id);
+    sold.barcode = Some("CAJA-B".into());
+    sold.manual_price = Some(2_400_000);
+    assert!(service::save(&pool, sold).await.is_err());
+    assert_eq!(stock_of(&pool, variant).await, 988);
+}
+
+/// A2: si las unidades cambiaron por otra vía, la importación avisa en vez de descontar en silencio.
+#[sqlx::test(migrations = "./migrations")]
+async fn import_warns_when_the_units_differ_from_previous_sales(pool: PgPool) {
+    let variant = seed(&pool, 1000).await;
+    let mut caja = input(variant, "Caja", "caja", 12, "manual");
+    caja.barcode = Some("CAJA-W".into());
+    caja.manual_price = Some(2_400_000);
+    let caja = service::save(&pool, caja).await.unwrap();
+
+    let first = import_workday_sales(&pool, workday("e1", "s1", vec![line("CAJA-W", 2, 2_400_000)], 4_800_000))
+        .await
+        .unwrap();
+    assert!(first.units_warnings.is_empty());
+    assert_eq!(stock_of(&pool, variant).await, 976);
+
+    // Caja de 12 pasada a 24 sin pasar por la pantalla.
+    sqlx::query("UPDATE product_presentations SET units = 24 WHERE id = $1")
+        .bind(caja.id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let second = import_workday_sales(&pool, workday("e2", "s2", vec![line("CAJA-W", 2, 2_400_000)], 4_800_000))
+        .await
+        .unwrap();
+    assert_eq!(second.units_warnings.len(), 1);
+    let warning = &second.units_warnings[0];
+    assert_eq!((warning.current_units, warning.previous_units, warning.quantity), (24, 12, 2));
+    assert_eq!(stock_of(&pool, variant).await, 928); // 48 unidades: justo lo que se quiere detectar
+}
+
+/// M5: el código de una presentación no puede usarse luego en una variante.
+#[sqlx::test(migrations = "./migrations")]
+async fn a_variant_code_cannot_match_a_presentation_code(pool: PgPool) {
+    let variant = seed(&pool, 100).await;
+    box_and_half(&pool, variant).await; // CAJA-12 y MEDIA-6
+    let product_id: i32 = sqlx::query_scalar("SELECT product_id FROM product_variants WHERE id = $1")
+        .bind(variant)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    let by_barcode = sqlx::query(
+        "INSERT INTO product_variants (product_id, attributes, barcode, price, stock)
+         VALUES ($1, '{\"t\":\"x\"}'::jsonb, 'CAJA-12', 100, 1)",
+    )
+    .bind(product_id)
+    .execute(&pool)
+    .await
+    .unwrap_err();
+    assert!(by_barcode.to_string().contains("pertenece a una presentación"), "{by_barcode}");
+    let by_sku = sqlx::query(
+        "INSERT INTO product_variants (product_id, attributes, barcode, sku, price, stock)
+         VALUES ($1, '{\"t\":\"y\"}'::jsonb, 'OTRO-1', 'MEDIA-6', 100, 1)",
+    )
+    .bind(product_id)
+    .execute(&pool)
+    .await
+    .unwrap_err();
+    assert!(by_sku.to_string().contains("pertenece a una presentación"));
+    // Editar una variante existente hacia ese código tampoco.
+    let edited = sqlx::query("UPDATE product_variants SET barcode = 'CAJA-12' WHERE id = $1")
+        .bind(variant)
+        .execute(&pool)
+        .await;
+    assert!(edited.is_err());
+    // Un código libre sigue funcionando, y los cambios que no tocan el código también.
+    sqlx::query("UPDATE product_variants SET price = 200 WHERE id = $1")
+        .bind(variant)
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query("UPDATE product_variants SET barcode = 'LIBRE-1' WHERE id = $1")
+        .bind(variant)
+        .execute(&pool)
+        .await
+        .unwrap();
+}
