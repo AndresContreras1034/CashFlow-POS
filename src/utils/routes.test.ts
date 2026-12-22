@@ -12,6 +12,14 @@ describe('rutas', () => {
     expect(municipalityOf(null)).toBe('Sin municipio');
   });
 
+  it('reconoce municipios con otra escritura, departamento o sin coma', () => {
+    expect(municipalityOf('Calle 4, melgar ')).toBe('Melgar');
+    expect(municipalityOf('Cra 2, Mesitas, Cundinamarca')).toBe('Mesitas del Colegio');
+    expect(municipalityOf('Melgar')).toBe('Melgar');
+    expect(municipalityOf('Calle 4, Bogotá D.C.')).toBe('Bogotá');
+    expect(municipalityOf('Calle 4, Fusagasugá')).toBe('Fusagasugá');
+  });
+
   it('agrupa las tiendas de cada vendedor', () => {
     const stores = [store('1', 'w1'), store('2', null), store('3', 'w1')];
     expect(storesOf(stores, 'w1').map(item => item.id)).toEqual(['1', '3']);

@@ -312,7 +312,7 @@ const BASE_MODULES: TrainingModule[] = [
     lessons: [
       {
         title: 'Directorio de clientes',
-        body: 'Registra nombre, documento, teléfono y correo, y su ubicación. Las tiendas que visitan tus vendedores salen de este directorio, y los cambios se publican a los celulares a los pocos segundos. En «Mapa y zonas» ves dónde está cada cliente. Un cliente inactivo no se puede asignar a ventas nuevas.',
+        body: 'Registra nombre, documento, teléfono y correo, y su ubicación. Las tiendas que visitan tus vendedores salen de este directorio, y los cambios se publican a los celulares a los pocos segundos. En «Mapa y zonas» ves dónde está cada cliente. Un cliente inactivo no se puede asignar a ventas nuevas. El municipio se elige de una lista (Bogotá, Girardot, Melgar, Tocaima, Apulo, La Mesa, Tena, Mesitas del Colegio, San Antonio del Tequendama y algunos vecinos); una tienda nueva arranca con el último que usaste, o Bogotá, y no es obligatorio. Si falta uno, elige «Otro…», escríbelo y, si quieres, añádelo a tu lista. «Unificar municipios» (arriba) muestra primero qué direcciones cambiarían, p. ej. «melgar » → «Melgar», y solo las cambia cuando pulsas «Aplicar».',
       },
       {
         title: 'Deudas del negocio',

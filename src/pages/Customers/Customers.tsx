@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { CustomerDetail } from '../../components/customers/CustomerDetail';
 import { CustomerForm } from '../../components/customers/CustomerForm';
+import { UnifyMunicipalities } from '../../components/customers/UnifyMunicipalities';
 import { CustomersMap } from '../../components/customers/CustomersMap';
 import { Modal } from '../../components/ui/Modal';
 import { ToastContainer, type ToastData, type ToastType } from '../../components/ui/Toast';
@@ -20,6 +21,7 @@ type CustomersSection = 'directory' | 'map';
 type Dialog =
   | { kind: 'none' }
   | { kind: 'create' }
+  | { kind: 'unify' }
   | { kind: 'detail'; id: number }
   | { kind: 'edit'; customer: CustomerOverview };
 
@@ -101,13 +103,18 @@ export default function Customers() {
           <h1 className="customers-title">Clientes</h1>
           <p className="customers-subtitle">Directorio y compras por cliente</p>
         </div>
-        <button
-          type="button"
-          className="customers-btn customers-btn-primary"
-          onClick={() => setDialog({ kind: 'create' })}
-        >
-          Nuevo cliente
-        </button>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <button type="button" className="customers-btn" onClick={() => setDialog({ kind: 'unify' })}>
+            Unificar municipios
+          </button>
+          <button
+            type="button"
+            className="customers-btn customers-btn-primary"
+            onClick={() => setDialog({ kind: 'create' })}
+          >
+            Nuevo cliente
+          </button>
+        </div>
       </header>
 
       <nav className="customers-section-nav" aria-label="Secciones de clientes">
@@ -310,6 +317,19 @@ export default function Customers() {
               closeDialog();
               refresh();
               notify(`Cliente «${saved.name}» registrado`);
+            }}
+          />
+        </Modal>
+      )}
+
+      {dialog.kind === 'unify' && (
+        <Modal title="Unificar municipios" onClose={closeDialog} width={760}>
+          <UnifyMunicipalities
+            onClose={closeDialog}
+            onDone={changed => {
+              closeDialog();
+              refresh();
+              notify(changed === 1 ? '1 dirección unificada' : `${changed} direcciones unificadas`);
             }}
           />
         </Modal>
