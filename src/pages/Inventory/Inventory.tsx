@@ -33,6 +33,7 @@ import {
   updateProduct,
 } from '../../services/inventory.service';
 import './Inventory.css';
+import { Skeleton } from '../../components/ui/Skeleton';
 
 type VariantStats = {
   count: number;
@@ -279,7 +280,7 @@ export const Inventory: React.FC = () => {
   if (loading && products.length === 0) {
     return (
       <div className="inv-page">
-        <div className="inv-loading">Cargando inventario...</div>
+        <div className="inv-loading"><Skeleton label="Cargando inventario" rows={8} /></div>
       </div>
     );
   }

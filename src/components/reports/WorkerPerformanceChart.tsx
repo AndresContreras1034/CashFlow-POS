@@ -10,7 +10,7 @@ import {
 } from 'recharts';
 import { formatMoney } from '../../utils/format';
 
-const WORKER_COLORS = ['#2F6D54', '#BD5D37', '#5273A5', '#9D6F1C', '#895C95'];
+const WORKER_COLORS = ['var(--chart-1)', 'var(--chart-2)', 'var(--chart-3)', 'var(--chart-4)', 'var(--chart-5)'];
 
 export interface WorkerTrendPoint {
   label: string;
