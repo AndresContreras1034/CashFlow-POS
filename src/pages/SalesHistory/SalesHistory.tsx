@@ -23,6 +23,8 @@ import { saveFile } from '../../utils/saveFile';
 import { exportName, localDay, unusedName } from '../../utils/exportName';
 import { getSettings } from '../../services/settings.service';
 import { useStoreAssignments } from '../../context/StoreAssignments';
+import { Skeleton } from '../../components/ui/Skeleton';
+import { EmptyState } from '../../components/ui/EmptyState';
 import './SalesHistory.css';
 
 const statusLabel: Record<SaleStatus, string> = {
@@ -457,21 +459,20 @@ export default function SalesHistory() {
           </div>
         </div>
         {loading && sales.length === 0 ? (
-          <div className="sales-history-skeleton" role="status" aria-label="Cargando ventas">
-            {[0, 1, 2, 3].map(index => <span key={index} />)}
-          </div>
+          <Skeleton rows={4} label="Cargando ventas" />
         ) : sales.length === 0 ? (
-          <div className="sales-history-empty">
-            <strong>No hay ventas para este filtro</strong>
-            <span>
-              {hasAnyFilter
-                ? 'Prueba con otro rango de fechas o quita los filtros.'
-                : 'Cuando registres una venta aparecerá aquí.'}
-            </span>
+          <EmptyState
+            className="sales-history-empty"
+            icon="🧾"
+            title="No hay ventas para este filtro"
+            hint={hasAnyFilter
+              ? 'Prueba con otro rango de fechas o quita los filtros.'
+              : 'Cuando registres una venta aparecerá aquí.'}
+          >
             {hasAnyFilter && (
               <button type="button" className="btn btn-primary" onClick={clearFilters}>Quitar filtros</button>
             )}
-          </div>
+          </EmptyState>
         ) : (
           <>
             <table className="sales-history-table">

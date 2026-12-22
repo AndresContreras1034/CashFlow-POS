@@ -1,4 +1,14 @@
-.mobile-layout .sync-dot { display: inline-block; min-height: 32px; margin: 4px 0 0; padding: 4px 0; border: 0; background: transparent; font: inherit; font-size: 12px; text-align: left; color: var(--text-secondary); }
-.sync-dot span { display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 50%; background: #d71920; }
-.sync-dot--ok span { background: #3f7d58; }
-.sync-dot--warn span, .sync-dot--busy span { background: #d99a00; }
+.mobile-layout .sync-dot {
+  display: inline-flex; align-items: center; gap: 6px;
+  min-height: 36px; margin: 4px 0 0; padding: 4px 12px;
+  border: 1px solid var(--border); border-radius: 999px;
+  background: var(--bg-surface); font: inherit; font-size: 13px; font-weight: 600; line-height: 1.25;
+  text-align: left; color: var(--text-primary);
+}
+.sync-dot span { display: inline-block; flex: none; width: 10px; height: 10px; margin-right: 0; border-radius: 50%; background: #b3131a; }
+.sync-dot--ok span { background: #2f7a47; }
+.sync-dot--warn span, .sync-dot--busy span { background: #c98a00; }
+.sync-dot--bad { border-color: #b3131a; }
+.sync-dot--busy span { animation: sync-dot-pulse 1s ease-in-out infinite; }
+@keyframes sync-dot-pulse { 50% { opacity: 0.35; } }
+@media (prefers-reduced-motion: reduce) { .sync-dot--busy span { animation: none; } }
