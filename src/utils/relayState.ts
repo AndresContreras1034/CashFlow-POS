@@ -34,12 +34,18 @@ export interface RelayState {
   lastSendExportId: string | null;
   lastPullAt: string | null;
   lastError: string | null;
+  /** Hora (ms) hasta la que el relé está en pausa por cupo diario (1.1); 0 = sin pausa. */
+  pausedUntil: number;
+  /** Tope de `body` que informa el relé (`limits.max_body_bytes`). */
+  maxBodyBytes: number;
+  /** `kid` de la clave de cifrado de este celular ya publicada en el relé. */
+  encKid: string | null;
 }
 
 const EMPTY: RelayState = {
   active: false, baseUrl: null, deviceId: null, revoked: false, needsRelink: false, clockOffset: 0,
   storeEpoch: null, storeKind: null, inboxSince: 0, office: null, officeCheckedAt: null, statusCheckedAt: null,
-  lastOkAt: null, lastSendAt: null, lastSendExportId: null, lastPullAt: null, lastError: null,
+  lastOkAt: null, lastSendAt: null, lastSendExportId: null, lastPullAt: null, lastError: null, pausedUntil: 0, maxBodyBytes: 1_048_576, encKid: null,
 };
 
 export const loadRelayState = (): RelayState => ({ ...EMPTY, ...(readStored<Partial<RelayState>>(RELAY_STATE_KEY) ?? {}) });
@@ -72,11 +78,12 @@ export function relayErrorText(cause: unknown): string {
     case 'code_used': return 'Ese código ya se usó. Pide uno nuevo al administrador.';
     case 'code_expired': return 'El código caducó (duran unos minutos). Pide uno nuevo al administrador.';
     case 'enrollment_locked': return 'Demasiados intentos fallidos. Espera unos minutos y pide un código nuevo.';
-    case 'device_exists': return 'Este celular ya está registrado en el relé. Si el administrador lo revocó, debe reactivarlo.';
+    case 'device_exists': return 'Este celular ya está vinculado y activo en el relé; no hace falta otro código.';
     case 'device_revoked': return 'El administrador desactivó este celular en el relé. Lo pendiente sigue guardado aquí.';
     case 'unknown_device': return 'El relé ya no reconoce este celular. Vincúlalo de nuevo con un código nuevo; lo pendiente se conserva.';
     case 'rate_limited': case 'daily_quota': return 'El relé pidió esperar un momento (límite de envíos). Se reintentará solo.';
-    case 'payload_too_large': return 'El envío es demasiado grande para el relé.';
+    case 'payload_too_large': return cause.message || 'El envío es demasiado grande para el relé.';
+    case 'quota_exhausted': return 'El relé está en pausa por su cupo diario; se reanuda solo.';
     case 'store_unavailable': case 'internal': return 'El relé tiene un problema temporal. Se reintentará solo.';
     case 'clock_skew': return 'La hora de este celular no coincide con la del relé. Revisa fecha y hora automáticas.';
     case 'bad_signature': return 'El relé no aceptó la firma de este celular.';
@@ -85,6 +92,10 @@ export function relayErrorText(cause: unknown): string {
   }
 }
 
+/** «19:00» hora de Colombia para el aviso de pausa. */
+export const colombiaClock = (ms: number): string =>
+  new Date(ms - 5 * 3_600_000).toISOString().slice(11, 16);
+
 export type RelayTone = 'ok' | 'warn' | 'bad' | 'busy';
 
 /** Un renglón para el punto de sincronización. */
@@ -92,6 +103,7 @@ export function relayStatusLine(
   state: RelayState, { online, busy, pending, now = Date.now() }: { online: boolean; busy: boolean; pending: number; now?: number },
 ): { tone: RelayTone; text: string } {
   const queued = pending > 0 ? ` · ${pending} por enviar` : '';
+  if (state.pausedUntil > now) return { tone: 'warn', text: `Relé en pausa por cupo diario${queued}` };
   if (state.revoked) return { tone: 'bad', text: `Celular desactivado en el relé${queued}` };
   if (state.needsRelink) return { tone: 'bad', text: `Hay que vincular con el relé de nuevo${queued}` };
   if (!online) return { tone: 'bad', text: `Sin internet${queued}` };

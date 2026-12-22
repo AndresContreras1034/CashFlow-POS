@@ -18,14 +18,15 @@ import { signWorkdays } from '../utils/signedWorkday';
 import { saveAdminEmail } from '../utils/workdayFile';
 import { getWorkerProfile, saveMobileBusiness } from '../utils/workerProfile';
 import { parseWorkerSetup } from '../utils/workerSetupFile';
-import { b64uDecode, fromHex, sealEnvelope, utf8 } from '../utils/relayCrypto';
+import { b64uDecode, b64uEncode, fromHex, openEnvelope, sealEnvelope, sha256, toHex, utf8, fromUtf8, x25519PublicKey } from '../utils/relayCrypto';
 import {
   EXPORT_ID_PATTERN, RelayClient, RelayError, normalizeEnrollmentCode, normalizeRelayUrl, type RelaySigner,
 } from '../utils/relayClient';
 import {
   clearRelayState, loadRelayState, patchRelayState, relayActive, relayErrorText, type RelayState,
 } from '../utils/relayState';
-import { getWorkdayExport, saveAgenda, unconfirmedWorkdays } from './mobileApp.service';
+import { contentKey, loadSyncState, patchSyncState } from '../utils/driveSync';
+import { applyInventory, currentSnapshotId, getWorkdayExport, saveAgenda, unconfirmedWorkdays } from './mobileApp.service';
 
 // ---------- Ajustes de ejecución (las pruebas cambian `fetch` y el reloj) ----------
 
@@ -71,6 +72,17 @@ let signer: RelaySigner = tauriRelaySigner;
 /** Solo para pruebas. */
 export const setRelaySigner = (next: RelaySigner | null): void => { signer = next ?? tauriRelaySigner; };
 
+/**
+ * Clave de cifrado X25519 propia (para que el PC cifre los mensajes que baja). No se guarda: se deriva de la
+ * clave que ya firma las jornadas (firma Ed25519 determinista de un texto fijo → SHA-256), así sobrevive a
+ * reinstalar igual que ella y nunca sale del celular.
+ */
+async function encIdentity(): Promise<{ seed: Uint8Array; publicKey: Uint8Array; kid: string }> {
+  const seed = await sha256(await signer.sign('RELE1\nENC-KEY-SEED-V1'));
+  const publicKey = x25519PublicKey(seed);
+  return { seed, publicKey, kid: toHex((await sha256(publicKey)).slice(0, 16)) };
+}
+
 const newClient = (baseUrl: string, state: Pick<RelayState, 'clockOffset'>): RelayClient => new RelayClient({
   baseUrl, signer, fetch: runtime.fetch, now: runtime.now, clockOffset: state.clockOffset,
   onClockOffset: clockOffset => { patchRelayState({ clockOffset }); },
@@ -107,6 +119,12 @@ async function enqueueUnconfirmed(): Promise<void> {
 /** Anota el fallo en el estado visible. Revocado / desconocido detienen todo. */
 function noteFailure(cause: unknown): RelayError | null {
   const error = cause instanceof RelayError ? cause : null;
+  if (error?.paused) {
+    // Cupo diario del almacén agotado (1.1): pausa hasta `retry_after` (tope 24 h) con un poco de azar. No es una falla.
+    const wait = Math.min(error.retryAfter ?? 3_600, 86_400) * 1000 + Math.round(Math.random() * 60_000);
+    patchRelayState({ pausedUntil: runtime.now() + wait, lastError: null });
+    return error;
+  }
   patchRelayState({
     lastError: relayErrorText(cause),
     ...(error?.revoked ? { revoked: true } : {}),
@@ -115,9 +133,11 @@ function noteFailure(cause: unknown): RelayError | null {
   return error;
 }
 
-const stopsEverything = (error: RelayError | null): boolean => !!error && (error.revoked || error.needsRelink);
+const stopsEverything = (error: RelayError | null): boolean => !!error && (error.revoked || error.needsRelink || error.paused);
 
-const markOk = (): void => { patchRelayState({ lastOkAt: runtime.now(), lastError: null }); };
+const isPaused = (state: RelayState): boolean => state.pausedUntil > runtime.now();
+
+const markOk = (): void => { patchRelayState({ lastOkAt: runtime.now(), lastError: null, pausedUntil: 0 }); };
 
 // ---------- Preparación: despertar, comprobar la vida del relé, clave del PC ----------
 
@@ -132,6 +152,7 @@ async function prepare(client: RelayClient, { force, needOfficeKey }: { force: b
     const lost = state.storeEpoch !== null && epoch !== null && epoch !== state.storeEpoch;
     patchRelayState({
       statusCheckedAt: now, storeEpoch: epoch ?? state.storeEpoch, storeKind: status.store_kind ?? null,
+      maxBodyBytes: typeof status.limits?.max_body_bytes === 'number' && status.limits.max_body_bytes > 0 ? status.limits.max_body_bytes : state.maxBodyBytes,
       ...(lost ? { inboxSince: 0, officeCheckedAt: null } : {}),
     });
     if (lost) {
@@ -140,6 +161,8 @@ async function prepare(client: RelayClient, { force, needOfficeKey }: { force: b
     }
     state = loadRelayState();
   }
+  await ensureEncKey(client);
+  state = loadRelayState();
   if (needOfficeKey && (state.officeCheckedAt === null || now - state.officeCheckedAt > RELAY_TIMING.officeKeyEvery)) {
     try {
       const key = await client.officeKey();
@@ -148,6 +171,19 @@ async function prepare(client: RelayClient, { force, needOfficeKey }: { force: b
       // Nunca se supo si el PC cifra: no se envía en claro «a ciegas». Si ya se sabía, se usa lo guardado.
       if (state.officeCheckedAt === null || (cause instanceof RelayError && (cause.revoked || cause.needsRelink))) throw cause;
     }
+  }
+}
+
+/** Publica la clave de cifrado propia si el relé aún no la tiene (alta anterior a 1.1 o clave nueva). */
+async function ensureEncKey(client: RelayClient): Promise<void> {
+  const { publicKey, kid } = await encIdentity();
+  if (loadRelayState().encKid === kid) return;
+  try {
+    const answer = await client.publishEncKey(b64uEncode(publicKey));
+    patchRelayState({ encKid: answer.kid ?? kid });
+  } catch (cause) {
+    // Un relé 1.0 no tiene esta ruta: no se insiste. Red caída, revocado o en pausa sí detienen la vuelta.
+    if (!(cause instanceof RelayError) || cause.retryable || cause.revoked || cause.needsRelink || cause.paused) throw cause;
   }
 }
 
@@ -187,7 +223,14 @@ async function sendItem(client: RelayClient, item: QueueItem, result: FlushResul
     });
     encrypted = true;
   }
-  if (utf8(body).length > MAX_BODY_BYTES) throw new RelayError(413, 'payload_too_large', 'La jornada es demasiado grande para el relé.');
+  const bytes = utf8(body).length;
+  const limit = Math.min(loadRelayState().maxBodyBytes || MAX_BODY_BYTES, MAX_BODY_BYTES);
+  if (bytes > limit) {
+    throw new RelayError(
+      413, 'payload_too_large',
+      `Esta jornada pesa ${Math.ceil(bytes / 1024)} KB y el relé acepta hasta ${Math.floor(limit / 1024)} KB. No se envió por el relé; sigue guardada aquí. Usa Drive («Volver a usar Drive») para enviarla.`,
+    );
+  }
   let sent: { id: string; status: string };
   try {
     sent = await client.postOutbox({ kind: 'workday', exportId: current.exportId, encrypted, body });
@@ -222,7 +265,7 @@ async function flushNow(force: boolean): Promise<FlushResult | null> {
   const result: FlushResult = { uploaded: [], failed: [], skipped: 0 };
   const state = loadRelayState();
   const queue = loadQueue();
-  if (state.revoked || state.needsRelink) { result.skipped = queue.length; return result; }
+  if (state.revoked || state.needsRelink || isPaused(state)) { result.skipped = queue.length; return result; }
   const now = runtime.now();
   const due = queue.filter(item => force || item.nextAttemptAt <= now);
   result.skipped = queue.length - due.length;
@@ -235,16 +278,17 @@ async function flushNow(force: boolean): Promise<FlushResult | null> {
     if (!stopsEverything(cause instanceof RelayError ? cause : null)) due.forEach(item => failItem(item, cause, result));
     return result;
   }
+  let stopped = false;
   for (const item of due) {
     try {
       await sendItem(client, item, result, force);
     } catch (cause) {
       const error = noteFailure(cause);
-      if (stopsEverything(error)) break;
+      if (stopsEverything(error)) { stopped = true; break; }
       failItem(item, cause, result);
     }
   }
-  if (result.failed.length === 0) markOk();
+  if (result.failed.length === 0 && !stopped) markOk();
   return result;
 }
 
@@ -273,6 +317,23 @@ async function applyItem(item: { kind: string; export_id: string; body: string; 
       if (setup.adminEmail) saveAdminEmail(setup.adminEmail);
       return 'applied';
     }
+    case 'inventory': {
+      // La misma ruta que el inventario de Drive: se aplica y se recuerda su huella para no repetirlo.
+      const raw: unknown = JSON.parse(item.body);
+      const snapshotId = (raw as { snapshot_id?: unknown } | null)?.snapshot_id;
+      const key = contentKey(item.export_id, item.body);
+      const same = key === loadSyncState().lastInventoryKey
+        && (typeof snapshotId !== 'string' || snapshotId === await currentSnapshotId());
+      if (same) return 'ignored';
+      const { generatedOn } = await applyInventory(raw);
+      patchSyncState({
+        lastInventoryName: item.export_id, lastInventoryKey: key, lastInventoryAppliedAt: new Date(runtime.now()).toISOString(),
+        lastInventoryGeneratedOn: generatedOn ?? null, lastDownloadAt: new Date(runtime.now()).toISOString(), lastDownloadError: null,
+        ...(typeof snapshotId === 'string' ? { lastDownloadSnapshotId: snapshotId } : {}),
+      });
+      notify('Llegó inventario nuevo del PC.');
+      return 'applied';
+    }
     case 'notice': {
       const text = item.body.trim().slice(0, 300);
       if (text) notify(text);
@@ -287,7 +348,7 @@ async function pullNow(force: boolean): Promise<RelayPullResult | null> {
   if (!relayActive()) return null;
   const outcome: RelayPullResult = { applied: 0, ignored: 0, errors: [] };
   const state = loadRelayState();
-  if (state.revoked || state.needsRelink) return outcome;
+  if (state.revoked || state.needsRelink || isPaused(state)) return outcome;
   const client = newClient(state.baseUrl as string, state);
   try {
     await prepare(client, { force, needOfficeKey: false });
@@ -295,14 +356,22 @@ async function pullNow(force: boolean): Promise<RelayPullResult | null> {
       const since = loadRelayState().inboxSince;
       const page = await client.inbox(since, 50);
       for (const item of page.items) {
+        let readable = item;
         if (item.encrypted) {
-          // Este celular no publicó clave de cifrado: no hay cómo abrirlo. Se avisa y se sigue (sin confirmar).
-          outcome.errors.push(`Mensaje cifrado (${item.kind}) que este celular no puede abrir.`);
-          patchRelayState({ inboxSince: Math.max(item.seq, loadRelayState().inboxSince) });
-          continue;
+          try {
+            // Sobre cifrado a la clave X25519 de este celular (derivada de la que firma las jornadas).
+            const mine = await encIdentity();
+            const text = fromUtf8(await openEnvelope(item.body, mine.seed, { kid: mine.kid, kind: item.kind, exportId: item.export_id }));
+            readable = { ...item, body: text, encrypted: false };
+          } catch {
+            // No se pudo abrir (clave distinta o sobre dañado): se avisa y NO se confirma, para que el PC lo vea pendiente.
+            outcome.errors.push(`Mensaje cifrado (${item.kind}) que este celular no pudo abrir.`);
+            patchRelayState({ inboxSince: Math.max(item.seq, loadRelayState().inboxSince) });
+            continue;
+          }
         }
         try {
-          outcome[await applyItem(item) === 'applied' ? 'applied' : 'ignored'] += 1;
+          outcome[await applyItem(readable) === 'applied' ? 'applied' : 'ignored'] += 1;
         } catch (cause) {
           // Una agenda o configuración dañada no bloquea la bandeja: se avisa, se confirma y la anterior sigue vigente.
           const text = cause instanceof Error ? cause.message : String(cause);
@@ -313,7 +382,7 @@ async function pullNow(force: boolean): Promise<RelayPullResult | null> {
         await client.ack(item.id);
         patchRelayState({ inboxSince: Math.max(item.seq, loadRelayState().inboxSince) });
       }
-      if (!page.has_more) {
+      if (!page.has_more || page.items.length === 0) {
         patchRelayState({ inboxSince: Math.max(page.next_since ?? 0, loadRelayState().inboxSince) });
         break;
       }
@@ -346,10 +415,12 @@ export async function connectRelay(rawUrl: string, rawCode: string): Promise<{ d
   const previous = loadRelayState();
   const client = newClient(baseUrl, { clockOffset: previous.baseUrl === baseUrl ? previous.clockOffset : 0 });
   let enrolled;
+  let mine: Awaited<ReturnType<typeof encIdentity>>;
   try {
     await client.healthz(RELAY_TIMING.coldTimeout);
     const profile = getWorkerProfile();
-    enrolled = await client.enroll({ code, name: profile.name?.trim().slice(0, 80) || 'Celular', workerRef: profile.id?.slice(0, 80) || undefined });
+    mine = await encIdentity();
+    enrolled = await client.enroll({ code, name: profile.name?.trim().slice(0, 80) || 'Celular', workerRef: profile.id?.slice(0, 80) || undefined, encPublicKey: b64uEncode(mine.publicKey) });
   } catch (cause) {
     throw new Error(relayErrorText(cause));
   }
@@ -363,11 +434,18 @@ export async function connectRelay(rawUrl: string, rawCode: string): Promise<{ d
   patchRelayState({
     active: true, baseUrl, deviceId: enrolled.device_id, clockOffset: client.clockOffset, storeEpoch: enrolled.store_epoch ?? null,
     office: enrolled.office ? { kid: enrolled.office.kid, enc: enrolled.office.enc_public_key } : null,
-    officeCheckedAt: at, statusCheckedAt: at, lastOkAt: at,
+    officeCheckedAt: at, statusCheckedAt: at, lastOkAt: at, encKid: mine.kid,
   });
   // Lo cerrado antes de vincular (o perdido) también debe salir.
   await enqueueUnconfirmed();
   return { deviceId: enrolled.device_id };
+}
+
+/** «Volver a vincular» tras una revocación o un relé que olvidó el celular: misma clave, código nuevo del PC (contrato 1.1). */
+export async function relinkRelay(rawCode: string): Promise<{ deviceId: string }> {
+  const { baseUrl } = loadRelayState();
+  if (!baseUrl) throw new Error('Primero vincula este celular con un relé.');
+  return connectRelay(baseUrl, rawCode);
 }
 
 /** «Probar conexión»: despierta el relé y hace una petición firmada (comprueba URL, hora y registro del celular). */

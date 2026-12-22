@@ -16,7 +16,7 @@ export class RelayError extends Error {
   readonly status: number;
   readonly code: string;
   readonly serverTime?: number;
-  /** Segundos que pidió esperar el servidor (`Retry-After`). */
+  /** Segundos que pidió esperar el servidor (`Retry-After` o `retry_after`). */
   readonly retryAfter?: number;
   constructor(status: number, code: string, message: string, extra: { serverTime?: number; retryAfter?: number } = {}) {
     super(message);
@@ -30,6 +30,8 @@ export class RelayError extends Error {
   get retryable(): boolean {
     return this.status === 0 || this.status === 429 || this.status >= 500;
   }
+  /** Cupo diario del almacén agotado (1.1): es una pausa, no una falla. */
+  get paused(): boolean { return this.code === 'quota_exhausted'; }
   /** El PC revocó este celular: se detiene el envío y la cola se conserva. */
   get revoked(): boolean { return this.code === 'device_revoked'; }
   /** El relé perdió el registro del celular: hay que volver a vincular con un código nuevo. */
@@ -145,9 +147,9 @@ export interface OutboxResponse { id: string; seq: number; status: string; dupli
 export interface OutboxStatus { id: string; export_id: string; kind: string; status: string; created_at?: number; received_at?: number | null; acked_at?: number | null }
 export interface InboxItem { id: string; seq: number; kind: string; export_id: string; encrypted: boolean; body: string; size?: number; sha256?: string; status?: string; created_at?: number }
 export interface InboxPage { items: InboxItem[]; next_since: number; has_more: boolean }
-export interface RelayStatus { server_time: number; api: string; store_kind?: string; store_epoch?: string; store_expires_at?: number | null; device?: { device_id: string; role: string; status: string } }
+export interface RelayStatus { server_time: number; api: string; contract?: string; limits?: { max_body_bytes?: number }; store_kind?: string; store_epoch?: string; store_expires_at?: number | null; device?: { device_id: string; role: string; status: string } }
 export interface OfficeKey { device_id: string; enc_public_key: string; kid: string }
-export interface EnrollResult { device_id: string; role: string; status: string; office: OfficeKey | null; store_epoch?: string; server_time?: number }
+export interface EnrollResult { reactivated?: boolean; device_id: string; role: string; status: string; office: OfficeKey | null; store_epoch?: string; server_time?: number }
 
 export class RelayClient {
   readonly baseUrl: string;
@@ -244,8 +246,8 @@ export class RelayClient {
       if (json === null || typeof json !== 'object') throw new RelayError(response.status, 'bad_response', 'El relé respondió algo inesperado.');
       return json as T;
     }
-    const error = (json as { error?: { code?: unknown; message?: unknown; server_time?: unknown } } | null)?.error;
-    const retryAfter = Number(response.headers?.get?.('Retry-After'));
+    const error = (json as { error?: { code?: unknown; message?: unknown; server_time?: unknown; retry_after?: unknown } } | null)?.error;
+    const retryAfter = Number(response.headers?.get?.('Retry-After') ?? error?.retry_after);
     throw new RelayError(
       response.status,
       typeof error?.code === 'string' ? error.code : 'bad_response',
@@ -291,6 +293,11 @@ export class RelayClient {
       ...(input.encPublicKey ? { enc_public_key: input.encPublicKey } : {}),
     });
     return this.request('POST', '/v1/devices', { body, timeoutMs: 90_000 });
+  }
+
+  /** Publica o rota la clave de cifrado X25519 de este celular (contrato 1.1, §7.17). */
+  publishEncKey(encPublicKey: string): Promise<{ kid: string }> {
+    return this.request('PUT', '/v1/devices/self/enc-key', { body: JSON.stringify({ enc_public_key: encPublicKey }) });
   }
 
   postOutbox(message: { kind: string; exportId: string; encrypted: boolean; body: string }): Promise<OutboxResponse> {
