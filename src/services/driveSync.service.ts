@@ -7,7 +7,7 @@ import { uploadPath, resolveUploadPath,
 import { pendingDepartures } from '../utils/visitLog';
 import { buildLiveDay, colombiaDay } from '../utils/liveDay';
 import { notify } from '../utils/notifications';
-import { driveLinkFolder, FAST_TIMEOUT_MS, isDriveLink, MAX_BATCH_OPS, parseDriveLink } from '../utils/driveLink';
+import { driveLinkFolder, isDriveLink, MAX_BATCH_OPS, parseDriveLink } from '../utils/driveLink';
 import { readStored, writeStored } from '../utils/mobileStorage';
 import { isMobileApp } from '../utils/mobileMode';
 import { readRejections } from '../utils/pcRejections';
@@ -135,8 +135,8 @@ export async function linkPcWorker(name: string): Promise<string> {
   return setup.worker.name;
 }
 
-/** Tope de espera de lo que bloquea la pantalla de primer ingreso (con un reintento inmediato en lecturas). */
-const REGISTER_TIMEOUT_MS = FAST_TIMEOUT_MS;
+/** Tope de espera de la lista de vendedores del primer ingreso (con un reintento inmediato). Con muchos vendedores ya registrados la lista pesa y 8 s no alcanzaba: salía «Drive tarda en responder» justo al escribir un nombre ya registrado. */
+const REGISTER_TIMEOUT_MS = 15_000;
 /** Escribir el perfil no se repite solo (podría reservar dos números): se le da más margen. */
 const RESERVE_TIMEOUT_MS = 20_000;
 const ROSTER_TTL_MS = 90_000;
