@@ -52,7 +52,7 @@ Nada por ahora.
 ### Sincronización con Drive: conexión directa
 - El PC habla con Drive por internet a través del Apps Script (transporte HTTPS `remote.rs`, con validación de rutas, comprobación SHA-256 al mover archivos y dos reintentos ante cortes breves). Ya no necesita «Google Drive para escritorio» ni carpeta local.
 - La clave del PC (`ADMIN_KEY`) se guarda solo en el Administrador de credenciales de Windows; la dirección del script, en la base. El panel muestra «Clave guardada» y tiene el botón **Sincronizar ahora**.
-- El PC revisa Drive cada 30 s e importa en el primer chequeo; inventario, productos, tiendas y clientes se publican a los celulares a los pocos segundos de un cambio.
+- El PC revisa Drive cada 30 s: el escáner detecta y deja en espera cada archivo (no importa nada por sí mismo) y la aplicación abierta guarda sola, en el siguiente chequeo, las jornadas de celulares reconocidos del equipo. Un celular desconocido, revocado o con otra clave no se guarda: pide «Aceptar este celular» o queda para «Traer de Drive», que abre «Revisa antes de agregar» y exige pulsar **Agregar**. Inventario, productos, tiendas y clientes se publican a los celulares a los pocos segundos de un cambio.
 - Un celular que llega con otra clave que la ya vinculada no se acepta solo: pide «Aceptar este celular».
 - Reportes, Inventario e Historial de ventas se actualizan solos cuando llegan ventas del celular.
 - Una tienda creada en el celular queda en la ruta del vendedor que la creó (si el administrador ya la asignó a otro, no se mueve).
