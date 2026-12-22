@@ -194,6 +194,17 @@ const BASE_MODULES: TrainingModule[] = [
         ],
         tip: '«Pedido hecho» solo anota lo pedido y no sube el stock: el stock sube cuando recibes la mercancía con una entrada o desde Proveedores → Compras.',
       },
+      {
+        title: 'Presentaciones: caja, media caja, un cuarto',
+        body: 'Es opcional y por producto. En la ficha del producto, pestaña «Presentaciones», defines cuántas unidades trae cada presentación (por ejemplo una caja de 12 y una media caja de 6). El stock sigue contándose en unidades: cuando un vendedor vende una media caja desde el celular, aquí se descuentan 6 unidades. El precio sale de una regla que tú eliges —proporcional al precio de la unidad, proporcional al precio de la caja con un ajuste en %, o un precio manual— y ves el resultado antes de guardar.',
+        steps: [
+          'Abre el producto y entra en la pestaña «Presentaciones».',
+          'Pulsa «+ Nueva presentación», elige el tipo y escribe cuántas unidades contiene.',
+          'Elige cómo se calcula el precio y revisa la vista previa.',
+          'Si quieres que el celular la venda, escribe un código propio; sin código solo existe en el PC.',
+        ],
+        tip: 'Si cambias el precio de la unidad o de la caja, pulsa «Recalcular precios»: muestra qué cambiaría y solo aplica si confirmas. Los productos sin presentaciones se venden igual que siempre.',
+      },
     ],
     quiz: [
       {

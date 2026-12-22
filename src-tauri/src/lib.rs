@@ -26,6 +26,7 @@ use modules::inventory::router::*;
 use modules::licensing::router::*;
 use modules::payroll::handlers::*;
 use modules::reports::router::*;
+use modules::presentations::router::*;
 use modules::returns::router::*;
 use modules::sales::router::*;
 use modules::settings::router::*;
@@ -632,6 +633,11 @@ pub fn run() {
             // =================================================
             // Devoluciones
             // =================================================
+            list_presentations,
+            preview_presentation,
+            save_presentation,
+            set_presentation_active,
+            recalculate_presentations,
             create_sale_return,
             preview_sale_return,
             void_sale_return,
