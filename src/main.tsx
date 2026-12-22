@@ -1,6 +1,5 @@
 import './styles/mobile-base.css';
 import './styles/mobile-ui.css';
-import './styles/liquid-pill.css';
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import App from './App';
