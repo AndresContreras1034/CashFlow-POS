@@ -37,9 +37,43 @@ export async function savePin(pin: string): Promise<void> {
   }
 }
 
-export async function verifyPin(pin: string): Promise<boolean> {
-  const stored = readStored<StoredPin>(KEY);
-  return !!stored && (await derive(pin, stored.salt)) === stored.hash;
+/** Fallos seguidos y bloqueo vigente. `wait` es la duración: si el reloj retrocede, nunca se espera más que eso. */
+interface Attempts {
+  fails: number;
+  until: number;
+  wait: number;
 }
 
-export const clearPin = (): boolean => writeStored(KEY, null);
+const ATTEMPTS_KEY = 'cashflow.mobile.pin.attempts';
+
+/** 5 fallos: 30 s; 8: 5 min; 10 o más: 15 min. */
+export function lockMsFor(fails: number): number {
+  if (fails >= 10) return 15 * 60_000;
+  if (fails >= 8) return 5 * 60_000;
+  return fails >= 5 ? 30_000 : 0;
+}
+
+/** Milisegundos que faltan para poder volver a probar el PIN (0 si no hay bloqueo). */
+export function pinLockRemaining(now = Date.now()): number {
+  const attempts = readStored<Attempts>(ATTEMPTS_KEY);
+  if (!attempts) return 0;
+  return Math.max(0, Math.min(attempts.until - now, attempts.wait));
+}
+
+export async function verifyPin(pin: string): Promise<boolean> {
+  const stored = readStored<StoredPin>(KEY);
+  if (!stored || pinLockRemaining() > 0) return false;
+  if ((await derive(pin, stored.salt)) === stored.hash) {
+    writeStored(ATTEMPTS_KEY, null);
+    return true;
+  }
+  const fails = (readStored<Attempts>(ATTEMPTS_KEY)?.fails ?? 0) + 1;
+  const wait = lockMsFor(fails);
+  writeStored(ATTEMPTS_KEY, { fails, until: wait ? Date.now() + wait : 0, wait });
+  return false;
+}
+
+export const clearPin = (): boolean => {
+  writeStored(ATTEMPTS_KEY, null);
+  return writeStored(KEY, null);
+};
