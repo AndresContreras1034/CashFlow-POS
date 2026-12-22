@@ -73,8 +73,13 @@ pub async fn drive_sync_set_remote(
 /// Prueba la conexión con lo escrito (o con la clave guardada si va vacía) y
 /// dice cuántos archivos ve en Drive.
 #[tauri::command]
-pub async fn drive_sync_test_remote(url: String, key: Option<String>) -> Result<RemoteTest, String> {
-    remote_config::test(Some(url), key).await.map_err(text)
+pub async fn drive_sync_test_remote(
+    pool: State<'_, DbPool>,
+    url: String,
+    key: Option<String>,
+) -> Result<RemoteTest, String> {
+    let previous = remote_config::stored_url(&pool).await.map_err(text)?;
+    remote_config::test(previous, Some(url), key).await.map_err(text)
 }
 
 /// Quita la conexión directa (dirección y clave): Drive queda sin configurar.

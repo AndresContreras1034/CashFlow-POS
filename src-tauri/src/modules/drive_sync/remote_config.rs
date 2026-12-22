@@ -100,14 +100,28 @@ fn clean_url(url: &str) -> String {
     url.trim().to_string()
 }
 
+/// La clave guardada solo se reutiliza si la dirección no cambió: así una dirección
+/// distinta nunca recibe la clave guardada sin que se escriba de nuevo.
+fn reusable_key(
+    previous_url: Option<&str>,
+    url: &str,
+    stored: impl FnOnce() -> Result<Option<String>, AppError>,
+) -> Result<String, AppError> {
+    if previous_url.map(str::trim) != Some(url) {
+        return Err(AppError::validation("Cambiaste la dirección del script: escribe también la clave"));
+    }
+    stored()?.ok_or_else(|| AppError::validation("Escribe la clave del script"))
+}
+
 /// Prueba la conexión con lo escrito en pantalla; una clave vacía usa la
-/// guardada. Devuelve cuántos archivos hay; jamás la clave.
-pub async fn test(url: Option<String>, key: Option<String>) -> Result<RemoteTest, AppError> {
+/// guardada solo si la dirección es la ya guardada (`previous_url`). Devuelve
+/// cuántos archivos hay; jamás la clave.
+pub async fn test(previous_url: Option<String>, url: Option<String>, key: Option<String>) -> Result<RemoteTest, AppError> {
     let url = url.map(|u| clean_url(&u)).unwrap_or_default();
     let typed = key.map(|k| k.trim().to_string()).filter(|k| !k.is_empty());
     let key = match typed {
         Some(k) => k,
-        None => stored_key()?.ok_or_else(|| AppError::validation("Escribe la clave del script"))?,
+        None => reusable_key(previous_url.as_deref(), &url, stored_key)?,
     };
     let transport = RemoteScriptTransport::new(url, key)?;
     let files = blocking(move || transport.list("")).await?;
@@ -118,13 +132,13 @@ pub async fn test(url: Option<String>, key: Option<String>) -> Result<RemoteTest
 pub async fn save(pool: &PgPool, url: String, key: Option<String>) -> Result<(), AppError> {
     let url = clean_url(&url);
     let typed = key.map(|k| k.trim().to_string()).filter(|k| !k.is_empty());
+    let previous_url = stored_url(pool).await?;
     let final_key = match &typed {
         Some(k) => k.clone(),
-        None => stored_key()?.ok_or_else(|| AppError::validation("Escribe la clave del script"))?,
+        None => reusable_key(previous_url.as_deref(), &url, stored_key)?,
     };
     // Valida dirección y clave antes de tocar nada.
     RemoteScriptTransport::new(url.clone(), final_key)?;
-    let previous_url = stored_url(pool).await?;
     if let Some(k) = &typed {
         save_key(k)?;
     }
@@ -218,13 +232,26 @@ mod tests {
         assert_eq!(json, r#"{"files":3}"#);
     }
 
+    #[test]
+    fn la_clave_guardada_solo_se_reutiliza_con_la_misma_direccion() {
+        let url = "https://script.google.com/macros/s/abc/exec";
+        let stored = || Ok(Some("guardada".to_string()));
+        assert_eq!(reusable_key(Some(url), url, stored).unwrap(), "guardada");
+        assert_eq!(reusable_key(Some(&format!(" {url} ")), url, stored).unwrap(), "guardada");
+        let other = "https://script.google.com/macros/s/otro/exec";
+        let error = reusable_key(Some(url), other, || panic!("no debía leer la clave")).unwrap_err();
+        assert!(error.to_string().contains("escribe también la clave"));
+        assert!(reusable_key(None, url, || panic!("no debía leer la clave")).is_err());
+        assert!(reusable_key(Some(url), url, || Ok(None)).is_err());
+    }
+
     #[tokio::test]
     async fn probar_la_conexion_cuenta_los_archivos() {
         let (url, files) = fake_script();
         files.lock().unwrap().insert("jornadas/ana/j.json".into(), "{}".into());
-        let ok = test(Some(url.clone()), Some(KEY.into())).await.unwrap();
+        let ok = test(None, Some(url.clone()), Some(KEY.into())).await.unwrap();
         assert_eq!(ok.files, 1);
-        let bad = test(Some(url), Some("mala-clave-xyz".into())).await.err().unwrap().to_string();
+        let bad = test(None, Some(url), Some("mala-clave-xyz".into())).await.err().unwrap().to_string();
         assert!(!bad.contains("mala-clave-xyz"), "{bad}");
     }
 }
