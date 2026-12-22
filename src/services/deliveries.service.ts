@@ -1,0 +1,105 @@
+import { invoke } from '@tauri-apps/api/core';
+
+export interface DeliveryDriver {
+  id: number;
+  name: string;
+  phone: string | null;
+  vehicle: string | null;
+  notes: string | null;
+  is_active: boolean;
+  /** Rutas activas que lleva. */
+  routes: number;
+}
+
+export interface SaveDriverInput {
+  id: number | null;
+  name: string;
+  phone: string | null;
+  vehicle: string | null;
+  notes: string | null;
+  is_active: boolean;
+}
+
+export interface RouteStop {
+  customer_id: number;
+  name: string;
+  address: string | null;
+  position: number;
+}
+
+export interface DeliveryRoute {
+  id: number;
+  weekday: number;
+  name: string;
+  driver_id: number | null;
+  driver_name: string | null;
+  is_active: boolean;
+  stops: RouteStop[];
+}
+
+export interface SaveRouteInput {
+  id: number | null;
+  weekday: number;
+  name: string;
+  driver_id: number | null;
+  is_active: boolean;
+}
+
+export interface SaleForDelivery {
+  sale_id: number;
+  created_at: string;
+  customer_name: string | null;
+  total: number;
+  delivery_date: string | null;
+  route_id: number | null;
+}
+
+export interface DeliverySale { sale_id: number; customer_name: string | null; total: number }
+
+export interface RouteDay {
+  route_id: number | null;
+  name: string;
+  driver_id: number | null;
+  driver_name: string | null;
+  stops: number;
+  sales_count: number;
+  total: number;
+  sales: DeliverySale[];
+}
+
+export interface WeekDay {
+  date: string;
+  weekday: number;
+  sales_count: number;
+  total: number;
+  routes: RouteDay[];
+}
+
+export interface WeekPlan {
+  week_start: string;
+  sales_count: number;
+  total: number;
+  days: WeekDay[];
+}
+
+export const listDeliveryDrivers = (): Promise<DeliveryDriver[]> => invoke('list_delivery_drivers');
+export const saveDeliveryDriver = (dto: SaveDriverInput): Promise<DeliveryDriver> =>
+  invoke('save_delivery_driver', { dto });
+export const listDeliveryRoutes = (): Promise<DeliveryRoute[]> => invoke('list_delivery_routes');
+export const saveDeliveryRoute = (dto: SaveRouteInput): Promise<number> =>
+  invoke('save_delivery_route', { dto });
+export const setDeliveryRouteDriver = (routeId: number, driverId: number | null): Promise<void> =>
+  invoke('set_delivery_route_driver', { routeId, driverId });
+export const setDeliveryRouteStops = (routeId: number, customerIds: number[]): Promise<void> =>
+  invoke('set_delivery_route_stops', { routeId, customerIds });
+export const deleteDeliveryRoute = (routeId: number): Promise<void> =>
+  invoke('delete_delivery_route', { routeId });
+export const setSaleDelivery = (
+  saleId: number,
+  deliveryDate: string | null,
+  routeId: number | null,
+): Promise<void> => invoke('set_sale_delivery', { saleId, deliveryDate, routeId });
+export const listSalesForDelivery = (onlyUnscheduled: boolean): Promise<SaleForDelivery[]> =>
+  invoke('list_sales_for_delivery', { onlyUnscheduled });
+export const getWeeklyDeliveries = (date: string): Promise<WeekPlan> =>
+  invoke('get_weekly_deliveries', { date });

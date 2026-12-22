@@ -5,6 +5,7 @@ pub mod billing;
 pub mod commercial_calendar;
 pub mod customers;
 pub mod debts;
+pub mod deliveries;
 pub mod developer;
 pub mod drive_sync;
 pub mod field_team;

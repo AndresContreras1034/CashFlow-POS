@@ -19,6 +19,7 @@ use modules::billing::router::*;
 use modules::commercial_calendar::router::*;
 use modules::customers::router::*;
 use modules::debts::router::*;
+use modules::deliveries::handlers::*;
 use modules::developer::router::*;
 use modules::field_team::handlers::*;
 use modules::inventory::router::*;
@@ -604,6 +605,16 @@ pub fn run() {
             set_field_absence,
             get_workday_board,
             get_worker_sales,
+            list_delivery_drivers,
+            save_delivery_driver,
+            list_delivery_routes,
+            save_delivery_route,
+            set_delivery_route_driver,
+            set_delivery_route_stops,
+            delete_delivery_route,
+            set_sale_delivery,
+            list_sales_for_delivery,
+            get_weekly_deliveries,
             get_sale,
             list_sales,
             void_sale,
