@@ -10,9 +10,12 @@ vi.setConfig({ testTimeout: 30_000 });
 const invoke = vi.fn();
 vi.mock('@tauri-apps/api/core', () => ({ invoke: (...args: unknown[]) => invoke(...args) }));
 vi.mock('../utils/mobileMode', () => ({ isMobileApp: () => true }));
+/** El trabajador del celular: las pruebas lo cambian para simular un celular nuevo, otro trabajador, etc. */
+const profile: { id: string; name: string; has: boolean } = { id: 'w1', name: 'Ana Pérez', has: true };
+const saveProfile = vi.fn((id: string, name: string) => { profile.id = id; profile.name = name; profile.has = true; });
 vi.mock('../utils/workerProfile', () => ({
-  getWorkerProfile: () => ({ id: 'w1', name: 'Ana Pérez' }),
-  saveMobileBusiness: (...a: unknown[]) => saveBusiness(...a), saveWorkerProfile: vi.fn(),
+  getWorkerProfile: () => ({ id: profile.id, name: profile.name }), hasWorkerProfile: () => profile.has,
+  saveMobileBusiness: (...a: unknown[]) => saveBusiness(...a), saveWorkerProfile: (id: string, name: string) => saveProfile(id, name),
 }));
 const notify = vi.fn();
 vi.mock('../utils/notifications', () => ({ notify: (...a: unknown[]) => notify(...a) }));
@@ -25,7 +28,10 @@ const saveAgenda = vi.fn(async () => true);
 const unconfirmed = vi.fn(async (): Promise<unknown[]> => []);
 const applyInventory = vi.fn(async (_raw: unknown) => ({ generatedOn: '2026-12-22', updated: 3 }));
 let snapshot: string | undefined;
+const claim = vi.fn(async (_id: string) => undefined);
+let blocker: string | null = null;
 vi.mock('./mobileApp.service', () => ({
+  claimWorkerId: (id: string) => claim(id), workerSwitchBlocker: async () => blocker,
   applyInventory: (raw: unknown) => applyInventory(raw), currentSnapshotId: async () => snapshot,
   getWorkdayExport: async (exportId: string) => workdayOf(exportId),
   saveAgenda: (...a: unknown[]) => (saveAgenda as (...x: unknown[]) => Promise<boolean>)(...a),
@@ -34,11 +40,12 @@ vi.mock('./mobileApp.service', () => ({
 
 import { b64uDecode, b64uEncode, sealEnvelope, utf8, x25519PublicKey } from '../utils/relayCrypto';
 import { RelayClient } from '../utils/relayClient';
-import { loadQueue, loadSyncState, enqueue, saveQueue, signedContent } from '../utils/driveSync';
+import { loadQueue, loadSyncState, enqueue, flushQueue, patchSyncState, saveQueue, signedContent, type SyncFolder } from '../utils/driveSync';
+import { encodeLinkCode } from '../utils/linkCode';
 import { loadRelayState, patchRelayState, relayActive } from '../utils/relayState';
 import { BOOTSTRAP, nodeSigner, RELAY_DIR, startRelay, type RunningRelay } from '../test/relayServer';
 import {
-  configureRelayRuntime, connectRelay, relinkRelay, forgetRelay, relayBackoffMs, relayFlush, relayPull, RELAY_TIMING, setRelaySigner, setTransport,
+  LinkNeedsConfirmation, linkFromCode, configureRelayRuntime, connectRelay, relinkRelay, forgetRelay, relayBackoffMs, relayFlush, relayPull, RELAY_TIMING, setRelaySigner, setTransport,
   testRelayConnection, relayIsConfigured,
 } from './relaySync.service';
 
@@ -80,6 +87,7 @@ beforeEach(() => {
     removeItem: (key: string) => { memory.delete(key); },
   });
   applyInventory.mockClear(); snapshot = undefined;
+  Object.assign(profile, { id: 'w1', name: 'Ana Pérez', has: true }); saveProfile.mockClear(); claim.mockClear(); blocker = null;
   saveAgenda.mockClear(); saveBusiness.mockClear(); notify.mockClear(); saveAgendaStatus.mockClear(); saveAdminEmail.mockClear();
   unconfirmed.mockResolvedValue([]);
   setRelaySigner(null);
@@ -503,7 +511,7 @@ describe.skipIf(!RELAY_DIR)('relé real: contrato 1.1', () => {
     expect(loadRelayState().revoked).toBe(true);
     expect(loadQueue()).toHaveLength(1);
     await relinkRelay(await newCode());
-    expect(loadRelayState()).toMatchObject({ revoked: false, needsRelink: false, active: true, deviceId: phone });
+    expect(loadRelayState()).toMatchObject({ revoked: false, needsRelink: false, transport: 'both', deviceId: phone });
     patchRelayState({ office: null });
     expect((await relayFlush(true))?.uploaded).toHaveLength(1);
     expect((await pending()).map(p => p.export_id)).toEqual(['wd-relink-1']);
@@ -565,5 +573,241 @@ describe('retroceso', () => {
     const none = () => 0;
     expect([1, 2, 3, 4, 8, 20].map(n => relayBackoffMs(n, none))).toEqual([2000, 4000, 8000, 16000, 256000, 300000]);
     expect(relayBackoffMs(3, () => 1)).toBe(10000);
+  });
+});
+
+// ---------- Vincular con el código de vinculación (contrato 1.2) ----------
+
+/** Envuelve fetch: el alta contra el servidor real devuelve además lo que añade 1.2 (invitación con aprobación automática). */
+const asInvitation = (extra: Record<string, unknown> = { auto_approved: true, worker_ref: 'V007', worker_name: 'Ana Pérez' }) => {
+  const real = globalThis.fetch;
+  const posts: string[] = [];
+  configureRelayRuntime({
+    fetch: (async (url: string, init?: RequestInit) => {
+      const response = await real(url, init);
+      if (init?.method === 'POST' && new URL(url).pathname === '/v1/devices') {
+        posts.push(String(init.body));
+        const json = await response.json() as Record<string, unknown>;
+        return new Response(JSON.stringify(response.ok ? { ...json, ...extra } : json), { status: response.status });
+      }
+      return response;
+    }) as typeof fetch,
+  });
+  return posts;
+};
+const codeOf = async (workerName = 'Ana Pérez') => encodeLinkCode({ url: relay.url, code: (await newCode()).replace('-', ''), workerName });
+const freshRelay = async () => { relay = await startRelay(); office = officeClient(); await registerOffice(); };
+const phone = (n: number) => setRelaySigner(nodeSigner(new Uint8Array(32).fill(n)));
+const fakeDrive = (files: Record<string, string> = {}): SyncFolder => ({
+  list: async () => [], read: async (path, name) => files[[...path, name].join('/')] ?? '',
+  write: async (path, name, content) => { files[[...path, name].join('/')] = content; return 'created'; },
+});
+
+describe.skipIf(!RELAY_DIR)('relé real: vincular con el código CFP1', () => {
+  it('con el código sencillo del PC (1.1): vincula con la clave existente, queda en «ambos» y la cola previa sale una sola vez', async () => {
+    await freshRelay();
+    queueWorkday('wd-antes-1');
+    unconfirmed.mockResolvedValue([workdayOf('wd-antes-2')]);
+    const result = await linkFromCode(`  "${await codeOf()}"\n`);
+    expect(result).toMatchObject({ autoApproved: false, workerRef: null });
+    expect(loadRelayState()).toMatchObject({ transport: 'both', deviceId: await new RelayClient({ baseUrl: relay.url, signer: phoneSigner }).device() });
+    expect(profile.id).toBe('w1'); // el perfil que ya tenía no cambia
+    patchRelayState({ office: null });
+    await relayFlush(true);
+    expect((await pending()).map(p => p.export_id).sort()).toEqual(['wd-antes-1', 'wd-antes-2']);
+    await relayFlush(true);
+    expect(await pending()).toHaveLength(2);
+  });
+
+  it('invitación con aprobación automática (respuesta 1.2): queda asignado al trabajador del código, sin pedir nada más', async () => {
+    await freshRelay();
+    Object.assign(profile, { id: '', name: '', has: false });
+    const posts = asInvitation();
+    const result = await linkFromCode(await codeOf());
+    expect(result).toMatchObject({ autoApproved: true, workerRef: 'V007', workerName: 'Ana Pérez' });
+    expect(claim).toHaveBeenCalledWith('V007');
+    expect(saveProfile).toHaveBeenCalledWith('V007', 'Ana Pérez');
+    expect(loadRelayState()).toMatchObject({ workerRef: 'V007', workerName: 'Ana Pérez', transport: 'both' });
+    // El trabajador lo fija el código: el celular no manda worker_ref.
+    expect(JSON.parse(posts[0])).not.toHaveProperty('worker_ref');
+    expect(JSON.parse(posts[0]).public_key).toBeTruthy();
+  });
+
+  it('reinstalación (misma clave, mismo código): idempotente, sin error ni duplicados', async () => {
+    await freshRelay();
+    const code = await codeOf();
+    await linkFromCode(code);
+    const first = loadRelayState().deviceId;
+    await linkFromCode(code);
+    expect(loadRelayState().deviceId).toBe(first);
+    const devices = await office.request<{ items: unknown[] }>('GET', '/v1/devices');
+    expect(devices.items.filter(d => (d as { role: string }).role === 'mobile')).toHaveLength(1);
+  });
+
+  it('doble toque en «Vincular»: una sola alta', async () => {
+    await freshRelay();
+    const posts = asInvitation();
+    const code = await codeOf();
+    const [a, b] = await Promise.all([linkFromCode(code), linkFromCode(code)]);
+    expect(a).toBe(b);
+    expect(posts).toHaveLength(1);
+  });
+
+  it('código de otro relé: pide confirmar y no toca la red hasta que se confirma', async () => {
+    await setup({ plain: true });
+    const before = loadRelayState();
+    const calls = vi.fn(async () => { throw new TypeError('sin red'); });
+    configureRelayRuntime({ fetch: calls as unknown as typeof fetch });
+    const other = encodeLinkCode({ url: 'https://otro-rele.onrender.com', code: '7K4MQ9XD', workerName: 'Ana Pérez' });
+    await expect(linkFromCode(other)).rejects.toBeInstanceOf(LinkNeedsConfirmation);
+    await expect(linkFromCode(other)).rejects.toThrow(/otro relé \(otro-rele\.onrender\.com\)/);
+    expect(calls).not.toHaveBeenCalled();
+    // Confirmado, pero sin internet: el vínculo anterior sigue intacto y la cola no se toca.
+    queueWorkday('wd-keep');
+    await expect(linkFromCode(other, { confirmOtherRelay: true })).rejects.toThrow(/Sin internet/);
+    expect(loadRelayState().baseUrl).toBe(before.baseUrl);
+    expect(loadQueue().map(q => q.exportId)).toEqual(['wd-keep']);
+  });
+
+  it('cambio de trabajador en el mismo celular: confirma; con ventas sin enviar no se mezcla; sin ventas, cambia', async () => {
+    await freshRelay();
+    const code = await codeOf('Luis Gómez');
+    await expect(linkFromCode(code)).rejects.toMatchObject({ kind: 'other_worker' });
+    blocker = 'w1';
+    await expect(linkFromCode(code, { confirmOtherWorker: true })).rejects.toThrow(/ventas sin enviar de Ana Pérez/);
+    expect(loadRelayState().deviceId).toBeNull();
+    blocker = null;
+    asInvitation({ auto_approved: true, worker_ref: 'V009', worker_name: 'Luis Gómez' });
+    await linkFromCode(code, { confirmOtherWorker: true });
+    expect(claim).toHaveBeenCalledWith('V009');
+    expect(profile).toMatchObject({ id: 'V009', name: 'Luis Gómez' });
+  });
+
+  it('errores claros: código inválido, caducado, agotado, límite de celulares, sin internet y reloj desfasado', async () => {
+    await freshRelay();
+    await expect(linkFromCode('hola')).rejects.toThrow(/código de vinculación no es válido/);
+    phone(0x61);
+    await expect(linkFromCode(encodeLinkCode({ url: relay.url, code: 'ZZZZZZZZ', workerName: 'Ana Pérez' }))).rejects.toThrow(/no es correcto/);
+    const real = globalThis.fetch;
+    const failWith = (status: number, code: string) => configureRelayRuntime({
+      fetch: (async (url: string, init?: RequestInit) => init?.method === 'POST' && new URL(url).pathname === '/v1/devices'
+        ? new Response(JSON.stringify({ error: { code, message: 'x' } }), { status })
+        : real(url, init)) as typeof fetch,
+    });
+    const code = await codeOf();
+    failWith(403, 'code_expired');
+    await expect(linkFromCode(code)).rejects.toThrow(/caducó/);
+    failWith(403, 'code_used');
+    await expect(linkFromCode(code)).rejects.toThrow(/agotado/);
+    failWith(409, 'device_limit');
+    await expect(linkFromCode(code)).rejects.toThrow(/máximo de celulares/);
+    failWith(409, 'worker_ref_mismatch');
+    await expect(linkFromCode(code)).rejects.toThrow(/otro trabajador/);
+    configureRelayRuntime({ fetch: (async () => { throw new TypeError('Failed to fetch'); }) as typeof fetch });
+    await expect(linkFromCode(code)).rejects.toThrow(/Sin internet o el relé no responde.*toca «Vincular» otra vez/);
+    expect(loadRelayState().deviceId).toBeNull();
+    // Reloj una hora atrasado: se recalibra con la hora del relé y el alta sale bien.
+    configureRelayRuntime({ now: () => Date.now() - 3_600_000 });
+    await expect(linkFromCode(code)).resolves.toMatchObject({ autoApproved: false });
+    expect(Math.abs(loadRelayState().clockOffset)).toBeGreaterThan(3_000);
+  });
+
+  it('celular nuevo sin conexión: la cola y el perfil no se tocan; al volver la red se vincula con el mismo código', async () => {
+    await freshRelay();
+    queueWorkday('wd-offline-1');
+    const code = await codeOf();
+    const real = globalThis.fetch;
+    configureRelayRuntime({ fetch: (async () => { throw new TypeError('modo avión'); }) as typeof fetch });
+    await expect(linkFromCode(code)).rejects.toThrow(/Sin internet/);
+    expect(loadQueue().map(q => q.exportId)).toEqual(['wd-offline-1']);
+    configureRelayRuntime({ fetch: real });
+    await linkFromCode(code);
+    patchRelayState({ office: null });
+    await relayFlush(true);
+    expect((await pending()).map(p => p.export_id)).toEqual(['wd-offline-1']);
+  });
+
+  it('invitaciones reales del relé 1.2 (se omite si el servidor local aún es 1.1)', async ({ skip }) => {
+    await freshRelay();
+    const status = await office.request<{ contract?: string }>('GET', '/v1/status');
+    if (!(status.contract ?? '').startsWith('1.2')) skip();
+    const invite = await office.request<{ code: string }>('POST', '/v1/enrollment-codes', {
+      body: JSON.stringify({ worker_ref: 'V007', worker_name: 'Ana Pérez', ttl_minutes: 60, max_uses: 5, auto_approve: true }),
+    });
+    const link = encodeLinkCode({ url: relay.url, code: invite.code.replace('-', ''), workerName: 'Ana Pérez' });
+    Object.assign(profile, { id: '', name: '', has: false });
+    await expect(linkFromCode(link)).resolves.toMatchObject({ autoApproved: true, workerRef: 'V007' });
+    expect(profile).toMatchObject({ id: 'V007', name: 'Ana Pérez' });
+    // Tres celulares por trabajador; el cuarto recibe «device_limit».
+    for (const n of [0x71, 0x72]) { phone(n); Object.assign(profile, { id: '', name: '', has: false }); await linkFromCode(link); }
+    phone(0x73);
+    await expect(linkFromCode(link)).rejects.toThrow(/máximo de celulares/);
+  });
+});
+
+describe.skipIf(!RELAY_DIR)('relé real: modo «ambos» (Drive + relé) con la misma cola', () => {
+  const dualSetup = async () => {
+    await setup({ plain: true });
+    patchSyncState({ folderUri: 'https://script.google.com/macros/s/x/exec#k' });
+  };
+  const build = async (id: string) => JSON.stringify({ id });
+
+  it('relé confirma primero: la copia espera a Drive; Drive termina y se borra; nada se duplica', async () => {
+    await dualSetup();
+    queueWorkday('wd-dual-1');
+    await relayFlush(true);
+    const [message] = await pending();
+    await ackOffice(message.id);
+    await relayFlush(true);
+    expect(loadQueue()).toMatchObject([{ exportId: 'wd-dual-1', relayDone: true }]);
+    const files: Record<string, string> = {};
+    await flushQueue(fakeDrive(files), build, { force: true, alsoRelay: true });
+    expect(loadQueue()).toEqual([]);
+    expect(Object.keys(files)).toHaveLength(1);
+    expect(await pending()).toEqual([]);
+  });
+
+  it('Drive primero: la copia espera la confirmación del relé y después se borra', async () => {
+    await dualSetup();
+    queueWorkday('wd-dual-2');
+    await flushQueue(fakeDrive(), build, { force: true, alsoRelay: true });
+    expect(loadQueue()).toMatchObject([{ driveDone: true }]);
+    await relayFlush(true);
+    const [message] = await pending();
+    expect(loadQueue()[0].relay).toBeTruthy();
+    await ackOffice(message.id);
+    await relayFlush(true);
+    expect(loadQueue()).toEqual([]);
+  });
+
+  it('si se vuelve a «solo relé» o «solo Drive» con copias a medias, se limpian solas', async () => {
+    await dualSetup();
+    queueWorkday('wd-dual-3');
+    await flushQueue(fakeDrive(), build, { force: true, alsoRelay: true });
+    setTransport('drive');
+    await flushQueue(fakeDrive(), build, { force: true });
+    expect(loadQueue()).toEqual([]);
+  });
+
+  it('jornada que excede el tope: con Drive activo sale por Drive y el relé la da por «no aplicable»; sin Drive queda con aviso', async () => {
+    await setup({ plain: true });
+    await relay.stop();
+    relay = await startRelay(undefined, { MAX_BODY_BYTES: '2000' });
+    office = officeClient();
+    await registerOffice();
+    await connectRelay(relay.url, await newCode());
+    patchRelayState({ office: null });
+    queueWorkday('wd-big-dual');
+    const alone = await relayFlush(true);
+    expect(alone?.failed[0]?.error).toMatch(/pesa/);
+    expect(loadRelayState().oversized).toMatchObject({ exportId: 'wd-big-dual', limit: 2000 });
+    patchSyncState({ folderUri: 'https://script.google.com/macros/s/x/exec#k' });
+    const dual = await relayFlush(true);
+    expect(dual?.failed).toEqual([]);
+    expect(loadQueue()).toMatchObject([{ relayDone: true }]);
+    await flushQueue(fakeDrive(), build, { force: true, alsoRelay: true });
+    expect(loadQueue()).toEqual([]);
+    await relayFlush(true);
+    expect(loadRelayState().oversized).toBeNull();
   });
 });

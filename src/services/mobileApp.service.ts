@@ -413,6 +413,17 @@ export async function claimWorkerId(workerId: string): Promise<void> {
   await database.rememberWorkerId(workerId);
 }
 
+/** ID de otro trabajador con ventas sin confirmar en este celular (impide cambiar de trabajador sin mezclar colas); null si se puede. */
+export async function workerSwitchBlocker(): Promise<string | null> {
+  return (await db()).workerIdConflict('\u0000otro-trabajador');
+}
+
+/** Ventas guardadas en el celular que el PC aún no confirmó (por enviar o enviadas sin confirmar). */
+export async function countUnsent(): Promise<number> {
+  const summary = await getPendingSummary([]);
+  return summary.sales + summary.unconfirmed.length;
+}
+
 export async function closeWorkday(
   worker: WorkerProfile,
   reports: WorkerStoreReport[],

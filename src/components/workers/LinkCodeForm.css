@@ -1,0 +1,34 @@
+.link-form { display: grid; gap: 10px; width: 100%; text-align: left; }
+.link-form label { display: grid; gap: 6px; font-size: 13px; font-weight: 650; }
+.link-form textarea {
+  box-sizing: border-box; width: 100%; min-height: 76px; padding: 10px 12px; resize: vertical;
+  border: 1px solid var(--border); border-radius: 12px; background: var(--bg-elevated); color: var(--text-primary);
+  font: inherit; font-size: 15px; line-height: 1.3; overflow-wrap: anywhere;
+}
+.link-form__row { display: grid; grid-template-columns: 1fr 2fr; gap: 10px; }
+.link-form__row button { min-height: 48px; border-radius: 12px; font: inherit; font-size: 16px; font-weight: 700; cursor: pointer; }
+.link-form .link-form__primary { border: 0; background: var(--accent); color: #fff; }
+.link-form .link-form__secondary { border: 1px solid var(--accent); background: transparent; color: var(--accent); }
+.worker-portal-transport-choice { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.worker-portal-transport-choice button { min-height: 48px; border-radius: 10px; }
+.link-form button:disabled { opacity: .5; cursor: not-allowed; }
+.link-form p { margin: 0; font-size: 14px; line-height: 1.4; }
+.link-form__hint { color: var(--text-secondary); }
+.link-form__error { padding: 10px 12px; border-radius: 10px; background: var(--danger-dim); color: var(--danger); }
+.link-form__ok { padding: 10px 12px; border-radius: 10px; background: var(--accent-dim); color: var(--accent); }
+.link-form__confirm { display: grid; gap: 10px; padding: 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--bg-surface); }
+
+/* Aviso persistente de sincronización (arriba de todas las pantallas del celular). */
+.sync-alerts { display: grid; gap: 8px; margin: 8px 12px 0; }
+.sync-alert {
+  display: grid; gap: 10px; padding: 12px; border-radius: 12px; border: 1px solid var(--border);
+  background: var(--bg-surface); color: var(--text-primary); font-size: 14px; line-height: 1.4;
+}
+.sync-alert--bad { border-color: var(--danger); background: var(--danger-dim); }
+.sync-alert--warn { border-color: #c98a00; }
+.sync-alert p { margin: 0; overflow-wrap: anywhere; }
+.sync-alert__action {
+  min-height: 48px; border: 0; border-radius: 12px; background: var(--accent); color: #fff;
+  font: inherit; font-size: 16px; font-weight: 700; cursor: pointer;
+}
+.sync-alert__action:disabled { opacity: .5; cursor: not-allowed; }

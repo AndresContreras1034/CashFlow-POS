@@ -14,7 +14,7 @@ const folder = (files: Record<string, Record<string, string>>): SyncFolder => ({
 
 describe('rechazos del PC', () => {
   it('cada motivo del PC dice qué hacer', () => {
-    expect(rejectionAdvice('El celular movil-V001 no está vinculado. Comprueba la huella')).toContain('vincule este celular');
+    expect(rejectionAdvice('El celular movil-V001 no está vinculado. Comprueba la huella')).toContain('código de vinculación');
     expect(rejectionAdvice('La firma no corresponde a la clave vinculada para movil-V001.')).toContain('revoque el vínculo anterior');
     expect(rejectionAdvice('El celular movil-V001 fue revocado.')).toContain('revocó');
     expect(rejectionAdvice('Este equipo exige jornadas firmadas y el archivo no trae firma.')).toContain('Actualiza la app');
