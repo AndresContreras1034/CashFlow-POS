@@ -196,7 +196,7 @@
 .reports-kpi-value {
   overflow-wrap: anywhere;
   color: var(--text-primary);
-  font-size: clamp(16px, 1.6vw, 21px);
+  font-size: clamp(16px, calc(1.6vw / var(--ui-zoom, 1)), 21px);
   font-weight: 700;
 }
 
@@ -291,38 +291,7 @@
   text-align: center;
 }
 
-.reports-tabs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  width: fit-content;
-  padding: 4px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--bg-surface);
-}
-
-.reports-tabs button {
-  min-height: 36px;
-  padding: 0 16px;
-  border: 0;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  color: var(--text-secondary);
-  font: inherit;
-  font-size: 13px;
-  cursor: pointer;
-}
-
-.reports-tabs button:hover {
-  color: var(--text-primary);
-}
-
-.reports-tabs button.reports-tab--active {
-  background: var(--accent-dim);
-  color: var(--accent);
-  font-weight: 650;
-}
+/* Pestañas: estilo en styles/pill-nav.css (.pill-tabs) */
 
 .reports-tab-panel {
   display: flex;
@@ -366,7 +335,7 @@
   font-weight: 650;
   text-transform: uppercase;
 }
-.reports-worker-kpis strong { overflow-wrap: anywhere; font-size: clamp(16px, 1.5vw, 21px); }
+.reports-worker-kpis strong { overflow-wrap: anywhere; font-size: clamp(16px, calc(1.5vw / var(--ui-zoom, 1)), 21px); }
 .reports-worker-kpis small { color: var(--text-muted); font-size: 10px; }
 .reports-worker-list { display: flex; flex-direction: column; }
 .reports-worker-row {
@@ -461,20 +430,17 @@
 .reports-filter-controls > label:not(.reports-compare) { flex-direction: row; align-items: center; }
 .reports-filter-controls input[type="date"] { min-width: 132px; }
 
-.reports-tabs { width: 100%; gap: 4px; padding: 0; border: 0; border-bottom: 1px solid var(--border); border-radius: 0; background: transparent; }
-.reports-tabs button { min-height: 40px; border-bottom: 2px solid transparent; border-radius: 0; font-weight: 600; }
-.reports-tabs button.reports-tab--active { border-bottom-color: var(--accent); background: transparent; }
 
 /* Exportar queda en la misma línea de las pestañas. */
 .reports-tab-panel { position: relative; gap: 14px; }
-.reports-tab-panel > .reports-export { position: absolute; top: -55px; right: 0; margin: 0; }
+.reports-tab-panel > .reports-export { position: absolute; top: -64px; right: 0; margin: 0; }
 
 .reports-content { display: flex; min-width: 0; flex-direction: column; gap: 14px; transition: opacity 150ms ease; }
 .reports-content--refreshing { opacity: 0.5; pointer-events: none; }
 
 .reports-kpi { gap: 6px; padding: 14px 16px; border-radius: 12px; }
 .reports-kpi-label { text-transform: none; letter-spacing: 0; font-size: 12px; }
-.reports-kpi-value { font-size: clamp(20px, 2vw, 26px); font-variant-numeric: tabular-nums; }
+.reports-kpi-value { font-size: clamp(20px, calc(2vw / var(--ui-zoom, 1)), 26px); font-variant-numeric: tabular-nums; }
 .reports-kpi:first-child { border-color: var(--accent); background: var(--accent); }
 .reports-kpi:first-child .reports-kpi-label,
 .reports-kpi:first-child .reports-kpi-value,

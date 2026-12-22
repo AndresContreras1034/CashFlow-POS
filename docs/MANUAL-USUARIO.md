@@ -120,11 +120,11 @@ Al terminar, la aplicación informa cuántas ventas se guardaron. Las ventas que
 
 ### Sincronizar con Google Drive
 
-En vez de pasar los archivos a mano, los celulares pueden dejar sus jornadas en una carpeta de Google Drive y el computador las trae desde ahí por conexión directa. Es la tarjeta **Google Drive** de **Trabajadores → Recepción de jornadas**. No necesitas instalar Google Drive para escritorio.
+Los celulares envían sus ventas y visitas solos (no hay «cerrar jornada» en el celular) y las dejan en una carpeta de Google Drive; el computador las trae desde ahí por conexión directa, sin que pases archivos a mano. Es la tarjeta **Google Drive** de **Trabajadores → Recepción de jornadas**. No necesitas instalar Google Drive para escritorio.
 
 1. Escribe la dirección y la clave del script de Drive y pulsa **Probar conexión** y luego **Guardar**. La clave queda guardada solo en Windows; la tarjeta muestra «Clave guardada».
 2. La tarjeta muestra la hora del último chequeo y los conteos: *Nuevas*, *Con error*, *Procesadas* y *En cuarentena (rechazadas)*.
-3. Cuando haya jornadas nuevas, pulsa **Traer de Drive (N nuevas)**. Se abre la misma revisión **Revisa antes de agregar** de siempre: nada se agrega sin que lo apruebes.
+3. Con la aplicación abierta, el computador revisa Drive cada 30 segundos y **guarda solo** las ventas de los celulares de tu equipo: aparece el aviso *Llegaron N venta(s) del celular y ya están guardadas*. Si el computador no reconoce un celular (otra clave, revocado), no guarda esa jornada y te pregunta con **Aceptar este celular**. Lo que quede detectado sin guardar aparece en **Traer de Drive (N nuevas)**: al pulsarlo se abre la revisión **Revisa antes de agregar** y ahí pulsas **Agregar**. Con la aplicación cerrada, las jornadas esperan en Drive hasta que la abras.
 4. **Revisar ahora** busca archivos nuevos sin esperar, **Limpiar ahora** borra el historial vencido y **Quitar conexión** desactiva Drive. **Sincronizar ahora** publica a los celulares y revisa las jornadas nuevas.
 
 **Al activar Drive se exige firma.** Cualquiera con acceso a la carpeta podría dejar un archivo falso, así que desde ese momento solo se aceptan jornadas firmadas por un celular vinculado (ver la sección siguiente). Los equipos que ya usaban Drive quedaron con la firma exigida al actualizar a esta versión. Si por alguna razón necesitas aceptar jornadas sin firma, la tarjeta ofrece el botón **Exigir firma** cuando está apagada.
@@ -138,7 +138,7 @@ Los archivos que terminan en `.tmp` son temporales y se ignoran.
 - al activar Drive, para **todos** los trabajadores activos, incluidos los creados antes;
 - al crear o editar un trabajador y al asignar tiendas;
 - después de confirmar un cambio de inventario;
-- cada día a la hora que elijas en **Publicar cada día a las**, y cuando pulses **Publicar ahora**.
+- cada día a la hora que elijas en **Publicar cada día a las**, y cuando pulses **Sincronizar ahora**.
 
 Si en ese momento no se puede publicar (por ejemplo, Drive no está abierto o la carpeta no está disponible), el cambio queda **pendiente**: la aplicación lo reintenta cada 15 minutos y al abrirse. La tarjeta muestra la última publicación y cualquier error. Solo se reescriben los archivos que cambiaron.
 
@@ -146,24 +146,23 @@ Al dar de baja o cambiar el nombre de un trabajador, su archivo de configuració
 
 ### Firma y vinculación de celulares
 
-Los celulares firman sus jornadas para que el computador detecte archivos modificados. La primera vez que llega una jornada firmada de un celular aparece el botón **Vincular este celular (huella …)**.
+Los celulares firman sus jornadas para que el computador detecte archivos modificados. El celular de un vendedor activo de tu equipo se vincula **solo** la primera vez. Solo se te pregunta cuando llega un celular con otra clave que la ya vinculada (por ejemplo, el vendedor reinstaló la aplicación) o uno revocado: aparece **Aceptar este celular (huella …)** o, al cargar un archivo a mano, **Vincular este celular**.
 
-1. En el celular, abre la tarjeta *Cerrar jornada* y busca *Huella de este celular*.
-2. Compárala con la huella que muestra el computador.
-3. Solo si son **iguales**, pulsa **Vincular este celular**.
+1. Confirma con el vendedor que cambió o reinstaló su celular (el celular ya no muestra su huella; la huella es la que ves en el computador).
+2. Solo si lo reconoces, pulsa **Aceptar este celular** (o **Vincular este celular**).
 
 Tabla: Mensajes de firma
 | Mensaje | Significado | Qué hacer |
 |---|---|---|
 | *Firmada por el celular vinculado* | Todo correcto | Agregar la jornada |
-| *El celular … no está vinculado* | Es la primera jornada de ese celular | Comparar la huella y vincular |
+| *El celular … no está vinculado* | Archivo cargado a mano de un celular que aún no se conocía | Confirmar con el vendedor y vincular |
 | *Jornada sin firma* | Se acepta, pero no se puede comprobar que no fue modificada | Actualizar la app del celular cuando sea posible |
 | *Este equipo exige jornadas firmadas* | El archivo no trae firma | Actualizar la app del celular y generar el archivo de nuevo |
-| *La firma no corresponde a la clave vinculada* | El celular se reinstaló o cambió, o el archivo puede ser falso | Si sabes que se reinstaló o cambió, pulsar **Revocar** y vincular el nuevo comparando la huella. Si no, no importarlo y avisar a soporte |
+| *La firma no corresponde a la clave vinculada* | El celular se reinstaló o cambió, o el archivo puede ser falso | Si sabes que se reinstaló o cambió, pulsar **Revocar** y vincular el nuevo tras confirmarlo con el vendedor. Si no, no importarlo y avisar a soporte |
 | *La firma no coincide* | El archivo se modificó después de salir del celular | No usarlo y pedir el original |
-| *El celular … fue revocado* | Se retiró su autorización | Si vuelve a estar autorizado, pulsar **Vincular este celular** comparando la huella. Si no, no importar el archivo |
+| *El celular … fue revocado* | Se retiró su autorización | Si vuelve a estar autorizado, pulsar **Vincular este celular** tras confirmarlo con el vendedor. Si no, no importar el archivo |
 
-**Importante:** cada vendedor puede tener un solo celular vinculado. Después de pulsar **Revocar**, vuelve a cargar el archivo del celular nuevo y aparecerá el botón **Vincular este celular**. Vincúlalo solo si la huella coincide con la que muestra ese celular.
+**Importante:** cada vendedor puede tener un solo celular vinculado. Después de pulsar **Revocar**, vuelve a cargar el archivo del celular nuevo y aparecerá el botón **Vincular este celular**. Vincúlalo solo si confirmas con el vendedor que cambió de celular.
 
 **Rutas:** el archivo de inventario lleva las tiendas asignadas a cada vendedor, y cada celular toma las suyas. Si cambias una ruta, genera el inventario otra vez y mándalo: al recibirlo, el celular agrega las tiendas nuevas y quita las que ya no son suyas.
 
@@ -181,7 +180,7 @@ Las ventas de una jornada **ya ocurrieron**, así que entran aunque no haya exis
 
 ### La misma venta enviada dos veces
 
-Si en el celular se restaura un respaldo anterior y se vuelve a cerrar el día, el computador reconoce las ventas que ya tenía (misma hora, total, número y productos) y no las guarda otra vez. Lo mismo ocurre con las que descartaste. Al agregar la jornada indica cuántas eran y sus facturas, y queda registrado en **Auditoría**.
+Si en el celular se restaura un respaldo anterior y el celular vuelve a enviar el día, el computador reconoce las ventas que ya tenía (misma hora, total, número y productos) y no las guarda otra vez. Lo mismo ocurre con las que descartaste. Al agregar la jornada indica cuántas eran y sus facturas, y queda registrado en **Auditoría**.
 
 ### Ventas por resolver
 
@@ -588,6 +587,7 @@ En el calendario comercial, cada evento tiene nombre, tipo, repetición (una vez
 ### Apariencia
 
 - **Temas:** cambia los colores en este equipo.
+- **Tipografía y tamaño de letra:** en la misma sección eliges el tamaño (Pequeño 90 %, Normal, Grande 115 %, Muy grande 130 %) y la letra (Sistema, Segoe UI, Clásica con serifa, Redondeada, Monoespaciada, Alta legibilidad). Se aplica al instante, se guarda en este equipo y funciona con cualquier tema; **Restablecer** vuelve a Normal + Sistema.
 - **Menú lateral:** oculta las secciones que no usas. **Ajustes** siempre queda visible.
 - **Atajos:** pulsa **Asignar tecla** y presiona una letra, un número o de F1 a F12. No se activan mientras escribes.
 
@@ -683,10 +683,10 @@ Tabla: Problemas frecuentes y soluciones
 | *Algo salió mal en esta pantalla* | Pulsar **Reintentar**; si sigue, **Recargar la aplicación**. Los datos no se pierden. Avisar a soporte con el *Detalle técnico* |
 | Al crear un trabajador quedó con un número («Ana 2») | Ya existía uno con ese nombre o ID; es el comportamiento esperado. Cámbialo con **Editar** si quieres |
 | Una jornada de Drive se rechaza y el vendedor no sabe por qué | El motivo queda en un archivo junto a la jornada rechazada; el celular lo muestra. Corrige (por ejemplo, vincula el celular) y que la reenvíe |
-| Un cambio no llegó al celular | Pulsar **Publicar ahora** en la tarjeta de Google Drive; si Drive estaba cerrado, se reintenta solo cada 15 minutos |
+| Un cambio no llegó al celular | Pulsar **Sincronizar ahora** en la tarjeta de Google Drive; si Drive estaba cerrado, se reintenta solo cada 15 minutos |
 | *La última restauración de prueba de tu backup FALLÓ* | Hacer un backup nuevo con **Hacer ahora** y revisar la configuración; si sigue, llamar a soporte |
 | La aplicación no se actualiza y dice que falló la copia previa | Revisar la carpeta de respaldos, el espacio libre y que PostgreSQL esté encendido; llamar a soporte antes de forzar nada |
-| La jornada dice que el celular no está vinculado | Comparar la huella y vincular |
+| La jornada dice que el celular no está vinculado | Confirmar con el vendedor y vincular (o **Aceptar este celular**) |
 | El botón **Agregar** de una jornada no se activa | Revisar el mensaje de firma del archivo |
 | Faltan productos en el celular | Ponerles código de barras y enviar el inventario de nuevo |
 | Ventas rechazadas al importar | Resolverlas en **Trabajadores → Ventas por resolver** |

@@ -21,7 +21,7 @@
   display: grid;
   grid-template-columns: minmax(260px, 0.8fr) minmax(0, 1.2fr);
   gap: 16px;
-  min-height: min(62vh, 650px);
+  min-height: min(calc(62vh / var(--ui-zoom, 1)), 650px);
 }
 
 .purchase-pdf-edit-pane,
@@ -97,6 +97,6 @@
   }
 
   .purchase-pdf-preview {
-    min-height: 52vh;
+    min-height: calc(52vh / var(--ui-zoom, 1));
   }
 }

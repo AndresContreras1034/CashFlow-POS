@@ -10,7 +10,9 @@ import {
   type ReportRangePreset,
 } from '../../utils/reportRanges';
 import './Reports.css';
+import { useSlidingIndicator } from '../../hooks/useSlidingIndicator';
 import '../../components/reports/ReportsComponents.css';
+import { Skeleton } from '../../components/ui/Skeleton';
 
 const DashboardTab = lazy(() =>
   import('../../components/reports/DashboardTab').then(module => ({
@@ -56,6 +58,7 @@ export default function Reports() {
   }));
   const importTick = useImportTick();
   const [activeTab, setActiveTab] = useState<'summary' | 'products' | 'inventory' | 'payables' | 'workers'>('summary');
+  const tabsRef = useSlidingIndicator<HTMLDivElement>(activeTab);
   const [categoryId, setCategoryId] = useState<number | null>(null);
   const [rankBy, setRankBy] = useState<'units' | 'revenue' | 'profit'>('revenue');
   const [productLimit, setProductLimit] = useState(10);
@@ -151,7 +154,7 @@ export default function Reports() {
         </div>
       </section>
 
-      <div className="reports-tabs" role="tablist" aria-label="Secciones de reportes">
+      <div ref={tabsRef} className="reports-tabs pill-tabs" role="tablist" aria-label="Secciones de reportes">
         <button
           type="button"
           role="tab"
@@ -218,7 +221,7 @@ export default function Reports() {
           aria-labelledby="reports-tab-summary"
           className="reports-tab-panel"
         >
-          <Suspense fallback={<p className="reports-empty">Cargando resumen…</p>}>
+          <Suspense fallback={<Skeleton label="Cargando resumen" variant="blocks" rows={3} />}>
             <DashboardTab key={importTick} filter={filter} />
           </Suspense>
         </div>
@@ -229,7 +232,7 @@ export default function Reports() {
           aria-labelledby="reports-tab-products"
           className="reports-tab-panel"
         >
-          <Suspense fallback={<p className="reports-empty">Cargando productos…</p>}>
+          <Suspense fallback={<Skeleton label="Cargando productos" variant="blocks" rows={3} />}>
             <ProductsTab
               key={importTick}
               filter={filter}
@@ -249,7 +252,7 @@ export default function Reports() {
           aria-labelledby="reports-tab-inventory"
           className="reports-tab-panel"
         >
-          <Suspense fallback={<p className="reports-empty">Cargando inventario…</p>}>
+          <Suspense fallback={<Skeleton label="Cargando inventario" variant="blocks" rows={3} />}>
             <InventoryTab
               key={importTick}
               filter={filter}
@@ -267,7 +270,7 @@ export default function Reports() {
           aria-labelledby="reports-tab-payables"
           className="reports-tab-panel"
         >
-          <Suspense fallback={<p className="reports-empty">Cargando obligaciones…</p>}>
+          <Suspense fallback={<Skeleton label="Cargando obligaciones" variant="blocks" rows={3} />}>
             <PayablesTab
               key={importTick}
               filter={filter}
