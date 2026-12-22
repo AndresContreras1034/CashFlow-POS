@@ -93,6 +93,17 @@ export const SCENARIOS: Challenge[] = [
     ],
   },
   {
+    id: 'rt-mv-devolucion',
+    moduleId: 'movil-informes',
+    title: 'Una tienda te devuelve producto vencido',
+    situation: 'La dueña de una tienda te entrega cajas de producto vencido.',
+    options: [
+      best('Crear un informe de devolución con el motivo «Producto vencido» y las cantidades', 'La oficina queda avisada y decide qué hacer con el producto.'),
+      ok('Avisar por mensaje y no registrar nada', 'El mensaje se pierde: el informe es lo que viaja con tu jornada.'),
+      bad('Sumar el producto de nuevo a tu inventario', 'El informe no repone el inventario, y el producto vencido no debe volver a venderse.'),
+    ],
+  },
+  {
     id: 'rt-mv-cerrado',
     moduleId: 'movil-visitas',
     title: 'Local cerrado',

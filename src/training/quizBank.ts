@@ -87,6 +87,20 @@ export const EXTRA_QUESTIONS: Record<string, QuizQuestion[]> = {
       why: 'Con el celular conectado, la sincronización baja el inventario nuevo sin que hagas nada.',
     },
   ],
+  'movil-informes': [
+    {
+      question: 'Con el motivo «Otro motivo», ¿qué es obligatorio?',
+      options: ['Nada más', 'Escribir una nota', 'Elegir otra tienda'],
+      answer: 1,
+      why: 'Sin una nota la oficina no sabría por qué regresó el producto.',
+    },
+    {
+      question: '¿Hasta cuándo puedes editar o eliminar un informe de devolución?',
+      options: ['Siempre', 'Mientras diga «Guardado en el celular»', 'Solo el mismo día'],
+      answer: 1,
+      why: 'Cuando se envía a la oficina («Enviado a la oficina») queda como constancia y ya no se cambia.',
+    },
+  ],
   'movil-visitas': [
     {
       question: 'Si no hubo venta, ¿qué debes dejar?',

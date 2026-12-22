@@ -15,6 +15,7 @@ import { exportName, localDay, unusedName } from '../utils/exportName';
 import { saveInParts } from '../utils/saveFile';
 import { encodeBackup, openBackupFile, writeParts } from '../utils/backupFile';
 import { parseWorkerStoreReports, type WorkerStoreReport } from '../utils/workerStoreReports';
+import type { ReturnReportRecord } from '../utils/returnReports';
 import { depart, markDeparturesSent, pendingDepartures, readVisits } from '../utils/visitLog';
 
 const LOW_STOCK = 5;
@@ -309,6 +310,30 @@ export async function saveReports(reports: WorkerStoreReport[]): Promise<void> {
   activity();
 }
 
+// ---------- Informes de devolución y semana ----------
+
+export const listReturnReports = async (workerId: string) => (await db()).listReturnReports(workerId);
+
+export async function saveReturnReport(report: ReturnReportRecord): Promise<void> {
+  await (await db()).saveReturnReport(report);
+  activity();
+}
+
+export async function deleteReturnReport(id: string): Promise<void> {
+  await (await db()).deleteReturnReport(id);
+}
+
+/** Busca en el catálogo local (nombre o código) para armar un informe de devolución. */
+export async function searchCatalog(query: string, limit = 20): Promise<{ barcode: string; name: string }[]> {
+  const text = query.trim().toLocaleLowerCase('es');
+  return (await products())
+    .filter(product => !text || textOf(product).includes(text))
+    .slice(0, limit)
+    .map(product => ({ barcode: product.barcode, name: product.name }));
+}
+
+export const salesByDayStore = async (from: string, to: string) => (await db()).salesByDayStore(from, to);
+
 /** El vendedor marca que salió: se envía como una venta, apenas ocurre. */
 export function leaveStore(storeId: string, result: Parameters<typeof depart>[1]): void {
   depart(storeId, result);
@@ -326,6 +351,7 @@ export async function getPendingSummary(reports: WorkerStoreReport[]) {
       .filter(sale => sale.status === 'completed')
       .reduce((sum, sale) => sum + sale.total, 0),
     reports: pending.reports.length,
+    returnReports: (await database.pendingReturnReports()).length,
     lastExport: await database.lastExport(),
     unconfirmed: await database.unconfirmedExports(),
   };

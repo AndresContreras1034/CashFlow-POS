@@ -83,7 +83,7 @@ export function WorkerDayPanel({ worker, reports, stores, onSummary }: Props) {
     return <p className="worker-portal-empty">La jornada se maneja desde la app de Android.</p>;
   }
 
-  const nothingPending = !summary || (summary.sales === 0 && summary.reports === 0);
+  const nothingPending = !summary || (summary.sales === 0 && summary.reports === 0 && summary.returnReports === 0);
   return (
     <>
       {error && <p className="worker-portal-message worker-portal-message--error" role="alert">{error}</p>}

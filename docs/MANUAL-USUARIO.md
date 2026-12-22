@@ -125,7 +125,7 @@ Tabla: Botones de la barra inferior
 | **Vender** | Registrar una venta |
 | **Inventario** | Consultar productos, precios y existencias |
 | **Historial** | Consultar ventas y guardar facturas |
-| **Visitas** | Crear tiendas y anotar el resultado de una visita |
+| **Informes** | Ver tu día y tu semana, hacer informes de devolución y anotar visitas |
 | **Hoy** | Ver lo vendido, el estado de la sincronización y hacer respaldos |
 
 ### La pantalla de inicio
@@ -391,13 +391,27 @@ Toca una venta. Verás la fecha, el estado, la tienda, los productos, los totale
 
 La aplicación guarda el archivo; envíalo tú. La factura sale con el nombre y el teléfono del negocio que venían en el archivo de configuración, y la dirección en blanco: revísalos antes de entregarla y avisa si están mal. Si aparece **No se pudo guardar la factura PDF**, revisa el espacio del celular.
 
+## Informes
+
+La pestaña **Informes** tiene cuatro secciones: **Hoy** (tus tiendas atendidas), **Mi semana** (de lunes a domingo: ventas, visitas y comparación con la semana anterior; no inventa un porcentaje si la semana anterior no tuvo ventas), **Devoluciones** y **Visitas**. Los sueldos y pagos no se ven en el celular.
+
+### Informe de devolución
+
+1. Toca **Informes** y luego **Devoluciones**.
+2. Toca **+ Nuevo informe de devolución**, escoge la tienda y la fecha.
+3. Escoge el motivo (con **Otro motivo** la nota es obligatoria).
+4. Busca cada producto y escribe la cantidad (número entero).
+5. Toca **Guardar informe**. Se envía solo a la oficina con tu jornada.
+
+El informe **no descuenta ni repone inventario**: solo avisa. Mientras diga **Guardado en el celular** puedes editarlo o eliminarlo; cuando diga **Enviado a la oficina** ya no. Con **Compartir** lo mandas como texto por WhatsApp o correo.
+
 ## Visitas
 
-Las ventas quedan registradas solas. Usa **Visitas** para contar lo que pasó cuando **no hubo venta**.
+Las ventas quedan registradas solas. Usa **Informes › Visitas** para contar lo que pasó cuando **no hubo venta**.
 
 ### Registrar una visita
 
-1. Toca **Visitas**.
+1. Toca **Informes** y luego **Visitas**.
 2. Escoge la **Tienda asignada**. Debajo aparece su dirección.
 3. Escoge la **Fecha de visita**; no puede ser posterior a hoy.
 4. Escoge el **Resultado**.

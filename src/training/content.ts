@@ -67,7 +67,7 @@ const BASE_MODULES: TrainingModule[] = [
       },
       {
         title: 'Las pestañas',
-        body: 'Abajo tienes seis pestañas: Inicio con tu resumen y tus accesos, Vender, Inventario, Historial, Visitas y Hoy, donde ves lo vendido, el estado de la sincronización y el respaldo. Puedes vender aunque no tengas internet, porque los datos viven en tu celular.',
+        body: 'Abajo tienes seis pestañas: Inicio con tu resumen y tus accesos, Vender, Inventario, Historial, Informes y Hoy, donde ves lo vendido, el estado de la sincronización y el respaldo. Puedes vender aunque no tengas internet, porque los datos viven en tu celular.',
       },
     ],
     quiz: [
@@ -185,14 +185,14 @@ const BASE_MODULES: TrainingModule[] = [
       },
       {
         title: 'Crear una tienda',
-        body: 'Si encuentras un cliente nuevo, créalo en la pestaña Visitas con «+ Crear tienda»: nombre, dirección, municipio y su ubicación, que marcas tocando el mapa. Al terminar toca «Crear y asignar a mi ruta». Queda guardada en tu celular y aparece en tu ruta.',
+        body: 'Si encuentras un cliente nuevo, créalo en Informes › Visitas con «+ Crear tienda»: nombre, dirección, municipio y su ubicación, que marcas tocando el mapa. Al terminar toca «Crear y asignar a mi ruta». Queda guardada en tu celular y aparece en tu ruta.',
         tip: 'El mapa necesita internet; el resto de la app no.',
       },
       {
         title: 'Registrar una visita',
-        body: 'Las ventas se hacen en Vender. En Visitas dejas constancia de cómo te fue: venta realizada, local cerrado, sin venta (con el motivo), no encontrado o reagendar la visita.',
+        body: 'Las ventas se hacen en Vender. En Informes › Visitas dejas constancia de cómo te fue: venta realizada, local cerrado, sin venta (con el motivo), no encontrado o reagendar la visita.',
         steps: [
-          'Abre la pestaña Visitas.',
+          'Abre la pestaña Informes y toca Visitas.',
           'Elige la tienda asignada y la fecha de la visita.',
           'Escoge el resultado y, si aplica, el motivo.',
           'Escribe una observación si quieres y toca «Guardar informe».',
@@ -209,6 +209,46 @@ const BASE_MODULES: TrainingModule[] = [
       },
     ],
     terms: ['ruta', 'visita', 'llegada-salida'],
+  },
+  {
+    id: 'movil-informes',
+    icon: 'chart',
+    title: 'Informes: tu semana y devoluciones',
+    minutes: 5,
+    goal: 'Consultar tu día y tu semana, y avisar a la oficina de un producto que te devuelven.',
+    route: '/worker-report',
+    lessons: [
+      {
+        title: 'Las secciones de Informes',
+        body: 'La pestaña Informes reúne cuatro secciones: Hoy, con tu avance de tiendas; Mi semana, con tus ventas y visitas de lunes a domingo; Devoluciones; y Visitas, donde registras cómo te fue en una tienda.',
+        tip: 'Todo se calcula con lo que está guardado en tu celular. El pago y los sueldos no se ven aquí.',
+      },
+      {
+        title: 'Mi semana',
+        body: 'Muestra cada día de lunes a domingo con lo vendido, las ventas y las tiendas visitadas, y compara con la semana anterior. Con las flechas eliges otra semana. Si hoy sigue en curso o hay ventas que aún no se envían, la app te lo avisa; si la semana anterior no tuvo ventas, no inventa una comparación.',
+      },
+      {
+        title: 'Informe de devolución',
+        body: 'Cuando una tienda te devuelve producto, créalo desde Informes › Devoluciones. El informe solo avisa a la oficina: no descuenta ni repone el inventario de tu celular; allá deciden qué hacer.',
+        steps: [
+          'Abre Informes y toca Devoluciones.',
+          'Toca «+ Nuevo informe de devolución» y elige la tienda y la fecha.',
+          'Escoge el motivo: dañado, vencido, error de pedido, tienda cerrada u otro (con nota obligatoria).',
+          'Busca cada producto y pon la cantidad, siempre un número entero.',
+          'Toca «Guardar informe». Se envía solo con tu jornada.',
+        ],
+        tip: 'Mientras diga «Guardado en el celular» puedes editarlo o eliminarlo. Cuando diga «Enviado a la oficina» ya no se cambia.',
+      },
+    ],
+    quiz: [
+      {
+        question: '¿Un informe de devolución cambia el inventario de tu celular?',
+        options: ['Sí, lo repone', 'No, solo avisa a la oficina', 'Sí, lo descuenta'],
+        answer: 1,
+        why: 'El informe solo se registra: la oficina decide en el PC qué hacer con el producto.',
+      },
+    ],
+    terms: ['jornada', 'sincronizacion'],
   },
   {
     id: 'movil-cierre',

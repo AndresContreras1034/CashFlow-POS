@@ -1,0 +1,324 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { EmptyState } from '../ui/EmptyState';
+import { Skeleton } from '../ui/Skeleton';
+import { errorMessage } from '../../utils/audit';
+import { askConfirm } from '../../utils/askConfirm';
+import { colombiaDay } from '../../utils/liveDay';
+import { isMobileApp } from '../../utils/mobileMode';
+import type { RouteStore } from '../../utils/routeStores';
+import type { ReturnReason } from '../../types/workforce';
+import {
+  deleteReturnReport, listReturnReports, saveReturnReport, searchCatalog, ACTIVITY_EVENT,
+} from '../../services/mobileApp.service';
+import {
+  ITEM_NAME_MAX, MAX_QUANTITY, NOTE_MAX, RETURN_REASONS, RETURN_REASON_LABEL, longDate, mergeItems,
+  newReturnId, returnReportText, toExportReport, totalUnits, validateReturnDraft,
+  type ReturnDraft, type ReturnReportRecord,
+} from '../../utils/returnReports';
+import { shareText } from '../../utils/shareText';
+
+const emptyDraft = (today: string): ReturnDraft => ({
+  reportDate: today, storeId: '', storeName: '', reason: '', note: '', items: [],
+});
+
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
+export function ReturnsSection({ worker, stores }: { worker: { id: string; name: string }; stores: RouteStore[] }) {
+  const [records, setRecords] = useState<ReturnReportRecord[] | null>(null);
+  const [view, setView] = useState<'list' | 'form' | 'detail'>('list');
+  const [selected, setSelected] = useState<ReturnReportRecord | null>(null);
+  const [draft, setDraft] = useState<ReturnDraft>(() => emptyDraft(colombiaDay(Date.now())));
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const load = useCallback(async () => {
+    try {
+      setRecords(await listReturnReports(worker.id));
+    } catch (cause) {
+      setError(errorMessage(cause));
+      setRecords([]);
+    }
+  }, [worker.id]);
+
+  useEffect(() => {
+    if (!isMobileApp()) { setRecords([]); return undefined; }
+    void load();
+    // Al enviarse a la oficina cambia el estado: se vuelve a leer.
+    globalThis.addEventListener(ACTIVITY_EVENT, load);
+    return () => globalThis.removeEventListener(ACTIVITY_EVENT, load);
+  }, [load]);
+
+  const today = colombiaDay(Date.now());
+  const startNew = () => {
+    setDraft(emptyDraft(today));
+    setError(null);
+    setNotice(null);
+    setView('form');
+  };
+  const startEdit = (record: ReturnReportRecord) => {
+    setDraft({
+      id: record.id, reportDate: record.reportDate, storeId: record.storeId ?? '', storeName: record.storeName,
+      reason: record.reason, note: record.note ?? '', items: record.items.map(item => ({ ...item })),
+    });
+    setError(null);
+    setView('form');
+  };
+
+  const save = async () => {
+    const problem = validateReturnDraft(draft, today);
+    if (problem) { setError(problem); return; }
+    setBusy(true);
+    try {
+      const previous = draft.id ? records?.find(item => item.id === draft.id) : undefined;
+      const record: ReturnReportRecord = {
+        id: draft.id ?? newReturnId(),
+        workerId: worker.id,
+        createdAt: previous?.createdAt ?? new Date().toISOString(),
+        reportDate: draft.reportDate,
+        ...(draft.storeId ? { storeId: draft.storeId } : {}),
+        storeName: draft.storeName.trim(),
+        reason: draft.reason as ReturnReason,
+        ...(draft.note.trim() ? { note: draft.note.trim() } : {}),
+        items: mergeItems(draft.items),
+        sentExportId: null,
+      };
+      await saveReturnReport(record);
+      await load();
+      setNotice('Informe guardado en el celular. Se enviará solo a la oficina.');
+      setError(null);
+      setSelected(record);
+      setView('detail');
+    } catch (cause) {
+      setError(errorMessage(cause));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const remove = async (record: ReturnReportRecord) => {
+    if (!(await askConfirm(`¿Eliminar el informe de ${record.storeName}?`, 'Eliminar'))) return;
+    try {
+      await deleteReturnReport(record.id);
+      await load();
+      setNotice('Informe eliminado.');
+      setSelected(null);
+      setView('list');
+    } catch (cause) {
+      setError(errorMessage(cause));
+    }
+  };
+
+  const share = async (record: ReturnReportRecord) => {
+    const result = await shareText('Informe de devolución', returnReportText(toExportReport(record), worker.name));
+    setNotice(result === 'shared' ? 'Informe compartido.' : result === 'copied' ? 'Texto copiado: pégalo en WhatsApp o correo.' : 'No se pudo compartir en este equipo.');
+  };
+
+  if (!isMobileApp()) {
+    return <EmptyState className="informes-empty" icon="📱" title="Disponible en la app del celular" hint="Los informes de devolución se guardan en el celular del vendedor." />;
+  }
+  if (records === null) return <Skeleton rows={4} label="Cargando informes de devolución" className="informes-skeleton" />;
+
+  if (view === 'form') {
+    return (
+      <ReturnForm
+        draft={draft} setDraft={setDraft} stores={stores} today={today} error={error} busy={busy}
+        onSave={() => void save()}
+        onCancel={() => { setError(null); setView(selected && draft.id ? 'detail' : 'list'); }}
+      />
+    );
+  }
+
+  if (view === 'detail' && selected) {
+    const record = records.find(item => item.id === selected.id) ?? selected;
+    return (
+      <section className="informes-card informes-enter" aria-label="Detalle del informe de devolución">
+        <button type="button" className="informes-back" onClick={() => { setView('list'); setNotice(null); }}>‹ Volver a la lista</button>
+        <div className="informes-detail-head">
+          <h2>{record.storeName}</h2>
+          <StatusBadge sent={Boolean(record.sentExportId)} />
+        </div>
+        <dl className="informes-facts">
+          <div><dt>Fecha</dt><dd>{longDate(record.reportDate)}</dd></div>
+          <div><dt>Motivo</dt><dd>{RETURN_REASON_LABEL[record.reason]}</dd></div>
+          <div><dt>Total</dt><dd className="informes-num">{plural(totalUnits(record), 'unidad', 'unidades')}</dd></div>
+        </dl>
+        <ul className="informes-items">
+          {record.items.map((item, index) => (
+            <li key={`${item.productId ?? item.name}-${index}`}><span>{item.name}</span><b className="informes-num">× {item.quantity}</b></li>
+          ))}
+        </ul>
+        {record.note && <p className="informes-note">Nota: {record.note}</p>}
+        <p className="informes-hint">Este informe solo avisa a la oficina: no cambia el inventario del celular.</p>
+        {notice && <p className="informes-message" role="status">{notice}</p>}
+        {error && <p className="informes-message informes-message--error" role="alert">{error}</p>}
+        <div className="informes-actions">
+          <button type="button" className="informes-btn" onClick={() => void share(record)}>Compartir</button>
+          {record.sentExportId ? (
+            <p className="informes-hint">Ya llegó a la oficina, por eso no se puede editar ni eliminar.</p>
+          ) : (
+            <>
+              <button type="button" className="informes-btn" onClick={() => startEdit(record)}>Editar</button>
+              <button type="button" className="informes-btn informes-btn--danger" onClick={() => void remove(record)}>Eliminar</button>
+            </>
+          )}
+        </div>
+      </section>
+    );
+  }
+
+  return (
+    <div className="informes-stack informes-enter">
+      <p className="informes-hint">Avisa a la oficina de producto que regresa de una tienda. No descuenta ni repone inventario.</p>
+      <button type="button" className="informes-btn informes-btn--primary" onClick={startNew}>+ Nuevo informe de devolución</button>
+      {notice && <p className="informes-message" role="status">{notice}</p>}
+      {error && <p className="informes-message informes-message--error" role="alert">{error}</p>}
+      {records.length === 0 ? (
+        <EmptyState className="informes-empty" icon="↩️" title="Aún no has hecho informes de devolución" hint="Cuando una tienda te devuelva producto, regístralo aquí." />
+      ) : (
+        <ul className="informes-list" aria-label="Mis informes de devolución">
+          {records.map(record => (
+            <li key={record.id}>
+              <button type="button" className="informes-row" onClick={() => { setSelected(record); setNotice(null); setError(null); setView('detail'); }}>
+                <span className="informes-row__main">
+                  <strong>{record.storeName}</strong>
+                  <small>{longDate(record.reportDate)} · {RETURN_REASON_LABEL[record.reason]}</small>
+                  <small className="informes-num">{plural(totalUnits(record), 'unidad', 'unidades')} · {plural(record.items.length, 'producto', 'productos')}</small>
+                </span>
+                <StatusBadge sent={Boolean(record.sentExportId)} />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+function StatusBadge({ sent }: { sent: boolean }) {
+  return (
+    <span className={`informes-badge ${sent ? 'informes-badge--sent' : 'informes-badge--local'}`}>
+      {sent ? 'Enviado a la oficina' : 'Guardado en el celular'}
+    </span>
+  );
+}
+
+function ReturnForm({ draft, setDraft, stores, today, error, busy, onSave, onCancel }: {
+  draft: ReturnDraft; setDraft: (update: (current: ReturnDraft) => ReturnDraft) => void; stores: RouteStore[];
+  today: string; error: string | null; busy: boolean; onSave: () => void; onCancel: () => void;
+}) {
+  const [query, setQuery] = useState('');
+  const [found, setFound] = useState<{ barcode: string; name: string }[]>([]);
+  const [searching, setSearching] = useState(false);
+  const sorted = useMemo(() => [...stores].sort((a, b) => a.name.localeCompare(b.name, 'es')), [stores]);
+
+  useEffect(() => {
+    if (query.trim().length < 2) { setFound([]); return undefined; }
+    let cancelled = false;
+    setSearching(true);
+    const timer = window.setTimeout(() => {
+      void searchCatalog(query)
+        .then(rows => { if (!cancelled) setFound(rows); })
+        .catch(() => { if (!cancelled) setFound([]); })
+        .finally(() => { if (!cancelled) setSearching(false); });
+    }, 200);
+    return () => { cancelled = true; window.clearTimeout(timer); };
+  }, [query]);
+
+  const add = (product: { barcode: string; name: string }) => {
+    setDraft(current => {
+      const index = current.items.findIndex(item => item.productId === product.barcode);
+      const items = index >= 0
+        ? current.items.map((item, at) => (at === index ? { ...item, quantity: Math.min(MAX_QUANTITY, item.quantity + 1) } : item))
+        : [...current.items, { productId: product.barcode, name: product.name.slice(0, ITEM_NAME_MAX), quantity: 1 }];
+      return { ...current, items };
+    });
+    setQuery('');
+    setFound([]);
+  };
+  const setQuantity = (index: number, quantity: number) =>
+    setDraft(current => ({ ...current, items: current.items.map((item, at) => (at === index ? { ...item, quantity } : item)) }));
+  const removeItem = (index: number) =>
+    setDraft(current => ({ ...current, items: current.items.filter((_, at) => at !== index) }));
+
+  const needsNote = draft.reason === 'other';
+
+  return (
+    <form className="informes-card informes-enter" onSubmit={event => { event.preventDefault(); onSave(); }} noValidate>
+      <button type="button" className="informes-back" onClick={onCancel}>‹ Cancelar</button>
+      <h2>{draft.id ? 'Editar informe de devolución' : 'Nuevo informe de devolución'}</h2>
+      <label className="informes-field">
+        <span>Tienda</span>
+        <select
+          value={draft.storeId}
+          onChange={event => {
+            const store = sorted.find(item => item.id === event.target.value);
+            setDraft(current => ({ ...current, storeId: store?.id ?? '', storeName: store?.name ?? '' }));
+          }}
+        >
+          <option value="">Elige la tienda</option>
+          {sorted.map(store => <option key={store.id} value={store.id}>{store.name} · {store.municipality}</option>)}
+        </select>
+      </label>
+      {sorted.length === 0 && <p className="informes-hint">Aún no tienes tiendas en el celular. Crea una desde «Visitas».</p>}
+      <label className="informes-field">
+        <span>Fecha</span>
+        <input type="date" max={today} value={draft.reportDate} onChange={event => setDraft(current => ({ ...current, reportDate: event.target.value }))} />
+      </label>
+      <label className="informes-field">
+        <span>Motivo</span>
+        <select value={draft.reason} onChange={event => setDraft(current => ({ ...current, reason: event.target.value as ReturnReason | '' }))}>
+          <option value="">Elige el motivo</option>
+          {RETURN_REASONS.map(reason => <option key={reason} value={reason}>{RETURN_REASON_LABEL[reason]}</option>)}
+        </select>
+      </label>
+
+      <div className="informes-field">
+        <span id="inf-prod-label">Productos devueltos</span>
+        <input
+          type="search" inputMode="search" autoComplete="off" aria-labelledby="inf-prod-label"
+          placeholder="Busca por nombre o código" value={query} onChange={event => setQuery(event.target.value)}
+        />
+        {searching && <small className="informes-hint">Buscando…</small>}
+        {found.length > 0 && (
+          <ul className="informes-results" aria-label="Resultados">
+            {found.map(product => (
+              <li key={product.barcode}>
+                <button type="button" onClick={() => add(product)}><span>{product.name}</span><b aria-hidden="true">+</b></button>
+              </li>
+            ))}
+          </ul>
+        )}
+        {!searching && query.trim().length >= 2 && found.length === 0 && <small className="informes-hint">No hay productos con ese nombre en el catálogo del celular.</small>}
+      </div>
+
+      {draft.items.length > 0 && (
+        <ul className="informes-items informes-items--edit" aria-label="Productos del informe">
+          {draft.items.map((item, index) => (
+            <li key={`${item.productId ?? item.name}-${index}`}>
+              <span className="informes-items__name">{item.name}</span>
+              <div className="informes-stepper">
+                <button type="button" aria-label={`Menos ${item.name}`} disabled={item.quantity <= 1} onClick={() => setQuantity(index, Math.max(1, item.quantity - 1))}>−</button>
+                <input
+                  type="number" inputMode="numeric" min={1} step={1} aria-label={`Cantidad de ${item.name}`}
+                  value={Number.isFinite(item.quantity) ? item.quantity : ''}
+                  onChange={event => setQuantity(index, event.target.value === '' ? Number.NaN : Number(event.target.value))}
+                />
+                <button type="button" aria-label={`Más ${item.name}`} onClick={() => setQuantity(index, Math.min(MAX_QUANTITY, (Number.isFinite(item.quantity) ? item.quantity : 0) + 1))}>+</button>
+              </div>
+              <button type="button" className="informes-remove" aria-label={`Quitar ${item.name}`} onClick={() => removeItem(index)}>✕</button>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      <label className="informes-field">
+        <span>Nota {needsNote ? '(obligatoria)' : '(opcional)'}</span>
+        <textarea maxLength={NOTE_MAX} rows={3} value={draft.note} onChange={event => setDraft(current => ({ ...current, note: event.target.value }))} placeholder={needsNote ? 'Explica el motivo' : 'Detalles de la devolución'} />
+      </label>
+      <p className="informes-hint">No descuenta ni repone inventario: solo avisa a la oficina.</p>
+      {error && <p className="informes-message informes-message--error" role="alert">{error}</p>}
+      <button type="submit" className="informes-btn informes-btn--primary" disabled={busy}>{busy ? 'Guardando…' : 'Guardar informe'}</button>
+    </form>
+  );
+}
