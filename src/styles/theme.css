@@ -270,7 +270,8 @@ body {
   background: var(--bg-base);
   color: var(--text-primary);
   font-size: 14px;
-  line-height: 1.5;
+  line-height: var(--font-line-height, 1.5);
+  letter-spacing: var(--font-letter-spacing, normal);
   -webkit-font-smoothing: antialiased;
 }
 

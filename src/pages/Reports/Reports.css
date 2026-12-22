@@ -196,7 +196,7 @@
 .reports-kpi-value {
   overflow-wrap: anywhere;
   color: var(--text-primary);
-  font-size: clamp(16px, 1.6vw, 21px);
+  font-size: clamp(16px, calc(1.6vw / var(--ui-zoom, 1)), 21px);
   font-weight: 700;
 }
 
@@ -366,7 +366,7 @@
   font-weight: 650;
   text-transform: uppercase;
 }
-.reports-worker-kpis strong { overflow-wrap: anywhere; font-size: clamp(16px, 1.5vw, 21px); }
+.reports-worker-kpis strong { overflow-wrap: anywhere; font-size: clamp(16px, calc(1.5vw / var(--ui-zoom, 1)), 21px); }
 .reports-worker-kpis small { color: var(--text-muted); font-size: 10px; }
 .reports-worker-list { display: flex; flex-direction: column; }
 .reports-worker-row {
@@ -474,7 +474,7 @@
 
 .reports-kpi { gap: 6px; padding: 14px 16px; border-radius: 12px; }
 .reports-kpi-label { text-transform: none; letter-spacing: 0; font-size: 12px; }
-.reports-kpi-value { font-size: clamp(20px, 2vw, 26px); font-variant-numeric: tabular-nums; }
+.reports-kpi-value { font-size: clamp(20px, calc(2vw / var(--ui-zoom, 1)), 26px); font-variant-numeric: tabular-nums; }
 .reports-kpi:first-child { border-color: var(--accent); background: var(--accent); }
 .reports-kpi:first-child .reports-kpi-label,
 .reports-kpi:first-child .reports-kpi-value,
