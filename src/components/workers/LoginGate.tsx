@@ -3,15 +3,18 @@ import brandLogo from '../../assets/mundo-de-sabores-logo.jpg';
 import { canAskPinReset, consumePinReset } from '../../services/driveSync.service';
 import { errorMessage } from '../../utils/audit';
 import { isMobileApp } from '../../utils/mobileMode';
-import { PIN_LENGTH, clearPin, hasPin, savePin, verifyPin } from '../../utils/pin';
+import { PIN_LENGTH, clearPin, hasPin, pinLockRemaining, savePin, verifyPin } from '../../utils/pin';
 import { getWorkerProfile } from '../../utils/workerProfile';
 import { parseWorkerSetup } from '../../utils/workerSetupFile';
 import './LoginGate.css';
 
 /** Fuera más de este tiempo, se vuelve a pedir el PIN. */
 const RELOCK_MS = 5 * 60_000;
-const MAX_TRIES = 5;
-const WAIT_MS = 30_000;
+
+const lockMessage = (ms: number) => {
+  const seconds = Math.ceil(ms / 1000);
+  return `Demasiados intentos. Intenta de nuevo en ${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+};
 const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0', 'back'];
 
 /**
@@ -49,15 +52,19 @@ function PinScreen({ onUnlock }: { onUnlock: () => void }) {
   const [first, setFirst] = useState<string | null>(null);
   const [pin, setPin] = useState('');
   const [error, setError] = useState<string | null>(null);
-  const [tries, setTries] = useState(0);
-  const [waiting, setWaiting] = useState(false);
+  const [remaining, setRemaining] = useState(() => pinLockRemaining());
+  const waiting = remaining > 0;
   const [busy, setBusy] = useState(false);
   const profile = getWorkerProfile();
 
   useEffect(() => {
     if (!waiting) return undefined;
-    const timer = window.setTimeout(() => { setWaiting(false); setTries(0); setError(null); }, WAIT_MS);
-    return () => window.clearTimeout(timer);
+    const timer = window.setInterval(() => {
+      const left = pinLockRemaining();
+      setRemaining(left);
+      if (left <= 0) setError(null);
+    }, 500);
+    return () => window.clearInterval(timer);
   }, [waiting]);
 
   const complete = async (value: string) => {
@@ -80,14 +87,8 @@ function PinScreen({ onUnlock }: { onUnlock: () => void }) {
         return;
       } else {
         navigator.vibrate?.(120);
-        const next = tries + 1;
-        setTries(next);
-        if (next >= MAX_TRIES) {
-          setWaiting(true);
-          setError('Demasiados intentos. Espera 30 segundos.');
-        } else {
-          setError('PIN incorrecto.');
-        }
+        setRemaining(pinLockRemaining());
+        setError('PIN incorrecto.');
       }
     } catch (cause) {
       setError(errorMessage(cause));
@@ -123,8 +124,7 @@ function PinScreen({ onUnlock }: { onUnlock: () => void }) {
     clearPin();
     setCreating(true);
     setFirst(null);
-    setTries(0);
-    setWaiting(false);
+    setRemaining(0);
     setError(null);
   };
 
@@ -150,7 +150,7 @@ function PinScreen({ onUnlock }: { onUnlock: () => void }) {
       <div className="login-gate__dots" role="status" aria-label={`${pin.length} de ${PIN_LENGTH} números`}>
         {Array.from({ length: PIN_LENGTH }, (_, index) => <i key={index} className={index < pin.length ? 'is-on' : ''} />)}
       </div>
-      <p className="login-gate__error" role="alert">{error}</p>
+      <p className="login-gate__error" role="alert">{waiting ? lockMessage(remaining) : error}</p>
       <div className="login-gate__pad">
         {KEYS.map(key => key === '' ? <span key="empty" /> : (
           <button key={key} type="button" onClick={() => press(key)} disabled={busy || waiting} aria-label={key === 'back' ? 'Borrar' : key}>
