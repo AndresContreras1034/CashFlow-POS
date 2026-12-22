@@ -106,13 +106,29 @@ total de cada venta). Las líneas y los pagos se piden al abrir un día en
 | Tiempo del servidor | 468 ms | 340 ms |
 | Abrir el detalle de un día | — | 16 ms |
 
+### Reportes por categoría y por producto (migración 061)
+
+Base inventada de 114.000 ventas / 456.000 líneas en 12 meses, equipo con otras cargas
+(`node scripts/medir-reportes.mjs`; mínimo de 3 corridas; solo sirve comparar antes y después):
+
+| 12 meses | Antes | Después |
+| --- | ---: | ---: |
+| Por categoría | 8,9 s | 6,5 s (−28 %) |
+| Por producto | 6,7 s | 6,5 s (−4 %) |
+
+Qué cambió: una sola pasada por las líneas, suma por variante antes de unir con productos y
+categorías, total vendido directo de `sales`, e índice de cobertura `idx_sale_items_report_cover`
+(la lectura sale ordenada y solo del índice). Los totales son idénticos (pruebas de equivalencia).
+Los índices por sí solos no bastan: con 12 meses se leen todas las ventas, así que el costo está
+en la aritmética numérica del reparto. Bajar de 3 s en este volumen pide otra cosa (p. ej. un
+resumen diario precalculado), que sería una función nueva.
+
 ### Probado y descartado
 
-- **Reportes anuales.** Se reescribieron «por categoría» y «productos más
+- **Reportes anuales (primer intento).** Se reescribieron «por categoría» y «productos más
   vendidos» para leer las líneas una sola vez, con una prueba que daba el mismo
-  dinero al centavo. No fueron más rápidos de forma clara (uno salió peor): el
-  tiempo está en la aritmética exacta del reparto. Se descartó y el cálculo
-  sigue igual.
+  dinero al centavo. No fueron más rápidos de forma clara: el tiempo está en la
+  aritmética exacta del reparto (descuento e IVA por línea).
 - **Restauración en paralelo** (`pg_restore --jobs`): más lenta en este equipo.
   Sobre la base de 5 años, 56–77 s como está ahora y 68–138 s en paralelo.
 

@@ -108,7 +108,7 @@ vendedores × 60 ventas × 5 productos ≈ 1.500 líneas al día, ≈ 135.000 en
   de inventario, copia y restauración medidos y verificados.
 - [x] Importación de jornadas grandes: migración 047 y sin candado por venta
   (rama `rendimiento-pc`, fusionada).
-- [ ] 🟡 Reportes por categoría y por producto pasan de 3 s con 12 meses.
+- [~] 🟡 Reportes por categoría y por producto con 12 meses: −28 % y −4 % (migración 061, `docs/RENDIMIENTO.md`); siguen en varios segundos con 114.000 ventas.
 
 ## 6. Funciones que se pueden agregar
 
