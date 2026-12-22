@@ -51,3 +51,7 @@ etapa2.diff
 # Binarios de PostgreSQL para la base incluida (scripts/fetch-postgres.mjs)
 src-tauri/pgsql/*
 !src-tauri/pgsql/LEEME.md
+
+# Llaves de firma
+*.jks
+*.keystore
