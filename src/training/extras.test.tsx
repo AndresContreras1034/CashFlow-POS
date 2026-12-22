@@ -112,7 +112,7 @@ describe('buscador de ayuda', () => {
   });
 
   it('no ofrece nada de caja ni turnos, y sí lo nuevo del PC', () => {
-    for (const word of ['arqueo', 'turno', 'informe z']) {
+    for (const word of ['arqueo', 'turno', 'tirilla z']) {
       expect(searchHelp(word, 'pc').filter(result => result.kind !== 'term'), word).toEqual([]);
     }
     expect(searchHelp('faltantes pedido hecho', 'pc').find(result => result.kind === 'lesson')?.moduleId).toBe('pc-stock');
