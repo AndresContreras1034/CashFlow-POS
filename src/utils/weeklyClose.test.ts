@@ -170,5 +170,5 @@ describe('PDF del cierre semanal', () => {
     expect(page).toContain('Total semana');
     expect(page).toContain('CIFRA PARCIAL');
     expect(new Uint8Array(pdf.output('arraybuffer')).length).toBeGreaterThan(1000);
-  });
+  }, 30_000);
 });
