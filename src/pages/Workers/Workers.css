@@ -10,37 +10,7 @@
 .workers-header { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 .workers-header h1 { margin: 0; font-size: 22px; }
 .workers-header p { margin: 6px 0 0; color: var(--text-muted); font-size: 13px; }
-.workers-section-nav {
-  display: flex;
-  gap: 6px;
-  overflow-x: auto;
-  border-bottom: 1px solid var(--border);
-}
-.workers-section-tab {
-  position: relative;
-  min-height: 42px;
-  padding: 0 14px;
-  border: 0;
-  background: transparent;
-  color: var(--text-secondary);
-  font: inherit;
-  font-size: 13px;
-  font-weight: 600;
-  white-space: nowrap;
-  cursor: pointer;
-}
-.workers-section-tab:hover { color: var(--text-primary); }
-.workers-section-tab--active { color: var(--accent); }
-.workers-section-tab--active::after {
-  position: absolute;
-  right: 12px;
-  bottom: -1px;
-  left: 12px;
-  height: 2px;
-  background: var(--accent);
-  content: '';
-}
-.workers-section-tab:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; }
+/* Pestañas: estilo en styles/pill-nav.css (.pill-tabs) */
 .workers-team-section,
 .workers-stores-section { display: grid; min-width: 0; gap: 14px; }
 .workers-consolidation-section[hidden] { display: none; }
@@ -374,7 +344,6 @@
 .workers-link-button:focus-visible,
 .workers-import-button:focus-within,
 .workers-close:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
-.workers-section-tab:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; }
 
 @container app-content (max-width: 1050px) {
   .workers-workday-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); }
