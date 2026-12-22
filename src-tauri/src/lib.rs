@@ -23,6 +23,7 @@ use modules::developer::router::*;
 use modules::field_team::handlers::*;
 use modules::inventory::router::*;
 use modules::licensing::router::*;
+use modules::payroll::handlers::*;
 use modules::reports::router::*;
 use modules::sales::router::*;
 use modules::settings::router::*;
@@ -604,6 +605,14 @@ pub fn run() {
             set_field_absence,
             get_workday_board,
             get_worker_sales,
+            get_payroll_settings,
+            save_payroll_settings,
+            list_payroll_profiles,
+            save_payroll_profile,
+            get_payroll_preview,
+            close_payroll,
+            list_payroll_settlements,
+            mark_payroll_paid,
             get_sale,
             list_sales,
             void_sale,
