@@ -57,7 +57,7 @@ const BASE_MODULES: TrainingModule[] = [
       },
       {
         title: 'Tu PIN',
-        body: 'Al entrar creas un PIN de cuatro números y lo repites para confirmarlo. Después la app lo pide cada vez que la abres y cuando vuelves tras más de 5 minutos fuera de ella. Con cinco errores seguidos tienes que esperar 30 segundos.',
+        body: 'Al entrar creas un PIN de cuatro números y lo repites para confirmarlo. Después la app lo pide cada vez que la abres y cuando vuelves tras más de 5 minutos fuera de ella. Con cinco errores seguidos tienes que esperar 30 segundos, y si sigues fallando la espera crece (hasta 15 minutos); se guarda aunque cierres la app.',
         tip: 'Elige cuatro números que solo tú sepas y no los compartas.',
       },
       {
