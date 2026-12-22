@@ -371,7 +371,8 @@ pub fn run() {
     logging::init(developer_state.clone());
 
     tauri::Builder::default()
-        // ==============================================        // Plugins
+        // =====================================================
+        // Plugins
         // =====================================================
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
@@ -615,7 +616,6 @@ pub fn run() {
             set_sale_delivery,
             list_sales_for_delivery,
             get_weekly_deliveries,
-=======
             get_payroll_settings,
             save_payroll_settings,
             list_payroll_profiles,
