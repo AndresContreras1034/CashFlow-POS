@@ -23,7 +23,9 @@ pub fn fake_script_with(batch: bool) -> (String, Arc<Mutex<BTreeMap<String, Stri
 }
 
 /// Igual, y además cuenta las llamadas HTTP recibidas (un `batch` cuenta una).
-pub fn fake_script_counted(batch: bool) -> (String, Arc<Mutex<BTreeMap<String, String>>>, Arc<AtomicUsize>) {
+pub type Files = Arc<Mutex<BTreeMap<String, String>>>;
+
+pub fn fake_script_counted(batch: bool) -> (String, Files, Arc<AtomicUsize>) {
     let calls = Arc::new(AtomicUsize::new(0));
     let counter = calls.clone();
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
