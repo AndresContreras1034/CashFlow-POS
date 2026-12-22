@@ -11,6 +11,7 @@ import type { CustomerOverview } from '../../types/customers';
 import { errorMessage } from '../../utils/audit';
 import { formatDate, formatMoney } from '../../utils/format';
 import './Customers.css';
+import { EmptyState } from '../../components/ui/EmptyState';
 
 const PAGE_SIZE = 20;
 type ActiveFilter = 'active' | 'inactive' | 'all';
@@ -186,18 +187,22 @@ export default function Customers() {
           {!error && !loading && customers.length === 0 && (
             <div className="customers-empty">
               {filtersActive ? (
-                'Ningún cliente coincide con los filtros.'
+                <EmptyState icon="🔎" title="Ningún cliente coincide con los filtros." text="Prueba con otra búsqueda o quita algún filtro." />
               ) : (
-                <>
-                  <p>Aún no hay clientes registrados.</p>
-                  <button
-                    type="button"
-                    className="customers-btn customers-btn-primary"
-                    onClick={() => setDialog({ kind: 'create' })}
-                  >
-                    Registrar el primer cliente
-                  </button>
-                </>
+                <EmptyState
+                  icon="👥"
+                  title="Aún no hay clientes registrados."
+                  text="Registra clientes para llevar sus compras, deudas y ubicación en el mapa."
+                  action={
+                    <button
+                      type="button"
+                      className="customers-btn customers-btn-primary"
+                      onClick={() => setDialog({ kind: 'create' })}
+                    >
+                      Registrar el primer cliente
+                    </button>
+                  }
+                />
               )}
             </div>
           )}

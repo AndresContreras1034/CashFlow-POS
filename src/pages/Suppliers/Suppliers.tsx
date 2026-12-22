@@ -1,5 +1,6 @@
 import { type KeyboardEvent, useCallback, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
+import { useSlidingIndicator } from '../../hooks/useSlidingIndicator';
 import { SupplierDetail } from '../../components/suppliers/SupplierDetail';
 import { SupplierForm } from '../../components/suppliers/SupplierForm';
 import { SupplierCallPanel } from '../../components/suppliers/SupplierCallPanel';
@@ -71,6 +72,7 @@ export default function Suppliers() {
   const view: SupplierView = viewParam === 'call' || viewParam === 'purchases'
     ? viewParam
     : 'directory';
+  const viewTabsRef = useSlidingIndicator<HTMLDivElement>(view);
   const parsedListId = Number(searchParams.get('list'));
   const activeListId = Number.isSafeInteger(parsedListId) && parsedListId > 0
     ? parsedListId
@@ -336,7 +338,8 @@ export default function Suppliers() {
       />
 
       <div
-        className="suppliers-view-tabs"
+        ref={viewTabsRef}
+        className="suppliers-view-tabs pill-tabs"
         role="tablist"
         aria-label="Vista de proveedores"
         onKeyDown={handleViewTabKeyDown}

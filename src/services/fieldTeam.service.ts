@@ -112,3 +112,22 @@ export async function loadWorkdayDay(date: string): Promise<WorkdayExport[]> {
 
 export const getWorkerSales = (months: number): Promise<WorkerSalesRow[]> =>
   invoke('get_worker_sales', { months });
+
+/**
+ * Jornadas resumidas de una semana (lunes–domingo) y de la anterior, con su
+ * marca de «completa», para el cierre semanal. Solo lee.
+ */
+export async function loadWeekBoard(weekStart: string): Promise<{
+  today: string; workdays: { payload: WorkdayExport; complete: boolean }[]; absences: string[];
+}> {
+  const board = await invoke<WorkdayBoard>('get_workday_board', {
+    from: addDays(weekStart, -7),
+    to: addDays(weekStart, 6),
+    summary: true,
+  });
+  return {
+    today: board.today,
+    workdays: board.workdays.map(item => ({ payload: item.payload, complete: item.complete })),
+    absences: board.absences.map(item => `${item.worker_id}|${item.day}`),
+  };
+}
