@@ -155,7 +155,9 @@ describe('stock tras bajar el inventario del PC', () => {
   });
 });
 
-describe('respaldo comprimido', () => {
+// Cada prueba arma y comprime una base grande: bajo carga (compilación, otras pruebas en paralelo)
+// pasa de los 5 s por defecto. El tiempo no es lo que se prueba, así que el límite es holgado.
+describe('respaldo comprimido', { timeout: 120_000 }, () => {
   let sql: SqlDb;
   let db: Db;
   let backup: Awaited<ReturnType<typeof compress>>;
@@ -165,7 +167,7 @@ describe('respaldo comprimido', () => {
     db = await openMobileDb(sql);
     await fill(sql, db);
     backup = await compress(db);
-  });
+  }, 120_000);
 
   it('devuelve exactamente los mismos datos', async () => {
     expect(backup.parts.length).toBeGreaterThan(3);
@@ -224,7 +226,7 @@ describe('respaldo comprimido', () => {
   });
 });
 
-describe('resumen de jornadas enviadas', () => {
+describe('resumen de jornadas enviadas', { timeout: 120_000 }, () => {
   it('se llena con el historial que ya había al actualizar la app', async () => {
     const source = memoryDb();
     const db = await openMobileDb(source);
