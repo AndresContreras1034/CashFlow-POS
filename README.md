@@ -16,6 +16,14 @@ distribution, and commercial exploitation.
 
 ## Project Status and Scope
 
+**Branch note (2026-12-21).** This branch, `desktop-dulceria`, is the distributor's desktop
+**supervision** app: it does not sell and has no cash sessions, shifts, reconciliation, Z reports
+or stocktake in its menus (some of that code remains in the shared code base but is not part of
+the product). Sales arrive from the Android app (branch `movil-dulceria`) through Google Drive;
+the desktop app checks Drive every 30 s and saves workdays from recognized team phones by itself.
+The list below describes the shared code base. Current pending work: `PENDIENTES.md` and
+`../BACKLOG-VIVO-2026-12-21.md`.
+
 The application includes working workflows for inventory, sales, cash management,
 customers, debts, suppliers, reports, stocktakes, backups, settings, auditing, licensing,
 and technical diagnostics. The repository does not establish a completed installer,

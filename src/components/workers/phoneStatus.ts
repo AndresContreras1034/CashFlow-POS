@@ -1,6 +1,6 @@
 import type { PhoneLink } from '../../services/fieldTeam.service';
 
-/** El celular avisa cada 5 minutos con la app abierta; el margen cubre lo que tarda Drive. */
+/** El celular sincroniza cada 60 s con la app abierta; el margen de 12 min cubre lo que tarda Drive. */
 const ONLINE_MS = 12 * 60_000;
 
 export const ago = (ms: number): string => {

@@ -1,3 +1,5 @@
+> **HISTÓRICO:** nota de traspaso del 2026-12-14 (rama entonces llamada `recuperacion-ayer-v1`, hoy `desktop-dulceria`). El estado actual está en `PENDIENTES.md` y en `..\BACKLOG-VIVO-2026-12-21.md`.
+
 # Continuar donde se dejó (2026-12-14)
 
 El trabajo está en `recuperacion-ayer-v1`. Incluye `trabajadores-sin-demo` y
