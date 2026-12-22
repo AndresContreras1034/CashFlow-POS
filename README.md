@@ -1,13 +1,17 @@
-# CashFlow POS
+# CashFlow POS - Desktop
 
 [![Platform](https://img.shields.io/badge/platform-Windows-0078D4?style=for-the-badge&logo=windows&logoColor=white)](#)
 [![Frontend](https://img.shields.io/badge/frontend-React%20%2B%20TypeScript-3178C6?style=for-the-badge&logo=react&logoColor=white)](#technology-stack)
 [![Backend](https://img.shields.io/badge/backend-Rust%20%2B%20Tauri-24C8DB?style=for-the-badge&logo=rust&logoColor=white)](#technology-stack)
 [![Database](https://img.shields.io/badge/database-PostgreSQL-4169E1?style=for-the-badge&logo=postgresql&logoColor=white)](#technology-stack)
 
-CashFlow POS is a Windows desktop point-of-sale and business-management application for
-small retail operations. It combines a React and TypeScript frontend with a Rust/Tauri
-backend and PostgreSQL persistence.
+**CashFlow POS - Desktop (supervision)** is the Windows application the owner of a candy
+distributor uses to **supervise a field sales team**. It does not sell: it imports the workdays
+(sales, visits, return reports, delivery results) that the salespeople's phones send, and it
+manages customers and routes, inventory and sale presentations (box / half box), supplier
+purchases, returns, staff payroll and the weekly agenda that is published back to the phones.
+It combines a React and TypeScript frontend with a Rust/Tauri backend and PostgreSQL
+persistence. The companion Android app lives on branch `movil-dulceria`.
 
 The repository is **source-available but proprietary**. It is publicly readable for
 inspection and evaluation, but it is not distributed under an OSI-approved open-source
