@@ -590,15 +590,15 @@ const BASE_MODULES: TrainingModule[] = [
         tip: 'Si lo que ves no es lo esperado, pulsa «Cancelar»: no se guarda nada.',
       },
       {
-        title: 'Relé en internet (alternativa a Drive)',
-        body: 'En Ajustes → Sincronización eliges por dónde viajan las jornadas: Google Drive (lo predeterminado), el relé en internet o los dos a la vez. Para el relé escribes su dirección (https), pulsas «Probar conexión» y registras este PC con el código de arranque, que solo se usa esa vez y no se guarda. Cada celular nuevo se da de alta con «Nuevo código de celular»: es de un solo uso y caduca en minutos, se muestra una vez y se escribe en el celular. Las jornadas llegan por la misma pantalla «Revisa antes de agregar»; si una llega por Drive y por el relé no se duplica. Si el relé pierde sus datos, está en memoria, su base está por caducar, no responde o llevas el 70 % de los sondeos del día, verás una alerta clara arriba.',
+        title: 'Vincular celulares con un código',
+        body: 'En Ajustes → Sincronización, tras registrar este PC en el relé (la dirección ya viene escrita), los celulares usan Drive y el relé a la vez y nada se duplica. Para un celular nuevo eliges al trabajador y pulsas «Crear código de vinculación»: sale un código que empieza por CFP1. (7 días, hasta 3 celulares). Lo copias y se lo mandas al trabajador por un medio privado; él lo pega en su celular y queda vinculado SOLO, aunque este PC esté apagado: no hay que aceptar nada, sus ventas suben y este PC las importa al volver. Si el código se filtra o ya no lo necesitas, «Revocar» (los celulares ya vinculados siguen funcionando). Si pierden un celular, revócalo en la lista de celulares. Arriba verás alertas claras: relé sin respuesta (desde cuándo), cuota al 70 %, base reiniciada, ventas sin importar, invitación por caducar y celular vinculado.',
         steps: [
-          'Entra a Ajustes → Sincronización y escribe la dirección del relé; pulsa «Probar conexión».',
-          'Escribe el código de arranque y pulsa «Registrar este PC»; luego borra ese código en el servidor.',
-          'Elige «Relé en internet» o «Drive y relé a la vez».',
-          'Pulsa «Nuevo código de celular», escribe el código en el celular del vendedor y revoca el celular si se pierde.',
+          'Ajustes → Sincronización: elige al trabajador y pulsa «Crear código de vinculación».',
+          'Pulsa «Copiar código» y envíaselo por un medio privado (WhatsApp directo).',
+          'En el celular, el trabajador pega el código: queda vinculado y recibe su agenda y configuración.',
+          'Si el código se filtra o el celular se pierde: «Revocar» la invitación o el celular.',
         ],
-        tip: 'Si el relé se reinicia o pierde datos, los celulares reenvían lo que no vieron confirmado y el PC vuelve a publicarles la agenda; pulsa «Entendido» cuando lo hayas revisado.',
+        tip: 'El código se muestra una sola vez y no se guarda: si lo pierdes, revócalo y crea otro. Un trabajador puede tener hasta 3 celulares activos.',
       },
       {
         title: 'Firma y vincular celulares',

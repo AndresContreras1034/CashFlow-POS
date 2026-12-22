@@ -85,6 +85,13 @@ pub async fn after_scan(pool: &PgPool, clean: bool) {
     if epoch_changed {
         on_epoch_changed(pool).await;
     }
+    let watching: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM relay_invitations WHERE revoked_at IS NULL AND expires_at > EXTRACT(EPOCH FROM NOW())::BIGINT)",
+    )
+    .fetch_one(pool)
+    .await
+    .unwrap_or(false);
+    watch_invitations(watching);
     if let Err(error) = register_devices(pool).await {
         tracing::warn!(error = %error, "Relé: no se pudieron dar de alta los celulares");
     }
@@ -112,7 +119,13 @@ pub async fn on_epoch_changed(pool: &PgPool) {
     });
 }
 
+/// Mientras haya invitaciones vigentes, el PC pregunta más seguido por celulares nuevos.
+pub fn watch_invitations(on: bool) {
+    runtime::global().lock().unwrap_or_else(|p| p.into_inner()).watch_invitations = on;
+}
+
 /// Un celular del relé con vendedor aparece en Trabajadores sin esperar su primera jornada.
+/// Los que entraron por invitación se reconocen solos (sin «Aceptar»).
 pub async fn register_devices(pool: &PgPool) -> Result<(), AppError> {
     let devices = {
         let shared = runtime::global();
@@ -130,5 +143,14 @@ pub async fn register_devices(pool: &PgPool) -> Result<(), AppError> {
     if added {
         crate::modules::drive_sync::publish::request_publish(pool, "celular nuevo").await;
     }
+    super::invitations::welcome(pool, &devices).await?;
     Ok(())
+}
+
+/// Tras leer un mensaje del relé, antes de ofrecerlo a la importación: si lo mandó un celular que
+/// entró por invitación, su clave de firma se vincula sola.
+pub async fn before_import(pool: &PgPool, relative_path: &str, bytes: &[u8]) {
+    if super::transport::is_relay_path(relative_path) {
+        super::invitations::accept_workday(pool, relative_path, bytes).await;
+    }
 }

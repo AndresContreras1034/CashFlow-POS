@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
-  describeExpiry, describeQuota, minutesLeft, sortAlerts, validateRelayUrl,
+  DEFAULT_RELAY_URL, describeExpiry, describeInvitationExpiry, describeQuota, looksLikeLinkCode, minutesLeft, sortAlerts,
+  topProblem, validateRelayUrl,
   type RelayAlert,
 } from './relay.service';
 
@@ -34,12 +35,36 @@ describe('relay.service', () => {
 
   it('ordena las alertas rojas primero', () => {
     const alerts: RelayAlert[] = [
-      { code: 'quota_70', level: 'warning', message: 'a' },
-      { code: 'store_memory', level: 'critical', message: 'b' },
-      { code: 'unreachable', level: 'warning', message: 'c' },
+      { code: 'phone_joined', level: 'info', title: 'Celular vinculado', message: 'z' },
+      { code: 'quota_70', level: 'warning', title: 't', message: 'a' },
+      { code: 'store_memory', level: 'critical', title: 't', message: 'b' },
+      { code: 'unreachable', level: 'warning', title: 't', message: 'c' },
     ];
-    expect(sortAlerts(alerts).map(a => a.code)).toEqual(['store_memory', 'quota_70', 'unreachable']);
-    expect(alerts[0].code).toBe('quota_70');
+    expect(sortAlerts(alerts).map(a => a.code)).toEqual(['store_memory', 'quota_70', 'unreachable', 'phone_joined']);
+    expect(alerts[0].code).toBe('phone_joined');
+    // Una novedad no es un problema: no pinta el encabezado.
+    expect(topProblem(alerts)?.code).toBe('store_memory');
+    expect(topProblem([alerts[0]])).toBeNull();
+  });
+
+  it('trae el relé del negocio precargado', () => {
+    expect(validateRelayUrl(DEFAULT_RELAY_URL)).toBeNull();
+  });
+
+  it('cuenta lo que le queda a una invitación', () => {
+    const now = new Date('2026-12-22T12:00:00Z');
+    const at = (seconds: number) => Math.floor(now.getTime() / 1000) + seconds;
+    expect(describeInvitationExpiry(at(7 * 86_400), now)).toBe('Caduca en 7 d 0 h');
+    expect(describeInvitationExpiry(at(3 * 3600 + 5), now)).toBe('Caduca en 3 h');
+    expect(describeInvitationExpiry(at(90), now)).toBe('Caduca en 2 min');
+    expect(describeInvitationExpiry(at(-5), now)).toBe('Caducó');
+  });
+
+  it('reconoce un código de vinculación pegado', () => {
+    expect(looksLikeLinkCode('CFP1.eyJ1IjoiaHR0cHM6Ly94LmNvIiwiYyI6IjdLNE0ifQ')).toBe(true);
+    expect(looksLikeLinkCode('  CFP1.eyJ1IjoiaHR0cHM6Ly94LmNvIiwiYyI6IjdLNE0ifQ ')).toBe(true);
+    expect(looksLikeLinkCode('7K4M-Q9XD')).toBe(false);
+    expect(looksLikeLinkCode('CFP1.corto')).toBe(false);
   });
 
   it('cuenta los minutos que le quedan a un código de alta', () => {

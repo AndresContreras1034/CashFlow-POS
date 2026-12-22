@@ -80,6 +80,7 @@ impl std::fmt::Display for RelayError {
                 "code_invalid" | "code_used" | "code_expired" => write!(f, "El código de arranque no es válido, ya se usó o caducó."),
                 "enrollment_locked" => write!(f, "El relé bloqueó las altas por demasiados intentos fallidos; espera unos minutos."),
                 "quota_exhausted" => write!(f, "El relé agotó su cuota diaria y está en pausa; se reanuda solo (a medianoche UTC). Las jornadas esperan en los celulares."),
+                "device_limit" => write!(f, "Ese trabajador ya tiene el máximo de celulares activos (3). Revoca uno que no use y vuelve a vincular."),
                 "daily_quota" => write!(f, "El celular alcanzó su tope diario de mensajes en el relé."),
                 _ => write!(f, "El relé respondió {status} ({code}): {message}"),
             },

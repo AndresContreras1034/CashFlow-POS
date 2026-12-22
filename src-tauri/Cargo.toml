@@ -86,6 +86,7 @@ rust_xlsxwriter = "0.106.0"
 # Backup: Cifrado, credenciales y SMTP
 # ==========================================
 aes-gcm = { version = "0.10", features = ["stream"] }
+chacha20poly1305 = "0.10"
 argon2 = "0.5"
 zeroize = "1"
 keyring = { version = "3", features = ["windows-native"] }

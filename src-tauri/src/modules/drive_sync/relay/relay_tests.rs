@@ -135,7 +135,7 @@ async fn el_alta_guarda_las_claves_fuera_de_la_base_y_no_guarda_el_codigo(pool: 
     assert!(!wrong.to_string().contains("otro-codigo"));
 
     let status = config::enroll(&pool, secret_store(), relay.url.clone(), BOOT.into()).await.unwrap();
-    assert!(status.enrolled && status.mode == "drive", "Drive sigue siendo el predeterminado");
+    assert!(status.enrolled && status.mode == "relay", "sin Drive configurado, el relé solo; con Drive, ambos");
     let keys = Keys::load(&*secret_store()).unwrap().unwrap();
     let device = status.device_id.clone().unwrap();
     assert_eq!(device, super::wire::device_id_of(&super::wire::signing_key(&keys.ed)));
@@ -815,4 +815,326 @@ async fn cuota_agotada_del_rele_es_una_pausa_sin_falla_ni_alerta_roja(pool: PgPo
     rt(|r| *r = Runtime::default());
     rt(|r| r.poll_gap_override = Some(Duration::ZERO));
     assert_eq!(service::scan_once(None, &pool).await.unwrap().ready, 1);
+}
+
+// ---------------------------------------------------------------------------------------------
+// Invitaciones (contrato 1.2): el celular se vincula solo, sin el PC.
+// ---------------------------------------------------------------------------------------------
+
+use super::invitations;
+use ed25519_dalek::{Signer, SigningKey};
+
+fn new_phone(url: &str, seed: u8) -> (Phone, SigningKey) {
+    let key = super::wire::signing_key(&[seed; 32]);
+    let phone: Phone = std::sync::Arc::new(super::client::RelayClient::new(url, key.clone(), std::sync::Arc::default()).unwrap().as_user());
+    (phone, key)
+}
+
+/// El alta del celular con lo que trae el código de vinculación (`CFP1.…`).
+async fn phone_joins(phone: &Phone, key: &SigningKey, code: &str, name: &str, worker_ref: Option<&str>) -> Result<Value, super::client::RelayError> {
+    let mut body = json!({"code": code, "role": "mobile", "name": name, "public_key": b64(key.verifying_key().as_bytes())});
+    if let Some(worker) = worker_ref {
+        body["worker_ref"] = json!(worker);
+    }
+    phone_call(phone, "POST", "/v1/devices".into(), Some(body.to_string())).await
+}
+
+/// Jornada firmada como la manda el celular: el archivo del contrato `cashflow-signed-workday`.
+fn signed_workday(key: &SigningKey, device: &str, worker: &str, export_id: &str, quantity: i64) -> String {
+    let mut payload = workday(export_id, quantity);
+    payload["source"]["device_id"] = json!(device);
+    payload["worker"]["id"] = json!(worker);
+    let text = serde_json::to_string(&payload).unwrap();
+    json!({
+        "format": "cashflow-signed-workday", "format_version": 1, "algorithm": "ed25519",
+        "public_key": hex::encode(key.verifying_key().to_bytes()),
+        "signature": hex::encode(key.sign(text.as_bytes()).to_bytes()),
+        "payload": text,
+    })
+    .to_string()
+}
+
+async fn require_signature(pool: &PgPool) {
+    crate::modules::sales::workday_devices::set_require_signature(pool, true).await.unwrap();
+}
+
+async fn audit_actions(pool: &PgPool) -> String {
+    sqlx::query_scalar("SELECT COALESCE(string_agg(action || ' ' || summary, ' | '), '') FROM audit_events").fetch_one(pool).await.unwrap()
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn el_celular_se_vincula_solo_aunque_el_pc_este_apagado_y_el_pc_lo_importa_al_volver(pool: PgPool) {
+    let _gate = fresh().await;
+    seed_catalog(&pool).await;
+    let relay = setup(&pool, Mode::Relay).await;
+    require_signature(&pool).await;
+    let invitation = invitations::create(&pool, secret_store(), "w1".into(), None, None).await.unwrap();
+    assert_eq!((invitation.max_uses, invitation.worker_name.as_str()), (3, "Andrés Rojas"));
+    let (url, code, worker) = invitations::parse_link_code(&invitation.link_code).unwrap();
+    assert_eq!((url.as_str(), code.as_str(), worker.as_str()), (relay.url.as_str(), invitation.code.as_str(), "Andrés Rojas"));
+    let days = (invitation.expires_at - chrono::Utc::now().timestamp()) / 86_400;
+    assert!((6..=7).contains(&days), "vigencia de 7 días, salió {days}");
+    // El código no queda en la base ni en la auditoría ni en el registro de peticiones del PC.
+    let dump: String = sqlx::query_scalar("SELECT COALESCE(string_agg(row_to_json(i)::text, ' '), '') FROM relay_invitations i").fetch_one(&pool).await.unwrap();
+    assert!(!dump.contains(&invitation.code) && !audit_actions(&pool).await.contains(&invitation.code));
+
+    // PC APAGADO: el celular se vincula y sube su jornada sin que nadie escanee ni acepte nada.
+    let (phone, key) = new_phone(&relay.url, 21);
+    let joined = phone_joins(&phone, &key, &code, "Celular de Andrés", None).await.unwrap();
+    assert_eq!(joined["status"], "active");
+    let device = joined["device_id"].as_str().unwrap().to_string();
+    let file = signed_workday(&key, "movil-andres", "w1", "exp-inv-1", 2);
+    let message = relay.phone_sends(&device, "workday", "exp-inv-1", &file, false);
+    assert_eq!(sales(&pool).await, 0);
+    assert_eq!(relay.status_of(&message).as_deref(), Some("pending"));
+
+    // El PC vuelve: reconoce el celular, lo vincula a su trabajador, publica y deja importar SIN «Aceptar».
+    let status = service::scan_once(None, &pool).await.unwrap();
+    assert_eq!(status.ready, 1, "{status:?}");
+    let pending = service::fetch_new(&pool).await.unwrap();
+    assert!(pending[0].relative_path.starts_with("jornadas/w1/relay_m_"), "{}", pending[0].relative_path);
+    let paired: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM workday_devices WHERE device_id = 'movil-andres' AND revoked_at IS NULL").fetch_one(&pool).await.unwrap();
+    assert_eq!(paired, 1, "la clave del celular invitado quedó vinculada sola");
+    import_workday_sales(&pool, serde_json::from_str(&pending[0].raw).unwrap()).await.unwrap();
+    assert_eq!((sales(&pool).await, stock(&pool).await), (1, 8));
+    ack(&pool, &pending[0], "processed").await;
+    assert_eq!(relay.status_of(&message).as_deref(), Some("acked"));
+    // Configuración, agenda e inventario ya salieron hacia ese celular.
+    let kinds: Vec<String> = relay.down_messages(&device).into_iter().map(|m| m.kind).collect();
+    assert!(kinds.iter().any(|k| k == "config") && kinds.iter().any(|k| k == "inventory"), "{kinds:?}");
+    // Auditoría y aviso.
+    let audit = audit_actions(&pool).await;
+    assert!(audit.contains("relay_phone_joined") && audit.contains("device_pair"), "{audit}");
+    let alerts = config::status(&pool).await.unwrap().alerts;
+    let joined_alert = alerts.iter().find(|a| a.code == "phone_joined").expect("aviso de celular vinculado");
+    assert_eq!(joined_alert.level, "info");
+    assert!(joined_alert.message.contains("Celular de Andrés"));
+    invitations::dismiss_joined(&pool).await.unwrap();
+    assert!(config::status(&pool).await.unwrap().alerts.iter().all(|a| a.code != "phone_joined"));
+    // Escanear otra vez no lo duplica ni lo vuelve a anunciar.
+    service::scan_once(None, &pool).await.unwrap();
+    let joined_rows: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM relay_invited_devices").fetch_one(&pool).await.unwrap();
+    assert_eq!(joined_rows, 1);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn invitacion_agotada_caducada_revocada_reinstalada_y_limite_por_trabajador(pool: PgPool) {
+    let _gate = fresh().await;
+    seed_catalog(&pool).await;
+    let relay = setup(&pool, Mode::Relay).await;
+    let first = invitations::create(&pool, secret_store(), "w1".into(), Some(7), Some(3)).await.unwrap();
+
+    // Otro trabajador distinto al de la invitación → rechazo.
+    let (thief, thief_key) = new_phone(&relay.url, 30);
+    let mismatch = phone_joins(&thief, &thief_key, &first.code, "Otro", Some("w2")).await.unwrap_err();
+    assert_eq!(mismatch.code(), Some("worker_ref_mismatch"));
+
+    // Tres celulares entran; el mismo celular reinstalado (misma clave) es idempotente y no gasta un uso.
+    let mut ids = Vec::new();
+    for seed in [31u8, 32, 33] {
+        let (phone, key) = new_phone(&relay.url, seed);
+        let reply = phone_joins(&phone, &key, &first.code, &format!("Cel {seed}"), None).await.unwrap();
+        ids.push(reply["device_id"].as_str().unwrap().to_string());
+        if seed == 31 {
+            assert!(phone_joins(&phone, &key, &first.code, "Cel 31", None).await.is_ok(), "reinstalado con la misma clave");
+        }
+    }
+    // Agotada: el cuarto no entra.
+    let (fourth, fourth_key) = new_phone(&relay.url, 34);
+    let exhausted = phone_joins(&fourth, &fourth_key, &first.code, "Cuarto", None).await.unwrap_err();
+    assert_eq!(exhausted.code(), Some("code_used"));
+    // Con otra invitación del mismo trabajador, el límite de 3 celulares activos por trabajador lo frena.
+    let second = invitations::create(&pool, secret_store(), "w1".into(), None, None).await.unwrap();
+    let limited = phone_joins(&fourth, &fourth_key, &second.code, "Cuarto", None).await.unwrap_err();
+    assert_eq!(limited.code(), Some("device_limit"));
+    assert!(limited.to_string().contains("máximo de celulares"), "{limited}");
+
+    // Celular robado: el PC lo revoca y deja de poder usar el relé; los otros siguen.
+    config::revoke(&pool, secret_store(), ids[0].clone()).await.unwrap();
+    // Ya hay lugar: el cuarto entra.
+    assert!(phone_joins(&fourth, &fourth_key, &second.code, "Cuarto", None).await.is_ok());
+
+    // Revocar la invitación: nadie nuevo entra, pero los vinculados siguen activos.
+    let listed = invitations::list(&pool, secret_store()).await.unwrap();
+    assert!(listed.iter().any(|i| i.id == second.id.clone().unwrap() && i.code_masked.as_deref().is_some_and(|m| m.contains("****"))), "{listed:?}");
+    let left = invitations::revoke(&pool, secret_store(), second.id.clone().unwrap()).await.unwrap();
+    assert!(left.iter().all(|i| Some(&i.id) != second.id.as_ref()));
+    let (late, late_key) = new_phone(&relay.url, 35);
+    assert_eq!(phone_joins(&late, &late_key, &second.code, "Tarde", None).await.unwrap_err().code(), Some("code_expired"));
+    let (linked, _) = new_phone(&relay.url, 32);
+    assert_eq!(phone_call(&linked, "GET", "/v1/status".into(), None).await.unwrap()["device"]["status"], "active");
+    // Revocar dos veces no es un error.
+    invitations::revoke(&pool, secret_store(), second.id.clone().unwrap()).await.unwrap();
+
+    // Caducada: el tiempo se acaba aunque no se hubiera revocado.
+    let third = invitations::create(&pool, secret_store(), "w1".into(), Some(1), Some(1)).await.unwrap();
+    relay.state.lock().unwrap().invitations.iter_mut().find(|i| Some(&i.id) == third.id.as_ref()).unwrap().expires_at = 1;
+    let (slow, slow_key) = new_phone(&relay.url, 36);
+    assert_eq!(phone_joins(&slow, &slow_key, &third.code, "Lento", None).await.unwrap_err().code(), Some("code_expired"));
+    // Un código inventado por un tercero tampoco.
+    assert_eq!(phone_joins(&slow, &slow_key, "AAAA-BBBB", "Lento", None).await.unwrap_err().code(), Some("code_invalid"));
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn una_jornada_de_otro_trabajador_o_con_otra_clave_no_se_vincula_sola(pool: PgPool) {
+    let _gate = fresh().await;
+    seed_catalog(&pool).await;
+    sqlx::query("INSERT INTO field_workers (id, name) VALUES ('w2', 'Carla')").execute(&pool).await.unwrap();
+    let relay = setup(&pool, Mode::Relay).await;
+    require_signature(&pool).await;
+    let invitation = invitations::create(&pool, secret_store(), "w1".into(), None, None).await.unwrap();
+    let (phone, key) = new_phone(&relay.url, 41);
+    let device = phone_joins(&phone, &key, &invitation.code, "Celular", None).await.unwrap()["device_id"].as_str().unwrap().to_string();
+
+    // 1. Firma una jornada que dice ser de OTRO trabajador.
+    relay.phone_sends(&device, "workday", "exp-otro", &signed_workday(&key, "movil-x", "w2", "exp-otro", 1), false);
+    // 2. Firma con una clave que NO es la del celular que la subió.
+    let impostor = super::wire::signing_key(&[77u8; 32]);
+    relay.phone_sends(&device, "workday", "exp-clave", &signed_workday(&impostor, "movil-y", "w1", "exp-clave", 1), false);
+    service::scan_once(None, &pool).await.unwrap();
+    let files = service::fetch_new(&pool).await.unwrap();
+    assert_eq!(files.len(), 2);
+    for file in &files {
+        let error = import_workday_sales(&pool, serde_json::from_str(&file.raw).unwrap()).await.unwrap_err();
+        assert!(error.detail().contains("no está vinculado"), "{}", error.detail());
+    }
+    assert_eq!(sales(&pool).await, 0);
+    assert!(audit_actions(&pool).await.contains("relay_invited_workday_mismatch"));
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn con_el_rele_caido_o_viejo_la_invitacion_falla_en_claro_y_no_se_pierde_nada(pool: PgPool) {
+    let _gate = fresh().await;
+    seed_catalog(&pool).await;
+    let relay = setup(&pool, Mode::Relay).await;
+    relay.state.lock().unwrap().fail_next = 10;
+    let error = invitations::create(&pool, secret_store(), "w1".into(), None, None).await.unwrap_err().to_string();
+    assert!(error.contains("el relé no responde") && error.contains("No se perdió nada"), "{error}");
+    let saved: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM relay_invitations").fetch_one(&pool).await.unwrap();
+    assert_eq!(saved, 0);
+    // Trabajador inexistente o dado de baja: ni se llama al relé.
+    assert!(invitations::create(&pool, secret_store(), "nadie".into(), None, None).await.is_err());
+    sqlx::query("UPDATE field_workers SET is_active = FALSE WHERE id = 'w1'").execute(&pool).await.unwrap();
+    assert!(invitations::create(&pool, secret_store(), "w1".into(), None, None).await.unwrap_err().to_string().contains("dado de baja"));
+    sqlx::query("UPDATE field_workers SET is_active = TRUE WHERE id = 'w1'").execute(&pool).await.unwrap();
+    // Relé todavía en contrato 1.1: ignora los campos nuevos; se avisa en lugar de entregar un código que no sirve.
+    relay.state.lock().unwrap().fail_next = 0;
+    rt(|r| *r = Runtime::default());
+    rt(|r| r.poll_gap_override = Some(Duration::ZERO));
+    relay.state.lock().unwrap().contract_11 = true;
+    let old = invitations::create(&pool, secret_store(), "w1".into(), None, None).await.unwrap_err().to_string();
+    assert!(old.contains("contrato 1.2"), "{old}");
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn al_registrar_el_pc_el_transporte_pasa_a_ambos_o_al_rele_y_la_direccion_viene_precargada(pool: PgPool) {
+    let _gate = fresh().await;
+    let status = config::status(&pool).await.unwrap();
+    assert_eq!((status.mode.as_str(), status.enrolled), ("drive", false), "sin relé, Drive como siempre");
+    assert_eq!(status.default_url, "https://rele.toonkirby01.workers.dev");
+    // Con Drive configurado → ambos.
+    let (drive_url, _files) = fake_script();
+    sqlx::query("UPDATE drive_sync_settings SET remote_url = $1 WHERE id = 1").bind(&drive_url).execute(&pool).await.unwrap();
+    let relay = FakeRelay::start(BOOT);
+    let enrolled = config::enroll(&pool, secret_store(), relay.url.clone(), BOOT.into()).await.unwrap();
+    assert_eq!(enrolled.mode, "both");
+    // Quien eligió el relé solo no se pisa al volver a registrar.
+    config::set_mode(&pool, Mode::Relay).await.unwrap();
+    config::enroll(&pool, secret_store(), relay.url.clone(), BOOT.into()).await.unwrap();
+    assert_eq!(config::status(&pool).await.unwrap().mode, "relay");
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn alertas_del_rele_dicen_desde_cuando_y_que_hacer(pool: PgPool) {
+    let _gate = fresh().await;
+    seed_catalog(&pool).await;
+    let relay = setup(&pool, Mode::Relay).await;
+    // Relé caído: desde cuándo y qué hacer.
+    sqlx::query("UPDATE drive_sync_settings SET relay_fail_streak = 4, relay_last_ok_at = NOW() - INTERVAL '25 minutes', relay_last_error = 'sin conexión'").execute(&pool).await.unwrap();
+    let alerts = config::status(&pool).await.unwrap().alerts;
+    let down = alerts.iter().find(|a| a.code == "unreachable").unwrap();
+    assert!(down.message.contains("desde las") && down.message.contains("hace 25 min") && down.message.contains("Qué hacer"), "{}", down.message);
+    assert_eq!(down.title, "Relé sin respuesta");
+    sqlx::query("UPDATE drive_sync_settings SET relay_fail_streak = 0, relay_last_error = NULL").execute(&pool).await.unwrap();
+    // Base reiniciada.
+    sqlx::query("UPDATE drive_sync_settings SET relay_epoch_alert = TRUE").execute(&pool).await.unwrap();
+    assert!(config::status(&pool).await.unwrap().alerts.iter().any(|a| a.code == "epoch_changed" && a.level == "critical"));
+    sqlx::query("UPDATE drive_sync_settings SET relay_epoch_alert = FALSE").execute(&pool).await.unwrap();
+    // Ventas esperando / fallidas.
+    let phone = relay.add_phone("Andrés", Some("w1"), None);
+    relay.phone_sends(&phone, "workday", "exp-esp", &serde_json::to_string(&workday("exp-esp", 1)).unwrap(), false);
+    service::scan_once(None, &pool).await.unwrap();
+    assert!(config::status(&pool).await.unwrap().alerts.iter().all(|a| a.code != "workdays_waiting"), "recién llegada: aún no es un aviso");
+    sqlx::query("UPDATE drive_sync_files SET first_seen_at = NOW() - INTERVAL '2 hours'").execute(&pool).await.unwrap();
+    assert!(config::status(&pool).await.unwrap().alerts.iter().any(|a| a.code == "workdays_waiting" && a.level == "warning"));
+    sqlx::query("UPDATE drive_sync_files SET state = 'error'").execute(&pool).await.unwrap();
+    assert!(config::status(&pool).await.unwrap().alerts.iter().any(|a| a.code == "workdays_failed" && a.level == "critical"));
+    // Invitación por caducar (sin celulares vinculados todavía).
+    let invitation = invitations::create(&pool, secret_store(), "w1".into(), Some(1), Some(1)).await.unwrap();
+    // Una invitación de 1 día ya está «por caducar»; la de 7 días no lo estaría hasta el último día.
+    sqlx::query("UPDATE relay_invitations SET expires_at = EXTRACT(EPOCH FROM NOW())::BIGINT + 3 * 3600").execute(&pool).await.unwrap();
+    let expiring = config::status(&pool).await.unwrap().alerts;
+    let alert = expiring.iter().find(|a| a.code.starts_with("invitation_expiring")).expect("invitación por caducar");
+    assert!(alert.message.contains("Andrés Rojas") && alert.message.contains("Qué hacer"), "{}", alert.message);
+    // Si alguien ya la usó, el aviso se va.
+    sqlx::query("INSERT INTO relay_invited_devices (device_id, worker_id, name, invitation_id, notice_dismissed) VALUES ('d1', 'w1', 'X', $1, TRUE)")
+        .bind(invitation.id.unwrap()).execute(&pool).await.unwrap();
+    assert!(config::status(&pool).await.unwrap().alerts.iter().all(|a| !a.code.starts_with("invitation_expiring")));
+}
+
+// ---------------------------------------------------------------------------------------------
+// Prueba de integración del flujo de invitaciones contra el servidor LOCAL del relé (contrato 1.2).
+//
+//   cd rele-render && git switch cloudflare-1-2 && PORT=8099 OFFICE_BOOTSTRAP_CODE=<≥20 caracteres> node src/server.ts
+//   RELE_LOCAL_URL=http://127.0.0.1:8099 RELE_LOCAL_BOOT=<mismo código> \
+//     node scripts/probar-bd.mjs --lib invitacion_contra_el_servidor_real -- --ignored
+//
+// Crear invitación → el celular se vincula solo con el código `CFP1.…` → su jornada se importa sin
+// «Aceptar» → revocar la invitación → el celular ya vinculado sigue activo. NUNCA contra producción.
+// ---------------------------------------------------------------------------------------------
+
+#[sqlx::test(migrations = "./migrations")]
+#[ignore = "necesita el servidor local del relé 1.2 (RELE_LOCAL_URL y RELE_LOCAL_BOOT)"]
+async fn invitacion_contra_el_servidor_real(pool: PgPool) {
+    let (Ok(url), Ok(boot)) = (std::env::var("RELE_LOCAL_URL"), std::env::var("RELE_LOCAL_BOOT")) else {
+        panic!("faltan RELE_LOCAL_URL y RELE_LOCAL_BOOT");
+    };
+    assert!(url.starts_with("http://127.0.0.1") || url.starts_with("http://localhost"), "solo contra el servidor local, no producción");
+    let _gate = fresh().await;
+    seed_catalog(&pool).await;
+    config::enroll(&pool, secret_store(), url.clone(), boot).await.unwrap();
+    config::set_mode(&pool, Mode::Relay).await.unwrap();
+    require_signature(&pool).await;
+
+    // 1. Crear la invitación.
+    let invitation = invitations::create(&pool, secret_store(), "w1".into(), None, None).await.unwrap();
+    assert!(invitation.link_code.starts_with("CFP1."));
+    assert!(invitations::list(&pool, secret_store()).await.unwrap().iter().any(|i| Some(&i.id) == invitation.id.as_ref()));
+
+    // 2. El celular se vincula solo con lo que trae el código (sin que el PC haga nada).
+    let (u, c, _w) = invitations::parse_link_code(&invitation.link_code).unwrap();
+    assert_eq!(u, url);
+    let (phone, key) = new_phone(&u, 51);
+    let joined = phone_joins(&phone, &key, &c, "Celular de prueba", None).await.unwrap();
+    assert_eq!(joined["status"], "active");
+    let device = joined["device_id"].as_str().unwrap().to_string();
+    let file = signed_workday(&key, "movil-prueba", "w1", "exp-real-inv-1", 1);
+    let sent = phone_call(&phone, "POST", "/v1/outbox".into(), Some(json!({"kind": "workday", "export_id": "exp-real-inv-1", "encrypted": false, "body": file}).to_string())).await.unwrap();
+    assert_eq!(sent["status"], "pending");
+
+    // 3. El PC importa la jornada sin «Aceptar este celular».
+    assert_eq!(service::scan_once(None, &pool).await.unwrap().ready, 1);
+    let pending = service::fetch_new(&pool).await.unwrap();
+    import_workday_sales(&pool, serde_json::from_str(&pending[0].raw).unwrap()).await.unwrap();
+    ack(&pool, &pending[0], "processed").await;
+    assert_eq!(stock(&pool).await, 9);
+    let phones = config::phones(&pool, secret_store()).await.unwrap();
+    let mine = phones.iter().find(|p| p.device_id == device).unwrap();
+    assert_eq!((mine.status.as_str(), mine.worker_ref.as_deref()), ("active", Some("w1")));
+
+    // 4. Revocar la invitación: nadie más entra, el celular vinculado sigue activo.
+    invitations::revoke(&pool, secret_store(), invitation.id.clone().unwrap()).await.unwrap();
+    let (late, late_key) = new_phone(&u, 52);
+    assert!(phone_joins(&late, &late_key, &c, "Tarde", None).await.is_err());
+    assert_eq!(phone_call(&phone, "GET", "/v1/status".into(), None).await.unwrap()["device"]["status"], "active");
 }

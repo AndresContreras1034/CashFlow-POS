@@ -294,6 +294,7 @@ async fn scan_candidates(
                 }
             }
         };
+        super::relay::sync::before_import(pool, &entry.relative_path, &bytes).await;
         let _ = tokio::fs::write(inbox.join(format!("{sha}.json")), &bytes).await;
         sqlx::query(
             "INSERT INTO drive_sync_files (relative_path, sha256, state) VALUES ($1, $2, 'ready')

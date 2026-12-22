@@ -2,7 +2,7 @@
 //! siendo el predeterminado. Contrato: `rele-render/docs/CONTRATO.md`.
 //!
 //! * `wire`      firma de peticiones (cadena canónica) y base64url.
-//! * `aead`      ChaCha20-Poly1305; `envelope` sobre cifrado X25519 + HKDF.
+//! * `aead`      ChaCha20-Poly1305 (RustCrypto); `envelope` sobre cifrado X25519 + HKDF.
 //! * `runtime`   tope diario, retroceso, reloj calibrado, cursor.
 //! * `client`    HTTP firmado. `secrets` claves en el Administrador de credenciales.
 //! * `config`    ajustes, alta del PC, códigos de celular, revocación, rotación, alertas.
@@ -14,6 +14,7 @@ pub mod client;
 pub mod config;
 pub mod envelope;
 pub mod handlers;
+pub mod invitations;
 pub mod publish;
 pub mod runtime;
 pub mod secrets;

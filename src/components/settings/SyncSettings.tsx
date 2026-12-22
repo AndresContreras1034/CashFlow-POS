@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { ToastData } from '../ui/Toast';
 import { runIfConfirmed } from '../../utils/confirm';
+import { listFieldWorkers, type FieldWorker } from '../../services/fieldTeam.service';
 import {
-  clearRelay, describeExpiry, describeQuota, dismissRelayEpochAlert, enrollRelay, getRelayPhones, getRelayStatus,
-  issueRelayCode, minutesLeft, revokeRelayPhone, rotateRelayKeys, saveRelayUrl, setTransportMode, sortAlerts,
-  testRelay, TRANSPORT_LABELS, validateRelayUrl,
-  type IssuedCode, type RelayPhone, type RelayStatus, type TransportMode,
+  clearRelay, createInvitation, DEFAULT_RELAY_URL, describeExpiry, describeInvitationExpiry, describeQuota,
+  dismissJoinedPhones, dismissRelayEpochAlert, enrollRelay, getRelayPhones, getRelayStatus, issueRelayCode,
+  listInvitations, minutesLeft, revokeInvitation, revokeRelayPhone, rotateRelayKeys, saveRelayUrl, setTransportMode,
+  sortAlerts, testRelay, TRANSPORT_LABELS, validateRelayUrl,
+  type CreatedInvitation, type IssuedCode, type RelayInvitation, type RelayPhone, type RelayStatus, type TransportMode,
 } from '../../services/relay.service';
 import './SyncSettings.css';
 
@@ -17,9 +19,9 @@ const text = (cause: unknown) => (cause instanceof Error ? cause.message : Strin
 const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString('es-CO', { dateStyle: 'short', timeStyle: 'short' }) : '—');
 
 const MODES: { id: TransportMode; hint: string }[] = [
-  { id: 'drive', hint: 'Los celulares dejan sus jornadas en Google Drive. Es lo de siempre.' },
-  { id: 'relay', hint: 'Los celulares usan el relé en internet. Drive no se toca.' },
-  { id: 'both', hint: 'Se reciben jornadas por los dos medios; si una llega por ambos, no se duplica.' },
+  { id: 'both', hint: 'Se reciben jornadas por los dos medios y, si una llega por ambos, no se duplica. Es lo que queda al registrar este PC en el relé.' },
+  { id: 'drive', hint: 'Los celulares dejan sus jornadas en Google Drive. Es lo de siempre y lo que rige mientras no registres el relé.' },
+  { id: 'relay', hint: 'Los celulares usan solo el relé en internet. Drive no se toca.' },
 ];
 
 /**
@@ -30,7 +32,12 @@ const MODES: { id: TransportMode; hint: string }[] = [
 export function SyncSettings({ onToast }: Props) {
   const [status, setStatus] = useState<RelayStatus | null>(null);
   const [phones, setPhones] = useState<RelayPhone[]>([]);
-  const [url, setUrl] = useState('');
+  const [url, setUrl] = useState(DEFAULT_RELAY_URL);
+  const [workers, setWorkers] = useState<FieldWorker[]>([]);
+  const [workerId, setWorkerId] = useState('');
+  const [invitation, setInvitation] = useState<CreatedInvitation | null>(null);
+  const [invitations, setInvitations] = useState<RelayInvitation[]>([]);
+  const [copied, setCopied] = useState(false);
   const [bootstrap, setBootstrap] = useState('');
   const [label, setLabel] = useState('');
   const [issued, setIssued] = useState<IssuedCode | null>(null);
@@ -43,7 +50,8 @@ export function SyncSettings({ onToast }: Props) {
     try {
       const next = await getRelayStatus();
       setStatus(next);
-      setUrl(current => (current === '' ? next.url ?? '' : current));
+      // Mientras el administrador no haya cambiado la dirección, se muestra la guardada (o la del negocio).
+      setUrl(current => (current === '' || current === DEFAULT_RELAY_URL ? next.url ?? next.defaultUrl ?? DEFAULT_RELAY_URL : current));
     } catch (cause) {
       setProblem(text(cause));
     }
@@ -70,6 +78,19 @@ export function SyncSettings({ onToast }: Props) {
       return;
     }
     void getRelayPhones().then(setPhones).catch(() => undefined);
+  }, [status?.enrolled, status?.deviceId]);
+
+  useEffect(() => {
+    if (!status?.enrolled) {
+      setInvitations([]);
+      return;
+    }
+    void listFieldWorkers().then(list => {
+      const active = list.filter(worker => worker.is_active);
+      setWorkers(active);
+      setWorkerId(current => current || active[0]?.id || '');
+    }).catch(() => undefined);
+    void listInvitations().then(setInvitations).catch(() => undefined);
   }, [status?.enrolled, status?.deviceId]);
 
   const run = async (name: string, action: () => Promise<void>) => {
@@ -128,6 +149,33 @@ export function SyncSettings({ onToast }: Props) {
     setLabel('');
   });
 
+  const newInvitation = () => run('invitation', async () => {
+    if (!workerId) throw new Error('Elige el trabajador al que le vas a vincular el celular.');
+    setInvitation(await createInvitation(workerId));
+    setCopied(false);
+    setInvitations(await listInvitations());
+    setNow(new Date());
+  });
+
+  const copyInvitation = async () => {
+    if (!invitation) return;
+    try {
+      await navigator.clipboard.writeText(invitation.linkCode);
+      setCopied(true);
+    } catch {
+      setProblem('No se pudo copiar solo: selecciona el código y cópialo con Ctrl+C.');
+    }
+  };
+
+  const cancelInvitation = (item: RelayInvitation) => runIfConfirmed(
+    `¿Revocar el código de vinculación de «${item.workerName ?? item.workerId ?? 'este trabajador'}»? Dejará de servir para vincular celulares nuevos. Los celulares que ya se vincularon con él siguen funcionando.`,
+    () => run('revoke-invitation', async () => {
+      setInvitations(await revokeInvitation(item.id));
+      if (invitation?.id === item.id) setInvitation(null);
+      onToast('Código de vinculación revocado', 'success');
+    }),
+  );
+
   const revoke = (phone: RelayPhone) => runIfConfirmed(
     `¿Revocar el celular «${phone.name}»? Dejará de poder enviar y recibir. Sus jornadas ya guardadas en el relé siguen disponibles. Para reactivarlo, usa «Nuevo código de celular» y que el celular repita el alta con la misma clave.`,
     () => run('revoke', async () => {
@@ -155,6 +203,7 @@ export function SyncSettings({ onToast }: Props) {
   );
 
   const dismissEpoch = () => run('epoch', async () => setStatus(await dismissRelayEpochAlert()));
+  const dismissJoined = () => run('joined', async () => setStatus(await dismissJoinedPhones()));
 
   const alerts = status ? sortAlerts(status.alerts) : [];
   const expiry = status ? describeExpiry(status, now) : null;
@@ -164,16 +213,19 @@ export function SyncSettings({ onToast }: Props) {
     <section className="settings-section sync-settings" aria-label="Sincronización con los celulares">
       <h2 className="settings-section-title">Sincronización</h2>
       <p className="settings-hint">
-        Elige por dónde viajan las jornadas y la configuración entre los celulares y este PC. Google Drive sigue siendo
-        lo predeterminado: no cambia nada hasta que elijas otra cosa.
+        Elige por dónde viajan las jornadas y la configuración entre los celulares y este PC. Mientras no registres el
+        relé sigue todo como siempre, con Google Drive; al registrarlo, se usan los dos medios a la vez.
       </p>
 
       {alerts.length > 0 && (
         <ul className="sync-alerts" aria-label="Alertas del relé">
           {alerts.map(alert => (
             <li key={alert.code} className={`sync-alert sync-alert--${alert.level}`} role={alert.level === 'critical' ? 'alert' : 'status'}>
-              <strong>{alert.level === 'critical' ? 'Atención' : 'Aviso'}</strong>
+              <strong>{alert.title || (alert.level === 'critical' ? 'Atención' : 'Aviso')}</strong>
               <span>{alert.message}</span>
+              {alert.code === 'phone_joined' && (
+                <button type="button" className="btn" disabled={busy !== null} onClick={() => void dismissJoined()}>Entendido</button>
+              )}
               {alert.code === 'epoch_changed' && (
                 <button type="button" className="btn" disabled={busy !== null} onClick={() => void dismissEpoch()}>Entendido</button>
               )}
@@ -193,7 +245,7 @@ export function SyncSettings({ onToast }: Props) {
               onChange={() => void changeMode(mode.id)}
             />
             <span>
-              <strong>{TRANSPORT_LABELS[mode.id]}{mode.id === 'drive' ? ' (predeterminado)' : ''}</strong>
+              <strong>{TRANSPORT_LABELS[mode.id]}{mode.id === 'both' ? ' (recomendado)' : ''}</strong>
               <small>{mode.hint}</small>
             </span>
           </label>
@@ -210,7 +262,7 @@ export function SyncSettings({ onToast }: Props) {
           className="form-input"
           type="url"
           autoComplete="off"
-          placeholder="https://mi-rele.onrender.com"
+          placeholder={DEFAULT_RELAY_URL}
           value={url}
           onChange={event => setUrl(event.target.value)}
         />
@@ -259,6 +311,54 @@ export function SyncSettings({ onToast }: Props) {
           </dl>
           {status.lastError && <p className="sync-field-error">{status.lastError}</p>}
 
+          <h3 className="sync-subtitle">Vincular un celular con un código</h3>
+          <p className="settings-hint">
+            Crea un código para el trabajador y pégalo en su celular. El celular queda vinculado solo, aunque este PC esté
+            apagado: no hay que aceptar nada. Sirve hasta para 3 celulares del mismo trabajador y dura 7 días.
+          </p>
+          <div className="settings-inline-field">
+            <select
+              className="form-input"
+              aria-label="Trabajador del código de vinculación"
+              value={workerId}
+              onChange={event => setWorkerId(event.target.value)}
+            >
+              {workers.length === 0 && <option value="">Aún no hay trabajadores activos</option>}
+              {workers.map(worker => <option key={worker.id} value={worker.id}>{worker.name}</option>)}
+            </select>
+            <button type="button" className="btn btn-primary" disabled={busy !== null || !workerId} onClick={() => void newInvitation()}>
+              {busy === 'invitation' ? 'Creando…' : 'Crear código de vinculación'}
+            </button>
+          </div>
+          {invitation && (
+            <div className="sync-code sync-link" role="status">
+              <strong>Código de vinculación de {invitation.workerName}</strong>
+              <textarea className="form-input sync-link-value" readOnly rows={3} aria-label="Código de vinculación" value={invitation.linkCode} onFocus={event => event.currentTarget.select()} />
+              <div className="sync-row">
+                <button type="button" className="btn btn-primary" onClick={() => void copyInvitation()}>{copied ? 'Copiado' : 'Copiar código'}</button>
+                <button type="button" className="btn" onClick={() => setInvitation(null)}>Ocultar</button>
+              </div>
+              <small>
+                {describeInvitationExpiry(invitation.expiresAt, now)} · hasta {invitation.maxUses} celular(es). En el celular: Ajustes →
+                Vincular con código → pegar. Envíaselo por un medio privado (WhatsApp directo): quien lo tenga puede vincular un celular.
+                No se vuelve a mostrar; si lo pierdes, revócalo y crea otro.
+              </small>
+            </div>
+          )}
+          {invitations.length > 0 && (
+            <ul className="sync-phones" aria-label="Códigos de vinculación vigentes">
+              {invitations.map(item => (
+                <li key={item.id}>
+                  <div>
+                    <strong>{item.workerName ?? item.workerId ?? 'Sin trabajador'}</strong>
+                    <small>{describeInvitationExpiry(item.expiresAt, now)} · usado {item.uses} de {item.maxUses}{item.codeMasked ? ` · ${item.codeMasked}` : ''}</small>
+                  </div>
+                  <button type="button" className="btn" disabled={busy !== null} onClick={() => void cancelInvitation(item)}>Revocar</button>
+                </li>
+              ))}
+            </ul>
+          )}
+
           <h3 className="sync-subtitle">Celulares</h3>
           <div className="settings-inline-field">
             <input
@@ -266,12 +366,12 @@ export function SyncSettings({ onToast }: Props) {
               type="text"
               maxLength={60}
               placeholder="Nombre del vendedor (opcional)"
-              aria-label="Nombre para el código de alta"
+              aria-label="Nombre para el código corto"
               value={label}
               onChange={event => setLabel(event.target.value)}
             />
             <button type="button" className="btn btn-primary" disabled={busy !== null} onClick={() => void newCode()}>
-              Nuevo código de celular
+              Código corto de un solo uso (avanzado)
             </button>
           </div>
           {issued && (

@@ -25,6 +25,7 @@ pub const WARM_FOR: Duration = Duration::from_secs(10 * 60);
 pub const TIMEOUT_COLD: Duration = Duration::from_secs(90);
 pub const TIMEOUT_WARM: Duration = Duration::from_secs(30);
 const BODY_CACHE_MAX: usize = 24;
+const SENDERS_MAX: usize = 1000;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ReqKind {
@@ -51,7 +52,7 @@ pub struct StoreInfo {
     pub expires_at: Option<i64>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct DeviceInfo {
     pub device_id: String,
     pub name: String,
@@ -60,6 +61,22 @@ pub struct DeviceInfo {
     pub status: String,
     pub enc_public_key: Option<String>,
     pub last_seen_at: Option<i64>,
+    /// Contrato 1.2: `code` (código de un solo uso) o `invitation` (código de vinculación).
+    pub enrolled_via: Option<String>,
+    pub invitation_id: Option<String>,
+    pub worker_name: Option<String>,
+    /// El relé lo dejó activo por invitación: el PC no tiene que aceptarlo.
+    pub approved_by_office: bool,
+    pub enrolled_at: Option<i64>,
+    /// Clave pública Ed25519 (base64url), si el relé la entrega.
+    pub public_key: Option<String>,
+}
+
+impl DeviceInfo {
+    /// Entró con un código de vinculación (invitación) y quedó aprobado sin pasar por el PC.
+    pub fn by_invitation(&self) -> bool {
+        self.approved_by_office && self.enrolled_via.as_deref() == Some("invitation")
+    }
 }
 
 #[derive(Debug, Default)]
@@ -97,6 +114,10 @@ pub struct Runtime {
     pub poll_gap_override: Option<Duration>,
     pub devices_gap_override: Option<Duration>,
     bodies: VecDeque<(String, Vec<u8>)>,
+    /// Quién envió cada mensaje reciente (id del mensaje → id del dispositivo).
+    senders: VecDeque<(String, String)>,
+    /// Hay invitaciones vigentes: la lista de celulares se refresca más seguido para vincularlos pronto.
+    pub watch_invitations: bool,
 }
 
 impl Runtime {
@@ -250,6 +271,20 @@ impl Runtime {
 
     pub fn forget_body(&mut self, id: &str) {
         self.bodies.retain(|(known, _)| known != id);
+    }
+
+    pub fn remember_sender(&mut self, message_id: &str, device_id: &str) {
+        if self.senders.iter().any(|(m, _)| m == message_id) {
+            return;
+        }
+        self.senders.push_back((message_id.to_string(), device_id.to_string()));
+        while self.senders.len() > SENDERS_MAX {
+            self.senders.pop_front();
+        }
+    }
+
+    pub fn sender_of(&self, message_id: &str) -> Option<String> {
+        self.senders.iter().find(|(m, _)| m == message_id).map(|(_, d)| d.clone())
     }
 }
 

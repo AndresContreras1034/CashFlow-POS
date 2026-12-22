@@ -27,6 +27,8 @@ pub const FILE_PREFIX: &str = "relay_";
 const PAGE_LIMIT: u32 = 200;
 const MAX_PAGES: usize = 5;
 const DEVICES_EVERY: Duration = Duration::from_secs(600);
+/// Con invitaciones vigentes se pregunta por celulares nuevos cada minuto.
+const DEVICES_WATCHING: Duration = Duration::from_secs(60);
 /// Si un celular nuevo aparece entre dos refrescos, la lista se vuelve a pedir, pero no más seguido.
 const DEVICES_MIN_GAP: Duration = Duration::from_secs(10);
 
@@ -141,11 +143,15 @@ impl RelayTransport {
         }
         client.runtime().lock().unwrap_or_else(|p| p.into_inner()).candidate_since = Some(cursor);
 
-        if items.is_empty() {
+        let watching = client.runtime().lock().unwrap_or_else(|p| p.into_inner()).watch_invitations;
+        if items.is_empty() && !watching {
             return Ok(Vec::new());
         }
         self.refresh_devices_if_needed(&items);
-        let rt = client.runtime().lock().unwrap_or_else(|p| p.into_inner());
+        if items.is_empty() {
+            return Ok(Vec::new());
+        }
+        let mut rt = client.runtime().lock().unwrap_or_else(|p| p.into_inner());
         let mut entries = Vec::new();
         for item in &items {
             if item.get("kind").and_then(Value::as_str) != Some("workday") {
@@ -158,6 +164,7 @@ impl RelayTransport {
             ) else {
                 continue;
             };
+            rt.remember_sender(id, device);
             let worker_ref = rt.device(device).and_then(|d| d.worker_ref.clone());
             entries.push(RemoteEntry {
                 relative_path: virtual_path(&folder_for(worker_ref.as_deref(), device), id, export_id),
@@ -175,7 +182,7 @@ impl RelayTransport {
         let needs = {
             let rt = client.runtime().lock().unwrap_or_else(|p| p.into_inner());
             let unknown = items.iter().any(|i| i.get("device_id").and_then(Value::as_str).is_some_and(|d| rt.device(d).is_none()));
-            rt.devices_stale(now, DEVICES_EVERY) || (unknown && rt.devices_stale(now, DEVICES_MIN_GAP))
+            rt.devices_stale(now, if rt.watch_invitations { DEVICES_WATCHING } else { DEVICES_EVERY }) || (unknown && rt.devices_stale(now, DEVICES_MIN_GAP))
         };
         if needs {
             let _ = fetch_devices(client);
