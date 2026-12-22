@@ -12,6 +12,7 @@ CashFlow-Sync/
   inventario/                       Inventario_*.json (PC -> celular)
   inventario/por_vendedor/<id>/     opcional, por vendedor
   configuracion/<id>/               Configuracion_*.json (PC -> celular, preferida)
+  configuracion/<id>/               agenda.json (PC -> celular; agenda semanal, ver AGENDA-TRABAJADORES.md)
   jornadas/<vendedor_id>/Perfil_<vendedor_id>.json   (celular -> PC; el PC lo ignora, no es una jornada)
   procesadas/<vendedor_id>/<YYYY-MM>/   jornadas ya recibidas
   rechazadas/<vendedor_id>/             rechazos definitivos + <archivo>.motivo.txt
@@ -56,6 +57,7 @@ inventario/Inventario_<YYYY-MM-DD_HH-mm>.json                  general (todas la
 inventario/por_vendedor/<id>/Inventario_<...>.json             solo las tiendas de ese vendedor
 inventario/archivo/  e  inventario/archivo/<id>/               fuera de la retención
 configuracion/<id>/Configuracion_<YYYY-MM-DD>_<slug>.json      igual que buildWorkerSetup, sin claves
+configuracion/<id>/agenda.json                                  agenda semanal del trabajador (nombre fijo, se sobrescribe; ver AGENDA-TRABAJADORES.md)
 configuracion/<id>/archivo/
 ```
 

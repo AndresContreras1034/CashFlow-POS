@@ -19,6 +19,7 @@ use modules::billing::router::*;
 use modules::commercial_calendar::router::*;
 use modules::customers::router::*;
 use modules::debts::router::*;
+use modules::agenda::handlers::*;
 use modules::deliveries::handlers::*;
 use modules::developer::router::*;
 use modules::field_team::handlers::*;
@@ -617,6 +618,12 @@ pub fn run() {
             set_sale_delivery,
             list_sales_for_delivery,
             get_weekly_deliveries,
+            get_agenda_overview,
+            get_worker_agenda,
+            save_agenda_day,
+            copy_agenda_day,
+            link_agenda_driver,
+            list_delivery_results,
             get_payroll_settings,
             save_payroll_settings,
             list_payroll_profiles,
