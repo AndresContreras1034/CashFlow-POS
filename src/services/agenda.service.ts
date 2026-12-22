@@ -1,0 +1,97 @@
+import { invoke } from '@tauri-apps/api/core';
+
+export interface AgendaWorker {
+  id: string;
+  name: string;
+  driver_id: number | null;
+  driver_name: string | null;
+}
+
+export interface AgendaDriver {
+  id: number;
+  name: string;
+  linked_worker_id: string | null;
+}
+
+export interface AgendaOverview {
+  workers: AgendaWorker[];
+  drivers: AgendaDriver[];
+}
+
+export interface AgendaEntry {
+  id: string;
+  kind: 'visit' | 'task';
+  store_id: number | null;
+  store_name: string | null;
+  text: string | null;
+  active: boolean;
+}
+
+export interface AgendaDelivery {
+  sale_id: number;
+  /** `YYYY-MM-DD`. */
+  date: string;
+  store_id: number | null;
+  store_name: string | null;
+  sale_ref: string;
+  amount_due: number;
+  route_name: string;
+  result_status: 'delivered' | 'not_delivered' | null;
+}
+
+export interface AgendaDay {
+  /** 1 = lunes … 7 = domingo. */
+  weekday: number;
+  items: AgendaEntry[];
+  deliveries: AgendaDelivery[];
+}
+
+export interface AssignableStore {
+  customer_id: number;
+  name: string;
+  address: string | null;
+}
+
+export interface AgendaView {
+  worker_id: string | null;
+  driver_id: number | null;
+  name: string;
+  role: 'seller' | 'deliverer';
+  publishable: boolean;
+  days: AgendaDay[];
+  assignable_stores: AssignableStore[];
+}
+
+export interface AgendaItemInput {
+  id: string | null;
+  kind: 'visit' | 'task';
+  store_id: number | null;
+  text: string | null;
+  active: boolean;
+}
+
+export type DeliveryReason = 'closed' | 'absent' | 'rejected' | 'no_stock' | 'other';
+
+export interface DeliveryResult {
+  sale_id: number;
+  status: 'delivered' | 'not_delivered';
+  reason: DeliveryReason | null;
+  note: string | null;
+  /** ISO 8601. */
+  at: string;
+  collected: number | null;
+  worker_name: string;
+}
+
+export const getAgendaOverview = (): Promise<AgendaOverview> => invoke('get_agenda_overview');
+export const getWorkerAgenda = (workerId: string | null, driverId: number | null): Promise<AgendaView> =>
+  invoke('get_worker_agenda', { workerId, driverId });
+export const saveAgendaDay = (workerId: string, weekday: number, items: AgendaItemInput[]): Promise<void> =>
+  invoke('save_agenda_day', { workerId, weekday, items });
+export const copyAgendaDay = (
+  workerId: string, fromWeekday: number, toWeekday: number, replace: boolean,
+): Promise<number> => invoke('copy_agenda_day', { workerId, fromWeekday, toWeekday, replace });
+export const linkAgendaDriver = (driverId: number, workerId: string | null): Promise<void> =>
+  invoke('link_agenda_driver', { driverId, workerId });
+export const listDeliveryResults = (weekStart: string): Promise<DeliveryResult[]> =>
+  invoke('list_delivery_results', { weekStart });

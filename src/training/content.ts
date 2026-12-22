@@ -514,6 +514,17 @@ const BASE_MODULES: TrainingModule[] = [
         body: 'En «Entregas de la semana» ves cada día con sus rutas, el entregador, cuántas ventas lleva y su total. Abajo están las ventas recientes sin entrega: pulsa «Programar», elige el día y la ruta. La ruta debe ser del mismo día de la semana. «Quitar entrega» deja la venta sin día.',
         tip: 'Programar una entrega no cambia el valor de la venta ni el inventario; las ventas anuladas no cuentan.',
       },
+      {
+        title: 'Agenda semanal por trabajador',
+        body: 'En Entregas → Agenda eliges un trabajador y ves la semana lunes a domingo. Cada día tiene tres cosas: visitas a tiendas, pendientes escritos a mano («cobrar factura a X») y las entregas, que no se escriben: salen de las rutas por día y de las ventas con entrega programada (hoy y los 6 días siguientes). Una misma tienda puede estar en varios días, pero una sola vez por día.',
+        steps: [
+          'Elige el trabajador. Las tiendas disponibles son las que tiene asignadas en Trabajadores.',
+          'En el día, elige la tienda y pulsa «＋ Visita», o escribe un pendiente y pulsa «＋ Pendiente».',
+          'Ordena con ↑ ↓ o arrastrando; ✕ quita. Cada cambio se guarda al momento.',
+          'Para repetir un día, elige «Copiar a…» otro día (con «Reemplazar» el destino queda igual).',
+        ],
+        tip: 'Para que un entregador reciba su agenda en el celular, vincúlalo a un trabajador en esa misma pantalla. Después de cada entrega el celular devuelve el resultado, y lo ves en «Entregas de la semana» como entregada, no entregada (con motivo) o pendiente.',
+      },
     ],
     quiz: [
       {
@@ -527,6 +538,12 @@ const BASE_MODULES: TrainingModule[] = [
         options: ['Sí, la ruta no importa', 'No: la ruta debe ser del mismo día de la semana', 'Solo si la venta es grande'],
         answer: 1,
         why: 'Cada ruta pertenece a un día de la semana; el sistema avisa si el día elegido no coincide.',
+      },
+      {
+        question: 'Quieres que Ana visite la misma tienda el lunes y el jueves. ¿Qué haces?',
+        options: ['Es imposible: una tienda solo va un día', 'Agregas la visita en el lunes y en el jueves de su agenda', 'Duplicas la tienda como cliente'],
+        answer: 1,
+        why: 'Una tienda puede estar en varios días de la agenda; lo único que no se permite es repetirla el mismo día.',
       },
       {
         question: 'Una ruta ya tiene ventas asignadas y no la usarás más. ¿Qué haces?',

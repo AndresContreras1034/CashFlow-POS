@@ -407,6 +407,7 @@ async fn process_workday(
         .execute(&mut *tx)
         .await?;
     register_worker(&mut tx, &worker_id, &worker_name).await?;
+    crate::modules::agenda::results::import_from_payload(&mut tx, &device_id, &export_id, &worker_id, &worker_name, &payload).await;
     for customer in &envelope.customers_registered {
         register_customer(&mut tx, &device_id, &worker_id, &worker_name, customer)
             .await
