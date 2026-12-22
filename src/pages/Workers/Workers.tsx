@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useSlidingIndicator } from '../../hooks/useSlidingIndicator';
 import { TeamCards } from '../../components/workers/TeamCards';
 import { WORKDAYS_IMPORTED } from '../../services/autoImport';
 import { WorkdaySync } from '../../components/workers/WorkdaySync';
@@ -45,6 +46,7 @@ export default function Workers() {
     return () => unlisten?.();
   }, [scanDrive]);
   const [activeSection, setActiveSection] = useState<WorkersSection>('sync');
+  const sectionNavRef = useSlidingIndicator<HTMLElement>(activeSection);
   const [salesView, setSalesView] = useState<SalesView>({ date: null, workerId: null });
   const [storeFilter, setStoreFilter] = useState<StoreFilter>('all');
   const [form, setForm] = useState(EMPTY_FORM);
@@ -156,7 +158,7 @@ export default function Workers() {
         )}
       </header>
 
-      <nav className="workers-section-nav" aria-label="Secciones de trabajadores">
+      <nav ref={sectionNavRef} className="workers-section-nav pill-tabs" aria-label="Secciones de trabajadores">
         <button
           type="button"
           className={activeSection === 'sync' ? 'workers-section-tab workers-section-tab--active' : 'workers-section-tab'}

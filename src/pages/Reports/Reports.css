@@ -291,38 +291,7 @@
   text-align: center;
 }
 
-.reports-tabs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  width: fit-content;
-  padding: 4px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--bg-surface);
-}
-
-.reports-tabs button {
-  min-height: 36px;
-  padding: 0 16px;
-  border: 0;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  color: var(--text-secondary);
-  font: inherit;
-  font-size: 13px;
-  cursor: pointer;
-}
-
-.reports-tabs button:hover {
-  color: var(--text-primary);
-}
-
-.reports-tabs button.reports-tab--active {
-  background: var(--accent-dim);
-  color: var(--accent);
-  font-weight: 650;
-}
+/* Pestañas: estilo en styles/pill-nav.css (.pill-tabs) */
 
 .reports-tab-panel {
   display: flex;
@@ -461,13 +430,10 @@
 .reports-filter-controls > label:not(.reports-compare) { flex-direction: row; align-items: center; }
 .reports-filter-controls input[type="date"] { min-width: 132px; }
 
-.reports-tabs { width: 100%; gap: 4px; padding: 0; border: 0; border-bottom: 1px solid var(--border); border-radius: 0; background: transparent; }
-.reports-tabs button { min-height: 40px; border-bottom: 2px solid transparent; border-radius: 0; font-weight: 600; }
-.reports-tabs button.reports-tab--active { border-bottom-color: var(--accent); background: transparent; }
 
 /* Exportar queda en la misma línea de las pestañas. */
 .reports-tab-panel { position: relative; gap: 14px; }
-.reports-tab-panel > .reports-export { position: absolute; top: -55px; right: 0; margin: 0; }
+.reports-tab-panel > .reports-export { position: absolute; top: -64px; right: 0; margin: 0; }
 
 .reports-content { display: flex; min-width: 0; flex-direction: column; gap: 14px; transition: opacity 150ms ease; }
 .reports-content--refreshing { opacity: 0.5; pointer-events: none; }
