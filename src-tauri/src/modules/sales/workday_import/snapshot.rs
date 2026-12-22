@@ -108,15 +108,34 @@ pub async fn inventory_snapshot(pool: &PgPool) -> Result<InventorySnapshot, sqlx
     )
     .fetch_all(&mut *tx)
     .await?;
+    // Las presentaciones activas (caja, media caja...) viajan como productos
+    // con su propio código y precio; el stock es lo que cabe en cajas enteras.
+    // Sin presentaciones esta consulta devuelve exactamente lo mismo que antes.
     let products: Vec<SnapshotProduct> = sqlx::query_as(
-        "SELECT btrim(v.barcode) AS barcode,
-                concat_ws(' · ', p.name, NULLIF(
-                    (SELECT string_agg(value, ' ' ORDER BY key) FROM jsonb_each_text(v.attributes)),
-                    '')) AS name,
-                v.stock, v.price
-         FROM product_variants v
-         JOIN products p ON p.id = v.product_id
-         WHERE v.is_active AND p.is_active AND NULLIF(btrim(v.barcode), '') IS NOT NULL
+        "SELECT barcode, name, stock, price FROM (
+             SELECT btrim(v.barcode) AS barcode,
+                    concat_ws(' · ', p.name, NULLIF(
+                        (SELECT string_agg(value, ' ' ORDER BY key) FROM jsonb_each_text(v.attributes)),
+                        '')) AS name,
+                    v.stock, v.price
+             FROM product_variants v
+             JOIN products p ON p.id = v.product_id
+             WHERE v.is_active AND p.is_active AND NULLIF(btrim(v.barcode), '') IS NOT NULL
+             UNION ALL
+             SELECT btrim(pr.barcode) AS barcode,
+                    concat_ws(' · ', p.name, NULLIF(
+                        (SELECT string_agg(value, ' ' ORDER BY key) FROM jsonb_each_text(v.attributes)),
+                        ''), pr.name) AS name,
+                    FLOOR(v.stock::NUMERIC / pr.units)::INT AS stock, pr.price
+             FROM product_presentations pr
+             JOIN product_variants v ON v.id = pr.variant_id
+             JOIN products p ON p.id = v.product_id
+             WHERE pr.is_active AND v.is_active AND p.is_active
+               AND NULLIF(btrim(pr.barcode), '') IS NOT NULL
+               AND NOT EXISTS (SELECT 1 FROM product_variants x
+                               WHERE x.barcode = pr.barcode OR x.sku = pr.barcode
+                                  OR x.id::TEXT = pr.barcode)
+         ) catalog
          ORDER BY name",
     )
     .fetch_all(&mut *tx)

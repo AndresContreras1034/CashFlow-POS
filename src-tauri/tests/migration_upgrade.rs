@@ -209,3 +209,35 @@ async fn upgrading_without_drive_leaves_signatures_as_they_were(pool: PgPool) {
     ALL.run(&pool).await.unwrap();
     assert!(!requires_signature(&pool).await);
 }
+
+/// Estado justo antes de las presentaciones de venta (migración 066).
+const BEFORE_066: i64 = 64;
+
+#[sqlx::test(migrations = false)]
+async fn presentations_migration_is_additive_over_existing_data(pool: PgPool) {
+    migrate_to(&pool, BEFORE_066).await;
+    seed(&pool).await;
+    let before = snapshot(&pool).await;
+
+    ALL.run(&pool).await.unwrap();
+    // Nada de lo que había cambió ni se perdió.
+    assert_preserved(&pool, &before).await;
+    // Las tablas nuevas nacen vacías: ninguna venta ni variante se reinterpreta.
+    for table in ["product_presentations", "sale_presentation_lines"] {
+        let count: i64 = sqlx::query_scalar(&format!("SELECT COUNT(*) FROM {table}"))
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        assert_eq!(count, 0, "{table}");
+    }
+    // No se agregó ninguna columna a las tablas existentes.
+    let columns: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM information_schema.columns
+         WHERE table_name IN ('product_variants', 'sale_items') AND column_name LIKE '%presentation%'",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(columns, 0);
+    ALL.run(&pool).await.unwrap();
+}
