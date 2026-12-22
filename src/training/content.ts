@@ -448,7 +448,7 @@ const BASE_MODULES: TrainingModule[] = [
       },
       {
         title: 'Firma y vincular celulares',
-        body: 'Cada jornada llega firmada por el celular, y solo se aceptan las de celulares vinculados. La primera jornada de un celular nuevo muestra el botón «Vincular este celular» con su huella: comprueba que sea la que ves en el celular y vincúlalo. Si el celular se reinstaló o llega con otra clave, no se acepta solo: aparece «Aceptar este celular». En la sección «Celulares vinculados» (dentro de Herramientas manuales) puedes ver los vinculados, revocar uno y marcar «Exigir firma en todas las jornadas».',
+        body: 'Cada jornada llega firmada por el celular, y solo se aceptan las de celulares vinculados. La primera jornada de un celular nuevo muestra el botón «Vincular este celular» con su huella: confirma con el vendedor que es su celular y vincúlalo. Si el celular se reinstaló o llega con otra clave, no se acepta solo: aparece «Aceptar este celular». En la sección «Celulares vinculados» (dentro de Herramientas manuales) puedes ver los vinculados, revocar uno y marcar «Exigir firma en todas las jornadas».',
         tip: 'Acepta un celular con otra clave solo si sabes que es el del vendedor (por ejemplo, lo reinstaló). Si no lo esperabas, no lo aceptes.',
       },
       {
