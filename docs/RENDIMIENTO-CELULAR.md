@@ -101,3 +101,35 @@ Con varios años:
 - Guardar y leer el respaldo en Drive, y adjuntarlo en correo o WhatsApp.
 - Si el selector de otros fabricantes deja elegir el archivo `.json.gz`.
 - Batería, temperatura y almacenamiento casi lleno.
+
+## SQLite: filtros del historial y catálogo con 50.000 ventas (esquema 4)
+
+Medido con `src/db/mobileDb.bench.test.ts` (`BENCH_SALES=5400,50000 BENCH_OUT=archivo
+npx vitest run src/db/mobileDb.bench.test.ts`), SQLite de Node en memoria, 500
+productos, 30 ventas sin enviar. Es un PC con otra compilación en marcha: sirve
+para comparar, no como tiempo del celular. Milisegundos, mediana de 5 (el cierre es 1 sola).
+
+| Operación | 5.400 antes | 5.400 ahora | 50.000 antes | 50.000 ahora |
+|---|---|---|---|---|
+| Catálogo (`listProducts`) | 262 | 175 | 491 | 137 |
+| Ventas, página 1 sin filtro | 2 | 4 | 16 | 12 |
+| Ventas de un día | 0,4 | 0,3 | 1,1 | 1,3 |
+| Ventas de un vendedor | 175 | 6 | 2.124 | 51 |
+| Ventas por medio de pago | 321 | 18 | 2.415 | 290 |
+| Ventas por estado | 5 | 5 | 25 | 6 |
+| Filtros combinados | 308 | 33 | 607 | 313 |
+| Registrar una venta | 186 | 140 | 502 | 128 |
+| Cierre / envío pendiente | 491 | 485 | 597 | 129 |
+
+Qué cambió (migración 4, `PRAGMA user_version = 4`):
+- Índice `sales_creator` (vendedor, estado, total): contar y sumar sin abrir el JSON.
+- Tabla `sale_methods` (medio, venta) con disparadores y relleno de lo existente;
+  reemplaza el `json_each` por venta del filtro de medio de pago. Se rehace desde
+  `sales`, no va en el respaldo.
+- El stock ya NO sumaba todas las ventas (solo las que el PC aún no descuenta). Lo
+  que sí recorría era `sent_sales` entera por cada consulta; ahora se evalúa por
+  jornada. El resultado es idéntico (prueba de equivalencia con el SQL anterior).
+- No se cambió el cálculo del stock a incremental: no hacía falta y arriesgaba descuadres.
+
+Pendiente: el cierre de 5.400 ventas (485 ms) es una sola medida y varía; el filtro
+combinado con medio de pago sigue leyendo las ventas del medio.
