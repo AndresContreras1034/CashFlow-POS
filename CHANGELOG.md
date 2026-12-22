@@ -6,8 +6,8 @@ a mano al actualizar, MENOR para funciones nuevas, PARCHE para correcciones. Las
 `rutas-pc-vX.Y.Z` (ver `docs/PUBLICAR_VERSION.md`).
 
 ## [Sin publicar]
-
-Nada por ahora.
+### Agregado
+- Trabajadores → Cierre semanal: tabla por día (lunes a domingo) por vendedor o de todo el equipo, con total, comparación con la semana anterior, avisos de jornadas por importar o pendientes, y exportación a PDF y CSV (Excel). Solo lectura.
 
 ## [0.1.4] — sin publicar todavía (candidata: etiqueta rutas-pc-v0.1.4)
 ### Agregado

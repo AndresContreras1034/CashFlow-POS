@@ -63,6 +63,15 @@ const OUTCOME_TEXT: Record<string, string> = {
   rescheduled: 'Pidió volver',
 };
 
+/** Id de la tienda a la que corresponde el nombre que trae una visita (o `undefined`). */
+export function storeLookup(stores: RouteStore[]): (name: string | null) => string | undefined {
+  const byAlias = new Map<string, string>();
+  for (let level = 0; level < 3; level++) {
+    stores.forEach(store => byAlias.set(storeAliases(store)[level], store.id));
+  }
+  return name => (name ? byAlias.get(normalize(name)) : undefined);
+}
+
 export function lastVisitByStore(stores: RouteStore[], workdays: WorkdayExport[]): Map<string, StoreVisit> {
   const byAlias = new Map<string, string>();
   // El nombre completo gana: "Ara" a secas es ambiguo entre varias sucursales.

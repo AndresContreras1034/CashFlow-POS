@@ -364,7 +364,7 @@ const BASE_MODULES: TrainingModule[] = [
     lessons: [
       {
         title: 'Las secciones de Trabajadores',
-        body: 'La pantalla Trabajadores tiene cinco secciones: Recepción de jornadas (lo que llega de los celulares y la conexión con Drive), Ventas por resolver, Equipo (los perfiles), Tiendas y rutas, y Ventas por día.',
+        body: 'La pantalla Trabajadores tiene seis secciones: Recepción de jornadas (lo que llega de los celulares y la conexión con Drive), Ventas por resolver, Equipo (los perfiles), Tiendas y rutas, Ventas por día y Cierre semanal.',
       },
       {
         title: 'Perfiles de vendedores',
@@ -388,6 +388,11 @@ const BASE_MODULES: TrainingModule[] = [
       {
         title: 'Ventas por día',
         body: 'Aquí eliges el equipo completo o un vendedor y ves el detalle de cada día: quién vendió, productos más vendidos, cómo pagaron, por qué no compraron, el recorrido en el mapa y las facturas del día, que puedes descargar en PDF.',
+      },
+      {
+        title: 'Cierre semanal',
+        body: 'Elige una semana (lunes a domingo) y un vendedor, o todo el equipo, y verás una fila por día con ventas, total, visitas, tiendas visitadas y con compra, ausencias y jornadas pendientes o por importar. Abajo están el total de la semana y la comparación con la anterior. Si falta importar un día o hay jornadas con ventas por resolver, un aviso amarillo te dice que la cifra es parcial: resuélvelo antes de darla por final. Puedes descargarla en PDF o en CSV para Excel.',
+        tip: 'Es solo de lectura: no cambia ventas ni inventario. Una semana sin jornadas muestra «Sin jornadas esta semana».',
       },
     ],
     quiz: [
