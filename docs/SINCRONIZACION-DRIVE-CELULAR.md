@@ -32,9 +32,9 @@ Para no repartirlo, se puede meter en el APK: crear `.env.local` en la raíz con
 
 Quien tenga el código puede leer `CashFlow-Sync` y escribir jornadas: tratarlo como una contraseña. Para cambiarlo: borrar la propiedad `KEY` en «Configuración del proyecto», ejecutar `configurar` y repartir el nuevo. Si se edita el script, publicar con «Administrar implementaciones → editar → Nueva versión» para conservar la URL.
 
-Cuándo sincroniza: al abrir la app, al volver la red o la app, al cerrar la jornada y cada hora con la app abierta. Con la app cerrada no sincroniza.
+Cuándo sincroniza: al abrir la app, al volver la red o la app, cada vez que se registra una venta o una visita y cada 60 s con la app abierta (`SYNC_EVERY_MS` en `src/utils/advances.ts`). No hay «cerrar jornada» manual: el celular empaqueta y sube solo lo pendiente. Con la app cerrada no sincroniza (solo la ubicación).
 
-Respaldo si falla: lo pendiente queda en cola y se reintenta solo; y el envío manual del archivo de jornada (WhatsApp, USB) sigue disponible, con su importación en el PC.
+Respaldo si falla: lo pendiente queda en cola y se reintenta solo. Como último recurso, «Hoy» → «Sin conexión con Drive» → «Compartir mis ventas por WhatsApp o correo» saca el archivo firmado; no es un paso del día normal, y el PC lo recibe cargándolo en Trabajadores → Recepción de jornadas.
 
 ## Restablecer el PIN de un vendedor
 
@@ -42,15 +42,15 @@ En Drive, dentro de `CashFlow-Sync/configuracion/<id>/`, el administrador sube u
 
 ## Firma y rechazos del PC
 
-La huella se muestra y se copia en Jornada. Si el PC aparta una jornada, el celular lee `rechazadas/<vendedor>/<archivo>.motivo.txt`, explica qué hacer y ofrece **Reenviar** (el PC vuelve a revisar lo que reaparece en `jornadas/`). El aviso se quita al reenviar o cuando el PC confirma la jornada.
+El celular ya no muestra su huella ni pide vincularse: el PC reconoce solo al celular de un vendedor activo del equipo (ver `docs/FIRMA-JORNADAS.md` en la rama del PC); uno revocado o con otra clave le pide al administrador «Aceptar este celular». Si el PC aparta una jornada, el celular lee `rechazadas/<vendedor>/<archivo>.motivo.txt`, explica qué hacer y ofrece **Reenviar** (el PC vuelve a revisar lo que reaparece en `jornadas/`). El aviso se quita al reenviar o cuando el PC confirma la jornada.
 
-**Antes de desinstalar o borrar datos:** la clave de firma se pierde y hay que revocar el vínculo en el PC y vincular de nuevo. Android 10+ ofrece conservar los datos al desinstalar: márcalo si vas a reinstalar.
+**Antes de desinstalar o borrar datos:** la clave de firma se pierde y hay que revocar el vínculo en el PC y el administrador debe aceptar el celular nuevo. Android 10+ ofrece conservar los datos al desinstalar: márcalo si vas a reinstalar.
 
 El `device_id` es `movil-<vendedor_id>`: no cambia entre sesiones ni al actualizar. Dos celulares con el mismo ID (mismo nombre registrado) se rechazarían entre sí.
 
 ## Primer uso: nombre + ID automático
 
-Si el PC ya creó al vendedor (`configuracion/<id>/`) con ese nombre, sin contar tildes ni mayúsculas, se usa su ID: las tiendas están asignadas a él. Un celular registrado con un ID que el PC no tiene avisa en Jornada y permite escribir el nombre del PC.
+Si el PC ya creó al vendedor (`configuracion/<id>/`) con ese nombre, sin contar tildes ni mayúsculas, se usa su ID: las tiendas están asignadas a él. Un celular registrado con un ID que el PC no tiene avisa en la pestaña Hoy y permite escribir el nombre del PC.
 
 `Configuracion_*.json` no es obligatorio. El vendedor escribe su nombre, pega el código y pulsa **Conectar con Drive**.
 
@@ -65,13 +65,13 @@ Conexión directa por HTTPS con el script de Drive (`src/utils/driveLink.ts`); n
 - `src-tauri/gen/android/app/src/main/java/com/toonk/pos/SyncFolderPlugin.kt`: ubicación (también con la app cerrada) y avisos en la barra de notificaciones.
 - `src-tauri/src/sync_folder.rs`: comando `sync_folder` que solo reenvía esas tres órdenes permitidas al plugin.
 - `src/utils/driveSync.ts` (nombres, cola, reintentos, descarga; sin dependencias nativas, con pruebas) y `src/services/driveSync.service.ts` (puente y orquestación).
-- Pantalla Jornada: tarjeta «Carpeta de sincronización» (pegar el código, estado, última subida y bajada, pendientes, «Sincronizar ahora», dejar de usar).
+- Pestaña Hoy (`/worker-json`): tarjeta «Sincronización con Drive» (pegar el código, estado, última subida y bajada, pendientes, «Sincronizar ahora», dejar de usar).
 
 Un celular que todavía tuviera guardada una carpeta elegida con el selector de la versión anterior la descarta al abrir y pide conectar con Drive de nuevo.
 
 ## Cola y reintentos
 
-Al cerrar la jornada cada día queda en cola (`localStorage`, solo `export_id`, nombre y vendedor) y se intenta subir de inmediato. El contenido se vuelve a generar y firmar desde lo guardado en cada intento, así la cola es liviana. Si falla (sin red, permiso revocado): se conserva, se cuenta el intento y los reintentos automáticos esperan 30 s, 1 min, 2 min… hasta 1 h. Se reintenta al abrir la app, al volver la red (`online`) y con «Sincronizar ahora» (ignora la espera). El envío manual (guardar o compartir el archivo) no cambia y es el respaldo.
+Cada día con ventas o visitas pendientes queda en cola (`localStorage`, solo `export_id`, nombre y vendedor) y se intenta subir de inmediato. El contenido se vuelve a generar y firmar desde lo guardado en cada intento, así la cola es liviana. Si falla (sin red, permiso revocado): se conserva, se cuenta el intento y los reintentos automáticos esperan 30 s, 1 min, 2 min… hasta 1 h. Se reintenta al abrir la app, al volver la red (`online`) y con «Sincronizar ahora» (ignora la espera). El envío manual (compartir el archivo desde «Sin conexión con Drive») es el respaldo.
 
 ## Qué stock muestra el celular
 
@@ -83,17 +83,17 @@ Al cerrar la jornada cada día queda en cola (`localStorage`, solo `export_id`, 
 
 ### Reconciliación (qué pasa con las ventas del celular al bajar una foto nueva)
 
-Stock mostrado = stock de la última foto − ventas que esa foto aún no descuenta. Una venta no está descontada en la foto si (a) aún no se ha enviado (sin cerrar jornada) o (b) está en una jornada enviada cuyo `shift_id` no figura en `applied_shift_ids` de la foto.
+Stock mostrado = stock de la última foto − ventas que esa foto aún no descuenta. Una venta no está descontada en la foto si (a) aún no se ha enviado o (b) está en una jornada enviada cuyo `shift_id` no figura en `applied_shift_ids` de la foto.
 
 - Venta sin enviar: se sigue restando localmente; bajar una foto nueva no la borra ni la toca. No se pierde.
 - Jornada enviada y ya importada por el PC (su `shift_id` está en `applied_shift_ids` de la foto): no se vuelve a restar, porque la foto ya la trae. No hay doble descuento.
 - Jornada enviada pero aún no importada por el PC: se sigue restando localmente hasta que el PC la importe y publique.
 - Venta rechazada por el PC en una jornada recibida (`unapplied_sale_ids`): se sigue restando, solo esa.
-- Riesgos: la foto solo evita el doble descuento si el PC la publica después de importar la jornada. Una venta en una jornada que nunca se cierra/envía no llega al PC (solo queda local). Si se borra la base del celular (o se reinstala) se pierden las ventas sin enviar: guardar el respaldo/jornada antes.
+- Riesgos: la foto solo evita el doble descuento si el PC la publica después de importar la jornada. Una venta que no llega a subirse (celular sin red por días) no llega al PC (solo queda local). Si se borra la base del celular (o se reinstala) se pierden las ventas sin enviar: guardar el respaldo antes.
 
 ## Avances entre celulares
 
-Para vendedores que venden del **mismo inventario**. Cada celular sobrescribe `avances/Avance_<vendedor_id>.json` con sus ventas sin descontar y las de los últimos 14 días, y resta las de los demás que su propio inventario no incluye. Ocurre al abrir la app, al volver a ella, al cerrar la jornada, con «Sincronizar ahora» y cada hora con la app abierta (no en segundo plano). No es en vivo: dos vendedores todavía pueden vender la última unidad. Un avance de más de 7 días se ignora. No va firmado y el PC no lo importa.
+Para vendedores que venden del **mismo inventario**. Cada celular sobrescribe `avances/Avance_<vendedor_id>.json` con sus ventas sin descontar y las de los últimos 14 días, y resta las de los demás que su propio inventario no incluye. Ocurre al abrir la app, al volver a ella, con cada venta o visita, con «Sincronizar ahora» y cada 60 s con la app abierta (no en segundo plano). No es en vivo: dos vendedores todavía pueden vender la última unidad. Un avance de más de 7 días se ignora. No va firmado y el PC no lo importa.
 
 ## Protecciones
 
@@ -103,7 +103,7 @@ Para vendedores que venden del **mismo inventario**. Cada celular sobrescribe `a
 
 ## Limitaciones conocidas
 
-- El proveedor de Drive en SAF puede no soportar renombrar: en ese caso el plugin escribe el nombre final y borra el `.part`, y hay una ventana corta en la que el PC podría ver el archivo a medias. El PC debe validar JSON y firma y reintentar si falla.
-- Offline, Drive puede aceptar la escritura y subirla después; la app lo cuenta como subido aunque aún no haya llegado al PC. La confirmación real sigue siendo la del PC.
+- Histórico: las notas del selector de carpetas de Android (SAF, `.part`, Drive solo con Wi-Fi) ya no aplican; se quitó en la versión de conexión directa.
+- La subida por el script puede tardar en verse en el PC; la confirmación real sigue siendo la del PC (la tarjeta lo dice: «llegarán al PC cuando Drive los suba»).
 - La ubicación exacta del `Configuracion_*.json` no estaba fijada: se busca en las tres rutas de arriba.
 - No se verificó en un dispositivo real (ver el reporte de la entrega).

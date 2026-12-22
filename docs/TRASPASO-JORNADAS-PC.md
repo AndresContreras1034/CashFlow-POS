@@ -1,3 +1,5 @@
+> **HISTÓRICO:** traspaso de diciembre; las ramas actuales son `desktop-dulceria` (PC) y `movil-dulceria` (celular).
+
 # Traspaso: arreglos de jornadas para la rama del PC (`recuperacion-ayer-v1`)
 
 Para la sesión que trabaja el PC de la distribuidora. Lo escribió la sesión de

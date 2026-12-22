@@ -8,7 +8,7 @@ export interface SyncStatus {
 }
 
 const DAY_MS = 86_400_000;
-/** Con la app abierta se revisa cada 5 minutos: pasado este margen ya no está al día. */
+/** Con la app abierta se sincroniza cada 60 s (SYNC_EVERY_MS): pasado este margen ya no está al día. */
 const STALE_MS = 15 * 60_000;
 
 export const ago = (iso: string, now = Date.now()): string => {

@@ -1,28 +1,25 @@
-# Pendientes — distribuidora de dulces
+# Pendientes — distribuidora de dulces (celular)
 
-Estado al 2026-12-13. Producto de la distribuidora:
+Estado al 2026-12-21. La lista priorizada de las dos apps vive en `..\BACKLOG-VIVO-2026-12-21.md`; este archivo conserva el detalle del lado celular.
 
-| Parte | Rama | Quién la trabaja |
+| Parte | Rama | Qué hace |
 |---|---|---|
-| **PC** (supervisa; sin cajas; roles permitidos) | `recuperacion-ayer-v1` | Sesión "Estado de actualización de la rama" |
-| **App del celular** (vende en ruta) | `vmobile-rutas-comerciales-` | Esta sesión |
+| **PC** (supervisa; no vende, sin caja ni turnos ni Informe Z ni toma de inventario) | `desktop-dulceria` | Recibe las ventas de los celulares por Drive, las muestra y publica inventario y tiendas |
+| **App del celular** (vende en ruta) | `movil-dulceria` | Vende, anota visitas; **sin «cerrar jornada»**: sincroniza cada 60 s por conexión directa con Drive |
 
-`main` es la versión general de tienda: no se mezcla con ninguna de las dos.
-Contrato entre las dos partes: el archivo de jornada (`WorkdayExport` v1),
-protegido por la prueba `workday_phone_contract` en la CI de la rama del PC.
+`main` es la versión general de tienda: no se mezcla con ninguna de las dos. Las ramas `recuperacion-ayer-v1` y `vmobile-rutas-comerciales-` son los nombres anteriores de estas dos.
+Contrato entre las dos partes: el archivo de jornada (`WorkdayExport` v1), protegido por la prueba `workday_phone_contract` en la CI de la rama del PC.
 
 Prioridad: 🔴 antes del piloto · 🟡 durante el piloto · ⚪ después.
 
 ---
 
-## 1. Ahora mismo (antes de cambiar de PC)
+## 1. Hecho (histórico)
 
-- [x] Cambios de la carpeta `CashFlow-POS-ayer` subidos (auditoría, proveedores,
-  `settings/handlers.rs`, `public_key.pem`, `tauri.dev.conf.json`): `ba325ca` en
-  `recuperacion-ayer-v1`.
-- [x] Clave pública de licencias correcta en la rama del celular (`9a164af`).
-- [x] La misma clave pública en `recuperacion-ayer-v1` (comprobado el 2026-12-13:
-  los dos `public_key.pem` son iguales).
+- [x] Clave pública de licencias igual en las dos ramas (comprobada el 2026-12-13).
+- [x] Conexión directa con Drive (script con dos claves); se quitó el selector de carpetas de Android.
+- [x] Envío automático de ventas y visitas; se quitó el cierre manual de jornada.
+- [x] Capacitación propia del celular.
 
 ## 2. Claves y secretos
 
@@ -37,10 +34,10 @@ Prioridad: 🔴 antes del piloto · 🟡 durante el piloto · ⚪ después.
 - [ ] ⚪ Certificado de firma de Windows (Authenticode). Sin él, la primera
   instalación muestra el aviso de SmartScreen; las actualizaciones no.
 
-## 3. App del celular (`vmobile-rutas-comerciales-`)
+## 3. App del celular (`movil-dulceria`)
 
 ### 3.1 Primera prueba en un celular real 🔴
-Nunca se ha corrido en un teléfono.
+Sigue sin probarse en un teléfono real.
 
 ```powershell
 npm run tauri android build -- --debug --apk --target aarch64
@@ -50,8 +47,8 @@ APK debug arm64 ≈ 80–150 MB; se instala sin firmar. Comprobar:
 - [ ] Abre, carga el catálogo y vende sin internet (en emulador: bien).
 - [ ] Venta en tienda de ruta (en emulador: bien). El celular no ofrece
   descuento ni anulación: decidir si hacen falta.
-- [ ] Cerrar la jornada y guardar el archivo con el selector del sistema.
-- [ ] Ese archivo se importa en el PC (`recuperacion-ayer-v1`) con 0 rechazos.
+- [ ] Las ventas suben solas (pestaña **Hoy**: Pendientes por subir en 0) y entran en el PC (`desktop-dulceria`) con 0 rechazos.
+- [ ] «Sin conexión con Drive» → «Compartir mis ventas por WhatsApp o correo» saca un archivo que el PC acepta (solo como respaldo).
 - [ ] Respaldo del celular y restauración (incluido cortar la app a la mitad).
 
 ### 3.2 Rendimiento del SQLite del celular 🔴
@@ -79,8 +76,7 @@ Plan:
 ### 3.3 Firma de jornadas 🟡
 - [x] El celular firma cada jornada (ed25519), según `docs/FIRMA-JORNADAS.md` de
   la rama del PC (`e6a4afd`, `3cfe101`). Diferencias en `CONTINUAR.md`.
-- [ ] Avisar al agente del PC para activar `require_signature`. **Hasta entonces,
-  apagado.**
+- [ ] El PC exige firma al activar Drive (migración 056). El celular firma; confirmar con un celular real que el PC reconoce al celular del equipo sin intervención.
 
 ### 3.4 Distribución a los vendedores 🟡
 - [ ] Clave de firma de Android (keystore) + respaldo, como las otras claves.
@@ -88,7 +84,7 @@ Plan:
   para bajarlo más.
 - [ ] Cómo llega la actualización al celular (hoy no hay actualizador en Android).
 
-## 4. PC de la distribuidora (`recuperacion-ayer-v1`)
+## 4. PC de la distribuidora (`desktop-dulceria`)
 
 - [x] Los 4 arreglos de jornadas (`f97670b`) y prueba de compatibilidad con el
   celular (28 ventas, 0 rechazos) en la CI.
@@ -103,7 +99,7 @@ Plan:
   claves**. Sin caja ni anulaciones/informes Z (no aplican).
 
 ## 5. Monitoreo (opcional) 🟡
-Hoy solo existe en `vmobile-rutas-comerciales-`; para la distribuidora habría que
+Hoy solo existe en la rama del celular; para la distribuidora habría que
 llevarlo al PC (§4).
 - [ ] Publicar `scripts/monitoreo/Codigo.gs` como app web (ver `docs/MONITOREO.md`).
 - [ ] Guardar su URL como secreto `CASHFLOW_MONITOR_URL`.
@@ -111,19 +107,18 @@ llevarlo al PC (§4).
 ## 6. Piloto 🔴
 - [ ] Instalar el PC en la distribuidora (base incluida o PostgreSQL aparte).
 - [ ] 1–2 vendedores con el celular durante una semana.
-- [ ] Cada día: importar las jornadas, revisar rechazos y cuadre de inventario.
+- [ ] Cada día: revisar que lleguen las ventas, los rechazos y el cuadre de inventario (el PC las guarda solo cada 30 s con la app abierta).
 - [ ] Probar un backup y una restauración reales.
-- [ ] Pruebas manuales de la sección 12 de `AUDITORIA_PRODUCCION.md` que apliquen
-  al PC sin caja.
+- [ ] Pruebas manuales de la sección 12 de `AUDITORIA_PRODUCCION.md` (documento histórico del 2026-12-13) que apliquen al PC sin caja.
 
 ## 7. Orden y ramas ⚪
-- [ ] La parte de escritorio de `vmobile-rutas-comerciales-` (caja, PIN con
+- [ ] La parte de escritorio heredada en la rama del celular (caja, turnos, PIN con
   roles) no se entrega a este cliente; decidir si se elimina de esa rama o se deja.
 - [ ] Llevar a `main` (versión general) las mejoras útiles para cualquier tienda,
   sin rutas ni celular, si se quiere.
 - [ ] Si la versión general usa actualizador: su propio canal, distinto de los dos
   de la distribuidora.
-- [ ] Ramas viejas: `v1-rutas-comerciales` (decidir si se archiva).
+- [ ] Ramas viejas: `v1-rutas-comerciales`, `recuperacion-ayer-v1`, `vmobile-rutas-comerciales-` (decidir si se archivan).
 - [ ] Un solo agente por rama.
 
 ## No pendiente

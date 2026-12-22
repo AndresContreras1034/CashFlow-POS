@@ -21,8 +21,17 @@ customers, debts, suppliers, reports, stocktakes, backups, settings, auditing, l
 user accounts with roles, and technical diagnostics. It ships as a Windows installer with
 signed automatic updates, and includes a companion Android app for route salespeople.
 
-Production readiness is tracked in [AUDITORIA_PRODUCCION.md](AUDITORIA_PRODUCCION.md)
-(Spanish). Operator and installer documentation lives in [docs/](docs/README.md).
+**Branch note (2026-12-21).** This branch, `movil-dulceria`, is the **Android route-sales
+app** for the candy distributor. The desktop pieces listed below (cash sessions, stocktakes,
+accounts) come from the shared code base and are **not** part of the phone product; the
+distributor's desktop supervision app lives on branch `desktop-dulceria`. On the phone there is
+no manual "close workday": every sale and visit is sent automatically, about once a minute, over
+a direct connection to Google Drive (Apps Script; no folder picker).
+
+Production status is tracked in [PENDIENTES.md](PENDIENTES.md) and the shared backlog
+`../BACKLOG-VIVO-2026-12-21.md`. [AUDITORIA_PRODUCCION.md](AUDITORIA_PRODUCCION.md) is a
+**historical** audit from 2026-12-13. Operator and installer documentation lives in
+[docs/](docs/README.md) (seller manual: [docs/MANUAL-USUARIO.md](docs/MANUAL-USUARIO.md)).
 
 ## Product versions
 
@@ -69,12 +78,13 @@ lines are listed for planning only; implementation has not started.
 - Automatic updates through `tauri-plugin-updater`, verified with a signing key
   ([docs/PUBLICAR_VERSION.md](docs/PUBLICAR_VERSION.md)).
 - Android route-sales app (SQLite, offline) with versioned schema migrations, local
-  backup and restore, and workday files imported by the desktop application.
+  backup and restore, automatic Drive sync of sales and visits (signed workday files that
+  the desktop app picks up), and its own in-app training.
 
 ### Known follow-up work
 
 - Windows Authenticode signing of the installer.
-- A field pilot of the Android route-sales flow.
+- A field pilot of the Android route-sales flow (not yet tested on a real phone).
 - Separate PostgreSQL roles for migrations and daily operation.
 - Review date/time behavior across all modules that expose date filters, not only Audit.
 

@@ -12,7 +12,7 @@ const when = (iso: string | null) =>
   iso ? new Date(iso).toLocaleString('es-CO', { dateStyle: 'medium', timeStyle: 'short' }) : 'Nunca';
 
 /**
- * Al abrir la app, al volver la red o a la app y cada 5 minutos mientras está abierta (es la señal de «en línea» del PC):
+ * Al abrir la app, al volver la red o a la app y cada 60 s (`SYNC_EVERY_MS`) mientras está abierta (es la señal de «en línea» del PC):
  * baja el inventario, sube lo pendiente e intercambia avances con los demás.
  */
 export function useDriveSync(): void {
