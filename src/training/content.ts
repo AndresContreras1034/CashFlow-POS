@@ -276,6 +276,12 @@ const BASE_MODULES: TrainingModule[] = [
         title: 'Anular y consultar',
         body: 'Al registrar puedes elegir la ruta y el entregador reales (los creas en Entregas); el programa no acepta una ruta o entregador que no existan. Además, las devoluciones confirmadas se descuentan de la comisión de la persona que hizo la venta. La lista permite filtrar por fechas, ruta, entregador y motivo, ver los totales y exportar a CSV o PDF. Una devolución confirmada solo se anula con un motivo, y solo si el stock que repuso sigue ahí. La venta original nunca cambia, y mientras tenga devoluciones confirmadas no se puede anular.',
       },
+      {
+        title: 'Informes de devolución de vendedores',
+        body: 'Cuando un vendedor avisa desde el celular que una tienda devolvió producto, el informe llega con su jornada y aparece en Devoluciones → «Informes de vendedores», con un contador de pendientes. Un informe es solo un aviso: no mueve stock ni dinero. Puedes marcarlo atendido, descartarlo con una nota, o crear la devolución real desde él: el formulario se abre con la tienda, el motivo y los productos como sugerencia, y tú eliges la venta y las cantidades. Si algún informe llegó con datos inválidos, la jornada se importa igual y el informe queda en la lista de rechazados con su motivo.',
+        steps: ['Abre Devoluciones → «Informes de vendedores».', 'Pulsa un informe pendiente para ver productos y motivo.', 'Elige «Crear devolución desde este informe», busca la venta y confirma las cantidades.'],
+        tip: 'Si el informe no corresponde a nada, descártalo con una nota: queda en la auditoría.',
+      },
     ],
     quiz: [
       {
