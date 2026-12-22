@@ -619,6 +619,7 @@ pub fn run() {
             get_weekly_deliveries,
             get_payroll_settings,
             save_payroll_settings,
+            preview_payroll_proration,
             list_payroll_profiles,
             save_payroll_profile,
             get_payroll_preview,

@@ -53,8 +53,8 @@ const EMPTY_FILTER: Applied = {
 const toFilter = (applied: Applied): ReturnFilter => ({
   date_from: applied.dateFrom || undefined,
   date_to: applied.dateTo || undefined,
-  route_id: applied.routeId || undefined,
-  deliverer_id: applied.delivererId || undefined,
+  route_id: applied.routeId ? Number(applied.routeId) : undefined,
+  deliverer_id: applied.delivererId ? Number(applied.delivererId) : undefined,
   reason_code: applied.reason || undefined,
   status: applied.status || undefined,
 });
@@ -251,7 +251,6 @@ export default function Returns() {
           <div><span>Devoluciones confirmadas</span><strong>{totals.count}</strong></div>
           <div><span>Unidades</span><strong>{totals.units}</strong></div>
           <div><span>Valor devuelto</span><strong>{formatMoney(totals.value)}</strong></div>
-          <div><span>IVA incluido</span><strong>{formatMoney(totals.tax)}</strong></div>
         </div>
       )}
 

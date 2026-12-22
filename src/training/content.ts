@@ -257,13 +257,13 @@ const BASE_MODULES: TrainingModule[] = [
     lessons: [
       {
         title: 'Registrar una devolución',
-        body: 'Una devolución siempre va ligada a una venta. Busca la venta por su número, por cliente o por fechas, escribe cuántas unidades regresan de cada producto (nunca más de lo vendido menos lo ya devuelto) y elige el motivo. El valor devuelto se calcula con el mismo descuento e IVA con que se vendió.',
+        body: 'Una devolución siempre va ligada a una venta. Busca la venta por su número, por cliente o por fechas, escribe cuántas unidades regresan de cada producto (nunca más de lo vendido menos lo ya devuelto) y elige el motivo. El valor devuelto se calcula con el mismo precio y descuento con que se vendió (la app no maneja IVA).',
         steps: ['Pulsa «Nueva devolución» y busca la venta.', 'Escribe la cantidad de cada producto y elige su destino.', 'Revisa el valor devuelto y pulsa «Confirmar devolución».'],
         tip: 'Si un producto llegó dañado o vencido, elige «Merma»: no vuelve al stock.',
       },
       {
         title: 'Anular y consultar',
-        body: 'La lista permite filtrar por fechas, ruta, entregador y motivo, ver los totales y exportar a CSV o PDF. Una devolución confirmada solo se anula con un motivo, y solo si el stock que repuso sigue ahí. La venta original nunca cambia, y mientras tenga devoluciones confirmadas no se puede anular.',
+        body: 'Al registrar puedes elegir la ruta y el entregador reales (los creas en Entregas); el programa no acepta una ruta o entregador que no existan. Además, las devoluciones confirmadas se descuentan de la comisión de la persona que hizo la venta. La lista permite filtrar por fechas, ruta, entregador y motivo, ver los totales y exportar a CSV o PDF. Una devolución confirmada solo se anula con un motivo, y solo si el stock que repuso sigue ahí. La venta original nunca cambia, y mientras tenga devoluciones confirmadas no se puede anular.',
       },
     ],
     quiz: [
@@ -443,14 +443,14 @@ const BASE_MODULES: TrainingModule[] = [
       },
       {
         title: 'Pago al personal',
-        body: 'En «Pago al personal» eliges el período (semanal, quincenal o mensual) y ves, por persona, su sueldo del período, las ventas entregadas y no anuladas, el porcentaje de comisión, la comisión y el total a pagar. Primero abre «Condiciones de pago» y escribe el sueldo base de cada persona, si recibe comisión y el porcentaje (hay uno general, pero cada quien puede tener el suyo): al principio todo está en cero. Si el período es más corto que el del sueldo, se prorratea (un sueldo mensual pagado por quincena paga la mitad). Cuando el período termina, «Cerrar liquidación» guarda una foto con la fórmula y el porcentaje usados: si después cambias el porcentaje, lo ya cerrado no cambia. Luego «Marcar pagada» anota la fecha y una nota.',
+        body: 'En «Pago al personal» eliges el período (semanal, quincenal o mensual) y ves, por persona, su sueldo del período, todas las ventas completadas y no anuladas que hizo en ese período, las devoluciones confirmadas de esas ventas, el porcentaje de comisión, la comisión y el total a pagar. La comisión se calcula sobre el total de las ventas menos las devoluciones (la app no maneja IVA). Primero abre «Condiciones de pago» y escribe el sueldo base de cada persona, si recibe comisión y el porcentaje (hay uno general, pero cada quien puede tener el suyo): al principio todo está en cero. Si el período es más corto que el del sueldo, se prorratea, y tú ajustas cómo: en «Prorrateo del sueldo» eliges días comerciales fijos (por defecto semana 7, quincena 15, mes 30; puedes cambiarlos) o los días reales del calendario del período, y una vista previa te muestra qué pasa con un sueldo mensual de 1.500.000 pagado por quincena. Cuando el período termina, «Cerrar liquidación» guarda una foto con la fórmula, el porcentaje y el prorrateo usados: si después cambias el porcentaje o el prorrateo, lo ya cerrado no cambia. Luego «Marcar pagada» anota la fecha y una nota.',
         steps: [
           'Abre «Condiciones de pago» y escribe sueldo base, comisión y porcentaje de cada persona.',
           'Elige el período y revisa los avisos amarillos: si faltan jornadas por importar o resolver, la cifra es parcial.',
           'Con el período ya terminado, pulsa «Cerrar liquidación» y descarga el PDF o el CSV.',
           'Cuando pagues, usa «Marcar pagada» en el historial.',
         ],
-        tip: 'Las devoluciones se descontarán de la base de la comisión cuando el módulo de devoluciones esté conectado; hoy el cálculo las muestra en cero.',
+        tip: 'Solo cuentan las ventas que llegan con su trabajador (las jornadas importadas del celular). Si hay ventas del período sin trabajador, un aviso te dice cuántas son y por cuánto: no entran en ninguna comisión.',
       },
     ],
     quiz: [

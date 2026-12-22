@@ -131,6 +131,25 @@ fn ret(sale_id: i32, items: Vec<(i32, i32, ReturnDestination)>) -> CreateReturnD
     }
 }
 
+async fn new_driver(pool: &PgPool, name: &str) -> i32 {
+    sqlx::query_scalar("INSERT INTO delivery_drivers (name) VALUES ($1) RETURNING id")
+        .bind(name)
+        .fetch_one(pool)
+        .await
+        .unwrap()
+}
+
+async fn new_route(pool: &PgPool, name: &str, driver: Option<i32>) -> i32 {
+    sqlx::query_scalar(
+        "INSERT INTO delivery_routes (weekday, name, driver_id) VALUES (2, $1, $2) RETURNING id",
+    )
+    .bind(name)
+    .bind(driver)
+    .fetch_one(pool)
+    .await
+    .unwrap()
+}
+
 async fn error_text<T>(result: Result<T, pos_lib::errors::app_error::AppError>) -> String {
     match result {
         Ok(_) => panic!("se esperaba un error"),
@@ -528,10 +547,10 @@ async fn r09_devoluciones_del_periodo_solo_confirmadas_de_la_persona_y_el_rango(
         .execute(&pool)
         .await
         .unwrap();
-    let (ana, luis) = (Uuid::new_v4(), Uuid::new_v4());
+    let (ana, luis) = (new_driver(&pool, "Ana").await, new_driver(&pool, "Luis").await);
     let day = |offset: i64| today() - chrono::Days::new(offset as u64);
 
-    let make = |person: Option<Uuid>, qty: i32, date: NaiveDate| {
+    let make = |person: Option<i32>, qty: i32, date: NaiveDate| {
         let mut dto = ret(sale.sale.id, vec![(item, qty, Restock)]);
         dto.deliverer_id = person;
         dto.deliverer_name = person.map(|_| "X".to_string());
@@ -583,7 +602,7 @@ async fn r09_devoluciones_del_periodo_solo_confirmadas_de_la_persona_y_el_rango(
         40_000
     );
     assert_eq!(
-        devoluciones_del_periodo(&pool, Uuid::new_v4(), day(5), day(0))
+        devoluciones_del_periodo(&pool, 987_654, day(5), day(0))
             .await
             .unwrap()
             .return_count,
@@ -610,25 +629,70 @@ async fn r09_devoluciones_del_periodo_solo_confirmadas_de_la_persona_y_el_rango(
 }
 
 #[sqlx::test(migrations = "./migrations")]
-async fn r10_migracion_063_aditiva_sin_llaves_foraneas_de_ruta(pool: PgPool) {
-    // Las columnas de ruta/entregador aceptan cualquier UUID: no hay FK hasta integrar 061.
-    let fks: Vec<String> = sqlx::query_scalar(
-        "SELECT a.attname FROM pg_constraint c
+async fn r10_ruta_y_entregador_reales_se_guardan_y_los_inexistentes_se_rechazan(pool: PgPool) {
+    // Migración 065: ruta y entregador tienen llave foránea (ya validada).
+    let mut fks: Vec<(String, bool)> = sqlx::query_as(
+        "SELECT a.attname::TEXT, c.convalidated FROM pg_constraint c
          JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = ANY (c.conkey)
          WHERE c.conrelid = 'sale_returns'::regclass AND c.contype = 'f'",
     )
     .fetch_all(&pool)
     .await
     .unwrap();
-    assert_eq!(fks, vec!["sale_id".to_string()]);
+    fks.sort();
+    assert_eq!(
+        fks,
+        vec![
+            ("deliverer_id".to_string(), true),
+            ("route_id".to_string(), true),
+            ("sale_id".to_string(), true)
+        ]
+    );
 
     settings(&pool, 1900, 0).await;
-    let variant = seed_variant(&pool, 5_000, 4).await;
-    let sale = sell(&pool, &[(variant, 2, 0)], &[5_000], 0).await;
-    let mut dto = ret(sale.sale.id, vec![(sale.items[0].id, 1, Restock)]);
-    dto.route_id = Some(Uuid::new_v4());
-    dto.deliverer_id = Some(Uuid::new_v4());
-    service::create_return(&pool, dto).await.unwrap();
+    let variant = seed_variant(&pool, 5_000, 10).await;
+    let sale = sell(&pool, &[(variant, 6, 0)], &[5_000], 0).await;
+    let item = sale.items[0].id;
+    let driver = new_driver(&pool, "Carlos Ruta").await;
+    let route = new_route(&pool, "Ruta del martes", Some(driver)).await;
+
+    // Con ruta y entregador reales se guarda; el nombre sale del registro real.
+    let mut ok = ret(sale.sale.id, vec![(item, 1, Restock)]);
+    ok.route_id = Some(route);
+    ok.deliverer_id = Some(driver);
+    let saved = service::create_return(&pool, ok).await.unwrap();
+    assert_eq!(saved.header.route_id, Some(route));
+    assert_eq!(saved.header.deliverer_id, Some(driver));
+    assert_eq!(saved.header.deliverer_name.as_deref(), Some("Carlos Ruta"));
+    let by_route = service::list_returns(
+        &pool,
+        ReturnFilterDto { route_id: Some(route), ..Default::default() },
+    )
+    .await
+    .unwrap();
+    assert_eq!(by_route.total, 1);
+
+    // Ids que no existen: se rechazan con mensaje claro y no queda nada guardado.
+    let mut bad_route = ret(sale.sale.id, vec![(item, 1, Restock)]);
+    bad_route.route_id = Some(424_242);
+    let text = error_text(service::create_return(&pool, bad_route).await).await;
+    assert!(text.contains("ruta"), "{text}");
+    let mut bad_driver = ret(sale.sale.id, vec![(item, 1, Restock)]);
+    bad_driver.deliverer_id = Some(424_242);
+    let text = error_text(service::create_return(&pool, bad_driver).await).await;
+    assert!(text.contains("entregador"), "{text}");
+    let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM sale_returns")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(count, 1);
+    // La base lo impide aunque se salte el servicio.
+    assert!(sqlx::query("UPDATE sale_returns SET route_id = 424242").execute(&pool).await.is_err());
+    assert!(sqlx::query("DELETE FROM delivery_routes WHERE id = $1")
+        .bind(route)
+        .execute(&pool)
+        .await
+        .is_err());
 
     // Las restricciones de la tabla protegen aunque se salte el servicio.
     let bad_reason = sqlx::query(

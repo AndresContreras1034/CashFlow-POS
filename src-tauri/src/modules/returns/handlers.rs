@@ -1,6 +1,5 @@
 use chrono::NaiveDate;
 use tauri::State;
-use uuid::Uuid;
 
 use super::dto::{
     CreateReturnDto, DevolucionesDelPeriodo, ReturnFilterDto, ReturnItemDto, VoidReturnDto,
@@ -90,7 +89,7 @@ pub async fn list_sale_returns(
 #[tauri::command]
 pub async fn get_devoluciones_del_periodo(
     pool: State<'_, DbPool>,
-    persona: Uuid,
+    persona: i32,
     desde: NaiveDate,
     hasta: NaiveDate,
 ) -> Result<DevolucionesDelPeriodo, String> {

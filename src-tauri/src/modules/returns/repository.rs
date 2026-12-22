@@ -304,6 +304,38 @@ pub async fn create_return(
         ));
     }
 
+    if let Some(route_id) = dto.route_id {
+        let exists: Option<i32> = sqlx::query_scalar("SELECT id FROM delivery_routes WHERE id = $1")
+            .bind(route_id)
+            .fetch_optional(&mut *tx)
+            .await?;
+        if exists.is_none() {
+            return Err(ReturnError::SaleNotReturnable(
+                "La ruta elegida no existe".to_string(),
+            ));
+        }
+    }
+    // El nombre del entregador es una foto: si no se escribió, se toma del registro real.
+    let mut driver_name = dto.deliverer_name.clone();
+    if let Some(deliverer_id) = dto.deliverer_id {
+        let real: Option<String> =
+            sqlx::query_scalar("SELECT name FROM delivery_drivers WHERE id = $1")
+                .bind(deliverer_id)
+                .fetch_optional(&mut *tx)
+                .await?;
+        match real {
+            None => {
+                return Err(ReturnError::SaleNotReturnable(
+                    "El entregador elegido no existe".to_string(),
+                ))
+            }
+            Some(name) if driver_name.as_deref().is_none_or(|n| n.trim().is_empty()) => {
+                driver_name = Some(name);
+            }
+            Some(_) => {}
+        }
+    }
+
     let created_by = actor_or_system(&dto.created_by);
     let actor = declared_actor(&dto.created_by);
     let note = dto
@@ -311,8 +343,7 @@ pub async fn create_return(
         .as_deref()
         .map(str::trim)
         .filter(|text| !text.is_empty());
-    let deliverer_name = dto
-        .deliverer_name
+    let deliverer_name = driver_name
         .as_deref()
         .map(str::trim)
         .filter(|text| !text.is_empty());
@@ -552,8 +583,8 @@ pub async fn get_return(pool: &PgPool, id: i64) -> Result<Option<ReturnDetail>, 
 const FILTER_SQL: &str = r#"
     WHERE ($1::date IS NULL OR r.return_date >= $1)
       AND ($2::date IS NULL OR r.return_date <= $2)
-      AND ($3::uuid IS NULL OR r.route_id = $3)
-      AND ($4::uuid IS NULL OR r.deliverer_id = $4)
+      AND ($3::int IS NULL OR r.route_id = $3)
+      AND ($4::int IS NULL OR r.deliverer_id = $4)
       AND ($5::text IS NULL OR r.reason_code = $5)
       AND ($6::int IS NULL OR r.sale_id = $6)
       AND ($7::text IS NULL OR r.status = $7)
@@ -689,7 +720,7 @@ pub async fn get_returnable_sale(
 
 pub async fn devoluciones_del_periodo(
     pool: &PgPool,
-    persona: Uuid,
+    persona: i32,
     desde: NaiveDate,
     hasta: NaiveDate,
 ) -> Result<DevolucionesDelPeriodo, sqlx::Error> {

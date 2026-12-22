@@ -174,13 +174,12 @@ export function NewReturnModal({ onClose, onCreated }: Props) {
     setSaving(true);
     setError(null);
     try {
-      const deliverer = deliverers.options.find(option => option.id === delivererId);
       await createSaleReturn({
         idempotency_key: key.current,
         sale_id: sale.sale_id,
-        route_id: routeId || null,
-        deliverer_id: delivererId || null,
-        deliverer_name: deliverer?.name ?? null,
+        route_id: routeId ? Number(routeId) : null,
+        deliverer_id: delivererId ? Number(delivererId) : null,
+        deliverer_name: null, // el nombre real lo guarda el servidor
         return_date: date,
         reason_code: reason,
         reason_note: note.trim() || null,
@@ -372,8 +371,7 @@ export function NewReturnModal({ onClose, onCreated }: Props) {
               {preview && (
                 <span>
                   <strong>{preview.total_units}</strong> unidades · valor devuelto{' '}
-                  <strong>{formatMoney(preview.total_value)}</strong> (IVA incluido:{' '}
-                  {formatMoney(preview.total_tax)})
+                  <strong>{formatMoney(preview.total_value)}</strong>
                 </span>
               )}
             </section>

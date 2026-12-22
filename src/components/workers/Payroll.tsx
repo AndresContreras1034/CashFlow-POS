@@ -3,16 +3,17 @@ import { save } from '@tauri-apps/plugin-dialog';
 import { useSettings } from '../../context/AppContext';
 import {
   closePayroll, getPayrollPreview, getPayrollSettings, listPayrollProfiles, listPayrollSettlements, loadPayrollBoard,
-  markPayrollPaid, savePayrollProfile, savePayrollSettings,
+  markPayrollPaid, previewPayrollProration, savePayrollProfile, savePayrollSettings,
 } from '../../services/payroll.service';
 import { savePurchasePdf } from '../../services/purchases.service';
 import { saveReportCsv } from '../../services/reports.service';
 import { errorMessage } from '../../utils/audit';
+import { askConfirm } from '../../utils/confirm';
 import { formatMoney, parseMoneyInput } from '../../utils/format';
 import {
   bpsToPercentText, dayAfter, dayBefore, lineState, parsePercentToBps, payrollCsv, payrollCsvReport, payrollNotices,
-  payrollPeriodLabel, PERIOD_LABELS, settlementsCsv, type PayrollPreview, type PayrollProfile, type PayrollSettings,
-  type PeriodKind, type Settlement,
+  payrollPeriodLabel, PERIOD_LABELS, PRORATION_METHOD_LABELS, settlementsCsv, type PayrollPreview, type PayrollProfile,
+  type PayrollSettings, type PeriodKind, type ProrationMethod, type ProrationPreview, type Settlement,
 } from '../../utils/payroll';
 import type { FieldWorker } from '../../services/fieldTeam.service';
 import { daysBetween } from '../../utils/weeklyClose';
@@ -192,7 +193,7 @@ export function PayrollTab({ workers, refreshKey }: Props) {
   const closePeriod = async () => {
     if (!preview || !kind || busy || closable.length === 0) return;
     const partial = notices.length > 0 ? '\n\nHay avisos de datos parciales; quedarán anotados en la liquidación.' : '';
-    if (!window.confirm(`Se guardará la liquidación del ${payrollPeriodLabel(preview.period_start, preview.period_end)} para ${closable.length} ${closable.length === 1 ? 'persona' : 'personas'} con el porcentaje y sueldo de hoy. Después no se puede cambiar.${partial}`)) return;
+    if (!await askConfirm(`Se guardará la liquidación del ${payrollPeriodLabel(preview.period_start, preview.period_end)} para ${closable.length} ${closable.length === 1 ? 'persona' : 'personas'} con el porcentaje y sueldo de hoy. Después no se puede cambiar.${partial}`)) return;
     setBusy('close');
     setNotice(null);
     try {
@@ -258,21 +259,48 @@ function PayrollConditions({ rules, profiles, decimals, onSaved }: {
 }) {
   const [percent, setPercent] = useState('');
   const [period, setPeriod] = useState<PeriodKind>('monthly');
-  const [basis, setBasis] = useState<PayrollSettings['commission_basis']>('total');
+  const [method, setMethod] = useState<ProrationMethod>('commercial');
+  const [days, setDays] = useState({ weekly: '7', biweekly: '15', monthly: '30' });
+  const [example, setExample] = useState<ProrationPreview | null>(null);
   const [message, setMessage] = useState<string | null>(null);
 
   useEffect(() => {
     if (!rules) return;
     setPercent(bpsToPercentText(rules.default_commission_bps));
     setPeriod(rules.period_kind);
-    setBasis(rules.commission_basis);
+    setMethod(rules.proration_method);
+    setDays({ weekly: String(rules.days_weekly), biweekly: String(rules.days_biweekly), monthly: String(rules.days_monthly) });
   }, [rules]);
+
+  const parsedDays = useMemo(() => {
+    const read = (text: string) => (/^\d{1,3}$/.test(text.trim()) && Number(text) >= 1 && Number(text) <= 366 ? Number(text) : null);
+    const weekly = read(days.weekly);
+    const biweekly = read(days.biweekly);
+    const monthly = read(days.monthly);
+    return weekly !== null && biweekly !== null && monthly !== null ? { weekly, biweekly, monthly } : null;
+  }, [days]);
+
+  // Vista previa en vivo: sueldo mensual de 1.500.000 pagado por quincena (la cuenta la hace el backend).
+  useEffect(() => {
+    if (!parsedDays) { setExample(null); return; }
+    let current = true;
+    const today = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Bogota' });
+    previewPayrollProration({
+      salary: 150_000_000, salaryPeriod: 'monthly', payKind: 'biweekly', method,
+      daysWeekly: parsedDays.weekly, daysBiweekly: parsedDays.biweekly, daysMonthly: parsedDays.monthly, on: today,
+    }).then(result => { if (current) setExample(result); }, () => { if (current) setExample(null); });
+    return () => { current = false; };
+  }, [method, parsedDays]);
 
   const saveRules = async () => {
     const bps = parsePercentToBps(percent);
     if (bps === null) { setMessage('El porcentaje debe estar entre 0 y 100, con hasta dos decimales.'); return; }
+    if (!parsedDays) { setMessage('Los días comerciales deben ser números enteros entre 1 y 366.'); return; }
     try {
-      await savePayrollSettings({ period_kind: period, default_commission_bps: bps, commission_basis: basis });
+      await savePayrollSettings({
+        period_kind: period, default_commission_bps: bps, proration_method: method,
+        days_weekly: parsedDays.weekly, days_biweekly: parsedDays.biweekly, days_monthly: parsedDays.monthly,
+      });
       setMessage('Reglas guardadas. Solo cambian los cálculos nuevos: lo ya liquidado no se toca.');
       onSaved();
     } catch (cause) { setMessage(errorMessage(cause)); }
@@ -290,18 +318,40 @@ function PayrollConditions({ rules, profiles, decimals, onSaved }: {
         <label>Comisión general (%)
           <input inputMode="decimal" value={percent} onChange={event => setPercent(event.target.value)} aria-label="Comisión general en porcentaje" />
         </label>
-        <label>Se calcula sobre
-          <select value={basis} onChange={event => setBasis(event.target.value as PayrollSettings['commission_basis'])}>
-            <option value="total">El total de cada venta</option>
-            <option value="net_of_tax">El total sin IVA</option>
-          </select>
-        </label>
         <button type="button" className="workers-button" disabled={!rules} onClick={() => void saveRules()}>Guardar reglas</button>
       </fieldset>
+      <fieldset className="payroll-rules">
+        <legend>Prorrateo del sueldo</legend>
+        <label>Método
+          <select value={method} onChange={event => setMethod(event.target.value as ProrationMethod)} aria-label="Método de prorrateo">
+            {(Object.keys(PRORATION_METHOD_LABELS) as ProrationMethod[]).map(item => <option key={item} value={item}>{PRORATION_METHOD_LABELS[item]}</option>)}
+          </select>
+        </label>
+        {method === 'commercial' && (
+          <>
+            <label>Días de la semana
+              <input inputMode="numeric" value={days.weekly} onChange={event => setDays({ ...days, weekly: event.target.value })} aria-label="Días comerciales de la semana" />
+            </label>
+            <label>Días de la quincena
+              <input inputMode="numeric" value={days.biweekly} onChange={event => setDays({ ...days, biweekly: event.target.value })} aria-label="Días comerciales de la quincena" />
+            </label>
+            <label>Días del mes
+              <input inputMode="numeric" value={days.monthly} onChange={event => setDays({ ...days, monthly: event.target.value })} aria-label="Días comerciales del mes" />
+            </label>
+          </>
+        )}
+        <p className="payroll-help" role="status" aria-label="Vista previa del prorrateo">
+          {example
+            ? `Vista previa: sueldo mensual 1.500.000 pagado por quincena (${payrollPeriodLabel(example.period_start, example.period_end)}) = ${example.proration_num}/${example.proration_den} × 1.500.000 = ${formatMoney(example.amount, undefined, example.currency_decimals)}`
+            : 'Vista previa: escribe días válidos (1 a 366).'}
+        </p>
+      </fieldset>
       <p className="payroll-help">
-        Sueldo del período = sueldo base × días comerciales del pago ÷ días comerciales del sueldo (semana 7, quincena 15, mes 30).
-        Ejemplo: sueldo mensual de 1.500.000 pagado por quincena = 750.000. Si el sueldo y el período son del mismo tipo se paga completo.
-        La comisión es un porcentaje de las ventas entregadas y no anuladas del período, menos las devoluciones.
+        Sueldo del período = sueldo base × (días del pago ÷ días del sueldo). Con «días comerciales» se usan los días de arriba
+        (por defecto semana 7, quincena 15, mes 30); con «días reales» se cuentan los días del calendario del período pagado.
+        Si el sueldo y el período son del mismo tipo se paga completo. La comisión es un porcentaje de todas las ventas completadas
+        y no anuladas que hizo cada persona en el período, menos las devoluciones confirmadas de esas ventas. Cada liquidación cerrada
+        guarda el método y los días que usó.
       </p>
       {message && <p className="workers-notice" role="status">{message}</p>}
       {profiles === null ? <Skeleton rows={3} /> : profiles.length === 0 ? (
@@ -395,7 +445,7 @@ function PayrollHistory({ items, onChanged }: { items: Settlement[] | null; onCh
             {items.map(item => (
               <tr key={item.id} title={item.formula}>
                 <th scope="row">{item.worker_name}<small>Cerrada {item.closed_at}{item.closed_by ? ` por ${item.closed_by}` : ''}</small></th>
-                <td>{payrollPeriodLabel(item.period_start, item.period_end)}</td>
+                <td>{payrollPeriodLabel(item.period_start, item.period_end)}{item.proration_num !== item.proration_den && <small>{`Prorrateo ${item.proration_num}/${item.proration_den} (${PRORATION_METHOD_LABELS[item.proration_method].toLowerCase()})`}</small>}</td>
                 <td>{item.receives_commission ? `${bpsToPercentText(item.commission_bps)} %` : 'No recibe'}</td>
                 <td><b>{formatMoney(item.total_pay, undefined, item.currency_decimals)}</b>{item.warnings.length > 0 && <small>Cerrada con avisos de datos parciales</small>}</td>
                 <td>{item.paid_on ? <>Pagada el {item.paid_on}{item.paid_note && <small>{item.paid_note}</small>}</> : 'Por pagar'}</td>
