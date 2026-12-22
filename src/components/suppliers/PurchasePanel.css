@@ -97,7 +97,7 @@
   display: flex;
   flex-direction: column;
   gap: 7px;
-  max-height: 65vh;
+  max-height: calc(65vh / var(--ui-zoom, 1));
   overflow-y: auto;
 }
 

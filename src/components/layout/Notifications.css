@@ -4,7 +4,7 @@
 .notifications-badge { margin-left: auto; min-width: 22px; padding: 1px 6px; border-radius: 999px; background: #fff; color: #7a1016; font-size: 11px; text-align: center; }
 .notifications-layer { position: fixed; inset: 0; z-index: 90; }
 .notifications-backdrop { position: absolute; inset: 0; border: 0; background: rgba(0, 0, 0, 0.35); }
-.notifications-drawer { position: absolute; top: 0; right: 0; bottom: 0; display: flex; flex-direction: column; width: min(420px, 92vw); background: var(--bg-base); color: var(--text-primary); box-shadow: -12px 0 40px rgba(0, 0, 0, 0.25); animation: notifications-in 0.18s ease-out; }
+.notifications-drawer { position: absolute; top: 0; right: 0; bottom: 0; display: flex; flex-direction: column; width: min(420px, calc(92vw / var(--ui-zoom, 1))); background: var(--bg-base); color: var(--text-primary); box-shadow: -12px 0 40px rgba(0, 0, 0, 0.25); animation: notifications-in 0.18s ease-out; }
 @keyframes notifications-in { from { transform: translateX(40px); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .notifications-drawer { animation: none; } }
 .notifications-drawer header { display: flex; align-items: center; justify-content: space-between; padding: 18px 20px 10px; }

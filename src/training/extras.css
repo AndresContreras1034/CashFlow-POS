@@ -133,6 +133,6 @@
   body.xr-printing #root { display: none !important; }
   body.xr-printing .xr-noprint { display: none !important; }
   body.xr-printing .xr-overlay { position: static; background: none; padding: 0; overflow: visible; }
-  body.xr-printing .xr-cert { width: 100%; min-height: 90vh; align-content: center; border-width: 8px; }
+  body.xr-printing .xr-cert { width: 100%; min-height: calc(90vh / var(--ui-zoom, 1)); align-content: center; border-width: 8px; }
   @page { size: landscape; margin: 12mm; }
 }
