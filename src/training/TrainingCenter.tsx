@@ -16,6 +16,9 @@ import {
   PASS_SCORE, completedCount, isModuleDone, loadProgress, markLessonRead, modulePercent,
   recordQuiz, resetProgress, saveProgress, scorePercent, type TrainingProgress,
 } from './progress';
+import { emptyExtras, recordActivity, recordQuizResult, resetExtras, type Extras } from './extras';
+import { HelpSearch, ModuleChallenges, ProgressPanel, shuffled, useExtras } from './ExtrasUI';
+import type { HelpResult } from './helpSearch';
 import { Icon } from './icons';
 import { MobileTrainingHome, MobileTrainingModule } from './MobileTraining';
 import './training.css';
@@ -29,6 +32,7 @@ export default function TrainingCenter() {
   const [tab, setTab] = useState<Tab>(params.get('term') ? 'glossary' : 'path');
   const [progress, setProgress] = useState<TrainingProgress>(loadProgress);
   const [glossaryQuery, setGlossaryQuery] = useState(() => params.get('term') ?? '');
+  const [extras, setExtras] = useExtras();
 
   const moduleId = params.get('m');
   const current = moduleId ? getModule(moduleId) : undefined;
@@ -37,13 +41,21 @@ export default function TrainingCenter() {
   const update = (next: TrainingProgress) => {
     setProgress(next);
     saveProgress(next);
+    setExtras(previous => recordActivity(previous));
   };
 
-  const openModule = (id: string | null) => {
+  const openModule = (id: string | null, lesson?: number) => {
     stopSpeaking();
-    setParams(id ? { m: id } : {}, { replace: false });
+    setParams(id ? (lesson === undefined ? { m: id } : { m: id, l: String(lesson) }) : {}, { replace: false });
     window.scrollTo?.({ top: 0 });
   };
+
+  const pickHelp = (result: HelpResult) => {
+    if (result.kind === 'term' && result.termId) goToTerm(result.termId);
+    else if (result.moduleId) openModule(result.moduleId, result.lesson);
+  };
+  const focusParam = params.get('l');
+  const focusLesson = focusParam === null ? undefined : Number(focusParam);
 
   const goToTerm = (termId: string) => {
     const term = glossaryById(termId);
@@ -58,6 +70,7 @@ export default function TrainingCenter() {
 
   if (phone) {
     const record = (score: number) => update(recordQuiz(progress, current!.id, current!.lessons.length, score));
+    const graded = (wrong: number[], right: number[]) => setExtras(previous => recordQuizResult(previous, current!.id, wrong, right));
     return (
       <div className="training-page">
         {current && current.audience === 'movil' ? (
@@ -67,12 +80,16 @@ export default function TrainingCenter() {
             progress={progress}
             onProgress={update}
             onBack={() => openModule(null)}
+            extras={extras}
+            onExtras={setExtras}
+            focusLesson={focusLesson}
             quiz={(
               <Quiz
                 key={current.id}
                 questions={current.quiz}
                 previousBest={progress[current.id]?.score ?? null}
                 onFinish={record}
+                onGraded={graded}
                 allRead={(progress[current.id]?.lessons.length ?? 0) >= current.lessons.length}
               />
             )}
@@ -84,6 +101,9 @@ export default function TrainingCenter() {
             showGlossary={tab === 'glossary'}
             onTab={setTab}
             glossary={<Glossary query={glossaryQuery} onQuery={setGlossaryQuery} />}
+            extras={extras}
+            onExtras={setExtras}
+            onHelp={pickHelp}
           />
         )}
       </div>
@@ -100,6 +120,9 @@ export default function TrainingCenter() {
           onBack={() => openModule(null)}
           onTerm={goToTerm}
           phone={phone}
+          extras={extras}
+          onExtras={setExtras}
+          focusLesson={focusLesson}
         />
       </div>
     );
@@ -126,6 +149,8 @@ export default function TrainingCenter() {
           </span>
         </div>
       </header>
+
+      <HelpSearch audience={audience} onPick={pickHelp} />
 
       <div className="training-switch" role="tablist" aria-label="Dónde vas a usar el programa">
         {([['pc', 'En el computador'], ['movil', 'En el celular']] as const).map(([value, label]) => (
@@ -175,6 +200,7 @@ export default function TrainingCenter() {
               );
             })}
           </ol>
+          <ProgressPanel audience={audience} progress={progress} extras={extras} onExtras={setExtras} phone={phone} />
           <div className="training-footer">
             <Link to={phone ? '/workers' : '/settings'} state={phone ? undefined : { section: 'tutorial' }}>
               {phone ? 'Volver al inicio' : 'Ver tutoriales de cada pantalla'}
@@ -184,7 +210,9 @@ export default function TrainingCenter() {
               className="training-link"
               onClick={() => {
                 resetProgress();
+                resetExtras();
                 setProgress({});
+                setExtras(emptyExtras());
               }}
             >
               Reiniciar mi avance
@@ -242,9 +270,12 @@ interface ModuleViewProps {
   onBack: () => void;
   onTerm: (termId: string) => void;
   phone: boolean;
+  extras: Extras;
+  onExtras: (next: Extras | ((previous: Extras) => Extras)) => void;
+  focusLesson?: number;
 }
 
-function ModuleView({ module, progress, onProgress, onBack, onTerm, phone }: ModuleViewProps) {
+function ModuleView({ module, progress, onProgress, onBack, onTerm, phone, extras, onExtras, focusLesson }: ModuleViewProps) {
   const navigate = useNavigate();
   const { startTour } = useTour();
   const [speaking, setSpeaking] = useState<number | null>(null);
@@ -255,6 +286,12 @@ function ModuleView({ module, progress, onProgress, onBack, onTerm, phone }: Mod
   const [openSim, setOpenSim] = useState<{ id: string; mode: SimMode } | null>(null);
   const [simProgress, setSimProgress] = useState(loadSimProgress);
   const simulations = simulationsFor(module.id);
+
+  /* Si se llegó desde el buscador, baja hasta la lección que se buscaba. */
+  useEffect(() => {
+    if (focusLesson === undefined) return;
+    document.getElementById(`leccion-${focusLesson}`)?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+  }, [focusLesson, module.id]);
 
   useEffect(() => {
     let alive = true;
@@ -338,7 +375,10 @@ function ModuleView({ module, progress, onProgress, onBack, onTerm, phone }: Mod
                 initialMode={openSim.mode}
                 rate={rate}
                 voiceName={voiceName}
-                onFinish={mode => setSimProgress(current => markSimulation(current, sim.id, mode))}
+                onFinish={mode => {
+                  setSimProgress(current => markSimulation(current, sim.id, mode));
+                  onExtras(previous => recordActivity(previous));
+                }}
                 onClose={() => setOpenSim(null)}
               />
             ) : (
@@ -393,7 +433,7 @@ function ModuleView({ module, progress, onProgress, onBack, onTerm, phone }: Mod
 
       <ol className="training-lessons">
         {module.lessons.map((lesson, index) => (
-          <li key={lesson.title} className={read.includes(index) ? 'is-read' : ''}>
+          <li key={lesson.title} id={`leccion-${index}`} className={`${read.includes(index) ? 'is-read' : ''}${focusLesson === index ? ' training-lesson-focus' : ''}`}>
             <div className="training-lesson__head">
               <h2><span aria-hidden="true">{index + 1}</span>{lesson.title}</h2>
               {canSpeak() && (
@@ -426,6 +466,8 @@ function ModuleView({ module, progress, onProgress, onBack, onTerm, phone }: Mod
           </li>
         ))}
       </ol>
+
+      <ModuleChallenges moduleId={module.id} extras={extras} onExtras={onExtras} />
 
       <section className="training-practice" aria-label="Practicar">
         <h2>Practica</h2>
@@ -461,6 +503,7 @@ function ModuleView({ module, progress, onProgress, onBack, onTerm, phone }: Mod
         questions={module.quiz}
         previousBest={progress[module.id]?.score ?? null}
         onFinish={score => onProgress(recordQuiz(progressRef.current, module.id, module.lessons.length, score))}
+        onGraded={(wrong, right) => onExtras(previous => recordQuizResult(previous, module.id, wrong, right))}
         allRead={read.length >= module.lessons.length}
       />
     </article>
@@ -469,16 +512,30 @@ function ModuleView({ module, progress, onProgress, onBack, onTerm, phone }: Mod
 
 /* ---------------------------------------------------------------- Evaluación */
 
+/** Opciones como «ambos» o «ninguno» dependen de su posición: en esas preguntas no se mezcla el orden. */
+const POSITIONAL = /^(ambos|ambas|ninguno|ninguna|todos|todas)\b/i;
+
 function Quiz({
-  questions, previousBest, onFinish, allRead,
+  questions, previousBest, onFinish, onGraded, allRead,
 }: {
   questions: QuizQuestion[];
   previousBest: number | null;
   onFinish: (score: number) => void;
+  onGraded?: (wrong: number[], right: number[]) => void;
   allRead: boolean;
 }) {
   const [chosen, setChosen] = useState<(number | null)[]>(() => questions.map(() => null));
   const [checked, setChecked] = useState(false);
+  const [tries, setTries] = useState(0);
+  /* Las opciones se mezclan en cada intento para que no se memorice la letra, sino la respuesta. */
+  const orders = useMemo(
+    () => questions.map(question => {
+      const positions = question.options.map((_, index) => index);
+      return question.options.some(option => POSITIONAL.test(option)) ? positions : shuffled(positions);
+    }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [questions, tries],
+  );
 
   const correct = chosen.filter((choice, index) => choice === questions[index].answer).length;
   const score = scorePercent(correct, questions.length);
@@ -487,10 +544,14 @@ function Quiz({
   const check = () => {
     setChecked(true);
     onFinish(score);
+    const right = questions.map((question, index) => (chosen[index] === question.answer ? index : -1)).filter(index => index >= 0);
+    const wrong = questions.map((_, index) => index).filter(index => !right.includes(index));
+    onGraded?.(wrong, right);
   };
   const retry = () => {
     setChosen(questions.map(() => null));
     setChecked(false);
+    setTries(value => value + 1);
   };
 
   return (
@@ -503,7 +564,8 @@ function Quiz({
       {questions.map((question, qIndex) => (
         <fieldset key={question.question} disabled={checked}>
           <legend>{qIndex + 1}. {question.question}</legend>
-          {question.options.map((option, oIndex) => {
+          {orders[qIndex].map(oIndex => {
+            const option = question.options[oIndex];
             const isChosen = chosen[qIndex] === oIndex;
             const state = checked ? (oIndex === question.answer ? ' is-right' : isChosen ? ' is-wrong' : '') : '';
             return (
