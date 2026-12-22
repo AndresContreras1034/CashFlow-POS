@@ -22,6 +22,8 @@ import type { RouteStore } from '../utils/routeStores';
 import { buildMobileWorkdays, parseInventorySnapshot, type SnapshotStore } from '../utils/mobileWorkday';
 import type { VisitTiming } from '../utils/visitLog';
 import type { WorkerStoreReport } from '../utils/workerStoreReports';
+import type { ReturnReportRecord } from '../utils/returnReports';
+import { MAX_ITEMS } from '../utils/returnReports';
 
 /** Coincide con `Database` de `@tauri-apps/plugin-sql`. */
 export interface SqlDb {
@@ -172,7 +174,47 @@ const SCHEMA_V3 = [
      SELECT e.id, ${SHIFT_COLUMNS} FROM exports e, json_each(e.workdays) w`,
 ];
 
-export const MIGRATIONS: readonly (readonly string[])[] = [SCHEMA_V1, SCHEMA_V2, SCHEMA_V3];
+/**
+ * 4: informes de devolución del vendedor. Solo agrega una tabla; no toca ningún
+ * dato existente. `sent_export_id` queda en NULL hasta que una jornada exportada
+ * lo lleva: mientras tanto se puede editar o eliminar.
+ */
+const SCHEMA_V4 = [
+  `CREATE TABLE IF NOT EXISTS return_reports (
+     id TEXT PRIMARY KEY,
+     worker_id TEXT NOT NULL,
+     created_at TEXT NOT NULL,
+     report_date TEXT NOT NULL,
+     store_id TEXT,
+     store_name TEXT NOT NULL,
+     reason TEXT NOT NULL,
+     note TEXT,
+     items TEXT NOT NULL,
+     sent_export_id TEXT
+   )`,
+  'CREATE INDEX IF NOT EXISTS return_reports_date ON return_reports (report_date)',
+  'CREATE INDEX IF NOT EXISTS return_reports_pending ON return_reports (sent_export_id)',
+];
+
+export const MIGRATIONS: readonly (readonly string[])[] = [SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4];
+
+interface ReturnRow {
+  id: string; worker_id: string; created_at: string; report_date: string; store_id: string | null;
+  store_name: string; reason: string; note: string | null; items: string; sent_export_id: string | null;
+}
+
+const toReturnReport = (row: ReturnRow): ReturnReportRecord => ({
+  id: row.id,
+  workerId: row.worker_id,
+  createdAt: row.created_at,
+  reportDate: row.report_date,
+  ...(row.store_id ? { storeId: row.store_id } : {}),
+  storeName: row.store_name,
+  reason: row.reason as ReturnReportRecord['reason'],
+  ...(row.note ? { note: row.note } : {}),
+  items: JSON.parse(row.items) as ReturnReportRecord['items'],
+  sentExportId: row.sent_export_id,
+});
 
 /** Ventas sin enviar. Con el índice no hace falta leer las demás ventas. */
 const UNSENT_IDS = `SELECT id FROM sales INDEXED BY sales_day
@@ -629,6 +671,65 @@ export async function openMobileDb(db: SqlDb, peers: () => Advance[] = loadPeers
     }
   }
 
+  // ---------- Informes de devolución ----------
+
+  /** Los informes del vendedor, del más reciente al más antiguo. */
+  async function listReturnReports(workerId: string): Promise<ReturnReportRecord[]> {
+    const rows = await db.select<ReturnRow[]>(
+      'SELECT * FROM return_reports WHERE worker_id = $1 ORDER BY report_date DESC, created_at DESC',
+      [workerId],
+    );
+    return rows.map(toReturnReport);
+  }
+
+  /** Los que todavía no viajan en ninguna jornada. */
+  async function pendingReturnReports(): Promise<ReturnReportRecord[]> {
+    const rows = await db.select<ReturnRow[]>(
+      'SELECT * FROM return_reports WHERE sent_export_id IS NULL ORDER BY created_at',
+    );
+    return rows.map(toReturnReport);
+  }
+
+  const saveReturnReport = (report: ReturnReportRecord) => writable(async () => {
+    if (report.items.length === 0 || report.items.length > MAX_ITEMS) throw new Error('El informe no tiene productos válidos.');
+    const [existing] = await db.select<{ sent_export_id: string | null }[]>(
+      'SELECT sent_export_id FROM return_reports WHERE id = $1', [report.id],
+    );
+    if (existing?.sent_export_id) throw new Error('Este informe ya se envió a la oficina y no se puede cambiar.');
+    await db.execute(
+      `INSERT INTO return_reports (id, worker_id, created_at, report_date, store_id, store_name, reason, note, items)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+       ON CONFLICT (id) DO UPDATE SET report_date = excluded.report_date, store_id = excluded.store_id,
+         store_name = excluded.store_name, reason = excluded.reason, note = excluded.note, items = excluded.items
+       WHERE return_reports.sent_export_id IS NULL`,
+      [report.id, report.workerId, report.createdAt, report.reportDate, report.storeId ?? null,
+        report.storeName, report.reason, report.note ?? null, JSON.stringify(report.items)],
+    );
+  });
+
+  const deleteReturnReport = (id: string) => writable(async () => {
+    const [existing] = await db.select<{ sent_export_id: string | null }[]>(
+      'SELECT sent_export_id FROM return_reports WHERE id = $1', [id],
+    );
+    if (existing?.sent_export_id) throw new Error('Este informe ya se envió a la oficina y no se puede eliminar.');
+    await db.execute('DELETE FROM return_reports WHERE id = $1 AND sent_export_id IS NULL', [id]);
+  });
+
+  /** Ventas completadas por día y tienda dentro de un rango de días de Colombia, y cuántas no se han enviado. */
+  async function salesByDayStore(from: string, to: string) {
+    const day = "date(json_extract(data, '$.created_at'), '-5 hours')";
+    const rows = await db.select<{ day: string; store_id: string | null; sales: number; total: number; unsent: number }[]>(
+      `SELECT ${day} AS day, json_extract(data, '$.store_id') AS store_id, COUNT(*) AS sales,
+              COALESCE(SUM(json_extract(data, '$.total')), 0) AS total,
+              SUM(CASE WHEN id NOT IN (SELECT sale_id FROM sent_sales) THEN 1 ELSE 0 END) AS unsent
+       FROM sales
+       WHERE json_extract(data, '$.status') = 'completed' AND ${day} >= $1 AND ${day} <= $2
+       GROUP BY 1, 2`,
+      [from, to],
+    );
+    return rows.map(row => ({ day: row.day, storeId: row.store_id, sales: row.sales, total: row.total, unsent: row.unsent ?? 0 }));
+  }
+
   /** Varias filas con las mismas columnas en una sola instrucción. */
   async function insertRows(table: string, rows: Record<string, unknown>[], suffix = '') {
     const columns = Object.keys(rows[0]);
@@ -774,6 +875,7 @@ export async function openMobileDb(db: SqlDb, peers: () => Advance[] = loadPeers
     const barcodes = Object.fromEntries(
       (await allProducts()).map(product => [product.id, product.barcode]),
     );
+    const returnReports = await pendingReturnReports();
     const workdays = buildMobileWorkdays({
       worker,
       sales: sales.map(sale => ({ sale, barcodes })),
@@ -782,6 +884,7 @@ export async function openMobileDb(db: SqlDb, peers: () => Advance[] = loadPeers
       now,
       timings,
       catalogSnapshotId: await latestSnapshotId(),
+      returnReports,
     });
     if (workdays.length === 0) throw new Error('No hay ventas ni visitas nuevas para enviar.');
 
@@ -798,6 +901,15 @@ export async function openMobileDb(db: SqlDb, peers: () => Advance[] = loadPeers
       'INSERT INTO exports (workdays, sent_sales, sent_reports) VALUES ($1, $2, $3)',
       [JSON.stringify(workdays), JSON.stringify(sentSales), JSON.stringify(unsentReports.map(reportKey))],
     );
+    // Cada informe de devolución queda ligado a la jornada que lo lleva: desde ahí no se edita.
+    for (const workday of workdays) {
+      for (const report of workday.returnReports ?? []) {
+        await db.execute(
+          'UPDATE return_reports SET sent_export_id = $1 WHERE id = $2 AND sent_export_id IS NULL',
+          [workday.export_id, report.id],
+        );
+      }
+    }
     return workdays;
   }
 
@@ -1093,6 +1205,7 @@ export async function openMobileDb(db: SqlDb, peers: () => Advance[] = loadPeers
     advanceSales, listProducts, listSales, listSalesPage, getSale, createSale, voidSale,
     pendingWork, lastExport, unconfirmedExports, listExports, getExport, workerIdConflict, rememberWorkerId, closeWorkday, applyInventory, latestSnapshotId,
     listStores, saveStore, listReports, countReports, saveReports,
+    listReturnReports, pendingReturnReports, saveReturnReport, deleteReturnReport, salesByDayStore,
   };
 }
 

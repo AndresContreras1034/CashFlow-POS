@@ -99,6 +99,21 @@ export interface WorkdayCash {
   notes: string | null;
 }
 
+export type ReturnReason = 'damaged' | 'expired' | 'order_error' | 'store_closed' | 'other';
+
+/** Informe de devolución del vendedor (campo opcional `returnReports` de la jornada; no mueve inventario). */
+export interface ReturnReportExport {
+  id: string;
+  createdAt: string;
+  /** Día de Colombia (AAAA-MM-DD) al que corresponde la devolución. */
+  reportDate: string;
+  storeId?: string;
+  storeName: string;
+  reason: ReturnReason;
+  note?: string;
+  items: { productId?: string; name: string; quantity: number }[];
+}
+
 export interface WorkdayExport {
   schema_version: 1;
   export_id: string;
@@ -122,6 +137,8 @@ export interface WorkdayExport {
   summary?: { visits_count: number; sales_count: number; sales_total: number };
   /** Inventario del PC con cuyos precios vendió el celular (`snapshot_id`). */
   catalog_snapshot_id?: string;
+  /** Informes de devolución del vendedor. Aditivo y opcional: los PC anteriores lo ignoran. */
+  returnReports?: ReturnReportExport[];
 }
 
 export interface WorkerProfile {

@@ -375,7 +375,7 @@ export function sendPending(): Promise<FlushResult | null> {
     }
     const reports = await listReports(id, colombiaDay(Date.now()));
     const pending = await getPendingSummary(reports);
-    if (pending.sales > 0 || pending.reports > 0 || pendingDepartures().length > 0) {
+    if (pending.sales > 0 || pending.reports > 0 || pending.returnReports > 0 || pendingDepartures().length > 0) {
       const workdays = await closeWorkday({ id, name, role: 'Vendedor de ruta' }, reports, await listStores(id));
       saveQueue(workdays.reduce(enqueueOne, loadQueue()));
       // El ID de cada envío lleva la hora al segundo: dos no pueden caer en el mismo.

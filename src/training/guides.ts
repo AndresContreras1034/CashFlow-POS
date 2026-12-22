@@ -44,6 +44,9 @@ export const GUIDES: Record<string, GuideStep[]> = {
     { shot: 'inventario', spot: [18, 370, 404, 46], title: 'Buscar', text: 'Escribe parte del nombre para encontrar un producto.', task: 'Busca un producto por su nombre.' },
     { shot: 'jornada', spot: [35, 778, 464, 46], title: 'Inventario nuevo', text: 'El inventario del administrador llega solo al sincronizar. Sin conexión con Drive, en Hoy lo cargas desde un archivo.', task: 'Sin Drive, ¿dónde cargas un inventario que te enviaron?' },
   ],
+  'movil-informes': [
+    { shot: 'inicio', spot: tab(4), title: 'Informes', text: 'En la pestaña Informes ves tu día y tu semana, y creas informes de devolución. (En esta imagen la pestaña aún se llama Visitas.)', task: '¿Dónde haces un informe de devolución?' },
+  ],
   'movil-visitas': [
     { shot: 'visitas', spot: [20, 147, 500, 47], title: 'Tienda nueva', text: 'Si encuentras un cliente nuevo, créalo aquí.', task: 'Encontraste un cliente nuevo. Regístralo.' },
     { shot: 'visitas', spot: [35, 460, 470, 49], title: 'Resultado de la visita', text: 'Si no hubo venta, elige qué pasó y el motivo.', task: 'No te compraron. Indica qué pasó.' },

@@ -1,7 +1,7 @@
 import { SyncDot } from './SyncDot';
 import { newIdempotencyKey } from '../../utils/debts';
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
-import { Link, useLocation } from 'react-router-dom';
+import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { errorMessage } from '../../utils/audit';
 import { useStoreAssignments } from '../../context/StoreAssignments';
 import { useSettings } from '../../context/AppContext';
@@ -32,6 +32,11 @@ import { countReports, getPendingSummary, listReports, listSales, saveReports } 
 import { MobileBackupCard } from './MobileBackupCard';
 import { exportName, unusedName } from '../../utils/exportName';
 import { EmptyState } from '../ui/EmptyState';
+import { InformesTabs, parseInformesSection } from '../informes/InformesTabs';
+import { ReturnsSection } from '../informes/ReturnsSection';
+import { WeekSection } from '../informes/WeekSection';
+import { TodaySection } from '../informes/TodaySection';
+import '../informes/informes.css';
 import './WorkerMobilePortal.css';
 
 const storeCount = (count: number) => `${count} ${count === 1 ? 'tienda' : 'tiendas'}`;
@@ -80,6 +85,8 @@ function todayInBogota(): string {
 
 export default function WorkerMobilePortal() {
   const { pathname } = useLocation();
+  const [searchParams] = useSearchParams();
+  const informesSection = parseInformesSection(searchParams.get('s'));
   const { assignments, stores, addStore } = useStoreAssignments();
   const { settings } = useSettings();
   const [worker] = useState(getWorkerProfile);
@@ -213,7 +220,7 @@ export default function WorkerMobilePortal() {
   const [onlyPending, setOnlyPending] = useState(false);
   const [soldTodayIds, setSoldTodayIds] = useState<Set<string>>(new Set());
   useEffect(() => {
-    if (!isMobileApp() || section !== 'stores') return;
+    if (!isMobileApp() || (section !== 'stores' && section !== 'report')) return;
     let cancelled = false;
     const today = todayInBogota();
     void listSales({ status: 'completed', date_from: today, date_to: today, page_size: 500 })
@@ -404,15 +411,20 @@ export default function WorkerMobilePortal() {
               <strong>{assignedStores.length}</strong>
               <span>Tiendas en tu ruta</span>
             </Link>
-            <Link to="/worker-report" className="m-tile">
+            <Link to="/worker-report?s=visita" className="m-tile">
               <strong>{todayReports.length}</strong>
               <span>Visitas de hoy</span>
             </Link>
           </div>
           <nav className="m-list" aria-label="Accesos rápidos">
-            <Link to="/worker-report">
+            <Link to="/worker-report?s=visita">
               <span className="m-list-icon m-list-icon--green" aria-hidden="true"><Icon name="check" /></span>
               <span><strong>Registrar visita</strong><small>Anota cómo te fue en una tienda</small></span>
+              <b aria-hidden="true">›</b>
+            </Link>
+            <Link to="/worker-report?s=semana">
+              <span className="m-list-icon" aria-hidden="true"><Icon name="chart" /></span>
+              <span><strong>Informes</strong><small>Mi semana y devoluciones</small></span>
               <b aria-hidden="true">›</b>
             </Link>
             <Link to="/worker-stores">
@@ -437,8 +449,8 @@ export default function WorkerMobilePortal() {
             <p>Encuentra un punto de tu ruta y consulta su ubicación.</p>
           </header>
           {assignedStores.length === 0 ? (
-            <EmptyState className="worker-portal-empty" role="status" icon="🏪" title="Aún no tienes tiendas en tu ruta" hint="Crea la primera desde la pestaña Visitas con “+ Crear tienda”; luego aparecerá aquí con su mapa.">
-              <Link className="worker-portal-reset-filters" to="/worker-report">Ir a Visitas</Link>
+            <EmptyState className="worker-portal-empty" role="status" icon="🏪" title="Aún no tienes tiendas en tu ruta" hint="Crea la primera desde Informes › Visitas con “+ Crear tienda”; luego aparecerá aquí con su mapa.">
+              <Link className="worker-portal-reset-filters" to="/worker-report?s=visita">Ir a Visitas</Link>
             </EmptyState>
           ) : (
             <>
@@ -579,9 +591,17 @@ export default function WorkerMobilePortal() {
       {section === 'report' && (
         <>
           <header className="worker-portal-heading">
-            <h1>Visitas</h1>
-            <p>Registra el resultado de la visita. Las ventas se capturan desde Ventas.</p>
+            <h1>Informes</h1>
+            <p>Tu día, tu semana, devoluciones y visitas.</p>
           </header>
+          <InformesTabs active={informesSection} />
+          {informesSection === 'hoy' && (
+            <TodaySection stores={assignedStores} status={visitStatus} sold={soldToday} />
+          )}
+          {informesSection === 'semana' && <WeekSection workerId={worker.id} />}
+          {informesSection === 'devoluciones' && <ReturnsSection worker={worker} stores={assignedStores} />}
+          {informesSection === 'visita' && (
+            <>
           {error && <p className="worker-portal-message worker-portal-message--error" role="alert">{error}</p>}
           {notice && <p className="worker-portal-message" role="status">{notice}</p>}
           <button
@@ -727,6 +747,8 @@ export default function WorkerMobilePortal() {
                 })}
               </div>
             </section>
+          )}
+            </>
           )}
         </>
       )}
