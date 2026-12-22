@@ -228,7 +228,25 @@ impl SyncTransport for RemoteScriptTransport {
         if sha256_hex(&self.read(to)?) != expected {
             return Err(internal("La copia no coincide con el original; el archivo no se movió"));
         }
-        self.remove(from)
+        self.finish_move(from, to, &expected)
+    }
+}
+
+impl RemoteScriptTransport {
+    /// Borra el origen ya copiado y verificado.
+    fn finish_move(&self, from: &str, to: &str, expected: &str) -> Result<(), AppError> {
+        match self.remove(from) {
+            // Un reintento de red puede repetir un borrado que ya se hizo: si el origen ya no
+            // está y el destino sigue verificado, el movimiento terminó bien.
+            Err(error) if super::transport::is_missing(&error) => {
+                if self.read(to).is_ok_and(|bytes| sha256_hex(&bytes) == expected) {
+                    Ok(())
+                } else {
+                    Err(error)
+                }
+            }
+            other => other,
+        }
     }
 }
 
@@ -362,6 +380,20 @@ mod tests {
         for ok in ["https://script.google.com/macros/s/x/exec", "https://script.googleusercontent.com/macros/echo?user_content_key=1"] {
             assert!(RemoteScriptTransport::new(ok, KEY).is_ok(), "{ok}");
         }
+    }
+
+    #[test]
+    fn un_borrado_repetido_tras_un_reintento_cuenta_como_exito() {
+        let (url, files) = fake_script();
+        let t = RemoteScriptTransport::new(url, KEY).unwrap();
+        let bytes = b"{\"ventas\":3}";
+        t.write("procesadas/V001/J.json", bytes).unwrap();
+        // El primer borrado llegó al script pero se perdió la respuesta: el origen ya no está.
+        assert!(files.lock().unwrap().get("jornadas/V001/J.json").is_none());
+        t.finish_move("jornadas/V001/J.json", "procesadas/V001/J.json", &sha256_hex(bytes)).unwrap();
+        // Con el destino distinto o ausente, el «No existe» sigue siendo un error.
+        assert!(t.finish_move("jornadas/V001/J.json", "procesadas/V001/J.json", &sha256_hex(b"otro")).is_err());
+        assert!(t.finish_move("jornadas/V001/J.json", "procesadas/V001/NO.json", &sha256_hex(bytes)).is_err());
     }
 
     #[test]
