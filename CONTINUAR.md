@@ -1,3 +1,5 @@
+> **HISTÓRICO (2026-12-21):** nota de traspaso de mediados de diciembre. Habla de «cerrar jornada», selector de carpetas y vinculación manual, que ya no existen en el celular. El estado actual está en `PENDIENTES.md` y en `..\BACKLOG-VIVO-2026-12-21.md`.
+
 # ⚠️ Continuar donde se dejó
 
 Actualizado el 2026-12-14. App del celular, rama `vmobile-rutas-comerciales-`.

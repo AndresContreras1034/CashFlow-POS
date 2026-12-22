@@ -1,5 +1,7 @@
 # Auditoría de preparación para producción — CashFlow POS
 
+> **DOCUMENTO HISTÓRICO — foto del 2026-12-13.** Describe la rama `vmobile-rutas-comerciales-` antes de quitar el cierre manual de jornada, el selector de carpetas y la caja heredada del escritorio. Ya no es el estado actual: se reemplaza por `PENDIENTES.md` y por `..\BACKLOG-VIVO-2026-12-21.md`. Sus hallazgos se conservan solo como referencia.
+
 - **Fecha:** 2026-12-13
 - **Rama auditada:** `vmobile-rutas-comerciales-` (commit `3c53548`)
 - **Alcance:** backend Rust/Tauri (PostgreSQL), frontend React/TypeScript y app Android (SQLite, rutas comerciales).

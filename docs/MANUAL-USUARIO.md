@@ -2,18 +2,18 @@
 
 ## Acerca de este manual
 
-Este manual es para vendedores de ruta. La aplicación sirve para vender en las tiendas, anotar las visitas, llevar las existencias que carga cada vendedor y entregar el trabajo del día al administrador. Funciona sin internet.
+Este manual es para vendedores de ruta. La aplicación sirve para vender en las tiendas, anotar las visitas, llevar las existencias que carga cada vendedor y que el trabajo del día le llegue solo al administrador. Funciona sin internet.
 
-Describe la versión del 20 de diciembre de 2026. La mayor parte de la aplicación **no se ha probado todavía en un celular real**; la sincronización con Drive se probó desde un computador. Las funciones marcadas con *Sin probar:* se describen según lo que hace el programa: si algo no sale como dice, avisa al administrador.
+Describe la versión del 21 de diciembre de 2026. La mayor parte de la aplicación **no se ha probado todavía en un celular real**; la sincronización con Drive se probó desde un computador. Las funciones marcadas con *Sin probar:* se describen según lo que hace el programa: si algo no sale como dice, avisa al administrador.
 
 Los textos en **negrita** son los que aparecen en la pantalla. Los valores de los ejemplos son inventados.
 
 ### Lo más importante
 
 1. Regístrate con tu **nombre completo, igual que lo tiene el administrador**. De eso dependen tus tiendas.
-2. Antes de salir, abre **Jornada** con internet y toca **Sincronizar ahora**.
+2. Antes de salir, abre **Hoy** con internet y toca **Sincronizar ahora**.
 3. Antes de confirmar una venta, revisa la tienda.
-4. Al terminar el día, cierra la jornada con internet y revisa que no quede nada pendiente por subir.
+4. No tienes que cerrar la jornada: lo que vendes se envía solo. Al terminar el día, mira en **Hoy** que no quede nada pendiente por subir.
 5. No desinstales la aplicación ni borres sus datos sin hablar con el administrador.
 
 ### Lo que la aplicación no hace
@@ -47,9 +47,9 @@ Tabla: Uso de internet según la tarea
 | Tarea | Necesita internet |
 |---|---|
 | Vender, ver el inventario y el historial | No |
-| Registrar visitas y cerrar la jornada | No |
+| Registrar visitas | No |
 | Registrarte la primera vez | Sí |
-| Enviar la jornada y recibir inventario y tiendas | Sí |
+| Enviar ventas y visitas, y recibir inventario y tiendas | Sí |
 | Ver el mapa de una tienda o la ruta en Google Maps | Sí |
 
 ## Primer uso
@@ -86,7 +86,7 @@ El PIN evita que otra persona abra la aplicación, pero no cifra los datos del c
 
 Las tiendas que te asigna el administrador llegan solas con el inventario al sincronizar. Si tu ruta cambia, se agregan las nuevas y se quitan las que ya no son tuyas. Las que creaste en el celular se conservan.
 
-Si no te aparecen y en **Jornada** dice que el PC no tiene un vendedor con tu identificación, escribe en **Nombre en el PC** tu nombre completo y toca **Usar este vendedor**. No dejará cambiar si tienes ventas que el computador todavía no ha recibido.
+Si no te aparecen y en **Hoy** dice que el PC no tiene un vendedor con tu identificación, escribe en **Nombre en el PC** tu nombre completo y toca **Usar este vendedor**. No dejará cambiar si tienes ventas que el computador todavía no ha recibido.
 
 ### La invitación a la capacitación
 
@@ -97,9 +97,9 @@ Después aparece **Bienvenido a CashFlow POS**.
 
 ## Sincronización con Drive
 
-El celular envía y recibe por la carpeta de Drive del negocio. No tienes que abrir Drive ni escoger archivos. El computador no necesita estar prendido: lo que envías queda guardado hasta que lo prendan.
+El celular envía y recibe por conexión directa con Drive (un script del negocio). No tienes que abrir Drive, escoger carpetas ni archivos. El computador no necesita estar prendido: lo que envías queda guardado hasta que lo prendan.
 
-La aplicación sincroniza sola al abrirla, al volver el internet, al cerrar la jornada y cada hora mientras está abierta. Para hacerlo a mano entra a **Jornada** y, en **Sincronización con Drive**, toca **Sincronizar ahora**.
+La aplicación sincroniza sola al abrirla, al volver el internet, al volver a la aplicación, cada vez que registras una venta o una visita y cada minuto mientras está abierta. Para hacerlo a mano entra a **Hoy** y, en **Sincronización con Drive**, toca **Sincronizar ahora**.
 
 Tabla: Datos de la tarjeta Sincronización con Drive
 
@@ -108,14 +108,14 @@ Tabla: Datos de la tarjeta Sincronización con Drive
 | **Último guardado en Drive** | Cuándo subió tu último archivo |
 | **Última revisión de la carpeta** | Cuándo buscó inventario nuevo |
 | **Inventario aplicado** | El inventario que estás usando |
-| **Pendientes por subir** | Jornadas que aún no han salido del celular |
+| **Pendientes por subir** | Ventas y visitas que aún no han salido del celular |
 | **Último aviso** | El motivo del último fallo |
 
 El botón **Desconectar** y la opción **Si Drive falla** son solo para cuando lo indique el administrador.
 
 ## Cómo está organizada la aplicación
 
-Arriba aparece el nombre del negocio con el texto **Portal de ruta**; al tocarlo vuelves a **Inicio**. A la derecha están tus iniciales. Abajo hay seis botones.
+Arriba aparece el nombre del negocio con el texto **Portal de ruta**; al tocarlo vuelves a **Inicio**. A la derecha están tus iniciales. Abajo hay seis pestañas.
 
 Tabla: Botones de la barra inferior
 
@@ -126,7 +126,7 @@ Tabla: Botones de la barra inferior
 | **Inventario** | Consultar productos, precios y existencias |
 | **Historial** | Consultar ventas y guardar facturas |
 | **Visitas** | Crear tiendas y anotar el resultado de una visita |
-| **Jornada** | Cerrar el día, recibir inventario y hacer respaldos |
+| **Hoy** | Ver lo vendido, el estado de la sincronización y hacer respaldos |
 
 ### La pantalla de inicio
 
@@ -135,15 +135,13 @@ Tabla: Elementos de la pantalla de inicio
 | Elemento | Qué muestra o hace |
 |---|---|
 | **Hola, (tu nombre)** | Saludo con tu primer nombre |
-| **Ventas por enviar** | Dinero de las ventas que todavía no has entregado |
-| **venta(s)** e **informe(s)** | Cuántas ventas y visitas están pendientes |
+| **Vendido hoy** | Total de hoy y número de ventas |
 | **+ Nueva venta** | Abre **Vender** |
-| **Cerrar jornada** | Abre **Jornada**. Solo aparece si hay algo pendiente |
 | **Tiendas en tu ruta** | Número de tiendas; al tocarlo abre **Mis tiendas** |
 | **Visitas de hoy** | Informes de visita de hoy |
 | **Registrar visita** | Abre **Visitas** |
 | **Mis tiendas** | Ubicaciones y ruta del día |
-| **Capacitación** | Lecciones y glosario |
+| **Capacitación** | Recorridos y práctica |
 
 Al final se lee tu nombre, tu cargo y tu ID.
 
@@ -225,11 +223,11 @@ Cada tienda muestra además **Ubicación verificada** o **Ubicación aproximada*
 
 Las existencias son las del último inventario que cargaste, menos las ventas que has hecho y que el administrador todavía no ha incluido. Por eso bajan apenas vendes. En el celular no se ven los costos.
 
-Ejemplo: el inventario dice que llevas 50 unidades de un dulce y vendes 4. El celular muestra 46. Cuando el administrador reciba tu jornada y te mande un inventario nuevo, esas 4 ya vendrán descontadas y no se restan otra vez.
+Ejemplo: el inventario dice que llevas 50 unidades de un dulce y vendes 4. El celular muestra 46. Cuando el administrador reciba tus ventas y te mande un inventario nuevo, esas 4 ya vendrán descontadas y no se restan otra vez.
 
 ### Recibir un inventario nuevo
 
-El inventario que publica el administrador llega solo al sincronizar. Si no puedes sincronizar, puede mandarte el archivo: guárdalo, toca **Jornada** y, en **Recibir inventario**, toca **Elegir archivo de inventario**.
+El inventario que publica el administrador llega solo al sincronizar. Si no puedes sincronizar, puede mandarte el archivo: guárdalo, toca **Hoy**, abre **Sin conexión con Drive** y toca **Cargar inventario desde un archivo**.
 
 Debe quedar aplicado el inventario más reciente. No cargues uno viejo.
 
@@ -437,105 +435,54 @@ Tabla: Errores al guardar un informe
 | **Selecciona el motivo de la visita sin venta.** | Escoge el motivo |
 | **No se pudieron guardar los informes** | Revisa el espacio y vuelve a intentar |
 
-## Cerrar la jornada
+## Tu día se envía solo
 
-### Qué se entrega
+No hay que cerrar la jornada. Cada venta y cada visita le llega al administrador sola, por conexión directa con Drive, y la aplicación revisa cada minuto mientras está abierta. En la pestaña **Hoy** lees «Cada venta y cada visita le llega al administrador sola; no tienes que cerrar nada».
 
-El archivo de la jornada lleva tus ventas y visitas pendientes de enviar, y las tiendas que creaste y aparecen en ellas. Va **firmado**: si alguien cambia algo dentro, el computador lo rechaza.
+### Qué ves en Hoy
 
-### Cerrar y guardar
+1. Toca **Hoy**.
+2. En **Vendido hoy** (con la etiqueta **Se envía solo**) está el total y el número de ventas.
+3. El punto de estado dice si todo llegó (por ejemplo **Sincronizado**) o cuántas cosas esperan para salir.
+4. En **Sincronización con Drive** están los datos de la última subida y bajada, y el botón **Sincronizar ahora**.
 
-1. Toca **Jornada**.
-2. Revisa el resumen, por ejemplo **3 venta(s) · $ 29.600 · 1 informe(s)**.
-3. Toca **Cerrar jornada y guardar**. La jornada se sube sola a Drive; si no hay internet queda pendiente.
-4. En la pantalla de archivos, escoge la carpeta y toca **Guardar** (según el idioma puede decir **Save**).
-5. Lee **Se guardó Jornada_(fecha)_(hora)_(tu nombre).json. Envíalo a tu administrador.**
-6. Con la sincronización conectada no tienes que enviar el archivo: consérvalo como copia. Envíalo solo si el administrador lo pide.
+Lo que se envía va **firmado** por tu celular: si alguien cambia algo dentro, el computador lo rechaza.
 
-Si no tienes nada pendiente dice **No tienes nada pendiente por enviar** y el botón no se puede tocar. Si hay varios días atrasados, salen todos en un solo archivo.
+### Si no hay internet
 
-### Compartir la jornada
+Sigue vendiendo. Lo pendiente espera en el celular y sale solo cuando vuelve la conexión o cuando tocas **Sincronizar ahora**. Antes de apagar el celular al terminar el día, mira que **Pendientes por subir** esté en 0.
+
+### Sin conexión con Drive
+
+Solo si tu celular no está conectado o el administrador te lo indica. Abre el apartado **Sin conexión con Drive** en **Hoy**:
+
+- **Compartir mis ventas por WhatsApp o correo** prepara el archivo con lo que falta por entregar y abre el menú de Android; revisa que el archivo salga adjunto. No es un paso obligatorio del día: con Drive conectado no hace falta.
+- **Cargar inventario desde un archivo** aplica un inventario que el administrador te haya mandado.
 
 *Sin probar:* el envío desde un celular real.
 
-En vez de guardar el archivo y adjuntarlo a mano, puedes mandarlo desde la aplicación.
-
-1. Opcional: en **Jornada**, escribe el **Correo del administrador**. Queda guardado en tu celular.
-2. Cierra la jornada como siempre.
-3. Toca **Compartir la última jornada**.
-4. En el menú de Android escoge la aplicación: correo, Drive, WhatsApp u otra.
-5. Antes de enviar, revisa que el archivo salga adjunto.
-
-El correo aparece ya escrito solo en las aplicaciones de correo. La aplicación no envía nada por sí sola ni te pide contraseñas. Compartir no marca la jornada como recibida: eso ocurre cuando cargas un inventario nuevo del administrador.
-
-Si aparece **No se pudo compartir el archivo**, usa **Volver a guardar la última** y adjunta el archivo tú mismo.
-
-### Historial de jornadas
-
-En **Jornada**, la tarjeta **Historial de jornadas** guarda la lista de lo que has cerrado. Toca **Ver jornadas**.
-
-Tabla: Datos y botones del historial de jornadas
-
-| Elemento | Qué significa |
-|---|---|
-| Fecha | Día de la jornada |
-| **venta(s)** y valor | Ventas completadas de esa jornada |
-| **Confirmada por el PC** | El último inventario que cargaste ya la incluye |
-| **Sin confirmar** | Todavía no aparece en el inventario del administrador |
-| **Compartir** | Abre el menú de Android para enviar otra vez esa jornada |
-| **Anterior** y **Siguiente** | Cambian de página |
-| **Ver todas** | Muestra también las de hace más de 90 días |
-
-La lista empieza con los últimos 90 días. No se borra ninguna jornada.
-
 ### Aviso de jornadas sin confirmar
 
-Si una jornada lleva 3 días o más sin confirmar, aparece un aviso en **Inicio** y en **Jornada**. Envíala otra vez. Si ya la habías enviado, pide al administrador un inventario nuevo y cárgalo. Si sigue igual, puede que alguna de sus ventas no haya entrado en el computador.
+Si algo lleva 3 días o más sin que el computador lo confirme, aparece un aviso en **Inicio** y en **Hoy**. Toca **Sincronizar ahora**; si sigue igual, avisa al administrador.
 
-### Si el archivo no se guardó
+### Si el computador rechaza una jornada
 
-Al cerrar, las ventas quedan marcadas como entregadas aunque canceles la pantalla de guardar. En ese caso aparece **No guardaste el archivo.**
+En **Sincronización con Drive** aparece **El PC rechazó la jornada del (fecha)** con el motivo y qué hacer. Corrige lo que indica y toca **Reenviar**.
 
-1. Toca **Volver a guardar la última**.
-2. Guarda el archivo y envíalo.
+### Cómo entra en el computador
 
-**Envía el archivo apenas lo guardes.** Ese botón solo recupera el cierre más reciente.
+El computador del administrador revisa Drive cada 30 segundos mientras su aplicación está abierta, y guarda tus ventas solo. Si su aplicación está cerrada, queda esperando en Drive hasta que la abra. Si el computador no reconoce tu celular (por ejemplo, lo reinstalaste), le pide al administrador que lo acepte: hasta entonces tus ventas esperan y la tarjeta puede mostrar el aviso de rechazo. No tienes que dar ninguna huella.
 
-### Si quedó atrás una jornada anterior
+### Errores de firma
 
-Cuando hay jornadas anteriores a la última que el administrador todavía no ha confirmado, aparece **Guardar todas las sin confirmar**, con el número de jornadas. Guarda un solo archivo con todas; envíalo. El computador reconoce las que ya había recibido y no duplica ventas.
-
-Una jornada queda confirmada cuando cargas un inventario que el administrador generó después de recibirla. Por eso el botón puede seguir apareciendo aunque ya hayas enviado los archivos.
-
-Después de guardar, comprueba en tus archivos que no pese **0 bytes**. Si está vacío, vuelve a guardarlo.
-
-### Errores al cerrar
-
-Tabla: Errores al cerrar la jornada
+Tabla: Errores al preparar el envío
 
 | Mensaje | Qué hacer |
 |---|---|
-| **No hay ventas ni visitas nuevas para enviar.** | Ya está cerrada. Usa **Volver a guardar la última** |
 | **La clave de firma de este celular está dañada** | No desinstales. Avisa al administrador |
 | **No se pudo crear la clave de firma** o **guardar la clave de firma** | Libera espacio y vuelve a intentar |
 
-Si falla la firma no se guarda ningún archivo; tus ventas siguen en el celular y puedes usar **Volver a guardar la última**.
-
-## Vincular el celular con el computador
-
-*Sin probar:* la vinculación en el computador.
-
-El computador solo acepta jornadas firmadas de celulares que el administrador haya autorizado. Se hace una vez por celular.
-
-La **huella** identifica tu celular. La ves en **Jornada**, en la tarjeta **Huella de este celular**, con un botón **Copiar huella**.
-
-1. Envía tu primera jornada.
-2. Dale tu huella al administrador.
-3. El administrador abre tu jornada en el computador, compara la huella y toca **Vincular este celular**.
-
-Si la jornada quedó rechazada, en **Jornada** aparece **El PC rechazó la jornada** con el motivo. Cuando el administrador te vincule, toca **Reenviar**.
-
-Si reinstalas la aplicación o cambias de celular, **la huella cambia**: el administrador debe quitar el vínculo anterior antes de vincular el nuevo.
+Si falla la firma no sale ningún archivo; tus ventas siguen en el celular.
 
 ## Nombres de los archivos
 
@@ -545,22 +492,22 @@ Tabla: Nombres de archivo
 
 | Tipo | Fecha que lleva | Nombre |
 |---|---|---|
-| **Jornada** | La de la jornada | El tuyo |
+| **Jornada** (solo si la compartes a mano) | La de la jornada | El tuyo |
 | **Informes** | La de hoy | El tuyo |
 | **Respaldo** | La de hoy | El tuyo |
 | **Factura-(número)** | La de la venta | El cliente, la tienda o el tuyo |
 
-La hora de la jornada, los informes y el respaldo es la del momento en que guardas. Si guardas dos en el mismo minuto, el segundo termina en **-2**.
+La hora de la jornada compartida, los informes y el respaldo es la del momento en que guardas. Si guardas dos en el mismo minuto, el segundo termina en **-2**.
 
 ## Respaldo
 
-El respaldo es una copia de los datos de la aplicación: productos, ventas, inventarios, jornadas, tiendas y visitas. Sirve si el celular se daña, se pierde o hay que reinstalar.
+El respaldo es una copia de los datos de la aplicación: productos, ventas, inventarios, tiendas y visitas. Sirve si el celular se daña, se pierde o hay que reinstalar.
 
 No incluye tu nombre, tu ID ni la clave con que se firma.
 
 ### Guardar un respaldo
 
-1. Toca **Jornada**.
+1. Toca **Hoy**.
 2. En **Respaldo del celular**, toca **Guardar respaldo**.
 3. Escoge la carpeta y toca **Guardar**.
 4. Aparece **Respaldo guardado. Súbelo a Drive o envíatelo por correo.**
@@ -576,15 +523,14 @@ Haz al menos un respaldo cada día que vendas. Si no se puede guardar, aparece *
 
 ### Restaurar en un celular nuevo
 
-Solo funciona en un celular nuevo o con la aplicación recién instalada, sin ventas, visitas, tiendas ni jornadas.
+Solo funciona en un celular nuevo o con la aplicación recién instalada, sin ventas, visitas ni tiendas.
 
 1. Abre la aplicación y regístrate con el mismo nombre completo de antes.
 2. No vendas ni crees tiendas todavía.
-3. Toca **Jornada**.
+3. Toca **Hoy**.
 4. Toca **Restaurar en un celular nuevo** y escoge el respaldo. Sirven los **.json.gz** y los **.json** guardados con versiones anteriores.
 5. Acepta la pregunta **¿Restaurar este respaldo?**
 6. Espera **Listo: se recuperaron (número) venta(s) del respaldo del (fecha).** La aplicación se recarga.
-7. Vincula otra vez el celular con la huella nueva.
 
 Lo que hiciste después del último respaldo no se recupera.
 
@@ -603,26 +549,26 @@ Tabla: Errores al restaurar un respaldo
 
 ### Copia de mis informes
 
-Es opcional y no reemplaza la jornada ni el respaldo. **Exportar mis informes** guarda solo tus informes de visita. **Importar mis informes** los trae de vuelta, siempre que sean tuyos y de tiendas de tu ruta.
+Es opcional y no reemplaza el respaldo. **Exportar mis informes** guarda solo tus informes de visita. **Importar mis informes** los trae de vuelta, siempre que sean tuyos y de tiendas de tu ruta.
 
 ## Capacitación
 
 *Sin probar:* las lecciones en el celular.
 
-Se abre desde **Inicio**, en **Capacitación**. Tiene seis módulos: el celular del vendedor, vender en la ruta, el inventario, tiendas y visitas, cerrar la jornada y el historial.
+Se abre desde **Inicio**, en **Capacitación**. Tiene seis módulos: tu celular de vendedor, vender en la ruta, el inventario, tiendas y visitas, el cierre del día (envío automático y respaldo) y el historial.
 
-En cada módulo lee las lecciones y toca **Marcar como entendido**, usa **Ir a la pantalla** para practicar y responde la evaluación con **Comprobar respuestas**. Hay un glosario de términos. Si tu celular no permite la lectura en voz alta, no aparecen los botones de voz.
+En cada módulo lee las lecciones y toca **Marcar como entendido**, usa **Ir a la pantalla** para practicar y responde la evaluación con **Comprobar respuestas**. Hay un glosario de términos. Si tu celular permite la lectura en voz alta, aparecen los botones de voz; si no, no se ven.
 
 Al practicar en la pantalla real se registran datos de verdad: **no confirmes ventas de práctica**, porque no las puedes anular.
 
 ## Ejemplo de un día de trabajo
 
-1. Por la mañana abres **Jornada** con internet y tocas **Sincronizar ahora**.
+1. Por la mañana abres **Hoy** con internet y tocas **Sincronizar ahora**.
 2. Revisas en **Mis tiendas** cuáles están **Pendientes**.
 3. En la primera tienda vendes 4 bolsas de gomitas: escoges la tienda, agregas el producto, cobras y confirmas.
 4. La segunda tienda está cerrada: registras en **Visitas** el resultado **Local cerrado**.
 5. A medio día guardas un respaldo.
-6. Al terminar, cierras la jornada con internet y revisas que **Pendientes por subir** quede en 0.
+6. Al terminar, revisas en **Hoy** que **Pendientes por subir** quede en 0. No hay nada que cerrar.
 7. Guardas un último respaldo.
 
 ## Problemas frecuentes
@@ -631,9 +577,9 @@ Tabla: Problemas de sincronización
 
 | Problema | Qué hacer |
 |---|---|
-| No aparecen tus tiendas | Sincroniza; revisa el aviso en **Jornada** y tu nombre |
+| No aparecen tus tiendas | Sincroniza; revisa el aviso en **Hoy** y tu nombre |
 | El inventario no cambia | Toca **Sincronizar ahora**; pide al administrador que lo publique |
-| Quedan jornadas pendientes por subir | Conéctate a internet y sincroniza |
+| Quedan ventas o visitas pendientes por subir | Conéctate a internet y toca **Sincronizar ahora** |
 
 ### Otros problemas
 
@@ -646,8 +592,8 @@ Tabla: Problemas y soluciones
 | Vendiste a la tienda equivocada | Anota el número de la venta y avisa; no la puedes anular |
 | Registraste una venta dos veces | Avisa al administrador con los dos números |
 | Aparece **No tienes nada pendiente** justo al abrir | Espera unos segundos a que cargue |
-| El administrador no recibió el archivo | Usa **Volver a guardar la última** y envíalo otra vez |
-| El computador dice que el celular no está vinculado | Sigue la sección de vinculación |
+| El administrador no recibió tus ventas | Toca **Sincronizar ahora**; si sigue igual, usa **Compartir mis ventas por WhatsApp o correo** en **Sin conexión con Drive** |
+| El administrador dice que tus ventas están «en espera» | Es normal: él debe revisarlas y pulsar **Agregar** en el computador |
 | La firma no corresponde | Avisa: puede que reinstalaste o que el archivo se modificó |
 | **Los datos de este celular son de una versión más nueva** | Actualiza la aplicación |
 | La aplicación va lenta o no responde | Ciérrala y ábrela; antes de repetir una venta mira el **Historial** |
@@ -655,7 +601,7 @@ Tabla: Problemas y soluciones
 
 ## Qué falta por probar
 
-*Sin probar en un celular real:* el registro con Drive, la subida y bajada de archivos, el reenvío tras un rechazo, el mapa y la ruta, las lecciones de capacitación y la vinculación en el computador.
+*Sin probar en un celular real:* el registro con Drive, la subida y bajada de archivos, el reenvío tras un rechazo, el mapa y la ruta y las lecciones de capacitación.
 
 ## Glosario
 
@@ -663,12 +609,11 @@ Tabla: Términos usados en el manual
 
 | Término | Significado |
 |---|---|
-| **Jornada** | El trabajo de un día que se entrega al administrador |
+| **Jornada** | El trabajo de un día; se envía sola al administrador |
 | **Informe de visita** | Nota de lo que pasó en una tienda sin venta |
 | **Inventario** | Lista de productos, precios y existencias |
 | **Existencias** o **stock** | Unidades disponibles para vender |
 | **Variante** | Presentación de un producto |
-| **Huella** | Código corto que identifica tu celular |
 | **Firma** | Sello digital que demuestra que el archivo no se cambió |
 | **Respaldo** | Copia de los datos para recuperarlos |
 | **Sincronizar** | Enviar lo pendiente y recibir lo nuevo por Drive |
