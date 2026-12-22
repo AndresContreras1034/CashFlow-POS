@@ -12,6 +12,7 @@ pub mod field_team;
 pub mod inventory;
 pub mod licensing;
 pub mod payroll;
+pub mod presentations;
 pub mod reports;
 pub mod returns;
 pub mod sales;

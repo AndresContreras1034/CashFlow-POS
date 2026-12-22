@@ -1,0 +1,333 @@
+//! Presentaciones de venta (migración 066): reglas de precio, validaciones,
+//! y venta importada del celular (stock exacto, idempotencia, compatibilidad).
+
+use pos_lib::modules::{
+    presentations::{dto::PresentationInput, service},
+    sales::workday_import::{import_workday_sales, inventory_snapshot},
+};
+use serde_json::{json, Value};
+use sqlx::PgPool;
+
+const VARIANT_CODE: &str = "7700000000043";
+const UNIT_PRICE: i64 = 125_000; // 1.250,00 por unidad
+const UNIT_COST: i64 = 80_000;
+
+async fn seed(pool: &PgPool, stock: i32) -> i32 {
+    let category_id: i32 =
+        sqlx::query_scalar("INSERT INTO categories (name) VALUES ('dulces') RETURNING id")
+            .fetch_one(pool)
+            .await
+            .unwrap();
+    let product_id: i32 = sqlx::query_scalar(
+        "INSERT INTO products (category_id, name) VALUES ($1, 'Gomitas Trululu') RETURNING id",
+    )
+    .bind(category_id)
+    .fetch_one(pool)
+    .await
+    .unwrap();
+    sqlx::query_scalar(
+        "INSERT INTO product_variants (product_id, attributes, barcode, price, cost, stock)
+         VALUES ($1, '{}'::jsonb, $2, $3, $4, $5) RETURNING id",
+    )
+    .bind(product_id)
+    .bind(VARIANT_CODE)
+    .bind(UNIT_PRICE)
+    .bind(UNIT_COST)
+    .bind(stock)
+    .fetch_one(pool)
+    .await
+    .unwrap()
+}
+
+fn input(variant_id: i32, name: &str, kind: &str, units: i32, rule: &str) -> PresentationInput {
+    PresentationInput {
+        id: None,
+        variant_id,
+        name: name.to_string(),
+        kind: kind.to_string(),
+        units,
+        barcode: None,
+        price_rule: rule.to_string(),
+        reference_id: None,
+        adjust_bps: 0,
+        rounding_step: 1,
+        manual_price: None,
+        performed_by: None,
+    }
+}
+
+async fn box_and_half(pool: &PgPool, variant_id: i32) -> (i32, i32) {
+    let mut caja = input(variant_id, "Caja x12", "caja", 12, "unidad");
+    caja.barcode = Some("CAJA-12".into());
+    let caja = service::save(pool, caja).await.unwrap();
+    let mut media = input(variant_id, "Media caja", "media", 6, "caja");
+    media.reference_id = Some(caja.id);
+    media.barcode = Some("MEDIA-6".into());
+    let media = service::save(pool, media).await.unwrap();
+    (caja.id, media.id)
+}
+
+async fn stock_of(pool: &PgPool, variant_id: i32) -> i32 {
+    sqlx::query_scalar("SELECT stock FROM product_variants WHERE id = $1")
+        .bind(variant_id)
+        .fetch_one(pool)
+        .await
+        .unwrap()
+}
+
+async fn count(pool: &PgPool, table: &str) -> i64 {
+    sqlx::query_scalar(&format!("SELECT COUNT(*) FROM {table}"))
+        .fetch_one(pool)
+        .await
+        .unwrap()
+}
+
+fn workday(export: &str, sale_id: &str, items: Vec<Value>, total: i64) -> Value {
+    json!({
+        "schema_version": 1,
+        "export_id": export,
+        "exported_at": "2026-12-09T18:00:00-05:00",
+        "source": { "application": "CashFlow-POS", "device_id": "movil-w1" },
+        "worker": { "id": "w1", "name": "Andrés Rojas" },
+        "route": null,
+        "shift": {
+            "id": format!("shift-{export}"),
+            "opened_at": "2026-12-09T09:00:00-05:00",
+            "closed_at": "2026-12-09T09:01:00-05:00",
+            "timezone": "America/Bogota",
+            "start_location": null, "end_location": null, "breaks": []
+        },
+        "cash": null,
+        "customers_registered": [],
+        "visits": [],
+        "sales": [{
+            "id": sale_id, "invoice": format!("W1-{sale_id}"), "visit_id": null,
+            "customer_key": null,
+            "created_at": "2026-12-09T09:00:00-05:00",
+            "observations": null, "status": "completed",
+            "subtotal": total, "discount": 0, "tax": 0, "total": total,
+            "items": items,
+            "payments": [{ "method": "cash", "amount": total }]
+        }],
+        "summary": { "visits_count": 0, "sales_count": 1, "sales_total": total }
+    })
+}
+
+fn line(code: &str, quantity: i64, price: i64) -> Value {
+    json!({
+        "barcode": code, "name": "x", "quantity": quantity, "unit_price": price,
+        "discount": 0, "tax": 0, "subtotal": quantity * price
+    })
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn prices_follow_their_rules_with_exact_arithmetic(pool: PgPool) {
+    let variant = seed(&pool, 100).await;
+    let (caja, media) = box_and_half(&pool, variant).await;
+    let list = service::list(&pool, variant).await.unwrap();
+    let price = |id: i32| list.iter().find(|p| p.id == id).unwrap().price;
+    assert_eq!(price(caja), 1_500_000);
+    assert_eq!(price(media), 750_000);
+
+    // Vista previa: no escribe nada.
+    let mut cuarto = input(variant, "Un cuarto", "cuarto", 3, "caja");
+    cuarto.reference_id = Some(caja);
+    cuarto.adjust_bps = 1_000;
+    let preview = service::preview(&pool, cuarto.clone()).await.unwrap();
+    assert_eq!(preview.price, 412_500);
+    assert_eq!(preview.loose_price, 375_000);
+    assert_eq!(preview.saving, -37_500);
+    assert_eq!(preview.cost, 240_000);
+    assert_eq!(count(&pool, "product_presentations").await, 2);
+
+    // Si sube el precio de la unidad, recalcular lo muestra y solo entonces aplica.
+    sqlx::query("UPDATE product_variants SET price = 130000 WHERE id = $1")
+        .bind(variant)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let changes = service::recalculate(&pool, variant, false, None).await.unwrap();
+    assert_eq!(changes.len(), 2);
+    let after_preview = service::list(&pool, variant).await.unwrap();
+    assert_eq!(after_preview.iter().find(|p| p.id == caja).unwrap().price, 1_500_000);
+    service::recalculate(&pool, variant, true, None).await.unwrap();
+    let after = service::list(&pool, variant).await.unwrap();
+    assert_eq!(after.iter().find(|p| p.id == caja).unwrap().price, 1_560_000);
+    assert_eq!(after.iter().find(|p| p.id == media).unwrap().price, 780_000);
+    assert!(service::recalculate(&pool, variant, true, None).await.unwrap().is_empty());
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn invalid_presentations_are_rejected(pool: PgPool) {
+    let variant = seed(&pool, 10).await;
+    let (caja, _media) = box_and_half(&pool, variant).await;
+    let bad = |mut i: PresentationInput, f: &dyn Fn(&mut PresentationInput)| {
+        f(&mut i);
+        i
+    };
+    let base = input(variant, "Otra", "otro", 4, "unidad");
+    for case in [
+        bad(base.clone(), &|i| i.units = 1),
+        bad(base.clone(), &|i| i.units = 100_001),
+        bad(base.clone(), &|i| i.name = "  ".into()),
+        bad(base.clone(), &|i| i.kind = "gigante".into()),
+        bad(base.clone(), &|i| i.price_rule = "magia".into()),
+        bad(base.clone(), &|i| i.rounding_step = 0),
+        bad(base.clone(), &|i| i.adjust_bps = -9_001),
+        bad(base.clone(), &|i| i.barcode = Some(VARIANT_CODE.into())),
+        bad(base.clone(), &|i| i.barcode = Some(variant.to_string())),
+        bad(base.clone(), &|i| i.barcode = Some("CAJA-12".into())),
+        bad(base.clone(), &|i| i.name = "caja x12".into()),
+        bad(base.clone(), &|i| i.variant_id = 999_999),
+        bad(base.clone(), &|i| {
+            i.price_rule = "manual".into();
+            i.manual_price = None;
+        }),
+        bad(base.clone(), &|i| {
+            i.price_rule = "manual".into();
+            i.manual_price = Some(-5);
+        }),
+        bad(base.clone(), &|i| {
+            i.price_rule = "caja".into();
+            i.reference_id = None;
+        }),
+        bad(base.clone(), &|i| i.reference_id = Some(caja)),
+    ] {
+        assert!(service::save(&pool, case.clone()).await.is_err(), "{case:?}");
+    }
+    assert_eq!(count(&pool, "product_presentations").await, 2);
+
+    // No se puede desactivar la caja mientras la media toma su precio de ella.
+    assert!(service::set_active(&pool, caja, false, None).await.is_err());
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn selling_half_boxes_discounts_exact_units_once(pool: PgPool) {
+    let variant = seed(&pool, 100).await;
+    box_and_half(&pool, variant).await;
+    let file = workday("e1", "s1", vec![line("MEDIA-6", 2, 750_000)], 1_500_000);
+
+    let report = import_workday_sales(&pool, file.clone()).await.unwrap();
+    assert_eq!(report.rejected, vec![]);
+    assert_eq!(report.imported.len(), 1);
+    // 2 medias cajas × 6 = 12 unidades, una sola vez.
+    assert_eq!(stock_of(&pool, variant).await, 88);
+    let items: Vec<(i32, i64, i64, Option<i64>)> = sqlx::query_as(
+        "SELECT quantity, unit_price, subtotal, unit_cost FROM sale_items",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(items, vec![(12, 125_000, 1_500_000, Some(UNIT_COST))]);
+    let trace: Vec<(String, i32, i32, i64)> = sqlx::query_as(
+        "SELECT presentation_name, quantity, units_each, unit_price FROM sale_presentation_lines",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(trace, vec![("Media caja".to_string(), 2, 6, 750_000)]);
+    let moved: i64 = sqlx::query_scalar(
+        "SELECT COALESCE(SUM(quantity), 0)::BIGINT FROM inventory_movements WHERE variant_id = $1
+           AND movement_type = 'sale'",
+    )
+    .bind(variant)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(moved, 12);
+
+    // Reimportar el mismo archivo no descuenta de nuevo.
+    let again = import_workday_sales(&pool, file).await.unwrap();
+    assert_eq!(again.imported.len(), 0);
+    assert_eq!(stock_of(&pool, variant).await, 88);
+    assert_eq!(count(&pool, "sales").await, 1);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn indivisible_prices_split_without_losing_a_cent(pool: PgPool) {
+    let variant = seed(&pool, 100).await;
+    let mut caja = input(variant, "Caja x12", "caja", 12, "manual");
+    caja.manual_price = Some(1_000); // 10,00 entre 12 unidades: no es exacto
+    caja.barcode = Some("CAJA-12".into());
+    service::save(&pool, caja).await.unwrap();
+
+    let file = workday("e2", "s2", vec![line("CAJA-12", 1, 1_000)], 1_000);
+    let report = import_workday_sales(&pool, file).await.unwrap();
+    assert_eq!(report.rejected, vec![]);
+    assert_eq!(stock_of(&pool, variant).await, 88);
+    let (units, gross, subtotal): (i64, i64, i64) = sqlx::query_as(
+        "SELECT SUM(quantity)::BIGINT, SUM(quantity * unit_price)::BIGINT, SUM(subtotal)::BIGINT
+         FROM sale_items",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!((units, gross, subtotal), (12, 1_000, 1_000));
+    assert_eq!(count(&pool, "sale_items").await, 2);
+    let total: i64 = sqlx::query_scalar("SELECT total FROM sales")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(total, 1_000);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn old_phone_sales_import_exactly_as_before(pool: PgPool) {
+    let variant = seed(&pool, 100).await;
+    box_and_half(&pool, variant).await;
+    // Venta con el código de la variante, como la del APK actual.
+    let file = workday("e3", "s3", vec![line(VARIANT_CODE, 3, UNIT_PRICE)], 3 * UNIT_PRICE);
+    let report = import_workday_sales(&pool, file).await.unwrap();
+    assert_eq!(report.rejected, vec![]);
+    assert_eq!(stock_of(&pool, variant).await, 97);
+    let items: Vec<(i32, i64)> = sqlx::query_as("SELECT quantity, unit_price FROM sale_items")
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+    assert_eq!(items, vec![(3, UNIT_PRICE)]);
+    assert_eq!(count(&pool, "sale_presentation_lines").await, 0);
+    // Un código que nadie conoce sigue siendo reintentable, no se pierde.
+    let unknown = workday("e4", "s4", vec![line("NO-EXISTE", 1, 100)], 100);
+    let report = import_workday_sales(&pool, unknown).await.unwrap();
+    assert_eq!(report.rejected.len(), 1);
+    assert!(report.rejected[0].retryable);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn deactivated_presentation_still_imports_old_sales(pool: PgPool) {
+    let variant = seed(&pool, 100).await;
+    let (_caja, media) = box_and_half(&pool, variant).await;
+    service::set_active(&pool, media, false, None).await.unwrap();
+    let file = workday("e5", "s5", vec![line("MEDIA-6", 1, 750_000)], 750_000);
+    let report = import_workday_sales(&pool, file).await.unwrap();
+    assert_eq!(report.rejected, vec![]);
+    assert_eq!(stock_of(&pool, variant).await, 94);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn snapshot_offers_active_presentations_with_whole_box_stock(pool: PgPool) {
+    let variant = seed(&pool, 30).await;
+    let (_caja, media) = box_and_half(&pool, variant).await;
+    let snapshot = inventory_snapshot(&pool).await.unwrap();
+    let by_code = |code: &str| snapshot.products.iter().find(|p| p.barcode == code);
+    assert_eq!(by_code(VARIANT_CODE).unwrap().stock, 30);
+    let caja = by_code("CAJA-12").unwrap();
+    assert_eq!((caja.stock, caja.price), (2, 1_500_000));
+    assert!(caja.name.contains("Caja x12"));
+    let half = by_code("MEDIA-6").unwrap();
+    assert_eq!((half.stock, half.price), (5, 750_000));
+
+    // Inactiva: ya no se manda al celular.
+    service::set_active(&pool, media, false, None).await.unwrap();
+    let snapshot = inventory_snapshot(&pool).await.unwrap();
+    assert!(snapshot.products.iter().all(|p| p.barcode != "MEDIA-6"));
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn a_product_without_presentations_is_untouched(pool: PgPool) {
+    let variant = seed(&pool, 7).await;
+    let snapshot = inventory_snapshot(&pool).await.unwrap();
+    assert_eq!(snapshot.products.len(), 1);
+    assert_eq!(snapshot.products[0].stock, 7);
+    assert!(service::list(&pool, variant).await.unwrap().is_empty());
+}
