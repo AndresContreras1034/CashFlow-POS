@@ -82,63 +82,12 @@
   background:
     radial-gradient(ellipse at 50% 0, color-mix(in srgb, var(--accent) 4%, transparent), transparent 38%),
     var(--bg-base);
-}
-
-.mobile-layout__tabs {
-  z-index: 3;
-  display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  /* La barra flotante va encima: el contenido corre por debajo y termina sobre ella. */
+  grid-row: 2 / 4;
+  grid-column: 1;
+  padding-bottom: var(--mobile-tabs-height);
   box-sizing: border-box;
-  padding: 7px 10px env(safe-area-inset-bottom);
-  border-top: 1px solid var(--border-subtle);
-  background: color-mix(in srgb, var(--bg-surface) 97%, var(--bg-base));
-  box-shadow: 0 -8px 24px rgba(57, 34, 28, .045);
-}
-
-.mobile-layout__tab {
-  display: flex;
-  min-width: 0;
-  min-height: 54px;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 3px;
-  border-radius: var(--radius-sm);
-  color: var(--text-muted);
-  font-size: 10px;
-  font-weight: 650;
-  line-height: 1.15;
-  text-align: center;
-  text-decoration: none;
-  transition: color 150ms ease, background 150ms ease, transform 150ms ease;
-}
-
-.mobile-layout__tab.is-active {
-  color: var(--accent);
-}
-
-.mobile-layout__tab-icon {
-  display: grid;
-  width: 38px;
-  height: 30px;
-  place-items: center;
-  border-radius: 11px;
-  transition: background 150ms ease, transform 150ms ease;
-}
-
-.mobile-layout__tab-icon svg {
-  width: 20px;
-  height: 20px;
-}
-
-.mobile-layout__tab.is-active .mobile-layout__tab-icon {
-  background: var(--accent-dim);
-  transform: translateY(-1px);
-}
-
-.mobile-layout__tab:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
+  scroll-padding-bottom: var(--mobile-tabs-height);
 }
 
 .mobile-layout__main .tour-help-btn { display: none; }

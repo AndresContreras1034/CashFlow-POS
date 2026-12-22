@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import { useSlidingIndicator } from '../../hooks/useSlidingIndicator';
 import { useNavigate } from 'react-router-dom';
 import { save } from '@tauri-apps/plugin-dialog';
 import { Modal } from '../../components/ui/Modal';
@@ -84,6 +85,7 @@ export const Inventory: React.FC = () => {
   const [filterVariantActive, setFilterVariantActive] = useState<'all' | 'active' | 'inactive'>('all');
   const [filterStock, setFilterStock] = useState<StockFilter>('');
   const [sort, setSort] = useState<SortOption>('name:asc');
+  const pill = useSlidingIndicator<HTMLDivElement>(filterActive + String(filtersOpen));
 
   // Antes esto se filtraba en React sobre solo los primeros 20 productos.
   // Ahora se manda al backend y PostgreSQL filtra sobre TODO el inventario.
@@ -434,11 +436,13 @@ export const Inventory: React.FC = () => {
           ))}
         </select>
 
-        <div className="filter-tabs">
+        <div className="filter-tabs pill-seg" role="group" aria-label="Filtrar por estado" ref={pill.ref}>
+          <span className={pill.className} style={pill.style} aria-hidden="true" />
           {(['all', 'active', 'inactive'] as const).map(opt => (
             <button
               key={opt}
               className={`filter-tab ${filterActive === opt ? 'filter-tab--active' : ''}`}
+              aria-pressed={filterActive === opt}
               onClick={() => setFilterActive(opt)}
             >
               {{ all: 'Todos', active: 'Activos', inactive: 'Inactivos' }[opt]}

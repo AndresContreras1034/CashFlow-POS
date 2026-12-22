@@ -24,10 +24,6 @@
 }
 .mt-continue small { display: block; color: #766b6b; font-size: 12px; }
 
-.mt-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 4px; border-radius: 14px; background: rgba(125, 110, 110, .12); }
-.mt-tabs button { display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 42px; border: 0; border-radius: 11px; background: none; color: var(--text-muted); }
-.mt-tabs button[aria-selected='true'] { background: var(--bg-card, #fff); color: var(--accent); font-weight: 700; }
-
 .mt-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 0; padding: 0; list-style: none; }
 .mt-card {
   display: grid; grid-template-rows: 118px auto; width: 100%; height: 100%; padding: 0; overflow: hidden; text-align: left;

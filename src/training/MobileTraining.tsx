@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { useSlidingIndicator } from '../hooks/useSlidingIndicator';
 import { TRAINING_MODULES, type TrainingModule } from './content';
 import type { Extras } from './extras';
 import { HelpSearch, ModuleChallenges, ProgressPanel } from './ExtrasUI';
@@ -35,6 +36,7 @@ interface HomeProps {
 }
 
 export function MobileTrainingHome({ progress, onOpen, glossary, showGlossary, onTab, extras, onExtras, onHelp }: HomeProps) {
+  const pill = useSlidingIndicator<HTMLDivElement>(showGlossary);
   const modules = TRAINING_MODULES;
   const done = completedCount(progress, modules.map(module => module.id));
   const total = Math.round(
@@ -60,7 +62,8 @@ export function MobileTrainingHome({ progress, onOpen, glossary, showGlossary, o
 
       <HelpSearch onPick={onHelp} />
 
-      <div className="mt-tabs" role="tablist">
+      <div className="mt-tabs pill-seg" role="tablist" aria-label="Secciones de capacitación" ref={pill.ref}>
+        <span className={pill.className} style={pill.style} aria-hidden="true" />
         <button type="button" role="tab" aria-selected={!showGlossary} onClick={() => onTab('path')}><Icon name="cap" /> Módulos</button>
         <button type="button" role="tab" aria-selected={showGlossary} onClick={() => onTab('glossary')}><Icon name="book" /> Glosario</button>
       </div>
