@@ -154,8 +154,9 @@ async fn sale_of(pool: &PgPool, worker: &str, date: &str) -> (i32, i32) {
     .unwrap()
 }
 
-/// Devolución confirmada de `quantity` unidades de esa venta, con fecha `date`.
-async fn give_back(pool: &PgPool, sale_id: i32, item_id: i32, quantity: i32, date: &str) -> i64 {
+/// Devolución confirmada de `quantity` unidades de esa venta, con fecha `date`,
+/// REGISTRADA ahora (la nómina cuenta el momento del registro, no la fecha elegida).
+async fn give_back_now(pool: &PgPool, sale_id: i32, item_id: i32, quantity: i32, date: &str) -> i64 {
     returns_service::create_return(
         pool,
         CreateReturnDto {
@@ -179,6 +180,18 @@ async fn give_back(pool: &PgPool, sale_id: i32, item_id: i32, quantity: i32, dat
     .unwrap()
     .header
     .id
+}
+
+/// Igual, pero simula que se registró ese día (mediodía de Bogotá).
+async fn give_back(pool: &PgPool, sale_id: i32, item_id: i32, quantity: i32, date: &str) -> i64 {
+    let id = give_back_now(pool, sale_id, item_id, quantity, date).await;
+    sqlx::query("UPDATE sale_returns SET created_at = ($2 || ' 12:00')::TIMESTAMP AT TIME ZONE 'America/Bogota' WHERE id = $1")
+        .bind(id)
+        .bind(date)
+        .execute(pool)
+        .await
+        .unwrap();
+    id
 }
 
 async fn line(pool: &PgPool, kind: PeriodKind, on: &str, worker: &str) -> service::PayrollLine {
@@ -687,6 +700,30 @@ async fn end_to_end_imported_sales_return_and_settlement_with_configured_prorati
     give_back(&pool, s1, i1, 1, "2026-11-14").await;
     let after = line(&pool, PeriodKind::Biweekly, "2026-11-10", "w1").await;
     assert_eq!((after.returns_total, after.total_pay), (PRICE, w1.total_pay));
+}
+
+/// A1: una devolución registrada DESPUÉS del cierre, aunque lleve una fecha dentro del período
+/// ya liquidado (inmutable), se descuenta en el período en que se registra, no se pierde.
+#[sqlx::test(migrations = "./migrations")]
+async fn a_return_dated_inside_a_closed_period_is_discounted_when_registered(pool: PgPool) {
+    seed(&pool).await;
+    profile(&pool, "w1", 0, "monthly", true, None).await;
+    sell(&pool, "w1", "2026-11-03", "10:00", 3).await;
+    let (s1, i1) = sale_of(&pool, "w1", "2026-11-03").await;
+    let closed = service::close_period(&pool, PeriodKind::Monthly, day("2026-11-15"), vec!["w1".into()], vec![])
+        .await
+        .unwrap();
+    assert_eq!(closed.created[0].returns_total, 0);
+
+    // Hoy se registra una devolución con fecha de noviembre (válida: no es anterior a la venta).
+    give_back_now(&pool, s1, i1, 1, "2026-11-28").await;
+
+    assert_eq!(returns_of(&pool, "w1", "2026-11-01", "2026-11-30").await, 0, "no cae en el período cerrado");
+    let today: NaiveDate = sqlx::query_scalar("SELECT (NOW() AT TIME ZONE 'America/Bogota')::DATE")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(returns_of(&pool, "w1", &today.to_string(), &today.to_string()).await, PRICE, "se descuenta hoy");
 }
 
 static ALL: Migrator = sqlx::migrate!("./migrations");

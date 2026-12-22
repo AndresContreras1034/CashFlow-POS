@@ -57,6 +57,21 @@ pub async fn get(conn: &mut PgConnection, id: i32) -> Result<Option<Presentation
     .await
 }
 
+/// ¿La presentación ya se usó? Con ventas importadas o con su código enviado a
+/// algún celular (aparece en un inventario guardado), sus unidades ya no se
+/// pueden reinterpretar: un celular con el inventario viejo seguiría vendiéndola.
+pub async fn is_in_use(conn: &mut PgConnection, id: i32) -> Result<bool, sqlx::Error> {
+    sqlx::query_scalar(
+        "SELECT EXISTS(SELECT 1 FROM sale_presentation_lines WHERE presentation_id = $1)
+             OR EXISTS(SELECT 1 FROM product_presentations p
+                       JOIN inventory_snapshots s ON jsonb_exists(s.prices, p.barcode)
+                       WHERE p.id = $1 AND p.barcode IS NOT NULL)",
+    )
+    .bind(id)
+    .fetch_one(&mut *conn)
+    .await
+}
+
 pub async fn list(
     conn: &mut PgConnection,
     variant_id: i32,
