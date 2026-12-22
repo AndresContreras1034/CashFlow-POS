@@ -12,6 +12,7 @@ import type { RouteStore } from '../../utils/routes';
 import {
   WEEKDAYS, addDays, dateInWeek, driverFormError, mondayOf, moveItem, weekdayLabel,
 } from '../../utils/deliveries';
+import { askConfirm } from '../../utils/confirm';
 import { formatMoney } from '../../utils/format';
 import './Deliveries.css';
 
@@ -300,11 +301,11 @@ function RoutesTab() {
                     <button type="button" className="btn" onClick={() => void run(() => saveDeliveryRoute({
                       id: route.id, weekday: route.weekday, name: route.name, driver_id: route.driver_id, is_active: !route.is_active,
                     }))}>{route.is_active ? 'Desactivar' : 'Activar'}</button>
-                    <button type="button" className="btn btn-danger" onClick={() => {
-                      if (window.confirm(`¿Borrar la ruta «${route.name}»? Las ventas ya asignadas la protegen: en ese caso desactívala.`)) {
-                        void run(() => deleteDeliveryRoute(route.id));
+                    <button type="button" className="btn btn-danger" onClick={() => void run(async () => {
+                      if (await askConfirm(`¿Borrar la ruta «${route.name}»? Si ya tiene ventas asignadas no se borra: desactívala.`)) {
+                        await deleteDeliveryRoute(route.id);
                       }
-                    }}>Borrar</button>
+                    })}>Borrar</button>
                   </span>
                 </div>
                 {editing?.id === route.id ? (

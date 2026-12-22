@@ -203,6 +203,17 @@ const ALL_SCENARIOS: Challenge[] = [
     ],
   },
   {
+    id: 'rt-pc-entrega-ruta',
+    moduleId: 'pc-entregas',
+    title: 'El entregador del martes se enferma',
+    situation: 'Luis lleva la ruta «Norte» de los martes, pero esta semana no puede trabajar y Beto sí.',
+    options: [
+      best('En Rutas por día, cambiar el entregador de la ruta «Norte» a Beto', 'Reasignar el entregador de la ruta conserva sus tiendas y su orden, y el cambio queda en la auditoría.'),
+      ok('Crear una ruta nueva con las mismas tiendas para Beto', 'Funciona, pero duplicas la ruta y tendrías que volver a ordenar las tiendas.'),
+      bad('Borrar la ruta y empezar de cero', 'Pierdes el orden de las tiendas; además, con ventas asignadas el sistema no la deja borrar.'),
+    ],
+  },
+  {
     id: 'rt-pc-ajuste-conteo',
     moduleId: 'pc-stock',
     title: 'El conteo no coincide',
