@@ -2,12 +2,12 @@
 import { invoke } from '@tauri-apps/api/core';
 import { uploadPath, resolveUploadPath,
   safeId, enqueue, newestFile, flushQueue, loadQueue, stripDuplicateSuffix, loadSyncState, patchSyncState, pullFromFolder, saveQueue, signedContent,
-  type FlushResult, type FolderEntry, type PullResult, type SyncFolder,
+  runOpsOneByOne, type BatchOp, type BatchResult, type FlushResult, type FolderEntry, type PullResult, type SyncFolder,
 } from '../utils/driveSync';
 import { pendingDepartures } from '../utils/visitLog';
 import { buildLiveDay, colombiaDay } from '../utils/liveDay';
 import { notify } from '../utils/notifications';
-import { driveLinkFolder, isDriveLink, parseDriveLink } from '../utils/driveLink';
+import { driveLinkFolder, FAST_TIMEOUT_MS, isDriveLink, MAX_BATCH_OPS, parseDriveLink } from '../utils/driveLink';
 import { readStored, writeStored } from '../utils/mobileStorage';
 import { isMobileApp } from '../utils/mobileMode';
 import { readRejections } from '../utils/pcRejections';
@@ -69,8 +69,7 @@ async function readPcWorkers(folder: SyncFolder, dirs: FolderEntry[]): Promise<W
 }
 
 /** El de ese nombre; o el único cuyo nombre contiene todas las palabras («Andres» → «Andres Contreras»). */
-async function findPcWorker(folder: SyncFolder, dirs: FolderEntry[], name: string): Promise<WorkerSetup | null> {
-  const setups = await readPcWorkers(folder, dirs);
+function matchPcWorker(setups: WorkerSetup[], name: string): WorkerSetup | null {
   const wanted = sameName(name);
   const exact = setups.find(setup => sameName(setup.worker.name) === wanted);
   if (exact) return exact;
@@ -81,6 +80,10 @@ async function findPcWorker(folder: SyncFolder, dirs: FolderEntry[], name: strin
     return words.every(word => theirs.includes(word));
   });
   return partial.length === 1 ? partial[0] : null;
+}
+
+async function findPcWorker(folder: SyncFolder, dirs: FolderEntry[], name: string): Promise<WorkerSetup | null> {
+  return matchPcWorker(await readPcWorkers(folder, dirs), name);
 }
 
 /** Nombres que el PC tiene, para escoger con un toque. */
@@ -132,59 +135,166 @@ export async function linkPcWorker(name: string): Promise<string> {
   return setup.worker.name;
 }
 
+/** Tope de espera de lo que bloquea la pantalla de primer ingreso (con un reintento inmediato en lecturas). */
+const REGISTER_TIMEOUT_MS = FAST_TIMEOUT_MS;
+/** Escribir el perfil no se repite solo (podría reservar dos números): se le da más margen. */
+const RESERVE_TIMEOUT_MS = 20_000;
+const ROSTER_TTL_MS = 90_000;
+
+/** Lo que el primer ingreso necesita saber de Drive: vendedores del PC y perfiles ya reservados. */
+interface Roster {
+  pcDirs: FolderEntry[];
+  pcSetups: WorkerSetup[];
+  jornadas: Array<{ dir: FolderEntry; files: FolderEntry[]; profileName: string | null }>;
+}
+
+let rosterCache: { link: string; at: number; promise: Promise<Roster> } | null = null;
+/** Solo para las pruebas. */
+export const forgetRoster = (): void => { rosterCache = null; };
+
+/** Varias órdenes en paralelo (tandas de 25 a la vez); sin `batch` se hacen una por una. */
+async function runBatches(folder: SyncFolder, ops: BatchOp[]): Promise<BatchResult[]> {
+  if (ops.length === 0) return [];
+  if (!folder.batch) return runOpsOneByOne(folder, ops);
+  const chunks: BatchOp[][] = [];
+  for (let from = 0; from < ops.length; from += MAX_BATCH_OPS) chunks.push(ops.slice(from, from + MAX_BATCH_OPS));
+  return (await Promise.all(chunks.map(chunk => folder.batch!(chunk)))).flat();
+}
+
+const entriesOf = (result: BatchResult | undefined): FolderEntry[] => (result?.ok ? result.entries ?? [] : []);
+
+/** Tres vueltas a Drive en total (antes: una por carpeta de cada vendedor, en fila). Un error de la primera aborta. */
+async function fetchRoster(link: string): Promise<Roster> {
+  const folder = driveLinkFolder(link, { timeoutMs: REGISTER_TIMEOUT_MS, retries: 1 });
+  const [pcList, jornadasList] = await runBatches(folder, [
+    { command: 'list', path: ['configuracion'] }, { command: 'list', path: ['jornadas'] },
+  ]);
+  for (const result of [pcList, jornadasList]) if (!result.ok) throw new Error(result.error);
+  const pcDirs = entriesOf(pcList).filter(entry => entry.isDir).slice(0, 100);
+  const dirs = entriesOf(jornadasList).filter(entry => entry.isDir).slice(0, 50);
+
+  const second = await runBatches(folder, [
+    ...pcDirs.map((dir): BatchOp => ({ command: 'list', path: ['configuracion', dir.name] })),
+    ...dirs.flatMap((dir): BatchOp[] => [
+      { command: 'list', path: ['jornadas', dir.name] },
+      { command: 'read', path: ['jornadas', dir.name], name: `Perfil_${stripDuplicateSuffix(dir.name)}.json` },
+    ]),
+  ]);
+  const setupFiles = pcDirs.map((dir, index) => ({ dir, file: newestFile(entriesOf(second[index]), 'Configuracion_') }));
+  const reads = await runBatches(folder, setupFiles.flatMap(({ dir, file }): BatchOp[] =>
+    file ? [{ command: 'read', path: ['configuracion', dir.name], name: file.name }] : []));
+  const pcSetups: WorkerSetup[] = [];
+  let next = 0;
+  for (const { file } of setupFiles) {
+    if (!file) continue;
+    const read = reads[next++];
+    try {
+      if (read?.ok && read.content !== undefined) pcSetups.push(parseWorkerSetup(read.content));
+    } catch {
+      // Un archivo dañado no impide revisar los demás.
+    }
+  }
+  const jornadas = dirs.map((dir, index) => {
+    const read = second[pcDirs.length + index * 2 + 1];
+    let profileName: string | null = null;
+    if (read?.ok && read.content !== undefined) {
+      try {
+        const data = JSON.parse(read.content) as { name?: unknown };
+        if (typeof data.name === 'string') profileName = data.name;
+      } catch {
+        // Un perfil dañado no impide asignar un ID nuevo.
+      }
+    }
+    return { dir, files: entriesOf(second[pcDirs.length + index * 2]), profileName };
+  });
+  return { pcDirs, pcSetups, jornadas };
+}
+
+function getRoster(link: string): Promise<Roster> {
+  if (rosterCache && rosterCache.link === link && Date.now() - rosterCache.at < ROSTER_TTL_MS) return rosterCache.promise;
+  const entry = { link, at: Date.now(), promise: fetchRoster(link) };
+  rosterCache = entry;
+  // Un fallo no se queda guardado: el siguiente intento vuelve a preguntar.
+  entry.promise.catch(() => { if (rosterCache === entry) rosterCache = null; });
+  return entry.promise;
+}
+
+/**
+ * Mientras la persona escribe su nombre, ya se va leyendo la lista de Drive (no depende del nombre).
+ * Cuando toca «Conectar» casi todo está listo. Sin código válido o sin red no hace nada.
+ */
+export function prefetchRoster(code: string): void {
+  try {
+    const { url, key } = parseDriveLink(code);
+    void getRoster(`${url}#${key}`).catch(() => undefined);
+  } catch {
+    // Código incompleto: se avisa al conectar, no mientras escribe.
+  }
+}
+
 /**
  * Primer uso sin archivo de configuración: el vendedor escribe su nombre y pega el código de conexión.
  * El ID es consecutivo (V001, V002…): se toma el siguiente libre de `jornadas/` y se reserva creando
  * `jornadas/<ID>/Perfil_<ID>.json`. Si ya existe un perfil con ese mismo nombre (reinstalación), se reutiliza su ID.
+ * Necesita Drive (es la única forma de que dos celulares no reciban el mismo ID), pero con tope de espera
+ * y la lista ya leída en segundo plano (`prefetchRoster`).
  */
 export async function registerWorker(rawName: string, code: string): Promise<{ id: string; name: string }> {
   const name = rawName.trim().replace(/\s+/g, ' ');
   if (!name) throw new Error('Escribe tu nombre.');
   if (name.length > 100) throw new Error('El nombre es muy largo (máximo 100 caracteres).');
-  await connectDrive(code);
-  const folder = await openFolder();
-  if (!folder) throw new Error('No se pudo abrir la carpeta de Drive.');
+  const { url, key } = parseDriveLink(code);
+  const link = `${url}#${key}`;
+  try {
+    const result = await registerWith(link, name);
+    // Ya quedó registrado: la lista guardada no vuelve a servir.
+    forgetRoster();
+    return result;
+  } catch (cause) {
+    if (cause instanceof Error && cause.message.startsWith('Sin conexión con Drive')) {
+      throw new Error('Drive tarda en responder. Revisa tu señal y toca «Conectar con Drive» otra vez; lo ya leído se conserva.');
+    }
+    throw cause;
+  }
+}
+
+async function registerWith(link: string, name: string): Promise<{ id: string; name: string }> {
+  const roster = await getRoster(link);
+  // La clave y el script ya respondieron: ahora sí se guarda la conexión.
+  await useFolder(link, 'Drive (conexión directa)');
 
   // Si el PC ya creó a este vendedor, manda su ID: a él están asignadas las tiendas.
-  const pcDirs = (await folder.list(['configuracion'])).filter(entry => entry.isDir);
-  const fromPc = await findPcWorker(folder, pcDirs, name);
+  const fromPc = matchPcWorker(roster.pcSetups, name);
   if (fromPc) {
     await adoptPcWorker(fromPc);
     return fromPc.worker;
   }
 
-  const dirs = (await folder.list(['jornadas'])).filter(entry => entry.isDir);
   const wanted = sameName(name);
   /** Carpetas reservadas que quedaron vacías porque el registro no terminó. */
   const unused: number[] = [];
-  for (const dir of dirs.slice(0, 50)) {
-    const id = stripDuplicateSuffix(dir.name);
-    const files = await folder.list(['jornadas', dir.name]);
+  for (const { dir, files, profileName } of roster.jornadas) {
     const number = autoIdNumber(dir.name);
     if (files.length === 0 && number !== null && dir.name === formatAutoId(number)
-      && !pcDirs.some(item => item.name === dir.name)) unused.push(number);
-    const profile = files.find(f => !f.isDir && f.name === `Perfil_${id}.json`);
-    if (!profile) continue;
-    try {
-      const data = JSON.parse(await folder.read(['jornadas', dir.name], profile.name)) as { name?: unknown };
-      if (typeof data.name === 'string' && sameName(data.name) === wanted) {
-        await claimWorkerId(id);
-        saveWorkerProfile(id, name);
-        return { id, name };
-      }
-    } catch {
-      // Un perfil dañado no impide asignar un ID nuevo.
+      && !roster.pcDirs.some(item => item.name === dir.name)) unused.push(number);
+    if (profileName !== null && sameName(profileName) === wanted) {
+      const id = stripDuplicateSuffix(dir.name);
+      await claimWorkerId(id);
+      saveWorkerProfile(id, name);
+      return { id, name };
     }
   }
-  const last = [...dirs, ...pcDirs].reduce((max, dir) => Math.max(max, autoIdNumber(dir.name) ?? 0), 0);
+  const last = [...roster.jornadas.map(item => item.dir), ...roster.pcDirs]
+    .reduce((max, dir) => Math.max(max, autoIdNumber(dir.name) ?? 0), 0);
   // Primero las vacías, para no gastar un número en cada intento.
   // 'exists': otro celular reservó ese número entre la lista y la escritura; se toma el siguiente.
   const candidates = [...unused.sort((a, b) => a - b), ...Array.from({ length: 20 }, (_, index) => last + 1 + index)];
+  const writer = driveLinkFolder(link, { timeoutMs: RESERVE_TIMEOUT_MS });
   let id = '';
   for (const number of candidates) {
     const free = formatAutoId(number);
     const profile = JSON.stringify({ format: 'cashflow-worker-profile', id: free, name }, null, 2);
-    if (await folder.write(['jornadas', free], `Perfil_${free}.json`, profile) !== 'exists') { id = free; break; }
+    if (await writer.write(['jornadas', free], `Perfil_${free}.json`, profile) !== 'exists') { id = free; break; }
   }
   if (!id) throw new Error('No se pudo reservar un ID. Intenta de nuevo.');
   await claimWorkerId(id);

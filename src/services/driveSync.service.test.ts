@@ -19,7 +19,7 @@ vi.mock('./mobileApp.service', () => ({
   getWorkdayExport: vi.fn(), refreshProducts: () => undefined, unconfirmedWorkdays: () => unconfirmed(),
 }));
 
-import { canAskPinReset, checkPcIdentity, consumePinReset, linkPcWorker, connectDrive, resendRejected, registerWorker, syncAdvances, syncCycle } from './driveSync.service';
+import { canAskPinReset, checkPcIdentity, consumePinReset, linkPcWorker, connectDrive, resendRejected, registerWorker, forgetRoster, syncAdvances, syncCycle } from './driveSync.service';
 import { clearReadCache, loadQueue, loadSyncState, patchSyncState } from '../utils/driveSync';
 import { forgetBatchSupport } from '../utils/driveLink';
 import { forgetPublishedAdvance } from '../utils/advances';
@@ -31,6 +31,7 @@ beforeEach(() => {
   invoke.mockReset();
   clearReadCache();
   forgetBatchSupport();
+  forgetRoster();
   forgetPublishedAdvance();
   advanceSalesNow.mockReturnValue([]);
   vi.stubGlobal('localStorage', {
@@ -50,11 +51,14 @@ const drive = (files: Record<string, Record<string, string>>, options: { oldScri
     httpCalls.push(body.command);
     if (body.command === 'batch') {
       if (options.oldScript) return { text: async () => JSON.stringify({ ok: false, error: 'Orden no válida.' }) };
-      const results = (body.ops ?? []).map(op => ({ ok: true, ...answerOf(op as never) }));
+      const results = (body.ops ?? []).map(op => safely(op as never));
       return { text: async () => JSON.stringify({ ok: true, results }) };
     }
-    return { text: async () => JSON.stringify({ ok: true, ...answerOf(body as never) }) };
+    return { text: async () => JSON.stringify(safely(body as never)) };
   });
+  const safely = (request: never) => {
+    try { return { ok: true, ...answerOf(request) }; } catch (cause) { return { ok: false, error: (cause as Error).message }; }
+  };
   const answerOf = (request: { command: string; path?: string[]; name?: string; content?: string }) => {
     const { command, ...args } = request;
     return (() => {
@@ -71,7 +75,11 @@ const drive = (files: Record<string, Record<string, string>>, options: { oldScri
           ...names.map(name => ({ name, isDir: false, lastModified: 1, size: 10 })),
         ] };
       }
-      if (command === 'read') return { content: files[path][args.name!] };
+      if (command === 'read') {
+        const content = files[path]?.[args.name!];
+        if (content === undefined) throw new Error(`No existe ${args.name}.`);
+        return { content };
+      }
       if (command === 'write') { written.push({ path: args.path!, name: args.name!, content: args.content! }); return { result: 'created' }; }
       return {};
     })();
