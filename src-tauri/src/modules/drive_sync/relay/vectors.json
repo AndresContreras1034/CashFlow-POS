@@ -1,0 +1,69 @@
+{
+  "note": "Generado por scripts/gen-vectors.mjs. Las claves son SOLO de prueba: no usar jamás en producción.",
+  "keys": {
+    "phone": {
+      "ed25519_seed_b64url": "ERERERERERERERERERERERERERERERERERERERERERE",
+      "public_key_b64url": "0EqyMnQrtKs6E2i9RhXk5tAiSrcaAWuvhSCjMsl3hzc",
+      "device_id": "10ba682c8ad13513971e8b56881aab8b"
+    },
+    "office": {
+      "ed25519_seed_b64url": "IiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiI",
+      "public_key_b64url": "oJql9HpnWYAv-VX43C0qFKXJnSO-l_hkEn_5ODRVpPA",
+      "device_id": "1325b850c2871916eae203f0efc3c898",
+      "x25519_seed_b64url": "MzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzM",
+      "enc_public_key_b64url": "ew1H2TQn-DERYHgcfHM_2J-IlwrvSQ2KoO4ZpMuKGxQ",
+      "kid": "19bd195f8fa9ecb95fdaa8ddd5c96f91"
+    }
+  },
+  "requests": [
+    {
+      "name": "GET con query desordenada y caracteres especiales",
+      "method": "GET",
+      "url": "/v1/inbox?since=12&limit=50&z=%C3%B1%20a",
+      "body": "",
+      "device": "10ba682c8ad13513971e8b56881aab8b",
+      "ts": "1766400000",
+      "nonce": "AAAAAAAAAAAAAAAAAAAAAA",
+      "canonical_target": "/v1/inbox?limit=50&since=12&z=%C3%B1%20a",
+      "body_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "canonical_string": "RELE1\nGET\n/v1/inbox?limit=50&since=12&z=%C3%B1%20a\ne3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\n1766400000\nAAAAAAAAAAAAAAAAAAAAAA\n10ba682c8ad13513971e8b56881aab8b",
+      "signature": "zM8Ob8uOg_os9WFH_Lr9a4jDlE0tf0DQd5wfl0twfC9OonN4djnjPsXp3VhHn-VHG5WwqL17to2LFZ3wiog8Cw"
+    },
+    {
+      "name": "POST outbox con cuerpo UTF-8",
+      "method": "POST",
+      "url": "/v1/outbox",
+      "body": "{\"kind\":\"workday\",\"export_id\":\"wd-2026-12-22-ana\",\"encrypted\":false,\"body\":\"{\\\"version\\\":1,\\\"export_id\\\":\\\"wd-2026-12-22-ana\\\",\\\"stores\\\":[{\\\"name\\\":\\\"Tienda Ñandú\\\",\\\"total\\\":125000}]}\"}",
+      "device": "10ba682c8ad13513971e8b56881aab8b",
+      "ts": "1766400001",
+      "nonce": "BBBBBBBBBBBBBBBBBBBBBB",
+      "canonical_target": "/v1/outbox",
+      "body_sha256": "9ed5959e4a1624908710e5cc5620d95e8b328c9e01466edb718f5149e19908b6",
+      "canonical_string": "RELE1\nPOST\n/v1/outbox\n9ed5959e4a1624908710e5cc5620d95e8b328c9e01466edb718f5149e19908b6\n1766400001\nBBBBBBBBBBBBBBBBBBBBBB\n10ba682c8ad13513971e8b56881aab8b",
+      "signature": "vigLqlg7iV8Dh8U7LQ8AKzCEuZfU35JO_QJqPlJmIv4zclCYmyJYlmC--MDZD3XF8O2ZnB7fANVRUg-RvIivAg"
+    },
+    {
+      "name": "GET del PC sin query",
+      "method": "GET",
+      "url": "/v1/pending",
+      "body": "",
+      "device": "1325b850c2871916eae203f0efc3c898",
+      "ts": "1766400002",
+      "nonce": "CCCCCCCCCCCCCCCCCCCCCC",
+      "canonical_target": "/v1/pending",
+      "body_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "canonical_string": "RELE1\nGET\n/v1/pending\ne3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\n1766400002\nCCCCCCCCCCCCCCCCCCCCCC\n1325b850c2871916eae203f0efc3c898",
+      "signature": "etZpUo-SNDDNObQXYCzHkBBmmQk-2aBhtv50EaGtnqXLfoRuSWlCAIeLcA3WrsVJpVXfNzIcqsrxlF5_CJitCw"
+    }
+  ],
+  "envelope": {
+    "kid": "19bd195f8fa9ecb95fdaa8ddd5c96f91",
+    "kind": "workday",
+    "export_id": "wd-2026-12-22-ana",
+    "plaintext_utf8": "{\"version\":1,\"export_id\":\"wd-2026-12-22-ana\",\"stores\":[{\"name\":\"Tienda Ñandú\",\"total\":125000}]}",
+    "ephemeral_seed_b64url": "REREREREREREREREREREREREREREREREREREREREREQ",
+    "nonce_b64url": "VVVVVVVVVVVVVVVV",
+    "aad_utf8": "RELE-ENV1|19bd195f8fa9ecb95fdaa8ddd5c96f91|workday|wd-2026-12-22-ana",
+    "envelope_json": "{\"v\":1,\"alg\":\"X25519-HKDF-SHA256-CHACHA20POLY1305\",\"kid\":\"19bd195f8fa9ecb95fdaa8ddd5c96f91\",\"epk\":\"_y7kVgHsG2cxDHeQQEWFrmlzMe7hwfjPJBlzHB__Pms\",\"nonce\":\"VVVVVVVVVVVVVVVV\",\"ct\":\"FQyQlTB_Im_kF6KOyXFlEdq4i273sWmmEl19dFNOSBSwzTYDesTiq_L42I3-3Tk41ug4cq1G5ZZ9Vw_Lda7gPcu1MabCQn_7NF8pl6F70v55bjfVEaUHZ6JKbuUv2GzyWPe4Ari3g933NQBL6tShaeM\"}"
+  }
+}

@@ -118,8 +118,13 @@ export function DriveSyncPanel({ status, busy, onChange, onScan, onLoad }: Props
     <section className="sync-card" aria-label="Sincronización con Google Drive">
       <header>
         <div>
-          <h2>Google Drive</h2>
-          <p>Los celulares dejan sus jornadas en Google Drive y el PC las trae por conexión directa. Nada se agrega sin que lo revises.</p>
+          <h2>{status?.transportMode === 'relay' ? 'Relé en internet' : status?.transportMode === 'both' ? 'Google Drive y relé' : 'Google Drive'}</h2>
+          <p>
+            {status?.transportMode === 'relay'
+              ? 'Los celulares dejan sus jornadas en el relé y el PC las trae. Nada se agrega sin que lo revises.'
+              : 'Los celulares dejan sus jornadas en Google Drive y el PC las trae por conexión directa. Nada se agrega sin que lo revises.'}
+            {' '}El transporte se elige en Ajustes → Sincronización.
+          </p>
         </div>
       </header>
       {!active ? (
@@ -162,7 +167,7 @@ export function DriveSyncPanel({ status, busy, onChange, onScan, onLoad }: Props
           )}
           <div className="sync-actions">
             <button type="button" className="workers-button workers-button--primary" disabled={busy || pending === 0} onClick={onLoad}>
-              Traer de Drive ({pending} nueva{pending === 1 ? '' : 's'})
+              {status?.transportMode === 'relay' ? 'Traer jornadas' : 'Traer de Drive'} ({pending} nueva{pending === 1 ? '' : 's'})
             </button>
             <button type="button" className="workers-button" disabled={busy} onClick={() => void onScan()}>Revisar ahora</button>
           </div>

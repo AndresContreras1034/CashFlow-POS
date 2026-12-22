@@ -27,9 +27,10 @@ import { AiAdvisorSettings } from '../../components/settings/AiAdvisorSettings';
 import { TourPanel } from '../../tour';
 import { UpdatePanel } from '../../components/updates/UpdatePanel';
 import { UsersSettings } from '../../components/auth/UsersSettings';
+import { SyncSettings } from '../../components/settings/SyncSettings';
 import './Settings.css';
 
-type Section = 'users' | 'updates' | 'business' | 'money' | 'regional' | 'inventory' | 'ticket' | 'appearance' | 'navigation' | 'shortcuts' | 'calendar' | 'backup' | 'ai' | 'developer' | 'tutorial';
+type Section = 'users' | 'updates' | 'business' | 'money' | 'regional' | 'inventory' | 'ticket' | 'appearance' | 'navigation' | 'shortcuts' | 'calendar' | 'backup' | 'sync' | 'ai' | 'developer' | 'tutorial';
 
 const SECTION_GROUPS: { title: string; items: { id: Section; label: string; hint: string; keywords?: string }[] }[] = [
   {
@@ -56,6 +57,7 @@ const SECTION_GROUPS: { title: string; items: { id: Section; label: string; hint
     items: [
       { id: 'users', label: 'Usuarios', hint: 'Acceso y contraseñas', keywords: 'clave administrador' },
       { id: 'backup', label: 'Copias de seguridad', hint: 'Protege tus datos', keywords: 'backup respaldo restaurar' },
+      { id: 'sync', label: 'Sincronización', hint: 'Drive o relé para los celulares', keywords: 'celular drive relé internet código vendedor jornadas' },
       { id: 'updates', label: 'Actualizaciones', hint: 'Versión instalada y nuevas' },
       { id: 'ai', label: 'Asesor de IA', hint: 'Recomendaciones de ventas' },
       { id: 'tutorial', label: 'Tutoriales', hint: 'Aprende a usar la app' },
@@ -1100,6 +1102,8 @@ export const Settings: React.FC = () => {
 
         {section === 'users' && <UsersSettings onToast={addToast} />}
 
+        {section === 'sync' && <SyncSettings onToast={addToast} />}
+
         {section === 'updates' && (
           <section className="settings-section">
             <h2 className="settings-section-title">Actualizaciones</h2>
@@ -1160,7 +1164,7 @@ export const Settings: React.FC = () => {
           </section>
         )}
 
-        {section !== 'backup' && section !== 'tutorial' && section !== 'navigation' && section !== 'users' && section !== 'updates' && (
+        {section !== 'backup' && section !== 'tutorial' && section !== 'navigation' && section !== 'users' && section !== 'sync' && section !== 'updates' && (
           <div className={dirty ? 'form-actions form-actions--dirty' : 'form-actions'}>
             {dirty && <span className="settings-unsaved" role="status">Tienes cambios sin guardar</span>}
             <button

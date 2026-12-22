@@ -52,6 +52,10 @@ pub struct DriveStatus {
     pub last_publish_error: Option<String>,
     pub last_cleanup_at: Option<DateTime<Utc>>,
     pub last_cleanup_summary: Option<String>,
+    /// `drive` (predeterminado), `relay` o `both`.
+    pub transport_mode: String,
+    /// El relé está en uso (modo con relé y PC registrado).
+    pub relay_active: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -113,7 +117,10 @@ pub async fn status(pool: &PgPool) -> Result<DriveStatus, AppError> {
             .fetch_one(pool)
             .await?;
     let remote_url = remote_config::stored_url(pool).await?;
+    let relay = super::relay::config::settings(pool).await?;
     Ok(DriveStatus {
+        transport_mode: relay.transport_mode.clone(),
+        relay_active: relay.mode().uses_relay() && relay.enrolled(),
         remote_key_saved: remote_url.is_some() && remote_config::has_stored_key(),
         remote_url,
         last_cleanup_at,
@@ -165,7 +172,16 @@ pub(super) async fn audit(
 
 /// Transporte del script remoto si está configurado; si no, nada.
 pub(super) async fn transport(pool: &PgPool) -> Result<Option<DynTransport>, AppError> {
+    // Con el transporte solo-relé, Drive no se toca aunque su dirección siga guardada.
+    if !super::relay::config::mode(pool).await?.uses_drive() {
+        return Ok(None);
+    }
     remote_config::current_transport(pool).await
+}
+
+/// Por dónde llegan las jornadas según el modo (Drive, relé o ambos).
+pub(super) async fn inbound_transport(pool: &PgPool) -> Result<Option<DynTransport>, AppError> {
+    super::relay::sync::inbound(pool).await
 }
 
 /// (tamaño, modificado, SHA-256) por ruta: un archivo que no cambió no se vuelve a bajar
@@ -278,6 +294,7 @@ async fn scan_candidates(
                 }
             }
         };
+        super::relay::sync::before_import(pool, &entry.relative_path, &bytes).await;
         let _ = tokio::fs::write(inbox.join(format!("{sha}.json")), &bytes).await;
         sqlx::query(
             "INSERT INTO drive_sync_files (relative_path, sha256, state) VALUES ($1, $2, 'ready')
@@ -297,7 +314,7 @@ pub async fn scan_once(app: Option<&tauri::AppHandle>, pool: &PgPool) -> Result<
     let Ok(_guard) = scan_lock().try_lock() else {
         return status(pool).await;
     };
-    let Some(transport) = transport(pool).await? else {
+    let Some(transport) = inbound_transport(pool).await? else {
         return status(pool).await;
     };
     let mut warnings: Vec<String> = Vec::new();
@@ -312,6 +329,7 @@ pub async fn scan_once(app: Option<&tauri::AppHandle>, pool: &PgPool) -> Result<
         Ok(e) => e,
         Err(e) => {
             record_check(pool, Some(e.to_string())).await;
+            super::relay::sync::after_scan(pool, false).await;
             return status(pool).await;
         }
     };
@@ -334,6 +352,8 @@ pub async fn scan_once(app: Option<&tauri::AppHandle>, pool: &PgPool) -> Result<
     scan_candidates(pool, &transport, candidates, &mut warnings, sha_cache()).await?;
 
     record_check(pool, (!warnings.is_empty()).then(|| warnings.join(" · "))).await;
+    // Cursor del relé: solo avanza si todo lo listado quedó registrado.
+    super::relay::sync::after_scan(pool, warnings.is_empty()).await;
     let current = status(pool).await?;
     if let Some(app) = app {
         use tauri::Emitter;
@@ -391,7 +411,7 @@ async fn record_check(pool: &PgPool, error: Option<String>) {
 
 /// Archivos pendientes de revisar (nuevos o con error reintentable).
 pub async fn fetch_new(pool: &PgPool) -> Result<Vec<DriveFile>, AppError> {
-    let Some(transport) = transport(pool).await? else {
+    let Some(transport) = inbound_transport(pool).await? else {
         return Ok(Vec::new());
     };
     let rows: Vec<(String, String)> = sqlx::query_as(
@@ -539,8 +559,8 @@ async fn ack_one(pool: &PgPool, transport: &DynTransport, ack: &DriveAck) -> Res
 }
 
 pub async fn ack(pool: &PgPool, acks: Vec<DriveAck>) -> Result<Vec<AckResult>, AppError> {
-    let Some(transport) = transport(pool).await? else {
-        return Err(AppError::validation("La sincronización con Drive no está configurada"));
+    let Some(transport) = inbound_transport(pool).await? else {
+        return Err(AppError::validation("La sincronización no está configurada"));
     };
     let mut results = Vec::new();
     // Un archivo con error también pudo importar parte de sus ventas.

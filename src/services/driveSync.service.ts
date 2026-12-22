@@ -26,6 +26,10 @@ export interface DriveStatus {
   lastPublishError: string | null;
   lastCleanupAt: string | null;
   lastCleanupSummary: string | null;
+  /** Transporte elegido: Drive (predeterminado), relé o ambos. */
+  transportMode: 'drive' | 'relay' | 'both';
+  /** El relé está en uso (modo con relé y PC registrado). */
+  relayActive: boolean;
 }
 
 export interface PublishReport { published: string[]; unchanged: number; archived: number; errors: string[] }
@@ -69,9 +73,9 @@ export const testDriveRemote = (url: string, key: string): Promise<RemoteTest> =
   invoke('drive_sync_test_remote', { url, key: key.trim() === '' ? null : key });
 export const clearDriveRemote = (): Promise<DriveStatus> => invoke('drive_sync_clear_remote');
 
-/** ¿Hay conexión directa con Drive configurada? */
+/** ¿Hay sincronización en marcha: Drive con su conexión directa, o el relé? */
 export const isDriveActive = (status: DriveStatus | null): boolean =>
-  status != null && status.remoteUrl != null;
+  status != null && ((status.remoteUrl != null && status.transportMode !== 'relay') || status.relayActive === true);
 
 /** Mensaje para el tendero tras probar la conexión. */
 export const describeRemoteTest = (test: RemoteTest): string =>
