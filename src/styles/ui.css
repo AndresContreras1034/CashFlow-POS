@@ -45,7 +45,7 @@
   --chart-4: #9D6F1C;
   --chart-5: #895C95;
 
-  --row-zebra: color-mix(in srgb, var(--bg-hover) 42%, transparent);
+  --row-zebra: color-mix(in srgb, var(--bg-hover) 85%, transparent);
   --touch-target: 40px;
   --focus-ring: 0 0 0 3px color-mix(in srgb, var(--accent) 35%, transparent);
 }
@@ -103,7 +103,7 @@
 .ui-skeleton {
   display: block;
   border-radius: var(--radius-md);
-  background: linear-gradient(90deg, var(--bg-hover) 25%, var(--border-subtle) 50%, var(--bg-hover) 75%);
+  background: linear-gradient(90deg, var(--border-subtle) 25%, var(--border) 50%, var(--border-subtle) 75%);
   background-size: 200% 100%;
   animation: ui-skeleton-shimmer 1.4s ease-in-out infinite;
 }
@@ -113,7 +113,7 @@
 .ui-skeleton-group--rows .ui-skeleton { height: 38px; }
 @keyframes ui-skeleton-shimmer { to { background-position: -200% 0; } }
 @media (prefers-reduced-motion: reduce) {
-  .ui-skeleton { animation: none; background: var(--bg-hover); }
+  .ui-skeleton { animation: none; background: var(--border-subtle); }
 }
 
 /* ── Estados vacíos útiles: icono, título, explicación, acción ── */
@@ -210,6 +210,13 @@ select.form-input { cursor: pointer; }
   overflow-x: auto;
   -webkit-overflow-scrolling: touch;
 }
+/* Cabecera fija: un `position: sticky` solo funciona dentro del contenedor que desplaza en vertical.
+   Estos contenedores ya desplazan en horizontal (overflow-x), así que limitamos su alto para que
+   también desplacen en vertical y la cabecera se quede visible. */
+:where(.inv-table-wrap, .audit-table-wrap, .customers-table-wrap) {
+  max-height: max(320px, calc(100vh - 260px));
+  overflow-y: auto;
+}
 
 /* ═══ Pantallas: Trabajadores / sincronización / Drive / revisión previa ═══
    (especificidad ligeramente mayor que la del CSS de cada pantalla, que carga después) */
@@ -265,3 +272,9 @@ select.form-input { cursor: pointer; }
 /* ═══ Gráficas: sin depender solo del color ═══ */
 .recharts-default-legend .recharts-legend-item-text { color: var(--text-secondary) !important; font-size: var(--text-sm); }
 .recharts-tooltip-wrapper { outline: none; }
+
+/* EmptyState dentro de contenedores que ya dibujan su propio recuadro */
+.customers-empty { border: 0; padding: 0; background: none; }
+.customers-empty .ui-empty, .customers-empty { width: 100%; }
+.backup-history-empty, .settings-section .ui-empty { margin-top: var(--space-2); }
+.sales-history-meta + .ui-skeleton-group, .sales-history-meta ~ .ui-empty { margin-top: var(--space-3); }
