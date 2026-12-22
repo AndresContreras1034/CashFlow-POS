@@ -108,3 +108,14 @@ confirma.
 * El stock cruzado en el celular (ver §3) queda para cuando se pueda tocar el celular.
 * Cambiar `units` de una presentación no reescribe ventas pasadas (ya están en unidades base).
 * El `tax` por línea del archivo es informativo (contrato v1): el PC no lo usa, igual que con productos normales.
+
+## Revisión de funciones con dinero (2026-12-22)
+
+* **Unidades inmutables:** una presentación que ya tiene ventas (`sale_presentation_lines`) o cuyo código ya
+  viajó a los celulares (aparece en algún `inventory_snapshots`) no permite cambiar `units` ni el tipo: se crea
+  otra y se desactiva la anterior. Razón: el celular no envía las unidades, así que el importador usa las actuales;
+  si cambiaran, un celular con el inventario viejo descontaría mal (caja de 12 pasada a 24 → 48 en vez de 24).
+  Si aun así difieren de ventas previas (cambio hecho por otra vía), el reporte de importación trae `units_warnings`.
+* **Códigos únicos entre variantes y presentaciones:** un trigger (069) impide que el código de barras o SKU de
+  una variante coincida con el de una presentación (la variante tiene prioridad al importar y la caja se leería como 1 unidad).
+  Quedan sin cubrir los códigos puramente numéricos que coincidan con el `id` futuro de una variante.

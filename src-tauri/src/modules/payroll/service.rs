@@ -23,10 +23,16 @@ const MAX_NOTE_CHARS: usize = 500;
 // ------------------------------------------------------------
 
 /// Total (en centésimas, ≥ 0) de las devoluciones de las ventas de `worker_id`
-/// cuya devolución cae entre `from` y `to` (hora del negocio, ambos incluidos).
+/// registradas entre `from` y `to` (hora del negocio, ambos incluidos).
 ///
-/// Se suman las devoluciones CONFIRMADAS (`sale_returns.status = 'confirmed'`,
-/// fecha de la devolución dentro del período) de ventas HECHAS por la persona:
+/// Cuenta el MOMENTO EN QUE SE REGISTRÓ la devolución (`created_at`, en la zona
+/// horaria del negocio), no la fecha que eligió quien la registró (`return_date`):
+/// así una devolución cargada después de cerrar un período, aunque lleve una
+/// fecha de ese período (ya inmutable), se descuenta en el período en curso y no
+/// se pierde ni se puede mover a propósito a otra persona u otro mes.
+///
+/// Se suman las devoluciones CONFIRMADAS (`sale_returns.status = 'confirmed'`)
+/// de ventas HECHAS por la persona:
 /// devolución → venta → `imported_workday_sales` → `workday_sales_imports.worker_id`.
 /// Solo cuentan ventas aún completadas (las anuladas ya salen del total de
 /// ventas; restarlas dos veces sería un error). El `deliverer_id` de la
@@ -45,9 +51,10 @@ pub async fn devoluciones_del_periodo(
         "SELECT COALESCE(SUM(r.total_value), 0)::BIGINT
          FROM sale_returns r
          JOIN sales s ON s.id = r.sale_id
+         CROSS JOIN (SELECT timezone FROM app_settings WHERE id = 1) cfg
          WHERE r.status = 'confirmed'
            AND s.status = 'completed'
-           AND r.return_date BETWEEN $2 AND $3
+           AND (r.created_at AT TIME ZONE cfg.timezone)::DATE BETWEEN $2 AND $3
            AND EXISTS (
                SELECT 1 FROM imported_workday_sales i
                JOIN workday_sales_imports x

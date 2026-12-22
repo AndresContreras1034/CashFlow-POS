@@ -18,6 +18,8 @@ export interface WorkdayImportReport {
   /** `snapshot`, `current_catalog` o `unknown_snapshot`. */
   price_reference: string | null;
   price_warnings: PriceWarning[];
+  /** Presentaciones vendidas con unidades distintas a las de ventas anteriores. */
+  units_warnings?: UnitsWarning[];
   /** Productos de este archivo que quedaron con existencias negativas. */
   negative_stock: { barcode: string; name: string; stock: number }[];
 }
@@ -53,6 +55,15 @@ export interface PriceWarning {
   /** `null` si el producto no estaba en la lista de referencia. */
   expected_price: number | null;
   received_price: number;
+}
+
+export interface UnitsWarning {
+  source_sale_id: string;
+  source_invoice: string;
+  barcode: string;
+  quantity: number;
+  current_units: number;
+  previous_units: number;
 }
 
 export type DeviceStatus = 'paired' | 'unpaired' | 'key_mismatch' | 'revoked';

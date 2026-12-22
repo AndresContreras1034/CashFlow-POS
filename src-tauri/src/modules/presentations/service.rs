@@ -236,6 +236,16 @@ pub async fn save(pool: &PgPool, input: PresentationInput) -> Result<Presentatio
                     "No se puede mover una presentación a otra variante",
                 ));
             }
+            // Las unidades y el tipo no se reinterpretan: un celular con el inventario
+            // viejo descontaría mal. Se crea otra presentación y se desactiva esta.
+            if (current.units != input.units || current.kind != input.kind)
+                && repo::is_in_use(&mut tx, id).await?
+            {
+                return Err(AppError::validation(
+                    "Esta presentación ya tiene ventas o se envió a los celulares: no se pueden \
+                     cambiar sus unidades ni su tipo. Crea una presentación nueva y desactiva esta",
+                ));
+            }
             repo::update(&mut tx, id, &input, &resolved.name, &resolved.barcode, resolved.price)
                 .await
                 .map_err(db_conflict)?
