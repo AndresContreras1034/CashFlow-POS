@@ -31,6 +31,17 @@ fn entry() -> Result<Entry, AppError> {
 /// Mensajes fijos: el texto del error del almacén nunca incluye la clave, pero
 /// tampoco hace falta mostrarlo.
 pub fn stored_key() -> Result<Option<String>, AppError> {
+    // Las pruebas nunca tocan el Administrador de credenciales real: usan la clave del servidor falso.
+    #[cfg(test)]
+    {
+        return Ok(Some(super::testing::KEY.to_string()));
+    }
+    #[cfg(not(test))]
+    stored_key_from_windows()
+}
+
+#[cfg_attr(test, allow(dead_code))]
+fn stored_key_from_windows() -> Result<Option<String>, AppError> {
     match entry()?.get_password() {
         Ok(value) => Ok(Some(value).filter(|v| !v.trim().is_empty())),
         Err(KeyringError::NoEntry) => Ok(None),
