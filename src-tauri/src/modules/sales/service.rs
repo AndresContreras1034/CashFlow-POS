@@ -137,6 +137,9 @@ pub async fn void_sale(
             VoidSaleError::NotCompleted(_) => {
                 AppError::validation("La venta ya está anulada/devuelta")
             }
+            VoidSaleError::HasReturns => AppError::validation(
+                "La venta tiene devoluciones confirmadas; anúlalas primero para poder anular la venta",
+            ),
         })
 }
 

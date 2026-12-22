@@ -1,0 +1,51 @@
+import { describe, expect, it } from 'vitest';
+import type { SaleReturn } from '../types/returns';
+import { deliveryLabel, parseQuantity, reasonNeedsNote, returnsToCsv } from './returns';
+
+const row = (patch: Partial<SaleReturn> = {}): SaleReturn => ({
+  id: 7, sale_id: 12, customer_id: null, customer_name: 'Tienda "La 20"; centro',
+  route_id: null, deliverer_id: null, deliverer_name: null, return_date: '2026-12-20',
+  reason_code: 'damaged', reason_note: '=cmd', status: 'confirmed',
+  total_value: 123_450, total_tax: 19_712, total_units: 3, created_by: 'ana',
+  created_at: '2026-12-20T10:00:00Z', voided_at: null, void_reason: null, voided_by: null,
+  ...patch,
+});
+
+describe('parseQuantity', () => {
+  it('acepta enteros entre 0 y el máximo', () => {
+    expect(parseQuantity('3', 5)).toBe(3);
+    expect(parseQuantity(' 5 ', 5)).toBe(5);
+    expect(parseQuantity('0', 5)).toBe(0);
+  });
+  it.each(['', '6', '-1', '1.5', '1,5', 'abc', '1e2', '99999999999999999999'])('rechaza «%s»', text => {
+    expect(parseQuantity(text, 5)).toBeNull();
+  });
+});
+
+describe('motivo y entregador', () => {
+  it('solo «Otro» exige nota', () => {
+    expect(reasonNeedsNote('other')).toBe(true);
+    expect(reasonNeedsNote('damaged')).toBe(false);
+  });
+  it('no inventa nombres', () => {
+    expect(deliveryLabel(row())).toBe('—');
+    expect(deliveryLabel(row({ deliverer_id: 'x' }))).toBe('Entregador sin nombre guardado');
+    expect(deliveryLabel(row({ deliverer_name: 'Luis' }))).toBe('Luis');
+  });
+});
+
+describe('returnsToCsv', () => {
+  it('usa BOM, «;» y coma decimal sin flotantes', () => {
+    const csv = returnsToCsv([row()], 2);
+    expect(csv.startsWith('\uFEFF')).toBe(true);
+    const lines = csv.slice(1).split('\r\n');
+    expect(lines[0].split(';')).toHaveLength(12);
+    expect(lines[1]).toContain(';1234,50;197,12');
+    expect(lines[1]).toContain('"Tienda ""La 20""; centro"');
+  });
+  it('neutraliza fórmulas y redondea al decimal de la moneda', () => {
+    const line = returnsToCsv([row({ total_value: 123_450 })], 0).split('\r\n')[1];
+    expect(line).toContain("'=cmd");
+    expect(line).toContain(';1235;197');
+  });
+});

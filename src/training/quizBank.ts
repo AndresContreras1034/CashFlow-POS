@@ -65,6 +65,14 @@ export const EXTRA_QUESTIONS: Record<string, QuizQuestion[]> = {
       why: 'Las ventas de jornadas entran aunque no haya existencias: quedan en negativo y se avisa.',
     },
   ],
+  'pc-devoluciones': [
+    {
+      question: '¿Qué pasa con la venta original cuando registras una devolución?',
+      options: ['Se modifica el total', 'No cambia: la devolución solo se enlaza a ella', 'Se borra'],
+      answer: 1,
+      why: 'La venta nunca se modifica; la devolución es un registro aparte que la enlaza.',
+    },
+  ],
   'pc-historial': [
     {
       question: '¿Cómo sale una reimpresión del ticket?',
