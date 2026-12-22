@@ -1,7 +1,7 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import brandLogo from '../../assets/mundo-de-sabores-logo.jpg';
 import { claimWorkerId } from '../../services/mobileApp.service';
-import { registerWorker } from '../../services/driveSync.service';
+import { prefetchRoster, registerWorker } from '../../services/driveSync.service';
 import { builtInDriveCode } from '../../utils/driveLink';
 import { errorMessage } from '../../utils/audit';
 import { isMobileApp } from '../../utils/mobileMode';
@@ -19,6 +19,11 @@ export function WorkerSetupGate({ children }: { children: ReactNode }) {
   const [busy, setBusy] = useState(false);
   const [name, setName] = useState('');
   const [code, setCode] = useState(builtInDriveCode);
+
+  // Mientras escribe el nombre ya se lee la lista de Drive: al tocar «Conectar» casi todo está listo.
+  useEffect(() => {
+    if (!ready && !loaded) prefetchRoster(code);
+  }, [ready, loaded, code]);
 
   if (ready) return <>{children}</>;
 
@@ -123,8 +128,9 @@ export function WorkerSetupGate({ children }: { children: ReactNode }) {
             </label>
           )}
           <button type="submit" disabled={busy || name.trim() === '' || code.trim() === ''}>
-            {busy ? 'Conectando…' : 'Conectar con Drive'}
+            {busy ? 'Conectando con Drive…' : 'Conectar con Drive'}
           </button>
+          {busy && <p role="status">Esto puede tardar unos segundos. Si Drive no responde, te lo diremos y podrás reintentar.</p>}
           {error && <p role="alert">{error}</p>}
           <label className="worker-setup-file">
             <span>Tengo un archivo de configuración</span>
