@@ -16,6 +16,9 @@ Guía de qué leer según lo que necesites hacer.
 
 | Documento | Para qué sirve |
 |---|---|
+| [INFORMES-VENDEDOR.md](INFORMES-VENDEDOR.md) | Pestaña Informes del celular: hoy, mi semana, informes de devolución al administrador y visitas |
+| [AGENDA-MOVIL.md](AGENDA-MOVIL.md) | Agenda semanal por trabajador, modo entregador y cómo la publica el PC |
+| [SINCRONIZACION-DRIVE-CELULAR.md](SINCRONIZACION-DRIVE-CELULAR.md) | Cómo sincroniza el celular (Drive y relé) y cómo vincular un celular con un código |
 | [MONITOREO.md](MONITOREO.md) | Informe técnico diario de cada tienda a tu hoja de Google, con aviso por correo si algo falla. Qué se envía y cómo instalarlo |
 | [PUBLICAR_VERSION.md](PUBLICAR_VERSION.md) | Clave de firma del actualizador, secretos de GitHub, compilar el instalador y publicar una versión que las cajas reciben solas |
 

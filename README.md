@@ -33,6 +33,15 @@ Production status is tracked in [PENDIENTES.md](PENDIENTES.md) and the shared ba
 **historical** audit from 2026-12-13. Operator and installer documentation lives in
 [docs/](docs/README.md) (seller manual: [docs/MANUAL-USUARIO.md](docs/MANUAL-USUARIO.md)).
 
+**Update (2026-12-22).** The phone app now has an **Informes** tab (today, my week, return
+reports to the office, visits), a weekly **Agenda** per worker published by the desktop app,
+a **deliverer mode** (mark each delivery as delivered / not delivered with a reason), box and
+half-box sale presentations with cross-checked stock, and a municipality picker when creating
+a store. Sales can go out over Google Drive, over the free relay (Cloudflare Workers + D1) or
+both; a phone can be linked **by pasting a linking code** created in the desktop app, without
+the PC being on. Docs: `docs/INFORMES-VENDEDOR.md`, `docs/AGENDA-MOVIL.md`. The side-menu /
+pill navigation experiments were reverted: the bottom bar is the navigation.
+
 ## Product versions
 
 | Product line | Scope | Development status |
@@ -84,7 +93,8 @@ lines are listed for planning only; implementation has not started.
 ### Known follow-up work
 
 - Windows Authenticode signing of the installer.
-- A field pilot of the Android route-sales flow (not yet tested on a real phone).
+- A field pilot of the Android route-sales flow (first real-phone use on 2026-12-22 exposed
+  the device-linking problem that the relay linking code addresses).
 - Separate PostgreSQL roles for migrations and daily operation.
 - Review date/time behavior across all modules that expose date filters, not only Audit.
 
