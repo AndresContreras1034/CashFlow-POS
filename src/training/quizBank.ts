@@ -106,6 +106,12 @@ export const EXTRA_QUESTIONS: Record<string, QuizQuestion[]> = {
       answer: 0,
       why: 'Puedes llamar, escribir por WhatsApp o correo y copiar el pedido ya armado.',
     },
+    {
+      question: 'Registras una compra a un proveedor. ¿Qué pasa con el stock al confirmarla?',
+      options: ['Sube con las cantidades de la factura', 'No cambia hasta el cierre del día', 'Baja'],
+      answer: 0,
+      why: 'Al confirmar la compra el stock de cada producto sube y queda un movimiento de inventario.',
+    },
   ],
   'pc-reportes': [
     {

@@ -1,5 +1,5 @@
 import { type KeyboardEvent, useCallback, useEffect, useRef, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { SupplierDetail } from '../../components/suppliers/SupplierDetail';
 import { SupplierForm } from '../../components/suppliers/SupplierForm';
 import { SupplierCallPanel } from '../../components/suppliers/SupplierCallPanel';
@@ -66,6 +66,7 @@ type Dialog =
   | { kind: 'edit'; supplier: SupplierOverview };
 
 export default function Suppliers() {
+  const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const viewParam = searchParams.get('view');
   const view: SupplierView = viewParam === 'call' || viewParam === 'purchases'
@@ -316,13 +317,18 @@ export default function Suppliers() {
             Directorio de proveedores y reposición de stock
           </p>
         </div>
-        <button
-          type="button"
-          className="suppliers-btn suppliers-btn-primary"
-          onClick={() => setDialog({ kind: 'create' })}
-        >
-          + Nuevo proveedor
-        </button>
+        <div className="suppliers-header-actions">
+          <button type="button" className="suppliers-btn" onClick={() => navigate('/suppliers/purchases')}>
+            Facturas de compra
+          </button>
+          <button
+            type="button"
+            className="suppliers-btn suppliers-btn-primary"
+            onClick={() => setDialog({ kind: 'create' })}
+          >
+            + Nuevo proveedor
+          </button>
+        </div>
       </header>
 
       <SuppliersSummaryCards

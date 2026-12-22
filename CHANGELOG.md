@@ -7,6 +7,7 @@ a mano al actualizar, MENOR para funciones nuevas, PARCHE para correcciones. Las
 
 ## [Sin publicar]
 ### Agregado
+- Proveedores → Facturas de compra: registra una compra desde cero (proveedor, fecha, factura, productos con cantidad y costo). Sube el stock con su movimiento de inventario, actualiza el costo por promedio ponderado, crea la deuda con el proveedor si queda pendiente, tiene historial por proveedor y anulación que solo revierte el stock si no queda negativo. Incluye migración 062 y lección de capacitación.
 - Trabajadores → Cierre semanal: tabla por día (lunes a domingo) por vendedor o de todo el equipo, con total, comparación con la semana anterior, avisos de jornadas por importar o pendientes, y exportación a PDF y CSV (Excel). Solo lectura.
 
 ## [0.1.4] — sin publicar todavía (candidata: etiqueta rutas-pc-v0.1.4)

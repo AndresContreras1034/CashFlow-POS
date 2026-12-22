@@ -691,6 +691,11 @@ pub fn run() {
             register_shortage_order,
             get_supplier_restock,
             get_supplier_payables,
+            list_supplier_purchases,
+            get_supplier_purchase,
+            search_purchase_variants,
+            create_supplier_purchase,
+            void_supplier_purchase,
             // =================================================
             // Purchase lists
             // =================================================
