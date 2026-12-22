@@ -364,3 +364,106 @@ describe('batch desde el celular', () => {
     await expect(driveLinkFolder(CODE.replace(KEY, 'b'.repeat(64))).batch!([{ command: 'list', path: [] }])).rejects.toThrow('clave');
   });
 });
+
+describe('endurecimiento 2026-12-21b', () => {
+  const props = { KEY: 'clave-celular', ADMIN_KEY: 'clave-pc' };
+  const sync = (drive: FakeFolder) => drive.folders[0];
+  const folderAt = (drive: FakeFolder, ...names: string[]) =>
+    names.reduce((folder, name) => folder.folders.find(f => f.getName() === name) ?? folder.createFolder(name), sync(drive));
+  const fill = (folder: FakeFolder, count: number, prefix = 'f') => {
+    for (let i = 0; i < count; i += 1) folder.createFile(`${prefix}${i}.json`, '{}');
+  };
+  const phone = (drive: FakeFolder, request: Record<string, unknown>) =>
+    callWithKeys(props, { key: 'clave-celular', ...request }, drive) as unknown as Answer & { truncated?: boolean };
+  const admin = (drive: FakeFolder, request: Record<string, unknown>) =>
+    callWithKeys(props, { key: 'clave-pc', ...request }, drive) as unknown as Answer & { truncated?: boolean };
+  const put = (name: string, path: string[], replace = false) => ({ command: 'write', path, name, content: '{"a":1}', replace });
+
+  it('tope por vendedor: el archivo 401 no se crea y reemplazar sigue permitido', () => {
+    const drive = newDrive();
+    fill(folderAt(drive, 'jornadas', 'V1'), 399);
+    expect(phone(drive, put('Jornada_V1_x.json', ['jornadas', 'V1']))).toMatchObject({ ok: true, result: 'created' });
+    expect(phone(drive, put('Jornada_V1_y.json', ['jornadas', 'V1']))).toMatchObject({ ok: false, error: expect.stringContaining('máximo 400') });
+    expect(phone(drive, put('EnVivo_V1.json', ['jornadas', 'V1'], true)).ok).toBe(false);
+    expect(phone(drive, put('f0.json', ['jornadas', 'V1'], true))).toMatchObject({ ok: true, result: 'created' });
+    // Otro vendedor no se ve afectado
+    expect(phone(drive, put('Jornada_V2_x.json', ['jornadas', 'V2'])).ok).toBe(true);
+    // El PC no tiene tope
+    expect(admin(drive, put('Jornada_V1_z.json', ['jornadas', 'V1'])).ok).toBe(true);
+  });
+
+  it('tope total en jornadas/ y de carpetas de vendedor', () => {
+    const total = newDrive();
+    for (let v = 0; v < 8; v += 1) fill(folderAt(total, 'jornadas', `V${v}`), 375);
+    expect(phone(total, put('Jornada_N_x.json', ['jornadas', 'N']))).toMatchObject({ ok: false, error: expect.stringContaining('máximo 3000') });
+    const dirs = newDrive();
+    for (let v = 0; v < 500; v += 1) folderAt(dirs, 'jornadas', `D${v}`);
+    expect(phone(dirs, put('Perfil_N.json', ['jornadas', 'N']))).toMatchObject({ ok: false, error: expect.stringContaining('Demasiados vendedores') });
+    const avances = newDrive();
+    fill(folderAt(avances, 'avances'), 500, 'Avance_');
+    expect(phone(avances, put('Avance_X.json', ['avances']))).toMatchObject({ ok: false, error: expect.stringContaining('avances/') });
+    expect(phone(avances, put('Avance_0.json', ['avances'], true)).ok).toBe(true);
+  });
+
+  it('list y list_tree no fallan con más de 5000 archivos: devuelven 5000 y truncated', () => {
+    const drive = newDrive();
+    fill(folderAt(drive, 'jornadas', 'V1'), 5001);
+    const listed = phone(drive, { command: 'list', path: ['jornadas', 'V1'] });
+    expect(listed.ok).toBe(true);
+    expect(listed.entries).toHaveLength(5000);
+    expect(listed.truncated).toBe(true);
+    const tree = admin(drive, { command: 'list_tree', path: ['jornadas'] });
+    expect(tree.ok).toBe(true);
+    expect(tree.entries).toHaveLength(5000);
+    expect(tree.truncated).toBe(true);
+    // Sin exceso no hay campo extra
+    expect(Object.keys(admin(drive, { command: 'list_tree', path: ['inventario'] })).sort()).toEqual(['entries', 'ok']);
+  });
+
+  it('la clave del celular no lee archivo de configuración, jornadas ajenas ni rechazos; perfiles y notas sí', () => {
+    const drive = newDrive();
+    folderAt(drive, 'configuracion', 'V1', 'archivo').createFile('Configuracion_1.json', '{}');
+    folderAt(drive, 'jornadas', 'V2').createFile('Jornada_V2_a.json', '{"venta":1}');
+    folderAt(drive, 'jornadas', 'V2').createFile('Perfil_V2.json', '{"name":"x"}');
+    folderAt(drive, 'rechazadas', 'V2').createFile('Jornada_V2_a.json', '{"venta":1}');
+    folderAt(drive, 'rechazadas', 'V2').createFile('Jornada_V2_a.json.motivo.txt', 'Motivo: x');
+    const blocked = 'Esa carpeta no es para el celular.';
+    expect(phone(drive, { command: 'list', path: ['configuracion', 'V1', 'archivo'] }).error).toBe(blocked);
+    expect(phone(drive, { command: 'read', path: ['configuracion', 'V1', 'archivo'], name: 'Configuracion_1.json' }).error).toBe(blocked);
+    expect(phone(drive, { command: 'read', path: ['jornadas', 'V2'], name: 'Jornada_V2_a.json' }).error).toBe(blocked);
+    expect(phone(drive, { command: 'read', path: ['rechazadas', 'V2'], name: 'Jornada_V2_a.json' }).error).toBe(blocked);
+    expect(phone(drive, { command: 'list', path: ['configuracion', 'V1'] }).ok).toBe(true);
+    expect(phone(drive, { command: 'read', path: ['jornadas', 'V2'], name: 'Perfil_V2.json' }).ok).toBe(true);
+    expect(phone(drive, { command: 'read', path: ['rechazadas', 'V2'], name: 'Jornada_V2_a.json.motivo.txt' }).ok).toBe(true);
+    expect(admin(drive, { command: 'read', path: ['jornadas', 'V2'], name: 'Jornada_V2_a.json' }).ok).toBe(true);
+    expect(admin(drive, { command: 'read', path: ['configuracion', 'V1', 'archivo'], name: 'Configuracion_1.json' }).ok).toBe(true);
+  });
+
+  it('Perfil_ no se reemplaza y los archivos con ID solo van en la carpeta de ese ID', () => {
+    const drive = newDrive();
+    expect(phone(drive, put('Perfil_V1.json', ['jornadas', 'V1'], true))).toMatchObject({ ok: true, result: 'created' });
+    expect(phone(drive, put('Perfil_V1.json', ['jornadas', 'V1'], true))).toMatchObject({ ok: true, result: 'exists' });
+    for (const name of ['Perfil_V2.json', 'EnVivo_V2.json', 'Ubicacion_V2.json']) {
+      expect(phone(drive, put(name, ['jornadas', 'V1'], true))).toMatchObject({ ok: false, error: expect.stringContaining('no corresponde') });
+    }
+    expect(phone(drive, put('Ubicacion_V1.json', ['jornadas', 'V1'], true)).ok).toBe(true);
+    expect(admin(drive, put('Perfil_V1.json', ['jornadas', 'V1'], true)).ok).toBe(true);
+  });
+
+  it('un batch con más de 40 MB de contenido se rechaza completo y sin escribir nada', () => {
+    const drive = newDrive();
+    const big = 'x'.repeat(14 * 1024 * 1024);
+    const ops = [1, 2, 3].map(n => ({ command: 'write', path: ['jornadas', 'V1'], name: `Jornada_V1_${n}.json`, content: big }));
+    const answer = phone(drive, { command: 'batch', ops });
+    expect(answer).toMatchObject({ ok: false, error: expect.stringContaining('demasiado grande') });
+    expect(phone(drive, { command: 'list', path: ['jornadas', 'V1'] }).entries).toEqual([]);
+    expect((phone(drive, { command: 'batch', ops: ops.slice(0, 2) }) as unknown as Answer).results?.map(r => r.ok)).toEqual([true, true]);
+  });
+
+  it('las claves se comparan completas: prefijos, más largas y vacías no entran', () => {
+    for (const key of ['clave-celula', 'clave-celular2', 'CLAVE-CELULAR', '']) {
+      expect(callWithKeys(props, { key, command: 'list', path: [] }).ok).toBe(false);
+    }
+    expect(callWithKeys({ KEY: '', ADMIN_KEY: '' }, { key: '', command: 'list', path: [] }).ok).toBe(false);
+  });
+});
