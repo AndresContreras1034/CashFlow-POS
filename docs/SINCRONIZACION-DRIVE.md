@@ -1,10 +1,10 @@
 # Sincronización por carpeta de Google Drive (contrato PC - celular)
 
-El PC y los celulares intercambian archivos JSON por una carpeta de Google Drive. El PC habla con ella por **conexión directa** (HTTPS) con un script de Apps Script del negocio (`docs/drive-script/Codigo.gs`); no necesita Drive para escritorio. La dirección del script se guarda en la base y la clave solo en el Administrador de credenciales de Windows. La app nunca importa sola; «Traer de Drive» abre la misma vista previa «Revisa antes de agregar» y exige confirmación.
+El PC y los celulares intercambian archivos JSON por una carpeta de Google Drive. El PC habla con ella por **conexión directa** (HTTPS) con un script de Apps Script del negocio (`docs/drive-script/Codigo.gs`); no necesita Drive para escritorio. La dirección del script se guarda en la base y la clave solo en el Administrador de credenciales de Windows. Hay dos pasos: el **escáner** (Rust, `scan_once`, «No importa nada») detecta y deja en espera cada archivo, y la **aplicación abierta** (`AutoImport`, cada 30 s) guarda sola las jornadas de celulares reconocidos del equipo. Lo que no se pueda guardar solo (celular desconocido, revocado o con otra clave) pide «Aceptar este celular» o queda para «Traer de Drive», que abre la vista previa «Revisa antes de agregar» y exige pulsar «Agregar».
 
 ## Raíz y estructura
 
-La raíz se elige con el selector de carpeta (Trabajadores > Recepción de jornadas > Google Drive). Puede ser la carpeta elegida (se crea `CashFlow-Sync` dentro) o una carpeta que ya se llame `CashFlow-Sync`.
+No hay selector de carpeta ni carpeta local: la raíz `CashFlow-Sync` la maneja el script de Apps Script en «Mi unidad» de la cuenta del negocio. El PC solo guarda la dirección del script y su clave (Trabajadores > Recepción de jornadas > Google Drive > Ajustes de Drive).
 
 ```
 CashFlow-Sync/
@@ -21,14 +21,14 @@ CashFlow-Sync/
 
 ## Lo que hace el celular
 
-- Primer uso sin archivo de configuración: el vendedor escribe su nombre y elige la carpeta de Drive. El celular toma el siguiente ID libre (`V001`, `V002`…) mirando `jornadas/` y lo reserva creando `jornadas/<ID>/Perfil_<ID>.json` (`{format, id, name}`). Si ya hay un perfil con el mismo nombre, reutiliza ese ID. El PC registra al vendedor (ID + nombre) al importar su primera jornada. `Perfil_*.json` se ignora en el escáner (`scanner.rs`); un PC anterior a este cambio lo mostraría como archivo inválido.
+- Primer uso sin archivo de configuración: el vendedor escribe su nombre y pega el código de conexión (o ya viene dentro de la aplicación). El celular toma el siguiente ID libre (`V001`, `V002`…) mirando `jornadas/` y lo reserva creando `jornadas/<ID>/Perfil_<ID>.json` (`{format, id, name}`). Si ya hay un perfil con el mismo nombre, reutiliza ese ID. El PC registra al vendedor (ID + nombre) al importar su primera jornada. `Perfil_*.json` se ignora en el escáner (`scanner.rs`); un PC anterior a este cambio lo mostraría como archivo inválido.
 
-- Sube `Jornada_<id>_<fecha>_<huella del export_id>.json` escrita como `.json.part` y renombrada. Si el proveedor no renombra, escribe el nombre final y borra el `.part`: hay una ventana con archivo a medias.
-- Puede firmar la jornada (ver `FIRMA-JORNADAS.md`); con firma el PC valida origen y vincula el celular.
+- Sube solo, por el script, `Jornada_<id>_<fecha>_<huella del export_id>.json` (cada 60 s, y al registrar una venta o visita); no hay «cerrar jornada» manual. El mismo `export_id` da el mismo nombre y no se pisa.
+- Firma la jornada (ver `FIRMA-JORNADAS.md`); con firma el PC valida origen. El celular de un vendedor activo del equipo se vincula solo.
 
 ## Lo que hace el PC
 
-- Escáner en segundo plano: arranque + 30 s, cada 5 min, y al abrir Trabajadores / «Revisar ahora».
+- Escáner en segundo plano: arranque + 30 s y luego cada 30 s (`service.rs`: `STARTUP_DELAY`, `INTERVAL`), y al abrir Trabajadores / «Revisar ahora».
 - Solo mira `jornadas/<vendedor>/*.json`. Ignora `.part`, `.tmp`, `.crdownload`, ocultos y todo lo que no termine exactamente en `.json`. Tope 8 MB.
 - Descarta archivos «solo en línea» (placeholders de Drive) hasta que se descarguen.
 - Quietud: un archivo se toma cuando su tamaño y fecha de modificación no cambiaron durante un ciclo completo.
@@ -36,7 +36,7 @@ CashFlow-Sync/
 - Se copia a `%LOCALAPPDATA%/CashFlow/drive-inbox` y se avisa con el evento `drive-sync:new`. Se ignora un SHA-256 ya procesado.
 - Idempotencia de importación: la de siempre por `(device_id, export_id)`; la tabla `drive_sync_files` solo evita reentregar el mismo contenido.
 
-### Resultado tras confirmar
+### Resultado tras guardar (automático o con «Agregar»)
 
 | Resultado | Qué pasa con el archivo |
 |---|---|
@@ -63,7 +63,7 @@ configuracion/<id>/archivo/
 - Solo se escribe si cambió el hash del contenido (sin `generated_on`), o si el archivo publicado ya no está en la carpeta. El último hash por destino queda en `drive_publish_targets`.
 - Retención: se conservan los 7 más recientes (fecha de modificación y nombre) por carpeta; el resto pasa a `archivo/` con copia verificada.
 - `vendedor_id` se sanea con `vendor_folder` (igual que el celular); un id que no quede válido (`..`, vacío) no se publica.
-- Disparadores: botón «Publicar ahora»; hora diaria (por defecto 06:00, configurable en el panel y guardada en `drive_sync_settings`, migración 050); tras confirmar un import con jornadas recibidas (publica solo si el contenido cambió); y, para la configuración, al crear o editar un trabajador.
+- Disparadores: botón «Sincronizar ahora»; hora diaria (por defecto 06:00, configurable en el panel y guardada en `drive_sync_settings`, migración 050); tras confirmar un import con jornadas recibidas (publica solo si el contenido cambió); y, para la configuración, al crear o editar un trabajador.
 - Estado visible en el panel: último publicado y resumen o error. Cada publicación queda auditada (`drive_sync_publish`, módulo Importación).
 - El celular busca el inventario en `inventario/por_vendedor/<id>/` y luego `inventario/` (el `Inventario_*.json` más reciente por fecha de modificación y, a igual fecha, por nombre), y la configuración en `inventario/por_vendedor/<id>/`, `configuracion/<id>/`, `inventario/`.
 

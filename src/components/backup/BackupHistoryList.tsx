@@ -2,6 +2,7 @@ import React from 'react';
 import type { BackupRecord } from '../../types/backup';
 import { BACKUP_KIND_LABELS, formatDuration, formatSize } from '../../utils/backup';
 import './BackupHistoryList.css';
+import { EmptyState } from '../ui/EmptyState';
 
 interface Props {
   records: BackupRecord[];
@@ -12,7 +13,7 @@ const formatDate = (iso: string) =>
 
 export const BackupHistoryList: React.FC<Props> = ({ records }) => {
   if (records.length === 0) {
-    return <p className="settings-hint">Aún no se ha hecho ningún backup.</p>;
+    return <EmptyState icon="💾" title="Aún no se ha hecho ningún backup." text="Cuando se haga el primero aparecerá aquí con su estado y tamaño." />;
   }
 
   return (

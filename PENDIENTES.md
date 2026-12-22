@@ -1,13 +1,14 @@
 # Pendientes — PC de la distribuidora de dulces
 
-Estado al 2026-12-14. El historial de git se reescribió ese día (para quitar
-líneas de coautor): los identificadores de commit anteriores ya no valen y aquí
-están los nuevos. Producto de la distribuidora:
+Estado al 2026-12-21 (revisado; la mayoría de los hechos son del 2026-12-14). El historial de git
+se reescribió el 2026-12-14 (para quitar líneas de coautor): los identificadores de commit anteriores
+ya no valen y aquí están los nuevos. La lista priorizada de las dos apps vive en
+`..\BACKLOG-VIVO-2026-12-21.md`. Producto de la distribuidora:
 
 | Parte | Rama | Quién la trabaja |
 |---|---|---|
-| **PC** (supervisa; sin cajas; roles permitidos) | `recuperacion-ayer-v1` | Esta sesión ("Estado de actualización de la rama") |
-| **App del celular** (vende en ruta) | `vmobile-rutas-comerciales-` | Sesión "Criterios de calidad del software" |
+| **PC** (supervisa, no vende; sin cajas, turnos, arqueos, Informe Z ni toma de inventario; roles permitidos) | `desktop-dulceria` (antes `recuperacion-ayer-v1`) | Esta rama |
+| **App del celular** (vende en ruta; sin «cerrar jornada», sincroniza cada 60 s por Drive directo) | `movil-dulceria` (antes `vmobile-rutas-comerciales-`) | Rama del celular |
 
 `main` es la versión general de tienda: no se mezcla con ninguna de las dos.
 Contrato entre las dos partes: el archivo de jornada (`WorkdayExport` v1),
@@ -15,7 +16,7 @@ protegido por la prueba `workday_phone_contract` en la CI de esta rama. Si una
 parte necesita cambiarlo, avisa antes a la otra.
 
 Lo del celular no se repite aquí: ver
-[`PENDIENTES.md` de `vmobile-rutas-comerciales-`](https://github.com/AndresContreras1034/CashFlow-POS/blob/vmobile-rutas-comerciales-/PENDIENTES.md).
+`PENDIENTES.md` de la rama `movil-dulceria` (carpeta `CashFlow-POS-vmobile`).
 
 Prioridad: 🔴 antes del piloto · 🟡 durante el piloto · ⚪ después.
 
@@ -33,8 +34,8 @@ Detalle técnico y notas por dimensión: `AUDITORIA-2026-12-13.md`.
 - [x] Dependencias de Rust al día según `cargo audit` — `ff1edc7`. Clippy limpio,
   303 pruebas sin base de datos y prueba nueva de Excel (escribir y leer) en
   verde en este equipo.
-- [x] CI en verde en `recuperacion-ayer-v1` (frontend y backend con PostgreSQL),
-  comprobada el 2026-12-14.
+- [x] CI en verde en la rama del PC (frontend y backend con PostgreSQL),
+  comprobada el 2026-12-14. (No reverificada el 2026-12-21.)
 
 ## 2. Claves y secretos
 
@@ -69,9 +70,8 @@ Detalle técnico y notas por dimensión: `AUDITORIA-2026-12-13.md`.
   importa un archivo armado con su código y firmado como él
   (`tests/workday_phone_signed.rs`): vincular, importar, stock y ventas por vendedor.
 - [x] Un celular revocado se puede volver a vincular.
-- [ ] 🟡 `require_signature` sigue **apagado**: activarlo en Trabajadores cuando
-  todos los celulares tengan la versión que firma. Vincular cada celular antes de
-  importar su primera jornada.
+- [x] Al activar Drive se exige firma (migración 056); el celular de un vendedor activo del equipo se vincula solo y un celular con otra clave pide «Aceptar este celular».
+- [x] Las jornadas de Drive se guardan solas cada 30 s con la app abierta (`AutoImport`); «Traer de Drive» / «Agregar» queda para lo que no se guardó solo y para archivos cargados a mano.
 - [ ] 🔴 Importar en el PC una jornada generada por un celular real (ver §3.1 del
   pendiente del celular).
 
@@ -114,7 +114,7 @@ vendedores × 60 ventas × 5 productos ≈ 1.500 líneas al día, ≈ 135.000 en
 
 - [x] Nombre de la impresora de tickets en Ajustes → Ticket (sin probar
   imprimiendo).
-- Si algún día vuelve la toma de inventario: con ventas de jornadas importadas entre el conteo
+- (Histórico) Si algún día vuelve la toma de inventario: con ventas de jornadas importadas entre el conteo
   y el aplicar, `stocktake/service.rs` calcula un stock negativo y el trigger de existencias
   (migración 048) rechaza el conteo completo con un error genérico.
 - La **toma de inventario** se retiró a propósito (`git log --grep "retirar la toma"`):
@@ -140,8 +140,8 @@ vendedores × 60 ventas × 5 productos ≈ 1.500 líneas al día, ≈ 135.000 en
   equipo" (OneDrive, Google Drive, USB o red). Hacer un backup de prueba y ver que
   aparezca en las dos carpetas.
 - [ ] Probar una restauración real con una copia (`docs/RESTAURACION.md`).
-- [ ] 1–2 vendedores con el celular durante una semana; cada día importar las
-  jornadas, revisar rechazos y cuadre de inventario.
+- [ ] 1–2 vendedores con el celular durante una semana; cada día revisar que
+  las ventas lleguen solas, los rechazos en «Ventas por resolver» y el cuadre de inventario.
 - [ ] Revisar en pantalla táctil si el equipo de la distribuidora la tiene.
 - [ ] Criterio de salida: un mes sin descuadres atribuibles al sistema.
 

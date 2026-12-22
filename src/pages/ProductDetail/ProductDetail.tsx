@@ -31,6 +31,7 @@ import {
   printVariantLabels,
 } from '../../services/inventory.service';
 import './ProductDetail.css';
+import { Skeleton } from '../../components/ui/Skeleton';
 
 const errorMessage = (error: unknown): string =>
   typeof error === 'string'
@@ -203,7 +204,7 @@ export const ProductDetail: React.FC = () => {
   if (loading) {
     return (
       <div className="detail-page">
-        <div className="detail-loading">Cargando detalles del producto...</div>
+        <div className="detail-loading"><Skeleton label="Cargando detalles del producto" rows={6} /></div>
       </div>
     );
   }

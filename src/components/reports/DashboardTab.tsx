@@ -29,6 +29,7 @@ import { SalesHeatmap } from './SalesHeatmap';
 import { ReportCsvButton } from './ReportCsvButton';
 import { buildSummaryCsv } from '../../utils/reportExport';
 import { AiAdviceCard } from './AiAdviceCard';
+import { Skeleton } from '../ui/Skeleton';
 
 const SalesChart = lazy(() =>
   import('./SalesChart').then(module => ({
@@ -336,7 +337,7 @@ export function DashboardTab({ filter }: DashboardTabProps) {
                 </p>
               </div>
             </div>
-            <Suspense fallback={<p className="reports-empty">Cargando gráfica…</p>}>
+            <Suspense fallback={<Skeleton label="Cargando gráfica" variant="blocks" rows={1} />}>
               <SalesChart
                 data={data.series}
                 previousData={data.previousSeries}

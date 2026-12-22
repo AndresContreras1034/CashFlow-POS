@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useSlidingIndicator } from '../../hooks/useSlidingIndicator';
 import { TeamCards } from '../../components/workers/TeamCards';
 import { WORKDAYS_IMPORTED } from '../../services/autoImport';
 import { WorkdaySync } from '../../components/workers/WorkdaySync';
 import { PendingSales } from '../../components/workers/PendingSales';
 import { listPendingSales, type PendingSale } from '../../services/workdayImport.service';
 import { DailySales, type SalesView } from '../../components/workers/DailySales';
+import { WeeklyCloseTab } from '../../components/workers/WeeklyClose';
 import { StoreRoutes, type StoreFilter } from '../../components/workers/StoreRoutes';
 import {
   assignRouteStore, listFieldWorkers, listPhoneLinks, listRouteStores, type PhoneLink, loadWorkdayBoard, saveFieldWorker,
@@ -18,7 +20,7 @@ import { dayKey, EMPTY_SYNC_STATE, type SyncState } from '../../utils/workdaySyn
 import './Workers.css';
 
 const EMPTY_FORM = { id: '', name: '', role: '', is_active: true };
-type WorkersSection = 'sync' | 'pending' | 'team' | 'stores' | 'consolidated';
+type WorkersSection = 'sync' | 'pending' | 'team' | 'stores' | 'consolidated' | 'weekly';
 
 export default function Workers() {
   const [team, setTeam] = useState<FieldWorker[]>([]);
@@ -44,6 +46,7 @@ export default function Workers() {
     return () => unlisten?.();
   }, [scanDrive]);
   const [activeSection, setActiveSection] = useState<WorkersSection>('sync');
+  const sectionNavRef = useSlidingIndicator<HTMLElement>(activeSection);
   const [salesView, setSalesView] = useState<SalesView>({ date: null, workerId: null });
   const [storeFilter, setStoreFilter] = useState<StoreFilter>('all');
   const [form, setForm] = useState(EMPTY_FORM);
@@ -155,7 +158,7 @@ export default function Workers() {
         )}
       </header>
 
-      <nav className="workers-section-nav" aria-label="Secciones de trabajadores">
+      <nav ref={sectionNavRef} className="workers-section-nav pill-tabs" aria-label="Secciones de trabajadores">
         <button
           type="button"
           className={activeSection === 'sync' ? 'workers-section-tab workers-section-tab--active' : 'workers-section-tab'}
@@ -195,6 +198,14 @@ export default function Workers() {
           onClick={() => setActiveSection('consolidated')}
         >
           Ventas por día
+        </button>
+        <button
+          type="button"
+          className={activeSection === 'weekly' ? 'workers-section-tab workers-section-tab--active' : 'workers-section-tab'}
+          aria-pressed={activeSection === 'weekly'}
+          onClick={() => setActiveSection('weekly')}
+        >
+          Cierre semanal
         </button>
       </nav>
 
@@ -335,6 +346,10 @@ export default function Workers() {
           onViewChange={setSalesView}
           onGoToReception={() => setActiveSection('sync')}
         />
+      )}
+
+      {activeSection === 'weekly' && (
+        <WeeklyCloseTab workers={workers} stores={stores} refreshKey={syncState} />
       )}
     </div>
   );
