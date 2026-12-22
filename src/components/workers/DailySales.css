@@ -50,7 +50,7 @@
 .sales-meter { display: block; height: 8px; border-radius: 4px; background: var(--bg-hover); }
 .sales-meter > span { display: block; height: 100%; border-radius: 4px; background: #2a78d6; }
 
-.sales-shift { display: grid; grid-template-columns: repeat(5, 1fr); margin: 0; border: 1px solid var(--border-subtle); border-radius: 12px; background: var(--bg-surface); }
+.sales-shift { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); margin: 0; border: 1px solid var(--border-subtle); border-radius: 12px; background: var(--bg-surface); }
 .sales-shift div { padding: 12px 16px; }
 .sales-shift dt { color: var(--text-muted); font-size: 11px; }
 .sales-shift dd { margin: 4px 0 0; font-size: 14px; font-weight: 700; }

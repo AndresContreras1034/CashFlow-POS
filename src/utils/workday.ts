@@ -486,6 +486,42 @@ export function computeWorkdayStats(w: WorkdayExport): WorkdayStats {
 }
 
 /**
+ * El celular manda la visita al vender y otra vez al marcar la salida, con la misma hora de
+ * llegada: queda una sola, con la salida y sin perder ventas.
+ */
+function joinRepeatedVisits(workdays: WorkdayExport[]): WorkdayExport[] {
+  const kept = new Map<string, WorkdayExport['visits'][number]>();
+  const renamed = new Map<string, string>();
+  const keyOf = (workday: WorkdayExport, visit: WorkdayExport['visits'][number]) =>
+    visit.customer_key ? `${workday.worker.id}|${visit.customer_key}|${visit.arrived_at}` : visit.id;
+
+  for (const workday of workdays) {
+    for (const visit of workday.visits) {
+      const key = keyOf(workday, visit);
+      const first = kept.get(key);
+      if (!first) { kept.set(key, visit); continue; }
+      renamed.set(visit.id, first.id);
+      const sold = first.outcome === 'invoiced' || visit.outcome === 'invoiced';
+      kept.set(key, {
+        ...first,
+        departed_at: first.departed_at ?? visit.departed_at,
+        outcome: sold ? 'invoiced' : visit.outcome,
+        no_sale_reason: sold ? null : visit.no_sale_reason,
+        notes: first.notes ?? visit.notes,
+      });
+    }
+  }
+  if (renamed.size === 0) return workdays;
+
+  return workdays.map(workday => {
+    const visits = workday.visits.flatMap(visit => renamed.has(visit.id) ? [] : [kept.get(keyOf(workday, visit))!]);
+    const sales = workday.sales.map(sale => sale.visit_id && renamed.has(sale.visit_id)
+      ? { ...sale, visit_id: renamed.get(sale.visit_id)! } : sale);
+    return { ...workday, visits, sales };
+  });
+}
+
+/**
  * El celular envía cada venta o visita apenas ocurre: para verlas como un día se juntan
  * por vendedor, sin perder ningún paso (dos informes o dos ventas son dos paradas).
  */
@@ -499,10 +535,11 @@ export function mergeByWorker(workdays: WorkdayExport[]): WorkdayExport[] {
   return [...groups.values()].map(group => {
     if (group.length === 1) return group[0];
     const ordered = [...group].sort((a, b) => a.shift.opened_at.localeCompare(b.shift.opened_at));
-    const visits = ordered.flatMap(item => item.visits)
+    const joined = joinRepeatedVisits(ordered);
+    const visits = joined.flatMap(item => item.visits)
       .sort((a, b) => a.arrived_at.localeCompare(b.arrived_at))
       .map((visit, index) => ({ ...visit, sequence: index + 1 }));
-    const sales = ordered.flatMap(item => item.sales).sort((a, b) => a.created_at.localeCompare(b.created_at));
+    const sales = joined.flatMap(item => item.sales).sort((a, b) => a.created_at.localeCompare(b.created_at));
     const customers = new Map(ordered.flatMap(item => item.customers_registered).map(item => [item.key, item]));
     const completed = sales.filter(sale => sale.status === 'completed');
     return {
@@ -521,7 +558,7 @@ export function mergeByWorker(workdays: WorkdayExport[]): WorkdayExport[] {
 }
 
 export function consolidate(workdays: WorkdayExport[]): ConsolidatedStats {
-  const stats = workdays.map(computeWorkdayStats);
+  const stats = joinRepeatedVisits(workdays).map(computeWorkdayStats);
   const byMethod: Record<PaymentMethod, number> = { cash: 0, card: 0, transfer: 0 };
   const noSaleReasons: Record<string, number> = {};
   const byHour = Array.from({ length: 24 }, (_, hour) => ({ hour, sales: 0, total: 0 }));
