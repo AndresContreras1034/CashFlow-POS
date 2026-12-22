@@ -24,6 +24,19 @@ the desktop app checks Drive every 30 s and saves workdays from recognized team 
 The list below describes the shared code base. Current pending work: `PENDIENTES.md` and
 `../BACKLOG-VIVO-2026-12-21.md`.
 
+**Update (2026-12-22).** The desktop supervision app now also covers: delivery routes by
+weekday and deliverers; supplier purchase invoices; sale returns (by route/deliverer, with
+stock back or write-off) and the returns reports that sellers send from the phone; staff
+payroll (base salary plus a configurable commission on all sales made by each worker, net of
+returns, with adjustable proration); sale presentations such as box / half box / quarter
+(optional per product, stock always kept in base units); a weekly agenda per worker published
+to the phones; and a municipality picker for customers (list of towns near Bogota). **No VAT is
+used anywhere in these modules.** Sync can run over Google Drive, over the free relay
+(Cloudflare Workers + D1, see `../rele-render/README.md`), or both (default when the relay is
+configured). Design notes: `docs/CAJAS-PRESENTACIONES.md`, `docs/AGENDA-TRABAJADORES.md`,
+`docs/DECISIONES_NOMINA_REVISION.md`, `docs/SINCRONIZACION-DRIVE.md`. Migrations 061-070+ are
+not applied to any real database yet: **back up the database before opening a new version.**
+
 The application includes working workflows for inventory, sales, cash management,
 customers, debts, suppliers, reports, stocktakes, backups, settings, auditing, licensing,
 and technical diagnostics. The repository does not establish a completed installer,
