@@ -25,20 +25,37 @@ export function parseDriveLink(code: string): { url: string; key: string } {
   return { url: match[1], key: match[2] };
 }
 
-export function driveLinkFolder(code: string): SyncFolder {
+/** Espera corta para lo que bloquea una pantalla (el registro inicial): el script frío puede tardar, pero no minutos. */
+export const FAST_TIMEOUT_MS = 8_000;
+
+export interface DriveLinkOptions {
+  /** Tiempo máximo por intento (por omisión 45 s). */
+  timeoutMs?: number;
+  /** Reintentos inmediatos ante un fallo de red; solo para órdenes que no escriben (repetir una lectura es seguro). */
+  retries?: number;
+}
+
+export function driveLinkFolder(code: string, options: DriveLinkOptions = {}): SyncFolder {
   const { url, key } = parseDriveLink(code);
+  const timeoutMs = options.timeoutMs ?? TIMEOUT_MS;
+  const retries = options.retries ?? 0;
   const call = async <T>(command: string, path: string[], extra: Record<string, unknown> = {}): Promise<T> => {
-    const abort = new AbortController();
-    const timer = setTimeout(() => abort.abort(), TIMEOUT_MS);
-    let text: string;
-    try {
-      // Cuerpo de texto sin cabeceras propias: así no hay consulta CORS previa (el script no la atiende).
-      const response = await fetch(url, { method: 'POST', body: JSON.stringify({ key, command, path, ...extra }), signal: abort.signal });
-      text = await response.text();
-    } catch {
-      throw new Error('Sin conexión con Drive. Se reintentará.');
-    } finally {
-      clearTimeout(timer);
+    const writes = command === 'write' || (Array.isArray(extra.ops) && (extra.ops as BatchOp[]).some(op => op.command === 'write'));
+    const attempts = writes ? 1 : 1 + retries;
+    let text = '';
+    for (let attempt = 1; attempt <= attempts; attempt += 1) {
+      const abort = new AbortController();
+      const timer = setTimeout(() => abort.abort(), timeoutMs);
+      try {
+        // Cuerpo de texto sin cabeceras propias: así no hay consulta CORS previa (el script no la atiende).
+        const response = await fetch(url, { method: 'POST', body: JSON.stringify({ key, command, path, ...extra }), signal: abort.signal });
+        text = await response.text();
+        break;
+      } catch {
+        if (attempt === attempts) throw new Error('Sin conexión con Drive. Se reintentará.');
+      } finally {
+        clearTimeout(timer);
+      }
     }
     let data: { ok?: boolean; error?: string };
     try {
