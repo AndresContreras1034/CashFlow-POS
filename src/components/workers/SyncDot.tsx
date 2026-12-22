@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react';
 import { syncCycle } from '../../services/driveSync.service';
 import { loadQueue, loadSyncState, SYNC_STATE_CHANGED } from '../../utils/driveSync';
 import { syncStatus } from '../../utils/syncStatus';
-import { loadRelayState, relayActive, relayStatusLine, RELAY_STATE_CHANGED } from '../../utils/relayState';
+import { loadRelayState, relayStatusLine, RELAY_STATE_CHANGED } from '../../utils/relayState';
+import { driveOn, relayOn } from '../../utils/transport';
 import './SyncDot.css';
 
 /** Un renglón con punto de color sobre la sincronización; al tocarlo se sincroniza. */
@@ -21,7 +22,16 @@ export function SyncDot() {
   }, []);
 
   const flags = { online: navigator.onLine, busy, pending: loadQueue().length };
-  const { tone, text } = relayActive() ? relayStatusLine(loadRelayState(), flags) : syncStatus(loadSyncState(), flags);
+  // «Ambos»: se muestra lo peor de los dos caminos. Sin ninguno vinculado, lo dice claro.
+  const rank = { bad: 3, warn: 2, busy: 1, ok: 0 } as const;
+  const lines = [
+    ...(relayOn() ? [relayStatusLine(loadRelayState(), flags)] : []),
+    ...(driveOn() || !relayOn() ? [syncStatus(loadSyncState(), flags)] : []),
+  ];
+  const worst = lines.reduce((a, b) => (rank[b.tone] > rank[a.tone] ? b : a));
+  const { tone, text } = !relayOn() && !driveOn()
+    ? { tone: 'bad' as const, text: `Falta vincular${flags.pending > 0 ? ` · ${flags.pending} por enviar` : ''}` }
+    : worst;
   const syncNow = () => {
     setBusy(true);
     void syncCycle(true).catch(() => undefined).finally(() => setBusy(false));
