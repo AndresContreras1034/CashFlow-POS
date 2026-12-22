@@ -1,7 +1,10 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { modulesFor, type TrainingModule } from './content';
+import type { Extras } from './extras';
+import { HelpSearch, ModuleChallenges, ProgressPanel } from './ExtrasUI';
 import { guideFor, shotUrl } from './guides';
+import type { HelpResult } from './helpSearch';
 import { Icon } from './icons';
 import {
   completedCount, isModuleDone, markLessonRead, modulePercent, recordQuiz, type TrainingProgress,
@@ -26,9 +29,12 @@ interface HomeProps {
   glossary: ReactNode;
   showGlossary: boolean;
   onTab: (tab: 'path' | 'glossary') => void;
+  extras: Extras;
+  onExtras: (next: Extras | ((previous: Extras) => Extras)) => void;
+  onHelp: (result: HelpResult) => void;
 }
 
-export function MobileTrainingHome({ progress, onOpen, glossary, showGlossary, onTab }: HomeProps) {
+export function MobileTrainingHome({ progress, onOpen, glossary, showGlossary, onTab, extras, onExtras, onHelp }: HomeProps) {
   const modules = modulesFor('movil');
   const done = completedCount(progress, modules.map(module => module.id));
   const total = Math.round(
@@ -51,6 +57,8 @@ export function MobileTrainingHome({ progress, onOpen, glossary, showGlossary, o
           </button>
         )}
       </header>
+
+      <HelpSearch audience="movil" onPick={onHelp} />
 
       <div className="mt-tabs" role="tablist">
         <button type="button" role="tab" aria-selected={!showGlossary} onClick={() => onTab('path')}><Icon name="cap" /> Módulos</button>
@@ -82,6 +90,8 @@ export function MobileTrainingHome({ progress, onOpen, glossary, showGlossary, o
         </ol>
       )}
 
+      {!showGlossary && <ProgressPanel audience="movil" progress={progress} extras={extras} onExtras={onExtras} phone />}
+
       <Link className="mt-home" to="/workers">Volver al inicio</Link>
     </div>
   );
@@ -93,15 +103,24 @@ interface ModuleProps {
   onProgress: (next: TrainingProgress) => void;
   onBack: () => void;
   quiz: ReactNode;
+  extras: Extras;
+  onExtras: (next: Extras | ((previous: Extras) => Extras)) => void;
+  focusLesson?: number;
 }
 
-export function MobileTrainingModule({ module, progress, onProgress, onBack, quiz }: ModuleProps) {
+export function MobileTrainingModule({ module, progress, onProgress, onBack, quiz, extras, onExtras, focusLesson }: ModuleProps) {
   const navigate = useNavigate();
   const [open, setOpen] = useState<GuideMode | null>(null);
   const [marks, setMarks] = useState(loadSimProgress);
   const steps = guideFor(module.id);
   const mark = marks[guideId(module.id)];
   const finished = isModuleDone(progress, module.id);
+
+  /* Si se llegó desde el buscador, baja hasta la lección que se buscaba. */
+  useEffect(() => {
+    if (focusLesson === undefined) return;
+    document.getElementById(`leccion-${focusLesson}`)?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+  }, [focusLesson]);
 
   const finishGuide = (mode: GuideMode) => {
     setMarks(current => markSimulation(current, guideId(module.id), mode));
@@ -140,8 +159,8 @@ export function MobileTrainingModule({ module, progress, onProgress, onBack, qui
 
       <section className="mt-section">
         <h2>Para recordar</h2>
-        {module.lessons.map(lesson => (
-          <details key={lesson.title}>
+        {module.lessons.map((lesson, index) => (
+          <details key={lesson.title} id={`leccion-${index}`} open={focusLesson === index ? true : undefined}>
             <summary>{lesson.title}<Icon name="next" size={18} /></summary>
             <p>{lesson.body}</p>
             {lesson.steps && <ol>{lesson.steps.map(item => <li key={item}>{item}</li>)}</ol>}
@@ -149,6 +168,8 @@ export function MobileTrainingModule({ module, progress, onProgress, onBack, qui
           </details>
         ))}
       </section>
+
+      <ModuleChallenges moduleId={module.id} extras={extras} onExtras={onExtras} />
 
       {quiz}
 
