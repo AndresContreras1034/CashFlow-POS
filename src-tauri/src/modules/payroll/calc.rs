@@ -313,7 +313,7 @@ pub fn formula_text(input: &LineInput, result: &LineResult) -> String {
     };
     let commission = if input.receives_commission {
         format!(
-            "comisión {} % × (ventas {} − devoluciones {}) = {}",
+            "comisión {} % × (ventas {} − devoluciones registradas en el período {}, sin bajar de 0) = {}",
             percent_text(input.commission_bps),
             m(input.sales_total),
             m(input.returns_total),

@@ -4,7 +4,7 @@ import { fileMoment, fileName } from '../../utils/fileNames';
 import { useCallback, useEffect, useMemo, useState, type DragEvent } from 'react';
 import {
   getInventorySnapshot, importWorkdaySales, inspectWorkdayFile, pairWorkdayDevice,
-  type InventorySnapshot, type PriceWarning, type SignatureInspection, type SignedWorkdayFile,
+  type InventorySnapshot, type PriceWarning, type UnitsWarning, type SignatureInspection, type SignedWorkdayFile,
 } from '../../services/workdayImport.service';
 import { PRICE_REFERENCE_LABEL, unwrapSignedFiles } from '../../utils/workdaySignature';
 import { trustDevice } from '../../services/autoImport';
@@ -193,6 +193,9 @@ export function WorkdaySync({ workers, registeredIds, workdays, state, onReload,
       : `Factura ${warning.source_invoice}: ${warning.barcode} × ${warning.quantity} a ${formatMoney(warning.received_price)}; según ${against} era ${formatMoney(warning.expected_price)}.`;
   };
 
+  const describeUnits = (warning: UnitsWarning) =>
+    `Factura ${warning.source_invoice}: ${warning.barcode} × ${warning.quantity} se descontó con ${warning.current_units} unidades por presentación, pero antes se vendía con ${warning.previous_units}. Revisa el inventario.`;
+
   const confirm = async () => {
     if (!preview || preview.accepted.length === 0) return;
     setProblems([]);
@@ -218,6 +221,7 @@ export function WorkdaySync({ workers, registeredIds, workdays, state, onReload,
         }
         if (!report.replayed) {
           notes.push(...report.price_warnings.map(warning => `${label} · ${describePrice(warning, report.price_reference)}`));
+          notes.push(...(report.units_warnings ?? []).map(warning => `${label} · ${describeUnits(warning)}`));
         }
         failures.push(...report.rejected.map(item =>
           `${label}: ${item.reason}${item.retryable ? '' : ' (dato inválido en el archivo: corrígelo en el celular)'}`));

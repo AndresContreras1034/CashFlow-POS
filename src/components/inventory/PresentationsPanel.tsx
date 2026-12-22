@@ -215,7 +215,7 @@ export const PresentationsPanel: React.FC<Props> = ({ productName, variants, not
         </div>
       </div>
       <p className="form-hint">
-        Opcional. El stock se cuenta en unidades; vender «media caja» descuenta las unidades que contiene.
+        Opcional. El stock se cuenta en unidades; vender «media caja» descuenta las unidades que contiene. Si la presentación ya se vendió o se envió a los celulares no se pueden cambiar sus unidades ni su tipo: crea otra y desactiva la anterior.
         Los productos sin presentaciones se venden como siempre.
       </p>
 

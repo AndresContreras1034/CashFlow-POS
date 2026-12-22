@@ -764,3 +764,18 @@ async fn r12_la_vista_previa_coincide_con_lo_guardado_y_no_escribe(pool: PgPool)
     assert_eq!(preview.total_value, created.header.total_value);
     assert_eq!(preview.total_tax, created.header.total_tax);
 }
+
+/// B1: un entregador con el nombre más largo permitido (120) no rompe la devolución.
+#[sqlx::test(migrations = "./migrations")]
+async fn r13_un_entregador_con_nombre_de_120_caracteres_no_rompe_la_devolucion(pool: PgPool) {
+    settings(&pool, 1900, 0).await;
+    let variant = seed_variant(&pool, 5_000, 10).await;
+    let sale = sell(&pool, &[(variant, 6, 0)], &[5_000], 0).await;
+    let item = sale.items[0].id;
+    let long_name = "N".repeat(120);
+    let driver = new_driver(&pool, &long_name).await;
+    let mut dto = ret(sale.sale.id, vec![(item, 1, Restock)]);
+    dto.deliverer_id = Some(driver);
+    let saved = service::create_return(&pool, dto).await.unwrap();
+    assert_eq!(saved.header.deliverer_name.as_deref(), Some(long_name.as_str()));
+}
