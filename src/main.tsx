@@ -1,4 +1,5 @@
 import './styles/mobile-base.css';
+import './styles/mobile-ui.css';
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import App from './App';

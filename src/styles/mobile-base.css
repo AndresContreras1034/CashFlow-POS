@@ -35,8 +35,19 @@
   --fs-lg: clamp(17px, 4.8vw, 20px);
   --fs-xl: clamp(21px, 6.2vw, 26px);
 
-  /* Tamaño mínimo para tocar con el dedo. */
+  /* Tamaño mínimo para tocar con el dedo; botón principal de Vender/Cobrar. */
   --tap-min: 44px;
+  --tap-primary: 52px;
+
+  /* Escala de UI del vendedor (radios, sombras ligeras, movimiento). */
+  --ui-radius-card: 14px;
+  --ui-radius-control: 12px;
+  --ui-shadow-card: 0 1px 2px rgba(57, 34, 28, 0.08);
+  --ui-shadow-raised: 0 2px 6px rgba(57, 34, 28, 0.12);
+  --ui-motion: 160ms;
+  --ui-ease: cubic-bezier(0.2, 0, 0, 1);
+  --ui-skeleton-a: var(--border-subtle);
+  --ui-skeleton-b: var(--bg-hover);
 }
 
 @supports (height: 100dvh) {

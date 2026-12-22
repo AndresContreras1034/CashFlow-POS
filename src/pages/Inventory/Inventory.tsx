@@ -30,6 +30,8 @@ import {
   createProduct,
   updateProduct,
 } from '../../services/inventory.service';
+import { Skeleton } from '../../components/ui/Skeleton';
+import { EmptyState } from '../../components/ui/EmptyState';
 import './Inventory.css';
 
 type VariantStats = { count: number; total: number; min: number };
@@ -313,7 +315,7 @@ export const Inventory: React.FC = () => {
   if (loading && products.length === 0) {
     return (
       <div className="inv-page">
-        <div className="inv-loading">Cargando inventario...</div>
+        <Skeleton rows={6} label="Cargando inventario" />
       </div>
     );
   }
@@ -449,8 +451,7 @@ export const Inventory: React.FC = () => {
 
       {products.length === 0 ? (
         <div className="inv-empty">
-          <span style={{ fontSize: 36, opacity: 0.25 }}>📦</span>
-          <p>No se encontraron productos</p>
+          <EmptyState icon="📦" title="No se encontraron productos" hint="Prueba con otra búsqueda o quita los filtros." />
           {(search || filterCat !== '' || filterActive !== 'active' || filterVariantActive !== 'all' || filterStock !== '') && (
             <button className="btn btn-ghost" onClick={clearFilters}>Limpiar filtros</button>
           )}
