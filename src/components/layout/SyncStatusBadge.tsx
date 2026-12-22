@@ -26,7 +26,7 @@ export function SyncStatusBadge() {
 
   const last = Math.max(0, ...[status.lastCheckAt, status.lastPublishAt].map(value => (value ? Date.parse(value) : 0)));
   const minutes = last ? Math.max(0, Math.floor((Date.now() - last) / 60_000)) : null;
-  // El PC revisa cada 5 minutos: pasado un cuarto de hora algo no está bien.
+  // El PC revisa cada 30 s: pasado un cuarto de hora algo no está bien.
   const level = status.lastError || status.lastPublishError || minutes === null || minutes > 60
     ? 'critical' : minutes > 15 ? 'notice' : 'ok';
 

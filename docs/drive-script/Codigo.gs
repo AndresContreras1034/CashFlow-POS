@@ -1,4 +1,17 @@
 /**
+ * Versión 2026-12-21b. Cambios respecto a la anterior (compatibles: el APK v11 y el PC siguen igual):
+ *  - Topes de escritura del celular (KEY): máx. 400 archivos por carpeta de vendedor en jornadas/,
+ *    3000 en jornadas/, 500 carpetas de vendedor y 500 archivos en avances/; con error claro.
+ *  - `list` y `list_tree` ya no fallan con «Demasiados archivos»: devuelven hasta 5000 y, si hubo más,
+ *    agregan `truncated: true` (campo extra que los clientes ignoran).
+ *  - Retención del archivo de inventario/configuración: de 30 a 3 días (nada lo lee).
+ *  - La KEY ya no lee configuracion/<id>/archivo, ni Jornada_* de jornadas/, ni en rechazadas/ algo
+ *    que no sea la nota *.motivo.txt; Perfil_* no se puede reemplazar desde el celular; los archivos
+ *    Perfil_/EnVivo_/Ubicacion_<id> solo se escriben en la carpeta jornadas/<id>.
+ *  - Claves comparadas en tiempo constante.
+ *  - Limpieza nocturna: vuelve a leer la fecha dentro del candado antes de borrar.
+ *  - `batch`: máx. 40 MB de contenido por llamada (se rechaza completo, antes de ejecutar nada).
+ *
  * CashFlow-Sync: puente entre CashFlow POS (celular y PC) y la carpeta de Drive del negocio.
  * Se pega en https://script.google.com con la cuenta de Google del negocio (una cuenta solo
  * para la app). La carpeta `CashFlow-Sync` debe estar en «Mi unidad» de esa cuenta (una sola).
@@ -13,6 +26,13 @@
 var ROOT_NAME = 'CashFlow-Sync';
 var MAX_ENTRIES = 5000;
 var MAX_CONTENT = 20 * 1024 * 1024;
+/** Contenido total (caracteres) que puede llevar una llamada `batch`. */
+var MAX_BATCH_CONTENT = 40 * 1024 * 1024;
+/** Topes de lo que el celular (KEY) puede crear; el PC (ADMIN_KEY) no tiene tope. */
+var MAX_PER_VENDOR = 400;
+var MAX_JORNADAS_TOTAL = 3000;
+var MAX_VENDOR_DIRS = 500;
+var MAX_AVANCES_TOTAL = 500;
 
 /** Ejecutar una vez desde el editor: crea las dos claves, las muestra y programa la limpieza. */
 function configurar() {
@@ -121,43 +141,106 @@ function walk(path, create) {
   return folder;
 }
 
-/** Un solo nivel: lo que usa el celular. */
+/** Un solo nivel: lo que usa el celular. Con más de MAX_ENTRIES devuelve las primeras y `truncated`. */
 function listEntries(folder) {
-  var entries = [];
-  if (!folder) return entries;
+  var state = { entries: [], truncated: false };
+  if (!folder) return state;
   var folders = folder.getFolders();
   while (folders.hasNext()) {
+    if (state.entries.length >= MAX_ENTRIES) { state.truncated = true; return state; }
     var d = folders.next();
-    entries.push({ name: d.getName(), isDir: true, lastModified: d.getLastUpdated().getTime(), size: 0 });
+    state.entries.push({ name: d.getName(), isDir: true, lastModified: d.getLastUpdated().getTime(), size: 0 });
   }
   var files = folder.getFiles();
   while (files.hasNext()) {
+    if (state.entries.length >= MAX_ENTRIES) { state.truncated = true; return state; }
     var f = files.next();
-    entries.push({ name: f.getName(), isDir: false, lastModified: f.getLastUpdated().getTime(), size: f.getSize() });
+    state.entries.push({ name: f.getName(), isDir: false, lastModified: f.getLastUpdated().getTime(), size: f.getSize() });
   }
-  return entries;
+  return state;
 }
 
-/** Todos los archivos bajo `folder`, con su ruta relativa a CashFlow-Sync: lo que usa el PC. */
-function collect(folder, prefix, out) {
+/**
+ * Todos los archivos bajo `folder`, con su ruta relativa a CashFlow-Sync: lo que usa el PC.
+ * Con más de MAX_ENTRIES deja de listar y marca `state.truncated` (no lanza error).
+ */
+function collect(folder, prefix, state) {
   var files = folder.getFiles();
   while (files.hasNext()) {
-    if (out.length >= MAX_ENTRIES) throw new Error('Demasiados archivos para listar.');
+    if (state.entries.length >= MAX_ENTRIES) { state.truncated = true; return; }
     var f = files.next();
-    out.push({ path: prefix.concat([f.getName()]).join('/'), size: f.getSize(), lastModified: f.getLastUpdated().getTime() });
+    state.entries.push({ path: prefix.concat([f.getName()]).join('/'), size: f.getSize(), lastModified: f.getLastUpdated().getTime() });
   }
   var folders = folder.getFolders();
   while (folders.hasNext()) {
     var d = folders.next();
-    collect(d, prefix.concat([d.getName()]), out);
+    collect(d, prefix.concat([d.getName()]), state);
+    if (state.truncated) return;
   }
 }
 
 function listTree(path) {
   var folder = walk(path, false);
-  var entries = [];
-  if (folder) collect(folder, path, entries);
-  return entries;
+  var state = { entries: [], truncated: false };
+  if (folder) collect(folder, path, state);
+  return state;
+}
+
+/** Cuenta archivos bajo `folder` (con subcarpetas) y se detiene al llegar a `limit`. */
+function countFiles(folder, limit) {
+  var count = 0;
+  var files = folder.getFiles();
+  while (files.hasNext()) {
+    files.next();
+    count++;
+    if (count >= limit) return count;
+  }
+  var folders = folder.getFolders();
+  while (folders.hasNext()) {
+    count += countFiles(folders.next(), limit - count);
+    if (count >= limit) return count;
+  }
+  return count;
+}
+
+function countFolders(folder, limit) {
+  var count = 0;
+  var folders = folder.getFolders();
+  while (folders.hasNext()) {
+    folders.next();
+    count++;
+    if (count >= limit) return count;
+  }
+  return count;
+}
+
+/**
+ * Topes de lo que el celular puede crear (se mira justo antes de crear un archivo nuevo).
+ * `folder` es la carpeta destino, o null si todavía no existe. Reemplazar un archivo que ya
+ * existe nunca llega aquí: no crece nada.
+ */
+function checkPhoneQuota(path, folder) {
+  if (path[0] === 'avances') {
+    if (folder && countFiles(folder, MAX_AVANCES_TOTAL) >= MAX_AVANCES_TOTAL) {
+      throw new Error('Demasiados archivos en avances/; avisa al administrador.');
+    }
+    return;
+  }
+  var base = walk(['jornadas'], false);
+  if (!base) return;
+  if (path.length >= 2) {
+    var vendor = childFolder(base, path[1]);
+    if (!vendor) {
+      if (countFolders(base, MAX_VENDOR_DIRS) >= MAX_VENDOR_DIRS) {
+        throw new Error('Demasiados vendedores en jornadas/ (máximo ' + MAX_VENDOR_DIRS + '); avisa al administrador.');
+      }
+    } else if (countFiles(vendor, MAX_PER_VENDOR) >= MAX_PER_VENDOR) {
+      throw new Error('Demasiadas jornadas pendientes de este vendedor en Drive (máximo ' + MAX_PER_VENDOR + '); avisa al administrador.');
+    }
+  }
+  if (countFiles(base, MAX_JORNADAS_TOTAL) >= MAX_JORNADAS_TOTAL) {
+    throw new Error('Demasiados archivos pendientes en jornadas/ (máximo ' + MAX_JORNADAS_TOTAL + '); avisa al administrador.');
+  }
 }
 
 /**
@@ -190,16 +273,24 @@ function writeFile(path, name, content, replace, admin) {
     if (path[0] !== 'jornadas' && path[0] !== 'avances') throw new Error('Carpeta de solo lectura.');
     // Sin carpetas sin fin ni jornadas pisadas: una jornada enviada no se reemplaza desde el celular.
     if (path.length > 3) throw new Error('Ruta demasiado profunda.');
-    if (/^Jornada_/.test(name)) replace = false;
+    // Jornada_ y Perfil_ se escriben una sola vez (Perfil_ reserva el ID del vendedor): nunca se reemplazan.
+    if (/^(Jornada|Perfil)_/.test(name)) replace = false;
+    // Perfil_/EnVivo_/Ubicacion_<id>.json solo viven en la carpeta jornadas/<id> de ese vendedor.
+    var owned = /^(?:Perfil|EnVivo|Ubicacion)_(.+)\.json$/.exec(name);
+    if (owned && path[0] === 'jornadas' && path.length === 2 && owned[1] !== path[1]) {
+      throw new Error('El archivo no corresponde a esta carpeta de vendedor.');
+    }
   }
   if (String(content).length > MAX_CONTENT) throw new Error('Archivo demasiado grande.');
   return withLock(function () {
-    var folder = walk(path, true);
-    var existing = newestByName(folder, name);
+    var folder = walk(path, false);
+    var existing = folder ? newestByName(folder, name) : null;
     if (existing) {
       if (!replace) return 'exists';
       existing.setContent(String(content));
     } else {
+      if (!admin) checkPhoneQuota(path, folder);
+      if (!folder) folder = walk(path, true);
       folder.createFile(name, String(content), /\.json$/i.test(name) ? 'application/json' : 'text/plain');
     }
     return 'created';
@@ -229,7 +320,7 @@ function removeFile(path, name) {
  * Limpieza automática de almacenamiento (la cuenta es solo de la app).
  *
  * Corre sola cada noche (se programa con `configurar`). Solo toca historial que ya no sirve:
- *  - inventario/archivo y configuracion/<id>/archivo: más de 30 días (igual que el PC).
+ *  - inventario/archivo y configuracion/<id>/archivo: más de 3 días (ARCHIVE_DAYS; nada lo lee).
  *  - avances: más de 7 días (el celular ya los ignora).
  *  - Versiones anteriores de EnVivo_* y avances: Drive guarda una por cada vez que se
  *    sobrescribe un archivo y ocupan espacio; se conserva solo la actual.
@@ -239,11 +330,13 @@ function removeFile(path, name) {
  * ------------------------------------------------------------------------- */
 var DAY_MS = 24 * 60 * 60 * 1000;
 var CLEAN_BUDGET_MS = 5 * 60 * 1000;
+/** Días que se conserva el archivo de inventario/configuración (ningún cliente lo lee). */
+var ARCHIVE_DAYS = 3;
 
 /** Días que se conserva un archivo según su ruta (con el nombre al final); 0 = nunca se borra. */
 function retentionDays(parts) {
-  if (parts[0] === 'inventario' && parts[1] === 'archivo') return 30;
-  if (parts[0] === 'configuracion' && parts.length >= 4 && parts[2] === 'archivo') return 30;
+  if (parts[0] === 'inventario' && parts[1] === 'archivo') return ARCHIVE_DAYS;
+  if (parts[0] === 'configuracion' && parts.length >= 4 && parts[2] === 'archivo') return ARCHIVE_DAYS;
   if (parts[0] === 'avances') return 7;
   return 0;
 }
@@ -266,6 +359,15 @@ function trimRevisions(file) {
   return removed;
 }
 
+/** Fecha de modificación actual (se vuelve a pedir el archivo a Drive; si no se puede, la del objeto). */
+function freshUpdated(file) {
+  try {
+    return DriveApp.getFileById(file.getId()).getLastUpdated().getTime();
+  } catch (error) {
+    return file.getLastUpdated().getTime();
+  }
+}
+
 function cleanFolder(folder, parts, state) {
   var files = folder.getFiles();
   while (files.hasNext()) {
@@ -277,11 +379,13 @@ function cleanFolder(folder, parts, state) {
     var isLive = parts[0] === 'avances' || /^EnVivo_/.test(fileName);
     // Se mira sin candado; el candado solo se toma para tocar este archivo (así no frena las escrituras).
     if (days === 0 && !(state.versions && isLive)) continue;
-    var updated = file.getLastUpdated().getTime();
+    var expiredBefore = days > 0 && Date.now() - file.getLastUpdated().getTime() > days * DAY_MS;
+    if (!expiredBefore && !(state.versions && isLive)) continue;
     var lock = LockService.getScriptLock();
     if (!lock.tryLock(10000)) { state.partial = true; return; }
     try {
-      if (days > 0 && Date.now() - updated > days * DAY_MS) {
+      // Con el candado tomado se vuelve a leer la fecha: si lo escribieron mientras tanto, no se borra.
+      if (expiredBefore && Date.now() - freshUpdated(file) > days * DAY_MS) {
         state.freed += file.getSize();
         try { Drive.Files.remove(file.getId()); } catch (error) { file.setTrashed(true); }
         state.deleted++;
@@ -337,9 +441,24 @@ function programarLimpieza() {
 function role(request) {
   var props = PropertiesService.getScriptProperties();
   var key = typeof request.key === 'string' ? request.key : '';
-  if (key && key === props.getProperty('KEY')) return 'phone';
-  if (key && key === props.getProperty('ADMIN_KEY')) return 'admin';
+  // Las dos comparaciones se hacen siempre y en tiempo constante.
+  var isPhone = safeEqual(key, props.getProperty('KEY'));
+  var isAdmin = safeEqual(key, props.getProperty('ADMIN_KEY'));
+  if (isPhone) return 'phone';
+  if (isAdmin) return 'admin';
   throw new Error('La clave de conexión no es válida.');
+}
+
+/** Igualdad sin cortar en la primera diferencia. Una clave vacía o ausente nunca coincide. */
+function safeEqual(given, expected) {
+  var a = typeof given === 'string' ? given : '';
+  var b = typeof expected === 'string' ? expected : '';
+  var diff = a.length ^ b.length;
+  var length = Math.max(a.length, b.length);
+  for (var i = 0; i < length; i++) {
+    diff |= (a.charCodeAt(i) || 0) ^ (b.charCodeAt(i) || 0);
+  }
+  return diff === 0 && a.length > 0;
 }
 
 /** Máximo de operaciones por llamada `batch`. */
@@ -351,10 +470,22 @@ function execute(request, admin) {
   var command = request.command;
   // La clave del celular va dentro del APK: no debe poder leer el historial de ventas ni los archivos viejos.
   if (!admin && (command === 'list' || command === 'read') &&
-      (path[0] === 'procesadas' || (path[0] === 'inventario' && path[1] === 'archivo'))) {
+      (path[0] === 'procesadas' || (path[0] === 'inventario' && path[1] === 'archivo') ||
+       (path[0] === 'configuracion' && path[2] === 'archivo'))) {
     throw new Error('Esa carpeta no es para el celular.');
   }
-  if (command === 'list') return { entries: listEntries(walk(path, false)) };
+  if (!admin && command === 'read') {
+    var wanted = String(request.name);
+    // De jornadas/ el celular solo lee perfiles (para asignar IDs); de rechazadas/ solo las notas de motivo.
+    if ((path[0] === 'jornadas' && /^Jornada_/.test(wanted)) ||
+        (path[0] === 'rechazadas' && !/\.motivo\.txt$/.test(wanted))) {
+      throw new Error('Esa carpeta no es para el celular.');
+    }
+  }
+  if (command === 'list') {
+    var listed = listEntries(walk(path, false));
+    return listed.truncated ? { entries: listed.entries, truncated: true } : { entries: listed.entries };
+  }
   if (command === 'read') {
     var folder = walk(path, false);
     var file = folder && newestByName(folder, checkSegment(request.name));
@@ -367,7 +498,10 @@ function execute(request, admin) {
     var result = writeFile(path, String(request.name), request.content === undefined ? '' : String(request.content), replace, admin);
     return admin ? {} : { result: result };
   }
-  if (admin && command === 'list_tree') return { entries: listTree(path) };
+  if (admin && command === 'list_tree') {
+    var tree = listTree(path);
+    return tree.truncated ? { entries: tree.entries, truncated: true } : { entries: tree.entries };
+  }
   if (admin && command === 'remove') {
     removeFile(path, String(request.name));
     return {};
@@ -383,6 +517,14 @@ function execute(request, admin) {
 function runBatch(ops, admin) {
   if (!Array.isArray(ops)) throw new Error('Orden no válida.');
   if (ops.length > MAX_BATCH) throw new Error('Demasiadas operaciones (máximo ' + MAX_BATCH + ').');
+  // Antes de ejecutar nada: un lote con demasiado contenido se rechaza completo.
+  var total = 0;
+  ops.forEach(function (op) {
+    if (op && op.command === 'write' && op.content !== undefined && op.content !== null) total += String(op.content).length;
+  });
+  if (total > MAX_BATCH_CONTENT) {
+    throw new Error('El lote es demasiado grande (máximo ' + Math.floor(MAX_BATCH_CONTENT / (1024 * 1024)) + ' MB de contenido).');
+  }
   var needsLock = ops.some(function (op) { return op && (op.command === 'write' || op.command === 'remove'); });
   var run = function () {
     return ops.map(function (op) {
@@ -406,6 +548,8 @@ function handle(request) {
 }
 
 function doPost(e) {
+  rootMemo = null;
+  lockHeld = false;
   var response;
   try {
     response = handle(JSON.parse(e.postData.contents));

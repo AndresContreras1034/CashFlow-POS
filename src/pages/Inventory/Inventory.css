@@ -110,31 +110,8 @@
 .filter-select:focus { border-color: var(--accent); outline: none; }
 .filter-select option { background: var(--bg-surface); }
 
-.filter-tabs {
-  display: flex;
-  background: var(--bg-surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  overflow: hidden;
-}
-
-.filter-tab {
-  background: none;
-  border: none;
-  border-right: 1px solid var(--border);
-  color: var(--text-secondary);
-  font-family: var(--font-sans);
-  font-size: 13px;
-  font-weight: 500;
-  padding: 7px 14px;
-  cursor: pointer;
-  transition: background var(--transition), color var(--transition);
-  white-space: nowrap;
-}
-.filter-tab:last-child { border-right: none; }
-.filter-tab:hover { background: var(--bg-hover); color: var(--text-primary); }
-.filter-tab--active { background: var(--accent-dim); color: var(--accent); }
-.filter-tab--active:hover { background: var(--accent-dim); }
+/* Segmentos: estilo en styles/pill-nav.css (.pill-tabs) */
+.filter-tab { font-family: var(--font-sans); }
 
 /* ── Table ── */
 .inv-table-wrap {

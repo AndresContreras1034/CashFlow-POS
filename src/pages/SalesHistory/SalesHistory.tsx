@@ -17,6 +17,8 @@ import type { InvoiceOrientation } from '../../utils/workdayInvoices';
 import { useSettings } from '../../context/AppContext';
 import { createSalesHistoryInvoice } from '../../utils/salesHistoryInvoice';
 import './SalesHistory.css';
+import { EmptyState } from '../../components/ui/EmptyState';
+import { Skeleton } from '../../components/ui/Skeleton';
 
 const statusLabel: Record<SaleStatus, string> = {
   completed: 'Completada',
@@ -366,9 +368,9 @@ export default function SalesHistory() {
           {total} ventas · Total completadas: {formatMoney(totalAmount)}
         </p>
         {loading ? (
-          <p className="sales-history-meta">Cargando...</p>
+          <Skeleton label="Cargando ventas" rows={6} />
         ) : sales.length === 0 ? (
-          <p className="sales-history-meta">No hay ventas para estos filtros.</p>
+          <EmptyState icon="🧾" title="No hay ventas para estos filtros." text="Amplía el rango de fechas o quita algún filtro." />
         ) : (
           <>
             <table className="sales-history-table">
