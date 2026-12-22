@@ -1,0 +1,165 @@
+/* «Píldora líquida» (estilo Liquid Glass): barra flotante translúcida con borde de luz,
+   sombra suave e indicador que se desliza. Una sola capa con desenfoque; el blur solo
+   bajo @supports y nunca se anima (solo transform/opacity). Colores: tokens de theme.css. */
+
+:root,
+.mobile-layout {
+  --pill-bar-height: 62px;
+  --pill-bar-gap: 10px;
+  --pill-bar-space: calc(var(--pill-bar-height) + var(--pill-bar-gap) * 2 + var(--safe-bottom, env(safe-area-inset-bottom, 0px)));
+  --pill-glass: color-mix(in srgb, var(--bg-surface) 88%, transparent);
+  --pill-glass-border: color-mix(in srgb, #fff 70%, var(--border));
+  --pill-highlight: inset 0 1px 0 rgba(255, 255, 255, .75);
+  --pill-shadow: 0 6px 16px rgba(33, 23, 21, .12);
+  --pill-active-bg: color-mix(in srgb, var(--accent) 14%, var(--bg-surface));
+  --pill-active-edge: color-mix(in srgb, var(--accent) 22%, transparent);
+  --pill-ink: var(--text-secondary);
+  --pill-ink-active: var(--accent-hover, var(--accent));
+  --pill-ease: cubic-bezier(.32, .72, 0, 1);
+  --pill-time: 280ms;
+}
+
+/* ---------- Indicador deslizante (común) ---------- */
+
+.pill-indicator {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 0;
+  width: 0;
+  height: 0;
+  border-radius: 999px;
+  background: var(--pill-active-bg);
+  box-shadow: inset 0 0 0 1px var(--pill-active-edge), var(--pill-highlight);
+  opacity: 0;
+  pointer-events: none;
+  will-change: transform;
+}
+
+.pill-indicator.is-animated {
+  transition: transform var(--pill-time) var(--pill-ease), opacity 120ms linear;
+}
+
+/* ---------- Barra inferior flotante ---------- */
+
+.mobile-layout .mobile-layout__tabs.pill-bar {
+  position: absolute;
+  right: calc(12px + env(safe-area-inset-right, 0px));
+  bottom: calc(var(--pill-bar-gap) + var(--safe-bottom, env(safe-area-inset-bottom, 0px)));
+  left: calc(12px + env(safe-area-inset-left, 0px));
+  z-index: 3;
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  box-sizing: border-box;
+  height: var(--pill-bar-height);
+  padding: 4px;
+  border: 1px solid var(--pill-glass-border);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--bg-surface) 96%, transparent);
+  box-shadow: var(--pill-highlight), var(--pill-shadow);
+}
+
+@supports ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
+  .mobile-layout .mobile-layout__tabs.pill-bar {
+    background: var(--pill-glass);
+    -webkit-backdrop-filter: blur(18px) saturate(170%);
+    backdrop-filter: blur(18px) saturate(170%);
+  }
+}
+
+.pill-bar .mobile-layout__tab {
+  position: relative;
+  z-index: 1;
+  min-width: 44px;
+  min-height: 44px;
+  border-radius: 999px;
+  color: var(--pill-ink);
+  transition: color 150ms ease;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.pill-bar .mobile-layout__tab.is-active { color: var(--pill-ink-active); font-weight: 700; }
+
+/* El indicador ya pinta el fondo: el icono no lleva el suyo. */
+.pill-bar .mobile-layout__tab-icon,
+.pill-bar .mobile-layout__tab.is-active .mobile-layout__tab-icon {
+  background: none;
+  transform: none;
+  transition: none;
+}
+
+.pill-bar .mobile-layout__tab:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+/* ---------- Segmentos en píldora (pestañas dentro de pantallas) ---------- */
+
+.pill-seg {
+  position: relative;
+  box-sizing: border-box;
+  border: 1px solid var(--pill-glass-border);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--text-secondary) 10%, var(--bg-surface));
+  box-shadow: inset 0 1px 2px rgba(33, 23, 21, .06);
+}
+
+.pill-seg > :is(button, a) {
+  position: relative;
+  z-index: 1;
+  min-height: 44px;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: var(--pill-ink);
+  font: inherit;
+  font-weight: 600;
+  -webkit-tap-highlight-color: transparent;
+  transition: color 150ms ease;
+}
+
+.pill-seg > :is(button, a):is([aria-selected="true"], [aria-pressed="true"]) { color: var(--pill-ink-active); font-weight: 700; }
+.pill-seg > :is(button, a):focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+
+.pill-seg .pill-indicator { background: var(--bg-surface); box-shadow: inset 0 0 0 1px var(--pill-active-edge), var(--pill-shadow); }
+
+.mt-tabs.pill-seg {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  padding: 4px;
+}
+
+.mt-tabs.pill-seg > button { display: flex; align-items: center; justify-content: center; gap: 6px; }
+
+.mobile-layout .inv-page .filter-tabs.pill-seg {
+  display: none;
+  width: 100%;
+  padding: 4px;
+  overflow: visible;
+}
+
+.mobile-layout .inv-page .inv-filters.is-open > .filter-tabs.pill-seg { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+
+.mobile-layout .inv-page .filter-tabs.pill-seg > .filter-tab {
+  padding: 0 10px;
+  border: 0;
+  background: none;
+  color: var(--pill-ink);
+  font-size: 13px;
+}
+
+.mobile-layout .inv-page .filter-tabs.pill-seg > .filter-tab--active { background: none; color: var(--pill-ink-active); }
+
+/* ---------- Poca altura ---------- */
+
+@media (max-height: 500px) {
+  :root, .mobile-layout { --pill-bar-gap: 4px; }
+  .pill-bar .mobile-layout__tab { flex-direction: row; gap: 6px; }
+}
+
+/* ---------- Sin animación ---------- */
+
+@media (prefers-reduced-motion: reduce) {
+  .pill-indicator.is-animated { transition: none; }
+  .pill-bar .mobile-layout__tab, .pill-seg > :is(button, a) { transition: none; }
+}
