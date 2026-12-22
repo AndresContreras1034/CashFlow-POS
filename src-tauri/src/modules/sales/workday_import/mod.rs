@@ -24,6 +24,9 @@ mod pending;
 mod schema;
 mod snapshot;
 
+use crate::modules::seller_reports::import::{
+    import_from_payload, ReportSource, ReturnReportsOutcome,
+};
 pub use error::WorkdayImportError;
 pub use pending::{dismiss_sale, list_pending_sales, retry_import, PendingSale};
 use schema::*;
@@ -68,6 +71,9 @@ pub struct WorkdaySalesImportReport {
     /// Productos de las ventas recién guardadas que quedaron en negativo.
     #[serde(default)]
     pub negative_stock: Vec<NegativeStock>,
+    /// Informes de devolución del vendedor que venían en la jornada (opcional).
+    #[serde(default)]
+    pub return_reports: ReturnReportsOutcome,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -389,6 +395,19 @@ async fn process_workday(
             })?;
     }
 
+    // Informes de devolución del vendedor: aviso opcional, uno inválido no frena la jornada.
+    let return_reports = import_from_payload(
+        &mut tx,
+        &ReportSource {
+            device_id: &device_id,
+            export_id: &export_id,
+            worker_id: &worker_id,
+            worker_name: &worker_name,
+        },
+        &payload,
+    )
+    .await?;
+
     let (tax_rate_bps, currency_decimals): (i32, i16) =
         sqlx::query_as("SELECT tax_rate_bps, currency_decimals FROM app_settings WHERE id = 1")
             .fetch_one(&mut *tx)
@@ -406,6 +425,7 @@ async fn process_workday(
         price_reference: Some(price_reference_kind.to_string()),
         price_warnings: Vec::new(),
         negative_stock: Vec::new(),
+        return_reports,
     };
     let dismissed = dismissed::Dismissed::load(&mut tx, &device_id).await?;
     let mut new_sale_ids: Vec<i32> = Vec::new();
