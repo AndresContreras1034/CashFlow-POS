@@ -480,10 +480,13 @@ async fn ack_one(pool: &PgPool, transport: &DynTransport, ack: &DriveAck) -> Res
         let expected_sha = ack.sha256.clone();
         let reason = reason.clone();
         move || -> Result<Option<String>, AppError> {
-            let current_matches = transport
-                .read(&relative_path)
-                .map(|b| sha256_hex(&b) == expected_sha)
-                .unwrap_or(false);
+            // Una lectura que falla por la red no es «el archivo cambió»: es un error pasajero y la
+            // fila queda para reintentar. Solo «No existe» o un contenido distinto lo dejan sin mover.
+            let current_matches = match transport.read(&relative_path) {
+                Ok(bytes) => sha256_hex(&bytes) == expected_sha,
+                Err(error) if super::transport::is_missing(&error) => false,
+                Err(error) => return Err(error),
+            };
             if !current_matches {
                 return Ok(None);
             }
@@ -681,5 +684,32 @@ mod tests {
         assert!(unique_name(&bad, "procesadas/v/2026-12", "J.json", "abcdef0123").is_err());
         let dead = RemoteScriptTransport::new("http://127.0.0.1:1/exec", KEY).unwrap();
         assert!(unique_name(&dead, "procesadas/v/2026-12", "J.json", "abcdef0123").is_err());
+    }
+
+    #[sqlx::test(migrations = "./migrations")]
+    async fn una_lectura_fallida_al_confirmar_no_marca_la_fila(pool: PgPool) {
+        let (url, files) = fake_script();
+        files.lock().unwrap().insert("jornadas/seg-b/J.json".into(), "{}".into());
+        sqlx::query("INSERT INTO drive_sync_files (relative_path, sha256, state) VALUES ('jornadas/seg-b/J.json', $1, 'ready')")
+            .bind(sha256_hex(b"{}"))
+            .execute(&pool)
+            .await
+            .unwrap();
+        let ack = DriveAck {
+            relative_path: "jornadas/seg-b/J.json".into(),
+            sha256: sha256_hex(b"{}"),
+            outcome: "rejected".into(),
+            reason: Some("x".into()),
+            export_ids: None,
+        };
+        // Clave mala = la lectura falla (no es «No existe»): error pasajero, la fila sigue lista.
+        let bad: DynTransport = Arc::new(RemoteScriptTransport::new(url, "clave-mala").unwrap());
+        assert!(ack_one(&pool, &bad, &ack).await.is_err());
+        let state: String = sqlx::query_scalar("SELECT state FROM drive_sync_files")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        assert_eq!(state, "ready");
+        assert!(files.lock().unwrap().contains_key("jornadas/seg-b/J.json"));
     }
 }
