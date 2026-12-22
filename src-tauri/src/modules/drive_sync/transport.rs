@@ -17,6 +17,12 @@ where
         .map_err(|e| AppError::Internal(format!("Tarea de archivos interrumpida: {e}")))?
 }
 
+/// El script contesta «No existe …» cuando falta un archivo; cualquier otro fallo
+/// (red, clave, respuesta rara) no dice nada sobre si el archivo está o no.
+pub fn is_missing(error: &AppError) -> bool {
+    error.to_string().contains("No existe")
+}
+
 pub fn sha256_hex(bytes: &[u8]) -> String {
     hex::encode(Sha256::digest(bytes))
 }
