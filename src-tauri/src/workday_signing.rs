@@ -101,6 +101,28 @@ fn sign(key: &SigningKey, workday_json: String) -> SignedWorkday {
     }
 }
 
+/// Firma de una petición al relé (`rele-render/docs/CONTRATO.md` §2): la misma clave que firma las
+/// jornadas identifica al celular ante el relé.
+#[derive(Debug, Serialize)]
+pub struct RelaySignature {
+    pub public_key: String,
+    pub signature: String,
+}
+
+/// Prefijo de la cadena canónica del relé. Solo se firma texto que empiece así: una jornada es JSON
+/// (empieza por `{`), de modo que esta orden no puede usarse para fabricar una jornada firmada.
+const RELAY_PREFIX: &str = "RELE1\n";
+
+fn relay_sign_message(key: &SigningKey, message: &str) -> Result<RelaySignature, String> {
+    if !message.starts_with(RELAY_PREFIX) {
+        return Err("Solo se firman peticiones del relé".to_string());
+    }
+    Ok(RelaySignature {
+        public_key: hex::encode(key.verifying_key().to_bytes()),
+        signature: hex::encode(key.sign(message.as_bytes()).to_bytes()),
+    })
+}
+
 fn device_key(app: &tauri::AppHandle) -> Result<SigningKey, String> {
     let data_dir = app
         .path()
@@ -112,6 +134,11 @@ fn device_key(app: &tauri::AppHandle) -> Result<SigningKey, String> {
 #[tauri::command]
 pub fn sign_workday(app: tauri::AppHandle, workday_json: String) -> Result<SignedWorkday, String> {
     Ok(sign(&device_key(&app)?, workday_json))
+}
+
+#[tauri::command]
+pub fn relay_sign(app: tauri::AppHandle, message: String) -> Result<RelaySignature, String> {
+    relay_sign_message(&device_key(&app)?, &message)
 }
 
 #[tauri::command]
@@ -148,6 +175,17 @@ mod tests {
         );
         assert_eq!(signed.payload, payload);
         assert_eq!(fingerprint(&key), "FE81-2C12-F3AB-4CE6");
+    }
+
+    #[test]
+    fn relay_requests_are_signed_but_workdays_are_refused() {
+        let key = SigningKey::from_bytes(&[7; 32]);
+        let message = "RELE1\nGET\n/v1/status\nabc\n1\nn\nd";
+        let signed = relay_sign_message(&key, message).expect("firmar");
+        assert_eq!(signed.public_key, hex::encode(key.verifying_key().to_bytes()));
+        assert_eq!(signed.signature, hex::encode(key.sign(message.as_bytes()).to_bytes()));
+        assert!(relay_sign_message(&key, r#"{"schema_version":1}"#).is_err());
+        assert!(relay_sign_message(&key, "xRELE1\n").is_err());
     }
 
     #[test]
@@ -199,6 +237,7 @@ mod tests {
     fn commands_can_be_registered() {
         let _ = tauri::Builder::default().invoke_handler(tauri::generate_handler![
             sign_workday,
+            relay_sign,
             workday_key_fingerprint
         ]);
     }

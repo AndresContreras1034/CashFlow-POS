@@ -121,6 +121,8 @@ export interface QueueItem {
   lastError?: string;
   /** Hora (ms) antes de la cual no se reintenta solo. */
   nextAttemptAt: number;
+  /** Solo con el transporte «relé»: ya está en el relé y se espera su `acked` antes de borrar la copia. Drive lo ignora. */
+  relay?: { id: string; status: string; sentAt: number; checkedAt: number };
 }
 
 const QUEUE_KEY = 'cashflow.mobile.syncQueue';

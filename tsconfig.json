@@ -21,6 +21,6 @@
     "noFallthroughCasesInSwitch": true
   },
   "include": ["src"],
-  "exclude": ["src/tour_viejo_backup", "src/demo/equipoDemo.ts", "src/demo/semanaDemo.ts"],
+  "exclude": ["src/tour_viejo_backup", "src/test/relayServer.ts", "src/utils/relayCrypto.test.ts", "src/utils/relayClient.test.ts", "src/services/relaySync.service.test.ts", "src/demo/equipoDemo.ts", "src/demo/semanaDemo.ts"],
   "references": [{ "path": "./tsconfig.node.json" }]
 }

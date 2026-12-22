@@ -20,6 +20,8 @@ import { parseWorkerSetup, type WorkerSetup } from '../utils/workerSetupFile';
 import type { WorkdayExport } from '../types/workforce';
 import { advanceAlreadyPublished, clearPeers, exchangeAdvances, loadPeers } from '../utils/advances';
 import { runCoalesced } from '../utils/driveBatcher';
+import { relayActive } from '../utils/relayState';
+import { relayFlush, relayPull } from './relaySync.service';
 import {
   advanceSales, saveAgenda, closeWorkday, getPendingSummary, getSale, listReports, listSales, listStores, applyInventory, claimWorkerId, currentSnapshotId, getWorkdayExport, refreshProducts, unconfirmedWorkdays,
 } from './mobileApp.service';
@@ -335,6 +337,8 @@ async function buildContent(exportId: string): Promise<string> {
 /** Sube lo pendiente. Sin carpeta elegida o sin red, queda en cola. */
 export async function uploadPending(force = false): Promise<FlushResult | null> {
   if (!isMobileApp() || loadQueue().length === 0) return null;
+  // Con el relé elegido la misma cola sale por él; Drive no se toca.
+  if (relayActive()) return relayFlush(force);
   let folder: SyncFolder | null;
   try {
     folder = await openFolder();
@@ -354,11 +358,11 @@ export async function uploadPending(force = false): Promise<FlushResult | null> 
 
 /** Al cerrar la jornada: se encola cada día y se intenta subir. El envío manual sigue disponible. */
 export async function queueAndUpload(workdays: WorkdayExport[]): Promise<FlushResult | null> {
-  if (!isMobileApp() || !loadSyncState().folderUri) return null;
+  if (!isMobileApp() || !(relayActive() || loadSyncState().folderUri)) return null;
   saveQueue(workdays.reduce(enqueueOne, loadQueue()));
   // El avance va primero: el PC no puede importar la jornada antes de que los demás sepan cuál es.
   await syncAdvances();
-  return uploadPending(true);
+  return uploadPending(!relayActive());
 }
 const enqueueOne = (queue: ReturnType<typeof loadQueue>, workday: WorkdayExport) => enqueue(queue, workday);
 
@@ -369,7 +373,7 @@ let resent = false;
 export function sendPending(): Promise<FlushResult | null> {
   const run = sending.then(async () => {
     const { id, name } = getWorkerProfile();
-    if (!isMobileApp() || !loadSyncState().folderUri || !id) return null;
+    if (!isMobileApp() || !(relayActive() || loadSyncState().folderUri) || !id) return null;
     // Una vez por arranque se repite lo que el PC no ha confirmado (repetir no duplica ventas).
     if (!resent) {
       saveQueue((await unconfirmedWorkdays()).reduce(enqueueOne, loadQueue()));
@@ -386,7 +390,7 @@ export function sendPending(): Promise<FlushResult | null> {
     // El avance va primero: los demás celulares deben conocer la venta antes de que el PC la importe.
     // Si la vuelta ya lo publicó igual hace un momento, no se repite (solo se vuelve a publicar si hay venta nueva).
     await syncAdvances(undefined, { skipIfJustPublished: true });
-    return uploadPending(true);
+    return uploadPending(!relayActive());
   }).catch(cause => {
     patchSyncState({ lastError: message(cause) });
     return null;
@@ -400,7 +404,7 @@ let advancing: Promise<unknown> = Promise.resolve();
 /** Publica las ventas propias y resta las de los demás vendedores. Uno a la vez. */
 export function syncAdvances(shared?: SyncFolder, options: { skipIfJustPublished?: boolean } = {}): Promise<number | null> {
   const run = advancing.then(async () => {
-    if (!isMobileApp() || !loadSyncState().folderUri) return null;
+    if (!isMobileApp() || relayActive() || !loadSyncState().folderUri) return null;
     const folder = shared ?? await openFolder();
     if (!folder) return null;
     const sales = await advanceSales();
@@ -421,7 +425,7 @@ export function syncAdvances(shared?: SyncFolder, options: { skipIfJustPublished
 
 /** Al abrir la app: toma el inventario y la configuración más recientes de la carpeta. */
 export async function downloadUpdates(shared?: SyncFolder): Promise<PullResult | null> {
-  if (!isMobileApp() || !loadSyncState().folderUri) return null;
+  if (!isMobileApp() || relayActive() || !loadSyncState().folderUri) return null;
   try {
     const folder = shared ?? await openFolder();
     if (!folder) return null;
@@ -473,7 +477,7 @@ export async function downloadUpdates(shared?: SyncFolder): Promise<PullResult |
 
 /** Lee por qué el PC apartó jornadas. Sin red se conserva el último aviso. */
 export async function checkRejections(shared?: SyncFolder): Promise<void> {
-  if (!isMobileApp() || !loadSyncState().folderUri) return;
+  if (!isMobileApp() || relayActive() || !loadSyncState().folderUri) return;
   try {
     const folder = shared ?? await openFolder();
     if (!folder) return;
@@ -532,7 +536,7 @@ let living: Promise<unknown> = Promise.resolve();
 /** Publica lo de hoy (ventas y visitas). Si no hay señal, va en la siguiente vuelta. */
 export function pushLive(): Promise<unknown> {
   living = living.then(async () => {
-    if (!isMobileApp() || !loadSyncState().folderUri) return;
+    if (!isMobileApp() || relayActive() || !loadSyncState().folderUri) return;
     const folder = await openFolder();
     const { id } = getWorkerProfile();
     if (!folder || !id) return;
@@ -549,7 +553,7 @@ export function pushLive(): Promise<unknown> {
 }
 
 async function sendLocation(): Promise<void> {
-  if (!isMobileApp() || !loadSyncState().folderUri) return;
+  if (!isMobileApp() || relayActive() || !loadSyncState().folderUri) return;
   try {
     const { id } = getWorkerProfile();
     const uri = loadSyncState().folderUri;
@@ -566,7 +570,7 @@ async function sendLocation(): Promise<void> {
  * Si resulta que el vendedor cambió de ID (se enlazó con uno del PC), la bajada y los avances se repiten.
  */
 async function pullAndExchange(): Promise<{ download: PullResult | null; others: number | null }> {
-  if (!isMobileApp() || !loadSyncState().folderUri) return { download: null, others: null };
+  if (!isMobileApp() || relayActive() || !loadSyncState().folderUri) return { download: null, others: null };
   let folder: SyncFolder | null = null;
   try {
     folder = await openFolder();
@@ -597,6 +601,12 @@ export function syncCycle(force = false): Promise<CycleResult> {
   const next = {
     force,
     run: previous.then(async () => {
+      if (relayActive()) {
+        // Relé: baja agenda/configuración/avisos y envía la cola. Los avances entre vendedores, el inventario y la ubicación son de Drive.
+        await relayPull(force);
+        const packed = await sendPending();
+        return { upload: force ? await relayFlush(true) : packed, download: null, others: null };
+      }
       const { download, others } = await pullAndExchange();
       const upload = await sendPending() ?? await uploadPending(force);
       // Va al final y sin esperar: el GPS puede tardar y no debe frenar las ventas.
