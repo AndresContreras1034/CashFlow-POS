@@ -185,7 +185,7 @@ const BASE_MODULES: TrainingModule[] = [
       },
       {
         title: 'Crear una tienda',
-        body: 'Si encuentras un cliente nuevo, créalo en Informes › Visitas con «+ Crear tienda»: nombre, dirección, municipio y su ubicación, que marcas tocando el mapa. Al terminar toca «Crear y asignar a mi ruta». Queda guardada en tu celular y aparece en tu ruta.',
+        body: 'Si encuentras un cliente nuevo, créalo en Informes › Visitas con «+ Crear tienda»: nombre, dirección, municipio y su ubicación, que marcas tocando el mapa. El municipio sale ya elegido (el último que usaste, o el de tu ruta) y lo cambias en la lista; si no está, toca «Otro…» y escríbelo. Al terminar toca «Crear y asignar a mi ruta». Queda guardada en tu celular y aparece en tu ruta.',
         tip: 'El mapa necesita internet; el resto de la app no.',
       },
       {

@@ -28,6 +28,10 @@ import { WorkerDayPanel } from './WorkerDayPanel';
 import { staleWarning, staleWorkdays } from '../../utils/unconfirmed';
 import { canSpeak } from '../../training/narration';
 import { Icon } from '../../training/icons';
+import {
+  CLAVE_ULTIMO_MUNICIPIO, MUNICIPIOS, OTRO_MUNICIPIO, municipioFinal, municipioInicial, valorSelector,
+} from '../../utils/municipios';
+import { readStored, writeStored } from '../../utils/mobileStorage';
 import { countReports, getPendingSummary, listReports, listSales, saveReports } from '../../services/mobileApp.service';
 import { MobileBackupCard } from './MobileBackupCard';
 import { exportName, unusedName } from '../../utils/exportName';
@@ -137,6 +141,7 @@ export default function WorkerMobilePortal() {
   const [newStoreName, setNewStoreName] = useState('');
   const [newStoreAddress, setNewStoreAddress] = useState('');
   const [newStoreMunicipality, setNewStoreMunicipality] = useState('');
+  const [newStoreMunicipalityOther, setNewStoreMunicipalityOther] = useState('');
   const [newStoreCoordinates, setNewStoreCoordinates] = useState<[number, number]>([4.59, -74.49]);
   const [newStoreLocationMarked, setNewStoreLocationMarked] = useState(false);
   const [createStoreError, setCreateStoreError] = useState<string | null>(null);
@@ -312,9 +317,9 @@ export default function WorkerMobilePortal() {
     setCreateStoreError(null);
     const name = newStoreName.trim();
     const address = newStoreAddress.trim();
-    const municipality = newStoreMunicipality.trim();
-    if (!name || !address || !municipality) {
-      setCreateStoreError('Completa el nombre, la dirección y el municipio.');
+    const municipality = municipioFinal(newStoreMunicipality, newStoreMunicipalityOther);
+    if (!name || !address) {
+      setCreateStoreError('Completa el nombre y la dirección.');
       return;
     }
     if (!newStoreLocationMarked) {
@@ -339,7 +344,9 @@ export default function WorkerMobilePortal() {
     setCreateStoreOpen(false);
     setNewStoreName('');
     setNewStoreAddress('');
+    writeStored(CLAVE_ULTIMO_MUNICIPIO, municipality);
     setNewStoreMunicipality('');
+    setNewStoreMunicipalityOther('');
     setNewStoreLocationMarked(false);
     setNotice(`${store.name} se creó y quedó asignada a tu ruta.`);
   };
@@ -622,6 +629,12 @@ export default function WorkerMobilePortal() {
             className="worker-portal-primary worker-portal-create-store-toggle"
             aria-expanded={createStoreOpen}
             onClick={() => {
+              if (!createStoreOpen) {
+                const inicial = municipioInicial(readStored<string>(CLAVE_ULTIMO_MUNICIPIO), assignedStores);
+                const valor = valorSelector(inicial);
+                setNewStoreMunicipality(valor);
+                setNewStoreMunicipalityOther(valor === OTRO_MUNICIPIO ? inicial : '');
+              }
               setCreateStoreOpen(current => !current);
               setCreateStoreError(null);
             }}
@@ -655,13 +668,26 @@ export default function WorkerMobilePortal() {
                 </label>
                 <label>
                   <span>Municipio</span>
-                  <input
+                  <select
                     value={newStoreMunicipality}
                     onChange={event => setNewStoreMunicipality(event.target.value)}
-                    maxLength={80}
-                    required
-                  />
+                  >
+                    {MUNICIPIOS.map(item => (
+                      <option key={item.nombre} value={item.nombre}>{item.nombre}</option>
+                    ))}
+                    <option value={OTRO_MUNICIPIO}>Otro…</option>
+                  </select>
                 </label>
+                {newStoreMunicipality === OTRO_MUNICIPIO && (
+                  <label>
+                    <span>Nombre del municipio</span>
+                    <input
+                      value={newStoreMunicipalityOther}
+                      onChange={event => setNewStoreMunicipalityOther(event.target.value)}
+                      maxLength={80}
+                    />
+                  </label>
+                )}
                 <div className="worker-portal-location-picker">
                   <strong>Ubicación</strong>
                   <p>Toca el mapa para marcar dónde está la tienda.</p>
