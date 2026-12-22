@@ -24,6 +24,7 @@ use modules::field_team::handlers::*;
 use modules::inventory::router::*;
 use modules::licensing::router::*;
 use modules::reports::router::*;
+use modules::returns::router::*;
 use modules::sales::router::*;
 use modules::settings::router::*;
 use modules::stocktake::router::*;
@@ -608,6 +609,16 @@ pub fn run() {
             list_sales,
             void_sale,
             assign_sale_customer,
+            // =================================================
+            // Devoluciones
+            // =================================================
+            create_sale_return,
+            preview_sale_return,
+            void_sale_return,
+            get_sale_return,
+            get_returnable_sale,
+            list_sale_returns,
+            get_devoluciones_del_periodo,
             // =================================================
             // Billing / Printer
             // =================================================

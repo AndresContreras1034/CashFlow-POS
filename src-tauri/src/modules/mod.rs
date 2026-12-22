@@ -11,6 +11,7 @@ pub mod field_team;
 pub mod inventory;
 pub mod licensing;
 pub mod reports;
+pub mod returns;
 pub mod sales;
 pub mod settings; // ← agregar esta línea
 pub mod stocktake;

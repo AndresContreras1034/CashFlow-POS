@@ -49,6 +49,7 @@ pub enum VoidSaleError {
     Db(sqlx::Error),
     NotFound,
     NotCompleted(SaleStatus),
+    HasReturns,
 }
 
 pub enum AssignCustomerError {
@@ -70,7 +71,7 @@ impl From<sqlx::Error> for VoidSaleError {
     }
 }
 
-fn allocate_proportionally(amount: i64, weights: &[i64]) -> Vec<i64> {
+pub(crate) fn allocate_proportionally(amount: i64, weights: &[i64]) -> Vec<i64> {
     let total_weight: i128 = weights.iter().map(|weight| (*weight).max(0) as i128).sum();
     if amount <= 0 || total_weight == 0 {
         return vec![0; weights.len()];
@@ -550,6 +551,11 @@ pub async fn void_sale(
             .ok_or(VoidSaleError::NotFound)?;
     if status != SaleStatus::Completed {
         return Err(VoidSaleError::NotCompleted(status));
+    }
+    // Anular la venta repondría otra vez el stock ya devuelto: primero hay que
+    // anular sus devoluciones.
+    if crate::modules::returns::repository::sale_has_confirmed_returns(&mut tx, id).await? {
+        return Err(VoidSaleError::HasReturns);
     }
 
     let cash_net = sqlx::query_scalar::<_, i64>(

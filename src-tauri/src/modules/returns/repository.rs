@@ -1,0 +1,731 @@
+use std::collections::HashMap;
+
+use chrono::{DateTime, NaiveDate, Utc};
+use serde_json::json;
+use sqlx::{PgConnection, PgPool};
+use uuid::Uuid;
+
+use super::calc;
+use super::dto::{
+    CreateReturnDto, DevolucionesDelPeriodo, ReturnFilterDto, ReturnItemDto, ReturnTotals,
+    VoidReturnDto,
+};
+use super::models::{
+    ReturnDestination, ReturnDetail, ReturnPreview, ReturnPreviewLine, ReturnableItem,
+    ReturnableSale, SaleReturn, SaleReturnItem,
+};
+use crate::modules::audit::{
+    actor::{actor_or_system, declared_actor},
+    dto::NewAuditEvent,
+    models::{AuditCategory, AuditModule, AuditOutcome},
+    repository as audit_repo,
+};
+use crate::modules::inventory::{
+    dto::StockOutDto, models::MovementType, repository as inventory_repo,
+};
+
+pub enum ReturnError {
+    Db(sqlx::Error),
+    SaleNotFound,
+    SaleNotReturnable(String),
+    EmptyItems,
+    InvalidQuantity,
+    DuplicateItem(i32),
+    ItemNotInSale(i32),
+    ExceedsAvailable {
+        sale_item_id: i32,
+        available: i32,
+        requested: i32,
+    },
+    InconsistentSale,
+    ReturnNotFound,
+    AlreadyVoided,
+    CannotRevertStock {
+        variant_id: i32,
+        stock: i32,
+        needed: i32,
+    },
+}
+
+impl From<sqlx::Error> for ReturnError {
+    fn from(error: sqlx::Error) -> Self {
+        Self::Db(error)
+    }
+}
+
+/// Una línea ya calculada.
+struct PlanLine {
+    sale_item_id: i32,
+    variant_id: i32,
+    unit_cost: Option<i64>,
+    quantity: i32,
+    destination: ReturnDestination,
+    value: i64,
+    tax: i64,
+}
+
+struct Plan {
+    sale_id: i32,
+    lines: Vec<PlanLine>,
+    total_value: i64,
+    total_tax: i64,
+    total_units: i64,
+    sale_date: DateTime<Utc>,
+}
+
+#[derive(sqlx::FromRow)]
+struct SaleHead {
+    status: String,
+    gross_semantics: bool,
+    discount: i64,
+    total: i64,
+    created_at: DateTime<Utc>,
+}
+
+#[derive(sqlx::FromRow)]
+struct SoldItem {
+    id: i32,
+    variant_id: i32,
+    quantity: i32,
+    unit_cost: Option<i64>,
+    discount: i64,
+    tax: i64,
+    subtotal: i64,
+}
+
+const RETURN_SELECT: &str = r#"
+    SELECT r.id, r.sale_id, s.customer_id, c.name AS customer_name, r.route_id,
+           r.deliverer_id, r.deliverer_name, r.return_date, r.reason_code, r.reason_note,
+           r.status, r.total_value, r.total_tax, r.total_units, r.created_by, r.created_at,
+           r.voided_at, r.void_reason, r.voided_by
+    FROM sale_returns r
+    JOIN sales s ON s.id = r.sale_id
+    LEFT JOIN customers c ON c.id = s.customer_id
+"#;
+
+/// Valida y calcula una devolución. Con `lock`, bloquea la venta y las
+/// variantes (solo dentro de la transacción de confirmación).
+async fn build_plan(
+    conn: &mut PgConnection,
+    sale_id: i32,
+    items: &[ReturnItemDto],
+    lock: bool,
+) -> Result<Plan, ReturnError> {
+    if items.is_empty() {
+        return Err(ReturnError::EmptyItems);
+    }
+    if items.iter().any(|item| item.quantity <= 0) {
+        return Err(ReturnError::InvalidQuantity);
+    }
+    let mut seen = std::collections::HashSet::new();
+    for item in items {
+        if !seen.insert(item.sale_item_id) {
+            return Err(ReturnError::DuplicateItem(item.sale_item_id));
+        }
+    }
+
+    let head_sql = if lock {
+        "SELECT status::TEXT AS status, gross_semantics, discount, total, created_at
+         FROM sales WHERE id = $1 FOR UPDATE"
+    } else {
+        "SELECT status::TEXT AS status, gross_semantics, discount, total, created_at
+         FROM sales WHERE id = $1"
+    };
+    let head = sqlx::query_as::<_, SaleHead>(head_sql)
+        .bind(sale_id)
+        .fetch_optional(&mut *conn)
+        .await?
+        .ok_or(ReturnError::SaleNotFound)?;
+    if head.status != "completed" {
+        return Err(ReturnError::SaleNotReturnable(
+            "La venta está anulada o ya fue devuelta por completo".to_string(),
+        ));
+    }
+    if !head.gross_semantics {
+        return Err(ReturnError::SaleNotReturnable(
+            "Esta venta es de una versión anterior y no admite devolución por ítems".to_string(),
+        ));
+    }
+
+    let sold = sqlx::query_as::<_, SoldItem>(
+        "SELECT id, variant_id, quantity, unit_cost, discount, tax, subtotal
+         FROM sale_items WHERE sale_id = $1 ORDER BY id",
+    )
+    .bind(sale_id)
+    .fetch_all(&mut *conn)
+    .await?;
+
+    if lock {
+        let mut variant_ids: Vec<i32> = sold.iter().map(|item| item.variant_id).collect();
+        variant_ids.sort_unstable();
+        variant_ids.dedup();
+        sqlx::query_scalar::<_, i32>(
+            "SELECT id FROM product_variants WHERE id = ANY($1) ORDER BY id FOR UPDATE",
+        )
+        .bind(&variant_ids)
+        .fetch_all(&mut *conn)
+        .await?;
+    }
+
+    let returned: HashMap<i32, i64> = sqlx::query_as::<_, (i32, i64)>(
+        "SELECT i.sale_item_id, SUM(i.quantity)::BIGINT
+         FROM sale_return_items i JOIN sale_returns r ON r.id = i.return_id
+         WHERE r.sale_id = $1 AND r.status = 'confirmed'
+         GROUP BY i.sale_item_id",
+    )
+    .bind(sale_id)
+    .fetch_all(&mut *conn)
+    .await?
+    .into_iter()
+    .collect();
+
+    let decimals: i32 =
+        sqlx::query_scalar("SELECT currency_decimals::INT FROM app_settings WHERE id = 1")
+            .fetch_one(&mut *conn)
+            .await?;
+    let decimals = decimals.clamp(0, 2) as u8;
+
+    let nets = calc::net_per_line(
+        head.discount,
+        &sold
+            .iter()
+            .map(|item| (item.discount, item.subtotal))
+            .collect::<Vec<_>>(),
+    )
+    .filter(|nets| nets.iter().sum::<i64>() == head.total)
+    .ok_or(ReturnError::InconsistentSale)?;
+
+    let mut lines = Vec::with_capacity(items.len());
+    let (mut total_value, mut total_tax, mut total_units) = (0_i64, 0_i64, 0_i64);
+    for item in items {
+        let index = sold
+            .iter()
+            .position(|line| line.id == item.sale_item_id)
+            .ok_or(ReturnError::ItemNotInSale(item.sale_item_id))?;
+        let line = &sold[index];
+        let already = returned.get(&line.id).copied().unwrap_or(0);
+        let available = i64::from(line.quantity) - already;
+        if i64::from(item.quantity) > available {
+            return Err(ReturnError::ExceedsAvailable {
+                sale_item_id: line.id,
+                available: available.max(0) as i32,
+                requested: item.quantity,
+            });
+        }
+        let (value, tax) = calc::return_amounts(
+            nets[index],
+            line.tax,
+            line.quantity,
+            already as i32,
+            item.quantity,
+            decimals,
+        );
+        total_value += value;
+        total_tax += tax;
+        total_units += i64::from(item.quantity);
+        lines.push(PlanLine {
+            sale_item_id: line.id,
+            variant_id: line.variant_id,
+            unit_cost: line.unit_cost,
+            quantity: item.quantity,
+            destination: item.destination,
+            value,
+            tax,
+        });
+    }
+
+    Ok(Plan {
+        sale_id,
+        lines,
+        total_value,
+        total_tax,
+        total_units,
+        sale_date: head.created_at,
+    })
+}
+
+/// Cálculo sin guardar nada.
+pub async fn preview_return(
+    pool: &PgPool,
+    sale_id: i32,
+    items: &[ReturnItemDto],
+) -> Result<ReturnPreview, ReturnError> {
+    let mut conn = pool.acquire().await?;
+    let plan = build_plan(&mut conn, sale_id, items, false).await?;
+    Ok(ReturnPreview {
+        lines: plan
+            .lines
+            .iter()
+            .map(|line| ReturnPreviewLine {
+                sale_item_id: line.sale_item_id,
+                quantity: line.quantity,
+                value: line.value,
+                tax: line.tax,
+            })
+            .collect(),
+        total_value: plan.total_value,
+        total_tax: plan.total_tax,
+        total_units: plan.total_units,
+    })
+}
+
+/// Fecha de la sale en UTC (la fecha local exacta la valida la interfaz): se
+/// admite un día de margen por la zona horaria.
+pub fn date_is_plausible(date: NaiveDate, sale_date: DateTime<Utc>, today: NaiveDate) -> bool {
+    date >= sale_date.date_naive() - chrono::Days::new(1) && date <= today + chrono::Days::new(1)
+}
+
+pub async fn create_return(
+    pool: &PgPool,
+    dto: CreateReturnDto,
+) -> Result<ReturnDetail, ReturnError> {
+    let mut tx = pool.begin().await?;
+
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))")
+        .bind(dto.idempotency_key.to_string())
+        .execute(&mut *tx)
+        .await?;
+    let existing: Option<i64> =
+        sqlx::query_scalar("SELECT id FROM sale_returns WHERE idempotency_key = $1")
+            .bind(dto.idempotency_key)
+            .fetch_optional(&mut *tx)
+            .await?;
+    if let Some(id) = existing {
+        tx.rollback().await?;
+        return get_return(pool, id)
+            .await?
+            .ok_or(ReturnError::ReturnNotFound);
+    }
+
+    let plan = build_plan(&mut tx, dto.sale_id, &dto.items, true).await?;
+    if !date_is_plausible(dto.return_date, plan.sale_date, Utc::now().date_naive()) {
+        return Err(ReturnError::SaleNotReturnable(
+            "La fecha de la devolución no puede ser anterior a la venta ni futura".to_string(),
+        ));
+    }
+
+    let created_by = actor_or_system(&dto.created_by);
+    let actor = declared_actor(&dto.created_by);
+    let note = dto
+        .reason_note
+        .as_deref()
+        .map(str::trim)
+        .filter(|text| !text.is_empty());
+    let deliverer_name = dto
+        .deliverer_name
+        .as_deref()
+        .map(str::trim)
+        .filter(|text| !text.is_empty());
+
+    let return_id: i64 = sqlx::query_scalar(
+        "INSERT INTO sale_returns
+             (idempotency_key, sale_id, route_id, deliverer_id, deliverer_name, return_date,
+              reason_code, reason_note, total_value, total_tax, total_units, created_by)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+         RETURNING id",
+    )
+    .bind(dto.idempotency_key)
+    .bind(plan.sale_id)
+    .bind(dto.route_id)
+    .bind(dto.deliverer_id)
+    .bind(deliverer_name)
+    .bind(dto.return_date)
+    .bind(dto.reason_code.code())
+    .bind(note)
+    .bind(plan.total_value)
+    .bind(plan.total_tax)
+    .bind(plan.total_units as i32)
+    .bind(&created_by)
+    .fetch_one(&mut *tx)
+    .await?;
+
+    let stock_note = format!("Devolución #{return_id} de venta #{}", plan.sale_id);
+    for line in &plan.lines {
+        sqlx::query(
+            "INSERT INTO sale_return_items
+                 (return_id, sale_item_id, variant_id, quantity, destination, value, tax)
+             VALUES ($1, $2, $3, $4, $5, $6, $7)",
+        )
+        .bind(return_id)
+        .bind(line.sale_item_id)
+        .bind(line.variant_id)
+        .bind(line.quantity)
+        .bind(line.destination.code())
+        .bind(line.value)
+        .bind(line.tax)
+        .execute(&mut *tx)
+        .await?;
+
+        if line.destination == ReturnDestination::Restock {
+            inventory_repo::apply_stock_return(
+                &mut tx,
+                line.variant_id,
+                line.quantity,
+                line.unit_cost,
+                plan.sale_id,
+                &stock_note,
+                &created_by,
+            )
+            .await?;
+        }
+    }
+
+    let restocked: i64 = plan
+        .lines
+        .iter()
+        .filter(|line| line.destination == ReturnDestination::Restock)
+        .map(|line| i64::from(line.quantity))
+        .sum();
+    audit_repo::insert_event(
+        &mut tx,
+        NewAuditEvent {
+            correlation_id: Some(Uuid::new_v4()),
+            category: AuditCategory::Business,
+            module: AuditModule::Sales,
+            action: "return_create".to_string(),
+            outcome: AuditOutcome::Success,
+            actor,
+            entity_type: Some("sale_return".to_string()),
+            entity_id: Some(return_id.to_string()),
+            summary: format!("Devolución #{return_id} de la venta #{}", plan.sale_id),
+            changes: None,
+            metadata: Some(json!({
+                "sale_id": plan.sale_id,
+                "reason": dto.reason_code.code(),
+                "route_id": dto.route_id,
+                "deliverer_id": dto.deliverer_id,
+                "value": plan.total_value,
+                "tax": plan.total_tax,
+                "units": plan.total_units,
+                "units_restocked": restocked,
+                "units_wasted": plan.total_units - restocked,
+                "idempotency_key": dto.idempotency_key,
+            })),
+            error_message: None,
+        },
+    )
+    .await?;
+
+    tx.commit().await?;
+    get_return(pool, return_id)
+        .await?
+        .ok_or(ReturnError::ReturnNotFound)
+}
+
+pub async fn void_return(
+    pool: &PgPool,
+    id: i64,
+    dto: VoidReturnDto,
+) -> Result<ReturnDetail, ReturnError> {
+    let mut tx = pool.begin().await?;
+
+    let head: Option<(String, i32)> =
+        sqlx::query_as("SELECT status, sale_id FROM sale_returns WHERE id = $1 FOR UPDATE")
+            .bind(id)
+            .fetch_optional(&mut *tx)
+            .await?;
+    let (status, sale_id) = head.ok_or(ReturnError::ReturnNotFound)?;
+    if status != "confirmed" {
+        return Err(ReturnError::AlreadyVoided);
+    }
+
+    let mut items = sqlx::query_as::<_, (i32, i32, String, Option<i64>)>(
+        "SELECT i.variant_id, i.quantity, i.destination, si.unit_cost
+         FROM sale_return_items i JOIN sale_items si ON si.id = i.sale_item_id
+         WHERE i.return_id = $1 ORDER BY i.variant_id, i.id",
+    )
+    .bind(id)
+    .fetch_all(&mut *tx)
+    .await?;
+    items.retain(|(_, _, destination, _)| destination == "restock");
+
+    // Primero se comprueba todo el stock: o se revierte completo o nada.
+    let mut needed: HashMap<i32, i32> = HashMap::new();
+    for (variant_id, quantity, _, _) in &items {
+        *needed.entry(*variant_id).or_insert(0) += quantity;
+    }
+    let mut variant_ids: Vec<i32> = needed.keys().copied().collect();
+    variant_ids.sort_unstable();
+    for variant_id in variant_ids {
+        let (stock, allow_negative): (i32, bool) = sqlx::query_as(
+            "SELECT stock, allow_negative FROM product_variants WHERE id = $1 FOR UPDATE",
+        )
+        .bind(variant_id)
+        .fetch_one(&mut *tx)
+        .await?;
+        let required = needed[&variant_id];
+        if stock < required && !allow_negative {
+            return Err(ReturnError::CannotRevertStock {
+                variant_id,
+                stock,
+                needed: required,
+            });
+        }
+    }
+
+    let actor = declared_actor(&dto.performed_by);
+    let performer = actor_or_system(&dto.performed_by);
+    let stock_note = format!("Anulación de devolución #{id}");
+    for (variant_id, quantity, _, unit_cost) in &items {
+        inventory_repo::apply_stock_out(
+            &mut tx,
+            StockOutDto {
+                variant_id: *variant_id,
+                quantity: *quantity,
+                unit_cost: *unit_cost,
+                reason: None,
+                notes: Some(stock_note.clone()),
+                created_by: Some(performer.clone()),
+                sale_id: Some(sale_id),
+                idempotency_key: None,
+            },
+            MovementType::ManualOut,
+        )
+        .await?;
+    }
+
+    let updated = sqlx::query(
+        "UPDATE sale_returns
+         SET status = 'voided', voided_at = NOW(), void_reason = $2, voided_by = $3
+         WHERE id = $1 AND status = 'confirmed'",
+    )
+    .bind(id)
+    .bind(dto.reason.trim())
+    .bind(&performer)
+    .execute(&mut *tx)
+    .await?;
+    if updated.rows_affected() != 1 {
+        return Err(ReturnError::AlreadyVoided);
+    }
+
+    audit_repo::insert_event(
+        &mut tx,
+        NewAuditEvent {
+            correlation_id: Some(Uuid::new_v4()),
+            category: AuditCategory::Business,
+            module: AuditModule::Sales,
+            action: "return_void".to_string(),
+            outcome: AuditOutcome::Success,
+            actor,
+            entity_type: Some("sale_return".to_string()),
+            entity_id: Some(id.to_string()),
+            summary: format!("Anulación de la devolución #{id}"),
+            changes: Some(json!({ "status": { "from": "confirmed", "to": "voided" } })),
+            metadata: Some(json!({
+                "sale_id": sale_id,
+                "reason": dto.reason.trim(),
+                "units_reverted": items.iter().map(|item| i64::from(item.1)).sum::<i64>(),
+            })),
+            error_message: None,
+        },
+    )
+    .await?;
+
+    tx.commit().await?;
+    get_return(pool, id)
+        .await?
+        .ok_or(ReturnError::ReturnNotFound)
+}
+
+pub async fn get_return(pool: &PgPool, id: i64) -> Result<Option<ReturnDetail>, sqlx::Error> {
+    let header = sqlx::query_as::<_, SaleReturn>(&format!("{RETURN_SELECT} WHERE r.id = $1"))
+        .bind(id)
+        .fetch_optional(pool)
+        .await?;
+    let Some(header) = header else {
+        return Ok(None);
+    };
+    let items = sqlx::query_as::<_, SaleReturnItem>(
+        "SELECT i.id, i.sale_item_id, i.variant_id, i.quantity, i.destination, i.value, i.tax,
+                p.name AS product_name, v.sku, COALESCE(v.attributes, '{}'::jsonb) AS attributes
+         FROM sale_return_items i
+         JOIN product_variants v ON v.id = i.variant_id
+         JOIN products p ON p.id = v.product_id
+         WHERE i.return_id = $1 ORDER BY i.id",
+    )
+    .bind(id)
+    .fetch_all(pool)
+    .await?;
+    Ok(Some(ReturnDetail { header, items }))
+}
+
+const FILTER_SQL: &str = r#"
+    WHERE ($1::date IS NULL OR r.return_date >= $1)
+      AND ($2::date IS NULL OR r.return_date <= $2)
+      AND ($3::uuid IS NULL OR r.route_id = $3)
+      AND ($4::uuid IS NULL OR r.deliverer_id = $4)
+      AND ($5::text IS NULL OR r.reason_code = $5)
+      AND ($6::int IS NULL OR r.sale_id = $6)
+      AND ($7::text IS NULL OR r.status = $7)
+"#;
+
+pub async fn list_returns(
+    pool: &PgPool,
+    filter: &ReturnFilterDto,
+    page: i64,
+    page_size: i64,
+) -> Result<(Vec<SaleReturn>, i64, ReturnTotals), sqlx::Error> {
+    let reason = filter.reason_code.map(|reason| reason.code());
+    let data = sqlx::query_as::<_, SaleReturn>(&format!(
+        "{RETURN_SELECT} {FILTER_SQL} ORDER BY r.return_date DESC, r.id DESC LIMIT $8 OFFSET $9"
+    ))
+    .bind(filter.date_from)
+    .bind(filter.date_to)
+    .bind(filter.route_id)
+    .bind(filter.deliverer_id)
+    .bind(reason)
+    .bind(filter.sale_id)
+    .bind(filter.status.as_deref())
+    .bind(page_size)
+    .bind((page - 1) * page_size)
+    .fetch_all(pool)
+    .await?;
+
+    let total: i64 =
+        sqlx::query_scalar(&format!("SELECT COUNT(*) FROM sale_returns r {FILTER_SQL}"))
+            .bind(filter.date_from)
+            .bind(filter.date_to)
+            .bind(filter.route_id)
+            .bind(filter.deliverer_id)
+            .bind(reason)
+            .bind(filter.sale_id)
+            .bind(filter.status.as_deref())
+            .fetch_one(pool)
+            .await?;
+
+    let (count, units, value, tax): (i64, i64, i64, i64) = sqlx::query_as(&format!(
+        "SELECT COUNT(*), COALESCE(SUM(r.total_units), 0)::BIGINT,
+                COALESCE(SUM(r.total_value), 0)::BIGINT, COALESCE(SUM(r.total_tax), 0)::BIGINT
+         FROM sale_returns r {FILTER_SQL} AND r.status = 'confirmed'"
+    ))
+    .bind(filter.date_from)
+    .bind(filter.date_to)
+    .bind(filter.route_id)
+    .bind(filter.deliverer_id)
+    .bind(reason)
+    .bind(filter.sale_id)
+    .bind(filter.status.as_deref())
+    .fetch_one(pool)
+    .await?;
+
+    Ok((
+        data,
+        total,
+        ReturnTotals {
+            count,
+            units,
+            value,
+            tax,
+        },
+    ))
+}
+
+pub async fn get_returnable_sale(
+    pool: &PgPool,
+    sale_id: i32,
+) -> Result<Option<ReturnableSale>, sqlx::Error> {
+    let head = sqlx::query_as::<
+        _,
+        (
+            Option<i32>,
+            Option<String>,
+            DateTime<Utc>,
+            i64,
+            String,
+            bool,
+        ),
+    >(
+        "SELECT s.customer_id, c.name, s.created_at, s.total, s.status::TEXT, s.gross_semantics
+         FROM sales s LEFT JOIN customers c ON c.id = s.customer_id WHERE s.id = $1",
+    )
+    .bind(sale_id)
+    .fetch_optional(pool)
+    .await?;
+    let Some((customer_id, customer_name, created_at, total, status, gross)) = head else {
+        return Ok(None);
+    };
+
+    let items = sqlx::query_as::<_, ReturnableItem>(
+        "SELECT si.id AS sale_item_id, si.variant_id, p.name AS product_name, v.sku,
+                COALESCE(v.attributes, '{}'::jsonb) AS attributes,
+                si.quantity AS sold,
+                COALESCE(ret.q, 0)::INT AS returned,
+                (si.quantity - COALESCE(ret.q, 0))::INT AS available
+         FROM sale_items si
+         JOIN product_variants v ON v.id = si.variant_id
+         JOIN products p ON p.id = v.product_id
+         LEFT JOIN (
+             SELECT i.sale_item_id, SUM(i.quantity) AS q
+             FROM sale_return_items i JOIN sale_returns r ON r.id = i.return_id
+             WHERE r.status = 'confirmed' GROUP BY i.sale_item_id
+         ) ret ON ret.sale_item_id = si.id
+         WHERE si.sale_id = $1 ORDER BY si.id",
+    )
+    .bind(sale_id)
+    .fetch_all(pool)
+    .await?;
+
+    let blocked_reason = if status != "completed" {
+        Some("La venta está anulada o ya fue devuelta por completo".to_string())
+    } else if !gross {
+        Some("Esta venta es de una versión anterior y no admite devolución por ítems".to_string())
+    } else if items.iter().all(|item| item.available <= 0) {
+        Some("Todos los productos de esta venta ya fueron devueltos".to_string())
+    } else {
+        None
+    };
+    Ok(Some(ReturnableSale {
+        sale_id,
+        customer_id,
+        customer_name,
+        created_at,
+        total,
+        status,
+        returnable: blocked_reason.is_none(),
+        blocked_reason,
+        items,
+    }))
+}
+
+pub async fn devoluciones_del_periodo(
+    pool: &PgPool,
+    persona: Uuid,
+    desde: NaiveDate,
+    hasta: NaiveDate,
+) -> Result<DevolucionesDelPeriodo, sqlx::Error> {
+    let (value, tax, units, count): (i64, i64, i64, i64) = sqlx::query_as(
+        "SELECT COALESCE(SUM(total_value), 0)::BIGINT, COALESCE(SUM(total_tax), 0)::BIGINT,
+                COALESCE(SUM(total_units), 0)::BIGINT, COUNT(*)
+         FROM sale_returns
+         WHERE status = 'confirmed' AND deliverer_id = $1
+           AND return_date BETWEEN $2 AND $3",
+    )
+    .bind(persona)
+    .bind(desde)
+    .bind(hasta)
+    .fetch_one(pool)
+    .await?;
+    Ok(DevolucionesDelPeriodo {
+        persona,
+        desde,
+        hasta,
+        total_value: value,
+        total_tax: tax,
+        total_units: units,
+        return_count: count,
+    })
+}
+
+/// ¿La venta tiene devoluciones confirmadas? Lo usa `void_sale` para no
+/// reponer dos veces el mismo stock.
+pub async fn sale_has_confirmed_returns(
+    conn: &mut PgConnection,
+    sale_id: i32,
+) -> Result<bool, sqlx::Error> {
+    sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM sale_returns WHERE sale_id = $1 AND status = 'confirmed')",
+    )
+    .bind(sale_id)
+    .fetch_one(&mut *conn)
+    .await
+}

@@ -1,6 +1,7 @@
 export const NAVIGATION_SHORTCUTS = [
   { path: '/inventory', label: 'Inventario' },
   { path: '/sales-history', label: 'Historial ventas' },
+  { path: '/returns', label: 'Devoluciones' },
   { path: '/customers', label: 'Clientes' },
   { path: '/debts', label: 'Deudas' },
   { path: '/suppliers', label: 'Proveedores' },

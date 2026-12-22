@@ -7,6 +7,7 @@ a mano al actualizar, MENOR para funciones nuevas, PARCHE para correcciones. Las
 
 ## [Sin publicar]
 ### Agregado
+- Devoluciones: nueva pantalla para devolver productos de una venta (por ruta/entregador, motivo y destino «vuelve al stock» o «merma»), con valor calculado con el mismo descuento e IVA de la venta, lista con filtros y totales, exportación a CSV y PDF, anulación controlada y función `devoluciones_del_periodo` para que la nómina descuente devoluciones. Migración 063.
 - Trabajadores → Cierre semanal: tabla por día (lunes a domingo) por vendedor o de todo el equipo, con total, comparación con la semana anterior, avisos de jornadas por importar o pendientes, y exportación a PDF y CSV (Excel). Solo lectura.
 
 ## [0.1.4] — sin publicar todavía (candidata: etiqueta rutas-pc-v0.1.4)
