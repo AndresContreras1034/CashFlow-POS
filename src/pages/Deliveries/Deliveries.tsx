@@ -14,9 +14,13 @@ import {
 } from '../../utils/deliveries';
 import { askConfirm } from '../../utils/confirm';
 import { formatMoney } from '../../utils/format';
+import { listDeliveryResults, type DeliveryResult } from '../../services/agenda.service';
+import AgendaTab from './AgendaTab';
+import { ResultBadge } from './ResultBadge';
 import './Deliveries.css';
+import './Agenda.css';
 
-type Tab = 'week' | 'routes' | 'drivers';
+type Tab = 'week' | 'agenda' | 'routes' | 'drivers';
 
 const errorText = (error: unknown): string =>
   typeof error === 'string' ? error : error instanceof Error ? error.message : 'No se pudo completar la acción.';
@@ -39,7 +43,7 @@ export default function Deliveries() {
         <p>Rutas de entrega por día de la semana, entregadores y las ventas que se llevan cada día.</p>
       </header>
       <nav className="deliveries-tabs" aria-label="Secciones de entregas">
-        {([['week', 'Entregas de la semana'], ['routes', 'Rutas por día'], ['drivers', 'Entregadores']] as const).map(
+        {([['week', 'Entregas de la semana'], ['agenda', 'Agenda'], ['routes', 'Rutas por día'], ['drivers', 'Entregadores']] as const).map(
           ([id, label]) => (
             <button
               key={id}
@@ -54,6 +58,7 @@ export default function Deliveries() {
         )}
       </nav>
       {tab === 'week' && <WeekTab />}
+      {tab === 'agenda' && <AgendaTab />}
       {tab === 'routes' && <RoutesTab />}
       {tab === 'drivers' && <DriversTab />}
     </div>
@@ -377,13 +382,17 @@ function WeekTab() {
   const [plan, setPlan] = useState<WeekPlan | null>(null);
   const [routes, setRoutes] = useState<DeliveryRoute[]>([]);
   const [pendingSales, setPendingSales] = useState<SaleForDelivery[]>([]);
+  const [results, setResults] = useState<Map<number, DeliveryResult>>(new Map());
   const [error, setError] = useState<string | null>(null);
   const [assign, setAssign] = useState<{ saleId: number; weekday: number; routeId: string } | null>(null);
 
   const load = useCallback(async () => {
     try {
-      const [p, r, s] = await Promise.all([getWeeklyDeliveries(monday), listDeliveryRoutes(), listSalesForDelivery(true)]);
+      const [p, r, s, res] = await Promise.all([
+        getWeeklyDeliveries(monday), listDeliveryRoutes(), listSalesForDelivery(true), listDeliveryResults(monday),
+      ]);
       setPlan(p); setRoutes(r); setPendingSales(s);
+      setResults(new Map(res.map(item => [item.sale_id, item])));
       setError(null);
     } catch (e) {
       setError(errorText(e));
@@ -438,6 +447,7 @@ function WeekTab() {
                     {route.sales.map(sale => (
                       <li key={sale.sale_id}>
                         #{sale.sale_id} {sale.customer_name ?? 'Sin cliente'} · {formatMoney(sale.total)}
+                        <ResultBadge result={results.get(sale.sale_id)} />
                         <button type="button" className="btn" onClick={() => void save(sale.sale_id, null, null)}>Quitar entrega</button>
                       </li>
                     ))}

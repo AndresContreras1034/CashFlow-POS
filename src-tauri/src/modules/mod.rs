@@ -1,3 +1,4 @@
+pub mod agenda;
 pub mod audit;
 pub mod auth;
 pub mod backup;
