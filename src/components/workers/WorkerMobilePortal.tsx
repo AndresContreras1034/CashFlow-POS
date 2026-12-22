@@ -31,6 +31,7 @@ import { Icon } from '../../training/icons';
 import { countReports, getPendingSummary, listReports, listSales, saveReports } from '../../services/mobileApp.service';
 import { MobileBackupCard } from './MobileBackupCard';
 import { exportName, unusedName } from '../../utils/exportName';
+import { EmptyState } from '../ui/EmptyState';
 import './WorkerMobilePortal.css';
 
 const storeCount = (count: number) => `${count} ${count === 1 ? 'tienda' : 'tiendas'}`;
@@ -436,11 +437,9 @@ export default function WorkerMobilePortal() {
             <p>Encuentra un punto de tu ruta y consulta su ubicación.</p>
           </header>
           {assignedStores.length === 0 ? (
-            <div className="worker-portal-empty" role="status">
-              <strong>Aún no tienes tiendas en tu ruta</strong>
-              <span>Crea la primera desde la pestaña Visitas con “+ Crear tienda”; luego aparecerá aquí con su mapa.</span>
+            <EmptyState className="worker-portal-empty" role="status" icon="🏪" title="Aún no tienes tiendas en tu ruta" hint="Crea la primera desde la pestaña Visitas con “+ Crear tienda”; luego aparecerá aquí con su mapa.">
               <Link className="worker-portal-reset-filters" to="/worker-report">Ir a Visitas</Link>
-            </div>
+            </EmptyState>
           ) : (
             <>
               <div className="worker-portal-store-overview">
@@ -655,7 +654,7 @@ export default function WorkerMobilePortal() {
             </section>
           )}
           {assignedStores.length === 0 ? (
-            <p className="worker-portal-empty">Todavía no tienes tiendas. Crea una con «+ Crear tienda».</p>
+            <EmptyState className="worker-portal-empty" icon="🏪" hint="Todavía no tienes tiendas. Crea una con «+ Crear tienda»." />
           ) : (
             <section className="worker-portal-card">
               <form className="worker-portal-report-form" onSubmit={submitReport}>

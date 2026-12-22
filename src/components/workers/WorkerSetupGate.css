@@ -85,3 +85,10 @@
   .worker-setup img { width: 72px; }
   .worker-setup h1 { font-size: 20px; }
 }
+
+/* Pulido: foco visible, pulsado y error legible al sol. */
+.worker-setup input:focus-visible { outline: 3px solid var(--accent); outline-offset: 1px; border-color: var(--accent); }
+.worker-setup button:not(:disabled):active { transform: scale(0.98); }
+.worker-setup button:disabled { opacity: 0.55; }
+.worker-setup button { transition: transform 150ms ease; }
+.worker-setup p[role="alert"] { padding: 10px 12px; border-radius: 12px; background: var(--danger-dim); font-weight: 600; }

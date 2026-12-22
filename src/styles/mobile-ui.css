@@ -1,0 +1,111 @@
+/* Pulido de UI del vendedor (celular). Se importa después de mobile-base.css.
+   Solo bajo html.is-mobile-app, sin blur, sin sombras grandes y sin animar layout:
+   únicamente transform/opacity para que vaya fluido en gama baja.
+   No toca barras de navegación ni pestañas (otro frente). */
+
+/* Dinero y cifras: alineadas y del mismo ancho. */
+html.is-mobile-app :is(.num, .sales-total-value, .sales-history-stat strong, [class*="amount"], [class*="price"], [class*="total"]) {
+  font-variant-numeric: tabular-nums;
+}
+.num { text-align: right; white-space: nowrap; }
+
+/* Pulsado: respuesta inmediata y sutil en todo lo tocable. */
+html.is-mobile-app :is(button, .btn, [role="button"], summary):not(:disabled) {
+  transition: transform var(--ui-motion) var(--ui-ease), background-color var(--ui-motion) var(--ui-ease);
+}
+html.is-mobile-app :is(button, .btn, [role="button"], summary):not(:disabled):active {
+  transform: scale(0.97);
+}
+html.is-mobile-app :is(button, .btn, a, summary, input, select, textarea):focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Botones principales grandes: Vender/Cobrar y registro. */
+html.is-mobile-app :is(.btn-primary, .sales-confirm-btn, .workers-button--primary) {
+  min-height: var(--tap-primary);
+  border-radius: var(--ui-radius-control);
+  font-size: var(--fs-md);
+  font-weight: 700;
+  justify-content: center;
+}
+html.is-mobile-app .btn:disabled { opacity: 0.55; }
+
+/* Tarjetas y listas más limpias. */
+html.is-mobile-app :is(.workers-panel, .workers-profile-card, .worker-portal-card, .sales-history-card) {
+  border-radius: var(--ui-radius-card);
+  box-shadow: var(--ui-shadow-card);
+}
+
+/* Entrada de pantalla: ≤200 ms, solo opacidad y transform. */
+@keyframes ui-enter { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+html.is-mobile-app :is(.inv-page, .sales-page, .sales-history-page) { animation: ui-enter 180ms var(--ui-ease) both; }
+
+/* Avisos: abajo, anchos, legibles al sol, con aparición vertical. */
+html.is-mobile-app .toast {
+  min-width: 0;
+  max-width: none;
+  width: 100%;
+  min-height: 48px;
+  border-radius: var(--ui-radius-control);
+  box-shadow: var(--ui-shadow-raised);
+  animation: ui-enter var(--ui-motion) var(--ui-ease);
+}
+html.is-mobile-app .toast-msg { font-size: var(--fs-md); font-weight: 600; }
+html.is-mobile-app .toast-dismiss { min-width: var(--tap-min); min-height: var(--tap-min); font-size: 22px; }
+
+/* Esqueletos y estados vacíos compartidos (componentes Skeleton y EmptyState). */
+.ui-skeleton { display: grid; gap: var(--space-2); padding: var(--space-3); }
+.ui-skeleton__row {
+  height: 64px;
+  border-radius: var(--ui-radius-control);
+  background: linear-gradient(90deg, var(--ui-skeleton-a) 25%, var(--ui-skeleton-b) 50%, var(--ui-skeleton-a) 75%);
+  background-size: 200% 100%;
+  animation: ui-shimmer 1.2s linear infinite;
+}
+@keyframes ui-shimmer { to { background-position: -200% 0; } }
+
+.ui-empty {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-2);
+  padding: var(--space-5) var(--space-4);
+  text-align: center;
+  color: var(--text-secondary);
+}
+.ui-empty__icon { font-size: 36px; line-height: 1; opacity: 0.6; }
+.ui-empty__title { color: var(--text-primary); font-size: var(--fs-md); font-weight: 700; }
+.ui-empty__hint { font-size: var(--fs-sm); max-width: 32ch; }
+
+/* Quien prefiere menos movimiento, sin animaciones. */
+@media (prefers-reduced-motion: reduce) {
+  html.is-mobile-app *, html.is-mobile-app *::before, html.is-mobile-app *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+  .ui-skeleton__row { animation: none; }
+}
+
+/* Vender: Cobrar/Confirmar grande y claro. Sube especificidad sobre Sales.css (sin !important). */
+html.is-mobile-app .sales-page .sales-confirm-btn {
+  width: 100%;
+  min-height: 56px;
+  margin-top: var(--space-4);
+  font-size: var(--fs-lg);
+  letter-spacing: 0.01em;
+}
+html.is-mobile-app .sales-page .sales-confirm-btn:disabled { background: var(--text-muted); color: #fff; box-shadow: none; }
+
+/* Carrito: precios y subtotales alineados, mismo ancho de cifra. */
+html.is-mobile-app .sales-table td[data-label="Precio unit."],
+html.is-mobile-app .sales-table td[data-label="Subtotal"] {
+  font-variant-numeric: tabular-nums;
+  font-weight: 650;
+  white-space: nowrap;
+}
+@media (min-width: 769px) {
+  html.is-mobile-app .sales-table :is(th:nth-child(2), td[data-label="Precio unit."], th:last-child) { text-align: right; }
+}
+html.is-mobile-app .sales-total-row { min-height: var(--tap-primary); }
+html.is-mobile-app .sales-total-value { font-size: var(--fs-xl); }
