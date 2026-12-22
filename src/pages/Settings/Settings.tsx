@@ -18,6 +18,7 @@ import {
   type NavigationVisibility,
 } from '../../utils/shortcuts';
 import { filterSections } from '../../utils/settingsSearch';
+import { TypographySettings } from '../../components/settings/TypographySettings';
 import { APP_THEMES, applyTheme, loadSavedTheme, type AppTheme } from '../../utils/theme';
 import { applyDeveloperMode, readDeveloperMode } from '../../utils/developerMode';
 import { BackupSettingsForm } from '../../components/backup/BackupSettingsForm';
@@ -1003,6 +1004,7 @@ export const Settings: React.FC = () => {
                 </button>
               ))}
             </div>
+            <TypographySettings />
           </section>
         )}
 

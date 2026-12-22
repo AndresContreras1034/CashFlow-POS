@@ -587,6 +587,7 @@ En el calendario comercial, cada evento tiene nombre, tipo, repetición (una vez
 ### Apariencia
 
 - **Temas:** cambia los colores en este equipo.
+- **Tipografía y tamaño de letra:** en la misma sección eliges el tamaño (Pequeño 90 %, Normal, Grande 115 %, Muy grande 130 %) y la letra (Sistema, Segoe UI, Clásica con serifa, Redondeada, Monoespaciada, Alta legibilidad). Se aplica al instante, se guarda en este equipo y funciona con cualquier tema; **Restablecer** vuelve a Normal + Sistema.
 - **Menú lateral:** oculta las secciones que no usas. **Ajustes** siempre queda visible.
 - **Atajos:** pulsa **Asignar tecla** y presiona una letra, un número o de F1 a F12. No se activan mientras escribes.
 
