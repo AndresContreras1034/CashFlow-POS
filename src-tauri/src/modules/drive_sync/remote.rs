@@ -38,20 +38,22 @@ fn internal(message: impl Into<String>) -> AppError {
     AppError::Internal(message.into())
 }
 
-/// Solo HTTPS, salvo `localhost`/`127.0.0.1` (pruebas con un servidor falso).
+/// Solo HTTPS hacia el script de Google (la clave viaja en cada llamada, así que no se
+/// acepta cualquier servidor). En pruebas también `http://localhost` / `127.0.0.1`.
 fn valid_url(url: &str) -> bool {
-    let rest = if let Some(rest) = url.strip_prefix("https://") {
-        rest
-    } else if let Some(rest) = url.strip_prefix("http://") {
-        let host = rest.split(['/', ':']).next().unwrap_or_default();
-        if host != "127.0.0.1" && host != "localhost" {
-            return false;
-        }
-        rest
-    } else {
+    if url.contains(char::is_whitespace) {
         return false;
-    };
-    !rest.is_empty() && !url.contains(char::is_whitespace)
+    }
+    let host_of = |rest: &str| rest.split(['/', '?', '#']).next().unwrap_or_default().to_ascii_lowercase();
+    if let Some(rest) = url.strip_prefix("https://") {
+        return matches!(host_of(rest).as_str(), "script.google.com" | "script.googleusercontent.com");
+    }
+    #[cfg(test)]
+    if let Some(rest) = url.strip_prefix("http://") {
+        let host = rest.split(['/', ':']).next().unwrap_or_default();
+        return host == "127.0.0.1" || host == "localhost";
+    }
+    false
 }
 
 /// Un tramo de ruta: un nombre simple, sin `..`, barras ni `:`.
@@ -106,7 +108,7 @@ impl RemoteScriptTransport {
     pub fn new(url: impl Into<String>, key: impl Into<String>) -> Result<Self, AppError> {
         let (url, key) = (url.into().trim().to_string(), key.into().trim().to_string());
         if !valid_url(&url) {
-            return Err(AppError::validation("La dirección del script debe empezar por https://"));
+            return Err(AppError::validation("La dirección del script debe ser de script.google.com (https://script.google.com/macros/s/…/exec)"));
         }
         if key.is_empty() {
             return Err(AppError::validation("Falta la clave del script"));
@@ -346,11 +348,28 @@ mod tests {
     }
 
     #[test]
+    fn solo_el_host_de_google_y_la_maquina_local_en_pruebas() {
+        for bad in [
+            "https://evil.example/exec",
+            "https://script.google.com.evil.example/exec",
+            "https://evil.example/script.google.com/exec",
+            "https://script.google.com@evil.example/exec",
+            "https://script.google.com:8443/exec",
+            "https://script.google.com.evil.example",
+        ] {
+            assert!(RemoteScriptTransport::new(bad, KEY).is_err(), "{bad}");
+        }
+        for ok in ["https://script.google.com/macros/s/x/exec", "https://script.googleusercontent.com/macros/echo?user_content_key=1"] {
+            assert!(RemoteScriptTransport::new(ok, KEY).is_ok(), "{ok}");
+        }
+    }
+
+    #[test]
     fn solo_https_salvo_la_maquina_local() {
         for ok in ["https://script.google.com/macros/s/x/exec", "http://127.0.0.1:8080/exec", "http://localhost/exec"] {
             assert!(RemoteScriptTransport::new(ok, KEY).is_ok(), "{ok}");
         }
-        for bad in ["http://script.google.com/exec", "ftp://x", "script.google.com", "https://", "https://a b"] {
+        for bad in ["http://script.google.com/exec", "https://example.com/exec", "ftp://x", "script.google.com", "https://", "https://a b"] {
             assert!(RemoteScriptTransport::new(bad, KEY).is_err(), "{bad}");
         }
         assert!(RemoteScriptTransport::new("https://script.google.com/x/exec", "  ").is_err());
