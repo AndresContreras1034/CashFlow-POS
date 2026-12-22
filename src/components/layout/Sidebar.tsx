@@ -1,5 +1,7 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import { NavLink, useNavigate } from 'react-router-dom';
+import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { NavLink, useLocation, useNavigate } from 'react-router-dom';
+import { useSlidingIndicator } from '../../hooks/useSlidingIndicator';
+import { nextFocusIndex, trapTabIndex, useSidebarLayout, type SidebarLayout } from './sidebarLayout';
 import { Modal } from '../ui/Modal';
 import { useSettings } from '../../context/AppContext';
 import {
@@ -19,28 +21,112 @@ import { Notifications } from './Notifications';
 import { SyncStatusBadge } from './SyncStatusBadge';
 import './Sidebar.css';
 
-const SidebarSession: React.FC = () => {
+const FOCUSABLE = 'a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])';
+const focusables = (root: HTMLElement | null): HTMLElement[] =>
+  root ? Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE)) : [];
+
+/** Menú de usuario: se despliega como una cortina que cae, con ítems en cascada (máx. 8). */
+const SidebarUserMenu: React.FC<{ onOpenTerms: () => void }> = ({ onOpenTerms }) => {
   const { user, logout } = useAuth();
   const [busy, setBusy] = useState(false);
+  const [open, setOpen] = useState(false);
+  const menuId = useId();
+  const rootRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  const close = useCallback((restoreFocus: boolean) => {
+    setOpen(false);
+    if (restoreFocus) triggerRef.current?.focus();
+  }, []);
+
+  useEffect(() => {
+    if (!open) return undefined;
+    focusables(menuRef.current)[0]?.focus();
+    const onPointer = (event: PointerEvent) => {
+      if (rootRef.current && !rootRef.current.contains(event.target as Node)) setOpen(false);
+    };
+    document.addEventListener('pointerdown', onPointer);
+    return () => document.removeEventListener('pointerdown', onPointer);
+  }, [open]);
+
+  const onMenuKeyDown = (event: React.KeyboardEvent) => {
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      event.stopPropagation();
+      close(true);
+      return;
+    }
+    const items = focusables(menuRef.current);
+    const next = nextFocusIndex(event.key, items.indexOf(document.activeElement as HTMLElement), items.length);
+    if (next !== null) {
+      event.preventDefault();
+      items[next]?.focus();
+    }
+  };
+
+  const item = (index: number) => ({ '--i': Math.min(index, 7) }) as React.CSSProperties;
+
   return (
-    <div className="sidebar-session">
-      <span className="sidebar-session-user" title={`${user.display_name} (${user.username})`}>
-        {user.display_name}
-      </span>
+    <div className="sidebar-session" ref={rootRef}>
       <button
+        ref={triggerRef}
         type="button"
-        className="sidebar-terms-button"
-        disabled={busy}
-        onClick={() => {
-          setBusy(true);
-          void logout().finally(() => setBusy(false));
-        }}
+        className="sidebar-user-trigger"
+        aria-expanded={open}
+        aria-controls={menuId}
+        aria-haspopup="true"
+        title={`${user.display_name} (${user.username})`}
+        onClick={() => setOpen(value => !value)}
       >
-        Cerrar sesión
+        <span className="sidebar-user-avatar" aria-hidden="true">
+          {user.display_name.trim().charAt(0).toUpperCase() || '?'}
+        </span>
+        <span className="sidebar-session-user">{user.display_name}</span>
+        <svg className="sidebar-user-caret" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 15l6-6 6 6" /></svg>
       </button>
+      <div
+        id={menuId}
+        ref={menuRef}
+        className="sidebar-curtain"
+        data-open={open ? 'true' : 'false'}
+        role="group"
+        aria-label="Menú de usuario"
+        hidden={!open}
+        onKeyDown={onMenuKeyDown}
+      >
+        <button
+          type="button"
+          className="sidebar-curtain-item"
+          style={item(0)}
+          disabled={busy}
+          onClick={() => {
+            setBusy(true);
+            void logout().finally(() => setBusy(false));
+          }}
+        >
+          Cerrar sesión
+        </button>
+        <button
+          type="button"
+          className="sidebar-curtain-item"
+          style={item(1)}
+          onClick={() => {
+            close(false);
+            onOpenTerms();
+          }}
+        >
+          Términos y condiciones
+        </button>
+        <a className="sidebar-curtain-item" style={item(2)} href="tel:+573012249460">
+          Contacto: 301 224 9460
+        </a>
+      </div>
     </div>
   );
 };
+
+
 
 /** Componente aparte: así el reloj no redibuja todo el menú cada segundo. */
 const SidebarClock: React.FC<{ timezone: string }> = ({ timezone }) => {
@@ -98,10 +184,16 @@ const SidebarClock: React.FC<{ timezone: string }> = ({ timezone }) => {
   );
 };
 
-export const Sidebar: React.FC = () => {
+export const Sidebar: React.FC<{ layout?: SidebarLayout }> = ({ layout }) => {
+  const ownLayout = useSidebarLayout();
+  const { narrow, collapsed, drawerOpen, toggle, closeDrawer } = layout ?? ownLayout;
+  const panelRef = useRef<HTMLDivElement>(null);
+  const menuButtonRef = useRef<HTMLButtonElement>(null);
+  const wasOpen = useRef(false);
   const [termsOpen, setTermsOpen] = useState(false);
   const { settings } = useSettings();
   const navigate = useNavigate();
+  const { pathname } = useLocation();
   const [shortcuts, setShortcuts] = useState(() => {
     try {
       return readNavigationShortcuts();
@@ -165,8 +257,91 @@ export const Sidebar: React.FC = () => {
     return () => window.removeEventListener('keydown', handleShortcut);
   }, [navigate, shortcuts]);
 
+  const navRef = useSlidingIndicator<HTMLElement>(`${pathname}|${Object.keys(navigationVisibility).length}|${collapsed}`);
+  const panelClosed = narrow && !drawerOpen;
+
+  // Cajón: se cierra al navegar; el foco entra al abrir y vuelve al botón al cerrar.
+  useEffect(() => {
+    if (narrow) closeDrawer();
+  }, [pathname, narrow, closeDrawer]);
+
+  useEffect(() => {
+    if (drawerOpen) {
+      focusables(panelRef.current)[0]?.focus();
+    } else if (wasOpen.current) {
+      menuButtonRef.current?.focus();
+    }
+    wasOpen.current = drawerOpen;
+  }, [drawerOpen]);
+
+  const onPanelKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    if (!narrow || !drawerOpen) return;
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      closeDrawer();
+      return;
+    }
+    if (event.key === 'Tab') {
+      const items = focusables(panelRef.current);
+      const target = trapTabIndex(event.shiftKey, items.indexOf(document.activeElement as HTMLElement), items.length);
+      if (target !== null) {
+        event.preventDefault();
+        items[target]?.focus();
+      }
+    }
+  };
+
+  const onNavKeyDown = (event: React.KeyboardEvent<HTMLElement>) => {
+    const links = Array.from(event.currentTarget.querySelectorAll<HTMLElement>('a[href]'));
+    const next = nextFocusIndex(event.key, links.indexOf(document.activeElement as HTMLElement), links.length);
+    if (next !== null) {
+      event.preventDefault();
+      links[next]?.focus();
+    }
+  };
+
+  const toggleLabel = narrow ? 'Cerrar menú' : collapsed ? 'Expandir menú' : 'Contraer menú';
+
   return (
-    <aside className="sidebar">
+    <aside
+      className="sidebar"
+      data-collapsed={!narrow && collapsed ? 'true' : 'false'}
+      data-narrow={narrow ? 'true' : 'false'}
+      data-open={drawerOpen ? 'true' : 'false'}
+    >
+      {narrow && (
+        <button
+          ref={menuButtonRef}
+          type="button"
+          className="sidebar-menu-button"
+          aria-label="Abrir menú"
+          aria-expanded={drawerOpen}
+          aria-controls="sidebar-panel"
+          onClick={toggle}
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" /></svg>
+        </button>
+      )}
+      <div
+        id="sidebar-panel"
+        ref={panelRef}
+        className="sidebar-panel"
+        onKeyDown={onPanelKeyDown}
+        {...(panelClosed ? { inert: true } : {})}
+      >
+      <button
+        type="button"
+        className="sidebar-toggle"
+        aria-label={toggleLabel}
+        aria-expanded={narrow ? drawerOpen : !collapsed}
+        aria-controls="sidebar-panel"
+        title={toggleLabel}
+        onClick={toggle}
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d={narrow ? 'M6 6l12 12M18 6L6 18' : 'M15 6l-6 6 6 6'} />
+        </svg>
+      </button>
       <div className="sidebar-logo">
         <img
           className="sidebar-logo-image"
@@ -177,11 +352,12 @@ export const Sidebar: React.FC = () => {
       <SidebarClock timezone={settings.timezone} />
       <Notifications />
 
-      <nav className="sidebar-nav">
+      <nav ref={navRef} className="sidebar-nav" aria-label="Navegación principal" onKeyDown={onNavKeyDown}>
         {NAVIGATION_SHORTCUTS.filter(item => navigationVisibility[item.path] !== false).map(item => (
           <NavLink
             key={item.path}
             to={item.path}
+            title={collapsed ? item.label : undefined}
             className={({ isActive }) =>
               `sidebar-link ${isActive ? 'sidebar-link--active' : ''}`
             }
@@ -195,6 +371,7 @@ export const Sidebar: React.FC = () => {
         ))}
         <NavLink
           to="/training"
+          title={collapsed ? 'Capacitación' : undefined}
           className={({ isActive }) => `sidebar-link ${isActive ? 'sidebar-link--active' : ''}`}
         >
           <NavIcon path="/training" />
@@ -206,22 +383,13 @@ export const Sidebar: React.FC = () => {
       <BackupStatusBadge />
 
       <footer className="sidebar-footer">
-        <SidebarSession />
+        <SidebarUserMenu onOpenTerms={() => setTermsOpen(true)} />
         <span className="sidebar-footer-credit">Desarrollado por <strong>AFCM</strong></span>
-        <a className="sidebar-footer-contact" href="tel:+573012249460">
-          Contacto: 301 224 9460
-        </a>
         <div className="sidebar-footer-row">
           <span className="sidebar-footer-version">Versión 1.12</span>
-          <button
-            type="button"
-            className="sidebar-terms-button"
-            onClick={() => setTermsOpen(true)}
-          >
-            Términos
-          </button>
         </div>
       </footer>
+      </div>
 
       {termsOpen && (
         <Modal title="Términos y condiciones de licencia" onClose={() => setTermsOpen(false)} width={720}>

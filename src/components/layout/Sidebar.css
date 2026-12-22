@@ -185,3 +185,266 @@
   .sidebar-link { min-height: 33px; padding-block: 5px; }
   .sidebar-footer-credit { display: none; }
 }
+
+/* ── Píldora líquida + barra «push» + cortina ──
+   .sidebar es el hueco en el layout (ancho instantáneo; el contenido se anima con
+   transform en AppLayout). .sidebar-panel es la píldora flotante de cristal.
+   El indicador activo es el ::before de .sidebar-nav (useSlidingIndicator). */
+.sidebar {
+  position: relative;
+  width: calc(var(--sidebar-width) + 10px);
+  min-width: calc(var(--sidebar-width) + 10px);
+  height: 100vh;
+  height: 100dvh;
+  border: 0;
+  background: transparent;
+  overflow: visible;
+  display: block;
+  z-index: 20;
+}
+.sidebar[data-collapsed='true'] { width: 88px; min-width: 88px; }
+
+.sidebar-panel {
+  position: absolute;
+  top: 10px;
+  bottom: 10px;
+  left: 10px;
+  width: var(--sidebar-width);
+  display: flex;
+  flex-direction: column;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 28px;
+  background: var(--sidebar-bg);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.22), 0 2px 6px rgba(0, 0, 0, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+  transition: width 300ms cubic-bezier(0.32, 0.72, 0, 1);
+}
+.sidebar-panel::before {
+  /* Cristal: el desenfoque vive en un pseudo-elemento (no crea bloque contenedor para
+     descendientes fijos) y nunca se anima. */
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: color-mix(in srgb, var(--sidebar-bg) 90%, transparent);
+  pointer-events: none;
+}
+@supports ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
+  .sidebar-panel::before {
+    -webkit-backdrop-filter: blur(18px) saturate(1.4);
+    backdrop-filter: blur(18px) saturate(1.4);
+  }
+}
+.sidebar-panel { isolation: isolate; }
+.sidebar[data-collapsed='true'] .sidebar-panel { width: 66px; }
+.sidebar-logo { border-bottom-color: rgba(255, 255, 255, 0.12); border-radius: 28px 28px 0 0; }
+.sidebar-footer { border-top-color: rgba(255, 255, 255, 0.12); position: relative; }
+
+/* Botón de contraer / cerrar */
+.sidebar-toggle {
+  position: absolute;
+  top: 12px;
+  right: 10px;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+  color: #fff;
+  cursor: pointer;
+}
+.sidebar-toggle svg, .sidebar-menu-button svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.sidebar-toggle:hover { background: rgba(255, 255, 255, 0.22); }
+.sidebar-toggle:focus-visible, .sidebar-menu-button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; box-shadow: 0 0 0 4px rgba(0, 0, 0, 0.35); }
+.sidebar[data-collapsed='true'] .sidebar-toggle svg { transform: rotate(180deg); }
+.sidebar[data-collapsed='true'] .sidebar-toggle { right: 17px; top: 10px; }
+
+/* Navegación */
+.sidebar-nav { position: relative; isolation: isolate; scrollbar-width: thin; }
+.sidebar-nav::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 0;
+  width: var(--pill-w, 0px);
+  height: var(--pill-h, 0px);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.95);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25), inset 0 1px 0 #fff;
+  transform: translate(var(--pill-x, 0px), var(--pill-y, 0px));
+  opacity: 0;
+  pointer-events: none;
+}
+.sidebar-nav[data-pill-visible='true']::before { opacity: 1; }
+.sidebar-nav[data-pill-ready='true']::before {
+  transition:
+    transform var(--pill-ms, 280ms) var(--pill-ease, ease),
+    width var(--pill-ms, 280ms) var(--pill-ease, ease),
+    height var(--pill-ms, 280ms) var(--pill-ease, ease),
+    opacity 150ms ease;
+}
+.sidebar-link {
+  z-index: 1;
+  min-height: 40px;
+  border-radius: 999px;
+  transition: color var(--pill-ms, 280ms) ease, background 150ms ease;
+}
+.sidebar-link:hover { background: rgba(255, 255, 255, 0.1); }
+.sidebar-link--active,
+.sidebar-link--active:hover { background: transparent; color: #1f2937; font-weight: 700; }
+.sidebar-nav:not([data-pill-visible='true']) .sidebar-link--active { background: #fff; }
+.sidebar-link:focus-visible { outline: 2px solid #fff; outline-offset: 2px; box-shadow: 0 0 0 4px rgba(0, 0, 0, 0.35); }
+.sidebar-link--active .sidebar-link-key { opacity: 0.7; }
+
+/* Modo colapsado (solo iconos) */
+.sidebar[data-collapsed='true'] .sidebar-link { justify-content: center; padding-inline: 0; }
+.sidebar[data-collapsed='true'] .sidebar-link-label,
+.sidebar[data-collapsed='true'] .sidebar-link-key,
+.sidebar[data-collapsed='true'] .sidebar-date,
+.sidebar[data-collapsed='true'] .sidebar-clock,
+.sidebar[data-collapsed='true'] .sidebar-footer-credit,
+.sidebar[data-collapsed='true'] .sidebar-footer-version,
+.sidebar[data-collapsed='true'] .sidebar-session-user,
+.sidebar[data-collapsed='true'] .sidebar-user-caret,
+.sidebar[data-collapsed='true'] .notifications-button > span:not(.notifications-badge) { display: none; }
+.sidebar[data-collapsed='true'] .sidebar-logo { padding: 52px 6px 8px; }
+.sidebar[data-collapsed='true'] .sidebar-logo-image { display: none; }
+.sidebar[data-collapsed='true'] .notifications { padding-inline: 8px; }
+.sidebar[data-collapsed='true'] .notifications-button { justify-content: center; padding-inline: 0; }
+.sidebar[data-collapsed='true'] .backup-badge-btn { justify-content: center; gap: 0; font-size: 0; padding-inline: 0; }
+.sidebar[data-collapsed='true'] .sidebar-footer { padding-inline: 8px; align-items: center; }
+
+/* Menú de usuario y cortina */
+.sidebar-session { position: relative; }
+.sidebar-user-trigger {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 40px;
+  padding: 4px 10px 4px 4px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+.sidebar-user-trigger:hover { background: rgba(255, 255, 255, 0.16); }
+.sidebar-user-trigger:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.sidebar-user-avatar { display: grid; flex-shrink: 0; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: #fff; color: #1f2937; font-weight: 800; }
+.sidebar-session-user { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.sidebar-user-caret { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; transition: transform 300ms ease; }
+.sidebar-user-trigger[aria-expanded='true'] .sidebar-user-caret { transform: rotate(180deg); }
+
+.sidebar-curtain {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 0;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: max(100%, 220px);
+  padding: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 20px;
+  background: var(--sidebar-bg);
+  box-shadow: 0 16px 36px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.2);
+  transform-origin: top center;
+}
+.sidebar-curtain[hidden] { display: none; }
+.sidebar-curtain[data-open='true'] { animation: sidebar-curtain-drop 300ms cubic-bezier(0.32, 0.72, 0, 1) both; }
+.sidebar-curtain[data-open='true'] > .sidebar-curtain-item {
+  animation: sidebar-curtain-item 260ms cubic-bezier(0.32, 0.72, 0, 1) both;
+  animation-delay: calc(60ms + var(--i, 0) * 35ms);
+}
+@keyframes sidebar-curtain-drop {
+  from { clip-path: inset(0 0 100% 0 round 20px); transform: translateY(-8px); opacity: 0.4; }
+  to { clip-path: inset(0 0 0 0 round 20px); transform: none; opacity: 1; }
+}
+@keyframes sidebar-curtain-item { from { opacity: 0; transform: translateY(-6px); } }
+.sidebar-curtain-item {
+  display: flex;
+  align-items: center;
+  min-height: 40px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.92);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+.sidebar-curtain-item:hover:not(:disabled) { background: rgba(255, 255, 255, 0.14); color: #fff; }
+.sidebar-curtain-item:focus-visible { outline: 2px solid #fff; outline-offset: -2px; }
+.sidebar-curtain-item:disabled { opacity: 0.55; cursor: progress; }
+
+/* Botón de menú (solo modo cajón) */
+.sidebar-menu-button {
+  position: fixed;
+  top: 10px;
+  left: 10px;
+  z-index: 25;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 999px;
+  background: var(--sidebar-bg);
+  color: #fff;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.25);
+  cursor: pointer;
+}
+
+@media (max-height: 760px) {
+  .sidebar-link { min-height: 36px; padding-block: 4px; }
+}
+@media (pointer: coarse) {
+  .sidebar-link, .sidebar-user-trigger, .sidebar-curtain-item { min-height: 44px; }
+  .sidebar-toggle { width: 40px; height: 40px; }
+}
+
+/* Modo cajón: el hueco no ocupa espacio; la píldora entra desde la izquierda. */
+@media (max-width: 899px) {
+  .sidebar, .sidebar[data-collapsed='true'] { position: static; width: 0; min-width: 0; height: 0; }
+  .sidebar-panel, .sidebar[data-collapsed='true'] .sidebar-panel {
+    position: fixed;
+    top: 10px;
+    bottom: 10px;
+    left: 10px;
+    z-index: 40;
+    width: var(--sidebar-width);
+    transform: translateX(calc(-100% - 24px));
+    visibility: hidden;
+    transition: transform 300ms cubic-bezier(0.32, 0.72, 0, 1), visibility 0s linear 300ms;
+  }
+  .sidebar[data-open='true'] .sidebar-panel { transform: none; visibility: visible; transition-delay: 0s; }
+  .sidebar-panel::before { display: block; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sidebar-panel,
+  .sidebar-nav::before,
+  .sidebar-nav[data-pill-ready='true']::before,
+  .sidebar-link,
+  .sidebar-user-caret { transition: none; }
+  .sidebar-curtain[data-open='true'],
+  .sidebar-curtain[data-open='true'] > .sidebar-curtain-item { animation: none; }
+}
+@media (forced-colors: active) {
+  .sidebar-nav::before { background: Highlight; }
+  .sidebar-link--active { color: HighlightText; }
+}
