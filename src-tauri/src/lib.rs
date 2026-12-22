@@ -29,6 +29,7 @@ use modules::reports::router::*;
 use modules::presentations::router::*;
 use modules::returns::router::*;
 use modules::sales::router::*;
+use modules::seller_reports::handlers::*;
 use modules::settings::router::*;
 use modules::stocktake::router::*;
 use modules::suppliers::router::*;
@@ -646,6 +647,10 @@ pub fn run() {
             get_returnable_sale,
             list_sale_returns,
             get_devoluciones_del_periodo,
+            list_seller_return_reports,
+            count_pending_seller_return_reports,
+            list_rejected_seller_return_reports,
+            resolve_seller_return_report,
             // =================================================
             // Billing / Printer
             // =================================================

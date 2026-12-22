@@ -16,6 +16,7 @@ pub mod presentations;
 pub mod reports;
 pub mod returns;
 pub mod sales;
+pub mod seller_reports;
 pub mod settings; // ← agregar esta línea
 pub mod stocktake;
 pub mod suppliers;
