@@ -251,6 +251,74 @@ const BASE_MODULES: TrainingModule[] = [
     terms: ['jornada', 'sincronizacion'],
   },
   {
+    id: 'movil-agenda',
+    icon: 'chart',
+    title: 'Agenda del día',
+    minutes: 4,
+    goal: 'Saber qué te toca hoy, qué quedó atrasado y qué viene mañana, según la agenda que te arma la oficina.',
+    route: '/worker-report?s=agenda',
+    lessons: [
+      {
+        title: 'Tu agenda por día',
+        body: 'La oficina te arma una agenda de lunes a domingo: visitas a tiendas, pendientes escritos y entregas. Llega sola con la sincronización. En Informes › Agenda ves lo de hoy, ordenado como la oficina lo pensó; arriba eliges otro día para mirar la semana.',
+        tip: 'Si dice «Tu oficina aún no te asignó agenda», no pasa nada: vender y visitar funciona igual.',
+      },
+      {
+        title: 'Hoy, Atrasado y Mañana',
+        body: 'Hoy muestra lo de este día: una visita queda como Hecha cuando ya vendiste en esa tienda o registraste la visita hoy. Atrasado junta visitas y entregas de días anteriores de esta semana que no se cumplieron. Mañana es solo una vista previa. Un mismo cliente puede salir en varios días y aparece en cada uno.',
+        steps: [
+          'Abre Informes y toca Agenda.',
+          'Toca una visita para iniciar la venta de esa tienda con el flujo de siempre.',
+          'En un pendiente de texto, tócalo para marcarlo hecho (solo se guarda en tu celular).',
+        ],
+        tip: 'Los pendientes de texto no cuentan como atrasados: son recordatorios.',
+      },
+    ],
+    quiz: [
+      {
+        question: 'Una visita de la agenda queda «Hecha» cuando…',
+        options: ['La oficina la marca', 'Vendiste o registraste la visita en esa tienda ese día', 'Pasa la medianoche'],
+        answer: 1,
+        why: 'La agenda usa lo que ya está guardado en tu celular: tus ventas y tus informes de visita.',
+      },
+    ],
+    terms: ['ruta', 'visita'],
+  },
+  {
+    id: 'movil-entregas',
+    icon: 'send',
+    title: 'Entregas',
+    minutes: 4,
+    goal: 'Si tu oficina te asigna entregas, anotar si se entregó o no y cuánto cobraste.',
+    route: '/worker-report?s=agenda',
+    lessons: [
+      {
+        title: 'Tu lista de entregas',
+        body: 'Cuando eres entregador, tu agenda muestra cada entrega con la tienda, la referencia del pedido y el monto a cobrar. Desde esa vista no vendes ni cambias el inventario: solo anotas qué pasó con cada entrega.',
+      },
+      {
+        title: 'Entregado o no entregado',
+        body: 'Toca «Entregado» y, si cobraste, escribe el monto (es opcional). Si no se pudo, toca «No entregado» y elige el motivo; con «Otro motivo» la nota es obligatoria. Mientras no se haya enviado puedes tocar «Cambiar».',
+        steps: [
+          'Abre Informes › Agenda y busca la entrega.',
+          'Toca «Entregado» o «No entregado».',
+          'Escribe el monto cobrado o elige el motivo.',
+          'Toca guardar. El resultado viaja solo con tu jornada.',
+        ],
+        tip: 'Cuando diga «Enviado a la oficina» el resultado ya no se cambia.',
+      },
+    ],
+    quiz: [
+      {
+        question: '¿Una entrega marcada «No entregado» exige motivo?',
+        options: ['No', 'Sí, siempre', 'Solo si cobraste algo'],
+        answer: 1,
+        why: 'Sin el motivo la oficina no sabe si reprogramar, recoger o cobrar de otra forma.',
+      },
+    ],
+    terms: ['jornada', 'sincronizacion'],
+  },
+  {
     id: 'movil-cierre',
     icon: 'send',
     title: 'Cierre del día, envío y respaldo',

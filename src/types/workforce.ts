@@ -139,6 +139,8 @@ export interface WorkdayExport {
   catalog_snapshot_id?: string;
   /** Informes de devolución del vendedor. Aditivo y opcional: los PC anteriores lo ignoran. */
   returnReports?: ReturnReportExport[];
+  /** Resultados de entrega del trabajador (rol entregador). Aditivo y opcional; dentro de lo firmado. */
+  deliveryResults?: import('../utils/deliveryResults').DeliveryResultExport[];
 }
 
 export interface WorkerProfile {

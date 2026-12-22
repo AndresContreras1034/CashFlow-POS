@@ -405,6 +405,18 @@ La pestaña **Informes** tiene cuatro secciones: **Hoy** (tus tiendas atendidas)
 
 El informe **no descuenta ni repone inventario**: solo avisa. Mientras diga **Guardado en el celular** puedes editarlo o eliminarlo; cuando diga **Enviado a la oficina** ya no. Con **Compartir** lo mandas como texto por WhatsApp o correo.
 
+## Agenda
+
+En **Informes › Agenda** ves lo que la oficina te programó: **Hoy**, **Atrasado** (visitas y entregas de días anteriores de esta semana que no se cumplieron) y **Mañana** (solo vista previa). Arriba puedes elegir cualquier día de la semana. Un mismo cliente puede salir en varios días.
+
+- Toca una **visita** para iniciar la venta de esa tienda con el flujo de siempre. Queda **Hecha** cuando ya vendiste o registraste la visita ese día.
+- En un **pendiente de texto**, tócalo para marcarlo hecho; esa marca solo se guarda en tu celular.
+- Si dice **Tu oficina aún no te asignó agenda**, todo lo demás funciona igual.
+
+### Entregas (si eres entregador)
+
+Tu agenda muestra cada entrega con la tienda, la referencia del pedido y el **monto a cobrar**. Toca **Entregado** (el monto cobrado es opcional) o **No entregado** (elige el motivo; con **Otro motivo** la nota es obligatoria). Puedes tocar **Cambiar** hasta que diga **Enviado a la oficina**. Desde esta vista no vendes ni cambias el inventario.
+
 ## Visitas
 
 Las ventas quedan registradas solas. Usa **Informes › Visitas** para contar lo que pasó cuando **no hubo venta**.

@@ -43,15 +43,15 @@ describe('migración 4: informes de devolución', () => {
     const before = {
       products: await sql.select('SELECT * FROM products'), meta: await sql.select('SELECT * FROM meta'),
     };
-    expect(MIGRATIONS).toHaveLength(4);
-    expect(await migrate(sql)).toBe(4);
+    expect(MIGRATIONS.length).toBeGreaterThanOrEqual(4);
+    expect(await migrate(sql)).toBe(MIGRATIONS.length);
     const [{ user_version: version }] = await sql.select<{ user_version: number }[]>('PRAGMA user_version');
-    expect(version).toBe(4);
+    expect(version).toBe(MIGRATIONS.length);
     expect(await sql.select('SELECT * FROM products')).toEqual(before.products);
     expect(await sql.select('SELECT * FROM meta')).toEqual(before.meta);
     expect(await sql.select('SELECT * FROM return_reports')).toEqual([]);
     // Repetirla no hace nada.
-    expect(await migrate(sql)).toBe(4);
+    expect(await migrate(sql)).toBe(MIGRATIONS.length);
   });
 });
 

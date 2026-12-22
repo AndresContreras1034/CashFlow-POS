@@ -1,6 +1,7 @@
 import { newIdempotencyKey } from '../../utils/debts';
 import { askConfirm } from '../../utils/askConfirm';
 import { useState, useRef, useCallback, useEffect, useMemo } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { errorMessage } from '../../utils/audit';
 import type { CreateSalePaymentDto, PaymentMethod, VariantWithProduct } from '../../types';
 import { findByBarcode, searchVariants, getVariant } from '../../services/inventory.service';
@@ -49,6 +50,17 @@ export default function Sales() {
     [stores, assignments],
   );
   const [selectedStoreId, setSelectedStoreId] = useState('');
+  // Desde la agenda: `/sales?store=<id>` deja elegida la tienda (una sola vez, cuando ya cargaron las tiendas).
+  const [searchParams] = useSearchParams();
+  const agendaStore = searchParams.get('store');
+  const agendaStoreApplied = useRef(false);
+  useEffect(() => {
+    if (!agendaStore || agendaStoreApplied.current) return;
+    if (assignedStores.some(store => store.id === agendaStore)) {
+      agendaStoreApplied.current = true;
+      setSelectedStoreId(agendaStore);
+    }
+  }, [agendaStore, assignedStores]);
   /** Venta de paso, sin tienda ni cliente. */
   const [withoutStore, setWithoutStore] = useState(false);
   const [scanValue, setScanValue] = useState('');

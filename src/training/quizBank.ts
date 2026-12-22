@@ -101,6 +101,34 @@ export const EXTRA_QUESTIONS: Record<string, QuizQuestion[]> = {
       why: 'Cuando se envía a la oficina («Enviado a la oficina») queda como constancia y ya no se cambia.',
     },
   ],
+  'movil-agenda': [
+    {
+      question: '¿Un pendiente de texto marcado como hecho se envía a la oficina?',
+      options: ['Sí, con la jornada', 'No, solo queda en tu celular', 'Sí, pero al día siguiente'],
+      answer: 1,
+      why: 'Los pendientes de texto son recordatorios personales: la marca es local.',
+    },
+    {
+      question: '¿Qué aparece en «Atrasado»?',
+      options: ['Todo lo de la semana pasada', 'Visitas y entregas de días anteriores de esta semana que no se cumplieron', 'Las ventas sin enviar'],
+      answer: 1,
+      why: 'Así sabes qué te quedó pendiente y puedes hacerlo hoy.',
+    },
+  ],
+  'movil-entregas': [
+    {
+      question: 'Cuando eres entregador, ¿puedes vender desde la vista de entregas?',
+      options: ['Sí', 'No: solo anotas entregado o no entregado', 'Solo si cobraste'],
+      answer: 1,
+      why: 'La vista de entregas no crea ventas ni mueve inventario: avisa a la oficina el resultado.',
+    },
+    {
+      question: 'El monto cobrado al marcar «Entregado» es…',
+      options: ['Obligatorio', 'Opcional', 'Siempre igual al pedido'],
+      answer: 1,
+      why: 'Solo escribes lo que de verdad cobraste; si no cobraste, lo dejas vacío.',
+    },
+  ],
   'movil-visitas': [
     {
       question: 'Si no hubo venta, ¿qué debes dejar?',
