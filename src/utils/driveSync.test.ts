@@ -181,12 +181,24 @@ describe('cola', () => {
     expect(loadQueue()).toEqual([]);
   });
 
-  it('reenviar un cierre ya subido es seguro: no pisa el archivo', async () => {
-    const folder = fakeFolder({ [`jornadas/w-1/${nameOf('abcdef12-1')}`]: 'original' });
+  it('reenviar un cierre ya subido y idéntico es seguro: no pisa y se da por enviado', async () => {
+    const folder = fakeFolder({ [`jornadas/w-1/${nameOf('abcdef12-1')}`]: 'igual' });
     saveQueue(enqueue([], workday('abcdef12-1')));
-    await flushQueue(folder, async () => 'otro', { retryDelayMs: 0 });
-    expect(folder.files[`jornadas/w-1/${nameOf('abcdef12-1')}`]).toBe('original');
+    const result = await flushQueue(folder, async () => 'igual', { retryDelayMs: 0 });
+    expect(result.uploaded).toEqual([nameOf('abcdef12-1')]);
+    expect(folder.files[`jornadas/w-1/${nameOf('abcdef12-1')}`]).toBe('igual');
     expect(loadQueue()).toEqual([]);
+  });
+
+  it('si el nombre ya lo ocupa un archivo distinto NO se da por enviado ni se pisa', async () => {
+    const folder = fakeFolder({ [`jornadas/w-1/${nameOf('abcdef12-1')}`]: 'basura' });
+    saveQueue(enqueue([], workday('abcdef12-1')));
+    const result = await flushQueue(folder, async () => 'legitimo', { now: 1_000, retryDelayMs: 0 });
+    expect(result.uploaded).toEqual([]);
+    expect(result.failed[0].error).toMatch(/contenido es distinto/);
+    expect(folder.files[`jornadas/w-1/${nameOf('abcdef12-1')}`]).toBe('basura');
+    expect(loadQueue()).toHaveLength(1);
+    expect(loadQueue()[0]).toMatchObject({ attempts: 1 });
   });
 
   it('la espera crece y tiene tope', () => {

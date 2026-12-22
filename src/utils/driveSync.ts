@@ -153,6 +153,10 @@ export interface FlushResult {
   skipped: number;
 }
 
+/** Mismo texto (tolerando que Drive cambie los saltos de línea). */
+const sameContent = (a: unknown, b: string): boolean =>
+  typeof a === 'string' && a.replace(/\r\n/g, '\n') === b.replace(/\r\n/g, '\n');
+
 /** Un solo envío a la vez: dos a la vez escribían el mismo archivo y se pisaban la cola. */
 let flushing: Promise<unknown> = Promise.resolve();
 
@@ -185,7 +189,17 @@ async function flushNow(
       continue;
     }
     try {
-      await folder.write(await resolveUploadPath(folder, uploadPath(item.workerId), options.retryDelayMs), item.fileName, await buildContent(item.exportId));
+      const path = await resolveUploadPath(folder, uploadPath(item.workerId), options.retryDelayMs);
+      const content = await buildContent(item.exportId);
+      if (await folder.write(path, item.fileName, content) === 'exists') {
+        // El nombre es predecible: quien tenga la clave pudo crear antes un archivo ajeno. Solo se
+        // da por enviado si lo que hay en Drive es idéntico; no se sobrescribe (el script no deja
+        // reemplazar Jornada_*) y el PC verá ese archivo ajeno como rechazo.
+        const remote = await folder.read(path, item.fileName);
+        if (!sameContent(remote, content)) {
+          throw new Error('En Drive ya existe un archivo con este nombre y su contenido es distinto. Avisa al administrador: debe borrarlo de la carpeta.');
+        }
+      }
       result.uploaded.push(item.fileName);
       done.add(item.exportId);
     } catch (cause) {
