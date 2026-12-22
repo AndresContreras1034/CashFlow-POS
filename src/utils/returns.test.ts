@@ -29,7 +29,7 @@ describe('motivo y entregador', () => {
   });
   it('no inventa nombres', () => {
     expect(deliveryLabel(row())).toBe('—');
-    expect(deliveryLabel(row({ deliverer_id: 'x' }))).toBe('Entregador sin nombre guardado');
+    expect(deliveryLabel(row({ deliverer_id: 4 }))).toBe('Entregador sin nombre guardado');
     expect(deliveryLabel(row({ deliverer_name: 'Luis' }))).toBe('Luis');
   });
 });
@@ -39,13 +39,15 @@ describe('returnsToCsv', () => {
     const csv = returnsToCsv([row()], 2);
     expect(csv.startsWith('\uFEFF')).toBe(true);
     const lines = csv.slice(1).split('\r\n');
-    expect(lines[0].split(';')).toHaveLength(12);
-    expect(lines[1]).toContain(';1234,50;197,12');
+    expect(lines[0].split(';')).toHaveLength(11);
+    expect(lines[1]).toContain(';1234,50');
+    expect(lines[1]).not.toContain('197,12');
     expect(lines[1]).toContain('"Tienda ""La 20""; centro"');
   });
   it('neutraliza fórmulas y redondea al decimal de la moneda', () => {
     const line = returnsToCsv([row({ total_value: 123_450 })], 0).split('\r\n')[1];
     expect(line).toContain("'=cmd");
-    expect(line).toContain(';1235;197');
+    expect(line).toContain(';1235');
+    expect(line).not.toContain(';197');
   });
 });

@@ -1,4 +1,5 @@
 import { invoke } from '@tauri-apps/api/core';
+import { listDeliveryDrivers, listDeliveryRoutes } from './deliveries.service';
 import type {
   CreateReturnInput,
   DevolucionesDelPeriodo,
@@ -36,29 +37,37 @@ export const listSaleReturns = (filter: ReturnFilter = {}): Promise<ReturnListRe
   invoke('list_sale_returns', { filter });
 
 /**
- * Total devuelto por una persona (entregador) entre dos fechas de devolución,
- * ambas incluidas, solo devoluciones confirmadas. Centésimas con IVA incluido.
- * Pensado para que la nómina descuente devoluciones de la comisión.
+ * Total devuelto por un entregador (id de `delivery_drivers`) entre dos fechas de
+ * devolución, ambas incluidas, solo devoluciones confirmadas. Centésimas.
+ * OJO: la nómina NO usa esto; descuenta las devoluciones de las ventas hechas por
+ * cada vendedor (ver `payroll::service::devoluciones_del_periodo`).
  */
 export const devolucionesDelPeriodo = (
-  persona: string,
+  persona: number,
   desde: string,
   hasta: string,
 ): Promise<DevolucionesDelPeriodo> =>
   invoke('get_devoluciones_del_periodo', { persona, desde, hasta });
 
-// ─────────────────────────────────────────────────────────────────────────
-// INTEGRACIÓN PENDIENTE (migración 061: rutas y entregadores).
-// Estas dos funciones son el ÚNICO punto que conoce de dónde salen las rutas
-// y los entregadores. Hoy NO existe la tabla de rutas en esta rama: devuelven
-// una lista vacía con un aviso honesto (no se inventan datos). Al fusionar
-// 061, sustituir el cuerpo por el servicio real de rutas/entregadores y
-// devolver `{ options: [{ id, name }], notice: null }`.
-// ─────────────────────────────────────────────────────────────────────────
+const WEEKDAYS = ['', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
+
+/** Rutas reales (módulo de entregas) para los selectores de devoluciones. */
 export async function listRoutesForReturns(): Promise<OptionsResult> {
-  return { options: [], notice: 'Aún no hay rutas creadas' };
+  const routes = await listDeliveryRoutes();
+  return {
+    options: routes.map(route => ({
+      id: String(route.id),
+      name: `${WEEKDAYS[route.weekday] ?? ''} · ${route.name}${route.is_active ? '' : ' (inactiva)'}`,
+    })),
+    notice: routes.length === 0 ? 'Aún no hay rutas creadas (se crean en Entregas)' : null,
+  };
 }
 
+/** Entregadores reales (módulo de entregas) para los selectores de devoluciones. */
 export async function listDeliverersForReturns(): Promise<OptionsResult> {
-  return { options: [], notice: 'Aún no hay entregadores creados' };
+  const drivers = await listDeliveryDrivers();
+  return {
+    options: drivers.map(driver => ({ id: String(driver.id), name: `${driver.name}${driver.is_active ? '' : ' (inactivo)'}` })),
+    notice: drivers.length === 0 ? 'Aún no hay entregadores creados (se crean en Entregas)' : null,
+  };
 }

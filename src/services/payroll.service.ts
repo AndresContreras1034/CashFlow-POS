@@ -2,13 +2,22 @@ import { invoke } from '@tauri-apps/api/core';
 import type { WorkdayExport } from '../types/workforce';
 import { addDays } from '../utils/workdaySync';
 import type {
-  PayrollPreview, PayrollProfile, PayrollSettings, PeriodKind, Settlement, CloseResult,
+  PayrollPreview, PayrollProfile, PayrollSettings, PeriodKind, Settlement, CloseResult, ProrationPreview,
 } from '../utils/payroll';
 
 export const getPayrollSettings = (): Promise<PayrollSettings> => invoke('get_payroll_settings');
 
 export const savePayrollSettings = (dto: PayrollSettings): Promise<PayrollSettings> =>
   invoke('save_payroll_settings', { dto });
+
+/** Prueba el prorrateo con un sueldo de ejemplo y los valores que se están editando (no guarda nada). */
+export const previewPayrollProration = (args: {
+  salary: number; salaryPeriod: PeriodKind; payKind: PeriodKind; method: PayrollSettings['proration_method'];
+  daysWeekly: number; daysBiweekly: number; daysMonthly: number; on: string;
+}): Promise<ProrationPreview> => invoke('preview_payroll_proration', {
+  salary: args.salary, salaryPeriod: args.salaryPeriod, payKind: args.payKind, method: args.method,
+  daysWeekly: args.daysWeekly, daysBiweekly: args.daysBiweekly, daysMonthly: args.daysMonthly, on: args.on,
+});
 
 export const listPayrollProfiles = (): Promise<PayrollProfile[]> => invoke('list_payroll_profiles');
 

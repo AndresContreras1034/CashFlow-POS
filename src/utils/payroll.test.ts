@@ -6,7 +6,7 @@ import {
 
 const line = (over: Partial<PayrollLine> = {}): PayrollLine => ({
   worker_id: 'w1', name: 'Ana Pérez', role: 'Vendedor de ruta', is_active: true, configured: true,
-  base_salary: 150_000_000, salary_period: 'monthly', proration_num: 1, proration_den: 1, base_amount: 150_000_000,
+  base_salary: 150_000_000, salary_period: 'monthly', proration_num: 1, proration_den: 1, proration_method: 'commercial', base_amount: 150_000_000,
   sales_count: 3, sales_total: 123_456_700, returns_total: 0, commission_base: 123_456_700, receives_commission: true,
   commission_bps: 150, own_commission: false, commission_amount: 1_851_900, total_pay: 151_851_900, pending_workdays: 0,
   formula: 'Sueldo base ...', settlement: null, ...over,
@@ -14,7 +14,8 @@ const line = (over: Partial<PayrollLine> = {}): PayrollLine => ({
 
 const preview = (lines: PayrollLine[], over: Partial<PayrollPreview> = {}): PayrollPreview => ({
   period_kind: 'monthly', period_start: '2026-11-01', period_end: '2026-11-30', today: '2026-12-02', in_progress: false,
-  currency_decimals: 0, default_commission_bps: 150, commission_basis: 'total', lines, ...over,
+  currency_decimals: 0, default_commission_bps: 150, proration: { method: 'commercial', weekly: 7, biweekly: 15, monthly: 30 },
+  unattributed_count: 0, unattributed_total: 0, lines, ...over,
 });
 
 describe('porcentajes', () => {
@@ -64,8 +65,14 @@ describe('avisos de datos parciales', () => {
     expect(payrollNotices(preview([closed]), { w1: ['2026-11-03'] })).toEqual([]);
   });
 
-  it('dice que las devoluciones aún no se descuentan', () => {
-    expect(payrollNotices(preview([line()]), {}).some(text => text.includes('devoluciones'))).toBe(true);
+  it('ya no dice que las devoluciones faltan por descontar', () => {
+    expect(payrollNotices(preview([line()]), {}).some(text => text.includes('devoluciones'))).toBe(false);
+  });
+
+  it('avisa con la cifra de las ventas sin trabajador asignado', () => {
+    const notices = payrollNotices(preview([line()], { unattributed_count: 3, unattributed_total: 4_500_000 }), {});
+    expect(notices.some(text => text.includes('3 ventas') && text.includes('no tienen trabajador asignado') && text.includes('45.000'))).toBe(true);
+    expect(payrollNotices(preview([line()], { unattributed_count: 1, unattributed_total: 100 }), {})[0]).toContain('1 venta ');
   });
 });
 

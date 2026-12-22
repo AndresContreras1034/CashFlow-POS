@@ -1,6 +1,5 @@
 use chrono::NaiveDate;
 use sqlx::PgPool;
-use uuid::Uuid;
 
 use super::dto::{
     CreateReturnDto, DevolucionesDelPeriodo, ReturnFilterDto, ReturnItemDto, VoidReturnDto,
@@ -174,7 +173,7 @@ pub async fn list_returns(
 /// devolución; al integrar la migración 061 es el id del entregador.
 pub async fn devoluciones_del_periodo(
     pool: &PgPool,
-    persona: Uuid,
+    persona: i32,
     desde: NaiveDate,
     hasta: NaiveDate,
 ) -> Result<DevolucionesDelPeriodo, AppError> {

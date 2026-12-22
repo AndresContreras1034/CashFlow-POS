@@ -64,7 +64,7 @@ export function ReturnDetailModal({ id, onClose, onChanged }: Props) {
             </dl>
             <table className="returns-table">
               <thead>
-                <tr><th>Producto</th><th className="num">Cant.</th><th>Destino</th><th className="num">Valor</th><th className="num">IVA incl.</th></tr>
+                <tr><th>Producto</th><th className="num">Cant.</th><th>Destino</th><th className="num">Valor</th></tr>
               </thead>
               <tbody>
                 {detail.items.map(item => (
@@ -78,7 +78,6 @@ export function ReturnDetailModal({ id, onClose, onChanged }: Props) {
                     <td className="num">{item.quantity}</td>
                     <td>{DESTINATION_LABELS[item.destination]}</td>
                     <td className="num">{formatMoney(item.value)}</td>
-                    <td className="num">{formatMoney(item.tax)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -88,7 +87,6 @@ export function ReturnDetailModal({ id, onClose, onChanged }: Props) {
                   <td className="num">{detail.total_units}</td>
                   <td />
                   <td className="num">{formatMoney(detail.total_value)}</td>
-                  <td className="num">{formatMoney(detail.total_tax)}</td>
                 </tr>
               </tfoot>
             </table>

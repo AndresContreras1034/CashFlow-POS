@@ -12,6 +12,13 @@ a mano al actualizar, MENOR para funciones nuevas, PARCHE para correcciones. Las
 - Proveedores → Facturas de compra: registra una compra desde cero (proveedor, fecha, factura, productos con cantidad y costo). Sube el stock con su movimiento de inventario, actualiza el costo por promedio ponderado, crea la deuda con el proveedor si queda pendiente, tiene historial por proveedor y anulación que solo revierte el stock si no queda negativo. Incluye migración 062 y lección de capacitación.
 - Trabajadores → Cierre semanal: tabla por día (lunes a domingo) por vendedor o de todo el equipo, con total, comparación con la semana anterior, avisos de jornadas por importar o pendientes, y exportación a PDF y CSV (Excel). Solo lectura.
 - Trabajadores → Pago al personal: sueldo base más comisión (1,5 % por defecto, configurable por persona) sobre las ventas entregadas y no anuladas del período semanal, quincenal o mensual, con avisos de datos parciales, liquidación cerrada que no cambia si luego se modifica el porcentaje, historial de pagos y exportación a PDF y CSV. Nada viene precargado: el sueldo y la comisión se definen en pantalla.
+- Pago al personal → Condiciones de pago: el prorrateo del sueldo es ajustable (días comerciales por semana, quincena y mes, 7/15/30 por defecto, o días reales del calendario) con vista previa en pantalla; cada liquidación cerrada guarda el método y los días que usó. Migración 065.
+- Pago al personal: la comisión descuenta las devoluciones confirmadas de las ventas que hizo cada persona (devolución → venta → trabajador) y el cálculo avisa, con la cifra, de las ventas del período que no tienen trabajador asignado.
+- Devoluciones: la ruta y el entregador se eligen de los registros reales de Entregas, con llaves foráneas en la base (migración 065); un id inexistente se rechaza.
+
+### Cambiado
+- Sin IVA en la app: se quitaron la opción «total sin IVA» de la comisión y las columnas e importes de IVA de Devoluciones (pantalla, CSV y PDF). Los datos ya guardados se conservan.
+- Devoluciones: `route_id` y `deliverer_id` pasan de UUID a entero (los de Entregas, migración 061); no había valores reales porque las listas estaban vacías.
 
 ## [0.1.4] — sin publicar todavía (candidata: etiqueta rutas-pc-v0.1.4)
 ### Agregado
