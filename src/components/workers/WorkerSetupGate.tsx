@@ -5,6 +5,7 @@ import { prefetchRoster, registerWorker } from '../../services/driveSync.service
 import { builtInDriveCode } from '../../utils/driveLink';
 import { errorMessage } from '../../utils/audit';
 import { isMobileApp } from '../../utils/mobileMode';
+import { LinkCodeForm } from './LinkCodeForm';
 import { hasWorkerProfile, saveMobileBusiness, saveWorkerProfile } from '../../utils/workerProfile';
 import { parseWorkerSetup, type WorkerSetup } from '../../utils/workerSetupFile';
 import { saveAdminEmail } from '../../utils/workdayFile';
@@ -103,6 +104,10 @@ export function WorkerSetupGate({ children }: { children: ReactNode }) {
         >
           <img src={brandLogo} alt="Mundo de Sabores" />
           <h1>Configura tu celular</h1>
+          <p>Pega el código de vinculación que te dio el administrador: tu celular queda listo solo, sin escribir nada más.</p>
+          <LinkCodeForm onLinked={() => setReady(hasWorkerProfile())} />
+          <details className="worker-setup-alt">
+            <summary>No tengo código de vinculación</summary>
           <p>{builtInDriveCode() ? 'Escribe tu nombre. Tu ID se asigna solo.' : 'Escribe tu nombre y pega el código de conexión que te envió el administrador. Tu ID se asigna solo.'}</p>
           <label>
             <span>Tu nombre</span>
@@ -143,6 +148,7 @@ export function WorkerSetupGate({ children }: { children: ReactNode }) {
               }}
             />
           </label>
+          </details>
         </form>
       )}
     </main>

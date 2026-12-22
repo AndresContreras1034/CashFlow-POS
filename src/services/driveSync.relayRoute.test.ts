@@ -20,7 +20,7 @@ vi.mock('./relaySync.service', () => ({
 
 import { queueAndUpload, sendPending, syncCycle, uploadPending, downloadUpdates } from './driveSync.service';
 import { loadQueue, loadSyncState } from '../utils/driveSync';
-import { RELAY_STATE_KEY } from '../utils/relayState';
+import { loadRelayState, RELAY_STATE_KEY } from '../utils/relayState';
 
 const memory = new Map<string, string>();
 const workday = { export_id: 'exp-1', worker: { id: 'w1' }, shift: { opened_at: '2026-12-22T08:00:00-05:00' } } as never;
@@ -34,7 +34,7 @@ beforeEach(() => {
   vi.stubGlobal('localStorage', { getItem: (k: string) => memory.get(k) ?? null, setItem: (k: string, v: string) => { memory.set(k, v); } });
 });
 
-const useRelay = () => memory.set(RELAY_STATE_KEY, JSON.stringify({ active: true, baseUrl: 'https://r.onrender.com', deviceId: 'd'.repeat(32) }));
+const useRelay = () => memory.set(RELAY_STATE_KEY, JSON.stringify({ transport: 'relay', baseUrl: 'https://r.onrender.com', deviceId: 'd'.repeat(32) }));
 
 describe('con el relé elegido, Drive no se toca', () => {
   it('cerrar jornada y envío: encola y sale por el relé', async () => {
@@ -66,9 +66,19 @@ describe('sin relé (el APK de Drive de siempre)', () => {
     expect(loadSyncState().folderUri).toBeNull();
   });
 
-  it('un relé vinculado pero inactivo tampoco se usa', async () => {
-    memory.set(RELAY_STATE_KEY, JSON.stringify({ active: false, baseUrl: 'https://r.onrender.com', deviceId: 'd'.repeat(32) }));
+  it('relé vinculado pero elegido «solo Drive» y sin carpeta: el relé no se usa', async () => {
+    memory.set(RELAY_STATE_KEY, JSON.stringify({ transport: 'drive', baseUrl: 'https://r.onrender.com', deviceId: 'd'.repeat(32) }));
     expect(await queueAndUpload([workday])).toBeNull();
     expect(relayFlush).not.toHaveBeenCalled();
+  });
+
+  it('un estado guardado antes de 1.2 se respeta: active:true = solo relé, active:false = ambos (el predeterminado)', async () => {
+    memory.set(RELAY_STATE_KEY, JSON.stringify({ active: true, baseUrl: 'https://r.onrender.com', deviceId: 'd'.repeat(32) }));
+    expect(loadRelayState().transport).toBe('relay');
+    memory.set(RELAY_STATE_KEY, JSON.stringify({ active: false, baseUrl: 'https://r.onrender.com', deviceId: 'd'.repeat(32) }));
+    expect(loadRelayState().transport).toBe('both');
+    // «ambos» sin carpeta de Drive: sale por el relé y no toca la red de Drive.
+    expect(await queueAndUpload([workday])).toMatchObject({ uploaded: ['a.json'] });
+    expect(fetched).not.toHaveBeenCalled();
   });
 });

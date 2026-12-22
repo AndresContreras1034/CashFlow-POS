@@ -1,15 +1,21 @@
 import { useCallback, useEffect, useState } from 'react';
-import { connectRelay, forgetRelay, relayIsConfigured, relinkRelay, setTransport, testRelayConnection } from '../../services/relaySync.service';
+import { connectRelay, forgetRelay, relayIsConfigured, setTransport, testRelayConnection } from '../../services/relaySync.service';
 import { syncCycle } from '../../services/driveSync.service';
 import { errorMessage } from '../../utils/audit';
-import { loadQueue } from '../../utils/driveSync';
+import { loadQueue, loadSyncState } from '../../utils/driveSync';
 import { isMobileApp } from '../../utils/mobileMode';
-import { colombiaClock, loadRelayState, RELAY_STATE_CHANGED } from '../../utils/relayState';
+import { loadRelayState, RELAY_STATE_CHANGED, relayLinked, type Transport } from '../../utils/relayState';
+import { workdayKeyFingerprint } from '../../utils/signedWorkday';
+import { relayAlerts } from '../../utils/syncAlerts';
+import { LinkCodeForm } from './LinkCodeForm';
+import { useSyncAlerts } from './SyncAlerts';
 
 const when = (iso: string | null) =>
   iso ? new Date(iso).toLocaleString('es-CO', { dateStyle: 'medium', timeStyle: 'short' }) : 'Nunca';
 
-/** «Sincronización»: por dónde viaja la información (Drive o relé), su estado y la prueba de conexión. Sin claves a la vista. */
+const LABELS: Record<Transport, string> = { both: 'Drive + Relé', drive: 'Drive', relay: 'Relé' };
+
+/** «Sincronización»: por dónde viaja la información (Drive, relé o ambos), su estado y vincular con un código. */
 export function SyncTransportCard() {
   const [state, setState] = useState(loadRelayState);
   const [pending, setPending] = useState(() => loadQueue().length);
@@ -18,6 +24,8 @@ export function SyncTransportCard() {
   const [notice, setNotice] = useState<string | null>(null);
   const [url, setUrl] = useState('');
   const [code, setCode] = useState('');
+  const [fingerprint, setFingerprint] = useState<string | null>(null);
+  const alerts = useSyncAlerts();
 
   const reload = useCallback(() => {
     setState(loadRelayState());
@@ -27,6 +35,11 @@ export function SyncTransportCard() {
     globalThis.addEventListener(RELAY_STATE_CHANGED, reload);
     return () => globalThis.removeEventListener(RELAY_STATE_CHANGED, reload);
   }, [reload]);
+  // La huella ya no hace falta para vincular: se muestra solo como dato.
+  useEffect(() => {
+    if (!isMobileApp()) return;
+    void workdayKeyFingerprint().then(setFingerprint).catch(() => undefined);
+  }, []);
 
   const run = async (action: () => Promise<string | null>) => {
     setBusy(true);
@@ -44,109 +57,77 @@ export function SyncTransportCard() {
 
   if (!isMobileApp()) return null;
   const configured = relayIsConfigured();
-  const usingRelay = state.active && configured;
+  const stopped = configured && (state.revoked || state.needsRelink);
   const host = state.baseUrl ? state.baseUrl.replace(/^https?:\/\//, '') : null;
+  const driveConnected = !!loadSyncState().folderUri;
+  const label = configured ? LABELS[state.transport] : 'Drive';
+  // Las mismas alertas del aviso de arriba, en texto, para que Ajustes diga lo mismo.
+  const texts = alerts.length > 0 ? alerts : relayAlerts({ relay: state, driveConnected, relayLinked: relayLinked(), unsent: pending, online: navigator.onLine, now: Date.now() });
 
   return (
     <section className="worker-portal-card worker-portal-transfer">
       <div className="worker-portal-section-heading">
         <h2>Sincronización</h2>
-        <span>{usingRelay ? 'Relé' : 'Drive'}</span>
+        <span>{label}</span>
       </div>
       {error && <p className="worker-portal-message worker-portal-message--error" role="alert">{error}</p>}
       {notice && <p className="worker-portal-message" role="status">{notice}</p>}
-      {configured && state.revoked && (
-        <p className="worker-portal-message worker-portal-message--error" role="alert">
-          El administrador desactivó este celular en el relé. No se envía nada, pero lo pendiente ({pending}) sigue guardado aquí.
-        </p>
-      )}
-      {configured && state.needsRelink && (
-        <p className="worker-portal-message worker-portal-message--error" role="alert">
-          El relé ya no reconoce este celular. Pide un código nuevo al administrador y vincula de nuevo; lo pendiente ({pending}) se conserva.
-        </p>
-      )}
-      {configured && state.pausedUntil > Date.now() && (
-        <p className="worker-portal-message" role="status">
-          El relé está en pausa por su cupo diario; se reanuda solo a las {colombiaClock(state.pausedUntil)} (hora de Colombia). Lo pendiente ({pending}) está guardado aquí.
-        </p>
-      )}
-      {configured && (state.revoked || state.needsRelink) && (
-        <>
-          <label>
-            <span>Código nuevo del administrador</span>
-            <input type="text" autoComplete="off" autoCapitalize="characters" spellCheck={false} maxLength={12} placeholder="7K4M-Q9XD" value={code} onChange={event => setCode(event.target.value)} />
-          </label>
-          <button
-            type="button"
-            className="worker-portal-primary"
-            disabled={busy || code.trim() === ''}
-            onClick={() => void run(async () => {
-              await relinkRelay(code);
-              setCode('');
-              await syncCycle(true);
-              return 'Vinculado de nuevo. Lo pendiente se enviará.';
-            })}
-          >
-            Volver a vincular
-          </button>
-        </>
+      {texts.filter(alert => alert.id !== 'unlinked').map(alert => (
+        <p key={alert.id} className={`worker-portal-message${alert.tone === 'bad' ? ' worker-portal-message--error' : ''}`} role={alert.tone === 'bad' ? 'alert' : 'status'}>{alert.text}</p>
+      ))}
+      {(!configured || stopped) && (
+        <LinkCodeForm
+          title={stopped ? 'Pega aquí un código de vinculación nuevo' : 'Pega aquí tu código de vinculación'}
+          cta={stopped ? 'Volver a vincular' : 'Vincular este celular'}
+        />
       )}
       <p>
-        {usingRelay
-          ? <>Se envía y se recibe por el relé: <strong>{host}</strong>.</>
-          : 'Se envía y se recibe por Drive (lo habitual).'}
+        {configured
+          ? <>Relé vinculado: <strong>{host}</strong>{state.workerName ? <> · trabajador <strong>{state.workerName}</strong></> : null}.</>
+          : driveConnected ? 'Se envía y se recibe por Drive (lo habitual).' : 'Este celular no está vinculado todavía.'}
       </p>
       {configured && (
-        <ul className="worker-portal-sync-status">
-          <li>Transporte: {usingRelay ? 'Relé' : 'Drive (relé vinculado, sin usar)'}</li>
-          <li>Último envío al relé: {when(state.lastSendAt)}</li>
-          <li>Última revisión de novedades: {when(state.lastPullAt)}</li>
-          <li>Pendientes por enviar: {pending}</li>
-          {state.storeKind === 'memory' && <li role="alert">El relé guarda en memoria y olvida todo al reiniciar; avisa al administrador.</li>}
-          {state.lastError && <li role="alert">Último aviso: {state.lastError}</li>}
-        </ul>
-      )}
-      {configured && (
         <>
-          <button
-            type="button"
-            className="worker-portal-file"
-            disabled={busy}
-            onClick={() => void run(async () => (await testRelayConnection()).message)}
-          >
-            Probar conexión
-          </button>
-          {usingRelay ? (
-            <>
+          <div role="group" aria-label="Por dónde viaja la información" className="worker-portal-transport-choice">
+            {(['both', 'drive', 'relay'] as const).map(option => (
               <button
+                key={option}
                 type="button"
-                className="worker-portal-file"
+                className={state.transport === option ? 'worker-portal-primary' : 'worker-portal-file'}
+                aria-pressed={state.transport === option}
                 disabled={busy}
                 onClick={() => void run(async () => {
-                  const { upload } = await syncCycle(true);
-                  const sent = upload?.uploaded.length ?? 0;
-                  return `Sincronizado: ${sent} envío(s) nuevo(s) al relé.`;
+                  setTransport(option);
+                  return option === 'both' ? 'Se envía y se recibe por Drive y por el relé a la vez.'
+                    : option === 'drive' ? 'Ahora solo Drive. Lo pendiente se enviará por Drive.' : 'Ahora solo el relé. Lo pendiente se enviará por el relé.';
                 })}
               >
-                Sincronizar ahora
+                {option === 'both' ? 'Ambos' : LABELS[option]}
               </button>
-              <button
-                type="button"
-                className="worker-portal-file"
-                disabled={busy}
-                onClick={() => void run(async () => { setTransport('drive'); return 'Ahora se usa Drive. Lo pendiente se enviará por Drive.'; })}
-              >
-                Volver a usar Drive
-              </button>
-            </>
-          ) : (
+            ))}
+          </div>
+          <ul className="worker-portal-sync-status">
+            <li>Transporte: {LABELS[state.transport]}</li>
+            <li>Último envío al relé: {when(state.lastSendAt)}</li>
+            <li>Última revisión de novedades: {when(state.lastPullAt)}</li>
+            <li>Pendientes por enviar: {pending}</li>
+            {state.storeKind === 'memory' && <li role="alert">El relé guarda en memoria y olvida todo al reiniciar; avisa al administrador.</li>}
+            {state.lastError && <li role="alert">Último aviso: {state.lastError}</li>}
+          </ul>
+          <button type="button" className="worker-portal-file" disabled={busy} onClick={() => void run(async () => (await testRelayConnection()).message)}>
+            Probar conexión
+          </button>
+          {!stopped && state.transport !== 'drive' && (
             <button
               type="button"
               className="worker-portal-file"
               disabled={busy}
-              onClick={() => void run(async () => { setTransport('relay'); return 'Ahora se usa el relé. Lo pendiente se enviará por el relé.'; })}
+              onClick={() => void run(async () => {
+                const { upload } = await syncCycle(true);
+                return `Sincronizado: ${upload?.uploaded.length ?? 0} envío(s) nuevo(s).`;
+              })}
             >
-              Usar el relé
+              Sincronizar ahora
             </button>
           )}
           <button
@@ -160,13 +141,13 @@ export function SyncTransportCard() {
         </>
       )}
       <details>
-        <summary>{configured ? 'Vincular con otro relé o con un código nuevo' : 'Usar el relé en lugar de Drive'}</summary>
+        <summary>Vincular con un código de alta de 8 letras</summary>
         <label>
           <span>Dirección del relé (https://…)</span>
           <input type="url" autoComplete="off" autoCapitalize="none" spellCheck={false} placeholder="https://mi-rele.onrender.com" value={url} onChange={event => setUrl(event.target.value)} />
         </label>
         <label>
-          <span>Código de alta (lo da el PC, vale unos minutos)</span>
+          <span>Código de alta (lo da el PC)</span>
           <input type="text" autoComplete="off" autoCapitalize="characters" spellCheck={false} maxLength={12} placeholder="7K4M-Q9XD" value={code} onChange={event => setCode(event.target.value)} />
         </label>
         <button
@@ -177,12 +158,13 @@ export function SyncTransportCard() {
             await connectRelay(url, code);
             setCode('');
             await syncCycle(true);
-            return 'Vinculado. Desde ahora se usa el relé.';
+            return 'Vinculado. Se envía por Drive y por el relé.';
           })}
         >
-          Vincular y usar el relé
+          Vincular
         </button>
       </details>
+      {fingerprint && <p className="worker-portal-hint">Huella de este celular (solo como dato; ya no hace falta compararla): {fingerprint}</p>}
     </section>
   );
 }

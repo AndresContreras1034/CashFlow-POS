@@ -8,9 +8,12 @@ import { RelayError } from './relayClient';
 export const RELAY_STATE_KEY = 'cashflow.mobile.relayState';
 export const RELAY_STATE_CHANGED = 'cashflow:relaystate';
 
+/** Por dónde viaja la información: «both» (predeterminado) = Drive y relé a la vez. */
+export type Transport = 'both' | 'drive' | 'relay';
+
 export interface RelayState {
-  /** true = las jornadas salen por el relé (y no por Drive). */
-  active: boolean;
+  /** Transporte elegido. Con «both» se envía y se recibe por los dos (idempotente por export_id). */
+  transport: Transport;
   baseUrl: string | null;
   /** Id del celular en el relé; null mientras no haya alta. */
   deviceId: string | null;
@@ -40,15 +43,27 @@ export interface RelayState {
   maxBodyBytes: number;
   /** `kid` de la clave de cifrado de este celular ya publicada en el relé. */
   encKid: string | null;
+  /** Trabajador que fijó el código de vinculación (contrato 1.2); null si el alta fue con un código sencillo. */
+  workerRef: string | null;
+  workerName: string | null;
+  /** Una jornada pesa más que el tope del relé: no sale por él (queda por Drive o en el celular). */
+  oversized: { exportId: string; bytes: number; limit: number } | null;
 }
 
 const EMPTY: RelayState = {
-  active: false, baseUrl: null, deviceId: null, revoked: false, needsRelink: false, clockOffset: 0,
+  transport: 'both', baseUrl: null, deviceId: null, revoked: false, needsRelink: false, clockOffset: 0,
   storeEpoch: null, storeKind: null, inboxSince: 0, office: null, officeCheckedAt: null, statusCheckedAt: null,
   lastOkAt: null, lastSendAt: null, lastSendExportId: null, lastPullAt: null, lastError: null, pausedUntil: 0, maxBodyBytes: 1_048_576, encKid: null,
+  workerRef: null, workerName: null, oversized: null,
 };
 
-export const loadRelayState = (): RelayState => ({ ...EMPTY, ...(readStored<Partial<RelayState>>(RELAY_STATE_KEY) ?? {}) });
+export const loadRelayState = (): RelayState => {
+  const stored = readStored<Partial<RelayState> & { active?: boolean }>(RELAY_STATE_KEY) ?? {};
+  const { active, ...rest } = stored;
+  // Estados guardados antes de 1.2 solo conocían «active»: true = solo relé; el resto pasa al valor predeterminado (ambos).
+  const transport: Transport = rest.transport ?? (active === true ? 'relay' : 'both');
+  return { ...EMPTY, ...rest, transport };
+};
 
 export const patchRelayState = (patch: Partial<RelayState>): RelayState => {
   const state = { ...loadRelayState(), ...patch };
@@ -62,11 +77,14 @@ export const clearRelayState = (): void => {
   globalThis.dispatchEvent?.(new Event(RELAY_STATE_CHANGED));
 };
 
-/** El relé está elegido y vinculado: el envío y la bajada van por él. */
-export const relayActive = (): boolean => {
+/** Este celular ya tiene alta en un relé (sin importar qué transporte se use). */
+export const relayLinked = (): boolean => {
   const state = loadRelayState();
-  return state.active && state.baseUrl !== null && state.deviceId !== null;
+  return state.baseUrl !== null && state.deviceId !== null;
 };
+
+/** El relé participa: vinculado y el transporte no es «solo Drive». El envío y la bajada van también por él. */
+export const relayActive = (): boolean => relayLinked() && loadRelayState().transport !== 'drive';
 
 /** Texto en español para el vendedor; nunca incluye datos de venta ni claves. */
 export function relayErrorText(cause: unknown): string {
@@ -74,9 +92,12 @@ export function relayErrorText(cause: unknown): string {
   switch (cause.code) {
     case 'network': return 'Sin internet o el relé no responde. Se reintentará solo.';
     case 'timeout': return 'El relé tardó demasiado (puede estar despertando). Se reintentará solo.';
-    case 'code_invalid': return 'El código de alta no es correcto. Pide uno nuevo al administrador.';
-    case 'code_used': return 'Ese código ya se usó. Pide uno nuevo al administrador.';
-    case 'code_expired': return 'El código caducó (duran unos minutos). Pide uno nuevo al administrador.';
+    case 'code_invalid': return 'El código de vinculación no es correcto. Pide uno nuevo al administrador.';
+    case 'code_used': return 'Ese código ya se usó el máximo de veces (agotado). Pide uno nuevo al administrador.';
+    case 'code_revoked': return 'El administrador anuló ese código de vinculación. Pide uno nuevo.';
+    case 'code_expired': return 'El código caducó. Pide uno nuevo al administrador.';
+    case 'device_limit': return 'Ese trabajador ya tiene el máximo de celulares vinculados (3). Pide al administrador que desactive uno que ya no uses.';
+    case 'worker_ref_mismatch': return 'Este celular ya está vinculado a otro trabajador. Pide al administrador que lo desactive antes de usar este código.';
     case 'enrollment_locked': return 'Demasiados intentos fallidos. Espera unos minutos y pide un código nuevo.';
     case 'device_exists': return 'Este celular ya está vinculado y activo en el relé; no hace falta otro código.';
     case 'device_revoked': return 'El administrador desactivó este celular en el relé. Lo pendiente sigue guardado aquí.';

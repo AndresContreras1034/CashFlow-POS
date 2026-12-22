@@ -123,7 +123,30 @@ export interface QueueItem {
   nextAttemptAt: number;
   /** Solo con el transporte «relé»: ya está en el relé y se espera su `acked` antes de borrar la copia. Drive lo ignora. */
   relay?: { id: string; status: string; sentAt: number; checkedAt: number };
+  /** Modo «ambos»: Drive ya lo tiene. Se borra la copia cuando todos los transportes activos terminaron. */
+  driveDone?: boolean;
+  /** Modo «ambos»: el relé ya lo confirmó (`acked`) o no puede llevarlo (pesa más que su tope). */
+  relayDone?: boolean;
+  /** Modo «ambos»: reintentos propios de Drive (para que un relé caído no retrase a Drive ni al revés). */
+  drive?: { attempts: number; nextAttemptAt: number; lastError?: string };
 }
+
+/**
+ * ¿Ya terminaron todos los transportes activos? Con uno solo, el envío borra la copia por su cuenta;
+ * esto cubre el caso «ambos» y el cambio de transporte con copias a medias.
+ */
+export const isSettled = (item: QueueItem, senders: { drive: boolean; relay: boolean }): boolean =>
+  (senders.drive || senders.relay)
+  && (!senders.drive || item.driveDone === true)
+  && (!senders.relay || item.relayDone === true)
+  && (item.driveDone === true || item.relayDone === true);
+
+/** Quita de la cola lo que ya salió por todos los transportes activos. */
+export const pruneSettled = (senders: { drive: boolean; relay: boolean }): void => {
+  const queue = loadQueue();
+  const kept = queue.filter(item => !isSettled(item, senders));
+  if (kept.length !== queue.length) saveQueue(kept);
+};
 
 const QUEUE_KEY = 'cashflow.mobile.syncQueue';
 const STATE_KEY = 'cashflow.mobile.syncState';
@@ -170,7 +193,7 @@ let flushing: Promise<unknown> = Promise.resolve();
 export function flushQueue(
   folder: SyncFolder,
   buildContent: (exportId: string) => Promise<string>,
-  options: { force?: boolean; now?: number; retryDelayMs?: number } = {},
+  options: { force?: boolean; now?: number; retryDelayMs?: number; alsoRelay?: boolean } = {},
 ): Promise<FlushResult> {
   const run = flushing.then(() => flushNow(folder, buildContent, options));
   flushing = run.catch(() => undefined);
@@ -180,14 +203,17 @@ export function flushQueue(
 async function flushNow(
   folder: SyncFolder,
   buildContent: (exportId: string) => Promise<string>,
-  options: { force?: boolean; now?: number; retryDelayMs?: number } = {},
+  options: { force?: boolean; now?: number; retryDelayMs?: number; alsoRelay?: boolean } = {},
 ): Promise<FlushResult> {
   const now = options.now ?? Date.now();
+  const dual = options.alsoRelay === true;
   const result: FlushResult = { uploaded: [], failed: [], skipped: 0 };
   const done = new Set<string>();
-  const retried = new Map<string, QueueItem>();
+  const retried = new Map<string, { attempts: number; lastError: string; nextAttemptAt: number }>();
   for (const item of loadQueue()) {
-    if (!options.force && item.nextAttemptAt > now) {
+    if (dual && item.driveDone) continue; // ya está en Drive; lo que falta es del relé
+    const due = dual ? item.drive?.nextAttemptAt ?? 0 : item.nextAttemptAt;
+    if (!options.force && due > now) {
       result.skipped += 1;
       continue;
     }
@@ -207,13 +233,21 @@ async function flushNow(
       done.add(item.exportId);
     } catch (cause) {
       const error = cause instanceof Error ? cause.message : String(cause);
-      const attempts = item.attempts + 1;
+      const attempts = (dual ? item.drive?.attempts ?? 0 : item.attempts) + 1;
       result.failed.push({ fileName: item.fileName, error });
-      retried.set(item.exportId, { ...item, attempts, lastError: error, nextAttemptAt: now + backoffMs(attempts) });
+      retried.set(item.exportId, { attempts, lastError: error, nextAttemptAt: now + backoffMs(attempts) });
     }
   }
-  // Se relee la cola: mientras se subía pudo cerrarse otra jornada.
-  saveQueue(loadQueue().filter(item => !done.has(item.exportId)).map(item => retried.get(item.exportId) ?? item));
+  // Se relee la cola: mientras se subía pudo cerrarse otra jornada (o el relé confirmó otra a la vez).
+  saveQueue(loadQueue().flatMap((item): QueueItem[] => {
+    if (done.has(item.exportId)) {
+      // Con el relé también activo, la copia se queda hasta que él confirme.
+      return dual && !item.relayDone ? [{ ...item, driveDone: true, drive: undefined }] : [];
+    }
+    const failure = retried.get(item.exportId);
+    if (!failure) return [item];
+    return [dual ? { ...item, drive: failure } : { ...item, ...failure }];
+  }));
   return result;
 }
 
