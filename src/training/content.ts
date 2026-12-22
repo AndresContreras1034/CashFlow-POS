@@ -433,10 +433,10 @@ const BASE_MODULES: TrainingModule[] = [
       },
       {
         title: 'Sincronizar y traer jornadas',
-        body: '«Sincronizar ahora» publica el inventario a los celulares y revisa de una vez las jornadas nuevas. Cuando hay jornadas esperando, el botón «Traer de Drive (n nuevas)» las descarga y te muestra la pantalla «Revisa antes de agregar», con el vendedor, el día, las visitas y el total de cada una, y el efecto sobre el inventario. Si todo está bien, pulsa «Agregar n jornada(s)».',
+        body: 'Con el programa abierto, el computador revisa Drive cada 30 segundos y guarda solo las jornadas de los celulares que ya reconoce: verás el aviso «Llegaron n venta(s) del celular y ya están guardadas». «Sincronizar ahora» publica el inventario a los celulares y revisa de una vez. Si hay jornadas detenidas (por ejemplo un celular que aún no has vinculado), el botón «Traer de Drive (n nuevas)» las muestra en la pantalla «Revisa antes de agregar», con el vendedor, el día, las visitas y el total de cada una, y el efecto sobre el inventario.',
         steps: [
-          'Pulsa «Traer de Drive».',
-          'Revisa cada jornada: estado, firma y aviso de inventario.',
+          'Deja el programa abierto: lo que llega de celulares reconocidos se guarda solo.',
+          'Si ves «Traer de Drive (n nuevas)», púlsalo y revisa cada jornada: estado, firma y aviso de inventario.',
           'Pulsa «Agregar» para guardarlas. Lo que falle queda en «Ventas por resolver».',
         ],
         tip: 'Si lo que ves no es lo esperado, pulsa «Cancelar»: no se guarda nada.',
