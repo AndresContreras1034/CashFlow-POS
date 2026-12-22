@@ -61,3 +61,8 @@
   }
   .login-gate__forgot { margin-top: 0; padding: 6px; }
 }
+
+/* Pulido: foco visible, pulsado y error legible al sol. */
+.login-gate input:focus-visible, .login-gate button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.login-gate button:not(:disabled):active { transform: scale(0.98); }
+.login-gate button { transition: transform 150ms ease; }
