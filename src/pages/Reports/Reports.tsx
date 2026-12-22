@@ -11,6 +11,7 @@ import {
 } from '../../utils/reportRanges';
 import './Reports.css';
 import '../../components/reports/ReportsComponents.css';
+import { Skeleton } from '../../components/ui/Skeleton';
 
 const DashboardTab = lazy(() =>
   import('../../components/reports/DashboardTab').then(module => ({
@@ -218,7 +219,7 @@ export default function Reports() {
           aria-labelledby="reports-tab-summary"
           className="reports-tab-panel"
         >
-          <Suspense fallback={<p className="reports-empty">Cargando resumen…</p>}>
+          <Suspense fallback={<Skeleton label="Cargando resumen" variant="blocks" rows={3} />}>
             <DashboardTab key={importTick} filter={filter} />
           </Suspense>
         </div>
@@ -229,7 +230,7 @@ export default function Reports() {
           aria-labelledby="reports-tab-products"
           className="reports-tab-panel"
         >
-          <Suspense fallback={<p className="reports-empty">Cargando productos…</p>}>
+          <Suspense fallback={<Skeleton label="Cargando productos" variant="blocks" rows={3} />}>
             <ProductsTab
               key={importTick}
               filter={filter}
@@ -249,7 +250,7 @@ export default function Reports() {
           aria-labelledby="reports-tab-inventory"
           className="reports-tab-panel"
         >
-          <Suspense fallback={<p className="reports-empty">Cargando inventario…</p>}>
+          <Suspense fallback={<Skeleton label="Cargando inventario" variant="blocks" rows={3} />}>
             <InventoryTab
               key={importTick}
               filter={filter}
@@ -267,7 +268,7 @@ export default function Reports() {
           aria-labelledby="reports-tab-payables"
           className="reports-tab-panel"
         >
-          <Suspense fallback={<p className="reports-empty">Cargando obligaciones…</p>}>
+          <Suspense fallback={<Skeleton label="Cargando obligaciones" variant="blocks" rows={3} />}>
             <PayablesTab
               key={importTick}
               filter={filter}

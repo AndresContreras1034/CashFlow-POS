@@ -1,5 +1,6 @@
 import './styles/theme.css';
 import './styles/base.css';
+import './styles/ui.css';
 import { AppRouter } from './routes/AppRouter';
 import { ErrorBoundary } from './components/ui/ErrorBoundary';
 import { useEffect } from 'react';
