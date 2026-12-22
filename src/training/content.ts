@@ -590,6 +590,17 @@ const BASE_MODULES: TrainingModule[] = [
         tip: 'Si lo que ves no es lo esperado, pulsa «Cancelar»: no se guarda nada.',
       },
       {
+        title: 'Vincular celulares con un código',
+        body: 'En Ajustes → Sincronización, tras registrar este PC en el relé (la dirección ya viene escrita), los celulares usan Drive y el relé a la vez y nada se duplica. Para un celular nuevo eliges al trabajador y pulsas «Crear código de vinculación»: sale un código que empieza por CFP1. (7 días, hasta 3 celulares). Lo copias y se lo mandas al trabajador por un medio privado; él lo pega en su celular y queda vinculado SOLO, aunque este PC esté apagado: no hay que aceptar nada, sus ventas suben y este PC las importa al volver. Si el código se filtra o ya no lo necesitas, «Revocar» (los celulares ya vinculados siguen funcionando). Si pierden un celular, revócalo en la lista de celulares. Arriba verás alertas claras: relé sin respuesta (desde cuándo), cuota al 70 %, base reiniciada, ventas sin importar, invitación por caducar y celular vinculado.',
+        steps: [
+          'Ajustes → Sincronización: elige al trabajador y pulsa «Crear código de vinculación».',
+          'Pulsa «Copiar código» y envíaselo por un medio privado (WhatsApp directo).',
+          'En el celular, el trabajador pega el código: queda vinculado y recibe su agenda y configuración.',
+          'Si el código se filtra o el celular se pierde: «Revocar» la invitación o el celular.',
+        ],
+        tip: 'El código se muestra una sola vez y no se guarda: si lo pierdes, revócalo y crea otro. Un trabajador puede tener hasta 3 celulares activos.',
+      },
+      {
         title: 'Firma y vincular celulares',
         body: 'Cada jornada llega firmada por el celular, y solo se aceptan las de celulares vinculados. La primera jornada de un celular nuevo muestra el botón «Vincular este celular» con su huella: confirma con el vendedor que es su celular y vincúlalo. Si el celular se reinstaló o llega con otra clave, no se acepta solo: aparece «Aceptar este celular». En la sección «Celulares vinculados» (dentro de Herramientas manuales) puedes ver los vinculados, revocar uno y marcar «Exigir firma en todas las jornadas».',
         tip: 'Acepta un celular con otra clave solo si sabes que es el del vendedor (por ejemplo, lo reinstaló). Si no lo esperabas, no lo aceptes.',

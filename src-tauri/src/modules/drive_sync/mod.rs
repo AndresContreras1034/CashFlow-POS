@@ -6,6 +6,7 @@ pub mod cleanup;
 pub mod handlers;
 pub mod phones;
 pub mod publish;
+pub mod relay;
 pub mod remote;
 pub mod remote_config;
 pub mod scanner;

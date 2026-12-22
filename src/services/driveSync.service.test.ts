@@ -90,6 +90,14 @@ describe('driveSync.service', () => {
     expect(isDriveActive({ ...base, remoteUrl: 'https://script.example/exec' })).toBe(true);
   });
 
+  it('hay sincronización activa con el relé aunque no haya Drive, y Drive guardado no cuenta si solo se usa el relé', () => {
+    const drive = { remoteUrl: 'https://script.example/exec', transportMode: 'drive', relayActive: false } as DriveStatus;
+    expect(isDriveActive({ ...drive, transportMode: 'both' })).toBe(true);
+    expect(isDriveActive({ ...drive, remoteUrl: null, transportMode: 'relay', relayActive: true })).toBe(true);
+    expect(isDriveActive({ ...drive, transportMode: 'relay', relayActive: false })).toBe(false);
+    expect(isDriveActive({ ...drive, remoteUrl: null, relayActive: false })).toBe(false);
+  });
+
   it('describe la prueba de conexión sin datos técnicos', () => {
     expect(describeRemoteTest({ files: 0 })).toContain('Todavía no hay archivos');
     expect(describeRemoteTest({ files: 4 })).toContain('4 archivo(s)');
