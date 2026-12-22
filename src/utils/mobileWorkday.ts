@@ -280,5 +280,13 @@ export function parseInventorySnapshot(value: unknown): InventorySnapshot {
   ) {
     throw new Error('El inventario tiene datos incompletos o inválidos.');
   }
-  return snapshot as InventorySnapshot;
+  // Presentaciones: se acepta el par base_barcode+units solo si es válido; si no, se descarta
+  // el par (el producto sigue entrando como un producto normal).
+  const products = snapshot.products.map(item => {
+    const { base_barcode: base, units, ...rest } = item as CatalogEntry;
+    const valid = typeof base === 'string' && base.trim() !== '' && base !== item.barcode
+      && typeof units === 'number' && Number.isInteger(units) && units >= 2 && units <= 100000;
+    return valid ? { ...rest, base_barcode: base, units } : rest;
+  });
+  return { ...snapshot, products } as InventorySnapshot;
 }

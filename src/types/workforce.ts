@@ -253,6 +253,10 @@ export interface CatalogEntry {
   barcode: string;
   name: string;
   stock: number;
+  /** Presentación (caja, media caja…): código del producto base. Opcional; va con `units`. */
+  base_barcode?: string;
+  /** Unidades base que trae la presentación (entero 2–100000). */
+  units?: number;
 }
 
 export interface StockImpactRow {

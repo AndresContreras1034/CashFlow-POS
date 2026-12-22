@@ -353,6 +353,14 @@ const PRODUCTS_WITH_STOCK = `
   snap AS MATERIALIZED (
     SELECT json_extract(j.value, '$.barcode') AS barcode,
            json_extract(j.value, '$.stock') AS stock,
+           -- Presentación (caja, media caja…): solo vale el par completo y válido.
+           CASE WHEN typeof(json_extract(j.value, '$.units')) = 'integer'
+                 AND json_extract(j.value, '$.units') BETWEEN 2 AND 100000
+                 AND typeof(json_extract(j.value, '$.base_barcode')) = 'text'
+                 AND json_extract(j.value, '$.base_barcode') <> ''
+                 AND json_extract(j.value, '$.base_barcode') <> json_extract(j.value, '$.barcode')
+                THEN json_extract(j.value, '$.base_barcode') END AS base_barcode,
+           json_extract(j.value, '$.units') AS units,
            MIN(CAST(j.key AS INTEGER))
     FROM latest, json_each(latest.payload, '$.products') j
     GROUP BY 1
@@ -379,14 +387,47 @@ const PRODUCTS_WITH_STOCK = `
     WHERE s.id IN (SELECT id FROM uncounted)
       AND json_extract(s.data, '$.status') = 'completed'
     GROUP BY 1
+  ),
+  sold AS MATERIALIZED (
+    SELECT p.barcode AS barcode, pending.quantity AS quantity
+    FROM pending JOIN products p ON p.id = pending.variant_id
+  ),
+  -- Presentaciones con base conocida en el inventario y que no son base de otra (sin cadenas ni ciclos).
+  link AS MATERIALIZED (
+    SELECT s.barcode AS barcode, s.base_barcode AS base, s.units AS units
+    FROM snap s JOIN snap b ON b.barcode = s.base_barcode
+    WHERE s.base_barcode IS NOT NULL AND b.base_barcode IS NULL
+  ),
+  -- Unidades base que las presentaciones vendidas ya gastaron de cada base.
+  consumed AS MATERIALIZED (
+    SELECT link.base AS barcode, SUM(sold.quantity * link.units) AS quantity
+    FROM link JOIN sold ON sold.barcode = link.barcode
+    GROUP BY 1
+  ),
+  calc AS (
+    SELECT p.id, p.barcode, p.name, p.price,
+           CASE WHEN link.barcode IS NOT NULL
+                THEN COALESCE(bs.stock, 0) - COALESCE(sb.quantity, 0) - COALESCE(cb.quantity, 0)
+                ELSE COALESCE(snap.stock, 0) - COALESCE(pending.quantity, 0) - COALESCE(consumed.quantity, 0)
+           END AS avail,
+           COALESCE(link.units, 1) AS units,
+           (snap.barcode IS NOT NULL OR NOT EXISTS (SELECT 1 FROM latest)) AS in_snapshot
+    FROM products p
+    LEFT JOIN snap ON snap.barcode = p.barcode
+    LEFT JOIN pending ON pending.variant_id = p.id
+    LEFT JOIN consumed ON consumed.barcode = p.barcode
+    LEFT JOIN link ON link.barcode = p.barcode
+    LEFT JOIN snap bs ON bs.barcode = link.base
+    LEFT JOIN sold sb ON sb.barcode = link.base
+    LEFT JOIN consumed cb ON cb.barcode = link.base
   )
-  SELECT p.id, p.barcode, p.name, p.price,
-         COALESCE(snap.stock, 0) - COALESCE(pending.quantity, 0) AS stock,
-         (snap.barcode IS NOT NULL OR NOT EXISTS (SELECT 1 FROM latest)) AS in_snapshot
-  FROM products p
-  LEFT JOIN snap ON snap.barcode = p.barcode
-  LEFT JOIN pending ON pending.variant_id = p.id
-  ORDER BY p.name`;
+  SELECT id, barcode, name, price,
+         -- Una presentación muestra cajas enteras: división hacia abajo, también con faltante.
+         CASE WHEN units = 1 THEN avail
+              ELSE CAST(avail / units AS INTEGER) - (CAST(avail / units AS INTEGER) * units > avail) END AS stock,
+         in_snapshot
+  FROM calc
+  ORDER BY name`;
 
 export interface SalesPageQuery {
   status?: string | null;
