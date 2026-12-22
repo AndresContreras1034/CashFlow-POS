@@ -338,6 +338,17 @@ const BASE_MODULES: TrainingModule[] = [
         title: 'Compras',
         body: 'En la pestaña Compras llevas tus listas de pedido: creas una lista, agregas productos y, cuando llega la mercancía, la recibes. Al recibirla, el stock sube y lo que estaba anotado como pedido en Faltantes se descuenta.',
       },
+      {
+        title: 'Registrar una compra a proveedor',
+        body: 'Cuando te llega una factura sin lista previa, entra a Proveedores → «Facturas de compra» y pulsa «+ Nueva compra». Elige el proveedor, la fecha y, si quieres, el número de factura. Busca cada producto por nombre, SKU o código de barras y escribe la cantidad y el costo unitario: el total se calcula solo. Al confirmar, el stock sube, el costo del producto se actualiza con el promedio ponderado y, si la dejas «Pendiente de pago», se crea la deuda con ese proveedor en Deudas.',
+        steps: [
+          'Proveedores → Facturas de compra → + Nueva compra.',
+          'Elige proveedor y fecha; el número de factura es opcional.',
+          'Busca y agrega los productos con su cantidad y costo unitario.',
+          'Marca si ya la pagaste o si queda pendiente y pulsa «Confirmar compra».',
+        ],
+        tip: 'Solo puedes agregar productos que ya existen en Inventario. Si te equivocaste, abre la compra y pulsa «Anular compra»: el stock se descuenta de nuevo, pero solo si no se vendió ya parte de esa mercancía.',
+      },
     ],
     quiz: [
       {

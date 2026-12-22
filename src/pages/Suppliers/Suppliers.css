@@ -130,6 +130,7 @@
   gap: 10px;
 }
 .suppliers-toolbar-end { margin-left: auto; }
+.suppliers-header-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 
 .suppliers-status-row {
   display: flex;
