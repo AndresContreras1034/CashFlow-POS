@@ -24,6 +24,9 @@ use crate::modules::audit::{
     repository as audit_repository,
 };
 
+/// Archivos que el escáner lee juntos en una sola llamada.
+const SCAN_READ_GROUP: usize = 25;
+
 /// Evento Tauri que avisa de archivos nuevos (payload: cantidad pendiente).
 pub const EVENT_NEW: &str = "drive-sync:new";
 
@@ -209,55 +212,62 @@ pub async fn scan_once(app: Option<&tauri::AppHandle>, pool: &PgPool) -> Result<
 
     let inbox = inbox_dir();
     let _ = tokio::fs::create_dir_all(&inbox).await;
-    for entry in candidates {
-        let bytes = match blocking({
+    // Lo ya archivado que el celular reenvió: se quita al final, todo en una llamada.
+    let mut resent: Vec<String> = Vec::new();
+    // De a 25 archivos por llamada: son los que acepta el script y no se tiene todo en memoria.
+    for group in candidates.chunks(SCAN_READ_GROUP) {
+        let paths: Vec<String> = group.iter().map(|entry| entry.relative_path.clone()).collect();
+        let reads = blocking({
             let t = transport.clone();
-            let path = entry.relative_path.clone();
-            move || t.read(&path)
+            move || Ok(t.read_many(&paths))
         })
-        .await
-        {
-            Ok(b) => b,
-            Err(e) => {
-                warnings.push(format!("{}: {e}", entry.relative_path));
+        .await?;
+        for (entry, read) in group.iter().zip(reads) {
+            let bytes = match read {
+                Ok(b) => b,
+                Err(e) => {
+                    warnings.push(format!("{}: {e}", entry.relative_path));
+                    continue;
+                }
+            };
+            if bytes.len() as u64 > MAX_FILE_BYTES {
                 continue;
             }
-        };
-        if bytes.len() as u64 > MAX_FILE_BYTES {
-            continue;
-        }
-        let sha = sha256_hex(&bytes);
-        // Un rechazado que reaparece en `jornadas/` se ofrece de nuevo: ya se
-        // había apartado, así que alguien lo devolvió o el celular lo reenvió.
-        let known: Option<(String,)> = sqlx::query_as(
-            "SELECT state FROM drive_sync_files
-             WHERE sha256 = $1 AND (state = 'processed'
-                 OR (relative_path = $2 AND state IN ('ready', 'error'))) LIMIT 1",
-        )
-        .bind(&sha)
-        .bind(&entry.relative_path)
-        .fetch_optional(pool)
-        .await?;
-        if let Some((state,)) = known {
-            // Ya se importó y está archivado: el celular lo reenvió (lo hace en cada arranque con
-            // lo que no ve confirmado). Se quita para no leerlo en cada escaneo para siempre.
-            if state == "processed" {
-                let t = transport.clone();
-                let path = entry.relative_path.clone();
-                let _ = blocking(move || t.remove(&path)).await;
+            let sha = sha256_hex(&bytes);
+            // Un rechazado que reaparece en `jornadas/` se ofrece de nuevo: ya se
+            // había apartado, así que alguien lo devolvió o el celular lo reenvió.
+            let known: Option<(String,)> = sqlx::query_as(
+                "SELECT state FROM drive_sync_files
+                 WHERE sha256 = $1 AND (state = 'processed'
+                     OR (relative_path = $2 AND state IN ('ready', 'error'))) LIMIT 1",
+            )
+            .bind(&sha)
+            .bind(&entry.relative_path)
+            .fetch_optional(pool)
+            .await?;
+            if let Some((state,)) = known {
+                // Ya se importó y está archivado: el celular lo reenvió (lo hace en cada arranque con
+                // lo que no ve confirmado). Se quita para no leerlo en cada escaneo para siempre.
+                if state == "processed" {
+                    resent.push(entry.relative_path.clone());
+                }
+                continue;
             }
-            continue;
+            let _ = tokio::fs::write(inbox.join(format!("{sha}.json")), &bytes).await;
+            sqlx::query(
+                "INSERT INTO drive_sync_files (relative_path, sha256, state) VALUES ($1, $2, 'ready')
+                 ON CONFLICT (relative_path, sha256) DO UPDATE
+                 SET state = 'ready', error = NULL, processed_at = NULL",
+            )
+            .bind(&entry.relative_path)
+            .bind(&sha)
+            .execute(pool)
+            .await?;
         }
-        let _ = tokio::fs::write(inbox.join(format!("{sha}.json")), &bytes).await;
-        sqlx::query(
-            "INSERT INTO drive_sync_files (relative_path, sha256, state) VALUES ($1, $2, 'ready')
-             ON CONFLICT (relative_path, sha256) DO UPDATE
-             SET state = 'ready', error = NULL, processed_at = NULL",
-        )
-        .bind(&entry.relative_path)
-        .bind(&sha)
-        .execute(pool)
-        .await?;
+    }
+    if !resent.is_empty() {
+        let t = transport.clone();
+        let _ = blocking(move || Ok(t.remove_many(&resent))).await;
     }
 
     record_check(pool, (!warnings.is_empty()).then(|| warnings.join(" · "))).await;

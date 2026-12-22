@@ -4,6 +4,7 @@
 use std::collections::BTreeMap;
 use std::io::{Read, Write};
 use std::net::TcpListener;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 use serde_json::{json, Value};
@@ -17,6 +18,14 @@ pub fn fake_script() -> (String, Arc<Mutex<BTreeMap<String, String>>>) {
 
 /// Igual, pero con o sin el comando `batch` (un script anterior no lo tiene).
 pub fn fake_script_with(batch: bool) -> (String, Arc<Mutex<BTreeMap<String, String>>>) {
+    let (url, files, _) = fake_script_counted(batch);
+    (url, files)
+}
+
+/// Igual, y además cuenta las llamadas HTTP recibidas (un `batch` cuenta una).
+pub fn fake_script_counted(batch: bool) -> (String, Arc<Mutex<BTreeMap<String, String>>>, Arc<AtomicUsize>) {
+    let calls = Arc::new(AtomicUsize::new(0));
+    let counter = calls.clone();
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let url = format!("http://{}/exec", listener.local_addr().unwrap());
     let files: Arc<Mutex<BTreeMap<String, String>>> = Arc::default();
@@ -43,6 +52,7 @@ pub fn fake_script_with(batch: bool) -> (String, Arc<Mutex<BTreeMap<String, Stri
                     break String::new();
                 }
             };
+            counter.fetch_add(1, Ordering::SeqCst);
             let reply = handle(&shared, &body, batch);
             let _ = write!(
                 stream,
@@ -52,7 +62,7 @@ pub fn fake_script_with(batch: bool) -> (String, Arc<Mutex<BTreeMap<String, Stri
             );
         }
     });
-    (url, files)
+    (url, files, calls)
 }
 
 fn handle(files: &Mutex<BTreeMap<String, String>>, body: &str, batch: bool) -> String {

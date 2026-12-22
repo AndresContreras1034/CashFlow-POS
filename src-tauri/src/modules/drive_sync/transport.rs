@@ -38,7 +38,25 @@ pub trait SyncTransport: Send + Sync {
     fn read_many(&self, paths: &[String]) -> Vec<Result<Vec<u8>, AppError>> {
         paths.iter().map(|path| self.read(path)).collect()
     }
+    /// Lista varias carpetas; el resultado va en el mismo orden. Una conexión puede juntarlas en
+    /// una sola llamada; por defecto se piden de una en una.
+    fn list_many(&self, prefixes: &[String]) -> Vec<Result<Vec<RemoteEntry>, AppError>> {
+        prefixes.iter().map(|prefix| self.list(prefix)).collect()
+    }
     fn write(&self, relative_path: &str, bytes: &[u8]) -> Result<(), AppError>;
+    /// Escribe varios archivos (reemplazando); el resultado va en el mismo orden. Por defecto de uno
+    /// en uno.
+    fn write_many(&self, files: &[(String, Vec<u8>)]) -> Vec<Result<(), AppError>> {
+        files.iter().map(|(path, bytes)| self.write(path, bytes)).collect()
+    }
+    /// Borra varios archivos; el resultado va en el mismo orden. Por defecto de uno en uno.
+    fn remove_many(&self, paths: &[String]) -> Vec<Result<(), AppError>> {
+        paths.iter().map(|path| self.remove(path)).collect()
+    }
+    /// Como `move_verified` para varios pares (origen, destino); el resultado va en el mismo orden.
+    fn move_verified_many(&self, moves: &[(String, String)]) -> Vec<Result<(), AppError>> {
+        moves.iter().map(|(from, to)| self.move_verified(from, to)).collect()
+    }
     /// Copia, verifica el SHA-256 y solo entonces borra el origen. Si la
     /// copia falla, el origen no se toca.
     fn move_verified(&self, from: &str, to: &str) -> Result<(), AppError>;

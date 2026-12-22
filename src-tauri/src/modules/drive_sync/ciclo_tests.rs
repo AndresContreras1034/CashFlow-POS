@@ -17,7 +17,7 @@ use super::publish;
 use super::remote::RemoteScriptTransport;
 use super::remote_config::DynTransport;
 use super::service::{self, DriveAck};
-use super::testing::{fake_script, KEY};
+use super::testing::{fake_script_with, KEY};
 use crate::modules::sales::workday_import::{import_workday_sales, WorkdayImportError};
 
 const BARCODE: &str = "7700000000043";
@@ -130,7 +130,21 @@ async fn ack(pool: &PgPool, file: &service::DriveFile, outcome: &str, export: Op
 
 #[sqlx::test(migrations = "./migrations")]
 async fn una_jornada_viaja_del_celular_al_pc_y_el_inventario_vuelve(pool: PgPool) {
-    let (url, files) = fake_script();
+    ciclo_completo(pool, true).await;
+}
+
+/// Lo mismo con un script anterior que no tiene `batch`: todo cae a llamadas de una en una.
+#[sqlx::test(migrations = "./migrations")]
+async fn el_ciclo_completo_tambien_funciona_con_un_script_sin_batch(pool: PgPool) {
+    ciclo_completo(pool, false).await;
+}
+
+/// El escáner usa un candado global: los dos ciclos no corren a la vez.
+static SERIAL: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
+async fn ciclo_completo(pool: PgPool, with_batch: bool) {
+    let _serial = SERIAL.lock().await;
+    let (url, files) = fake_script_with(with_batch);
     seed(&pool, &url).await;
     let path = "jornadas/w1/Jornada_w1_20261209_ab12cd34.json";
     let original = workday("exp-w1-1", 2);

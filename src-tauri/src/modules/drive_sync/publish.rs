@@ -242,16 +242,20 @@ pub fn publish_outputs(
     // solo para comprobarlo bajaba megas por cada vendedor en cada publicación.
     let mut present: HashSet<String> = HashSet::new();
     let mut listed_all = true;
-    let tops: BTreeSet<&str> = outputs
+    let tops: Vec<String> = outputs
         .iter()
         .filter_map(|o| o.relative_path.split('/').next())
+        .collect::<BTreeSet<&str>>()
+        .into_iter()
+        .map(str::to_string)
         .collect();
-    for top in tops {
-        match transport.list(top) {
+    for listing in transport.list_many(&tops) {
+        match listing {
             Ok(entries) => present.extend(entries.into_iter().map(|e| e.relative_path)),
             Err(_) => listed_all = false,
         }
     }
+    let mut changed: Vec<&Output> = Vec::new();
     for output in outputs {
         let up_to_date = known.get(&output.target).is_some_and(|(hash, path)| {
             *hash == output.hash
@@ -259,27 +263,48 @@ pub fn publish_outputs(
         });
         if up_to_date {
             report.unchanged += 1;
-            continue;
+        } else {
+            changed.push(output);
         }
-        if let Err(e) = transport.write(&output.relative_path, &output.bytes) {
-            report.errors.push(format!("{}: {e}", output.relative_path));
-            continue;
+    }
+    // Todo lo que cambió se escribe junto (una llamada por cada 25 archivos si el script lo admite).
+    let files: Vec<(String, Vec<u8>)> =
+        changed.iter().map(|o| (o.relative_path.clone(), o.bytes.clone())).collect();
+    let mut written: Vec<&Output> = Vec::new();
+    for (output, result) in changed.iter().zip(transport.write_many(&files)) {
+        match result {
+            Ok(()) => {
+                report.published.push(output.relative_path.clone());
+                written.push(output);
+            }
+            Err(e) => report.errors.push(format!("{}: {e}", output.relative_path)),
         }
-        report.published.push(output.relative_path.clone());
-        let entries = match transport.list(&output.dir) {
-            Ok(e) => e,
-            Err(e) => {
-                report.errors.push(format!("{}: {e}", output.dir));
-                continue;
+    }
+    // Retención: de cada carpeta publicada se archivan los más viejos.
+    let mut folders: Vec<(&str, &str)> = Vec::new();
+    for output in &written {
+        if !folders.contains(&(output.dir.as_str(), output.prefix)) {
+            folders.push((output.dir.as_str(), output.prefix));
+        }
+    }
+    let dirs: Vec<String> = folders.iter().map(|(dir, _)| dir.to_string()).collect();
+    let mut moves: Vec<(String, String)> = Vec::new();
+    for ((dir, prefix), listing) in folders.iter().zip(transport.list_many(&dirs)) {
+        match listing {
+            Ok(entries) => {
+                for old in excess_files(&entries, dir, prefix, KEEP_LAST) {
+                    let file = old.rsplit('/').next().unwrap_or(&old);
+                    let to = format!("{}/{file}", archive_dir(dir));
+                    moves.push((old, to));
+                }
             }
-        };
-        for old in excess_files(&entries, &output.dir, output.prefix, KEEP_LAST) {
-            let file = old.rsplit('/').next().unwrap_or(&old);
-            let to = format!("{}/{file}", archive_dir(&output.dir));
-            match transport.move_verified(&old, &to) {
-                Ok(()) => report.archived += 1,
-                Err(e) => report.errors.push(format!("{old}: {e}")),
-            }
+            Err(e) => report.errors.push(format!("{dir}: {e}")),
+        }
+    }
+    for ((old, _), result) in moves.iter().zip(transport.move_verified_many(&moves)) {
+        match result {
+            Ok(()) => report.archived += 1,
+            Err(e) => report.errors.push(format!("{old}: {e}")),
         }
     }
     report
@@ -543,8 +568,9 @@ mod tests {
 
     use super::*;
     use crate::modules::drive_sync::remote::RemoteScriptTransport;
-    use crate::modules::drive_sync::testing::{fake_script, KEY};
+    use crate::modules::drive_sync::testing::{fake_script, fake_script_counted, KEY};
     use chrono::NaiveDate;
+    use std::sync::atomic::Ordering;
 
     fn now() -> NaiveDateTime {
         NaiveDate::from_ymd_opt(2026, 12, 15).unwrap().and_hms_opt(6, 5, 0).unwrap()
@@ -654,6 +680,33 @@ mod tests {
         let known: HashMap<_, _> = outs.iter().map(|o| (o.target.clone(), (o.hash.clone(), o.relative_path.clone()))).collect();
         let second = publish_outputs(&t, &outs, &known);
         assert!(second.published.is_empty() && second.errors.is_empty());
+    }
+
+
+    #[test]
+    fn publicar_con_batch_o_con_script_anterior_deja_lo_mismo_y_con_menos_llamadas() {
+        let outs = build_outputs(&snapshot(), &workers(), &Business::default(), now());
+        let mut seen = Vec::new();
+        for with_batch in [true, false] {
+            let (url, files, calls) = fake_script_counted(with_batch);
+            let t = RemoteScriptTransport::new(url, KEY).unwrap();
+            for day in 1..=9 {
+                t.write(&format!("inventario/Inventario_2026-12-0{day}_06-00.json"), b"{}").unwrap();
+                t.write(&format!("inventario/por_vendedor/ana/Inventario_2026-12-0{day}_06-00.json"), b"{}").unwrap();
+            }
+            calls.store(0, Ordering::SeqCst);
+            let report = publish_outputs(&t, &outs, &HashMap::new());
+            assert!(report.errors.is_empty(), "batch={with_batch}: {:?}", report.errors);
+            assert_eq!(report.published.len(), outs.len());
+            assert_eq!(report.archived, 6, "batch={with_batch}");
+            let used = calls.load(Ordering::SeqCst);
+            let names: Vec<String> = files.lock().unwrap().keys().cloned().collect();
+            seen.push((used, names, report.published.clone()));
+        }
+        assert_eq!(seen[0].1, seen[1].1, "mismos archivos en Drive");
+        assert_eq!(seen[0].2, seen[1].2);
+        assert!(seen[0].0 <= 8, "con batch son pocas llamadas: {}", seen[0].0);
+        assert!(seen[1].0 > 3 * seen[0].0, "sin batch son muchas más: {} contra {}", seen[1].0, seen[0].0);
     }
 
     #[test]

@@ -94,8 +94,10 @@ fn small<T: serde::de::DeserializeOwned>(
 
 /// Cada carpeta de `jornadas/` o avance es un celular que ha escrito alguna vez.
 pub fn read_phones(transport: &dyn SyncTransport) -> Result<Vec<PhoneLink>, AppError> {
-    let jornadas = transport.list(DIR_JORNADAS)?;
-    let avances = transport.list(DIR_AVANCES)?;
+    // Las dos carpetas se piden juntas (una sola llamada).
+    let mut listed = transport.list_many(&[DIR_JORNADAS.to_string(), DIR_AVANCES.to_string()]).into_iter();
+    let jornadas = listed.next().ok_or_else(|| AppError::internal("Sin lista de jornadas"))??;
+    let avances = listed.next().ok_or_else(|| AppError::internal("Sin lista de avances"))??;
     let mut folders = std::collections::BTreeSet::new();
     for entry in &jornadas {
         if let [_, folder, _] = entry.relative_path.split('/').collect::<Vec<_>>()[..] {
