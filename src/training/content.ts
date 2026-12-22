@@ -194,6 +194,17 @@ const BASE_MODULES: TrainingModule[] = [
         ],
         tip: '«Pedido hecho» solo anota lo pedido y no sube el stock: el stock sube cuando recibes la mercancía con una entrada o desde Proveedores → Compras.',
       },
+      {
+        title: 'Presentaciones: caja, media caja, un cuarto',
+        body: 'Es opcional y por producto. En la ficha del producto, pestaña «Presentaciones», defines cuántas unidades trae cada presentación (por ejemplo una caja de 12 y una media caja de 6). El stock sigue contándose en unidades: cuando un vendedor vende una media caja desde el celular, aquí se descuentan 6 unidades. El precio sale de una regla que tú eliges —proporcional al precio de la unidad, proporcional al precio de la caja con un ajuste en %, o un precio manual— y ves el resultado antes de guardar.',
+        steps: [
+          'Abre el producto y entra en la pestaña «Presentaciones».',
+          'Pulsa «+ Nueva presentación», elige el tipo y escribe cuántas unidades contiene.',
+          'Elige cómo se calcula el precio y revisa la vista previa.',
+          'Si quieres que el celular la venda, escribe un código propio; sin código solo existe en el PC.',
+        ],
+        tip: 'Si cambias el precio de la unidad o de la caja, pulsa «Recalcular precios»: muestra qué cambiaría y solo aplica si confirmas. Los productos sin presentaciones se venden igual que siempre.',
+      },
     ],
     quiz: [
       {
@@ -257,13 +268,19 @@ const BASE_MODULES: TrainingModule[] = [
     lessons: [
       {
         title: 'Registrar una devolución',
-        body: 'Una devolución siempre va ligada a una venta. Busca la venta por su número, por cliente o por fechas, escribe cuántas unidades regresan de cada producto (nunca más de lo vendido menos lo ya devuelto) y elige el motivo. El valor devuelto se calcula con el mismo descuento e IVA con que se vendió.',
+        body: 'Una devolución siempre va ligada a una venta. Busca la venta por su número, por cliente o por fechas, escribe cuántas unidades regresan de cada producto (nunca más de lo vendido menos lo ya devuelto) y elige el motivo. El valor devuelto se calcula con el mismo precio y descuento con que se vendió (la app no maneja IVA).',
         steps: ['Pulsa «Nueva devolución» y busca la venta.', 'Escribe la cantidad de cada producto y elige su destino.', 'Revisa el valor devuelto y pulsa «Confirmar devolución».'],
         tip: 'Si un producto llegó dañado o vencido, elige «Merma»: no vuelve al stock.',
       },
       {
         title: 'Anular y consultar',
-        body: 'La lista permite filtrar por fechas, ruta, entregador y motivo, ver los totales y exportar a CSV o PDF. Una devolución confirmada solo se anula con un motivo, y solo si el stock que repuso sigue ahí. La venta original nunca cambia, y mientras tenga devoluciones confirmadas no se puede anular.',
+        body: 'Al registrar puedes elegir la ruta y el entregador reales (los creas en Entregas); el programa no acepta una ruta o entregador que no existan. Además, las devoluciones confirmadas se descuentan de la comisión de la persona que hizo la venta. La lista permite filtrar por fechas, ruta, entregador y motivo, ver los totales y exportar a CSV o PDF. Una devolución confirmada solo se anula con un motivo, y solo si el stock que repuso sigue ahí. La venta original nunca cambia, y mientras tenga devoluciones confirmadas no se puede anular.',
+      },
+      {
+        title: 'Informes de devolución de vendedores',
+        body: 'Cuando un vendedor avisa desde el celular que una tienda devolvió producto, el informe llega con su jornada y aparece en Devoluciones → «Informes de vendedores», con un contador de pendientes. Un informe es solo un aviso: no mueve stock ni dinero. Puedes marcarlo atendido, descartarlo con una nota, o crear la devolución real desde él: el formulario se abre con la tienda, el motivo y los productos como sugerencia, y tú eliges la venta y las cantidades. Si algún informe llegó con datos inválidos, la jornada se importa igual y el informe queda en la lista de rechazados con su motivo.',
+        steps: ['Abre Devoluciones → «Informes de vendedores».', 'Pulsa un informe pendiente para ver productos y motivo.', 'Elige «Crear devolución desde este informe», busca la venta y confirma las cantidades.'],
+        tip: 'Si el informe no corresponde a nada, descártalo con una nota: queda en la auditoría.',
       },
     ],
     quiz: [
@@ -295,7 +312,7 @@ const BASE_MODULES: TrainingModule[] = [
     lessons: [
       {
         title: 'Directorio de clientes',
-        body: 'Registra nombre, documento, teléfono y correo, y su ubicación. Las tiendas que visitan tus vendedores salen de este directorio, y los cambios se publican a los celulares a los pocos segundos. En «Mapa y zonas» ves dónde está cada cliente. Un cliente inactivo no se puede asignar a ventas nuevas.',
+        body: 'Registra nombre, documento, teléfono y correo, y su ubicación. Las tiendas que visitan tus vendedores salen de este directorio, y los cambios se publican a los celulares a los pocos segundos. En «Mapa y zonas» ves dónde está cada cliente. Un cliente inactivo no se puede asignar a ventas nuevas. El municipio se elige de una lista (Bogotá, Girardot, Melgar, Tocaima, Apulo, La Mesa, Tena, Mesitas del Colegio, San Antonio del Tequendama y algunos vecinos); una tienda nueva arranca con el último que usaste, o Bogotá, y no es obligatorio. Si falta uno, elige «Otro…», escríbelo y, si quieres, añádelo a tu lista. «Unificar municipios» (arriba) muestra primero qué direcciones cambiarían, p. ej. «melgar » → «Melgar», y solo las cambia cuando pulsas «Aplicar».',
       },
       {
         title: 'Deudas del negocio',
@@ -443,14 +460,14 @@ const BASE_MODULES: TrainingModule[] = [
       },
       {
         title: 'Pago al personal',
-        body: 'En «Pago al personal» eliges el período (semanal, quincenal o mensual) y ves, por persona, su sueldo del período, las ventas entregadas y no anuladas, el porcentaje de comisión, la comisión y el total a pagar. Primero abre «Condiciones de pago» y escribe el sueldo base de cada persona, si recibe comisión y el porcentaje (hay uno general, pero cada quien puede tener el suyo): al principio todo está en cero. Si el período es más corto que el del sueldo, se prorratea (un sueldo mensual pagado por quincena paga la mitad). Cuando el período termina, «Cerrar liquidación» guarda una foto con la fórmula y el porcentaje usados: si después cambias el porcentaje, lo ya cerrado no cambia. Luego «Marcar pagada» anota la fecha y una nota.',
+        body: 'En «Pago al personal» eliges el período (semanal, quincenal o mensual) y ves, por persona, su sueldo del período, todas las ventas completadas y no anuladas que hizo en ese período, las devoluciones confirmadas de esas ventas, el porcentaje de comisión, la comisión y el total a pagar. La comisión se calcula sobre el total de las ventas menos las devoluciones (la app no maneja IVA). Primero abre «Condiciones de pago» y escribe el sueldo base de cada persona, si recibe comisión y el porcentaje (hay uno general, pero cada quien puede tener el suyo): al principio todo está en cero. Si el período es más corto que el del sueldo, se prorratea, y tú ajustas cómo: en «Prorrateo del sueldo» eliges días comerciales fijos (por defecto semana 7, quincena 15, mes 30; puedes cambiarlos) o los días reales del calendario del período, y una vista previa te muestra qué pasa con un sueldo mensual de 1.500.000 pagado por quincena. Cuando el período termina, «Cerrar liquidación» guarda una foto con la fórmula, el porcentaje y el prorrateo usados: si después cambias el porcentaje o el prorrateo, lo ya cerrado no cambia. Luego «Marcar pagada» anota la fecha y una nota.',
         steps: [
           'Abre «Condiciones de pago» y escribe sueldo base, comisión y porcentaje de cada persona.',
           'Elige el período y revisa los avisos amarillos: si faltan jornadas por importar o resolver, la cifra es parcial.',
           'Con el período ya terminado, pulsa «Cerrar liquidación» y descarga el PDF o el CSV.',
           'Cuando pagues, usa «Marcar pagada» en el historial.',
         ],
-        tip: 'Las devoluciones se descontarán de la base de la comisión cuando el módulo de devoluciones esté conectado; hoy el cálculo las muestra en cero.',
+        tip: 'Solo cuentan las ventas que llegan con su trabajador (las jornadas importadas del celular). Si hay ventas del período sin trabajador, un aviso te dice cuántas son y por cuánto: no entran en ninguna comisión.',
       },
     ],
     quiz: [
@@ -497,6 +514,17 @@ const BASE_MODULES: TrainingModule[] = [
         body: 'En «Entregas de la semana» ves cada día con sus rutas, el entregador, cuántas ventas lleva y su total. Abajo están las ventas recientes sin entrega: pulsa «Programar», elige el día y la ruta. La ruta debe ser del mismo día de la semana. «Quitar entrega» deja la venta sin día.',
         tip: 'Programar una entrega no cambia el valor de la venta ni el inventario; las ventas anuladas no cuentan.',
       },
+      {
+        title: 'Agenda semanal por trabajador',
+        body: 'En Entregas → Agenda eliges un trabajador y ves la semana lunes a domingo. Cada día tiene tres cosas: visitas a tiendas, pendientes escritos a mano («cobrar factura a X») y las entregas, que no se escriben: salen de las rutas por día y de las ventas con entrega programada (hoy y los 6 días siguientes). Una misma tienda puede estar en varios días, pero una sola vez por día.',
+        steps: [
+          'Elige el trabajador. Las tiendas disponibles son las que tiene asignadas en Trabajadores.',
+          'En el día, elige la tienda y pulsa «＋ Visita», o escribe un pendiente y pulsa «＋ Pendiente».',
+          'Ordena con ↑ ↓ o arrastrando; ✕ quita. Cada cambio se guarda al momento.',
+          'Para repetir un día, elige «Copiar a…» otro día (con «Reemplazar» el destino queda igual).',
+        ],
+        tip: 'Para que un entregador reciba su agenda en el celular, vincúlalo a un trabajador en esa misma pantalla. Después de cada entrega el celular devuelve el resultado, y lo ves en «Entregas de la semana» como entregada, no entregada (con motivo) o pendiente.',
+      },
     ],
     quiz: [
       {
@@ -510,6 +538,12 @@ const BASE_MODULES: TrainingModule[] = [
         options: ['Sí, la ruta no importa', 'No: la ruta debe ser del mismo día de la semana', 'Solo si la venta es grande'],
         answer: 1,
         why: 'Cada ruta pertenece a un día de la semana; el sistema avisa si el día elegido no coincide.',
+      },
+      {
+        question: 'Quieres que Ana visite la misma tienda el lunes y el jueves. ¿Qué haces?',
+        options: ['Es imposible: una tienda solo va un día', 'Agregas la visita en el lunes y en el jueves de su agenda', 'Duplicas la tienda como cliente'],
+        answer: 1,
+        why: 'Una tienda puede estar en varios días de la agenda; lo único que no se permite es repetirla el mismo día.',
       },
       {
         question: 'Una ruta ya tiene ventas asignadas y no la usarás más. ¿Qué haces?',

@@ -1,15 +1,14 @@
 //! Comandos Tauri del pago al personal. Por defecto del `auth::gate` todos
-//! exigen sesión iniciada; la app no tiene roles, así que cualquier usuario con
-//! sesión (los usuarios los crea el administrador) accede. Cada cambio queda
-//! en la auditoría.
+//! exigen sesión iniciada. La versión de escritorio la usa solo el
+//! administrador. Cada cambio queda en la auditoría.
 
 use chrono::NaiveDate;
 use tauri::State;
 
-use super::calc::PeriodKind;
+use super::calc::{PeriodKind, ProrationConfig, ProrationMethod};
 use super::service::{
-    self, CloseResult, PayrollPreview, PayrollProfile, PayrollSettings, SavePayrollProfileDto,
-    SavePayrollSettingsDto, Settlement,
+    self, CloseResult, PayrollPreview, PayrollProfile, PayrollSettings, ProrationPreview,
+    SavePayrollProfileDto, SavePayrollSettingsDto, Settlement,
 };
 use crate::db::DbPool;
 
@@ -24,6 +23,33 @@ pub async fn save_payroll_settings(
     dto: SavePayrollSettingsDto,
 ) -> Result<PayrollSettings, String> {
     service::save_settings(&pool, dto).await.map_err(|e| e.to_string())
+}
+
+/// Vista previa del prorrateo con la configuración que se está editando (no la guarda).
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+pub async fn preview_payroll_proration(
+    pool: State<'_, DbPool>,
+    salary: i64,
+    salary_period: String,
+    pay_kind: String,
+    method: String,
+    days_weekly: i32,
+    days_biweekly: i32,
+    days_monthly: i32,
+    on: NaiveDate,
+) -> Result<ProrationPreview, String> {
+    let config = ProrationConfig {
+        method: ProrationMethod::parse(&method).map_err(|e| e.to_string())?,
+        weekly: days_weekly,
+        biweekly: days_biweekly,
+        monthly: days_monthly,
+    };
+    let salary_period = PeriodKind::parse(&salary_period).map_err(|e| e.to_string())?;
+    let pay_kind = PeriodKind::parse(&pay_kind).map_err(|e| e.to_string())?;
+    service::preview_proration(&pool, salary, salary_period, pay_kind, config, on)
+        .await
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]

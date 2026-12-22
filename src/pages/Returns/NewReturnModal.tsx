@@ -15,9 +15,12 @@ import type {
   OptionsResult,
   ReturnDestination,
   ReturnPreview,
+  ReturnDetail,
   ReturnReason,
   ReturnableSale,
 } from '../../types/returns';
+import type { ReturnSuggestion } from '../../types/sellerReports';
+import { suggestedQuantity } from '../../utils/sellerReports';
 import { errorMessage } from '../../utils/audit';
 import { newIdempotencyKey, todayInTimeZone } from '../../utils/debts';
 import { formatAttributes, formatDate, formatMoney } from '../../utils/format';
@@ -33,7 +36,9 @@ import {
 
 interface Props {
   onClose: () => void;
-  onCreated: () => void;
+  onCreated: (detail?: ReturnDetail) => void;
+  /** Sugerencia de un informe del vendedor: solo precarga, el administrador decide. */
+  suggestion?: ReturnSuggestion;
 }
 
 interface Row {
@@ -43,14 +48,14 @@ interface Row {
 
 const EMPTY_OPTIONS: OptionsResult = { options: [], notice: null };
 
-export function NewReturnModal({ onClose, onCreated }: Props) {
+export function NewReturnModal({ onClose, onCreated, suggestion }: Props) {
   const { settings } = useSettings();
   const today = todayInTimeZone(settings.timezone);
   // Una sola clave por devolución: un reintento tras un error no la duplica.
   const key = useRef(newIdempotencyKey());
 
   const [saleNumber, setSaleNumber] = useState('');
-  const [customer, setCustomer] = useState<CustomerRef | null>(null);
+  const [customer, setCustomer] = useState<CustomerRef | null>(suggestion?.customer ?? null);
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
   const [found, setFound] = useState<Sale[] | null>(null);
@@ -58,8 +63,8 @@ export function NewReturnModal({ onClose, onCreated }: Props) {
 
   const [sale, setSale] = useState<ReturnableSale | null>(null);
   const [rows, setRows] = useState<Record<number, Row>>({});
-  const [reason, setReason] = useState<ReturnReason>('damaged');
-  const [note, setNote] = useState('');
+  const [reason, setReason] = useState<ReturnReason>(suggestion?.reason ?? 'damaged');
+  const [note, setNote] = useState(suggestion?.note ?? '');
   const [date, setDate] = useState(today);
   const [routes, setRoutes] = useState<OptionsResult>(EMPTY_OPTIONS);
   const [deliverers, setDeliverers] = useState<OptionsResult>(EMPTY_OPTIONS);
@@ -114,7 +119,10 @@ export function NewReturnModal({ onClose, onCreated }: Props) {
       setSale(detail);
       setRows(
         Object.fromEntries(
-          detail.items.map(item => [item.sale_item_id, { quantity: '', destination: 'restock' as const }]),
+          detail.items.map(item => [item.sale_item_id, {
+            quantity: suggestion ? suggestedQuantity(item.product_name, suggestion.items, item.available) : '',
+            destination: 'restock' as const,
+          }]),
         ),
       );
       setPreview(null);
@@ -174,20 +182,19 @@ export function NewReturnModal({ onClose, onCreated }: Props) {
     setSaving(true);
     setError(null);
     try {
-      const deliverer = deliverers.options.find(option => option.id === delivererId);
-      await createSaleReturn({
+      const created = await createSaleReturn({
         idempotency_key: key.current,
         sale_id: sale.sale_id,
-        route_id: routeId || null,
-        deliverer_id: delivererId || null,
-        deliverer_name: deliverer?.name ?? null,
+        route_id: routeId ? Number(routeId) : null,
+        deliverer_id: delivererId ? Number(delivererId) : null,
+        deliverer_name: null, // el nombre real lo guarda el servidor
         return_date: date,
         reason_code: reason,
         reason_note: note.trim() || null,
         items: selection.items,
         ...actorField('created_by'),
       });
-      onCreated();
+      onCreated(created);
     } catch (cause) {
       setError(errorMessage(cause));
     } finally {
@@ -202,6 +209,19 @@ export function NewReturnModal({ onClose, onCreated }: Props) {
     <Modal title="Nueva devolución" onClose={onClose} width={820}>
       <div className="returns-form">
         {error && <div className="returns-error" role="alert">{error}</div>}
+
+        {suggestion && (
+          <div className="returns-suggestion" role="note">
+            <strong>Sugerencia del informe de {suggestion.workerName}</strong>
+            <span>
+              Tienda: {suggestion.storeName}. Productos reportados:{' '}
+              {suggestion.items.map(item => `${item.quantity} × ${item.name}`).join(', ')}.
+            </span>
+            <span className="returns-muted">
+              Elige la venta real y confirma las cantidades: el informe no crea nada por sí solo.
+            </span>
+          </div>
+        )}
 
         {!sale && (
           <section className="returns-section">
@@ -372,8 +392,7 @@ export function NewReturnModal({ onClose, onCreated }: Props) {
               {preview && (
                 <span>
                   <strong>{preview.total_units}</strong> unidades · valor devuelto{' '}
-                  <strong>{formatMoney(preview.total_value)}</strong> (IVA incluido:{' '}
-                  {formatMoney(preview.total_tax)})
+                  <strong>{formatMoney(preview.total_value)}</strong>
                 </span>
               )}
             </section>

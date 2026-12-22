@@ -43,13 +43,12 @@ export function createReturnsPdf(
     { title: 'N.º', width: 14, align: 'left' },
     { title: 'Fecha', width: 22, align: 'left' },
     { title: 'Venta', width: 16, align: 'left' },
-    { title: 'Cliente', width: 50, align: 'left' },
+    { title: 'Cliente', width: 62, align: 'left' },
     { title: 'Entregador', width: 40, align: 'left' },
     { title: 'Motivo', width: 38, align: 'left' },
     { title: 'Estado', width: 22, align: 'left' },
     { title: 'Unid.', width: 14, align: 'right' },
-    { title: 'Valor', width: 30, align: 'right' },
-    { title: 'IVA incl.', width: 28, align: 'right' },
+    { title: 'Valor', width: 34, align: 'right' },
   ];
   const width = columns.reduce((sum, column) => sum + column.width, 0);
 
@@ -88,12 +87,11 @@ export function createReturnsPdf(
       STATUS_LABELS[row.status],
       String(row.total_units),
       formatMoney(row.total_value),
-      formatMoney(row.total_tax),
     ]);
   }
   drawRow(
     ['', '', '', `${totals.count} devoluciones confirmadas`, '', '', '', String(totals.units),
-      formatMoney(totals.value), formatMoney(totals.tax)],
+      formatMoney(totals.value)],
     true,
     true,
   );

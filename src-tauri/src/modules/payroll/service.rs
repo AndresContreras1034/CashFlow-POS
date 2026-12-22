@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use sqlx::{PgConnection, PgPool};
 
-use super::calc::{self, LineInput, PeriodKind};
+use super::calc::{self, LineInput, PeriodKind, ProrationConfig, ProrationMethod};
 use crate::errors::app_error::AppError;
 use crate::modules::audit::{
     dto::NewAuditEvent,
@@ -23,21 +23,50 @@ const MAX_NOTE_CHARS: usize = 500;
 // ------------------------------------------------------------
 
 /// Total (en centésimas, ≥ 0) de las devoluciones de las ventas de `worker_id`
-/// cuya devolución cae entre `from` y `to` (hora del negocio, ambos incluidos).
+/// registradas entre `from` y `to` (hora del negocio, ambos incluidos).
 ///
-/// PUNTO DE EXTENSIÓN. Hoy devuelve 0: aún no existe el módulo de devoluciones.
-/// Cuando exista, basta con consultar ahí la suma de lo devuelto de ventas de
-/// esta persona (las de `imported_workday_sales` → `workday_sales_imports.worker_id`)
-/// y devolver el total; el cálculo ya lo resta de la base de la comisión
-/// (`calc::compute_line`) y lo guarda en la liquidación (`returns_total`).
-/// No hay que tocar nada más.
+/// Cuenta el MOMENTO EN QUE SE REGISTRÓ la devolución (`created_at`, en la zona
+/// horaria del negocio), no la fecha que eligió quien la registró (`return_date`):
+/// así una devolución cargada después de cerrar un período, aunque lleve una
+/// fecha de ese período (ya inmutable), se descuenta en el período en curso y no
+/// se pierde ni se puede mover a propósito a otra persona u otro mes.
+///
+/// Se suman las devoluciones CONFIRMADAS (`sale_returns.status = 'confirmed'`)
+/// de ventas HECHAS por la persona:
+/// devolución → venta → `imported_workday_sales` → `workday_sales_imports.worker_id`.
+/// Solo cuentan ventas aún completadas (las anuladas ya salen del total de
+/// ventas; restarlas dos veces sería un error). El `deliverer_id` de la
+/// devolución (quien lleva el pedido) NO identifica a la vendedora: es otra
+/// entidad (`delivery_drivers`). Incluye devoluciones de ventas de períodos
+/// anteriores hechas dentro de este (se descuentan cuando ocurren).
+/// El cálculo resta el total de la base de la comisión (`calc::compute_line`)
+/// y lo guarda en la liquidación (`returns_total`).
 pub async fn devoluciones_del_periodo(
-    _conn: &mut PgConnection,
-    _worker_id: &str,
-    _from: NaiveDate,
-    _to: NaiveDate,
+    conn: &mut PgConnection,
+    worker_id: &str,
+    from: NaiveDate,
+    to: NaiveDate,
 ) -> Result<i64, AppError> {
-    Ok(0)
+    let total: i64 = sqlx::query_scalar(
+        "SELECT COALESCE(SUM(r.total_value), 0)::BIGINT
+         FROM sale_returns r
+         JOIN sales s ON s.id = r.sale_id
+         CROSS JOIN (SELECT timezone FROM app_settings WHERE id = 1) cfg
+         WHERE r.status = 'confirmed'
+           AND s.status = 'completed'
+           AND (r.created_at AT TIME ZONE cfg.timezone)::DATE BETWEEN $2 AND $3
+           AND EXISTS (
+               SELECT 1 FROM imported_workday_sales i
+               JOIN workday_sales_imports x
+                 ON x.device_id = i.device_id AND x.export_id = i.source_export_id
+               WHERE i.sale_id = r.sale_id AND x.worker_id = $1)",
+    )
+    .bind(worker_id)
+    .bind(from)
+    .bind(to)
+    .fetch_one(&mut *conn)
+    .await?;
+    Ok(total)
 }
 
 // ------------------------------------------------------------
@@ -48,33 +77,80 @@ pub async fn devoluciones_del_periodo(
 pub struct PayrollSettings {
     pub period_kind: String,
     pub default_commission_bps: i32,
-    pub commission_basis: String,
+    /// `commercial` (días fijos) o `calendar` (días reales del período).
+    pub proration_method: String,
+    pub days_weekly: i32,
+    pub days_biweekly: i32,
+    pub days_monthly: i32,
+}
+
+impl PayrollSettings {
+    pub fn proration_config(&self) -> Result<ProrationConfig, AppError> {
+        Ok(ProrationConfig {
+            method: ProrationMethod::parse(&self.proration_method)?,
+            weekly: self.days_weekly,
+            biweekly: self.days_biweekly,
+            monthly: self.days_monthly,
+        })
+    }
 }
 
 #[derive(Debug, Deserialize)]
 pub struct SavePayrollSettingsDto {
     pub period_kind: String,
     pub default_commission_bps: i32,
-    pub commission_basis: String,
-}
-
-fn parse_basis(basis: &str) -> Result<&'static str, AppError> {
-    match basis {
-        "total" => Ok("total"),
-        "net_of_tax" => Ok("net_of_tax"),
-        _ => Err(AppError::validation(
-            "La base de la comisión debe ser el total de la venta o el total sin IVA",
-        )),
-    }
+    pub proration_method: String,
+    pub days_weekly: i32,
+    pub days_biweekly: i32,
+    pub days_monthly: i32,
 }
 
 pub async fn get_settings(pool: &PgPool) -> Result<PayrollSettings, AppError> {
     Ok(sqlx::query_as(
-        "SELECT period_kind, default_commission_bps, commission_basis
+        "SELECT period_kind, default_commission_bps, proration_method,
+                days_weekly, days_biweekly, days_monthly
          FROM payroll_settings WHERE id = 1",
     )
     .fetch_one(pool)
     .await?)
+}
+
+/// Resultado de probar el prorrateo con un sueldo de ejemplo (vista previa en pantalla).
+#[derive(Debug, Serialize)]
+pub struct ProrationPreview {
+    pub period_start: NaiveDate,
+    pub period_end: NaiveDate,
+    pub proration_num: i32,
+    pub proration_den: i32,
+    pub amount: i64,
+    pub currency_decimals: i16,
+}
+
+/// «Sueldo `salary` (de `salary_period`) pagado por `pay_kind` en el período que
+/// contiene `on`» con la configuración dada (sin guardarla).
+pub async fn preview_proration(
+    pool: &PgPool,
+    salary: i64,
+    salary_period: PeriodKind,
+    pay_kind: PeriodKind,
+    config: ProrationConfig,
+    on: NaiveDate,
+) -> Result<ProrationPreview, AppError> {
+    calc::validate_amount(salary, "El sueldo de ejemplo")?;
+    config.validate()?;
+    let (start, end) = calc::period_bounds(pay_kind, on);
+    let (num, den) = calc::proration(salary_period, pay_kind, &config, start, end);
+    let decimals: i16 = sqlx::query_scalar("SELECT currency_decimals FROM app_settings WHERE id = 1")
+        .fetch_one(pool)
+        .await?;
+    Ok(ProrationPreview {
+        period_start: start,
+        period_end: end,
+        proration_num: num,
+        proration_den: den,
+        amount: calc::prorated_salary(salary, num, den, decimals.clamp(0, 2) as u8),
+        currency_decimals: decimals,
+    })
 }
 
 fn payroll_event(
@@ -106,16 +182,26 @@ pub async fn save_settings(
 ) -> Result<PayrollSettings, AppError> {
     let kind = PeriodKind::parse(&dto.period_kind)?;
     calc::validate_bps(dto.default_commission_bps)?;
-    let basis = parse_basis(&dto.commission_basis)?;
+    let proration = ProrationConfig {
+        method: ProrationMethod::parse(&dto.proration_method)?,
+        weekly: dto.days_weekly,
+        biweekly: dto.days_biweekly,
+        monthly: dto.days_monthly,
+    };
+    proration.validate()?;
     let before = get_settings(pool).await?;
     let mut tx = pool.begin().await?;
     sqlx::query(
         "UPDATE payroll_settings SET period_kind = $1, default_commission_bps = $2,
-                commission_basis = $3, updated_at = NOW() WHERE id = 1",
+                proration_method = $3, days_weekly = $4, days_biweekly = $5, days_monthly = $6,
+                commission_basis = 'total', updated_at = NOW() WHERE id = 1",
     )
     .bind(kind.as_str())
     .bind(dto.default_commission_bps)
-    .bind(basis)
+    .bind(proration.method.as_str())
+    .bind(proration.weekly)
+    .bind(proration.biweekly)
+    .bind(proration.monthly)
     .execute(&mut *tx)
     .await?;
     audit_repository::insert_event(
@@ -129,7 +215,7 @@ pub async fn save_settings(
                 "before": before,
                 "after": { "period_kind": kind.as_str(),
                            "default_commission_bps": dto.default_commission_bps,
-                           "commission_basis": basis },
+                           "proration": proration },
             }),
         ),
     )
@@ -255,12 +341,17 @@ pub struct Settlement {
     pub returns_total: i64,
     pub commission_base: i64,
     pub receives_commission: bool,
+    /// Dato histórico (siempre `total` desde la migración 065: no hay IVA).
+    #[serde(skip)]
     pub commission_basis: String,
     pub commission_bps: i32,
     pub commission_amount: i64,
     pub total_pay: i64,
     pub formula: String,
     pub warnings: Value,
+    /// `commercial` o `calendar`, y la configuración completa usada al cerrar.
+    pub proration_method: String,
+    pub proration_config: Value,
     pub closed_by: Option<String>,
     pub closed_at: String,
     pub paid_on: Option<NaiveDate>,
@@ -271,7 +362,7 @@ const SETTLEMENT_COLUMNS: &str = "id, worker_id, worker_name, period_kind, perio
             currency_decimals, base_salary, salary_period, proration_num, proration_den,
             base_amount, sales_count, sales_total, returns_total, commission_base,
             receives_commission, commission_basis, commission_bps, commission_amount,
-            total_pay, formula, warnings, closed_by,
+            total_pay, formula, warnings, proration_method, proration_config, closed_by,
             to_char(closed_at AT TIME ZONE 'America/Bogota', 'YYYY-MM-DD HH24:MI') AS closed_at,
             paid_on, paid_note";
 
@@ -297,6 +388,7 @@ pub struct PayrollLine {
     pub salary_period: String,
     pub proration_num: i32,
     pub proration_den: i32,
+    pub proration_method: String,
     pub base_amount: i64,
     pub sales_count: i64,
     pub sales_total: i64,
@@ -325,7 +417,12 @@ pub struct PayrollPreview {
     pub in_progress: bool,
     pub currency_decimals: i16,
     pub default_commission_bps: i32,
-    pub commission_basis: String,
+    pub proration: ProrationConfig,
+    /// Ventas completadas del período que NO se pueden atribuir a ninguna persona
+    /// del equipo (ventas hechas en esta computadora, de entregas o de rutas, o de
+    /// una persona que ya no está en el equipo): no entran en ninguna comisión.
+    pub unattributed_count: i64,
+    pub unattributed_total: i64,
     pub lines: Vec<PayrollLine>,
 }
 
@@ -342,33 +439,30 @@ struct PendingRow {
     pending: i64,
 }
 
-/// Ventas entregadas (importadas de los celulares), completadas (no anuladas
-/// ni devueltas), por día del negocio. La misma fuente que «ventas por
-/// vendedor» (`field_team::worker_sales`).
+/// TODAS las ventas completadas (`status = 'completed'`: sin anuladas ni
+/// reembolsadas) atribuibles a cada persona, por día del negocio. La única
+/// atribución que guarda el sistema es la de las jornadas importadas del
+/// celular: `imported_workday_sales` → `workday_sales_imports.worker_id`. Cuenta
+/// cada venta una vez, sin importar cuántas jornadas o dispositivos la trajeron.
 async fn sales_by_worker(
     conn: &mut PgConnection,
     from: NaiveDate,
     to: NaiveDate,
-    basis: &str,
 ) -> Result<HashMap<String, (i64, i64)>, AppError> {
-    let amount = if basis == "net_of_tax" {
-        "GREATEST(s.total - s.tax, 0)"
-    } else {
-        "s.total"
-    };
-    let rows: Vec<SalesRow> = sqlx::query_as(&format!(
-        "SELECT x.worker_id,
+    let rows: Vec<SalesRow> = sqlx::query_as(
+        "SELECT a.worker_id,
                 COUNT(*)::BIGINT AS sales_count,
-                COALESCE(SUM({amount}), 0)::BIGINT AS sales_total
-         FROM imported_workday_sales i
-         JOIN workday_sales_imports x
-           ON x.device_id = i.device_id AND x.export_id = i.source_export_id
-         JOIN sales s ON s.id = i.sale_id
+                COALESCE(SUM(s.total), 0)::BIGINT AS sales_total
+         FROM (SELECT DISTINCT i.sale_id, x.worker_id
+               FROM imported_workday_sales i
+               JOIN workday_sales_imports x
+                 ON x.device_id = i.device_id AND x.export_id = i.source_export_id) a
+         JOIN sales s ON s.id = a.sale_id
          CROSS JOIN (SELECT timezone FROM app_settings WHERE id = 1) cfg
          WHERE s.status = 'completed'
            AND (s.created_at AT TIME ZONE cfg.timezone)::DATE BETWEEN $1 AND $2
-         GROUP BY x.worker_id"
-    ))
+         GROUP BY a.worker_id",
+    )
     .bind(from)
     .bind(to)
     .fetch_all(&mut *conn)
@@ -377,6 +471,31 @@ async fn sales_by_worker(
         .into_iter()
         .map(|r| (r.worker_id, (r.sales_count, r.sales_total)))
         .collect())
+}
+
+/// Ventas completadas del período que no se atribuyen a nadie del equipo.
+async fn unattributed_sales(
+    conn: &mut PgConnection,
+    from: NaiveDate,
+    to: NaiveDate,
+) -> Result<(i64, i64), AppError> {
+    Ok(sqlx::query_as(
+        "SELECT COUNT(*)::BIGINT, COALESCE(SUM(s.total), 0)::BIGINT
+         FROM sales s
+         CROSS JOIN (SELECT timezone FROM app_settings WHERE id = 1) cfg
+         WHERE s.status = 'completed'
+           AND (s.created_at AT TIME ZONE cfg.timezone)::DATE BETWEEN $1 AND $2
+           AND NOT EXISTS (
+               SELECT 1 FROM imported_workday_sales i
+               JOIN workday_sales_imports x
+                 ON x.device_id = i.device_id AND x.export_id = i.source_export_id
+               JOIN field_workers w ON w.id = x.worker_id
+               WHERE i.sale_id = s.id)",
+    )
+    .bind(from)
+    .bind(to)
+    .fetch_one(&mut *conn)
+    .await?)
 }
 
 /// Jornadas del período (por día en que abrió el turno) con ventas rechazadas
@@ -422,14 +541,6 @@ async fn env(conn: &mut PgConnection) -> Result<Env, AppError> {
     })
 }
 
-fn basis_label(basis: &str) -> &'static str {
-    if basis == "net_of_tax" {
-        "ventas sin IVA"
-    } else {
-        "ventas"
-    }
-}
-
 async fn build_lines(
     conn: &mut PgConnection,
     kind: PeriodKind,
@@ -444,7 +555,8 @@ async fn build_lines(
     ))
     .fetch_all(&mut *conn)
     .await?;
-    let sales = sales_by_worker(conn, start, end, &settings.commission_basis).await?;
+    let proration = settings.proration_config()?;
+    let sales = sales_by_worker(conn, start, end).await?;
     let pending = pending_by_worker(conn, start, end).await?;
     let closed: Vec<Settlement> = sqlx::query_as(&format!(
         "{} WHERE period_start = $1 AND period_end = $2",
@@ -479,6 +591,9 @@ async fn build_lines(
             base_salary: p.base_salary,
             salary_period: PeriodKind::parse(&p.salary_period)?,
             pay_period: kind,
+            period_start: start,
+            period_end: end,
+            proration,
             sales_total,
             returns_total,
             receives_commission: p.receives_commission,
@@ -486,7 +601,7 @@ async fn build_lines(
             decimals,
         };
         let result = calc::compute_line(&input);
-        let formula = calc::formula_text(&input, &result, basis_label(&settings.commission_basis));
+        let formula = calc::formula_text(&input, &result);
         let mut line = PayrollLine {
             worker_id: p.worker_id,
             name: p.name,
@@ -497,6 +612,7 @@ async fn build_lines(
             salary_period: p.salary_period,
             proration_num: result.proration_num,
             proration_den: result.proration_den,
+            proration_method: proration.method.as_str().to_string(),
             base_amount: result.base_amount,
             sales_count,
             sales_total,
@@ -518,6 +634,7 @@ async fn build_lines(
             line.salary_period = s.salary_period.clone();
             line.proration_num = s.proration_num;
             line.proration_den = s.proration_den;
+            line.proration_method = s.proration_method.clone();
             line.base_amount = s.base_amount;
             line.sales_count = s.sales_count;
             line.sales_total = s.sales_total;
@@ -545,6 +662,7 @@ pub async fn preview(
     let mut conn = pool.acquire().await?;
     let env = env(&mut conn).await?;
     let lines = build_lines(&mut conn, kind, start, end, &settings, env.decimals, None).await?;
+    let (unattributed_count, unattributed_total) = unattributed_sales(&mut conn, start, end).await?;
     Ok(PayrollPreview {
         period_kind: kind.as_str().to_string(),
         period_start: start,
@@ -553,7 +671,9 @@ pub async fn preview(
         in_progress: env.today <= end,
         currency_decimals: env.decimals as i16,
         default_commission_bps: settings.default_commission_bps,
-        commission_basis: settings.commission_basis,
+        proration: settings.proration_config()?,
+        unattributed_count,
+        unattributed_total,
         lines,
     })
 }
@@ -599,6 +719,7 @@ pub async fn close_period(
         .take(MAX_WARNINGS)
         .collect();
     let settings = get_settings(pool).await?;
+    let proration = settings.proration_config()?;
 
     let mut tx = pool.begin().await?;
     // Dos cierres simultáneos no pueden duplicar ni cruzarse.
@@ -674,8 +795,8 @@ pub async fn close_period(
                  base_salary, salary_period, proration_num, proration_den, base_amount,
                  sales_count, sales_total, returns_total, commission_base, receives_commission,
                  commission_basis, commission_bps, commission_amount, total_pay, formula,
-                 warnings, closed_by)
-             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23)
+                 warnings, closed_by, proration_method, proration_config)
+             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,'total',$17,$18,$19,$20,$21,$22,$23,$24)
              RETURNING {SETTLEMENT_COLUMNS}"
         ))
         .bind(&line.worker_id)
@@ -694,13 +815,14 @@ pub async fn close_period(
         .bind(line.returns_total)
         .bind(line.commission_base)
         .bind(line.receives_commission)
-        .bind(&settings.commission_basis)
         .bind(line.commission_bps)
         .bind(line.commission_amount)
         .bind(line.total_pay)
         .bind(&line.formula)
         .bind(json!(all_warnings))
         .bind(session::current_actor())
+        .bind(proration.method.as_str())
+        .bind(json!(proration))
         .fetch_one(&mut *tx)
         .await?;
         audit_repository::insert_event(

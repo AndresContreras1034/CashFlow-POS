@@ -264,6 +264,10 @@ pub async fn create_variant(
             AppError::validation("El código de barras ya está registrado en otro producto")
         } else if msg.contains("product_variants_sku_key") {
             AppError::validation("El SKU ya está en uso")
+        } else if msg.contains("pertenece a una presentación") {
+            AppError::validation(
+                "Ese código ya pertenece a una presentación (caja, media caja...): usa otro código",
+            )
         } else {
             AppError::from(e)
         }
@@ -291,7 +295,15 @@ pub async fn update_variant(
 
     repository::update_variant(pool, id, dto)
         .await
-        .map_err(AppError::from)?
+        .map_err(|e| {
+            if e.to_string().contains("pertenece a una presentación") {
+                AppError::validation(
+                    "Ese código ya pertenece a una presentación (caja, media caja...): usa otro código",
+                )
+            } else {
+                AppError::from(e)
+            }
+        })?
         .ok_or_else(|| AppError::not_found("Variante no encontrada"))
 }
 

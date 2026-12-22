@@ -6,6 +6,18 @@ import {
   type DocumentType,
 } from '../../types/customers';
 import { errorMessage } from '../../utils/audit';
+import {
+  OTRO,
+  SIN_ELEGIR,
+  agregarExtra,
+  cargarExtras,
+  componerDireccion,
+  estadoInicial,
+  listaMunicipios,
+  recordarMunicipio,
+  resolverDireccion,
+  MUNICIPIOS_BASE,
+} from '../../utils/municipios';
 import { actorField } from '../../utils/preferences';
 import { LocationPicker, type LatLng } from './LocationPicker';
 import './CustomerForm.css';
@@ -24,6 +36,10 @@ interface Values {
   phone: string;
   email: string;
   address: string;
+  /** Un municipio de la lista, `OTRO` o `SIN_ELEGIR`. */
+  municipality: string;
+  /** Texto escrito cuando se elige «Otro…». */
+  otherMunicipality: string;
   notes: string;
 }
 
@@ -75,14 +91,21 @@ export const CustomerForm: React.FC<CustomerFormProps> = ({
   onCancel,
 }) => {
   const editing = initial !== null;
-  const [values, setValues] = useState<Values>({
-    name: initial?.name ?? presetName ?? '',
-    documentType: initial?.document_type ?? '',
-    documentNumber: initial?.document_number ?? '',
-    phone: initial?.phone ?? '',
-    email: initial?.email ?? '',
-    address: initial?.address ?? '',
-    notes: initial?.notes ?? '',
+  const [extras] = useState<string[]>(() => cargarExtras());
+  const [addToList, setAddToList] = useState(false);
+  const [values, setValues] = useState<Values>(() => {
+    const start = estadoInicial(initial?.address ?? null, initial === null, extras);
+    return {
+      name: initial?.name ?? presetName ?? '',
+      documentType: initial?.document_type ?? '',
+      documentNumber: initial?.document_number ?? '',
+      phone: initial?.phone ?? '',
+      email: initial?.email ?? '',
+      address: start.calle,
+      municipality: start.seleccion,
+      otherMunicipality: start.otro,
+      notes: initial?.notes ?? '',
+    };
   });
   const [errors, setErrors] = useState<Errors>({});
   const [serverError, setServerError] = useState<string | null>(null);
@@ -101,10 +124,12 @@ export const CustomerForm: React.FC<CustomerFormProps> = ({
   const [locating, setLocating] = useState(false);
   const [locateNote, setLocateNote] = useState<string | null>(null);
 
+  const toState = (v: Values) => ({ calle: v.address, seleccion: v.municipality, otro: v.otherMunicipality });
+
   /** Busca la dirección en OpenStreetMap (Nominatim). Solo se envía la dirección escrita, al pulsar el botón. */
   const locateByAddress = async () => {
-    const query = values.address.trim();
-    if (!query) {
+    const query = componerDireccion(values.address, resolverDireccion(toState(values), extras).municipio);
+    if (!values.address.trim()) {
       setLocateNote('Escribe primero la dirección.');
       return;
     }
@@ -116,7 +141,7 @@ export const CustomerForm: React.FC<CustomerFormProps> = ({
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const rows = (await response.json()) as Array<{ lat: string; lon: string; display_name: string }>;
       if (rows.length === 0) {
-        setLocateNote('No se encontró esa dirección. Agrega el municipio (ej. "Calle 5 #3-20, La Mesa, Cundinamarca") o marca el punto en el mapa.');
+        setLocateNote('No se encontró esa dirección. Revisa el municipio elegido y la dirección, o marca el punto en el mapa.');
         return;
       }
       const found = { lat: Number(rows[0].lat), lng: Number(rows[0].lon) };
@@ -135,6 +160,9 @@ export const CustomerForm: React.FC<CustomerFormProps> = ({
     if (submittingRef.current) return;
 
     const found = validate(values);
+    const resolved = resolverDireccion(toState(values), extras);
+    if (resolved.error) found.address = resolved.error;
+    else if ((resolved.direccion ?? '').length > 2000) found.address = 'Máximo 2000 caracteres';
     setErrors(found);
     if (Object.keys(found).length > 0) return;
 
@@ -144,7 +172,7 @@ export const CustomerForm: React.FC<CustomerFormProps> = ({
       document_number: blankToNull(values.documentNumber),
       phone: blankToNull(values.phone),
       email: blankToNull(values.email),
-      address: blankToNull(values.address),
+      address: resolved.direccion,
       latitude: point ? point.lat : null,
       longitude: point ? point.lng : null,
       notes: blankToNull(values.notes),
@@ -157,6 +185,11 @@ export const CustomerForm: React.FC<CustomerFormProps> = ({
       const saved = editing
         ? await updateCustomer(initial.id, { ...fields, ...actorField('updated_by') })
         : await createCustomer({ ...fields, ...actorField('created_by') });
+      if (resolved.municipio) {
+        let nombre = resolved.municipio;
+        if (resolved.esNuevo && addToList) nombre = agregarExtra(nombre);
+        if (!editing) recordarMunicipio(nombre);
+      }
       onSaved(saved);
     } catch (cause) {
       setServerError(errorMessage(cause));
@@ -248,8 +281,54 @@ export const CustomerForm: React.FC<CustomerFormProps> = ({
           {errors.email && <span className="customer-field-error">{errors.email}</span>}
         </div>
 
+        <div className="customer-field">
+          <label htmlFor="customer-municipality">Municipio</label>
+          <select
+            id="customer-municipality"
+            className="customers-input"
+            value={values.municipality}
+            onChange={event => set('municipality', event.target.value)}
+          >
+            <option value={SIN_ELEGIR}>Sin municipio</option>
+            <optgroup label="Tu ruta">
+              {MUNICIPIOS_BASE.filter(m => !m.sugerido).map(m => <option key={m.nombre} value={m.nombre}>{m.nombre}</option>)}
+            </optgroup>
+            <optgroup label="Sugeridos (misma ruta)">
+              {MUNICIPIOS_BASE.filter(m => m.sugerido).map(m => <option key={m.nombre} value={m.nombre}>{m.nombre}</option>)}
+            </optgroup>
+            {extras.length > 0 && (
+              <optgroup label="Añadidos por ti">
+                {listaMunicipios(extras).slice(MUNICIPIOS_BASE.length).map(name => <option key={name} value={name}>{name}</option>)}
+              </optgroup>
+            )}
+            <option value={OTRO}>Otro…</option>
+          </select>
+          {values.municipality === OTRO && (
+            <>
+              <input
+                id="customer-municipality-other"
+                className="customers-input"
+                type="text"
+                maxLength={100}
+                aria-label="Nombre del municipio"
+                placeholder="Escribe el municipio"
+                value={values.otherMunicipality}
+                onChange={event => set('otherMunicipality', event.target.value)}
+              />
+              <label className="customer-check">
+                <input
+                  type="checkbox"
+                  checked={addToList}
+                  onChange={event => setAddToList(event.target.checked)}
+                />{' '}
+                Añadirlo a mi lista de municipios
+              </label>
+            </>
+          )}
+        </div>
+
         <div className="customer-field customer-wide">
-          <label htmlFor="customer-address">Dirección</label>
+          <label htmlFor="customer-address">Dirección (calle y número)</label>
           <input
             id="customer-address"
             className="customers-input"

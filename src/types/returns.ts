@@ -7,15 +7,16 @@ export interface SaleReturn {
   sale_id: number;
   customer_id: number | null;
   customer_name: string | null;
-  route_id: string | null;
-  deliverer_id: string | null;
+  route_id: number | null;
+  deliverer_id: number | null;
   deliverer_name: string | null;
   return_date: string;
   reason_code: ReturnReason;
   reason_note: string | null;
   status: ReturnStatus;
-  /** Centésimas, IVA incluido. */
+  /** Centésimas. */
   total_value: number;
+  /** Dato histórico guardado; la app no usa IVA y no lo muestra. */
   total_tax: number;
   total_units: number;
   created_by: string;
@@ -61,8 +62,8 @@ export interface ReturnListResponse {
 export interface ReturnFilter {
   date_from?: string;
   date_to?: string;
-  route_id?: string;
-  deliverer_id?: string;
+  route_id?: number;
+  deliverer_id?: number;
   reason_code?: ReturnReason;
   sale_id?: number;
   status?: ReturnStatus;
@@ -79,8 +80,8 @@ export interface ReturnItemInput {
 export interface CreateReturnInput {
   idempotency_key: string;
   sale_id: number;
-  route_id?: string | null;
-  deliverer_id?: string | null;
+  route_id?: number | null;
+  deliverer_id?: number | null;
   deliverer_name?: string | null;
   return_date: string;
   reason_code: ReturnReason;
@@ -120,7 +121,7 @@ export interface ReturnPreview {
 }
 
 export interface DevolucionesDelPeriodo {
-  persona: string;
+  persona: number;
   desde: string;
   hasta: string;
   total_value: number;
@@ -129,7 +130,7 @@ export interface DevolucionesDelPeriodo {
   return_count: number;
 }
 
-/** Ruta o entregador mostrados en los selectores (ids UUID de la migración 061). */
+/** Ruta o entregador mostrados en los selectores (id numérico del módulo de entregas, como texto). */
 export interface ReturnOption {
   id: string;
   name: string;
