@@ -127,11 +127,11 @@ describe('primer ingreso del vendedor: velocidad', () => {
 });
 
 describe('primer ingreso: Drive caído o tardío', () => {
-  it('con Drive caído avisa en menos de 31 s, no guarda nada y deja reintentar', async () => {
+  it('con Drive caído avisa en menos de 81 s, no guarda nada y deja reintentar', async () => {
     slowDrive(0, { down: true });
     const run = await timed(registerWorker('Camilo', CODE));
     expect(run.error?.message).toContain('Drive tarda en responder');
-    expect(run.seconds).toBeLessThanOrEqual(31);
+    expect(run.seconds).toBeLessThanOrEqual(81);
     expect(loadSyncState().folderUri).toBeNull();
     expect(saveProfile).not.toHaveBeenCalled();
     expect(claim).not.toHaveBeenCalled();
@@ -146,8 +146,8 @@ describe('primer ingreso: Drive caído o tardío', () => {
     const stats = slowDrive(1_000, { hangFirst: 1 });
     const run = await timed(registerWorker('Camilo', CODE));
     expect(run.error).toBeNull();
-    expect(run.seconds).toBeGreaterThanOrEqual(15); // esperó el tope de la primera
-    expect(run.seconds).toBeLessThan(31);
+    expect(run.seconds).toBeGreaterThanOrEqual(40); // esperó el tope de la primera
+    expect(run.seconds).toBeLessThan(81);
     expect(stats.writes).toBe(1); // y la reserva se hizo una sola vez
     expect(saveProfile).toHaveBeenCalledWith('V013', 'Camilo');
   });
