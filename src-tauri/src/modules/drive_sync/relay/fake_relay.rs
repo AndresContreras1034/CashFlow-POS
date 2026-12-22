@@ -16,7 +16,7 @@ use sha2::{Digest, Sha256};
 
 use super::wire::{b64, canonical_string, short_id, unb64, unb64_array};
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Default)]
 pub struct Dev {
     pub id: String,
     pub pk: [u8; 32],
@@ -25,6 +25,22 @@ pub struct Dev {
     pub name: String,
     pub worker_ref: Option<String>,
     pub status: String,
+    /// Contrato 1.2: entró con una invitación.
+    pub invitation: Option<String>,
+    pub worker_name: Option<String>,
+    pub approved: bool,
+}
+
+#[derive(Clone, Debug)]
+pub struct Inv {
+    pub id: String,
+    pub code: String,
+    pub worker_ref: String,
+    pub worker_name: String,
+    pub expires_at: i64,
+    pub max_uses: i64,
+    pub uses: i64,
+    pub revoked: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -48,6 +64,12 @@ pub struct State {
     pub bootstrap: String,
     pub devices: Vec<Dev>,
     pub codes: Vec<(String, i64)>,
+    pub invitations: Vec<Inv>,
+    /// Simula un relé con contrato 1.1: ignora los campos de invitación.
+    pub contract_11: bool,
+    /// Entrega la clave pública de cada celular en `GET /v1/devices`.
+    pub expose_public_key: bool,
+    pub max_per_worker: usize,
     pub messages: Vec<Msg>,
     seq: i64,
     nonces: HashSet<(String, String)>,
@@ -96,9 +118,15 @@ impl State {
         v
     }
 
-    fn dev_json(d: &Dev) -> Value {
-        json!({"device_id": d.id, "name": d.name, "worker_ref": d.worker_ref, "role": d.role, "status": d.status,
-               "created_at": 0, "last_seen_at": null, "enc_public_key": d.enc})
+    fn dev_json(d: &Dev, expose_pk: bool) -> Value {
+        let mut v = json!({"device_id": d.id, "name": d.name, "worker_ref": d.worker_ref, "role": d.role, "status": d.status,
+               "created_at": 0, "last_seen_at": null, "enc_public_key": d.enc,
+               "enrolled_via": if d.invitation.is_some() { "invitation" } else { "code" }, "invitation_id": d.invitation,
+               "worker_name": d.worker_name, "approved_by_office": d.approved, "enrolled_at": 0});
+        if expose_pk {
+            v["public_key"] = json!(b64(&d.pk));
+        }
+        v
     }
 
     fn office(&self) -> Option<&Dev> {
@@ -205,26 +233,65 @@ fn handle(shared: &Mutex<State>, method: &str, target: &str, headers: &[(String,
             let (Some(code), Some(role_wanted), Some(name)) = (text("code"), text("role"), text("name")) else {
                 return error(400, "bad_request", "faltan campos");
             };
-            if st.devices.iter().any(|d| d.id == device && d.status == "active") {
-                return error(409, "device_exists", "ya registrado");
-            }
-            if role_wanted == "office" {
-                if code != st.bootstrap {
-                    return error(403, "code_invalid", "código inválido");
-                }
-                for d in st.devices.iter_mut().filter(|d| d.role == "office") {
-                    d.status = "revoked".into();
-                }
-            } else {
-                let at = st.server_time();
-                match st.codes.iter().position(|(c, exp)| *c == code.replace('-', "").to_uppercase() && *exp > at) {
-                    Some(i) => {
-                        st.codes.remove(i);
+            let normalized = code.replace(['-', ' '], "").to_uppercase();
+            let at = st.server_time();
+            let mut invitation: Option<Inv> = None;
+            if role_wanted != "office" && !st.contract_11 {
+                if let Some(inv) = st.invitations.iter().find(|v| v.code == normalized).cloned() {
+                    if inv.revoked || inv.expires_at <= at {
+                        return error(403, "code_expired", "invitación caducada o revocada");
                     }
-                    None => return error(403, "code_invalid", "código inválido"),
+                    // El mismo celular (misma clave) que ya entró con esta invitación: idempotente.
+                    if let Some(d) = st.devices.iter().find(|d| d.id == device && d.status == "active") {
+                        if d.invitation.as_deref() == Some(inv.id.as_str()) {
+                            let office = st.office().map(|o| json!({"device_id": o.id, "enc_public_key": o.enc}));
+                            return (200, json!({"device_id": device, "role": "mobile", "status": "active", "office": office, "store_epoch": st.epoch, "server_time": at}), vec![]);
+                        }
+                        return error(409, "device_exists", "ya registrado");
+                    }
+                    if inv.uses >= inv.max_uses {
+                        return error(403, "code_used", "invitación agotada");
+                    }
+                    if text("worker_ref").is_some_and(|w| w != inv.worker_ref) {
+                        return error(400, "worker_ref_mismatch", "worker_ref no coincide con el de la invitación");
+                    }
+                    let active = st.devices.iter().filter(|d| d.role == "mobile" && d.status == "active" && d.worker_ref.as_deref() == Some(inv.worker_ref.as_str())).count();
+                    if active >= st.max_per_worker {
+                        return error(409, "device_limit", "máximo de celulares activos por trabajador");
+                    }
+                    invitation = Some(inv);
                 }
             }
-            st.devices.push(Dev { id: device.clone(), pk: public_key, enc: text("enc_public_key"), role: role_wanted.clone(), name, worker_ref: text("worker_ref"), status: "active".into() });
+            if invitation.is_none() {
+                if st.devices.iter().any(|d| d.id == device && d.status == "active") {
+                    return error(409, "device_exists", "ya registrado");
+                }
+                if role_wanted == "office" {
+                    if code != st.bootstrap {
+                        return error(403, "code_invalid", "código inválido");
+                    }
+                    for d in st.devices.iter_mut().filter(|d| d.role == "office") {
+                        d.status = "revoked".into();
+                    }
+                } else {
+                    match st.codes.iter().position(|(c, exp)| *c == normalized && *exp > at) {
+                        Some(i) => {
+                            st.codes.remove(i);
+                        }
+                        None => return error(403, "code_invalid", "código inválido"),
+                    }
+                }
+            }
+            let (worker_ref, worker_name, via, approved) = match &invitation {
+                Some(inv) => (Some(inv.worker_ref.clone()), Some(inv.worker_name.clone()), Some(inv.id.clone()), true),
+                None => (text("worker_ref"), None, None, false),
+            };
+            if let Some(inv) = &invitation {
+                if let Some(v) = st.invitations.iter_mut().find(|v| v.id == inv.id) {
+                    v.uses += 1;
+                }
+            }
+            st.devices.push(Dev { id: device.clone(), pk: public_key, enc: text("enc_public_key"), role: role_wanted.clone(), name, worker_ref, status: "active".into(), invitation: via, worker_name, approved });
             let office = st.office().map(|o| json!({"device_id": o.id, "enc_public_key": o.enc}));
             (201, json!({"device_id": device, "role": role_wanted, "status": "active", "office": office, "store_epoch": st.epoch, "server_time": st.server_time()}), vec![])
         }
@@ -240,12 +307,57 @@ fn handle(shared: &Mutex<State>, method: &str, target: &str, headers: &[(String,
         },
         _ if role != "office" && path != "/v1/outbox" => error(403, "forbidden_role", "solo el PC"),
         ("POST", "/v1/enrollment-codes") => {
-            let code: String = hex::encode(Sha256::digest(format!("{}{}", st.seq, st.codes.len() + st.devices.len())))[..8].to_uppercase();
+            let code: String = hex::encode(Sha256::digest(format!("{}{}", st.seq, st.codes.len() + st.devices.len() + st.invitations.len())))[..8].to_uppercase();
+            let invite = !st.contract_11 && (json_body.get("worker_ref").is_some() || json_body.get("auto_approve").is_some());
+            if invite {
+                let minutes = json_body.get("ttl_minutes").and_then(Value::as_i64).unwrap_or(10);
+                if !(1..=10080).contains(&minutes) {
+                    return error(400, "bad_request", "ttl_minutes fuera de rango");
+                }
+                let max_uses = json_body.get("max_uses").and_then(Value::as_i64).unwrap_or(1);
+                if !(1..=5).contains(&max_uses) {
+                    return error(400, "bad_request", "max_uses fuera de rango");
+                }
+                let expires = st.server_time() + minutes * 60;
+                let id = format!("inv_{}", code[..6].to_lowercase());
+                st.invitations.push(Inv {
+                    id: id.clone(),
+                    code: code.clone(),
+                    worker_ref: text("worker_ref").unwrap_or_default(),
+                    worker_name: text("worker_name").unwrap_or_default(),
+                    expires_at: expires,
+                    max_uses,
+                    uses: 0,
+                    revoked: false,
+                });
+                return (201, json!({"id": id, "code": format!("{}-{}", &code[..4], &code[4..]), "expires_at": expires, "ttl_seconds": minutes * 60, "max_uses": max_uses, "auto_approve": true}), vec![]);
+            }
             let expires = st.server_time() + json_body.get("ttl_seconds").and_then(Value::as_i64).unwrap_or(600);
             st.codes.push((code.clone(), expires));
             (201, json!({"code": format!("{}-{}", &code[..4], &code[4..]), "expires_at": expires, "ttl_seconds": expires - st.server_time()}), vec![])
         }
-        ("GET", "/v1/devices") => (200, json!({"items": st.devices.iter().map(State::dev_json).collect::<Vec<_>>()}), vec![]),
+        ("GET", "/v1/enrollment-codes") => {
+            let at = st.server_time();
+            let items: Vec<Value> = st
+                .invitations
+                .iter()
+                .filter(|v| !v.revoked && v.expires_at > at && v.uses < v.max_uses)
+                .map(|v| json!({"id": v.id, "code_hint": &v.code[4..], "worker_ref": v.worker_ref, "worker_name": v.worker_name,
+                                "expires_at": v.expires_at, "max_uses": v.max_uses, "uses_left": v.max_uses - v.uses, "auto_approve": true}))
+                .collect();
+            (200, json!({"items": items}), vec![])
+        }
+        (m, p) if m == "DELETE" && p.starts_with("/v1/enrollment-codes/") => {
+            let id = p.trim_start_matches("/v1/enrollment-codes/").to_string();
+            match st.invitations.iter_mut().find(|v| v.id == id) {
+                Some(v) => {
+                    v.revoked = true;
+                    (200, json!({"id": id, "revoked": true}), vec![])
+                }
+                None => error(404, "not_found", "no existe"),
+            }
+        }
+        ("GET", "/v1/devices") => (200, json!({"items": st.devices.iter().map(|d| State::dev_json(d, st.expose_public_key)).collect::<Vec<_>>()}), vec![]),
         ("POST", "/v1/devices/rotate") => {
             let (Some(new_pk), Some(proof)) = (text("new_public_key").and_then(|k| unb64_array::<32>(&k)), text("proof")) else {
                 return error(400, "bad_request", "faltan campos");
@@ -263,7 +375,7 @@ fn handle(shared: &Mutex<State>, method: &str, target: &str, headers: &[(String,
             for d in st.devices.iter_mut().filter(|d| d.id == device) {
                 d.status = "revoked".into();
             }
-            st.devices.push(Dev { id: new_id.clone(), pk: new_pk, enc, role: "office".into(), name, worker_ref: None, status: "active".into() });
+            st.devices.push(Dev { id: new_id.clone(), pk: new_pk, enc, role: "office".into(), name, worker_ref: None, status: "active".into(), ..Default::default() });
             (200, json!({"device_id": new_id, "old_device_id": device, "status": "active"}), vec![])
         }
         ("GET", "/v1/pending") => {
@@ -347,6 +459,10 @@ impl FakeRelay {
             bootstrap: bootstrap.into(),
             devices: vec![],
             codes: vec![],
+            invitations: vec![],
+            contract_11: false,
+            expose_public_key: false,
+            max_per_worker: 3,
             messages: vec![],
             seq: 0,
             nonces: HashSet::new(),
@@ -407,6 +523,7 @@ impl FakeRelay {
             name: name.into(),
             worker_ref: worker_ref.map(str::to_string),
             status: "active".into(),
+            ..Default::default()
         });
         id
     }

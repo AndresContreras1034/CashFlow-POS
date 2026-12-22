@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { getDriveStatus, isDriveActive, type DriveStatus } from '../../services/driveSync.service';
-import { getRelayStatus, type RelayAlert } from '../../services/relay.service';
+import { getRelayStatus, sortAlerts, type RelayAlert } from '../../services/relay.service';
 import '../backup/BackupStatusBadge.css';
 
 const EVERY_MS = 30_000;
@@ -37,6 +37,8 @@ export function SyncStatusBadge() {
   // El PC revisa cada 30 s: pasado un cuarto de hora algo no está bien.
   const relayCritical = alerts.find(alert => alert.level === 'critical');
   const relayWarning = alerts.find(alert => alert.level === 'warning');
+  // Lo que se muestra junto al estado: lo más grave primero; una novedad (info) también se ve, sin pintar de rojo.
+  const headline = sortAlerts(alerts)[0] ?? null;
   const level = status.lastError || status.lastPublishError || relayCritical || minutes === null || minutes > 60
     ? 'critical' : relayWarning || minutes > 15 ? 'notice' : 'ok';
 
@@ -44,11 +46,12 @@ export function SyncStatusBadge() {
     <button
       type="button"
       className={`backup-badge-btn backup-badge-btn--${level}`}
-      onClick={() => navigate(status.relayActive && (relayCritical || relayWarning) ? '/settings' : '/workers', status.relayActive && (relayCritical || relayWarning) ? { state: { section: 'sync' } } : undefined)}
-      title={relayCritical?.message ?? relayWarning?.message ?? status.lastError ?? status.lastPublishError ?? 'Ir a Recepción de jornadas'}
+      onClick={() => navigate(status.relayActive && headline ? '/settings' : '/workers', status.relayActive && headline ? { state: { section: 'sync' } } : undefined)}
+      title={headline?.message ?? status.lastError ?? status.lastPublishError ?? 'Ir a Recepción de jornadas'}
     >
       <span className="backup-badge-dot" aria-hidden="true" />
       {minutes === null ? 'Sin sincronizar' : `Sincronizado ${ago(minutes)}`}
+      {status.relayActive && headline ? ` · ${headline.title}` : ''}
     </button>
   );
 }

@@ -22,6 +22,8 @@ use crate::modules::drive_sync::service::audit;
 use crate::modules::drive_sync::transport::blocking;
 
 pub const OFFICE_NAME: &str = "Oficina (PC)";
+/// Relé publicado de este negocio: la dirección que aparece ya escrita (se puede cambiar).
+pub const DEFAULT_RELAY_URL: &str = "https://rele.toonkirby01.workers.dev";
 /// Prefijo de los destinos de publicación del relé en `drive_publish_targets`.
 pub const TARGET_PREFIX: &str = "relay:";
 
@@ -206,17 +208,40 @@ pub async fn session(pool: &PgPool, store: &dyn SecretStore, user: bool) -> Resu
 #[serde(rename_all = "camelCase")]
 pub struct RelayAlert {
     pub code: String,
-    /// `critical` (rojo) o `warning` (amarillo).
+    /// `critical` (rojo), `warning` (amarillo) o `info` (azul: una novedad, no un problema).
     pub level: String,
+    /// Corto, para el encabezado.
+    pub title: String,
+    /// Qué pasó y qué hacer.
     pub message: String,
 }
 
-fn alert(code: &str, level: &str, message: impl Into<String>) -> RelayAlert {
-    RelayAlert { code: code.into(), level: level.into(), message: message.into() }
+fn alert(code: &str, level: &str, title: &str, message: impl Into<String>) -> RelayAlert {
+    RelayAlert { code: code.into(), level: level.into(), title: title.into(), message: message.into() }
+}
+
+/// Lo que las alertas necesitan además de los ajustes (se consulta en la base).
+#[derive(Debug, Clone, Default)]
+pub struct AlertExtras {
+    /// Jornadas de celulares por el relé que llevan rato sin importarse.
+    pub waiting_workdays: i64,
+    /// De esas, las que fallaron al importar.
+    pub failed_workdays: i64,
+    /// Celulares que entraron por invitación y aún no se «entendieron».
+    pub joined_phones: Vec<String>,
+    /// Invitaciones sin usar que caducan pronto: (trabajador, segundos que faltan).
+    pub expiring: Vec<(String, i64)>,
+}
+
+fn since_text(at: Option<DateTime<Utc>>, now: DateTime<Utc>) -> String {
+    let Some(at) = at else { return "desde que se registró este PC".into() };
+    let minutes = now.signed_duration_since(at).num_minutes().max(0);
+    let ago = if minutes < 60 { format!("hace {minutes} min") } else if minutes < 2880 { format!("hace {} h", minutes / 60) } else { format!("hace {} días", minutes / 1440) };
+    format!("desde las {} ({ago})", at.with_timezone(&Local).format("%H:%M del %d/%m"))
 }
 
 /// Alertas visibles para el administrador. Pura: se prueba sin red ni base.
-pub fn compute_alerts(row: &Row, now: DateTime<Utc>) -> Vec<RelayAlert> {
+pub fn compute_alerts(row: &Row, extras: &AlertExtras, now: DateTime<Utc>) -> Vec<RelayAlert> {
     let mut alerts = Vec::new();
     if !row.mode().uses_relay() || !row.enrolled() {
         return alerts;
@@ -225,26 +250,29 @@ pub fn compute_alerts(row: &Row, now: DateTime<Utc>) -> Vec<RelayAlert> {
         alerts.push(alert(
             "epoch_changed",
             "critical",
-            "El relé perdió datos o se reinició (su base es otra). Se vuelve a publicar la agenda y la configuración a los celulares; los celulares reenvían lo que no vieron confirmado. Avísales que revisen la sincronización.",
+            "Relé reiniciado",
+            "El relé perdió datos o se reinició (su base es otra). Ya se vuelve a publicar la agenda y la configuración a los celulares, y ellos reenvían lo que no vieron confirmado. Qué hacer: avísales que abran la app y esperen a que termine de sincronizar.",
         ));
     }
     if row.relay_store_kind.as_deref() == Some("memory") {
         alerts.push(alert(
             "store_memory",
             "critical",
-            "El relé guarda todo solo en memoria: se olvida con cada reinicio. Configura su base de datos antes de usarlo en serio.",
+            "Relé sin base de datos",
+            "El relé guarda todo solo en memoria: se olvida con cada reinicio. Qué hacer: configura su base de datos (D1) antes de usarlo en serio.",
         ));
     }
     if let Some(expires) = row.relay_store_expires_at {
         let days = (expires - now.timestamp()).div_euclid(86_400);
         if expires <= now.timestamp() {
-            alerts.push(alert("store_expired", "critical", "La base del relé ya caducó: se perderán los datos. Crea una base nueva."));
+            alerts.push(alert("store_expired", "critical", "Base del relé caducada", "La base del relé ya caducó: se perderán los datos. Qué hacer: crea una base nueva y registra este PC otra vez."));
         } else if days < 7 {
             let level = if days <= 2 { "critical" } else { "warning" };
             alerts.push(alert(
                 "store_expiring",
                 level,
-                format!("La base del relé caduca en {days} día(s). Renueva o migra la base antes de esa fecha."),
+                "Base del relé por caducar",
+                format!("La base del relé caduca en {days} día(s). Qué hacer: renueva o migra la base antes de esa fecha."),
             ));
         }
     }
@@ -252,7 +280,8 @@ pub fn compute_alerts(row: &Row, now: DateTime<Utc>) -> Vec<RelayAlert> {
         alerts.push(alert(
             "relay_paused",
             "warning",
-            format!("El relé agotó su cuota diaria y está en pausa hasta {} (hora de este PC). Las jornadas esperan en los celulares y no se pierde nada; no es una falla.",
+            "Relé en pausa por cuota",
+            format!("El relé agotó su cuota diaria gratuita y está en pausa hasta las {} (hora de este PC). No es una falla: las jornadas esperan en los celulares y no se pierde nada. Qué hacer: nada; si pasa seguido, usa Drive a la vez.",
                 DateTime::<Utc>::from_timestamp(until, 0).unwrap_or(now).with_timezone(&Local).format("%H:%M")),
         ));
     }
@@ -261,31 +290,108 @@ pub fn compute_alerts(row: &Row, now: DateTime<Utc>) -> Vec<RelayAlert> {
         alerts.push(alert(
             "unreachable",
             if long { "critical" } else { "warning" },
+            "Relé sin respuesta",
             format!(
-                "El relé no responde ({} intento(s) seguidos){}. Las jornadas esperan en los celulares; se reintenta solo.",
+                "El relé no responde {} ({} intento(s) seguidos){}. Las jornadas esperan en los celulares y se reintenta solo. Qué hacer: revisa el internet de este PC; si todo lo demás funciona, el relé está caído y volverá solo.",
+                since_text(row.relay_last_ok_at, now),
                 row.relay_fail_streak,
                 row.relay_last_error.as_deref().map(|e| format!(": {e}")).unwrap_or_default()
             ),
         ));
     }
     if let Some(error) = row.relay_last_error.as_deref().filter(|e| e.contains("no reconoce") || e.contains("revocado") || e.contains("firma de este PC")) {
-        alerts.push(alert("pc_rejected", "critical", error.to_string()));
+        alerts.push(alert("pc_rejected", "critical", "El relé rechazó este PC", error.to_string()));
     }
     let today_polls = if row.relay_poll_day == Some(now.with_timezone(&Local).date_naive()) { row.relay_poll_count.max(0) as u32 } else { 0 };
     if today_polls >= POLL_CAP_PER_DAY {
         alerts.push(alert(
             "quota_reached",
             "critical",
-            format!("Se alcanzó el tope de {POLL_CAP_PER_DAY} sondeos del día: el PC no revisa el relé hasta mañana. Los celulares siguen enviando; Drive no se afecta."),
+            "Tope diario de sondeos",
+            format!("Se alcanzó el tope de {POLL_CAP_PER_DAY} sondeos del día: el PC no revisa el relé hasta mañana. Los celulares siguen enviando y no se pierde nada; Drive no se afecta."),
         ));
     } else if today_polls * 100 >= POLL_CAP_PER_DAY * WARN_PERCENT {
         alerts.push(alert(
             "quota_70",
             "warning",
-            format!("Llevas {today_polls} de {POLL_CAP_PER_DAY} sondeos del día ({}%). El tope protege las horas gratis de la base del relé.", today_polls * 100 / POLL_CAP_PER_DAY),
+            "Cuota diaria al 70 %",
+            format!("Llevas {today_polls} de {POLL_CAP_PER_DAY} sondeos del día ({}%). El tope protege la cuota gratuita del relé; al llegar, el PC deja de revisarlo hasta mañana. Qué hacer: nada por ahora.", today_polls * 100 / POLL_CAP_PER_DAY),
+        ));
+    }
+    if extras.failed_workdays > 0 {
+        alerts.push(alert(
+            "workdays_failed",
+            "critical",
+            "Ventas sin importar",
+            format!("{} jornada(s) de celulares llegaron por el relé pero NO se pudieron importar. Qué hacer: abre Trabajadores → Recepción de jornadas y mira el motivo de cada una.", extras.failed_workdays),
+        ));
+    }
+    if extras.waiting_workdays > 0 {
+        alerts.push(alert(
+            "workdays_waiting",
+            "warning",
+            "Ventas esperando",
+            format!("{} jornada(s) de celulares llevan un rato esperando a importarse. Qué hacer: abre Trabajadores → Recepción de jornadas e impórtalas.", extras.waiting_workdays),
+        ));
+    }
+    for (worker, left) in &extras.expiring {
+        let hours = (left / 3600).max(1);
+        alerts.push(alert(
+            &format!("invitation_expiring:{worker}"),
+            "warning",
+            "Invitación por caducar",
+            format!("El código de vinculación de «{worker}» caduca en unas {hours} h y nadie lo ha usado. Qué hacer: si su celular aún no está vinculado, crea otro código en Sincronización."),
+        ));
+    }
+    if !extras.joined_phones.is_empty() {
+        alerts.push(alert(
+            "phone_joined",
+            "info",
+            "Celular vinculado",
+            format!(
+                "Se vincularon solos por invitación: {}. Ya reciben su configuración y su agenda, y sus jornadas se aceptan sin pasos extra. Qué hacer: nada; revoca el celular si no lo reconoces.",
+                extras.joined_phones.join(", ")
+            ),
         ));
     }
     alerts
+}
+
+/// Consulta lo que las alertas necesitan de la base.
+pub async fn alert_extras(pool: &PgPool) -> AlertExtras {
+    let mut extras = AlertExtras::default();
+    let rows: Vec<(String, i64)> = sqlx::query_as(
+        "SELECT state, COUNT(*) FROM drive_sync_files
+         WHERE relative_path LIKE '%/relay\\_%' AND (state = 'error' OR (state = 'ready' AND first_seen_at < NOW() - INTERVAL '30 minutes'))
+         GROUP BY state",
+    )
+    .fetch_all(pool)
+    .await
+    .unwrap_or_default();
+    for (state, count) in rows {
+        if state == "error" {
+            extras.failed_workdays = count;
+        } else {
+            extras.waiting_workdays = count;
+        }
+    }
+    extras.joined_phones = sqlx::query_scalar("SELECT name FROM relay_invited_devices WHERE NOT notice_dismissed ORDER BY joined_at LIMIT 5")
+        .fetch_all(pool)
+        .await
+        .unwrap_or_default();
+    // Sin usar = ningún celular entró con ella.
+    extras.expiring = sqlx::query_as(
+        "SELECT i.worker_name, i.expires_at - EXTRACT(EPOCH FROM NOW())::BIGINT FROM relay_invitations i
+         WHERE i.revoked_at IS NULL AND i.expires_at > EXTRACT(EPOCH FROM NOW())::BIGINT
+           AND i.expires_at - EXTRACT(EPOCH FROM NOW())::BIGINT < $1
+           AND NOT EXISTS (SELECT 1 FROM relay_invited_devices d WHERE d.invitation_id = i.id)
+         ORDER BY i.expires_at LIMIT 5",
+    )
+    .bind(super::invitations::EXPIRING_SOON_SECONDS)
+    .fetch_all(pool)
+    .await
+    .unwrap_or_default();
+    extras
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -298,6 +404,8 @@ pub struct RelayStatus {
     /// `drive`, `relay` o `both`.
     pub mode: String,
     pub url: Option<String>,
+    /// Dirección que se ofrece ya escrita cuando todavía no hay una guardada.
+    pub default_url: String,
     /// El PC ya está registrado en el relé. La clave nunca se devuelve.
     pub enrolled: bool,
     pub device_id: Option<String>,
@@ -311,9 +419,9 @@ pub struct RelayStatus {
     pub alerts: Vec<RelayAlert>,
 }
 
-pub fn status_of(row: Row, now: DateTime<Utc>) -> RelayStatus {
+pub fn status_of(row: Row, extras: &AlertExtras, now: DateTime<Utc>) -> RelayStatus {
     let today = now.with_timezone(&Local).date_naive();
-    let alerts = compute_alerts(&row, now);
+    let alerts = compute_alerts(&row, extras, now);
     RelayStatus {
         mode: row.mode().as_str().into(),
         enrolled: row.enrolled(),
@@ -326,12 +434,15 @@ pub fn status_of(row: Row, now: DateTime<Utc>) -> RelayStatus {
         store_epoch: row.relay_store_epoch,
         store_expires_at: row.relay_store_expires_at,
         url: row.relay_url,
+        default_url: DEFAULT_RELAY_URL.to_string(),
         alerts,
     }
 }
 
 pub async fn status(pool: &PgPool) -> Result<RelayStatus, AppError> {
-    Ok(status_of(settings(pool).await?, Utc::now()))
+    let row = settings(pool).await?;
+    let extras = if row.mode().uses_relay() && row.enrolled() { alert_extras(pool).await } else { AlertExtras::default() };
+    Ok(status_of(row, &extras, Utc::now()))
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -518,6 +629,12 @@ pub async fn enroll(pool: &PgPool, store: Arc<dyn SecretStore>, url: String, boo
         rt.epoch_changed = false;
     }
     audit(pool, "relay_enroll", AuditOutcome::Success, Some(device_id), "PC registrado en el relé".into(), None).await;
+    // Por defecto, ambos medios a la vez (Drive y relé) si Drive está configurado; si no, el relé solo.
+    // Quien ya eligió otro transporte no se toca.
+    if settings(pool).await?.mode() == Mode::Drive {
+        let drive_saved = crate::modules::drive_sync::remote_config::stored_url(pool).await?.is_some();
+        set_mode(pool, if drive_saved { Mode::Both } else { Mode::Relay }).await?;
+    }
     status(pool).await
 }
 
@@ -540,7 +657,7 @@ impl IssuedCode {
     }
 }
 
-async fn require_session(pool: &PgPool, store: &dyn SecretStore) -> Result<Session, AppError> {
+pub(super) async fn require_session(pool: &PgPool, store: &dyn SecretStore) -> Result<Session, AppError> {
     load_runtime(pool).await?;
     session(pool, store, true).await?.ok_or_else(|| AppError::validation("Primero registra este PC en el relé"))
 }
@@ -591,6 +708,12 @@ pub fn parse_devices(json: &Value) -> Vec<DeviceInfo> {
                         status: item.get("status").and_then(Value::as_str).unwrap_or("active").to_string(),
                         enc_public_key: item.get("enc_public_key").and_then(Value::as_str).map(str::to_string),
                         last_seen_at: item.get("last_seen_at").and_then(Value::as_i64),
+                        enrolled_via: item.get("enrolled_via").and_then(Value::as_str).map(str::to_string),
+                        invitation_id: item.get("invitation_id").and_then(Value::as_str).map(str::to_string),
+                        worker_name: item.get("worker_name").and_then(Value::as_str).map(str::to_string).filter(|w| !w.trim().is_empty()),
+                        approved_by_office: item.get("approved_by_office").and_then(Value::as_bool).unwrap_or(false),
+                        enrolled_at: item.get("enrolled_at").and_then(Value::as_i64).or_else(|| item.get("created_at").and_then(Value::as_i64)),
+                        public_key: item.get("public_key").and_then(Value::as_str).map(str::to_string),
                     })
                 })
                 .collect()

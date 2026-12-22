@@ -223,7 +223,7 @@ mod tests {
             role: "mobile".into(),
             status: "active".into(),
             enc_public_key: key,
-            last_seen_at: None,
+            ..Default::default()
         };
         let (encrypted, body) = body_for(&device(None), "config", "cfg-1", "{\"a\":1}").unwrap();
         assert!(!encrypted);

@@ -1,6 +1,7 @@
 use tauri::State;
 
 use super::config::{self, IssuedCode, Mode, RelayPhone, RelayStatus, RelayTest};
+use super::invitations::{self, CreatedInvitation, Invitation};
 use super::sync::secret_store;
 use crate::db::DbPool;
 use crate::errors::app_error::AppError;
@@ -69,4 +70,31 @@ pub async fn relay_dismiss_epoch_alert(pool: State<'_, DbPool>) -> Result<RelayS
 #[tauri::command]
 pub async fn relay_clear(pool: State<'_, DbPool>) -> Result<RelayStatus, String> {
     config::clear(&pool, secret_store()).await.map_err(text)
+}
+
+/// Crea el código de vinculación de un trabajador (7 días y 3 celulares si no se dice otra cosa). Se muestra una vez.
+#[tauri::command]
+pub async fn relay_create_invitation(
+    pool: State<'_, DbPool>,
+    worker_id: String,
+    ttl_days: Option<u32>,
+    max_uses: Option<u32>,
+) -> Result<CreatedInvitation, String> {
+    invitations::create(&pool, secret_store(), worker_id, ttl_days, max_uses).await.map_err(text)
+}
+
+#[tauri::command]
+pub async fn relay_list_invitations(pool: State<'_, DbPool>) -> Result<Vec<Invitation>, String> {
+    invitations::list(&pool, secret_store()).await.map_err(text)
+}
+
+#[tauri::command]
+pub async fn relay_revoke_invitation(pool: State<'_, DbPool>, id: String) -> Result<Vec<Invitation>, String> {
+    invitations::revoke(&pool, secret_store(), id).await.map_err(text)
+}
+
+/// «Entendido» del aviso de celular vinculado por invitación.
+#[tauri::command]
+pub async fn relay_dismiss_joined(pool: State<'_, DbPool>) -> Result<RelayStatus, String> {
+    invitations::dismiss_joined(&pool).await.map_err(text)
 }
