@@ -168,6 +168,130 @@ pub(super) async fn transport(pool: &PgPool) -> Result<Option<DynTransport>, App
     remote_config::current_transport(pool).await
 }
 
+/// (tamaño, modificado, SHA-256) por ruta: un archivo que no cambió no se vuelve a bajar
+/// en cada escaneo solo para calcular su huella.
+type ShaCache = std::sync::Mutex<std::collections::HashMap<String, (u64, i64, String)>>;
+
+fn sha_cache() -> &'static ShaCache {
+    static C: OnceLock<ShaCache> = OnceLock::new();
+    C.get_or_init(ShaCache::default)
+}
+
+/// Estado ya conocido de un archivo con esa huella (importado, o pendiente en esa misma ruta).
+async fn known_state(pool: &PgPool, sha: &str, relative_path: &str) -> Result<Option<String>, AppError> {
+    let known: Option<(String,)> = sqlx::query_as(
+        "SELECT state FROM drive_sync_files
+         WHERE sha256 = $1 AND (state = 'processed'
+             OR (relative_path = $2 AND state IN ('ready', 'error'))) LIMIT 1",
+    )
+    .bind(sha)
+    .bind(relative_path)
+    .fetch_optional(pool)
+    .await?;
+    Ok(known.map(|(state,)| state))
+}
+
+async fn scan_candidates(
+    pool: &PgPool,
+    transport: &DynTransport,
+    candidates: Vec<super::transport::RemoteEntry>,
+    warnings: &mut Vec<String>,
+    cache: &ShaCache,
+) -> Result<(), AppError> {
+    let inbox = inbox_dir();
+    let _ = tokio::fs::create_dir_all(&inbox).await;
+    // Solo se recuerdan los archivos que siguen en la carpeta.
+    cache.lock().unwrap().retain(|path, _| candidates.iter().any(|entry| &entry.relative_path == path));
+    for entry in candidates {
+        let cached = cache
+            .lock()
+            .unwrap()
+            .get(&entry.relative_path)
+            .filter(|(size, modified, _)| *size == entry.size && *modified == entry.modified_ms)
+            .map(|(_, _, sha)| sha.clone());
+        // Sin cambios desde la última vez y ya conocido: no se baja de nuevo.
+        let mut bytes = None;
+        let mut sha = None;
+        if let Some(cached_sha) = cached {
+            match known_state(pool, &cached_sha, &entry.relative_path).await? {
+                Some(state) => {
+                    if state == "processed" {
+                        let t = transport.clone();
+                        let path = entry.relative_path.clone();
+                        let _ = blocking(move || t.remove(&path)).await;
+                    }
+                    continue;
+                }
+                None => sha = Some(cached_sha),
+            }
+        }
+        if sha.is_none() {
+            let read = blocking({
+                let t = transport.clone();
+                let path = entry.relative_path.clone();
+                move || t.read(&path)
+            })
+            .await;
+            match read {
+                Ok(b) => {
+                    if b.len() as u64 > MAX_FILE_BYTES {
+                        continue;
+                    }
+                    sha = Some(sha256_hex(&b));
+                    bytes = Some(b);
+                }
+                Err(e) => {
+                    warnings.push(format!("{}: {e}", entry.relative_path));
+                    continue;
+                }
+            }
+        }
+        let sha = sha.unwrap_or_default();
+        cache
+            .lock()
+            .unwrap()
+            .insert(entry.relative_path.clone(), (entry.size, entry.modified_ms, sha.clone()));
+        // Un rechazado que reaparece en `jornadas/` se ofrece de nuevo: ya se
+        // había apartado, así que alguien lo devolvió o el celular lo reenvió.
+        if let Some(state) = known_state(pool, &sha, &entry.relative_path).await? {
+            // Ya se importó y está archivado: el celular lo reenvió (lo hace en cada arranque con
+            // lo que no ve confirmado). Se quita para no leerlo en cada escaneo para siempre.
+            if state == "processed" {
+                let t = transport.clone();
+                let path = entry.relative_path.clone();
+                let _ = blocking(move || t.remove(&path)).await;
+            }
+            continue;
+        }
+        let bytes = match bytes {
+            Some(b) => b,
+            None => {
+                // Huella recordada pero la fila ya no existe: se baja para dejarla en el buzón.
+                let t = transport.clone();
+                let path = entry.relative_path.clone();
+                match blocking(move || t.read(&path)).await {
+                    Ok(b) => b,
+                    Err(e) => {
+                        warnings.push(format!("{}: {e}", entry.relative_path));
+                        continue;
+                    }
+                }
+            }
+        };
+        let _ = tokio::fs::write(inbox.join(format!("{sha}.json")), &bytes).await;
+        sqlx::query(
+            "INSERT INTO drive_sync_files (relative_path, sha256, state) VALUES ($1, $2, 'ready')
+             ON CONFLICT (relative_path, sha256) DO UPDATE
+             SET state = 'ready', error = NULL, processed_at = NULL",
+        )
+        .bind(&entry.relative_path)
+        .bind(&sha)
+        .execute(pool)
+        .await?;
+    }
+    Ok(())
+}
+
 /// Un ciclo del escáner: detecta, deja en staging y avisa. No importa nada.
 pub async fn scan_once(app: Option<&tauri::AppHandle>, pool: &PgPool) -> Result<DriveStatus, AppError> {
     let Ok(_guard) = scan_lock().try_lock() else {
@@ -207,58 +331,7 @@ pub async fn scan_once(app: Option<&tauri::AppHandle>, pool: &PgPool) -> Result<
         }
     }
 
-    let inbox = inbox_dir();
-    let _ = tokio::fs::create_dir_all(&inbox).await;
-    for entry in candidates {
-        let bytes = match blocking({
-            let t = transport.clone();
-            let path = entry.relative_path.clone();
-            move || t.read(&path)
-        })
-        .await
-        {
-            Ok(b) => b,
-            Err(e) => {
-                warnings.push(format!("{}: {e}", entry.relative_path));
-                continue;
-            }
-        };
-        if bytes.len() as u64 > MAX_FILE_BYTES {
-            continue;
-        }
-        let sha = sha256_hex(&bytes);
-        // Un rechazado que reaparece en `jornadas/` se ofrece de nuevo: ya se
-        // había apartado, así que alguien lo devolvió o el celular lo reenvió.
-        let known: Option<(String,)> = sqlx::query_as(
-            "SELECT state FROM drive_sync_files
-             WHERE sha256 = $1 AND (state = 'processed'
-                 OR (relative_path = $2 AND state IN ('ready', 'error'))) LIMIT 1",
-        )
-        .bind(&sha)
-        .bind(&entry.relative_path)
-        .fetch_optional(pool)
-        .await?;
-        if let Some((state,)) = known {
-            // Ya se importó y está archivado: el celular lo reenvió (lo hace en cada arranque con
-            // lo que no ve confirmado). Se quita para no leerlo en cada escaneo para siempre.
-            if state == "processed" {
-                let t = transport.clone();
-                let path = entry.relative_path.clone();
-                let _ = blocking(move || t.remove(&path)).await;
-            }
-            continue;
-        }
-        let _ = tokio::fs::write(inbox.join(format!("{sha}.json")), &bytes).await;
-        sqlx::query(
-            "INSERT INTO drive_sync_files (relative_path, sha256, state) VALUES ($1, $2, 'ready')
-             ON CONFLICT (relative_path, sha256) DO UPDATE
-             SET state = 'ready', error = NULL, processed_at = NULL",
-        )
-        .bind(&entry.relative_path)
-        .bind(&sha)
-        .execute(pool)
-        .await?;
-    }
+    scan_candidates(pool, &transport, candidates, &mut warnings, sha_cache()).await?;
 
     record_check(pool, (!warnings.is_empty()).then(|| warnings.join(" · "))).await;
     let current = status(pool).await?;
@@ -508,4 +581,84 @@ pub fn spawn(app: tauri::AppHandle, pool: PgPool) {
             tokio::time::sleep(INTERVAL).await;
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::remote::RemoteScriptTransport;
+    use super::super::testing::{fake_script, KEY};
+    use super::super::transport::RemoteEntry;
+    use super::*;
+    use std::collections::BTreeMap;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::{Arc, Mutex};
+
+    /// Cuenta las lecturas que se hacen al script.
+    struct Counting {
+        inner: RemoteScriptTransport,
+        reads: AtomicUsize,
+    }
+    impl SyncTransport for Counting {
+        fn list(&self, p: &str) -> Result<Vec<RemoteEntry>, AppError> {
+            self.inner.list(p)
+        }
+        fn read(&self, p: &str) -> Result<Vec<u8>, AppError> {
+            self.reads.fetch_add(1, Ordering::SeqCst);
+            self.inner.read(p)
+        }
+        fn write(&self, p: &str, b: &[u8]) -> Result<(), AppError> {
+            self.inner.write(p, b)
+        }
+        fn move_verified(&self, f: &str, t: &str) -> Result<(), AppError> {
+            self.inner.move_verified(f, t)
+        }
+        fn remove(&self, p: &str) -> Result<(), AppError> {
+            self.inner.remove(p)
+        }
+    }
+
+    fn counting() -> (Arc<Counting>, Arc<Mutex<BTreeMap<String, String>>>) {
+        let (url, files) = fake_script();
+        let inner = RemoteScriptTransport::new(url, KEY).unwrap();
+        (Arc::new(Counting { inner, reads: AtomicUsize::new(0) }), files)
+    }
+
+    async fn candidates(t: &Arc<Counting>) -> Vec<RemoteEntry> {
+        let t = t.clone();
+        blocking(move || t.list(DIR_JORNADAS)).await.unwrap()
+    }
+
+    #[sqlx::test(migrations = "./migrations")]
+    async fn un_archivo_sin_cambios_no_se_baja_en_cada_escaneo(pool: PgPool) {
+        let (t, files) = counting();
+        files.lock().unwrap().insert("jornadas/seg-a/J1.json".into(), "{\"a\":1}".into());
+        let dynamic: DynTransport = t.clone();
+        let cache = ShaCache::default();
+        let mut warnings = Vec::new();
+
+        scan_candidates(&pool, &dynamic, candidates(&t).await, &mut warnings, &cache).await.unwrap();
+        assert_eq!(t.reads.load(Ordering::SeqCst), 1);
+        let ready: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM drive_sync_files WHERE state = 'ready'")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        assert_eq!(ready, 1);
+
+        // Mismo tamaño y fecha: no se vuelve a leer.
+        scan_candidates(&pool, &dynamic, candidates(&t).await, &mut warnings, &cache).await.unwrap();
+        scan_candidates(&pool, &dynamic, candidates(&t).await, &mut warnings, &cache).await.unwrap();
+        assert_eq!(t.reads.load(Ordering::SeqCst), 1, "no debía releer lo que no cambió");
+
+        // Si cambia (otro tamaño) sí se lee, y queda una fila nueva con otra huella.
+        files.lock().unwrap().insert("jornadas/seg-a/J1.json".into(), "{\"a\":12345}".into());
+        scan_candidates(&pool, &dynamic, candidates(&t).await, &mut warnings, &cache).await.unwrap();
+        assert_eq!(t.reads.load(Ordering::SeqCst), 2);
+        let rows: i64 = sqlx::query_scalar("SELECT COUNT(DISTINCT sha256) FROM drive_sync_files")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        assert_eq!(rows, 2);
+        assert!(warnings.is_empty(), "{warnings:?}");
+    }
+
 }
