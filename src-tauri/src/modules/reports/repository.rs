@@ -45,6 +45,7 @@ pub(super) const COSTED_SALES_CTES: &str = r#"
     )
 "#;
 
+#[cfg(test)]
 const TOP_PRODUCTS_COSTED_SALES_CTES: &str = r#"
     WITH filtered_sales AS (
         SELECT s.id, s.created_at, s.total, s.tax, s.courtesy_reason
@@ -205,6 +206,81 @@ pub(super) const ALLOCATED_ITEMS_CTES: &str = r#",
         SELECT * FROM multi_item_allocations
     )
 "#;
+
+/// Ventas por categoría y por producto (sin filtrar categoría): lo mismo que `COSTED_SALES_CTES` +
+/// `ALLOCATED_ITEMS_CTES` pero en una sola pasada por `sale_items`, sin materializar copias de las
+/// líneas ni leerlas tres veces. El prorrateo de descuento e IVA por línea es idéntico; solo se
+/// calculan juntos el conteo de líneas, el costeo completo y los subtotales de cada venta con
+/// ventanas. Las cortesías se excluyen de entrada (también quedaban fuera del prorrateo).
+/// Parámetros: `$1`/`$2` fechas, `$3` zona horaria. Termina en `allocated_items`.
+const FLAT_ALLOCATED_ITEMS_CTES: &str = r#"
+    WITH period_sales AS (
+        SELECT s.id, s.total, s.tax
+        FROM sales s
+        WHERE s.status = 'completed'
+          AND s.courtesy_reason IS NULL
+          AND s.created_at >= ($1::DATE::TIMESTAMP AT TIME ZONE $3)
+          AND s.created_at < (($2::DATE + 1)::TIMESTAMP AT TIME ZONE $3)
+    ),
+    windowed_items AS (
+        SELECT
+            si.id AS item_id,
+            si.variant_id,
+            si.quantity::BIGINT AS quantity,
+            si.unit_cost,
+            si.subtotal::NUMERIC AS item_subtotal,
+            s.total::NUMERIC AS sale_total,
+            s.tax::NUMERIC AS sale_tax,
+            COUNT(*) OVER sale AS item_count,
+            BOOL_AND(si.unit_cost IS NOT NULL) OVER sale AS fully_costed,
+            SUM(si.subtotal::NUMERIC) OVER sale AS sale_subtotal,
+            SUM(si.subtotal::NUMERIC) OVER (
+                PARTITION BY si.sale_id ORDER BY si.id
+                ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW
+            ) AS cumulative_subtotal
+        FROM sale_items si
+        JOIN period_sales s ON s.id = si.sale_id
+        WINDOW sale AS (PARTITION BY si.sale_id)
+    ),
+    gross_items AS (
+        SELECT
+            w.*,
+            CASE
+                WHEN item_count = 1 THEN sale_total
+                WHEN sale_subtotal = 0 THEN 0::NUMERIC
+                WHEN sale_total = sale_subtotal THEN item_subtotal
+                ELSE ROUND(cumulative_subtotal * sale_total / sale_subtotal)
+                     - ROUND((cumulative_subtotal - item_subtotal) * sale_total / sale_subtotal)
+            END AS gross_alloc,
+            CASE
+                WHEN item_count = 1 THEN sale_total
+                WHEN sale_subtotal = 0 THEN 0::NUMERIC
+                WHEN sale_total = sale_subtotal THEN cumulative_subtotal
+                ELSE ROUND(cumulative_subtotal * sale_total / sale_subtotal)
+            END AS cumulative_gross
+        FROM windowed_items w
+    ),
+    allocated_items AS (
+        SELECT
+            variant_id, quantity, unit_cost, fully_costed, gross_alloc,
+            CASE
+                WHEN item_count = 1 THEN sale_tax
+                WHEN sale_total = 0 OR sale_tax = 0 THEN 0::NUMERIC
+                ELSE ROUND(cumulative_gross * sale_tax / sale_total)
+                     - ROUND((cumulative_gross - gross_alloc) * sale_tax / sale_total)
+            END AS tax_alloc
+        FROM gross_items
+    )
+"#;
+
+/// Total vendido del período (sin cortesías), directo de `sales`.
+const FLAT_TOTAL_SALES: &str = r#"
+        SELECT COALESCE(SUM(total), 0)::BIGINT AS amount
+        FROM sales
+        WHERE status = 'completed'
+          AND courtesy_reason IS NULL
+          AND created_at >= ($1::DATE::TIMESTAMP AT TIME ZONE $3)
+          AND created_at < (($2::DATE + 1)::TIMESTAMP AT TIME ZONE $3)"#;
 
 use crate::{
     modules::{
@@ -591,27 +667,11 @@ pub async fn fetch_sales_heatmap(
         .collect())
 }
 
-pub async fn fetch_top_products(
-    pool: &PgPool,
-    range: &DateRange,
-    timezone: &str,
-    category_id: Option<i32>,
-    limit: i64,
-    rank_by: RankBy,
-) -> Result<Vec<TopProduct>, sqlx::Error> {
-    let (costed_sales_ctes, total_sales_source) = if category_id.is_some() {
-        (CATEGORY_COSTED_SALES_CTES, "period_sales")
-    } else {
-        (TOP_PRODUCTS_COSTED_SALES_CTES, "costed_sales")
-    };
-    let order_by = match rank_by {
-        RankBy::Units => "units DESC, variant_id ASC",
-        RankBy::Revenue => "revenue DESC, variant_id ASC",
-        RankBy::Profit => "profit DESC, variant_id ASC",
-    };
-    let query = format!(
-        r#"{costed_sales_ctes}
-           {ALLOCATED_ITEMS_CTES},
+/// Ranking de productos a partir de un cálculo de líneas prorrateadas (`head`, que termina en
+/// `allocated_items`) y de la consulta del total vendido.
+fn top_products_query(head: &str, total_sales_body: &str, order_by: &str) -> String {
+    format!(
+        r#"{head},
            product_totals AS (
                SELECT
                    a.variant_id,
@@ -632,10 +692,7 @@ pub async fn fetch_top_products(
                FROM allocated_items a
                GROUP BY a.variant_id
            )
-           , total_sales AS (
-               SELECT COALESCE(SUM(total), 0)::BIGINT AS amount
-               FROM {total_sales_source}
-               WHERE courtesy_reason IS NULL
+           , total_sales AS ({total_sales_body}
            )
            SELECT
                p.id AS product_id,
@@ -656,7 +713,42 @@ pub async fn fetch_top_products(
            WHERE ($4::INT IS NULL OR p.category_id = $4)
            ORDER BY {order_by}
            LIMIT $5"#
-    );
+    )
+}
+
+fn top_products_sql(category_id: Option<i32>, order_by: &str) -> String {
+    if category_id.is_some() {
+        let head = format!("{CATEGORY_COSTED_SALES_CTES}\n           {ALLOCATED_ITEMS_CTES}");
+        let total = "SELECT COALESCE(SUM(total), 0)::BIGINT AS amount FROM period_sales WHERE courtesy_reason IS NULL";
+        top_products_query(&head, total, order_by)
+    } else {
+        // Sin filtro de categoría: el cálculo de una sola pasada.
+        top_products_query(FLAT_ALLOCATED_ITEMS_CTES, FLAT_TOTAL_SALES, order_by)
+    }
+}
+
+/// La consulta anterior (sin categoría), solo para comprobar en pruebas que el resultado no cambió.
+#[cfg(test)]
+fn top_products_sql_legacy(order_by: &str) -> String {
+    let head = format!("{TOP_PRODUCTS_COSTED_SALES_CTES}\n           {ALLOCATED_ITEMS_CTES}");
+    let total = "SELECT COALESCE(SUM(total), 0)::BIGINT AS amount FROM costed_sales WHERE courtesy_reason IS NULL";
+    top_products_query(&head, total, order_by)
+}
+
+pub async fn fetch_top_products(
+    pool: &PgPool,
+    range: &DateRange,
+    timezone: &str,
+    category_id: Option<i32>,
+    limit: i64,
+    rank_by: RankBy,
+) -> Result<Vec<TopProduct>, sqlx::Error> {
+    let order_by = match rank_by {
+        RankBy::Units => "units DESC, variant_id ASC",
+        RankBy::Revenue => "revenue DESC, variant_id ASC",
+        RankBy::Profit => "profit DESC, variant_id ASC",
+    };
+    let query = top_products_sql(category_id, order_by);
     let rows = sqlx::query_as::<_, ProductRankingRow>(&query)
         .bind(range.from)
         .bind(range.to)
@@ -685,14 +777,59 @@ pub async fn fetch_top_products(
         .collect())
 }
 
-pub async fn fetch_sales_by_category(
-    pool: &PgPool,
-    range: &DateRange,
-    timezone: &str,
-) -> Result<Vec<CategorySales>, sqlx::Error> {
-    let query = format!(
-        r#"{COSTED_SALES_CTES}
-           {ALLOCATED_ITEMS_CTES},
+/// Ranking de categorías a partir de un cálculo de líneas prorrateadas (`head`, que termina en
+/// `allocated_items`) y de la consulta del total vendido. Se suma primero por variante (unos cientos
+/// de filas) y solo entonces se une con productos y categorías, no cada línea vendida.
+fn category_sales_query(head: &str, total_sales_body: &str) -> String {
+    format!(
+        r#"{head},
+           variant_totals AS (
+               SELECT
+                   a.variant_id,
+                   SUM(a.quantity) AS units,
+                   SUM(a.gross_alloc) AS gross_revenue,
+                   SUM(a.gross_alloc - a.tax_alloc) AS revenue,
+                   SUM(
+                       CASE WHEN a.fully_costed
+                           THEN a.gross_alloc - a.tax_alloc
+                                - COALESCE(a.unit_cost::NUMERIC * a.quantity, 0)
+                           ELSE 0
+                       END
+                   ) AS profit,
+                   SUM(a.gross_alloc - a.tax_alloc) FILTER (WHERE a.fully_costed) AS costed_revenue,
+                   SUM(a.quantity) FILTER (WHERE NOT a.fully_costed) AS uncosted_units
+               FROM allocated_items a
+               GROUP BY a.variant_id
+           ),
+           category_totals AS (
+               SELECT
+                   c.id AS category_id,
+                   c.name AS category_name,
+                   COALESCE(SUM(t.units), 0)::BIGINT AS units,
+                   COALESCE(SUM(t.gross_revenue), 0)::BIGINT AS gross_revenue,
+                   COALESCE(SUM(t.revenue), 0)::BIGINT AS revenue,
+                   COALESCE(SUM(t.profit), 0)::BIGINT AS profit,
+                   COALESCE(SUM(t.costed_revenue), 0)::BIGINT AS costed_revenue,
+                   COALESCE(SUM(t.uncosted_units), 0)::BIGINT AS uncosted_units
+               FROM variant_totals t
+               JOIN product_variants v ON v.id = t.variant_id
+               JOIN products p ON p.id = v.product_id
+               JOIN categories c ON c.id = p.category_id
+               GROUP BY c.id, c.name
+           )
+           , total_sales AS ({total_sales_body}
+           )
+           SELECT category_totals.*, total_sales.amount AS total_sales
+           FROM category_totals
+           CROSS JOIN total_sales
+           ORDER BY revenue DESC, category_id ASC"#
+    )
+}
+
+#[cfg(test)]
+fn category_sales_query_legacy(head: &str, total_sales_body: &str) -> String {
+    format!(
+        r#"{head},
            category_totals AS (
                SELECT
                    c.id AS category_id,
@@ -717,16 +854,33 @@ pub async fn fetch_sales_by_category(
                JOIN categories c ON c.id = p.category_id
                GROUP BY c.id, c.name
            )
-           , total_sales AS (
-               SELECT COALESCE(SUM(total), 0)::BIGINT AS amount
-               FROM costed_sales
-               WHERE courtesy_reason IS NULL
+           , total_sales AS ({total_sales_body}
            )
            SELECT category_totals.*, total_sales.amount AS total_sales
            FROM category_totals
            CROSS JOIN total_sales
            ORDER BY revenue DESC, category_id ASC"#
-    );
+    )
+}
+
+fn category_sales_sql() -> String {
+    category_sales_query(FLAT_ALLOCATED_ITEMS_CTES, FLAT_TOTAL_SALES)
+}
+
+/// La consulta anterior, solo para comprobar en pruebas que el resultado no cambió.
+#[cfg(test)]
+fn category_sales_sql_legacy() -> String {
+    let head = format!("{COSTED_SALES_CTES}\n           {ALLOCATED_ITEMS_CTES}");
+    let total = "SELECT COALESCE(SUM(total), 0)::BIGINT AS amount FROM costed_sales WHERE courtesy_reason IS NULL";
+    category_sales_query_legacy(&head, total)
+}
+
+pub async fn fetch_sales_by_category(
+    pool: &PgPool,
+    range: &DateRange,
+    timezone: &str,
+) -> Result<Vec<CategorySales>, sqlx::Error> {
+    let query = category_sales_sql();
     let rows = sqlx::query_as::<_, CategoryRankingRow>(&query)
         .bind(range.from)
         .bind(range.to)
@@ -1319,5 +1473,102 @@ mod allocation_tests {
         assert!(saw_courtesy);
         assert!(saw_discount);
         assert!(saw_uncosted_item);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::Value;
+
+    /// Ventas inventadas con todos los casos del prorrateo: una línea y varias, con y sin descuento,
+    /// con y sin IVA, con líneas sin costo, cortesías, ventas anuladas y de otro día.
+    async fn seed(pool: &PgPool, sales: i32) {
+        sqlx::raw_sql(&format!(
+            r#"
+            INSERT INTO categories (name) SELECT 'cat ' || n FROM generate_series(1, 5) n;
+            INSERT INTO products (category_id, name)
+                SELECT (SELECT id FROM categories ORDER BY id OFFSET n % 5 LIMIT 1), 'Prod ' || n
+                FROM generate_series(1, 40) n;
+            INSERT INTO product_variants (product_id, attributes, barcode, price, stock)
+                SELECT p.id, '{{}}'::jsonb, '780' || lpad(p.id::text, 10, '0'), 1000 + p.id * 130, 10000
+                FROM products p;
+            INSERT INTO sales (subtotal, tax, discount, total, status, created_at, courtesy_reason,
+                               voided_at, void_reason, voided_by)
+                SELECT 0, 0, 0, CASE WHEN n % 97 = 0 THEN 0 ELSE 1 END,
+                       CASE WHEN n % 53 = 0 THEN 'cancelled'::sale_status ELSE 'completed'::sale_status END,
+                       TIMESTAMPTZ '2026-06-01 12:00:00+00' + (n % 200 || ' days')::interval + (n % 24 || ' hours')::interval,
+                       CASE WHEN n % 97 = 0 THEN 'cortesia' END,
+                       CASE WHEN n % 53 = 0 THEN NOW() END,
+                       CASE WHEN n % 53 = 0 THEN 'prueba' END,
+                       CASE WHEN n % 53 = 0 THEN 'prueba' END
+                FROM generate_series(1, {sales}) n;
+            INSERT INTO sale_items (sale_id, variant_id, quantity, unit_price, subtotal, unit_cost, tax)
+                SELECT s.id,
+                       (SELECT id FROM product_variants ORDER BY id OFFSET (s.id * 7 + l * 11) % 40 LIMIT 1),
+                       1 + (s.id + l) % 4, 1000 + l * 777, (1000 + l * 777) * (1 + (s.id + l) % 4),
+                       CASE WHEN (s.id + l) % 9 = 0 THEN NULL ELSE 400 + l * 31 END, 0
+                FROM sales s, generate_series(1, 4) l
+                WHERE l <= 1 + s.id % 4;
+            UPDATE sales s SET
+                subtotal = t.sub,
+                discount = CASE WHEN s.total = 0 THEN 0 WHEN s.id % 7 = 0 THEN 1234 ELSE 0 END,
+                total = CASE WHEN s.total = 0 THEN 0 WHEN s.id % 7 = 0 THEN t.sub - 1234 ELSE t.sub END,
+                tax = CASE WHEN s.total = 0 OR s.id % 3 = 0 THEN 0 ELSE ROUND((t.sub - CASE WHEN s.id % 7 = 0 THEN 1234 ELSE 0 END) * 19.0 / 119) END
+            FROM (SELECT sale_id, SUM(subtotal) sub FROM sale_items GROUP BY sale_id) t
+            WHERE t.sale_id = s.id;
+            "#
+        ))
+        .execute(pool)
+        .await
+        .unwrap();
+    }
+
+    /// Resultado de una consulta como JSON, en el orden en que la consulta lo entrega.
+    async fn rows_of(pool: &PgPool, sql: &str, bind_extra: bool, from: &str, to: &str) -> Value {
+        let wrapped = format!("SELECT COALESCE(jsonb_agg(to_jsonb(r)), '[]'::jsonb) FROM ({sql}) r");
+        let mut query = sqlx::query_scalar::<_, Value>(&wrapped)
+            .bind(chrono::NaiveDate::parse_from_str(from, "%Y-%m-%d").unwrap())
+            .bind(chrono::NaiveDate::parse_from_str(to, "%Y-%m-%d").unwrap())
+            .bind("America/Bogota");
+        if bind_extra {
+            query = query.bind(None::<i32>).bind(1000i64);
+        }
+        query.fetch_one(pool).await.unwrap()
+    }
+
+    #[sqlx::test(migrations = "./migrations")]
+    async fn la_consulta_nueva_da_los_mismos_totales_que_la_anterior(pool: PgPool) {
+        seed(&pool, 3000).await;
+        let ranges = [("2026-06-01", "2026-12-31"), ("2026-07-10", "2026-07-20"), ("2026-12-01", "2026-12-01"), ("2027-01-01", "2027-02-01")];
+        let mut compared = 0;
+        for (from, to) in ranges {
+            let old = rows_of(&pool, &category_sales_sql_legacy(), false, from, to).await;
+            let new = rows_of(&pool, &category_sales_sql(), false, from, to).await;
+            assert_eq!(old, new, "categorías {from}..{to}");
+            if from == "2026-06-01" {
+                assert_eq!(old.as_array().unwrap().len(), 5);
+                assert!(old[0]["revenue"].as_i64().unwrap() > 0);
+                assert!(old[0]["uncosted_units"].as_i64().unwrap() > 0, "hay líneas sin costo");
+            }
+            for order in ["units DESC, variant_id ASC", "revenue DESC, variant_id ASC", "profit DESC, variant_id ASC"] {
+                let old = rows_of(&pool, &top_products_sql_legacy(order), true, from, to).await;
+                let new = rows_of(&pool, &top_products_sql(None, order), true, from, to).await;
+                assert_eq!(old, new, "productos {order} {from}..{to}");
+                compared += old.as_array().unwrap().len();
+            }
+        }
+        assert!(compared > 100, "se comparó una cantidad razonable de filas ({compared})");
+        // La suma por categoría cuadra con el total vendido: nada se pierde ni se cuenta dos veces.
+        let all = rows_of(&pool, &category_sales_sql(), false, "2026-06-01", "2026-12-31").await;
+        let gross: i64 = all.as_array().unwrap().iter().map(|r| r["gross_revenue"].as_i64().unwrap()).sum();
+        let sold: i64 = sqlx::query_scalar(
+            "SELECT COALESCE(SUM(total), 0)::BIGINT FROM sales s WHERE status = 'completed' AND courtesy_reason IS NULL
+             AND EXISTS (SELECT 1 FROM sale_items i WHERE i.sale_id = s.id)",
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(gross, sold);
     }
 }
