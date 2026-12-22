@@ -3,9 +3,8 @@
 Se actualiza mientras dure la sesión. Marcado = hecho. Sin tocar datos ni equipos reales salvo donde se indique.
 
 ## Prioridad 1: solo puede hacerlo el administrador
-- [ ] Abrir la app una vez con PostgreSQL encendido: aplica las migraciones 055–058 y hace la primera copia previa a migrar (queda en la carpeta de respaldos).
+- [ ] Abrir la app una vez con PostgreSQL encendido: aplica las migraciones 055–060 y hace la primera copia previa a migrar (queda en la carpeta de respaldos).
 - [ ] Ejecutar `node scripts/respaldar-claves.mjs respaldar <carpeta>` y guardar el archivo `.cfkeys` en 2 lugares distintos (ver `docs/RESPALDO-CLAVES.md`).
-- [ ] Probar el ingreso con `admin` / `admin` y cambiar esa contraseña.
 - [ ] Decidir qué hacer con los cambios sin commitear de ubicación de clientes (migraciones 052–054, `LocationPicker`, módulo `customers`) y los otros ajustes locales.
 
 ## Prioridad 2: cosas por verificar

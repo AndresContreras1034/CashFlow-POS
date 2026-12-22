@@ -7,24 +7,9 @@ a mano al actualizar, MENOR para funciones nuevas, PARCHE para correcciones. Las
 
 ## [Sin publicar]
 
-### Agregado
-- Inventario → **Faltantes**: vista del stock negativo como deuda que crece (desde cuándo, tendencia semanal, lo ya pedido, cantidad recomendada) y botón **Pedido hecho**, que registra el pedido sin subir el stock.
+Nada por ahora.
 
-### Agregado
-- Antes de aplicar migraciones pendientes sobre una base existente, la app hace un backup (`cashflow_premigracion_v<última>_<fecha>.dump`, se conservan los 5 últimos). Si ese backup falla, no se migra. Emergencia: variable `CASHFLOW_SKIP_PREMIGRATION_BACKUP=1`.
-- Restauración de prueba semanal: la app restaura el último backup en una base temporal, comprueba que se lee y la borra. Si falla, aparece un aviso (se reintenta al día siguiente) y queda en Auditoría.
-- `scripts/respaldar-claves.mjs`: respalda en un solo archivo cifrado con contraseña las claves de licencias y del actualizador (ver `docs/RESPALDO-CLAVES.md`).
-- Entradas y salidas manuales de stock con clave de operación: un doble clic o un reintento no se aplica dos veces.
-
-### Cambiado
-- Al activar la sincronización con Drive se exige firma en las jornadas. En equipos que ya usan Drive, la migración 056 lo activa (se puede desactivar en Trabajadores → Drive).
-- Mover archivos en la carpeta de Drive es atómico (se copia a un temporal, se verifica y se renombra) y se rechazan enlaces simbólicos o junctions dentro de la carpeta.
-
-### Migraciones nuevas
-- 055: clave de idempotencia en movimientos de inventario. 056: firma obligatoria si ya hay Drive. 057: resultados de la restauración de prueba.
-
-## [0.1.4] — sin publicar todavía
-
+## [0.1.4] — sin publicar todavía (candidata: etiqueta rutas-pc-v0.1.4)
 ### Agregado
 - Trabajadores, tiendas, asignaciones, ausencias y jornadas con datos reales guardados en PostgreSQL, sin datos de demostración.
 - Ventas recibidas por vendedor en Reportes, y registro en Auditoría de altas, cambios y asignaciones de trabajadores.
@@ -50,6 +35,34 @@ a mano al actualizar, MENOR para funciones nuevas, PARCHE para correcciones. Las
 
 ### Rendimiento
 - Importar jornadas grandes es más rápido y ya no agota la tabla de candados de PostgreSQL.
+
+### Agregado
+- Inventario → **Faltantes**: vista del stock negativo como deuda que crece (desde cuándo, tendencia semanal, lo ya pedido, cantidad recomendada) y botón **Pedido hecho**, que registra el pedido sin subir el stock.
+
+### Agregado
+- Antes de aplicar migraciones pendientes sobre una base existente, la app hace un backup (`cashflow_premigracion_v<última>_<fecha>.dump`, se conservan los 5 últimos). Si ese backup falla, no se migra. Emergencia: variable `CASHFLOW_SKIP_PREMIGRATION_BACKUP=1`.
+- Restauración de prueba semanal: la app restaura el último backup en una base temporal, comprueba que se lee y la borra. Si falla, aparece un aviso (se reintenta al día siguiente) y queda en Auditoría.
+- `scripts/respaldar-claves.mjs`: respalda en un solo archivo cifrado con contraseña las claves de licencias y del actualizador (ver `docs/RESPALDO-CLAVES.md`).
+- Entradas y salidas manuales de stock con clave de operación: un doble clic o un reintento no se aplica dos veces.
+
+### Cambiado
+- Al activar la sincronización con Drive se exige firma en las jornadas. En equipos que ya usan Drive, la migración 056 lo activa (se puede desactivar en Trabajadores → Drive).
+- Mover archivos en la carpeta de Drive es atómico (se copia a un temporal, se verifica y se renombra) y se rechazan enlaces simbólicos o junctions dentro de la carpeta.
+
+### Sincronización con Drive: conexión directa
+- El PC habla con Drive por internet a través del Apps Script (transporte HTTPS `remote.rs`, con validación de rutas, comprobación SHA-256 al mover archivos y dos reintentos ante cortes breves). Ya no necesita «Google Drive para escritorio» ni carpeta local.
+- La clave del PC (`ADMIN_KEY`) se guarda solo en el Administrador de credenciales de Windows; la dirección del script, en la base. El panel muestra «Clave guardada» y tiene el botón **Sincronizar ahora**.
+- El PC revisa Drive cada 30 s e importa en el primer chequeo; inventario, productos, tiendas y clientes se publican a los celulares a los pocos segundos de un cambio.
+- Un celular que llega con otra clave que la ya vinculada no se acepta solo: pide «Aceptar este celular».
+- Reportes, Inventario e Historial de ventas se actualizan solos cuando llegan ventas del celular.
+- Una tienda creada en el celular queda en la ruta del vendedor que la creó (si el administrador ya la asignó a otro, no se mueve).
+- El resumen del turno en Trabajadores une las visitas repetidas de una misma tienda y muestra tiendas visitadas, tiempo entre tiendas y ruta cumplida con las tiendas asignadas.
+- **Al actualizar:** si la instalación anterior usaba carpeta local de Drive, hay que configurar la URL del script y la clave del PC en Trabajadores → Drive después de actualizar (la carpeta local se elimina).
+
+### Migraciones nuevas
+- 052: stock negativo permitido por defecto. 053: ubicación de clientes. 054: se quitan las categorías por defecto.
+- 055: clave de idempotencia en movimientos de inventario. 056: firma obligatoria si ya hay Drive. 057: resultados de la restauración de prueba. 058: publicación a Drive pendiente con reintento.
+- 059: dirección del script de Drive (`remote_url`). 060: se elimina `root_dir` (Drive solo por conexión directa).
 
 ## [0.1.3] — 2026-12-13
 
