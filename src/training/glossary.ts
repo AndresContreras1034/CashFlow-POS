@@ -49,7 +49,7 @@ export const GLOSSARY: GlossaryTerm[] = [
   {
     id: 'huella',
     term: 'Huella del celular',
-    definition: 'Código corto que identifica la clave de un celular. Al vincularlo o aceptarlo, debe coincidir con la que muestra el celular.',
+    definition: 'Código corto que identifica la clave de un celular. Al vincularlo o aceptarlo, confirma con el vendedor que es su celular; la huella sirve para distinguir un celular de otro.',
   },
   {
     id: 'pedido-hecho',

@@ -241,7 +241,7 @@ const ALL_SCENARIOS: Challenge[] = [
     title: 'Un celular con otra clave',
     situation: 'Ana reinstaló la app del celular y su jornada llega con el aviso «Aceptar este celular».',
     options: [
-      best('Confirmar con Ana que reinstaló, comparar la huella y entonces aceptar', 'Aceptar reemplaza la clave anterior: hazlo solo si sabes que es su celular.'),
+      best('Confirmar con Ana que reinstaló y entonces aceptar', 'Aceptar reemplaza la clave anterior: hazlo solo si sabes que es su celular.'),
       ok('Aceptarlo sin preguntar', 'Probablemente sea correcto, pero no verificas que nadie más use la clave.'),
       bad('Desactivar «Exigir firma» para que pase', 'Quitas la protección para todos los celulares por un solo caso.'),
     ],
