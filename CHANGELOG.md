@@ -7,6 +7,7 @@ a mano al actualizar, MENOR para funciones nuevas, PARCHE para correcciones. Las
 
 ## [Sin publicar]
 ### Agregado
+- Entregas (nueva sección): entregadores (alta, edición, activar/desactivar), rutas de entrega por día de la semana con entregador y tiendas en orden, día y ruta de entrega en las ventas (sin cambiar sus cifras) y vista «Entregas de la semana» con totales por día, ruta y entregador. Migración 061 aditiva.
 - Trabajadores → Cierre semanal: tabla por día (lunes a domingo) por vendedor o de todo el equipo, con total, comparación con la semana anterior, avisos de jornadas por importar o pendientes, y exportación a PDF y CSV (Excel). Solo lectura.
 
 ## [0.1.4] — sin publicar todavía (candidata: etiqueta rutas-pc-v0.1.4)

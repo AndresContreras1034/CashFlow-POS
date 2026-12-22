@@ -412,6 +412,57 @@ const BASE_MODULES: TrainingModule[] = [
     terms: ['jornada', 'ruta', 'visita', 'ausencia'],
   },
   {
+    id: 'pc-entregas',
+    audience: 'pc',
+    icon: '🛵',
+    title: 'Entregadores y rutas de entrega',
+    minutes: 5,
+    goal: 'Crear entregadores, armar las rutas de cada día de la semana y programar la entrega de las ventas.',
+    route: '/deliveries',
+    lessons: [
+      {
+        title: 'Entregadores y vendedores no son lo mismo',
+        body: 'En Entregas → Entregadores registras a quien lleva los pedidos: nombre, teléfono, vehículo y una nota. No usa celular de ventas ni aparece en Trabajadores. Para dejar de usar a alguien, desactívalo: si todavía lleva rutas activas, el sistema te pide pasarlas a otro entregador primero.',
+      },
+      {
+        title: 'Rutas por día de la semana',
+        body: 'En «Rutas por día» armas la plantilla semanal: cada día puede tener varias rutas, cada una con su nombre, su entregador y sus tiendas en el orden de visita.',
+        steps: [
+          'Pulsa «＋ Nueva ruta», elige el día, escribe el nombre y el entregador.',
+          'En la ruta pulsa «Tiendas», busca y agrega las tiendas; usa ↑ ↓ para ordenarlas y guarda.',
+          'Para cambiar de entregador, elígelo en la lista de la propia ruta.',
+        ],
+        tip: 'Una ruta que ya tiene ventas asignadas no se puede borrar: desactívala y se conserva el historial.',
+      },
+      {
+        title: 'Día de entrega de las ventas',
+        body: 'En «Entregas de la semana» ves cada día con sus rutas, el entregador, cuántas ventas lleva y su total. Abajo están las ventas recientes sin entrega: pulsa «Programar», elige el día y la ruta. La ruta debe ser del mismo día de la semana. «Quitar entrega» deja la venta sin día.',
+        tip: 'Programar una entrega no cambia el valor de la venta ni el inventario; las ventas anuladas no cuentan.',
+      },
+    ],
+    quiz: [
+      {
+        question: 'Un entregador tiene rutas activas y quieres desactivarlo. ¿Qué haces primero?',
+        options: ['Borrar sus rutas', 'Pasar sus rutas a otro entregador', 'Nada: se desactiva solo'],
+        answer: 1,
+        why: 'El sistema no deja desactivar a un entregador con rutas activas: primero se reasignan.',
+      },
+      {
+        question: '¿Puedes programar una venta del lunes en una ruta de los miércoles?',
+        options: ['Sí, la ruta no importa', 'No: la ruta debe ser del mismo día de la semana', 'Solo si la venta es grande'],
+        answer: 1,
+        why: 'Cada ruta pertenece a un día de la semana; el sistema avisa si el día elegido no coincide.',
+      },
+      {
+        question: 'Una ruta ya tiene ventas asignadas y no la usarás más. ¿Qué haces?',
+        options: ['Borrarla', 'Desactivarla', 'Quitarle el entregador y borrarla'],
+        answer: 1,
+        why: 'Con ventas asignadas no se puede borrar; desactivarla conserva el historial.',
+      },
+    ],
+    terms: ['ruta'],
+  },
+  {
     id: 'pc-drive',
     audience: 'pc',
     icon: '☁️',
