@@ -220,6 +220,9 @@ async fn a_closing_sent_twice_with_another_shift_id_is_counted_once(pool: PgPool
     let mut again = first.clone();
     again["export_id"] = json!("exp-shift-w1-20261208-b");
     again["shift"]["id"] = json!("shift-w1-20261208-b");
+    // Un cierre nuevo del mismo día trae otros identificadores de venta.
+    again["sales"][0]["id"] = json!("sale-w1-b-20261208");
+    again["sales"][0]["invoice"] = json!("w1-b-20261208");
     import_workday_sales(&pool, first).await.unwrap();
     import_workday_sales(&pool, again).await.unwrap();
 
