@@ -159,3 +159,16 @@ describe('CSV del cierre semanal', () => {
     expect(weeklyCsvReport(close, 'Andrés Rojas / Ñ', 0).filename).toBe('cierre-semanal-2026-11-30-andres-rojas-n.csv');
   });
 });
+
+describe('PDF del cierre semanal', () => {
+  it('genera una hoja con el total y el aviso de cifra parcial', async () => {
+    const { createWeeklyClosePdf } = await import('./weeklyClosePdf');
+    const close = buildWeeklyClose(input({ weekStart: '2026-12-07', today: '2026-12-08' }));
+    const pdf = createWeeklyClosePdf(close, 'Todo el equipo', 'Dulcería', new Date('2026-12-08T15:00:00Z'));
+    const page = (pdf.internal.pages[1] as unknown as string[]).join('\n');
+    expect(pdf.internal.pages.length - 1).toBe(1);
+    expect(page).toContain('Total semana');
+    expect(page).toContain('CIFRA PARCIAL');
+    expect(new Uint8Array(pdf.output('arraybuffer')).length).toBeGreaterThan(1000);
+  });
+});

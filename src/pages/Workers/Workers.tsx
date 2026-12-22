@@ -5,6 +5,7 @@ import { WorkdaySync } from '../../components/workers/WorkdaySync';
 import { PendingSales } from '../../components/workers/PendingSales';
 import { listPendingSales, type PendingSale } from '../../services/workdayImport.service';
 import { DailySales, type SalesView } from '../../components/workers/DailySales';
+import { WeeklyCloseTab } from '../../components/workers/WeeklyClose';
 import { StoreRoutes, type StoreFilter } from '../../components/workers/StoreRoutes';
 import {
   assignRouteStore, listFieldWorkers, listPhoneLinks, listRouteStores, type PhoneLink, loadWorkdayBoard, saveFieldWorker,
@@ -18,7 +19,7 @@ import { dayKey, EMPTY_SYNC_STATE, type SyncState } from '../../utils/workdaySyn
 import './Workers.css';
 
 const EMPTY_FORM = { id: '', name: '', role: '', is_active: true };
-type WorkersSection = 'sync' | 'pending' | 'team' | 'stores' | 'consolidated';
+type WorkersSection = 'sync' | 'pending' | 'team' | 'stores' | 'consolidated' | 'weekly';
 
 export default function Workers() {
   const [team, setTeam] = useState<FieldWorker[]>([]);
@@ -196,6 +197,14 @@ export default function Workers() {
         >
           Ventas por día
         </button>
+        <button
+          type="button"
+          className={activeSection === 'weekly' ? 'workers-section-tab workers-section-tab--active' : 'workers-section-tab'}
+          aria-pressed={activeSection === 'weekly'}
+          onClick={() => setActiveSection('weekly')}
+        >
+          Cierre semanal
+        </button>
       </nav>
 
       {loadError && <p className="workers-form-error" role="alert">{loadError}</p>}
@@ -335,6 +344,10 @@ export default function Workers() {
           onViewChange={setSalesView}
           onGoToReception={() => setActiveSection('sync')}
         />
+      )}
+
+      {activeSection === 'weekly' && (
+        <WeeklyCloseTab workers={workers} stores={stores} refreshKey={syncState} />
       )}
     </div>
   );

@@ -226,7 +226,7 @@ export function buildWeeklyClose(input: WeekInput): WeeklyClose {
     previous,
     difference,
     percent: previous.totals.total > 0 ? Math.round((difference / previous.totals.total) * 1000) / 10 : null,
-    previousPartial: previous.partial,
+    previousPartial: previous.partial && previous.totals.workdays > 0,
   };
 
   const notices: string[] = [];
@@ -240,7 +240,7 @@ export function buildWeeklyClose(input: WeekInput): WeeklyClose {
     notices.push(`Faltan ${totals.missing} ${totals.missing === 1 ? 'jornada' : 'jornadas'} por importar (${detail}). La cifra es parcial.`);
   }
   if (current.inProgress) notices.push('La semana sigue en curso: las cifras llegan hasta hoy y todavía no son finales.');
-  if (comparison.previousPartial && current.totals.workdays + previous.totals.workdays > 0) {
+  if (comparison.previousPartial) {
     notices.push('La semana anterior también tiene jornadas pendientes o sin importar: la comparación es aproximada.');
   }
   return { current, comparison, empty: totals.workdays === 0 && totals.absences === 0, notices };
