@@ -1,3 +1,5 @@
+import { EXTRA_QUESTIONS } from './quizBank';
+
 export type Audience = 'pc' | 'movil';
 
 export interface Lesson {
@@ -36,7 +38,7 @@ export interface TrainingModule {
   terms: string[];
 }
 
-export const TRAINING_MODULES: TrainingModule[] = [
+const BASE_MODULES: TrainingModule[] = [
   /* ============================================================== ESCRITORIO */
   {
     id: 'pc-inicio',
@@ -561,6 +563,12 @@ export const TRAINING_MODULES: TrainingModule[] = [
     terms: ['anulacion'],
   },
 ];
+
+/** Los módulos con su evaluación completa (las preguntas base más las del banco). */
+export const TRAINING_MODULES: TrainingModule[] = BASE_MODULES.map(module => ({
+  ...module,
+  quiz: [...module.quiz, ...(EXTRA_QUESTIONS[module.id] ?? [])],
+}));
 
 export function modulesFor(audience: Audience): TrainingModule[] {
   return TRAINING_MODULES.filter(module => module.audience === audience);

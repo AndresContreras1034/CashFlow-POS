@@ -1,0 +1,138 @@
+/* Retos, repaso, logros, certificado y buscador de ayuda de la capacitación. */
+.xr-section,
+.xr-panel,
+.xr-help { color: var(--text-primary); }
+.xr-section button,
+.xr-panel button,
+.xr-help button,
+.xr-sheet button,
+.xr-cert-tools button { font: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+
+/* ---------- Retos ---------- */
+.xr-section { display: grid; gap: 10px; padding: 16px; border: 1px solid var(--border); border-radius: var(--radius, 12px); background: var(--bg-elevated); }
+.xr-section__head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.xr-section__head span { color: var(--text-muted); font-size: 13px; }
+.xr-section > p { margin: 0; color: var(--text-muted); font-size: 14px; }
+
+.xr-card { display: grid; gap: 12px; }
+.xr-card header { display: grid; gap: 6px; }
+.xr-card header small { color: var(--accent); font-weight: 700; font-size: 12px; letter-spacing: .04em; text-transform: uppercase; }
+.xr-card h3 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 17px; }
+.xr-card header p { margin: 0; line-height: 1.5; }
+.xr-medal { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: #f2b53d; color: #4a3200; }
+.xr-ghost { justify-self: start; display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 10px; border: 1px dashed var(--border); border-radius: 999px; background: none; color: var(--text-muted); }
+
+.xr-options { display: grid; gap: 8px; }
+.xr-option {
+  display: block; width: 100%; min-height: 48px; padding: 12px 14px; text-align: left; line-height: 1.4;
+  border: 2px solid var(--border); border-radius: 12px; background: var(--bg-card, var(--bg-elevated)); color: var(--text-primary);
+  transition: transform .12s, border-color .15s, background .15s;
+}
+.xr-option:not(:disabled):hover { border-color: var(--accent); }
+.xr-option:not(:disabled):active { transform: scale(.985); }
+.xr-option:disabled { cursor: default; }
+.xr-option.is-best { border-color: #2e7d46; background: color-mix(in srgb, #2e7d46 14%, transparent); }
+.xr-option.is-picked.is-ok { border-color: #c98a10; background: color-mix(in srgb, #f2b53d 20%, transparent); }
+.xr-option.is-picked.is-bad { border-color: #c0392b; background: color-mix(in srgb, #c0392b 14%, transparent); animation: xr-shake .35s; }
+.xr-option:focus-visible, .xr-ghost:focus-visible, .xr-help button:focus-visible, .xr-panel button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+.xr-result { display: grid; gap: 6px; padding: 12px 14px; border-radius: 12px; border-left: 5px solid; animation: xr-rise .25s ease-out; }
+.xr-result p { margin: 0; line-height: 1.5; font-size: 14px; }
+.xr-result .training-primary { justify-self: start; margin-top: 4px; }
+.xr-result.is-best { border-color: #2e7d46; background: color-mix(in srgb, #2e7d46 10%, transparent); }
+.xr-result.is-ok { border-color: #c98a10; background: color-mix(in srgb, #f2b53d 14%, transparent); }
+.xr-result.is-bad { border-color: #c0392b; background: color-mix(in srgb, #c0392b 10%, transparent); }
+
+/* ---------- Panel de logros ---------- */
+.xr-panel { display: grid; gap: 14px; padding: 16px; border: 1px solid var(--border); border-radius: var(--radius, 12px); background: var(--bg-elevated); }
+.xr-level { display: flex; align-items: center; gap: 14px; }
+.xr-level > div { flex: 1; display: grid; gap: 3px; }
+.xr-level strong { font-size: 18px; }
+.xr-level small, .xr-streak small, .xr-badges small, .xr-badges-head small { color: var(--text-muted); }
+.xr-level__icon { display: grid; place-items: center; width: 52px; height: 52px; border-radius: 16px; background: linear-gradient(135deg, #f2b53d, #d9791c); color: #3d2600; flex: none; }
+.xr-bar { display: block; height: 8px; border-radius: 99px; background: color-mix(in srgb, var(--text-muted) 22%, transparent); overflow: hidden; }
+.xr-bar i { display: block; height: 100%; border-radius: inherit; background: var(--accent); transition: width .5s ease; }
+
+.xr-streak { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; align-items: center; }
+.xr-streak > div { display: grid; }
+.xr-streak__flame { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: color-mix(in srgb, var(--text-muted) 18%, transparent); color: var(--text-muted); }
+.xr-streak__flame.is-on { background: #ff7a1a; color: #fff; animation: xr-flame 1.6s ease-in-out infinite; }
+.xr-week { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; margin: 4px 0 0; padding: 0; list-style: none; }
+.xr-week li { display: grid; place-items: center; height: 30px; border-radius: 9px; font-size: 12px; color: var(--text-muted); background: color-mix(in srgb, var(--text-muted) 14%, transparent); }
+.xr-week li.is-on { background: #ff7a1a; color: #fff; font-weight: 700; }
+.xr-week li.is-today { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+.xr-badges-head { display: flex; align-items: baseline; justify-content: space-between; }
+.xr-badges { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; }
+.xr-badges li { display: flex; align-items: center; gap: 10px; padding: 10px; border: 1px solid var(--border); border-radius: 12px; opacity: .6; }
+.xr-badges li > span { display: grid; place-items: center; width: 38px; height: 38px; flex: none; border-radius: 12px; background: color-mix(in srgb, var(--text-muted) 20%, transparent); }
+.xr-badges li > div { display: grid; gap: 2px; }
+.xr-badges li small { font-size: 12px; line-height: 1.3; }
+.xr-badges li.is-earned { opacity: 1; border-color: #f2b53d; background: color-mix(in srgb, #f2b53d 12%, transparent); }
+.xr-badges li.is-earned > span { background: #f2b53d; color: #3d2600; }
+
+.xr-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.xr-actions button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; flex: 1 1 200px; }
+
+/* ---------- Ventana de repaso y certificado ---------- */
+.xr-overlay { position: fixed; inset: 0; z-index: 2000; display: grid; place-items: center; padding: 16px; overflow: auto; background: rgba(15, 12, 12, .62); }
+.xr-sheet { width: min(560px, 100%); display: grid; gap: 14px; padding: 18px; border-radius: 18px; background: var(--bg-elevated, #fff); color: var(--text-primary); box-shadow: 0 20px 60px rgba(0, 0, 0, .35); animation: xr-rise .25s ease-out; }
+.xr-sheet__head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.xr-sheet__head > div { display: grid; }
+.xr-sheet__head small { color: var(--text-muted); }
+.xr-icon { display: grid; place-items: center; width: 40px; height: 40px; border: 0; border-radius: 12px; background: color-mix(in srgb, var(--text-muted) 16%, transparent); color: inherit; }
+.xr-done { display: grid; justify-items: center; gap: 10px; padding: 12px 0; text-align: center; }
+.xr-done p { margin: 0; color: var(--text-muted); }
+.xr-done__badge { display: grid; place-items: center; width: 76px; height: 76px; border-radius: 50%; background: #2e7d46; color: #fff; animation: xr-pop .4s ease-out; }
+
+.xr-overlay--cert { align-content: start; justify-items: center; gap: 14px; }
+.xr-cert-tools { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; width: min(760px, 100%); padding: 12px; border-radius: 14px; background: var(--bg-elevated, #fff); color: var(--text-primary); }
+.xr-cert-tools label { display: grid; gap: 4px; flex: 1 1 220px; font-size: 13px; }
+.xr-cert-tools input { min-height: 44px; padding: 0 12px; border: 1px solid var(--border); border-radius: 10px; font: inherit; background: var(--bg-card, #fff); color: var(--text-primary); }
+.xr-cert {
+  width: min(760px, 100%); display: grid; justify-items: center; gap: 10px; padding: 36px 28px; text-align: center; box-sizing: border-box;
+  border: 6px double #b8862b; border-radius: 6px; background: #fffdf6; color: #2b2113;
+}
+.xr-cert h2 { margin: 0; font-family: Georgia, 'Times New Roman', serif; font-size: 30px; letter-spacing: .02em; }
+.xr-cert p { margin: 0; max-width: 560px; line-height: 1.6; }
+.xr-cert small { letter-spacing: .24em; text-transform: uppercase; color: #8a6a22; font-weight: 700; }
+.xr-cert__seal { display: grid; place-items: center; width: 76px; height: 76px; border-radius: 50%; background: #f2b53d; color: #3d2600; }
+.xr-cert__name { font-family: Georgia, 'Times New Roman', serif; font-size: 34px; padding: 4px 24px; border-bottom: 2px solid #b8862b; }
+.xr-cert ul { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin: 4px 0 0; padding: 0; list-style: none; }
+.xr-cert li { padding: 4px 10px; border-radius: 99px; background: #f6ecd2; font-size: 12px; }
+.xr-cert footer { display: flex; gap: 24px; margin-top: 10px; color: #6b5a36; font-size: 13px; }
+
+/* ---------- Buscador de ayuda ---------- */
+.xr-help { display: grid; gap: 8px; }
+.xr-help__box { display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 0 14px; border: 1px solid var(--border); border-radius: 14px; background: var(--bg-card, var(--bg-elevated)); color: var(--text-muted); }
+.xr-help__box:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 25%, transparent); }
+.xr-help__box input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; color: var(--text-primary); font: inherit; }
+.xr-help__empty { margin: 0; color: var(--text-muted); font-size: 14px; }
+.xr-help__list { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.xr-help__list button { display: grid; gap: 3px; width: 100%; padding: 10px 12px; text-align: left; border: 1px solid var(--border); border-radius: 12px; background: var(--bg-card, var(--bg-elevated)); color: var(--text-primary); }
+.xr-help__list button:hover { border-color: var(--accent); }
+.xr-help__list small { color: var(--text-muted); line-height: 1.4; }
+.xr-help__list em { color: var(--accent); font-style: normal; font-size: 12px; }
+.xr-tag { justify-self: start; padding: 1px 8px; border-radius: 99px; font-size: 11px; font-weight: 700; color: #fff; background: var(--accent); }
+.xr-tag--term { background: #5b6bbf; }
+.xr-tag--challenge { background: #c98a10; }
+
+.training-lesson-focus { animation: xr-focus 2.4s ease-out; }
+
+@keyframes xr-rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@keyframes xr-pop { 0% { transform: scale(.4); } 70% { transform: scale(1.12); } 100% { transform: scale(1); } }
+@keyframes xr-shake { 25% { transform: translateX(-5px); } 75% { transform: translateX(5px); } }
+@keyframes xr-flame { 50% { transform: scale(1.08); } }
+@keyframes xr-focus { 0%, 55% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 45%, transparent); } 100% { box-shadow: 0 0 0 4px transparent; } }
+@media (prefers-reduced-motion: reduce) {
+  .xr-result, .xr-sheet, .xr-done__badge, .xr-streak__flame.is-on, .xr-option.is-bad, .training-lesson-focus { animation: none; }
+}
+
+/* Al imprimir el certificado solo se ve el certificado. */
+@media print {
+  body.xr-printing #root { display: none !important; }
+  body.xr-printing .xr-noprint { display: none !important; }
+  body.xr-printing .xr-overlay { position: static; background: none; padding: 0; overflow: visible; }
+  body.xr-printing .xr-cert { width: 100%; min-height: 90vh; align-content: center; border-width: 8px; }
+  @page { size: landscape; margin: 12mm; }
+}
