@@ -364,7 +364,7 @@ const BASE_MODULES: TrainingModule[] = [
     lessons: [
       {
         title: 'Las secciones de Trabajadores',
-        body: 'La pantalla Trabajadores tiene seis secciones: Recepción de jornadas (lo que llega de los celulares y la conexión con Drive), Ventas por resolver, Equipo (los perfiles), Tiendas y rutas, Ventas por día y Cierre semanal.',
+        body: 'La pantalla Trabajadores tiene siete secciones: Recepción de jornadas (lo que llega de los celulares y la conexión con Drive), Ventas por resolver, Equipo (los perfiles), Tiendas y rutas, Ventas por día, Cierre semanal y Pago al personal.',
       },
       {
         title: 'Perfiles de vendedores',
@@ -393,6 +393,17 @@ const BASE_MODULES: TrainingModule[] = [
         title: 'Cierre semanal',
         body: 'Elige una semana (lunes a domingo) y un vendedor, o todo el equipo, y verás una fila por día con ventas, total, visitas, tiendas visitadas y con compra, ausencias y jornadas pendientes o por importar. Abajo están el total de la semana y la comparación con la anterior. Si falta importar un día o hay jornadas con ventas por resolver, un aviso amarillo te dice que la cifra es parcial: resuélvelo antes de darla por final. Puedes descargarla en PDF o en CSV para Excel.',
         tip: 'Es solo de lectura: no cambia ventas ni inventario. Una semana sin jornadas muestra «Sin jornadas esta semana».',
+      },
+      {
+        title: 'Pago al personal',
+        body: 'En «Pago al personal» eliges el período (semanal, quincenal o mensual) y ves, por persona, su sueldo del período, las ventas entregadas y no anuladas, el porcentaje de comisión, la comisión y el total a pagar. Primero abre «Condiciones de pago» y escribe el sueldo base de cada persona, si recibe comisión y el porcentaje (hay uno general, pero cada quien puede tener el suyo): al principio todo está en cero. Si el período es más corto que el del sueldo, se prorratea (un sueldo mensual pagado por quincena paga la mitad). Cuando el período termina, «Cerrar liquidación» guarda una foto con la fórmula y el porcentaje usados: si después cambias el porcentaje, lo ya cerrado no cambia. Luego «Marcar pagada» anota la fecha y una nota.',
+        steps: [
+          'Abre «Condiciones de pago» y escribe sueldo base, comisión y porcentaje de cada persona.',
+          'Elige el período y revisa los avisos amarillos: si faltan jornadas por importar o resolver, la cifra es parcial.',
+          'Con el período ya terminado, pulsa «Cerrar liquidación» y descarga el PDF o el CSV.',
+          'Cuando pagues, usa «Marcar pagada» en el historial.',
+        ],
+        tip: 'Las devoluciones se descontarán de la base de la comisión cuando el módulo de devoluciones esté conectado; hoy el cálculo las muestra en cero.',
       },
     ],
     quiz: [

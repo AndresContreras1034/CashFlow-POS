@@ -1,0 +1,421 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { save } from '@tauri-apps/plugin-dialog';
+import { useSettings } from '../../context/AppContext';
+import {
+  closePayroll, getPayrollPreview, getPayrollSettings, listPayrollProfiles, listPayrollSettlements, loadPayrollBoard,
+  markPayrollPaid, savePayrollProfile, savePayrollSettings,
+} from '../../services/payroll.service';
+import { savePurchasePdf } from '../../services/purchases.service';
+import { saveReportCsv } from '../../services/reports.service';
+import { errorMessage } from '../../utils/audit';
+import { formatMoney, parseMoneyInput } from '../../utils/format';
+import {
+  bpsToPercentText, dayAfter, dayBefore, lineState, parsePercentToBps, payrollCsv, payrollCsvReport, payrollNotices,
+  payrollPeriodLabel, PERIOD_LABELS, settlementsCsv, type PayrollPreview, type PayrollProfile, type PayrollSettings,
+  type PeriodKind, type Settlement,
+} from '../../utils/payroll';
+import type { FieldWorker } from '../../services/fieldTeam.service';
+import { daysBetween } from '../../utils/weeklyClose';
+import { buildCoverage } from '../../utils/workdaySync';
+import type { WorkdayExport } from '../../types/workforce';
+import { EmptyState } from '../ui/EmptyState';
+import { Skeleton } from '../ui/Skeleton';
+import './Payroll.css';
+
+const PERIODS: PeriodKind[] = ['weekly', 'biweekly', 'monthly'];
+
+const centsToInput = (cents: number, decimals: number): string => {
+  if (cents === 0) return '';
+  const whole = Math.floor(cents / 100);
+  const fraction = String(cents % 100).padStart(2, '0');
+  return decimals > 0 ? `${whole}.${fraction.slice(0, decimals)}` : String(whole);
+};
+
+interface ViewProps {
+  preview: PayrollPreview;
+  notices: string[];
+}
+
+/** Tabla del período: sin datos propios, para poder probarla sin la base. */
+export function PayrollView({ preview, notices }: ViewProps) {
+  const money = (value: number) => formatMoney(value, undefined, preview.currency_decimals);
+  const total = (pick: (line: PayrollPreview['lines'][number]) => number) => preview.lines.reduce((sum, line) => sum + pick(line), 0);
+  return (
+    <div className="payroll-body">
+      {notices.length > 0 && (
+        <ul className="payroll-notices" role="status" aria-label="Avisos del pago al personal">
+          {notices.map(notice => <li key={notice}>{notice}</li>)}
+        </ul>
+      )}
+      {preview.lines.length === 0 ? (
+        <EmptyState
+          title="Sin personas en el equipo"
+          text="Cuando haya trabajadores registrados aparecerán aquí. Define su sueldo y comisión en «Condiciones de pago»."
+        />
+      ) : (
+        <div className="payroll-table-wrap">
+          <table className="payroll-table">
+            <caption className="payroll-sr">Pago al personal del {payrollPeriodLabel(preview.period_start, preview.period_end)}</caption>
+            <thead>
+              <tr>
+                <th scope="col">Persona</th>
+                <th scope="col">Sueldo del período</th>
+                <th scope="col">Ventas</th>
+                <th scope="col">Total ventas</th>
+                <th scope="col">Devoluciones</th>
+                <th scope="col">Comisión %</th>
+                <th scope="col">Comisión</th>
+                <th scope="col">Total a pagar</th>
+                <th scope="col">Estado</th>
+              </tr>
+            </thead>
+            <tbody>
+              {preview.lines.map(line => (
+                <tr key={line.worker_id} className={!line.configured ? 'payroll-row--muted' : line.pending_workdays > 0 ? 'payroll-row--warn' : undefined} title={line.formula}>
+                  <th scope="row">{line.name}<small>{line.role}</small></th>
+                  <td>{money(line.base_amount)}{line.proration_num !== line.proration_den && <small>{`${line.proration_num}/${line.proration_den} del sueldo`}</small>}</td>
+                  <td>{line.sales_count}</td>
+                  <td>{money(line.sales_total)}</td>
+                  <td>{money(line.returns_total)}</td>
+                  <td>{line.receives_commission ? `${bpsToPercentText(line.commission_bps)} %${line.own_commission ? '' : ' (general)'}` : 'No recibe'}</td>
+                  <td>{money(line.commission_amount)}</td>
+                  <td><b>{money(line.total_pay)}</b></td>
+                  <td>{lineState(line)}</td>
+                </tr>
+              ))}
+            </tbody>
+            <tfoot>
+              <tr className="payroll-total">
+                <th scope="row">Total</th>
+                <td>{money(total(line => line.base_amount))}</td>
+                <td>{total(line => line.sales_count)}</td>
+                <td>{money(total(line => line.sales_total))}</td>
+                <td>{money(total(line => line.returns_total))}</td>
+                <td />
+                <td>{money(total(line => line.commission_amount))}</td>
+                <td>{money(total(line => line.total_pay))}</td>
+                <td>{notices.length > 0 ? 'Parcial' : 'Final'}</td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+      )}
+    </div>
+  );
+}
+
+interface Props {
+  /** Equipo activo, para saber qué jornadas faltan por importar. */
+  workers: FieldWorker[];
+  /** Cambia cuando llegan jornadas nuevas. */
+  refreshKey: unknown;
+}
+
+export function PayrollTab({ workers, refreshKey }: Props) {
+  const { settings: app } = useSettings();
+  const decimals = app.currency_decimals;
+  const [rules, setRules] = useState<PayrollSettings | null>(null);
+  const [kind, setKind] = useState<PeriodKind | null>(null);
+  const [on, setOn] = useState<string | null>(null);
+  const [preview, setPreview] = useState<PayrollPreview | null>(null);
+  const [missing, setMissing] = useState<Record<string, string[]>>({});
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [busy, setBusy] = useState<'pdf' | 'csv' | 'close' | null>(null);
+  const [history, setHistory] = useState<Settlement[] | null>(null);
+  const [profiles, setProfiles] = useState<PayrollProfile[] | null>(null);
+  const [version, setVersion] = useState(0);
+
+  const reload = useCallback(() => setVersion(value => value + 1), []);
+
+  useEffect(() => {
+    getPayrollSettings().then(
+      loaded => { setRules(loaded); setKind(current => current ?? loaded.period_kind); },
+      cause => setError(`No se pudieron leer las reglas: ${errorMessage(cause)}`),
+    );
+  }, [version]);
+
+  useEffect(() => {
+    if (kind === null) return;
+    let current = true;
+    setError(null);
+    (async () => {
+      const anchor = on ?? new Date().toLocaleDateString('en-CA', { timeZone: 'America/Bogota' });
+      const loaded = await getPayrollPreview(kind, anchor);
+      const board = await loadPayrollBoard(loaded.period_start, loaded.period_end).catch(() => null);
+      if (!current) return;
+      setPreview(loaded);
+      if (board === null) {
+        setMissing({});
+        return;
+      }
+      // Jornadas que se esperaban dentro del período y aún no llegan (misma regla que Recepción).
+      const span = Math.min(daysBetween(loaded.period_start, board.today) + 1, 400);
+      const rows = span >= 1
+        ? buildCoverage(workers, board.workdays as WorkdayExport[], { receipts: {}, absences: board.absences }, board.today, span)
+        : [];
+      setMissing(Object.fromEntries(rows.map(row => [row.worker.id, row.missing.filter(day => day >= loaded.period_start && day <= loaded.period_end)])));
+    })().catch(cause => { if (current) setError(`No se pudo calcular el período: ${errorMessage(cause)}`); });
+    return () => { current = false; };
+  }, [kind, on, version, workers, refreshKey]);
+
+  useEffect(() => {
+    listPayrollSettlements().then(setHistory, cause => setError(`No se pudo leer el historial: ${errorMessage(cause)}`));
+    listPayrollProfiles().then(setProfiles, cause => setError(`No se pudieron leer las condiciones: ${errorMessage(cause)}`));
+  }, [version]);
+
+  const notices = useMemo(() => preview ? payrollNotices(preview, missing) : [], [preview, missing]);
+  const closable = preview?.lines.filter(line => line.configured && !line.settlement) ?? [];
+
+  const exportFile = async (type: 'pdf' | 'csv') => {
+    if (!preview || busy) return;
+    setBusy(type);
+    setNotice(null);
+    try {
+      if (type === 'csv') {
+        const report = payrollCsvReport(preview, notices);
+        const path = await save({ defaultPath: report.filename, filters: [{ name: 'CSV', extensions: ['csv'] }] });
+        if (path) await saveReportCsv(path, payrollCsv(preview, notices));
+      } else {
+        const { createPayrollPdf } = await import('../../utils/payrollPdf');
+        const bytes = new Uint8Array(createPayrollPdf(preview, notices, app.business_name).output('arraybuffer'));
+        const path = await save({ defaultPath: `pago-personal-${preview.period_start}.pdf`, filters: [{ name: 'PDF', extensions: ['pdf'] }] });
+        if (path) await savePurchasePdf(/\.pdf$/i.test(path) ? path : `${path}.pdf`, Array.from(bytes));
+      }
+    } catch (cause) {
+      setError(`No se pudo guardar el ${type.toUpperCase()}: ${errorMessage(cause)}`);
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const closePeriod = async () => {
+    if (!preview || !kind || busy || closable.length === 0) return;
+    const partial = notices.length > 0 ? '\n\nHay avisos de datos parciales; quedarán anotados en la liquidación.' : '';
+    if (!window.confirm(`Se guardará la liquidación del ${payrollPeriodLabel(preview.period_start, preview.period_end)} para ${closable.length} ${closable.length === 1 ? 'persona' : 'personas'} con el porcentaje y sueldo de hoy. Después no se puede cambiar.${partial}`)) return;
+    setBusy('close');
+    setNotice(null);
+    try {
+      const result = await closePayroll(kind, preview.period_start, closable.map(line => line.worker_id), notices.filter(text => !text.startsWith('El período sigue')));
+      setNotice(`Liquidación guardada: ${result.created.length} ${result.created.length === 1 ? 'persona' : 'personas'}${result.already_closed.length ? `; ya estaban cerradas: ${result.already_closed.join(', ')}` : ''}.`);
+      reload();
+    } catch (cause) {
+      setError(errorMessage(cause));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const unclosedHint = preview?.in_progress ? 'El período no ha terminado.' : closable.length === 0 ? 'Nada por cerrar en este período.' : '';
+
+  return (
+    <section className="payroll" aria-label="Pago al personal">
+      <div className="payroll-controls">
+        <div className="payroll-week" role="group" aria-label="Período">
+          <button type="button" className="workers-button" disabled={!preview} onClick={() => preview && setOn(dayBefore(preview))}>← Anterior</button>
+          <strong>{preview ? payrollPeriodLabel(preview.period_start, preview.period_end) : 'Cargando…'}</strong>
+          <button type="button" className="workers-button" disabled={!preview || preview.period_end >= preview.today} onClick={() => preview && setOn(dayAfter(preview))}>Siguiente →</button>
+          {on !== null && <button type="button" className="workers-link-button" onClick={() => setOn(null)}>Ir al período actual</button>}
+        </div>
+        <label className="payroll-pick">
+          <span>Período de pago</span>
+          <select value={kind ?? ''} onChange={event => { setKind(event.target.value as PeriodKind); setOn(preview?.period_end ?? null); }}>
+            {PERIODS.map(item => <option key={item} value={item}>{PERIOD_LABELS[item]}</option>)}
+          </select>
+        </label>
+        <div className="payroll-export">
+          <button type="button" className="workers-button" disabled={!preview || preview.lines.length === 0 || busy !== null} onClick={() => void exportFile('pdf')}>
+            {busy === 'pdf' ? 'Generando…' : 'Descargar PDF'}
+          </button>
+          <button type="button" className="workers-button" disabled={!preview || preview.lines.length === 0 || busy !== null} onClick={() => void exportFile('csv')}>
+            {busy === 'csv' ? 'Guardando…' : 'Exportar CSV'}
+          </button>
+          <button type="button" className="workers-button workers-button--primary" title={unclosedHint} disabled={!preview || preview.in_progress || closable.length === 0 || busy !== null} onClick={() => void closePeriod()}>
+            {busy === 'close' ? 'Guardando…' : 'Cerrar liquidación'}
+          </button>
+        </div>
+      </div>
+      {error && <p className="workers-form-error" role="alert">{error}</p>}
+      {notice && <p className="workers-notice" role="status">{notice}</p>}
+      {!preview && !error && <Skeleton rows={4} label="Calculando el período…" />}
+      {preview && <PayrollView preview={preview} notices={notices} />}
+
+      <details className="payroll-card">
+        <summary>Condiciones de pago</summary>
+        <PayrollConditions rules={rules} profiles={profiles} decimals={decimals} onSaved={reload} />
+      </details>
+
+      <section className="payroll-card" aria-label="Historial de liquidaciones">
+        <h3>Historial de liquidaciones</h3>
+        <PayrollHistory items={history} onChanged={reload} />
+      </section>
+    </section>
+  );
+}
+
+function PayrollConditions({ rules, profiles, decimals, onSaved }: {
+  rules: PayrollSettings | null; profiles: PayrollProfile[] | null; decimals: number; onSaved: () => void;
+}) {
+  const [percent, setPercent] = useState('');
+  const [period, setPeriod] = useState<PeriodKind>('monthly');
+  const [basis, setBasis] = useState<PayrollSettings['commission_basis']>('total');
+  const [message, setMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!rules) return;
+    setPercent(bpsToPercentText(rules.default_commission_bps));
+    setPeriod(rules.period_kind);
+    setBasis(rules.commission_basis);
+  }, [rules]);
+
+  const saveRules = async () => {
+    const bps = parsePercentToBps(percent);
+    if (bps === null) { setMessage('El porcentaje debe estar entre 0 y 100, con hasta dos decimales.'); return; }
+    try {
+      await savePayrollSettings({ period_kind: period, default_commission_bps: bps, commission_basis: basis });
+      setMessage('Reglas guardadas. Solo cambian los cálculos nuevos: lo ya liquidado no se toca.');
+      onSaved();
+    } catch (cause) { setMessage(errorMessage(cause)); }
+  };
+
+  return (
+    <div className="payroll-conditions">
+      <fieldset className="payroll-rules">
+        <legend>Reglas generales</legend>
+        <label>Período de pago por defecto
+          <select value={period} onChange={event => setPeriod(event.target.value as PeriodKind)}>
+            {PERIODS.map(item => <option key={item} value={item}>{PERIOD_LABELS[item]}</option>)}
+          </select>
+        </label>
+        <label>Comisión general (%)
+          <input inputMode="decimal" value={percent} onChange={event => setPercent(event.target.value)} aria-label="Comisión general en porcentaje" />
+        </label>
+        <label>Se calcula sobre
+          <select value={basis} onChange={event => setBasis(event.target.value as PayrollSettings['commission_basis'])}>
+            <option value="total">El total de cada venta</option>
+            <option value="net_of_tax">El total sin IVA</option>
+          </select>
+        </label>
+        <button type="button" className="workers-button" disabled={!rules} onClick={() => void saveRules()}>Guardar reglas</button>
+      </fieldset>
+      <p className="payroll-help">
+        Sueldo del período = sueldo base × días comerciales del pago ÷ días comerciales del sueldo (semana 7, quincena 15, mes 30).
+        Ejemplo: sueldo mensual de 1.500.000 pagado por quincena = 750.000. Si el sueldo y el período son del mismo tipo se paga completo.
+        La comisión es un porcentaje de las ventas entregadas y no anuladas del período, menos las devoluciones.
+      </p>
+      {message && <p className="workers-notice" role="status">{message}</p>}
+      {profiles === null ? <Skeleton rows={3} /> : profiles.length === 0 ? (
+        <EmptyState title="Aún no hay trabajadores" text="Crea trabajadores en la sección «Equipo»; luego define aquí su sueldo y comisión." />
+      ) : (
+        <div className="payroll-table-wrap">
+          <table className="payroll-table">
+            <thead><tr><th scope="col">Persona</th><th scope="col">Sueldo base</th><th scope="col">El sueldo es</th><th scope="col">Recibe comisión</th><th scope="col">% propio</th><th scope="col" /></tr></thead>
+            <tbody>
+              {profiles.map(profile => <ProfileRow key={profile.worker_id} profile={profile} decimals={decimals} defaultBps={rules?.default_commission_bps ?? null} onSaved={onSaved} />)}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function ProfileRow({ profile, decimals, defaultBps, onSaved }: {
+  profile: PayrollProfile; decimals: number; defaultBps: number | null; onSaved: () => void;
+}) {
+  const [salary, setSalary] = useState(centsToInput(profile.base_salary, decimals));
+  const [period, setPeriod] = useState(profile.salary_period);
+  const [receives, setReceives] = useState(profile.receives_commission);
+  const [percent, setPercent] = useState(profile.commission_bps === null ? '' : bpsToPercentText(profile.commission_bps));
+  const [state, setState] = useState<string | null>(null);
+
+  const submit = async () => {
+    const cents = salary.trim() === '' ? 0 : parseMoneyInput(salary.replace(',', '.'), decimals);
+    if (cents === null) { setState('Sueldo no válido'); return; }
+    const bps = percent.trim() === '' ? null : parsePercentToBps(percent);
+    if (percent.trim() !== '' && bps === null) { setState('% entre 0 y 100'); return; }
+    try {
+      await savePayrollProfile({ worker_id: profile.worker_id, base_salary: cents, salary_period: period, receives_commission: receives, commission_bps: bps });
+      setState('Guardado');
+      onSaved();
+    } catch (cause) { setState(errorMessage(cause)); }
+  };
+
+  return (
+    <tr className={profile.is_active ? undefined : 'payroll-row--muted'}>
+      <th scope="row">{profile.name}<small>{profile.is_active ? profile.role : 'Inactivo'}</small></th>
+      <td><input inputMode="decimal" placeholder="0" value={salary} onChange={event => setSalary(event.target.value)} aria-label={`Sueldo base de ${profile.name}`} /></td>
+      <td>
+        <select value={period} onChange={event => setPeriod(event.target.value as PeriodKind)} aria-label={`Período del sueldo de ${profile.name}`}>
+          {PERIODS.map(item => <option key={item} value={item}>{PERIOD_LABELS[item]}</option>)}
+        </select>
+      </td>
+      <td><input type="checkbox" checked={receives} onChange={event => setReceives(event.target.checked)} aria-label={`${profile.name} recibe comisión`} /></td>
+      <td><input inputMode="decimal" placeholder={defaultBps === null ? 'general' : `${bpsToPercentText(defaultBps)} (general)`} value={percent} onChange={event => setPercent(event.target.value)} aria-label={`Porcentaje propio de ${profile.name}`} /></td>
+      <td><button type="button" className="workers-button" onClick={() => void submit()}>Guardar</button>{state && <small role="status"> {state}</small>}</td>
+    </tr>
+  );
+}
+
+function PayrollHistory({ items, onChanged }: { items: Settlement[] | null; onChanged: () => void }) {
+  const [payingId, setPayingId] = useState<number | null>(null);
+  const [paidOn, setPaidOn] = useState(() => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Bogota' }));
+  const [note, setNote] = useState('');
+  const [error, setError] = useState<string | null>(null);
+
+  if (items === null) return <Skeleton rows={3} />;
+  if (items.length === 0) {
+    return <EmptyState title="Todavía no hay liquidaciones" text="Cuando termine un período, usa «Cerrar liquidación» para guardarlo y llevar el historial de pagos." />;
+  }
+
+  const pay = async (id: number) => {
+    try {
+      await markPayrollPaid(id, paidOn, note.trim() || null);
+      setPayingId(null);
+      setNote('');
+      setError(null);
+      onChanged();
+    } catch (cause) { setError(errorMessage(cause)); }
+  };
+
+  const exportHistory = async () => {
+    try {
+      const path = await save({ defaultPath: 'liquidaciones-personal.csv', filters: [{ name: 'CSV', extensions: ['csv'] }] });
+      if (path) await saveReportCsv(path, settlementsCsv(items));
+    } catch (cause) { setError(errorMessage(cause)); }
+  };
+
+  return (
+    <>
+      {error && <p className="workers-form-error" role="alert">{error}</p>}
+      <div className="payroll-table-wrap">
+        <table className="payroll-table">
+          <thead><tr><th scope="col">Persona</th><th scope="col">Período</th><th scope="col">Comisión %</th><th scope="col">Total pagado / a pagar</th><th scope="col">Estado</th><th scope="col" /></tr></thead>
+          <tbody>
+            {items.map(item => (
+              <tr key={item.id} title={item.formula}>
+                <th scope="row">{item.worker_name}<small>Cerrada {item.closed_at}{item.closed_by ? ` por ${item.closed_by}` : ''}</small></th>
+                <td>{payrollPeriodLabel(item.period_start, item.period_end)}</td>
+                <td>{item.receives_commission ? `${bpsToPercentText(item.commission_bps)} %` : 'No recibe'}</td>
+                <td><b>{formatMoney(item.total_pay, undefined, item.currency_decimals)}</b>{item.warnings.length > 0 && <small>Cerrada con avisos de datos parciales</small>}</td>
+                <td>{item.paid_on ? <>Pagada el {item.paid_on}{item.paid_note && <small>{item.paid_note}</small>}</> : 'Por pagar'}</td>
+                <td>
+                  {!item.paid_on && payingId !== item.id && <button type="button" className="workers-button" onClick={() => setPayingId(item.id)}>Marcar pagada</button>}
+                  {payingId === item.id && (
+                    <span className="payroll-pay">
+                      <input type="date" value={paidOn} onChange={event => setPaidOn(event.target.value)} aria-label="Fecha de pago" />
+                      <input placeholder="Nota (opcional)" maxLength={500} value={note} onChange={event => setNote(event.target.value)} aria-label="Nota de pago" />
+                      <button type="button" className="workers-button workers-button--primary" onClick={() => void pay(item.id)}>Guardar</button>
+                      <button type="button" className="workers-link-button" onClick={() => setPayingId(null)}>Cancelar</button>
+                    </span>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <button type="button" className="workers-button" onClick={() => void exportHistory()}>Exportar historial (CSV)</button>
+    </>
+  );
+}
