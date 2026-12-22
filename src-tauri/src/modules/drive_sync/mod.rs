@@ -12,6 +12,8 @@ pub mod scanner;
 pub mod service;
 pub mod transport;
 #[cfg(test)]
+mod ciclo_tests;
+#[cfg(test)]
 mod testing;
 
 pub use handlers::*;
