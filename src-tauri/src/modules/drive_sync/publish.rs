@@ -306,10 +306,13 @@ async fn load_workers(pool: &PgPool) -> Result<Vec<Worker>, AppError> {
     Ok(rows.into_iter().map(|(id, name)| Worker { id, name }).collect())
 }
 
-/// ¿Hay Drive configurado (dirección del script)? No toca la red ni la clave.
+/// ¿Hay algún medio configurado (Drive con su dirección guardada, o el relé con el PC registrado,
+/// según el transporte elegido)? No toca la red ni las claves.
 async fn drive_configured(pool: &PgPool) -> Result<(), AppError> {
-    if super::remote_config::stored_url(pool).await?.is_none() {
-        return Err(AppError::validation("La sincronización con Drive no está configurada"));
+    let drive = super::relay::config::drive_active(pool).await?;
+    let relay = super::relay::config::relay_active(pool).await?;
+    if !drive && !relay {
+        return Err(AppError::validation("La sincronización no está configurada"));
     }
     Ok(())
 }
@@ -390,7 +393,28 @@ pub async fn publish_all(pool: &PgPool, reason: &str) -> Result<PublishReport, A
         let mut outputs = build_outputs(&value, &workers, &load_business(pool).await?, now);
         // Un fallo de la agenda no frena el inventario ni la configuración.
         outputs.extend(crate::modules::agenda::publish::outputs(pool, now).await.inspect_err(|e| tracing::warn!(error = %e, "agenda sin publicar")).unwrap_or_default());
-        let mut report = apply(pool, outputs).await?;
+        let drive_on = super::relay::config::drive_active(pool).await?;
+        let relay_on = super::relay::config::relay_active(pool).await?;
+        let mut report = PublishReport::default();
+        if drive_on {
+            match apply(pool, outputs.clone()).await {
+                Ok(done) => report = done,
+                // Con el relé también activo, un fallo de Drive no impide publicar por el relé.
+                Err(e) if relay_on => report.errors.push(format!("Drive: {e}")),
+                Err(e) => return Err(e),
+            }
+        }
+        if relay_on {
+            let store = super::relay::sync::secret_store();
+            match super::relay::publish::publish(pool, &*store, &outputs, chrono::Utc::now().timestamp()).await {
+                Ok(done) => {
+                    report.published.extend(done.published);
+                    report.unchanged += done.unchanged;
+                    report.errors.extend(done.errors.into_iter().map(|e| format!("Relé: {e}")));
+                }
+                Err(e) => report.errors.push(format!("Relé: {e}")),
+            }
+        }
         if !report.errors.is_empty() {
             set_pending(pool, true).await;
         }
@@ -501,7 +525,9 @@ pub fn spawn(pool: PgPool) {
         loop {
             let row: Option<(bool, String, Option<chrono::NaiveDate>, bool)> = sqlx::query_as(
                 "SELECT publish_daily, publish_time, last_daily_on, publish_pending
-                 FROM drive_sync_settings WHERE id = 1 AND remote_url IS NOT NULL",
+                 FROM drive_sync_settings WHERE id = 1
+                 AND ((remote_url IS NOT NULL AND transport_mode IN ('drive', 'both'))
+                      OR (relay_device_id IS NOT NULL AND transport_mode IN ('relay', 'both')))",
             )
             .fetch_optional(&pool)
             .await
