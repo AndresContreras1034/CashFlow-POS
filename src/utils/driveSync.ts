@@ -7,6 +7,7 @@ import type { SignedWorkdayFile } from './signedWorkday';
 import { readStored, writeStored } from './mobileStorage';
 import type { PcRejection } from './pcRejections';
 import type { WorkdayExport } from '../types/workforce';
+import { AGENDA_FILE, MAX_AGENDA_BYTES } from './agenda';
 
 export const PART_SUFFIX = '.part';
 
@@ -350,6 +351,11 @@ export interface PullDeps {
   applyInventory(raw: unknown): Promise<{ generatedOn: string; updated: number }>;
   /** Recibe el texto de un Configuracion_*.json; lo valida y lo guarda solo si es de este vendedor (devuelve true). */
   applySetup(text: string): boolean;
+  /**
+   * Recibe el texto de un `agenda.json`. Opcional y aditivo: un PC viejo no lo publica.
+   * 'applied' = agenda nueva guardada; 'unchanged' = ya la teníamos; false = es de otro trabajador.
+   */
+  applyAgenda?(text: string): Promise<'applied' | 'unchanged' | false>;
 }
 
 export interface PullResult {
@@ -359,6 +365,9 @@ export interface PullResult {
   inventoryKey?: string;
   generatedOn?: string;
   setup: 'applied' | 'missing' | 'error';
+  /** Agenda semanal del trabajador. Aparte de `errors`: una agenda dañada no es una falla de la sincronización. */
+  agenda?: 'applied' | 'unchanged' | 'missing' | 'error';
+  agendaError?: string;
   errors: string[];
 }
 
@@ -447,8 +456,28 @@ export async function pullFromFolder(folder: SyncFolder, deps: PullDeps): Promis
       setupErrors.push(`Configuración: ${message(cause)}`);
     }
   };
-  // Inventario y configuración a la vez: sus lecturas también salen juntas.
-  await Promise.all([pullInventory(), pullSetup()]);
+  const pullAgenda = async (): Promise<void> => {
+    if (!deps.applyAgenda) return;
+    result.agenda = 'missing';
+    try {
+      // La carpeta de configuración primero; un PC sin agenda simplemente no tiene el archivo.
+      search: for (const path of configPaths(deps.workerId)) {
+        const entries = (await list(path))
+          .filter(entry => !entry.isDir && entry.name.toLocaleLowerCase('en') === AGENDA_FILE && entry.size <= MAX_AGENDA_BYTES)
+          .sort((a, b) => b.lastModified - a.lastModified)
+          .slice(0, MAX_SETUP_CANDIDATES);
+        for (const entry of entries) {
+          const outcome = await deps.applyAgenda(await readCached(folder, path, entry));
+          if (outcome) { result.agenda = outcome; break search; }
+        }
+      }
+    } catch (cause) {
+      result.agenda = 'error';
+      result.agendaError = message(cause);
+    }
+  };
+  // Inventario, configuración y agenda a la vez: sus lecturas también salen juntas.
+  await Promise.all([pullInventory(), pullSetup(), pullAgenda()]);
   result.errors.push(...inventoryErrors, ...setupErrors);
   return result;
 }

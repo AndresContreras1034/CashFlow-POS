@@ -6,6 +6,7 @@ import type { RouteStore } from './routeStores';
 import type { WorkerStoreReport } from './workerStoreReports';
 import type { VisitTiming } from './visitLog';
 import { toExportReport, type ReturnReportRecord } from './returnReports';
+import { toExportDelivery, type DeliveryResultRecord } from './deliveryResults';
 
 export interface MobileSale {
   sale: SaleDetail;
@@ -27,6 +28,8 @@ export interface WorkdayInput {
   catalogSnapshotId?: string;
   /** Informes de devolución que todavía no viajan en ninguna jornada. */
   returnReports?: ReturnReportRecord[];
+  /** Resultados de entrega que todavía no viajan en ninguna jornada. */
+  deliveryResults?: DeliveryResultRecord[];
 }
 
 /** Las tiendas que crea el trabajador llevan este prefijo. */
@@ -105,7 +108,7 @@ function storeLocation(store: RouteStore | undefined) {
  * en el formato que lee "Recepción de jornadas" del administrador.
  */
 export function buildMobileWorkdays(
-  { worker, sales, reports, stores, now, catalogSnapshotId, timings = [], returnReports = [] }: WorkdayInput,
+  { worker, sales, reports, stores, now, catalogSnapshotId, timings = [], returnReports = [], deliveryResults = [] }: WorkdayInput,
 ): WorkdayExport[] {
   const stamp = bogotaIso(now).slice(0, 19).replace(/\D/g, '');
   // Se agrupa por día en una sola pasada: con ventas atrasadas, filtrar todas
@@ -118,8 +121,10 @@ export function buildMobileWorkdays(
     timing => bogotaDate(timing.arrivedAt),
   );
   const returnsByDate = groupBy(returnReports, report => report.reportDate);
+  const deliveriesByDate = groupBy(deliveryResults, result => bogotaDate(result.at));
   const dates = [...new Set([
     ...salesByDate.keys(), ...reportsByDate.keys(), ...departuresByDate.keys(), ...returnsByDate.keys(),
+    ...deliveriesByDate.keys(),
   ])].sort();
 
   return dates.map((date): WorkdayExport => {
@@ -132,6 +137,9 @@ export function buildMobileWorkdays(
     // Un informe de devolución no es una visita ni una venta: solo ubica el día en la jornada.
     const returnTimes = dayReturns.map(report =>
       bogotaDate(report.createdAt) === date ? bogotaIso(report.createdAt) : `${date}T12:00:00-05:00`);
+    const dayDeliveries = deliveriesByDate.get(date) ?? [];
+    // Un resultado de entrega tampoco es una visita ni una venta: solo ubica el día.
+    const deliveryTimes = dayDeliveries.map(result => bogotaIso(result.at));
     const events = [
       ...departures.map(timing => ({ storeId: timing.storeId as string | null, at: bogotaIso(timing.arrivedAt) })),
       ...daySales.map(item => ({ storeId: item.sale.store_id ?? null, at: bogotaIso(item.sale.created_at) })),
@@ -194,9 +202,9 @@ export function buildMobileWorkdays(
 
     const completed = workdaySales.filter(sale => sale.status === 'completed');
     // El cierre debe ser posterior a la apertura, incluso con un solo registro.
-    const ends = [...events.map(event => event.at), ...returnTimes, ...visits.flatMap(visit => visit.departed_at ?? [])];
+    const ends = [...events.map(event => event.at), ...returnTimes, ...deliveryTimes, ...visits.flatMap(visit => visit.departed_at ?? [])];
     const closedAt = bogotaIso(new Date(Math.max(...ends.map(end => Date.parse(end))) + 60_000));
-    const openedAt = [...events.map(event => event.at), ...returnTimes, ...visits.map(visit => visit.arrived_at)].sort()[0];
+    const openedAt = [...events.map(event => event.at), ...returnTimes, ...deliveryTimes, ...visits.map(visit => visit.arrived_at)].sort()[0];
 
     return {
       schema_version: 1,
@@ -227,6 +235,7 @@ export function buildMobileWorkdays(
       ...(catalogSnapshotId ? { catalog_snapshot_id: catalogSnapshotId } : {}),
       // Campo aditivo y opcional: solo aparece si hay informes. Va dentro de lo que se firma.
       ...(dayReturns.length > 0 ? { returnReports: dayReturns.map(toExportReport) } : {}),
+      ...(dayDeliveries.length > 0 ? { deliveryResults: dayDeliveries.map(toExportDelivery) } : {}),
     };
   });
 }

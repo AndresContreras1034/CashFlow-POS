@@ -16,6 +16,8 @@ import { saveInParts } from '../utils/saveFile';
 import { encodeBackup, openBackupFile, writeParts } from '../utils/backupFile';
 import { parseWorkerStoreReports, type WorkerStoreReport } from '../utils/workerStoreReports';
 import type { ReturnReportRecord } from '../utils/returnReports';
+import type { Agenda } from '../utils/agenda';
+import type { DeliveryResultRecord } from '../utils/deliveryResults';
 import { depart, markDeparturesSent, pendingDepartures, readVisits } from '../utils/visitLog';
 
 const LOW_STOCK = 5;
@@ -332,6 +334,36 @@ export async function searchCatalog(query: string, limit = 20): Promise<{ barcod
     .map(product => ({ barcode: product.barcode, name: product.name }));
 }
 
+// ---------- Agenda del trabajador y entregas ----------
+
+/** Llegó una agenda nueva del PC: las pantallas la vuelven a leer. */
+export const AGENDA_CHANGED = 'cashflow:agenda';
+
+export const getAgenda = async (workerId: string) => (await db()).getAgenda(workerId);
+
+/** Guarda la agenda ya validada. Devuelve true si es nueva (una más vieja o igual no cambia nada). */
+export async function saveAgenda(agenda: Agenda, today: string): Promise<boolean> {
+  const changed = await (await db()).saveAgenda(agenda, today);
+  if (changed) globalThis.dispatchEvent?.(new Event(AGENDA_CHANGED));
+  return changed;
+}
+
+export const listTaskDone = async (from: string, to: string) => (await db()).listTaskDone(from, to);
+
+export async function setTaskDone(entryId: string, day: string, done: boolean): Promise<void> {
+  await (await db()).setTaskDone(entryId, day, done);
+  globalThis.dispatchEvent?.(new Event(AGENDA_CHANGED));
+}
+
+export const listDeliveryResults = async (workerId: string, sinceDay?: string) =>
+  (await db()).listDeliveryResults(workerId, sinceDay);
+
+export async function saveDeliveryResult(result: DeliveryResultRecord): Promise<void> {
+  await (await db()).saveDeliveryResult(result);
+  activity();
+  globalThis.dispatchEvent?.(new Event(AGENDA_CHANGED));
+}
+
 export const salesByDayStore = async (from: string, to: string) => (await db()).salesByDayStore(from, to);
 
 /** El vendedor marca que salió: se envía como una venta, apenas ocurre. */
@@ -352,6 +384,7 @@ export async function getPendingSummary(reports: WorkerStoreReport[]) {
       .reduce((sum, sale) => sum + sale.total, 0),
     reports: pending.reports.length,
     returnReports: (await database.pendingReturnReports()).length,
+    deliveryResults: (await database.pendingDeliveryResults()).length,
     lastExport: await database.lastExport(),
     unconfirmed: await database.unconfirmedExports(),
   };

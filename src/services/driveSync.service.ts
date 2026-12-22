@@ -14,12 +14,14 @@ import { readRejections } from '../utils/pcRejections';
 import { signWorkdays } from '../utils/signedWorkday';
 import { saveAdminEmail } from '../utils/workdayFile';
 import { getWorkerProfile, saveMobileBusiness, saveWorkerProfile } from '../utils/workerProfile';
+import { parseAgenda } from '../utils/agenda';
+import { saveAgendaStatus } from '../utils/agendaStatus';
 import { parseWorkerSetup, type WorkerSetup } from '../utils/workerSetupFile';
 import type { WorkdayExport } from '../types/workforce';
 import { advanceAlreadyPublished, clearPeers, exchangeAdvances, loadPeers } from '../utils/advances';
 import { runCoalesced } from '../utils/driveBatcher';
 import {
-  advanceSales, closeWorkday, getPendingSummary, getSale, listReports, listSales, listStores, applyInventory, claimWorkerId, currentSnapshotId, getWorkdayExport, refreshProducts, unconfirmedWorkdays,
+  advanceSales, saveAgenda, closeWorkday, getPendingSummary, getSale, listReports, listSales, listStores, applyInventory, claimWorkerId, currentSnapshotId, getWorkdayExport, refreshProducts, unconfirmedWorkdays,
 } from './mobileApp.service';
 
 type Call = <T>(command: string, args?: Record<string, unknown>) => Promise<T>;
@@ -375,7 +377,7 @@ export function sendPending(): Promise<FlushResult | null> {
     }
     const reports = await listReports(id, colombiaDay(Date.now()));
     const pending = await getPendingSummary(reports);
-    if (pending.sales > 0 || pending.reports > 0 || pending.returnReports > 0 || pendingDepartures().length > 0) {
+    if (pending.sales > 0 || pending.reports > 0 || pending.returnReports > 0 || pending.deliveryResults > 0 || pendingDepartures().length > 0) {
       const workdays = await closeWorkday({ id, name, role: 'Vendedor de ruta' }, reports, await listStores(id));
       saveQueue(workdays.reduce(enqueueOne, loadQueue()));
       // El ID de cada envío lleva la hora al segundo: dos no pueden caer en el mismo.
@@ -437,7 +439,16 @@ export async function downloadUpdates(shared?: SyncFolder): Promise<PullResult |
         if (setup.adminEmail) saveAdminEmail(setup.adminEmail);
         return true;
       },
+      applyAgenda: async text => {
+        const { agenda } = parseAgenda(text);
+        // La agenda de otro trabajador (carpeta compartida) no se aplica a este celular.
+        if (agenda.workerId !== getWorkerProfile().id) return false;
+        const changed = await saveAgenda(agenda, colombiaDay(Date.now()));
+        return changed ? 'applied' : 'unchanged';
+      },
     });
+    // Una agenda dañada no cuenta como falla de sincronización: se guarda aparte y la agenda anterior sigue vigente.
+    saveAgendaStatus(result.agenda === 'error' ? result.agendaError ?? 'No se pudo leer la agenda.' : null);
     const failure = result.errors[0]
       ?? (result.inventory === 'missing' ? 'No se encontró ningún archivo Inventario_*.json en la carpeta inventario/ (¿el PC ya publicó y Drive ya lo sincronizó en este celular?).' : null);
     patchSyncState({

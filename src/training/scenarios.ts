@@ -104,6 +104,28 @@ export const SCENARIOS: Challenge[] = [
     ],
   },
   {
+    id: 'rt-mv-agenda-atrasada',
+    moduleId: 'movil-agenda',
+    title: 'Ayer no alcanzaste una tienda',
+    situation: 'Hoy abres tu agenda y ves una visita en «Atrasado»: era de ayer y no la hiciste.',
+    options: [
+      best('Visitarla hoy desde la agenda y vender o registrar la visita', 'Al vender o registrar la visita hoy, la tienda queda atendida y sale de «Atrasado».'),
+      ok('Ignorarla hasta que la oficina te avise', 'Sigue en atrasado y la tienda se queda sin atender.'),
+      bad('Marcarla hecha sin pasar por la tienda', 'La agenda no se marca a mano: solo cuenta lo que de verdad registraste.'),
+    ],
+  },
+  {
+    id: 'rt-mv-entrega-cerrada',
+    moduleId: 'movil-entregas',
+    title: 'Llegas a entregar y la tienda está cerrada',
+    situation: 'Tienes una entrega en tu agenda, pero la persiana está abajo y nadie contesta.',
+    options: [
+      best('Marcar «No entregado» con el motivo «Tienda cerrada»', 'La oficina queda enterada y puede reprogramarla.'),
+      ok('Dejarla pendiente sin anotar nada', 'Nadie sabría qué pasó con ese pedido.'),
+      bad('Marcarla «Entregado» para cerrar la lista', 'Sería un dato falso: la oficina creería que el cliente ya recibió.'),
+    ],
+  },
+  {
     id: 'rt-mv-cerrado',
     moduleId: 'movil-visitas',
     title: 'Local cerrado',

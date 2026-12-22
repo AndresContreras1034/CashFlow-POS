@@ -36,6 +36,8 @@ import { InformesTabs, parseInformesSection } from '../informes/InformesTabs';
 import { ReturnsSection } from '../informes/ReturnsSection';
 import { WeekSection } from '../informes/WeekSection';
 import { TodaySection } from '../informes/TodaySection';
+import { AgendaSection } from '../informes/AgendaSection';
+import { useAgendaRole } from '../informes/useAgendaRole';
 import '../informes/informes.css';
 import './WorkerMobilePortal.css';
 
@@ -86,7 +88,8 @@ function todayInBogota(): string {
 export default function WorkerMobilePortal() {
   const { pathname } = useLocation();
   const [searchParams] = useSearchParams();
-  const informesSection = parseInformesSection(searchParams.get('s'));
+  const agendaRole = useAgendaRole();
+  const informesSection = parseInformesSection(searchParams.get('s'), agendaRole);
   const { assignments, stores, addStore } = useStoreAssignments();
   const { settings } = useSettings();
   const [worker] = useState(getWorkerProfile);
@@ -398,7 +401,9 @@ export default function WorkerMobilePortal() {
             <strong className="m-hero-total">{formatMoney(soldToday.total)}</strong>
             <p>{soldToday.count} venta(s)</p>
             <div className="m-hero-actions">
-              <Link to="/sales" className="m-hero-primary">+ Nueva venta</Link>
+              {agendaRole === 'deliverer'
+                ? <Link to="/worker-report?s=agenda" className="m-hero-primary">Mis entregas de hoy</Link>
+                : <Link to="/sales" className="m-hero-primary">+ Nueva venta</Link>}
             </div>
           </section>
           {staleCount > 0 && (
@@ -417,11 +422,18 @@ export default function WorkerMobilePortal() {
             </Link>
           </div>
           <nav className="m-list" aria-label="Accesos rápidos">
-            <Link to="/worker-report?s=visita">
+            <Link to="/worker-report?s=agenda">
               <span className="m-list-icon m-list-icon--green" aria-hidden="true"><Icon name="check" /></span>
-              <span><strong>Registrar visita</strong><small>Anota cómo te fue en una tienda</small></span>
+              <span><strong>Agenda</strong><small>{agendaRole === 'deliverer' ? 'Tus entregas por día' : 'Lo que toca hoy y esta semana'}</small></span>
               <b aria-hidden="true">›</b>
             </Link>
+            {agendaRole !== 'deliverer' && (
+              <Link to="/worker-report?s=visita">
+                <span className="m-list-icon m-list-icon--green" aria-hidden="true"><Icon name="check" /></span>
+                <span><strong>Registrar visita</strong><small>Anota cómo te fue en una tienda</small></span>
+                <b aria-hidden="true">›</b>
+              </Link>
+            )}
             <Link to="/worker-report?s=semana">
               <span className="m-list-icon" aria-hidden="true"><Icon name="chart" /></span>
               <span><strong>Informes</strong><small>Mi semana y devoluciones</small></span>
@@ -594,7 +606,8 @@ export default function WorkerMobilePortal() {
             <h1>Informes</h1>
             <p>Tu día, tu semana, devoluciones y visitas.</p>
           </header>
-          <InformesTabs active={informesSection} />
+          <InformesTabs active={informesSection} role={agendaRole} />
+          {informesSection === 'agenda' && <AgendaSection worker={worker} stores={assignedStores} />}
           {informesSection === 'hoy' && (
             <TodaySection stores={assignedStores} status={visitStatus} sold={soldToday} />
           )}

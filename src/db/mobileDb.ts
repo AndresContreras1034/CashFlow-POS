@@ -24,6 +24,8 @@ import type { VisitTiming } from '../utils/visitLog';
 import type { WorkerStoreReport } from '../utils/workerStoreReports';
 import type { ReturnReportRecord } from '../utils/returnReports';
 import { MAX_ITEMS } from '../utils/returnReports';
+import type { Agenda } from '../utils/agenda';
+import type { DeliveryResultRecord } from '../utils/deliveryResults';
 
 /** Coincide con `Database` de `@tauri-apps/plugin-sql`. */
 export interface SqlDb {
@@ -196,7 +198,61 @@ const SCHEMA_V4 = [
   'CREATE INDEX IF NOT EXISTS return_reports_pending ON return_reports (sent_export_id)',
 ];
 
-export const MIGRATIONS: readonly (readonly string[])[] = [SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4];
+/**
+ * 5: agenda semanal del trabajador y resultados de entrega. Solo agrega tablas.
+ * `agenda` guarda el último `agenda.json` válido (una fila por trabajador); `first_day` es el día
+ * en que este celular recibió agenda por primera vez (nada anterior se reclama como atrasado).
+ * `delivery_results.sent_export_id` queda NULL hasta que una jornada lo lleva (hasta entonces se edita).
+ */
+const SCHEMA_V5 = [
+  `CREATE TABLE IF NOT EXISTS agenda (
+     worker_id TEXT PRIMARY KEY,
+     role TEXT NOT NULL,
+     updated_at TEXT NOT NULL,
+     data TEXT NOT NULL,
+     first_day TEXT NOT NULL,
+     fetched_at TEXT NOT NULL
+   )`,
+  `CREATE TABLE IF NOT EXISTS agenda_task_done (
+     entry_id TEXT NOT NULL,
+     day TEXT NOT NULL,
+     PRIMARY KEY (entry_id, day)
+   )`,
+  `CREATE TABLE IF NOT EXISTS delivery_results (
+     id TEXT PRIMARY KEY,
+     worker_id TEXT NOT NULL,
+     sale_id TEXT NOT NULL,
+     entry_day TEXT NOT NULL,
+     status TEXT NOT NULL,
+     reason TEXT,
+     note TEXT,
+     at TEXT NOT NULL,
+     collected INTEGER,
+     sent_export_id TEXT
+   )`,
+  'CREATE INDEX IF NOT EXISTS delivery_results_sale ON delivery_results (sale_id)',
+  'CREATE INDEX IF NOT EXISTS delivery_results_pending ON delivery_results (sent_export_id)',
+];
+
+export const MIGRATIONS: readonly (readonly string[])[] = [SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5];
+
+interface DeliveryRow {
+  id: string; worker_id: string; sale_id: string; entry_day: string; status: string; reason: string | null;
+  note: string | null; at: string; collected: number | null; sent_export_id: string | null;
+}
+
+const toDeliveryResult = (row: DeliveryRow): DeliveryResultRecord => ({
+  id: row.id,
+  workerId: row.worker_id,
+  saleId: row.sale_id,
+  entryDay: row.entry_day,
+  status: row.status as DeliveryResultRecord['status'],
+  ...(row.reason ? { reason: row.reason as DeliveryResultRecord['reason'] } : {}),
+  ...(row.note ? { note: row.note } : {}),
+  at: row.at,
+  ...(row.collected !== null ? { collected: row.collected } : {}),
+  sentExportId: row.sent_export_id,
+});
 
 interface ReturnRow {
   id: string; worker_id: string; created_at: string; report_date: string; store_id: string | null;
@@ -715,6 +771,80 @@ export async function openMobileDb(db: SqlDb, peers: () => Advance[] = loadPeers
     await db.execute('DELETE FROM return_reports WHERE id = $1 AND sent_export_id IS NULL', [id]);
   });
 
+  // ---------- Agenda del trabajador ----------
+
+  /** La última agenda válida guardada de ese trabajador, con el primer día en que llegó. */
+  async function getAgenda(workerId: string): Promise<{ agenda: Agenda; firstDay: string; fetchedAt: string } | null> {
+    const [row] = await db.select<{ data: string; first_day: string; fetched_at: string }[]>(
+      'SELECT data, first_day, fetched_at FROM agenda WHERE worker_id = $1', [workerId],
+    );
+    if (!row) return null;
+    try {
+      return { agenda: JSON.parse(row.data) as Agenda, firstDay: row.first_day, fetchedAt: row.fetched_at };
+    } catch {
+      return null;
+    }
+  }
+
+  /** Guarda la agenda; una más vieja que la que ya hay no la pisa. Devuelve true si cambió algo. */
+  const saveAgenda = (agenda: Agenda, today: string, now: Date = new Date()) => writable(async () => {
+    const [existing] = await db.select<{ updated_at: string }[]>(
+      'SELECT updated_at FROM agenda WHERE worker_id = $1', [agenda.workerId],
+    );
+    if (existing && Date.parse(existing.updated_at) > Date.parse(agenda.updatedAt)) return false;
+    if (existing && existing.updated_at === agenda.updatedAt) return false;
+    await db.execute(
+      `INSERT INTO agenda (worker_id, role, updated_at, data, first_day, fetched_at)
+       VALUES ($1, $2, $3, $4, $5, $6)
+       ON CONFLICT (worker_id) DO UPDATE SET role = excluded.role, updated_at = excluded.updated_at,
+         data = excluded.data, fetched_at = excluded.fetched_at`,
+      [agenda.workerId, agenda.role, agenda.updatedAt, JSON.stringify(agenda), today, now.toISOString()],
+    );
+    return true;
+  });
+
+  const listTaskDone = (from: string, to: string) => db.select<{ entry_id: string; day: string }[]>(
+    'SELECT entry_id, day FROM agenda_task_done WHERE day >= $1 AND day <= $2', [from, to],
+  );
+
+  const setTaskDone = (entryId: string, day: string, done: boolean) => writable(async () => {
+    if (done) await db.execute('INSERT OR IGNORE INTO agenda_task_done (entry_id, day) VALUES ($1, $2)', [entryId, day]);
+    else await db.execute('DELETE FROM agenda_task_done WHERE entry_id = $1 AND day = $2', [entryId, day]);
+  });
+
+  // ---------- Resultados de entrega ----------
+
+  const DELIVERY_SELECT = 'SELECT * FROM delivery_results';
+
+  async function listDeliveryResults(workerId: string, sinceDay?: string): Promise<DeliveryResultRecord[]> {
+    const rows = await db.select<DeliveryRow[]>(
+      `${DELIVERY_SELECT} WHERE worker_id = $1 ${sinceDay ? 'AND (entry_day >= $2 OR sent_export_id IS NULL)' : ''} ORDER BY at DESC`,
+      sinceDay ? [workerId, sinceDay] : [workerId],
+    );
+    return rows.map(toDeliveryResult);
+  }
+
+  async function pendingDeliveryResults(): Promise<DeliveryResultRecord[]> {
+    const rows = await db.select<DeliveryRow[]>(`${DELIVERY_SELECT} WHERE sent_export_id IS NULL ORDER BY at`);
+    return rows.map(toDeliveryResult);
+  }
+
+  const saveDeliveryResult = (result: DeliveryResultRecord) => writable(async () => {
+    const [existing] = await db.select<{ sent_export_id: string | null }[]>(
+      'SELECT sent_export_id FROM delivery_results WHERE id = $1', [result.id],
+    );
+    if (existing?.sent_export_id) throw new Error('Este resultado ya se envió a la oficina y no se puede cambiar.');
+    await db.execute(
+      `INSERT INTO delivery_results (id, worker_id, sale_id, entry_day, status, reason, note, at, collected)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+       ON CONFLICT (id) DO UPDATE SET status = excluded.status, reason = excluded.reason, note = excluded.note,
+         at = excluded.at, collected = excluded.collected
+       WHERE delivery_results.sent_export_id IS NULL`,
+      [result.id, result.workerId, result.saleId, result.entryDay, result.status, result.reason ?? null,
+        result.note ?? null, result.at, result.collected ?? null],
+    );
+  });
+
   /** Ventas completadas por día y tienda dentro de un rango de días de Colombia, y cuántas no se han enviado. */
   async function salesByDayStore(from: string, to: string) {
     const day = "date(json_extract(data, '$.created_at'), '-5 hours')";
@@ -876,6 +1006,7 @@ export async function openMobileDb(db: SqlDb, peers: () => Advance[] = loadPeers
       (await allProducts()).map(product => [product.id, product.barcode]),
     );
     const returnReports = await pendingReturnReports();
+    const deliveryResults = await pendingDeliveryResults();
     const workdays = buildMobileWorkdays({
       worker,
       sales: sales.map(sale => ({ sale, barcodes })),
@@ -885,6 +1016,7 @@ export async function openMobileDb(db: SqlDb, peers: () => Advance[] = loadPeers
       timings,
       catalogSnapshotId: await latestSnapshotId(),
       returnReports,
+      deliveryResults,
     });
     if (workdays.length === 0) throw new Error('No hay ventas ni visitas nuevas para enviar.');
 
@@ -907,6 +1039,15 @@ export async function openMobileDb(db: SqlDb, peers: () => Advance[] = loadPeers
         await db.execute(
           'UPDATE return_reports SET sent_export_id = $1 WHERE id = $2 AND sent_export_id IS NULL',
           [workday.export_id, report.id],
+        );
+      }
+    }
+    // Igual con los resultados de entrega: desde que viajan ya no se editan.
+    for (const workday of workdays) {
+      for (const result of workday.deliveryResults ?? []) {
+        await db.execute(
+          'UPDATE delivery_results SET sent_export_id = $1 WHERE id = $2 AND sent_export_id IS NULL',
+          [workday.export_id, result.id],
         );
       }
     }
@@ -1206,6 +1347,7 @@ export async function openMobileDb(db: SqlDb, peers: () => Advance[] = loadPeers
     pendingWork, lastExport, unconfirmedExports, listExports, getExport, workerIdConflict, rememberWorkerId, closeWorkday, applyInventory, latestSnapshotId,
     listStores, saveStore, listReports, countReports, saveReports,
     listReturnReports, pendingReturnReports, saveReturnReport, deleteReturnReport, salesByDayStore,
+    getAgenda, saveAgenda, listTaskDone, setTaskDone, listDeliveryResults, pendingDeliveryResults, saveDeliveryResult,
   };
 }
 

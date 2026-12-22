@@ -1,0 +1,225 @@
+/**
+ * Agenda semanal por trabajador (backlog por día) que publica la oficina en `agenda.json`.
+ * Se trata como DATO no confiable: se valida el tipo y el tamaño de cada campo y los textos
+ * se muestran siempre como texto plano (React los escapa; nunca se interpretan).
+ * Contrato: `docs/AGENDA-TRABAJADORES.md`.
+ */
+import { addDays, weekStart } from './weekReport';
+
+export type AgendaRole = 'seller' | 'deliverer';
+export type AgendaKind = 'visit' | 'task' | 'delivery';
+
+export interface AgendaEntry {
+  id: string;
+  kind: AgendaKind;
+  storeId?: string;
+  storeName?: string;
+  text?: string;
+  saleId?: string;
+  saleRef?: string;
+  /** Monto a cobrar, en centavos. */
+  amountDue?: number;
+  position: number;
+}
+
+export interface Agenda {
+  version: 1;
+  workerId: string;
+  role: AgendaRole;
+  updatedAt: string;
+  /** '1' = lunes … '7' = domingo. */
+  weeks: Record<string, AgendaEntry[]>;
+}
+
+export const AGENDA_FILE = 'agenda.json';
+export const MAX_AGENDA_BYTES = 512 * 1024;
+export const MAX_ENTRIES_PER_DAY = 200;
+export const MAX_ENTRIES_TOTAL = 1000;
+const LIMITS = { id: 64, storeId: 64, storeName: 120, text: 500, saleId: 64, saleRef: 60, workerId: 64 } as const;
+const MAX_AMOUNT = 1_000_000_000_000;
+const DAYS = ['1', '2', '3', '4', '5', '6', '7'] as const;
+const KINDS: readonly AgendaKind[] = ['visit', 'task', 'delivery'];
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+const text = (value: unknown, max: number): string | undefined =>
+  typeof value === 'string' && value.trim() !== '' && value.length <= max ? value.trim() : undefined;
+/** Quita caracteres de control (no se ve nada raro ni se cuelan saltos). */
+// eslint-disable-next-line no-control-regex
+const clean = (value: string): string => value.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim();
+
+export class AgendaError extends Error {}
+
+function parseEntry(raw: unknown): AgendaEntry | null {
+  if (!isRecord(raw)) return null;
+  const id = text(raw.id, LIMITS.id);
+  const kind = KINDS.find(item => item === raw.kind);
+  if (!id || !kind) return null;
+  if (!Number.isSafeInteger(raw.position) || (raw.position as number) < 0 || (raw.position as number) > 100_000) return null;
+  const optional = (field: 'storeId' | 'storeName' | 'text' | 'saleId' | 'saleRef') => {
+    if (raw[field] === undefined || raw[field] === null) return undefined;
+    const value = text(raw[field], LIMITS[field]);
+    if (value === undefined) throw new AgendaError('campo inválido');
+    return clean(value);
+  };
+  try {
+    const entry: AgendaEntry = { id, kind, position: raw.position as number };
+    const storeId = optional('storeId'); if (storeId) entry.storeId = storeId;
+    const storeName = optional('storeName'); if (storeName) entry.storeName = storeName;
+    const body = optional('text'); if (body) entry.text = body;
+    const saleId = optional('saleId'); if (saleId) entry.saleId = saleId;
+    const saleRef = optional('saleRef'); if (saleRef) entry.saleRef = saleRef;
+    if (raw.amountDue !== undefined && raw.amountDue !== null) {
+      if (!Number.isSafeInteger(raw.amountDue) || (raw.amountDue as number) < 0 || (raw.amountDue as number) > MAX_AMOUNT) return null;
+      entry.amountDue = raw.amountDue as number;
+    }
+    // Cada tipo necesita lo mínimo para poder mostrarse sin inventar nada.
+    if (kind === 'visit' && !entry.storeId && !entry.storeName) return null;
+    if (kind === 'task' && !entry.text) return null;
+    if (kind === 'delivery' && !entry.saleId) return null;
+    return entry;
+  } catch {
+    return null;
+  }
+}
+
+export interface ParsedAgenda { agenda: Agenda; skipped: number }
+
+/**
+ * Valida el texto de `agenda.json`. Lanza `AgendaError` (mensaje en español) si el archivo no sirve;
+ * una entrada dañada se omite y se cuenta en `skipped` (no tumba el resto de la agenda).
+ */
+export function parseAgenda(content: string, expectedWorkerId?: string): ParsedAgenda {
+  if (content.length > MAX_AGENDA_BYTES) throw new AgendaError('El archivo de agenda es demasiado grande.');
+  let raw: unknown;
+  try { raw = JSON.parse(content); } catch { throw new AgendaError('El archivo de agenda no es un JSON válido.'); }
+  if (!isRecord(raw)) throw new AgendaError('El archivo de agenda no tiene el formato esperado.');
+  if (raw.version !== 1) throw new AgendaError('La agenda es de una versión que esta app no entiende; actualiza la app.');
+  const workerId = text(raw.workerId, LIMITS.workerId);
+  if (!workerId) throw new AgendaError('La agenda no indica de qué trabajador es.');
+  if (expectedWorkerId !== undefined && workerId !== expectedWorkerId) throw new AgendaError('La agenda es de otro trabajador.');
+  if (raw.role !== 'seller' && raw.role !== 'deliverer') throw new AgendaError('La agenda no indica si eres vendedor o entregador.');
+  const updatedAt = typeof raw.updatedAt === 'string' && Number.isFinite(Date.parse(raw.updatedAt)) ? raw.updatedAt : null;
+  if (!updatedAt) throw new AgendaError('La agenda no trae fecha de actualización válida.');
+  if (!isRecord(raw.weeks)) throw new AgendaError('La agenda no trae los días de la semana.');
+
+  const weeks: Record<string, AgendaEntry[]> = {};
+  let skipped = 0;
+  let total = 0;
+  for (const day of DAYS) {
+    const list = raw.weeks[day];
+    if (list === undefined) { weeks[day] = []; continue; }
+    if (!Array.isArray(list)) throw new AgendaError(`El día ${day} de la agenda no es una lista.`);
+    if (list.length > MAX_ENTRIES_PER_DAY) throw new AgendaError(`El día ${day} trae demasiados pendientes (máximo ${MAX_ENTRIES_PER_DAY}).`);
+    const seen = new Set<string>();
+    weeks[day] = [];
+    for (const item of list) {
+      const entry = parseEntry(item);
+      // Mismo id dos veces el mismo día: se queda el primero (no se duplica).
+      if (!entry || seen.has(entry.id)) { skipped += 1; continue; }
+      seen.add(entry.id);
+      weeks[day].push(entry);
+      total += 1;
+    }
+    if (total > MAX_ENTRIES_TOTAL) throw new AgendaError('La agenda trae demasiados pendientes.');
+  }
+  return { agenda: { version: 1, workerId, role: raw.role, updatedAt, weeks }, skipped };
+}
+
+// ---------- Días ----------
+
+/** 1 = lunes … 7 = domingo para un día «AAAA-MM-DD» de Colombia (sin pasar por el huso del equipo). */
+export function weekdayNumber(day: string): number {
+  const [year, month, date] = day.split('-').map(Number);
+  return ((new Date(Date.UTC(year, month - 1, date)).getUTCDay() + 6) % 7) + 1;
+}
+
+export const sortEntries = (entries: readonly AgendaEntry[]): AgendaEntry[] =>
+  [...entries].sort((a, b) => a.position - b.position || a.id.localeCompare(b.id));
+
+export const entriesOfDay = (agenda: Agenda, day: string): AgendaEntry[] =>
+  sortEntries(agenda.weeks[String(weekdayNumber(day))] ?? []);
+
+export const countEntries = (agenda: Agenda): number =>
+  Object.values(agenda.weeks).reduce((sum, list) => sum + list.length, 0);
+
+// ---------- Vista: hoy / atrasado / mañana ----------
+
+export interface AgendaItem { entry: AgendaEntry; day: string; done: boolean }
+
+/** Lo que la pantalla necesita saber de lo ya hecho. */
+export interface AgendaProgress {
+  visitDone(day: string, storeId: string | undefined, storeName: string | undefined): boolean;
+  taskDone(entryId: string, day: string): boolean;
+  /** Entrega con resultado (entregada, o no entregada ese mismo día). */
+  deliveryDone(saleId: string, day: string): boolean;
+}
+
+export function itemsOfDay(agenda: Agenda, day: string, today: string, progress: AgendaProgress): AgendaItem[] {
+  return entriesOfDay(agenda, day).map(entry => {
+    let done = false;
+    // Un día futuro no puede estar hecho todavía.
+    if (day <= today) {
+      if (entry.kind === 'visit') done = progress.visitDone(day, entry.storeId, entry.storeName);
+      else if (entry.kind === 'task') done = progress.taskDone(entry.id, day);
+      else done = progress.deliveryDone(entry.saleId as string, day);
+    }
+    return { entry, day, done };
+  });
+}
+
+export interface AgendaView {
+  today: AgendaItem[];
+  /** Visitas y entregas de días anteriores de esta semana sin cumplir, desde que llegó la agenda. */
+  overdue: AgendaItem[];
+  /** Vista previa del día siguiente (el domingo, el lunes siguiente). */
+  tomorrow: AgendaItem[];
+  tomorrowDay: string;
+}
+
+/**
+ * Un cliente puede salir en varios días: cada día es independiente y no se deduplica.
+ * `sinceDay`: primer día en que este celular tuvo agenda; nada anterior se reclama como atrasado.
+ */
+export function buildAgendaView(agenda: Agenda, today: string, progress: AgendaProgress, sinceDay: string = today): AgendaView {
+  const monday = weekStart(today);
+  const overdue: AgendaItem[] = [];
+  for (let day = monday; day < today; day = addDays(day, 1)) {
+    if (day < sinceDay) continue;
+    overdue.push(...itemsOfDay(agenda, day, today, progress).filter(item => !item.done && item.entry.kind !== 'task'));
+  }
+  const tomorrowDay = addDays(today, 1);
+  return {
+    today: itemsOfDay(agenda, today, today, progress),
+    overdue,
+    tomorrow: itemsOfDay(agenda, tomorrowDay, today, progress),
+    tomorrowDay,
+  };
+}
+
+/** Un día se marca igual en toda la semana que lo contiene. */
+export const DAY_NAMES = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'] as const;
+export const dayName = (day: string): string => DAY_NAMES[weekdayNumber(day) - 1];
+
+// ---------- Progreso a partir de lo ya registrado en el celular ----------
+
+export interface ProgressData {
+  /** Tiendas con venta o informe de visita, como `día|tienda`. */
+  visitMarks: ReadonlySet<string>;
+  /** Pendientes de texto hechos, como `idDeEntrada|día`. */
+  taskMarks: ReadonlySet<string>;
+  deliveries: readonly { saleId: string; status: 'delivered' | 'not_delivered'; entryDay: string }[];
+}
+
+export const visitMark = (day: string, storeId: string): string => `${day}|${storeId}`;
+export const taskMark = (entryId: string, day: string): string => `${entryId}|${day}`;
+
+export function makeProgress(data: ProgressData): AgendaProgress {
+  return {
+    visitDone: (day, storeId) => storeId !== undefined && data.visitMarks.has(visitMark(day, storeId)),
+    taskDone: (entryId, day) => data.taskMarks.has(taskMark(entryId, day)),
+    // Entregada vale para todos los días; «no entregada» solo cierra el día en que se anotó.
+    deliveryDone: (saleId, day) => data.deliveries.some(result =>
+      result.saleId === saleId && (result.status === 'delivered' || result.entryDay === day)),
+  };
+}
