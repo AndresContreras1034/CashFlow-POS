@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
-import { connectRelay, forgetRelay, relayIsConfigured, setTransport, testRelayConnection } from '../../services/relaySync.service';
+import { connectRelay, forgetRelay, relayIsConfigured, relinkRelay, setTransport, testRelayConnection } from '../../services/relaySync.service';
 import { syncCycle } from '../../services/driveSync.service';
 import { errorMessage } from '../../utils/audit';
 import { loadQueue } from '../../utils/driveSync';
 import { isMobileApp } from '../../utils/mobileMode';
-import { loadRelayState, RELAY_STATE_CHANGED } from '../../utils/relayState';
+import { colombiaClock, loadRelayState, RELAY_STATE_CHANGED } from '../../utils/relayState';
 
 const when = (iso: string | null) =>
   iso ? new Date(iso).toLocaleString('es-CO', { dateStyle: 'medium', timeStyle: 'short' }) : 'Nunca';
@@ -64,6 +64,32 @@ export function SyncTransportCard() {
         <p className="worker-portal-message worker-portal-message--error" role="alert">
           El relé ya no reconoce este celular. Pide un código nuevo al administrador y vincula de nuevo; lo pendiente ({pending}) se conserva.
         </p>
+      )}
+      {configured && state.pausedUntil > Date.now() && (
+        <p className="worker-portal-message" role="status">
+          El relé está en pausa por su cupo diario; se reanuda solo a las {colombiaClock(state.pausedUntil)} (hora de Colombia). Lo pendiente ({pending}) está guardado aquí.
+        </p>
+      )}
+      {configured && (state.revoked || state.needsRelink) && (
+        <>
+          <label>
+            <span>Código nuevo del administrador</span>
+            <input type="text" autoComplete="off" autoCapitalize="characters" spellCheck={false} maxLength={12} placeholder="7K4M-Q9XD" value={code} onChange={event => setCode(event.target.value)} />
+          </label>
+          <button
+            type="button"
+            className="worker-portal-primary"
+            disabled={busy || code.trim() === ''}
+            onClick={() => void run(async () => {
+              await relinkRelay(code);
+              setCode('');
+              await syncCycle(true);
+              return 'Vinculado de nuevo. Lo pendiente se enviará.';
+            })}
+          >
+            Volver a vincular
+          </button>
+        </>
       )}
       <p>
         {usingRelay

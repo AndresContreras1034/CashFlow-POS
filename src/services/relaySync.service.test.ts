@@ -6,6 +6,7 @@
 import { createDecipheriv, createPrivateKey, createPublicKey, diffieHellman, hkdfSync, verify as nodeVerify } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+vi.setConfig({ testTimeout: 30_000 });
 const invoke = vi.fn();
 vi.mock('@tauri-apps/api/core', () => ({ invoke: (...args: unknown[]) => invoke(...args) }));
 vi.mock('../utils/mobileMode', () => ({ isMobileApp: () => true }));
@@ -22,25 +23,30 @@ const saveAgendaStatus = vi.fn();
 vi.mock('../utils/agendaStatus', () => ({ saveAgendaStatus: (...a: unknown[]) => saveAgendaStatus(...a) }));
 const saveAgenda = vi.fn(async () => true);
 const unconfirmed = vi.fn(async (): Promise<unknown[]> => []);
+const applyInventory = vi.fn(async (_raw: unknown) => ({ generatedOn: '2026-12-22', updated: 3 }));
+let snapshot: string | undefined;
 vi.mock('./mobileApp.service', () => ({
+  applyInventory: (raw: unknown) => applyInventory(raw), currentSnapshotId: async () => snapshot,
   getWorkdayExport: async (exportId: string) => workdayOf(exportId),
   saveAgenda: (...a: unknown[]) => (saveAgenda as (...x: unknown[]) => Promise<boolean>)(...a),
   unconfirmedWorkdays: () => unconfirmed(),
 }));
 
-import { b64uDecode, b64uEncode, x25519PublicKey } from '../utils/relayCrypto';
+import { b64uDecode, b64uEncode, sealEnvelope, utf8, x25519PublicKey } from '../utils/relayCrypto';
 import { RelayClient } from '../utils/relayClient';
-import { loadQueue, enqueue, saveQueue, signedContent } from '../utils/driveSync';
+import { loadQueue, loadSyncState, enqueue, saveQueue, signedContent } from '../utils/driveSync';
 import { loadRelayState, patchRelayState, relayActive } from '../utils/relayState';
 import { BOOTSTRAP, nodeSigner, RELAY_DIR, startRelay, type RunningRelay } from '../test/relayServer';
 import {
-  configureRelayRuntime, connectRelay, forgetRelay, relayBackoffMs, relayFlush, relayPull, RELAY_TIMING, setRelaySigner, setTransport,
+  configureRelayRuntime, connectRelay, relinkRelay, forgetRelay, relayBackoffMs, relayFlush, relayPull, RELAY_TIMING, setRelaySigner, setTransport,
   testRelayConnection, relayIsConfigured,
 } from './relaySync.service';
 
 const workdayOf = (exportId: string) => ({
   export_id: exportId, schema_version: 1, worker: { id: 'w1', name: 'Ana Pérez' }, shift: { opened_at: '2026-12-22T08:00:00-05:00' },
-  stores: [{ name: 'Tienda Ñandú', total: 125000 }],
+  stores: exportId.startsWith('wd-big')
+    ? Array.from({ length: 80 }, (_v, i) => ({ name: `Tienda número ${i}`, total: i }))
+    : [{ name: 'Tienda Ñandú', total: 125000 }],
 });
 const queueWorkday = (exportId: string) => saveQueue(enqueue(loadQueue(), workdayOf(exportId) as never));
 
@@ -73,6 +79,7 @@ beforeEach(() => {
     getItem: (key: string) => memory.get(key) ?? null, setItem: (key: string, value: string) => { memory.set(key, value); },
     removeItem: (key: string) => { memory.delete(key); },
   });
+  applyInventory.mockClear(); snapshot = undefined;
   saveAgenda.mockClear(); saveBusiness.mockClear(); notify.mockClear(); saveAgendaStatus.mockClear(); saveAdminEmail.mockClear();
   unconfirmed.mockResolvedValue([]);
   setRelaySigner(null);
@@ -119,7 +126,7 @@ describe.skipIf(!RELAY_DIR)('relé real: alta', () => {
     await setup();
     const used = await newCode();
     await new RelayClient({ baseUrl: relay.url, signer: nodeSigner(new Uint8Array(32).fill(0x44)) }).enroll({ code: used, name: 'Otro' });
-    await expect(connectRelay(relay.url, used)).rejects.toThrow(/ya se usó|ya está registrado/);
+    await expect(connectRelay(relay.url, used)).rejects.toThrow(/ya se usó|vinculado y activo|no es correcto/);
     // Un celular aún no registrado con un código equivocado (con la clave ya registrada el relé responde antes «ya existe»).
     setRelaySigner(nodeSigner(new Uint8Array(32).fill(0x55)));
     await expect(connectRelay(relay.url, 'ZZZZ-ZZZZ')).rejects.toThrow(/no es correcto/);
@@ -418,6 +425,137 @@ describe.skipIf(!RELAY_DIR)('relé real: revocación y reinicio', () => {
     expect(await pending()).toHaveLength(1);
     forgetRelay();
     expect(relayIsConfigured()).toBe(false);
+    expect(loadQueue()).toHaveLength(1);
+  });
+});
+
+
+describe.skipIf(!RELAY_DIR)('relé real: contrato 1.1', () => {
+  const putDown = (phone: string, kind: string, exportId: string, body: string, encrypted = false) =>
+    office.request('PUT', `/v1/config/${phone}`, { body: JSON.stringify({ kind, export_id: exportId, encrypted, body }) });
+
+  it('el celular publica su clave de cifrado en el alta y el PC la ve en GET /v1/devices', async () => {
+    const phone = await setup();
+    const devices = await office.request<{ items: Array<{ device_id: string; enc_public_key: string | null; kid?: string }> }>('GET', '/v1/devices');
+    const mine = devices.items.find(d => d.device_id === phone)!;
+    expect(mine.enc_public_key).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect(mine.kid).toBe(loadRelayState().encKid);
+  });
+
+  it('un alta anterior sin clave: se publica con PUT /v1/devices/self/enc-key en la siguiente vuelta', async () => {
+    await setup({ plain: true });
+    const real = globalThis.fetch;
+    const puts: string[] = [];
+    patchRelayState({ encKid: null });
+    configureRelayRuntime({ fetch: (async (url: string, init?: RequestInit) => { if (init?.method === 'PUT') puts.push(new URL(url).pathname); return real(url, init); }) as typeof fetch });
+    await relayPull(true);
+    expect(puts).toEqual(['/v1/devices/self/enc-key']);
+    expect(loadRelayState().encKid).toMatch(/^[0-9a-f]{32}$/);
+    await relayPull(true);
+    expect(puts).toHaveLength(1);
+  });
+
+  it('inventario (kind inventory): llega a la misma ruta que el de Drive, se confirma y no se repite', async () => {
+    const phone = await setup();
+    const inventory = JSON.stringify({ snapshot_id: 's-1', products: [{ id: 1 }] });
+    await putDown(phone, 'inventory', 'Inventario_2026-12-22_10-00', inventory);
+    const outcome = await relayPull(true);
+    expect(outcome?.applied).toBe(1);
+    expect(applyInventory).toHaveBeenCalledWith({ snapshot_id: 's-1', products: [{ id: 1 }] });
+    expect(loadSyncState()).toMatchObject({ lastInventoryName: 'Inventario_2026-12-22_10-00', lastInventoryGeneratedOn: '2026-12-22', lastDownloadSnapshotId: 's-1' });
+    expect(notify).toHaveBeenCalledWith('Llegó inventario nuevo del PC.');
+    expect((await new RelayClient({ baseUrl: relay.url, signer: phoneSigner }).inbox(0, 50)).items).toEqual([]);
+  });
+
+  it('mensajes cifrados hacia el celular: se abren con su clave; uno alterado no se confirma', async () => {
+    const phone = await setup();
+    const devices = await office.request<{ items: Array<{ device_id: string; enc_public_key: string; kid: string }> }>('GET', '/v1/devices');
+    const mine = devices.items.find(d => d.device_id === phone)!;
+    const seal = (kind: string, exportId: string, plain: string, aadKind = kind) =>
+      sealEnvelope({ recipientPublic: b64uDecode(mine.enc_public_key), kid: mine.kid, kind: aadKind, exportId, plaintext: utf8(plain) });
+    await putDown(phone, 'inventory', 'inv-enc', await seal('inventory', 'inv-enc', JSON.stringify({ snapshot_id: 's-2' })), true);
+    await putDown(phone, 'notice', 'aviso-enc', await seal('notice', 'aviso-enc', 'cifrado ok'), true);
+    await putDown(phone, 'notice', 'aviso-malo', await seal('notice', 'aviso-malo', 'no debe verse', 'config'), true);
+    const outcome = await relayPull(true);
+    expect(outcome?.applied).toBe(2);
+    expect(applyInventory).toHaveBeenCalledWith({ snapshot_id: 's-2' });
+    expect(notify).toHaveBeenCalledWith('cifrado ok');
+    expect(notify).not.toHaveBeenCalledWith('no debe verse');
+    expect(outcome?.errors.join()).toMatch(/no pudo abrir/);
+    // El alterado quedó sin confirmar en el relé (el PC lo ve pendiente); los demás sí.
+    const left = await new RelayClient({ baseUrl: relay.url, signer: phoneSigner }).inbox(0, 50);
+    expect(left.items.map(i => i.export_id)).toEqual(['aviso-malo']);
+  });
+
+  it('bandeja con más de una página (has_more): se siguen todas', async () => {
+    const phone = await setup();
+    for (let i = 0; i < 55; i++) await putDown(phone, 'notice', `aviso-${i}`, `n${i}`);
+    const outcome = await relayPull(true);
+    expect(outcome?.applied).toBe(55);
+    expect(notify).toHaveBeenCalledTimes(55);
+  });
+
+  it('«Volver a vincular» tras revocar: misma clave, código nuevo, reactivated y lo pendiente sale', async () => {
+    const phone = await setup({ plain: true });
+    queueWorkday('wd-relink-1');
+    await office.request('POST', `/v1/devices/${phone}/revoke`, { body: '{}' });
+    await relayFlush(true);
+    expect(loadRelayState().revoked).toBe(true);
+    expect(loadQueue()).toHaveLength(1);
+    await relinkRelay(await newCode());
+    expect(loadRelayState()).toMatchObject({ revoked: false, needsRelink: false, active: true, deviceId: phone });
+    patchRelayState({ office: null });
+    expect((await relayFlush(true))?.uploaded).toHaveLength(1);
+    expect((await pending()).map(p => p.export_id)).toEqual(['wd-relink-1']);
+  });
+
+  it('cupo diario agotado (503 quota_exhausted) = pausa: sin fallas, cola intacta, no insiste y reanuda', async () => {
+    await setup({ plain: true });
+    const real = globalThis.fetch;
+    let paused = true;
+    const calls: string[] = [];
+    configureRelayRuntime({
+      fetch: (async (url: string, init?: RequestInit) => {
+        calls.push(`${init?.method} ${new URL(url).pathname}`);
+        if (paused && init?.method === 'POST') {
+          return new Response(JSON.stringify({ error: { code: 'quota_exhausted', message: 'cupo', retry_after: 7200, resets_at: 0, quota: 'write' } }), { status: 503, headers: { 'Retry-After': '7200' } });
+        }
+        return real(url, init);
+      }) as typeof fetch,
+    });
+    queueWorkday('wd-quota-1');
+    const first = await relayFlush(true);
+    expect(first?.failed).toEqual([]);
+    const state = loadRelayState();
+    expect(state.lastError).toBeNull();
+    expect(state.pausedUntil - Date.now()).toBeGreaterThan(7_190_000);
+    expect(state.pausedUntil - Date.now()).toBeLessThan(7_300_000);
+    expect(loadQueue()[0]).toMatchObject({ attempts: 0 });
+    const before = calls.length;
+    await relayFlush(true);
+    await relayPull(true);
+    expect(calls.length).toBe(before); // en pausa no toca la red
+    // Pasó la hora de reanudar y el cupo volvió.
+    paused = false;
+    patchRelayState({ pausedUntil: Date.now() - 1 });
+    expect((await relayFlush(true))?.uploaded).toHaveLength(1);
+    expect(loadRelayState().pausedUntil).toBe(0);
+  });
+
+  it('jornada mayor que limits.max_body_bytes: no se manda, queda guardada y el aviso manda a Drive', async () => {
+    await setup({ plain: true });
+    await relay.stop();
+    relay = await startRelay(undefined, { MAX_BODY_BYTES: '2000' });
+    office = officeClient();
+    await registerOffice();
+    await connectRelay(relay.url, await newCode());
+    patchRelayState({ office: null });
+    queueWorkday('wd-big-1');
+    const result = await relayFlush(true);
+    expect(loadRelayState().maxBodyBytes).toBe(2000);
+    expect(result?.uploaded).toEqual([]);
+    expect(result?.failed[0]?.error).toMatch(/pesa .* KB y el relé acepta hasta 1 KB.*Drive/);
+    expect(await pending()).toEqual([]);
     expect(loadQueue()).toHaveLength(1);
   });
 });
