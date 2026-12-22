@@ -115,6 +115,17 @@ const ALL_SCENARIOS: Challenge[] = [
     ],
   },
   {
+    id: 'rt-pc-devolucion-vencido',
+    moduleId: 'pc-devoluciones',
+    title: 'La tienda devuelve dulces vencidos',
+    situation: 'Una tienda de tu ruta te regresa 2 bolsas vencidas de una venta de la semana pasada.',
+    options: [
+      best('Registrar una devolución de esa venta con destino «Merma»', 'La devolución queda ligada a la venta y el stock no sube con producto que no se puede vender.'),
+      ok('Registrarla con destino «Vuelve al stock»', 'Queda registrada, pero el inventario mostraría producto vencido como disponible.'),
+      bad('Anular toda la venta', 'Anulas productos que el cliente sí se quedó y el stock se repone completo.'),
+    ],
+  },
+  {
     id: 'rt-pc-deudas',
     moduleId: 'pc-clientes',
     title: 'Lunes por la mañana',

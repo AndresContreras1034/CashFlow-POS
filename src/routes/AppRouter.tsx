@@ -35,6 +35,7 @@ const Settings = React.lazy(() =>
   import('../pages/Settings/Settings').then(module => ({ default: module.Settings })),
 );
 const SalesHistory = React.lazy(() => import('../pages/SalesHistory/SalesHistory'));
+const Returns = React.lazy(() => import('../pages/Returns/Returns'));
 const Reports = React.lazy(() => import('../pages/Reports/Reports'));
 const TrainingCenter = React.lazy(() => import('../training/TrainingCenter'));
 
@@ -60,6 +61,9 @@ export const AppRouter: React.FC = () => (
             {/* Historial de ventas */}
             <Route path="/sales-history" element={<SalesHistory />} />
 
+
+            {/* Devoluciones */}
+            <Route path="/returns" element={<Returns />} />
 
             {/* Clientes */}
             <Route path="/customers" element={<Customers />} />
