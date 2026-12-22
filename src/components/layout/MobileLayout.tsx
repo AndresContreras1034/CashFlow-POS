@@ -4,6 +4,7 @@ import { useAuth } from '../../context/AuthContext';
 import { getWorkerProfile } from '../../utils/workerProfile';
 import { useDriveSync } from '../workers/SyncFolderCard';
 import { PhoneNotifications } from './PhoneNotifications';
+import { SyncAlerts } from '../workers/SyncAlerts';
 import brandLogo from '../../assets/mundo-de-sabores-logo.jpg';
 import './MobileLayout.css';
 import './MobilePolish.css';
@@ -61,6 +62,7 @@ export function MobileLayout({ children }: { children: React.ReactNode }) {
           <span className="mobile-layout__user" aria-hidden="true">{initials}</span>
         )}
       </header>
+      <SyncAlerts />
       <main className="mobile-layout__main">{children}</main>
       <nav className="mobile-layout__tabs" aria-label="Navegación principal">
         {tabs.map(tab => (

@@ -338,8 +338,22 @@ const BASE_MODULES: TrainingModule[] = [
         tip: 'Si aparece un aviso de jornadas sin confirmar, ábrelo: el PC todavía no las ha recibido.',
       },
       {
+        title: 'Vincular tu celular con el código',
+        body: 'La primera vez, el administrador te da un «código de vinculación» (empieza con CFP1.). Pégalo en la primera pantalla y toca «Vincular este celular»: el celular queda listo solo, con tu nombre y tu perfil, sin escribir correos ni elegir vendedor, y no hace falta que el computador del administrador esté encendido. Si ya tenías ventas guardadas, salen todas una sola vez. Tampoco tienes que comparar ninguna huella.',
+        steps: [
+          'Copia el código que te envió el administrador (por ejemplo, desde WhatsApp).',
+          'Abre la app y toca «Pegar» (o mantén presionado el campo y elige Pegar).',
+          'Toca «Vincular este celular» y espera: si el servicio estaba dormido puede tardar hasta 1 minuto.',
+        ],
+        tip: 'Si aparece un aviso rojo que dice «falta vincular», tus ventas están guardadas en el celular; pega tu código en ese mismo aviso y saldrán solas. Vender nunca se bloquea.',
+      },
+      {
+        title: 'Avisos de sincronización',
+        body: 'Arriba de cada pantalla aparece un aviso si algo impide enviar: el celular no está vinculado, el administrador lo desactivó (toca «Volver a vincular» y pega un código nuevo), el relé no responde desde hace un rato, hay pausa por cupo o una jornada pesa demasiado. En todos los casos tus ventas siguen guardadas y se envían solas cuando se arregla. En Ajustes › Sincronización eliges si se envía por Drive, por el relé o por Ambos (lo normal).',
+      },
+      {
         title: 'Sincronización y sin internet',
-        body: 'La app sincroniza con Drive cada minuto mientras está abierta, al volver la señal y al volver a la app. Sube tus ventas, visitas y ubicación, y baja el inventario y tus tiendas. Si no hay internet, sigue funcionando: lo pendiente espera en el celular y sale solo cuando regrese la conexión. Toca el punto de estado para sincronizar ahora.',
+        body: 'La app sincroniza cada minuto mientras está abierta, al volver la señal y al volver a la app, por Drive y por el relé a la vez. Sube tus ventas, visitas y ubicación, y baja el inventario y tus tiendas. Si no hay internet, sigue funcionando: lo pendiente espera en el celular y sale solo cuando regrese la conexión. Toca el punto de estado para sincronizar ahora.',
         tip: 'Tu ubicación se comparte con el administrador, incluso con la app cerrada; verás un aviso fijo mientras pase.',
       },
       {

@@ -149,7 +149,9 @@ export interface InboxItem { id: string; seq: number; kind: string; export_id: s
 export interface InboxPage { items: InboxItem[]; next_since: number; has_more: boolean }
 export interface RelayStatus { server_time: number; api: string; contract?: string; limits?: { max_body_bytes?: number }; store_kind?: string; store_epoch?: string; store_expires_at?: number | null; device?: { device_id: string; role: string; status: string } }
 export interface OfficeKey { device_id: string; enc_public_key: string; kid: string }
-export interface EnrollResult { reactivated?: boolean; device_id: string; role: string; status: string; office: OfficeKey | null; store_epoch?: string; server_time?: number }
+export interface EnrollResult { reactivated?: boolean; device_id: string; role: string; status: string; office: OfficeKey | null; store_epoch?: string; server_time?: number;
+  /** Contrato 1.2: la invitación dejó el celular activo al instante, con el trabajador que fijó el código. */
+  auto_approved?: boolean; worker_ref?: string; worker_name?: string }
 
 export class RelayClient {
   readonly baseUrl: string;

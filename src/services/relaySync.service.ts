@@ -9,24 +9,26 @@
  *  - Revocado o desconocido: se detiene el envío y la cola se conserva.
  */
 import { invoke } from '@tauri-apps/api/core';
-import { enqueue, loadQueue, saveQueue, signedContent, type FlushResult, type QueueItem } from '../utils/driveSync';
+import { enqueue, loadQueue, pruneSettled, saveQueue, signedContent, type FlushResult, type QueueItem } from '../utils/driveSync';
+import { driveOn } from '../utils/transport';
+import { parseLinkCode, type LinkCode } from '../utils/linkCode';
 import { colombiaDay } from '../utils/liveDay';
 import { notify } from '../utils/notifications';
 import { saveAgendaStatus } from '../utils/agendaStatus';
 import { parseAgenda } from '../utils/agenda';
 import { signWorkdays } from '../utils/signedWorkday';
 import { saveAdminEmail } from '../utils/workdayFile';
-import { getWorkerProfile, saveMobileBusiness } from '../utils/workerProfile';
+import { getWorkerProfile, hasWorkerProfile, saveMobileBusiness, saveWorkerProfile } from '../utils/workerProfile';
 import { parseWorkerSetup } from '../utils/workerSetupFile';
 import { b64uDecode, b64uEncode, fromHex, openEnvelope, sealEnvelope, sha256, toHex, utf8, fromUtf8, x25519PublicKey } from '../utils/relayCrypto';
 import {
   EXPORT_ID_PATTERN, RelayClient, RelayError, normalizeEnrollmentCode, normalizeRelayUrl, type RelaySigner,
 } from '../utils/relayClient';
 import {
-  clearRelayState, loadRelayState, patchRelayState, relayActive, relayErrorText, type RelayState,
+  clearRelayState, loadRelayState, patchRelayState, relayActive, relayErrorText, type RelayState, type Transport,
 } from '../utils/relayState';
 import { contentKey, loadSyncState, patchSyncState } from '../utils/driveSync';
-import { applyInventory, currentSnapshotId, getWorkdayExport, saveAgenda, unconfirmedWorkdays } from './mobileApp.service';
+import { applyInventory, claimWorkerId, currentSnapshotId, getWorkdayExport, saveAgenda, unconfirmedWorkdays, workerSwitchBlocker } from './mobileApp.service';
 
 // ---------- Ajustes de ejecución (las pruebas cambian `fetch` y el reloj) ----------
 
@@ -105,6 +107,17 @@ const updateItem = (exportId: string, change: (item: QueueItem) => QueueItem | n
     const next = change(item);
     return next ? [next] : [];
   }));
+};
+
+/**
+ * El relé confirmó (o no puede llevar) este envío. Si Drive también participa y aún no lo tiene, la copia se queda
+ * marcada hasta que Drive termine; si no, se borra.
+ */
+const settleRelay = (exportId: string): void => {
+  const dual = driveOn();
+  updateItem(exportId, item => (dual && !item.driveDone
+    ? { ...item, relay: undefined, relayDone: true, attempts: 0, lastError: undefined, nextAttemptAt: 0 }
+    : null));
 };
 
 const enqueueOne = (queue: QueueItem[], workday: Awaited<ReturnType<typeof unconfirmedWorkdays>>[number]) => enqueue(queue, workday);
@@ -201,7 +214,7 @@ async function sendItem(client: RelayClient, item: QueueItem, result: FlushResul
   if (current.relay) {
     if (!force && runtime.now() - current.relay.checkedAt < RELAY_TIMING.verifyEvery) { result.skipped += 1; return; }
     const remote = await client.outbox(item.exportId);
-    if (remote?.status === 'acked') { updateItem(item.exportId, () => null); return; }
+    if (remote?.status === 'acked') { settleRelay(item.exportId); return; }
     if (remote) {
       updateItem(item.exportId, queued => ({ ...queued, relay: { id: remote.id, status: remote.status, sentAt: queued.relay?.sentAt ?? runtime.now(), checkedAt: runtime.now() } }));
       return;
@@ -226,6 +239,9 @@ async function sendItem(client: RelayClient, item: QueueItem, result: FlushResul
   const bytes = utf8(body).length;
   const limit = Math.min(loadRelayState().maxBodyBytes || MAX_BODY_BYTES, MAX_BODY_BYTES);
   if (bytes > limit) {
+    patchRelayState({ oversized: { exportId: current.exportId, bytes, limit } });
+    // Con Drive también activo, Drive la lleva: el relé la da por «no aplicable» y la copia espera a Drive.
+    if (driveOn() && !current.driveDone) { settleRelay(current.exportId); return; }
     throw new RelayError(
       413, 'payload_too_large',
       `Esta jornada pesa ${Math.ceil(bytes / 1024)} KB y el relé acepta hasta ${Math.floor(limit / 1024)} KB. No se envió por el relé; sigue guardada aquí. Usa Drive («Volver a usar Drive») para enviarla.`,
@@ -245,7 +261,7 @@ async function sendItem(client: RelayClient, item: QueueItem, result: FlushResul
   const at = runtime.now();
   patchRelayState({ lastSendAt: new Date(at).toISOString(), lastSendExportId: current.exportId });
   result.uploaded.push(current.fileName);
-  if (sent.status === 'acked') updateItem(current.exportId, () => null);
+  if (sent.status === 'acked') settleRelay(current.exportId);
   else updateItem(current.exportId, queued => ({ ...queued, attempts: 0, lastError: undefined, nextAttemptAt: 0, relay: { id: sent.id, status: sent.status, sentAt: at, checkedAt: at } }));
 }
 
@@ -264,10 +280,12 @@ async function flushNow(force: boolean): Promise<FlushResult | null> {
   if (!relayActive()) return null;
   const result: FlushResult = { uploaded: [], failed: [], skipped: 0 };
   const state = loadRelayState();
+  pruneSettled({ drive: driveOn(), relay: true });
+  if (state.oversized && !loadQueue().some(item => item.exportId === state.oversized?.exportId)) patchRelayState({ oversized: null });
   const queue = loadQueue();
   if (state.revoked || state.needsRelink || isPaused(state)) { result.skipped = queue.length; return result; }
   const now = runtime.now();
-  const due = queue.filter(item => force || item.nextAttemptAt <= now);
+  const due = queue.filter(item => !item.relayDone && (force || item.nextAttemptAt <= now));
   result.skipped = queue.length - due.length;
   if (due.length === 0) return result;
   const client = newClient(state.baseUrl as string, state);
@@ -289,6 +307,8 @@ async function flushNow(force: boolean): Promise<FlushResult | null> {
     }
   }
   if (result.failed.length === 0 && !stopped) markOk();
+  const big = loadRelayState().oversized;
+  if (big && !loadQueue().some(item => item.exportId === big.exportId)) patchRelayState({ oversized: null });
   return result;
 }
 
@@ -407,15 +427,39 @@ export async function relayCycle(force = false): Promise<{ upload: FlushResult |
 
 // ---------- Vincular, probar, cambiar de transporte ----------
 
-/** Vincula este celular con el relé usando el código de un solo uso del PC. No cambia de transporte hasta lograrlo. */
+type Enrolled = Awaited<ReturnType<RelayClient['enroll']>>;
+type EncIdentity = Awaited<ReturnType<typeof encIdentity>>;
+
+/** Guarda el alta: estado nuevo del relé y todo lo cerrado antes de vincular vuelve a la cola. */
+async function persistLink(
+  client: RelayClient, baseUrl: string, enrolled: Enrolled, mine: EncIdentity, previous: RelayState,
+  extra: Partial<RelayState> = {},
+): Promise<void> {
+  if (previous.baseUrl !== baseUrl || previous.deviceId !== enrolled.device_id) {
+    // Otro relé: lo «enviado» al anterior no cuenta aquí.
+    saveQueue(loadQueue().map(item => { const { relay: _gone, relayDone: _done, ...rest } = item; void _gone; void _done; return rest; }));
+  }
+  const at = runtime.now();
+  const transport: Transport = previous.baseUrl === baseUrl ? previous.transport : 'both';
+  clearRelayState();
+  patchRelayState({
+    transport, baseUrl, deviceId: enrolled.device_id, clockOffset: client.clockOffset, storeEpoch: enrolled.store_epoch ?? null,
+    office: enrolled.office ? { kid: enrolled.office.kid, enc: enrolled.office.enc_public_key } : null,
+    officeCheckedAt: at, statusCheckedAt: at, lastOkAt: at, encKid: mine.kid, ...extra,
+  });
+  // Lo cerrado antes de vincular (o perdido) también debe salir.
+  await enqueueUnconfirmed();
+}
+
+/** Vincula este celular con el relé usando el código de un solo uso del PC. Queda en el transporte «ambos» (Drive + relé). */
 export async function connectRelay(rawUrl: string, rawCode: string): Promise<{ deviceId: string }> {
   const baseUrl = normalizeRelayUrl(rawUrl);
   const code = normalizeEnrollmentCode(rawCode);
   if (!code) throw new Error('El código de alta tiene 8 letras y números (por ejemplo 7K4M-Q9XD).');
   const previous = loadRelayState();
   const client = newClient(baseUrl, { clockOffset: previous.baseUrl === baseUrl ? previous.clockOffset : 0 });
-  let enrolled;
-  let mine: Awaited<ReturnType<typeof encIdentity>>;
+  let enrolled: Enrolled;
+  let mine: EncIdentity;
   try {
     await client.healthz(RELAY_TIMING.coldTimeout);
     const profile = getWorkerProfile();
@@ -425,20 +469,119 @@ export async function connectRelay(rawUrl: string, rawCode: string): Promise<{ d
     throw new Error(relayErrorText(cause));
   }
   if (enrolled.device_id !== await client.device()) throw new Error('El relé devolvió un identificador distinto al de este celular.');
-  if (previous.baseUrl !== baseUrl || previous.deviceId !== enrolled.device_id) {
-    // Otro relé: lo «enviado» al anterior no cuenta aquí.
-    saveQueue(loadQueue().map(item => { const { relay: _gone, ...rest } = item; void _gone; return rest; }));
-  }
-  const at = runtime.now();
-  clearRelayState();
-  patchRelayState({
-    active: true, baseUrl, deviceId: enrolled.device_id, clockOffset: client.clockOffset, storeEpoch: enrolled.store_epoch ?? null,
-    office: enrolled.office ? { kid: enrolled.office.kid, enc: enrolled.office.enc_public_key } : null,
-    officeCheckedAt: at, statusCheckedAt: at, lastOkAt: at, encKid: mine.kid,
-  });
-  // Lo cerrado antes de vincular (o perdido) también debe salir.
-  await enqueueUnconfirmed();
+  await persistLink(client, baseUrl, enrolled, mine, previous);
   return { deviceId: enrolled.device_id };
+}
+
+// ---------- Vincular con el código de vinculación (contrato 1.2) ----------
+
+/** Falta una confirmación del usuario antes de vincular (otro relé o otro trabajador en este celular). */
+export class LinkNeedsConfirmation extends Error {
+  readonly kind: 'other_relay' | 'other_worker';
+  constructor(kind: 'other_relay' | 'other_worker', message: string) {
+    super(message);
+    this.name = 'LinkNeedsConfirmation';
+    this.kind = kind;
+  }
+}
+
+export interface LinkResult {
+  deviceId: string;
+  /** El relé dejó el celular activo al instante (invitación con aprobación automática). */
+  autoApproved: boolean;
+  /** Trabajador asignado a este celular (el que fijó el código); null si el código no lo trae. */
+  workerRef: string | null;
+  workerName: string | null;
+}
+
+const sameName = (value: string): string =>
+  value.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLocaleLowerCase('es-CO').trim().replace(/\s+/g, ' ');
+
+/** Mensajes al vincular: aquí no se reintenta solo, así que dicen qué hacer. */
+function linkErrorText(cause: unknown): string {
+  if (cause instanceof RelayError) {
+    if (cause.code === 'network') return 'Sin internet o el relé no responde. Revisa tu señal y toca «Vincular» otra vez; tu código se conserva.';
+    if (cause.code === 'timeout' || cause.status >= 500) return 'El relé tardó demasiado: puede estar despertando (hasta 1 minuto). Espera un momento y toca «Vincular» otra vez.';
+  }
+  return relayErrorText(cause);
+}
+
+const hostOf = (url: string): string => url.replace(/^https?:\/\//, '');
+
+/** El trabajador que fijó el código pasa a ser el dueño del celular (login automático). */
+async function assignWorker(ref: string, name: string): Promise<void> {
+  const current = getWorkerProfile();
+  if (hasWorkerProfile() && current.id === ref) {
+    if (name && current.name !== name) saveWorkerProfile(ref, name);
+    return;
+  }
+  await claimWorkerId(ref);
+  saveWorkerProfile(ref, name || current.name || ref);
+}
+
+async function linkNow(raw: string, options: { confirmOtherRelay?: boolean; confirmOtherWorker?: boolean }): Promise<LinkResult> {
+  const link: LinkCode = parseLinkCode(raw);
+  const previous = loadRelayState();
+  const linkedBefore = previous.baseUrl !== null && previous.deviceId !== null;
+  if (linkedBefore && previous.baseUrl !== link.url && !options.confirmOtherRelay) {
+    throw new LinkNeedsConfirmation(
+      'other_relay',
+      `Este código es de otro relé (${hostOf(link.url)}); hoy este celular usa ${hostOf(previous.baseUrl as string)}. Si cambias, lo ya enviado al anterior se vuelve a verificar y lo pendiente se conserva. ¿Quieres cambiar?`,
+    );
+  }
+  const profile = getWorkerProfile();
+  if (hasWorkerProfile() && link.workerName && sameName(profile.name) !== sameName(link.workerName)) {
+    if (!options.confirmOtherWorker) {
+      throw new LinkNeedsConfirmation(
+        'other_worker',
+        `Este celular está asignado a ${profile.name}, y el código es de ${link.workerName}. ¿Quieres asignarlo a ${link.workerName}?`,
+      );
+    }
+    // Las colas no se mezclan: con ventas sin enviar del trabajador actual, no se cambia.
+    const blocker = await workerSwitchBlocker();
+    if (blocker) {
+      throw new Error(`Este celular tiene ventas sin enviar de ${profile.name}. Envíalas primero (con su propio código de vinculación) y luego cambia de trabajador.`);
+    }
+  }
+  const client = newClient(link.url, { clockOffset: previous.baseUrl === link.url ? previous.clockOffset : 0 });
+  let enrolled: Enrolled;
+  let mine: EncIdentity;
+  try {
+    await client.healthz(RELAY_TIMING.coldTimeout);
+    mine = await encIdentity();
+    // El trabajador lo fija el código: no se manda `worker_ref` (si no coincidiera, el relé responde `worker_ref_mismatch`).
+    enrolled = await client.enroll({ code: link.code, name: link.workerName || profile.name?.trim().slice(0, 80) || 'Celular', encPublicKey: b64uEncode(mine.publicKey) });
+  } catch (cause) {
+    throw new Error(linkErrorText(cause));
+  }
+  if (enrolled.device_id !== await client.device()) throw new Error('El relé devolvió un identificador distinto al de este celular.');
+  const workerRef = typeof enrolled.worker_ref === 'string' && enrolled.worker_ref ? enrolled.worker_ref : null;
+  const workerName = (typeof enrolled.worker_name === 'string' && enrolled.worker_name ? enrolled.worker_name : link.workerName) || null;
+  await persistLink(client, link.url, enrolled, mine, previous, { workerRef, workerName });
+  const autoApproved = enrolled.auto_approved === true;
+  if (workerRef) {
+    try {
+      await assignWorker(workerRef, workerName ?? '');
+    } catch (cause) {
+      throw new Error(`El celular quedó vinculado al relé, pero no se pudo asignar al trabajador: ${cause instanceof Error ? cause.message : String(cause)}`);
+    }
+  } else if (!hasWorkerProfile()) {
+    throw new Error('El celular quedó vinculado, pero este código no dice qué trabajador eres. Pide al administrador una invitación (con tu nombre) y pégala aquí.');
+  }
+  return { deviceId: enrolled.device_id, autoApproved, workerRef, workerName };
+}
+
+let linking: Promise<LinkResult> | null = null;
+
+/**
+ * Vincular pegando el código de vinculación. Un doble toque no lanza dos altas: el segundo recibe el mismo resultado.
+ * Repetir con el mismo celular y el mismo código es idempotente en el relé (reinstalación, respuesta perdida).
+ */
+export function linkFromCode(raw: string, options: { confirmOtherRelay?: boolean; confirmOtherWorker?: boolean } = {}): Promise<LinkResult> {
+  if (linking) return linking;
+  const run = exclusive(() => linkNow(raw, options)).finally(() => { if (linking === run) linking = null; });
+  linking = run;
+  return run;
 }
 
 /** «Volver a vincular» tras una revocación o un relé que olvidó el celular: misma clave, código nuevo del PC (contrato 1.1). */
@@ -470,15 +613,15 @@ export async function testRelayConnection(): Promise<{ ok: boolean; message: str
   }
 }
 
-/** Usar el relé (ya vinculado) o volver a Drive. La cola no se toca: nada se pierde ni se borra al cambiar. */
-export function setTransport(transport: 'relay' | 'drive'): void {
-  if (transport === 'relay') {
+/** Elegir por dónde viaja la información. La cola no se toca: nada se pierde ni se borra al cambiar. */
+export function setTransport(transport: Transport): void {
+  if (transport !== 'drive') {
     const state = loadRelayState();
     if (!state.baseUrl || !state.deviceId) throw new Error('Primero vincula este celular con el relé.');
-    patchRelayState({ active: true });
+    patchRelayState({ transport });
     void enqueueUnconfirmed().catch(() => undefined);
   } else {
-    patchRelayState({ active: false });
+    patchRelayState({ transport: 'drive' });
   }
 }
 
