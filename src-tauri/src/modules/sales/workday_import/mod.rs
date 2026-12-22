@@ -27,6 +27,7 @@ mod snapshot;
 pub use error::WorkdayImportError;
 pub use pending::{dismiss_sale, list_pending_sales, retry_import, PendingSale};
 use schema::*;
+use crate::modules::presentations::calc as presentation_calc;
 pub use snapshot::{inventory_snapshot, InventorySnapshot, SnapshotProduct};
 
 /// Inicio de los motivos de `skipped` que además sacan la venta del panel.
@@ -85,17 +86,35 @@ pub struct PriceWarning {
 enum PriceReference {
     /// El inventario enviado al celular, por código de barras.
     Snapshot(HashMap<String, i64>),
-    /// El catálogo actual, por variante.
-    Current(HashMap<i32, i64>),
+    /// El catálogo actual: por variante y por presentación.
+    Current {
+        variants: HashMap<i32, i64>,
+        presentations: HashMap<i32, i64>,
+    },
 }
 
 impl PriceReference {
-    fn expected(&self, barcode: &str, variant_id: i32) -> Option<i64> {
+    fn expected(&self, barcode: &str, target: &Target) -> Option<i64> {
         match self {
             Self::Snapshot(prices) => prices.get(barcode.trim()).copied(),
-            Self::Current(prices) => prices.get(&variant_id).copied(),
+            Self::Current {
+                variants,
+                presentations,
+            } => match target.presentation_id {
+                Some(id) => presentations.get(&id).copied(),
+                None => variants.get(&target.variant_id).copied(),
+            },
         }
     }
+}
+
+/// A qué producto apunta el código de una línea: una variante (`units == 1`)
+/// o una presentación suya (caja, media caja...) con `units` unidades base.
+#[derive(Debug, Clone, Copy)]
+struct Target {
+    variant_id: i32,
+    units: i32,
+    presentation_id: Option<i32>,
 }
 
 async fn load_price_reference(
@@ -119,12 +138,22 @@ async fn load_price_reference(
     let current: Vec<(i32, i64)> = sqlx::query_as("SELECT id, price FROM product_variants")
         .fetch_all(&mut **tx)
         .await?;
+    let current_presentations: Vec<(i32, i64)> =
+        sqlx::query_as("SELECT id, price FROM product_presentations")
+            .fetch_all(&mut **tx)
+            .await?;
     let kind = if snapshot_id.is_some() {
         "unknown_snapshot"
     } else {
         "current_catalog"
     };
-    Ok((PriceReference::Current(current.into_iter().collect()), kind))
+    Ok((
+        PriceReference::Current {
+            variants: current.into_iter().collect(),
+            presentations: current_presentations.into_iter().collect(),
+        },
+        kind,
+    ))
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -631,6 +660,7 @@ async fn import_one_sale(
         resolve_customer_id(tx, device_id, customers, sale.customer_key.as_deref()).await?;
 
     let mut resolved = Vec::with_capacity(sale.items.len());
+    let mut targets: Vec<Target> = Vec::with_capacity(sale.items.len());
     let mut gross_total = 0_i64;
     let mut line_discounts = 0_i64;
     for item in &sale.items {
@@ -644,8 +674,9 @@ async fn import_one_sale(
                 "Los importes de producto no pueden ser negativos".to_string(),
             ));
         }
-        let variant_id = resolve_variant(tx, &item.barcode).await?;
-        let expected_price = price_reference.expected(&item.barcode, variant_id);
+        let target = resolve_target(tx, &item.barcode).await?;
+        let variant_id = target.variant_id;
+        let expected_price = price_reference.expected(&item.barcode, &target);
         if expected_price != Some(item.unit_price) {
             price_warnings.push(PriceWarning {
                 source_sale_id: sale.id.clone(),
@@ -682,10 +713,11 @@ async fn import_one_sale(
             .checked_add(item.discount)
             .ok_or_else(|| ImportSaleError::Rejected("Descuento de venta fuera de rango".into()))?;
         resolved.push((item, variant_id));
+        targets.push(target);
     }
 
     if let Some(invoice) =
-        received_before(tx, device_id, export_id, sale, created_at, &resolved).await?
+        received_before(tx, device_id, export_id, sale, created_at, &resolved, &targets).await?
     {
         return Err(ImportSaleError::AlreadyReceived(format!(
             "{ALREADY_RECEIVED} (factura {invoice}): no se importa dos veces"
@@ -797,50 +829,91 @@ async fn import_one_sale(
     .fetch_one(&mut **tx)
     .await?;
 
-    for ((item, variant_id), line_tax) in resolved.iter().zip(allocated_taxes) {
+    for (((item, variant_id), target), line_tax) in
+        resolved.iter().zip(&targets).zip(allocated_taxes)
+    {
         let variant = variants.get(variant_id).ok_or_else(|| {
             ImportSaleError::Rejected("Producto no disponible en el catálogo".to_string())
         })?;
-        sqlx::query(
-            "INSERT INTO sale_items
-                 (sale_id, variant_id, quantity, unit_price, unit_cost, discount, tax, subtotal)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
+        // Producto normal (units == 1): una línea idéntica a la del archivo.
+        // Presentación: líneas en unidades base cuya suma es exacta.
+        let stored = presentation_calc::split_sale_line(
+            item.quantity,
+            target.units,
+            item.unit_price,
+            item.discount,
         )
-        .bind(sale_id)
-        .bind(variant.id)
-        .bind(item.quantity)
-        .bind(item.unit_price)
-        .bind((variant.cost > 0).then_some(variant.cost))
-        .bind(item.discount)
-        .bind(line_tax)
-        .bind(item.subtotal)
-        .execute(&mut **tx)
-        .await?;
-
-        inventory_repository::apply_route_sale_out(
-            tx,
-            StockOutDto {
-                variant_id: variant.id,
-                quantity: item.quantity,
-                unit_cost: (variant.cost > 0).then_some(variant.cost),
-                reason: None,
-                notes: Some(format!("Importación móvil · venta {}", sale.id)),
-                created_by: Some(worker_name.to_string()),
-                sale_id: Some(sale_id),
-                idempotency_key: None,
-            },
-        )
-        .await
-        .map_err(|error| {
-            if matches!(error, sqlx::Error::RowNotFound) {
-                ImportSaleError::Rejected(format!(
-                    "No se pudo descontar el stock de {}",
-                    item.barcode
-                ))
-            } else {
-                ImportSaleError::Database(error)
-            }
+        .map_err(|_| {
+            ImportSaleError::Rejected(format!(
+                "No se pudo convertir la presentación de {} a unidades",
+                item.barcode
+            ))
         })?;
+        let line_taxes = if stored.len() == 1 {
+            vec![line_tax]
+        } else {
+            allocate_proportionally(
+                line_tax,
+                &stored.iter().map(|line| line.subtotal).collect::<Vec<_>>(),
+            )
+        };
+        for (line, tax) in stored.iter().zip(line_taxes) {
+            sqlx::query(
+                "INSERT INTO sale_items
+                     (sale_id, variant_id, quantity, unit_price, unit_cost, discount, tax, subtotal)
+                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
+            )
+            .bind(sale_id)
+            .bind(variant.id)
+            .bind(line.quantity)
+            .bind(line.unit_price)
+            .bind((variant.cost > 0).then_some(variant.cost))
+            .bind(line.discount)
+            .bind(tax)
+            .bind(line.subtotal)
+            .execute(&mut **tx)
+            .await?;
+
+            // El stock baja UNA vez por línea guardada, en unidades base.
+            inventory_repository::apply_route_sale_out(
+                tx,
+                StockOutDto {
+                    variant_id: variant.id,
+                    quantity: line.quantity,
+                    unit_cost: (variant.cost > 0).then_some(variant.cost),
+                    reason: None,
+                    notes: Some(format!("Importación móvil · venta {}", sale.id)),
+                    created_by: Some(worker_name.to_string()),
+                    sale_id: Some(sale_id),
+                    idempotency_key: None,
+                },
+            )
+            .await
+            .map_err(|error| {
+                if matches!(error, sqlx::Error::RowNotFound) {
+                    ImportSaleError::Rejected(format!(
+                        "No se pudo descontar el stock de {}",
+                        item.barcode
+                    ))
+                } else {
+                    ImportSaleError::Database(error)
+                }
+            })?;
+        }
+        if let Some(presentation_id) = target.presentation_id {
+            sqlx::query(
+                "INSERT INTO sale_presentation_lines
+                     (sale_id, presentation_id, presentation_name, quantity, units_each, unit_price)
+                 SELECT $1, id, name, $3, $4, $5 FROM product_presentations WHERE id = $2",
+            )
+            .bind(sale_id)
+            .bind(presentation_id)
+            .bind(item.quantity)
+            .bind(target.units)
+            .bind(item.unit_price)
+            .execute(&mut **tx)
+            .await?;
+        }
     }
 
     for payment in &sale.payments {
@@ -941,6 +1014,7 @@ async fn received_before(
     sale: &WorkdaySale,
     created_at: DateTime<Utc>,
     resolved: &[(&WorkdaySaleItem, i32)],
+    targets: &[Target],
 ) -> Result<Option<String>, sqlx::Error> {
     let candidates: Vec<(i32, String)> = sqlx::query_as(
         "SELECT s.id, i.source_invoice
@@ -957,10 +1031,22 @@ async fn received_before(
     .bind(&sale.id)
     .fetch_all(&mut **tx)
     .await?;
-    let mut lines: Vec<(i32, i32, i64, i64)> = resolved
-        .iter()
-        .map(|(item, variant_id)| (*variant_id, item.quantity, item.unit_price, item.discount))
-        .collect();
+    // Las líneas se comparan como quedan guardadas (unidades base).
+    let mut lines: Vec<(i32, i32, i64, i64)> = Vec::with_capacity(resolved.len());
+    for ((item, variant_id), target) in resolved.iter().zip(targets) {
+        let stored = presentation_calc::split_sale_line(
+            item.quantity,
+            target.units,
+            item.unit_price,
+            item.discount,
+        )
+        .unwrap_or_default();
+        lines.extend(
+            stored
+                .into_iter()
+                .map(|line| (*variant_id, line.quantity, line.unit_price, line.discount)),
+        );
+    }
     lines.sort_unstable();
     for (sale_id, invoice) in candidates {
         let stored: Vec<(i32, i32, i64, i64)> = sqlx::query_as(
@@ -1195,10 +1281,13 @@ async fn customer_id_by_document(
         })
 }
 
-async fn resolve_variant(
+/// Un código identifica una variante (como siempre) o, si ninguna lo usa,
+/// una presentación suya. Las variantes tienen prioridad: nada de lo ya
+/// importado cambia de significado.
+async fn resolve_target(
     tx: &mut Transaction<'_, Postgres>,
     barcode: &str,
-) -> Result<i32, ImportSaleError> {
+) -> Result<Target, ImportSaleError> {
     let matches: Vec<i32> = sqlx::query_scalar(
         "SELECT id
          FROM product_variants
@@ -1209,10 +1298,33 @@ async fn resolve_variant(
     .fetch_all(&mut **tx)
     .await?;
     match matches.as_slice() {
-        [variant_id] => Ok(*variant_id),
-        [] => Err(ImportSaleError::Retryable(format!(
-            "Producto inexistente para el código {barcode}"
-        ))),
+        [variant_id] => Ok(Target {
+            variant_id: *variant_id,
+            units: 1,
+            presentation_id: None,
+        }),
+        [] => {
+            let presentations: Vec<(i32, i32, i32)> = sqlx::query_as(
+                "SELECT id, variant_id, units FROM product_presentations
+                 WHERE barcode = $1 ORDER BY id",
+            )
+            .bind(barcode.trim())
+            .fetch_all(&mut **tx)
+            .await?;
+            match presentations.as_slice() {
+                [(id, variant_id, units)] => Ok(Target {
+                    variant_id: *variant_id,
+                    units: *units,
+                    presentation_id: Some(*id),
+                }),
+                [] => Err(ImportSaleError::Retryable(format!(
+                    "Producto inexistente para el código {barcode}"
+                ))),
+                _ => Err(ImportSaleError::Retryable(format!(
+                    "El código {barcode} identifica más de una presentación"
+                ))),
+            }
+        }
         _ => Err(ImportSaleError::Retryable(format!(
             "El código {barcode} identifica más de una variante"
         ))),

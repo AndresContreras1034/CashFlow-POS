@@ -7,6 +7,7 @@ import { KardexTable } from '../../components/inventory/KardexTable';
 import { VariantForm } from '../../components/inventory/VariantForm';
 import { StockMoveForm } from '../../components/inventory/StockMoveForm';
 import { LabelPrintForm } from '../../components/inventory/LabelPrintForm';
+import { PresentationsPanel } from '../../components/inventory/PresentationsPanel';
 import {
   ProductWithCategory,
   ProductVariant,
@@ -54,7 +55,7 @@ export const ProductDetail: React.FC = () => {
   const [kardexPage, setKardexPage] = useState(1);
   const [kardexTotalPages, setKardexTotalPages] = useState(1);
   const [toasts, setToasts] = useState<ToastData[]>([]);
-  const [activeTab, setActiveTab] = useState<'variants' | 'kardex'>('variants');
+  const [activeTab, setActiveTab] = useState<'variants' | 'presentations' | 'kardex'>('variants');
   const [showCreateVar, setShowCreateVar] = useState(false);
   const [editVariant, setEditVariant] = useState<ProductVariant | null>(null);
   const [labelVariant, setLabelVariant] = useState<ProductVariant | null>(null);
@@ -283,6 +284,12 @@ export const ProductDetail: React.FC = () => {
           Variantes <span className="tab-count">{variants.length}</span>
         </button>
         <button
+          className={`detail-tab ${activeTab === 'presentations' ? 'detail-tab--active' : ''}`}
+          onClick={() => setActiveTab('presentations')}
+        >
+          Presentaciones
+        </button>
+        <button
           className={`detail-tab ${activeTab === 'kardex' ? 'detail-tab--active' : ''}`}
           onClick={() => setActiveTab('kardex')}
         >
@@ -363,6 +370,10 @@ export const ProductDetail: React.FC = () => {
             </div>
           )}
         </div>
+      )}
+
+      {activeTab === 'presentations' && (
+        <PresentationsPanel productName={product.name} variants={variants} notify={addToast} />
       )}
 
       {activeTab === 'kardex' && (
