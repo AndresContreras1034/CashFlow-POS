@@ -6,6 +6,7 @@ import { isMobileApp } from '../../utils/mobileMode';
 import type { RouteStore } from '../../utils/routeStores';
 import { staleWarning, staleWorkdays } from '../../utils/unconfirmed';
 import { SyncFolderCard } from './SyncFolderCard';
+import { SyncTransportCard } from './SyncTransportCard';
 import { shareWorkdays } from '../../utils/workdayFile';
 import { useToday } from './useToday';
 import type { WorkerStoreReport } from '../../utils/workerStoreReports';
@@ -97,6 +98,7 @@ export function WorkerDayPanel({ worker, reports, stores, onSummary }: Props) {
         <p className="worker-portal-hint">Cada venta y cada visita le llega al administrador sola; no tienes que cerrar nada.</p>
         {stale > 0 && <p className="worker-portal-message worker-portal-message--error">{staleWarning(stale)}</p>}
       </section>
+      <SyncTransportCard />
       <SyncFolderCard version={summary} />
       <details className="worker-portal-card worker-portal-transfer">
         <summary>Sin conexión con Drive</summary>

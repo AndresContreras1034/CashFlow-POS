@@ -25,6 +25,7 @@ pub fn run() {
             share::share_file,
             sync_folder::sync_folder,
             workday_signing::sign_workday,
+            workday_signing::relay_sign,
             workday_signing::workday_key_fingerprint
         ])
         .run(tauri::generate_context!())
