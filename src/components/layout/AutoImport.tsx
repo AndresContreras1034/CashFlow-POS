@@ -47,7 +47,7 @@ export function AutoImport() {
       {blocked.map(item => (
         <div className="auto-import auto-import--ask" role="alert" key={item.exportId}>
           <span>
-            <strong>{item.workerName}</strong> ({item.date.slice(8, 10)}/{item.date.slice(5, 7)}): el celular no coincide con el vinculado
+            <strong>{item.workerName}</strong> ({item.date.slice(8, 10)}/{item.date.slice(5, 7)}): {item.inspection.device_status === 'unpaired' ? 'celular nuevo sin vincular' : 'el celular no coincide con el vinculado'}
             {item.inspection.fingerprint ? ` · huella ${item.inspection.fingerprint}` : ''}. Acéptalo solo si es de tu vendedor.
           </span>
           {item.inspection.public_key ? (
