@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useSlidingIndicator } from '../hooks/useSlidingIndicator';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { getTour, useTour } from '../tour';
 import {
@@ -28,7 +27,6 @@ export default function TrainingCenter() {
   /** Esta capacitación es solo la del computador. */
   const audience = 'pc';
   const [tab, setTab] = useState<Tab>(params.get('term') ? 'glossary' : 'path');
-  const tabsRef = useSlidingIndicator<HTMLDivElement>(tab);
   const [progress, setProgress] = useState<TrainingProgress>(loadProgress);
   const [glossaryQuery, setGlossaryQuery] = useState(() => params.get('term') ?? '');
   const [extras, setExtras] = useExtras();
@@ -108,7 +106,7 @@ export default function TrainingCenter() {
 
       <HelpSearch audience={audience} onPick={pickHelp} />
 
-      <div ref={tabsRef} className="training-tabs pill-tabs" role="tablist">
+      <div className="training-tabs" role="tablist">
         <button type="button" role="tab" aria-selected={tab === 'path'} className={tab === 'path' ? 'is-active' : ''} onClick={() => setTab('path')}>
           Ruta de aprendizaje
         </button>

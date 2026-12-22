@@ -43,7 +43,8 @@
 .training-card:focus-visible,
 .training-listen:focus-visible,
 .training-read:focus-visible,
-.training-switch button:focus-visible {
+.training-switch button:focus-visible,
+.training-tabs button:focus-visible {
   outline: 3px solid var(--accent);
   outline-offset: 2px;
 }
@@ -79,11 +80,13 @@
 .training-bar--thin { height: 5px; margin-top: 8px; }
 
 /* ---------- Selectores ---------- */
-.training-switch {
+.training-switch,
+.training-tabs {
   display: flex;
   gap: 8px;
 }
-.training-switch button {
+.training-switch button,
+.training-tabs button {
   flex: 1;
   min-height: 44px;
   border: 1px solid var(--border);
@@ -94,11 +97,13 @@
   font-weight: 600;
   cursor: pointer;
 }
-.training-switch button.is-active {
+.training-switch button.is-active,
+.training-tabs button.is-active {
   border-color: var(--accent);
   background: var(--accent);
   color: #fff;
 }
+.training-tabs button small { opacity: .75; margin-left: 4px; }
 
 /* ---------- Ruta de aprendizaje ---------- */
 .training-path { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
