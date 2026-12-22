@@ -373,7 +373,7 @@ async fn process_workday(
         .await?;
     register_worker(&mut tx, &worker_id, &worker_name).await?;
     for customer in &envelope.customers_registered {
-        register_customer(&mut tx, &device_id, &worker_name, customer)
+        register_customer(&mut tx, &device_id, &worker_id, &worker_name, customer)
             .await
             .map_err(|error| WorkdayImportError::Store {
                 what: format!("tienda {}", customer.name),
@@ -1074,6 +1074,7 @@ async fn linked_customer_id(
 async fn register_customer(
     tx: &mut Transaction<'_, Postgres>,
     device_id: &str,
+    worker_id: &str,
     worker_name: &str,
     customer: &WorkdayCustomer,
 ) -> Result<(), sqlx::Error> {
@@ -1128,6 +1129,15 @@ async fn register_customer(
     .bind(customer_id)
     .bind(customer.location.as_ref().map(|point| point.latitude))
     .bind(customer.location.as_ref().map(|point| point.longitude))
+    .execute(&mut **tx)
+    .await?;
+    // La tienda queda en la ruta de quien la creó, salvo que el administrador ya la haya asignado.
+    sqlx::query(
+        "INSERT INTO route_assignments (customer_id, worker_id) VALUES ($1, $2)
+         ON CONFLICT (customer_id) DO NOTHING",
+    )
+    .bind(customer_id)
+    .bind(worker_id)
     .execute(&mut **tx)
     .await?;
     Ok(())

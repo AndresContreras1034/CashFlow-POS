@@ -785,3 +785,42 @@ async fn assigned_stores_travel_to_the_phone_and_link_back(pool: PgPool) {
         .unwrap();
     assert!(linked >= 1, "la venta queda a nombre de la tienda del PC");
 }
+
+#[sqlx::test(migrations = "./migrations")]
+async fn a_store_created_on_the_phone_joins_the_route_of_its_seller(pool: PgPool) {
+    seed(&pool, 10).await;
+    let report = import_workday_sales(&pool, workday()).await.unwrap();
+    assert_eq!(report.rejected, vec![]);
+
+    let (customer, worker): (i32, String) =
+        sqlx::query_as("SELECT customer_id, worker_id FROM route_assignments")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(worker, "w1");
+
+    // Si el administrador la pasa a otro vendedor, volver a recibir la jornada no la devuelve.
+    sqlx::query("INSERT INTO field_workers (id, name, role) VALUES ('w2', 'Otro', 'Vendedor')")
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query("UPDATE route_assignments SET worker_id = 'w2' WHERE customer_id = $1")
+        .bind(customer)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let mut again = workday();
+    again["export_id"] = json!("exp-shift-w1-20261209-2");
+    again["shift"]["id"] = json!("shift-w1-20261209-2");
+    again["sales"][0]["id"] = json!("sale-2");
+    again["sales"][0]["invoice"] = json!("W1-2");
+    import_workday_sales(&pool, again).await.unwrap();
+    let kept: String =
+        sqlx::query_scalar("SELECT worker_id FROM route_assignments WHERE customer_id = $1")
+            .bind(customer)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(kept, "w2");
+    assert_eq!(count(&pool, "route_assignments").await, 1);
+}
