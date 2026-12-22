@@ -435,13 +435,16 @@ pub async fn fetch_new(pool: &PgPool) -> Result<Vec<DriveFile>, AppError> {
     Ok(files)
 }
 
-fn unique_name(transport: &dyn SyncTransport, dir: &str, file: &str, sha: &str) -> String {
+fn unique_name(transport: &dyn SyncTransport, dir: &str, file: &str, sha: &str) -> Result<String, AppError> {
     let first = format!("{dir}/{file}");
-    if transport.read(&first).is_err() {
-        return first;
+    match transport.read(&first) {
+        Err(error) if super::transport::is_missing(&error) => return Ok(first),
+        // Un fallo de red no dice que el nombre esté libre: sobrescribir un archivo ajeno sería peor.
+        Err(error) => return Err(error),
+        Ok(_) => {}
     }
     let stem = file.strip_suffix(".json").unwrap_or(file);
-    format!("{dir}/{stem}_{}.json", &sha[..8.min(sha.len())])
+    Ok(format!("{dir}/{stem}_{}.json", &sha[..8.min(sha.len())]))
 }
 
 async fn ack_one(pool: &PgPool, transport: &DynTransport, ack: &DriveAck) -> Result<(), AppError> {
@@ -486,10 +489,10 @@ async fn ack_one(pool: &PgPool, transport: &DynTransport, ack: &DriveAck) -> Res
             }
             let to = if state == "processed" {
                 let dir = format!("{DIR_PROCESADAS}/{vendor}/{}", Local::now().format("%Y-%m"));
-                unique_name(&*transport, &dir, &file, &expected_sha)
+                unique_name(&*transport, &dir, &file, &expected_sha)?
             } else {
                 let dir = format!("{DIR_RECHAZADAS}/{vendor}");
-                let to = unique_name(&*transport, &dir, &file, &expected_sha);
+                let to = unique_name(&*transport, &dir, &file, &expected_sha)?;
                 let note = format!(
                     "Archivo: {file}\nRechazado: {}\nMotivo: {}\n",
                     Local::now().format("%Y-%m-%d %H:%M"),
@@ -661,4 +664,22 @@ mod tests {
         assert!(warnings.is_empty(), "{warnings:?}");
     }
 
+    #[test]
+    fn el_nombre_unico_distingue_no_existe_de_un_fallo_de_red() {
+        let (url, files) = fake_script();
+        let t = RemoteScriptTransport::new(url.clone(), KEY).unwrap();
+        // Libre: se usa el nombre tal cual.
+        assert_eq!(unique_name(&t, "procesadas/v/2026-12", "J.json", "abcdef0123").unwrap(), "procesadas/v/2026-12/J.json");
+        // Ocupado: se le agrega la huella.
+        files.lock().unwrap().insert("procesadas/v/2026-12/J.json".into(), "{}".into());
+        assert_eq!(
+            unique_name(&t, "procesadas/v/2026-12", "J.json", "abcdef0123").unwrap(),
+            "procesadas/v/2026-12/J_abcdef01.json"
+        );
+        // Sin conexión (o con clave mala): falla en vez de suponer que el nombre está libre.
+        let bad = RemoteScriptTransport::new(url, "clave-mala").unwrap();
+        assert!(unique_name(&bad, "procesadas/v/2026-12", "J.json", "abcdef0123").is_err());
+        let dead = RemoteScriptTransport::new("http://127.0.0.1:1/exec", KEY).unwrap();
+        assert!(unique_name(&dead, "procesadas/v/2026-12", "J.json", "abcdef0123").is_err());
+    }
 }
