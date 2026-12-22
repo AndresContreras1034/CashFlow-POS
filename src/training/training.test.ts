@@ -2,15 +2,27 @@ import { describe, expect, it } from 'vitest';
 import { TOURS } from '../tour/tours';
 import { TRAINING_MODULES, modulesFor } from './content';
 import { GLOSSARY, glossaryById, searchGlossary } from './glossary';
+import { SCENARIOS } from './scenarios';
 import { lessonScript, pickSpanishVoice } from './narration';
 import {
   PASS_SCORE, completedCount, markLessonRead, modulePercent, recordQuiz, scorePercent,
 } from './progress';
 
 describe('contenido de la capacitación', () => {
-  it('cubre escritorio y celular', () => {
+  it('cubre el computador y no contiene nada del celular', () => {
     expect(modulesFor('pc').length).toBeGreaterThanOrEqual(8);
-    expect(modulesFor('movil').length).toBeGreaterThanOrEqual(5);
+    expect(TRAINING_MODULES.every(module => module.audience === 'pc')).toBe(true);
+    expect(TRAINING_MODULES.some(module => module.id.startsWith('movil'))).toBe(false);
+    expect(TRAINING_MODULES.map(module => module.id)).toEqual(expect.arrayContaining(['pc-trabajadores', 'pc-drive', 'pc-respaldos']));
+  });
+
+  it('no enseña lo que el PC ya no hace (caja, turnos, arqueo, toma de inventario)', () => {
+    const text = JSON.stringify([TRAINING_MODULES, GLOSSARY, SCENARIOS]).toLowerCase();
+    for (const word of ['arqueo', 'informe z', 'toma de inventario', 'turno de caja', 'pc-caja', 'pc-ventas']) {
+      expect(text.includes(word), word).toBe(false);
+    }
+    expect(glossaryById('toma-inventario')).toBeUndefined();
+    expect(SCENARIOS.every(item => TRAINING_MODULES.some(module => module.id === item.moduleId))).toBe(true);
   });
 
   it('tiene ids únicos y cada módulo con lecciones y evaluación', () => {
@@ -37,7 +49,6 @@ describe('contenido de la capacitación', () => {
     for (const module of TRAINING_MODULES) {
       for (const term of module.terms) expect(glossaryById(term), `${module.id} → ${term}`).toBeDefined();
       if (module.tourId) expect(tourIds.has(module.tourId), `${module.id} → ${module.tourId}`).toBe(true);
-      if (module.audience === 'movil') expect(module.tourId).toBeUndefined();
     }
   });
 

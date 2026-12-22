@@ -1,6 +1,7 @@
 import { EXTRA_QUESTIONS } from './quizBank';
 
-export type Audience = 'pc' | 'movil';
+/** La capacitación es solo del computador: el celular tiene la suya, dentro de su propia app. */
+export type Audience = 'pc';
 
 export interface Lesson {
   title: string;
@@ -28,7 +29,7 @@ export interface TrainingModule {
   goal: string;
   /** Pantalla donde se practica. */
   route: string;
-  /** Tutorial guiado sobre la pantalla real (solo escritorio). */
+  /** Tutorial guiado sobre la pantalla real. */
   tourId?: string;
   /** Archivo opcional en public/capacitacion/videos/. Si no existe, no se muestra. */
   video?: string;
@@ -39,18 +40,22 @@ export interface TrainingModule {
 }
 
 const BASE_MODULES: TrainingModule[] = [
-  /* ============================================================== ESCRITORIO */
   {
     id: 'pc-inicio',
     audience: 'pc',
     icon: '🚀',
     title: 'Primeros pasos',
     minutes: 8,
-    goal: 'Dejar el programa listo para vender: licencia, datos del negocio, impuestos y copia de seguridad.',
+    goal: 'Dejar el programa listo: licencia, datos del negocio, impuestos y personas con acceso.',
     route: '/settings',
     tourId: 'settings',
     video: 'pc-inicio.mp4',
     lessons: [
+      {
+        title: 'Qué hace este programa',
+        body: 'Este programa es el puesto de control del administrador. No vende: las ventas las hacen tus vendedores en su celular y llegan aquí como jornadas. Desde el computador administras el inventario, a los trabajadores y sus rutas, revisas lo que vendió cada uno y mantienes las copias de seguridad.',
+        tip: 'Si buscas dónde registrar una venta, no la hay en el computador: se hace en el celular y luego se recibe en Trabajadores.',
+      },
       {
         title: 'Activa tu licencia',
         body: 'El programa necesita una licencia firmada para funcionar. La licencia se emite para tu equipo usando su ID de instalación, así que no sirve en otro computador.',
@@ -63,19 +68,18 @@ const BASE_MODULES: TrainingModule[] = [
       },
       {
         title: 'Datos del negocio',
-        body: 'En Ajustes → Negocio escribes el nombre, NIT o RUT, dirección, teléfono y correo. Esos datos salen en el ticket y en las facturas, y el operador que escribas aparecerá como autor en la auditoría.',
+        body: 'En Ajustes → Negocio escribes el nombre, NIT o RUT, dirección, teléfono y correo. Esos datos salen en las facturas y tickets, y el operador que escribas aparecerá como autor en la auditoría.',
         steps: ['Abre Ajustes → Negocio.', 'Completa los datos y escribe el nombre del operador.', 'Guarda los cambios.'],
       },
       {
         title: 'Dinero e impuestos',
         body: 'En Ajustes → Dinero e impuestos eliges la moneda, los decimales y el nombre y la tasa del impuesto. Cambiar la moneda o los decimales no modifica los importes ya guardados: solo cambia cómo se muestran.',
-        tip: 'Decide ahora si tus precios ya incluyen el impuesto. Cambiarlo después con ventas hechas confunde los reportes.',
+        tip: 'Decide ahora si tus precios ya incluyen el impuesto. Cambiarlo después con ventas recibidas confunde los reportes.',
       },
       {
-        title: 'Tu copia de seguridad',
-        body: 'La copia de seguridad es lo que te salva si el computador falla. En Ajustes → Backup puedes programarla y guardarla.',
-        steps: ['Abre Ajustes → Backup.', 'Activa la copia automática.', 'Haz una copia manual y guárdala también fuera del equipo.'],
-        tip: 'Una copia que está solo en el mismo computador no te protege de un daño del disco.',
+        title: 'Usuarios del programa',
+        body: 'En Ajustes → Usuarios creas una cuenta para cada persona que entre al programa, con su usuario, su nombre y una contraseña inicial. Así la auditoría dice quién hizo cada cosa. Desde la misma pantalla puedes restablecer una contraseña o desactivar a alguien que ya no trabaja contigo, y cada persona cambia la suya en «Mi cuenta».',
+        tip: 'No compartas una sola cuenta entre varias personas: perderías la trazabilidad.',
       },
     ],
     quiz: [
@@ -86,13 +90,13 @@ const BASE_MODULES: TrainingModule[] = [
         why: 'La licencia está firmada para el ID de instalación del equipo donde se activa.',
       },
       {
-        question: '¿Dónde conviene guardar una copia de seguridad?',
-        options: ['Solo en el mismo computador', 'También fuera del equipo', 'No hace falta guardarla'],
+        question: '¿Dónde se registran las ventas a las tiendas?',
+        options: ['En el computador, en Ventas', 'En el celular de cada vendedor', 'En Reportes'],
         answer: 1,
-        why: 'Si el disco se daña, la copia que estaba en el mismo equipo se pierde con él.',
+        why: 'El computador supervisa: las ventas se hacen en el celular y llegan como jornadas.',
       },
     ],
-    terms: ['licencia', 'id-instalacion', 'backup', 'iva-incluido', 'operador'],
+    terms: ['licencia', 'id-instalacion', 'iva-incluido', 'operador', 'jornada'],
   },
   {
     id: 'pc-inventario',
@@ -100,35 +104,40 @@ const BASE_MODULES: TrainingModule[] = [
     icon: '📦',
     title: 'Productos e inventario',
     minutes: 10,
-    goal: 'Crear productos con sus variantes y mantener el catálogo ordenado.',
+    goal: 'Crear productos con sus variantes y mantener el catálogo que ven los celulares.',
     route: '/inventory',
     tourId: 'inventory',
     video: 'pc-inventario.mp4',
     lessons: [
       {
         title: 'Producto y variante',
-        body: 'Un producto es la idea general, por ejemplo “Camiseta”. Lo que realmente vendes y cuentas son las variantes: Camiseta azul talla M, Camiseta roja talla L. Cada variante tiene su precio, su costo, su stock y su código de barras.',
+        body: 'Un producto es la idea general, por ejemplo “Camiseta”. Lo que realmente se vende y se cuenta son las variantes: Camiseta azul talla M, Camiseta roja talla L. Cada variante tiene su precio, su costo, su stock y su código de barras.',
         tip: 'Si tu producto no tiene tallas ni colores, crea una sola variante.',
       },
       {
         title: 'Crear un producto',
         body: 'Primero creas el producto y luego, desde su detalle, agregas las variantes.',
         steps: [
-          'En Inventario pulsa “Nuevo producto” y completa nombre, categoría y marca.',
-          'Abre el producto y pulsa “Nueva variante”.',
+          'En Inventario pulsa «+ Nuevo producto» y completa nombre, categoría y marca.',
+          'Abre el producto y pulsa «+ Nueva variante».',
           'Escribe precio, costo, stock mínimo, SKU y código de barras.',
           'Registra el stock inicial con una entrada.',
         ],
       },
       {
+        title: 'Lo que ve el celular',
+        body: 'Los productos, precios y existencias que guardas aquí se publican a los celulares a los pocos segundos de cada cambio, por la conexión con Drive. El vendedor vende con ese catálogo, por eso conviene que los precios y los códigos de barras estén correctos.',
+        tip: 'El celular reconoce los productos por su código de barras: cárgalo en cada variante.',
+      },
+      {
         title: 'Importar y exportar con Excel',
-        body: 'Para cargar muchos productos usa la plantilla de inventario en Excel. También puedes exportar todo el inventario a un archivo .xlsx para revisarlo o respaldarlo.',
+        body: 'Para cargar muchos productos usa «Importar desde Excel» con la plantilla de inventario. También puedes usar «Exportar a Excel» para revisar o respaldar todo el inventario en un archivo .xlsx.',
         tip: 'Importa primero pocos productos de prueba para confirmar que las columnas están bien.',
       },
       {
         title: 'Buscar, filtrar y activar',
         body: 'La búsqueda mira todo el inventario, no solo la página visible, y filtra por nombre, marca, SKU o código. Los productos inactivos no se venden, pero conservan su historial.',
-        steps: ['Filtra por categoría o por nivel de stock (normal, bajo, agotado).', 'Usa la alerta de stock bajo para saber qué reponer.'],
+        steps: ['Filtra por categoría o por nivel de stock (normal, bajo, agotado).', 'Usa el aviso de stock bajo para saber qué reponer.'],
       },
     ],
     quiz: [
@@ -151,31 +160,39 @@ const BASE_MODULES: TrainingModule[] = [
     id: 'pc-stock',
     audience: 'pc',
     icon: '🧮',
-    title: 'Control del stock',
-    minutes: 8,
-    goal: 'Mover y corregir el stock sin perder la trazabilidad, y hacer un conteo físico.',
-    route: '/stocktake',
+    title: 'Stock, ajustes y faltantes',
+    minutes: 9,
+    goal: 'Mover y corregir el stock sin perder la trazabilidad, y saber qué se debe a las tiendas.',
+    route: '/inventory',
     video: 'pc-stock.mp4',
     lessons: [
       {
         title: 'Entradas, salidas y ajustes',
-        body: 'En el detalle de cada producto hay tres acciones. Entrada suma unidades, salida las descuenta y ajuste deja el stock en un valor exacto. Cada una pide un motivo y queda registrada en el kardex.',
-        tip: 'Usa “Ajuste” solo para corregir; para recibir mercancía usa “Entrada”, así el historial cuenta lo que realmente pasó.',
+        body: 'En el detalle de cada producto, en la fila de cada variante, hay tres acciones: Entrada suma unidades, Salida las descuenta y Ajuste deja el stock en un valor exacto. Cada una pide un motivo y queda registrada en el kardex.',
+        tip: 'Usa «Ajuste» solo para corregir; para recibir mercancía usa «Entrada», así el historial cuenta lo que realmente pasó.',
+      },
+      {
+        title: 'Corregir diferencias con un ajuste',
+        body: 'Si al contar la mercancía el stock físico no coincide con el del sistema, la corrección se hace con un Ajuste sobre esa variante: escribes la cantidad real y el motivo. No hay una pantalla aparte para contar: cada diferencia se corrige en el producto que la tiene.',
+        steps: [
+          'Abre el producto y busca la variante.',
+          'Pulsa «Ajuste» y escribe la cantidad que realmente hay.',
+          'Escribe el motivo y confirma: queda en el kardex.',
+        ],
       },
       {
         title: 'El kardex',
-        body: 'El kardex es el historial de un producto: todas las entradas, salidas, ventas y ajustes, con fecha, motivo y quién los hizo. Si el stock no cuadra, ahí está la explicación.',
+        body: 'El kardex es el historial de un producto: todas las entradas, salidas, ventas recibidas y ajustes, con fecha, motivo y quién los hizo. Si el stock no cuadra, ahí está la explicación.',
       },
       {
-        title: 'Toma de inventario',
-        body: 'Cuentas el stock físico sin ver el del sistema. Al terminar revisas las diferencias y las aplicas todas juntas. Lo que no cuentes no se modifica.',
+        title: 'Faltantes: el stock en negativo',
+        body: 'Las ventas del celular entran aunque no haya existencias en el sistema: el stock queda en negativo y se avisa. En Inventario → Faltantes ves esos productos como una deuda con las tiendas: cuántas unidades se deben, desde cuándo, si la cifra crece cada semana, cuánto está ya pedido y cuánto falta por pedir. Más abajo, «En cero o bajo el mínimo» lista lo que conviene reponer antes de que llegue a negativo.',
         steps: [
-          'Abre “Toma de inventario” y elige contar todo o una categoría.',
-          'Escanea los productos o escribe la cantidad contada.',
-          'Finaliza y revisa sobrantes y faltantes.',
-          'Aplica las diferencias: quedan en el kardex como “corrección de conteo”.',
+          'Abre Inventario y entra en la pestaña «Faltantes».',
+          'Elige cuántos días de ventas quieres cubrir además de lo que se debe (7, 14 o 30).',
+          'Marca los productos que vas a pedir y pulsa «Pedido hecho».',
         ],
-        tip: 'Mientras cuentas, evita vender esos productos. Aplicar el conteo no se puede deshacer.',
+        tip: '«Pedido hecho» solo anota lo pedido y no sube el stock: el stock sube cuando recibes la mercancía con una entrada o desde Proveedores → Compras.',
       },
     ],
     quiz: [
@@ -186,36 +203,36 @@ const BASE_MODULES: TrainingModule[] = [
         why: 'La entrada suma unidades y deja claro en el kardex que fue una recepción.',
       },
       {
-        question: 'Durante la toma de inventario, ¿qué pasa con lo que no contaste?',
-        options: ['Queda en cero', 'No se modifica', 'Se borra'],
-        answer: 1,
-        why: 'Solo se ajustan las variantes que contaste.',
+        question: 'Al contar, falta mercancía respecto al sistema. ¿Cómo corriges la diferencia?',
+        options: ['Con un ajuste en esa variante, con su motivo', 'Borrando el producto', 'No se puede corregir'],
+        answer: 0,
+        why: 'Las diferencias se corrigen con un Ajuste: deja el stock en el valor real y queda en el kardex.',
       },
     ],
-    terms: ['entrada', 'ajuste', 'kardex', 'toma-inventario', 'stock'],
+    terms: ['entrada', 'ajuste', 'kardex', 'stock', 'faltante', 'pedido-hecho'],
   },
   {
     id: 'pc-historial',
     audience: 'pc',
     icon: '🧾',
-    title: 'Historial, anulaciones y devoluciones',
+    title: 'Historial, anulaciones y facturas',
     minutes: 6,
-    goal: 'Encontrar cualquier venta, reimprimirla y corregir errores de forma segura.',
+    goal: 'Encontrar cualquier venta recibida, reimprimirla o descargar su factura, y corregir errores de forma segura.',
     route: '/sales-history',
     tourId: 'sales-history',
     video: 'pc-historial.mp4',
     lessons: [
       {
         title: 'Encontrar una venta',
-        body: 'Usa los botones Hoy, Ayer o 7 días, o filtra por estado, fechas, número de venta (#12 o T-000012), método de pago o cliente. Arriba ves cuántas ventas hay y el total de las completadas.',
+        body: 'Aquí aparecen las ventas que llegaron de los celulares. Usa los botones Hoy, Ayer o 7 días, o filtra por estado, fechas, número de venta (#12 o T-000012), método de pago o cliente. Arriba ves cuántas ventas hay y el total de las completadas.',
       },
       {
-        title: 'Reimprimir y asignar cliente',
-        body: 'Al abrir una venta puedes reimprimir el ticket (sale marcado como COPIA) y asignar o cambiar el cliente.',
+        title: 'Reimprimir, factura y cliente',
+        body: 'Al abrir una venta puedes reimprimir el ticket (sale marcado como COPIA), descargar la factura PDF de una venta completada y asignar o cambiar el cliente.',
       },
       {
         title: 'Anular o devolver',
-        body: 'Anular o devolver repone el stock y, si hubo efectivo, lo devuelve al cliente. Siempre pide escribir un motivo y no se puede deshacer.',
+        body: '«Anular / devolver» repone el stock y, si la venta tenía efectivo, te indica cuánto se devuelve. Eliges si es una anulación o una devolución, y siempre pide escribir un motivo. No se puede deshacer.',
         tip: 'Antes de anular, confirma que es la venta correcta: revisa el número y el total.',
       },
     ],
@@ -224,10 +241,10 @@ const BASE_MODULES: TrainingModule[] = [
         question: '¿Qué hace el sistema al anular una venta?',
         options: ['Nada con el stock', 'Repone el stock', 'Borra el producto'],
         answer: 1,
-        why: 'Anular o devolver repone el stock y devuelve el efectivo al cliente.',
+        why: 'Anular o devolver repone el stock de la venta.',
       },
     ],
-    terms: ['anulacion', 'reembolso', 'cortesia'],
+    terms: ['anulacion', 'reembolso'],
   },
   {
     id: 'pc-clientes',
@@ -235,20 +252,20 @@ const BASE_MODULES: TrainingModule[] = [
     icon: '👥',
     title: 'Clientes y deudas',
     minutes: 7,
-    goal: 'Llevar el directorio de clientes y controlar lo que el negocio debe pagar.',
+    goal: 'Llevar el directorio de clientes (las tiendas de la ruta) y controlar lo que el negocio debe pagar.',
     route: '/customers',
     tourId: 'customers',
     video: 'pc-clientes.mp4',
     lessons: [
       {
         title: 'Directorio de clientes',
-        body: 'Registra nombre, documento, teléfono y correo. Al asociar un cliente a una venta, quedan guardadas sus compras. Un cliente inactivo no se puede asignar a ventas nuevas.',
+        body: 'Registra nombre, documento, teléfono y correo, y su ubicación. Las tiendas que visitan tus vendedores salen de este directorio, y los cambios se publican a los celulares a los pocos segundos. En «Mapa y zonas» ves dónde está cada cliente. Un cliente inactivo no se puede asignar a ventas nuevas.',
       },
       {
         title: 'Deudas del negocio',
-        body: 'En Deudas llevas lo que el negocio debe: a quién, cuánto queda, cuándo vence y qué abonos has hecho. Las tarjetas “Vencido” y “Próximo a vencer” filtran la lista con un clic.',
-        steps: ['Pulsa “Nueva deuda” y completa acreedor, concepto, monto y fechas.', 'Cuando pagues algo, registra un abono desde la fila o el detalle.'],
-        tip: 'Revisa “Vencido” al empezar la semana: es lo primero que conviene pagar.',
+        body: 'En Deudas llevas lo que el negocio debe: a quién, cuánto queda, cuándo vence y qué abonos has hecho. Las tarjetas «Vencido» y «Próximo a vencer» filtran la lista con un clic.',
+        steps: ['Pulsa «Nueva deuda» y completa acreedor, concepto, monto y fechas.', 'Cuando pagues algo, registra un abono desde la fila o el detalle.'],
+        tip: 'Revisa «Vencido» al empezar la semana: es lo primero que conviene pagar.',
       },
     ],
     quiz: [
@@ -259,15 +276,15 @@ const BASE_MODULES: TrainingModule[] = [
         why: 'El abono reduce el saldo pendiente sin cerrar la deuda.',
       },
     ],
-    terms: ['deuda', 'abono'],
+    terms: ['deuda', 'abono', 'ruta'],
   },
   {
     id: 'pc-proveedores',
     audience: 'pc',
     icon: '🚚',
     title: 'Proveedores y reposición',
-    minutes: 6,
-    goal: 'Saber a quién pedirle cada producto y qué falta reponer.',
+    minutes: 7,
+    goal: 'Saber a quién pedirle cada producto, armar el pedido y recibir la mercancía.',
     route: '/suppliers',
     tourId: 'suppliers',
     video: 'pc-proveedores.mp4',
@@ -277,43 +294,51 @@ const BASE_MODULES: TrainingModule[] = [
         body: 'Registra contacto, documento, prioridad (normal, preferido o urgente) y condiciones de entrega y pago. Vincula cada producto a su proveedor desde su ficha.',
       },
       {
-        title: 'Panel “Para llamar”',
+        title: 'Panel «Para llamar»',
         body: 'Muestra los proveedores con productos por reponer. Desde cada tarjeta puedes llamar, escribir por WhatsApp o correo y copiar el pedido ya armado.',
-        tip: 'Los productos “Sin proveedor” no aparecen aquí: vincúlalos para que la reposición los incluya.',
+        tip: 'Los productos «Sin proveedor» no aparecen aquí: vincúlalos para que la reposición los incluya.',
+      },
+      {
+        title: 'Compras',
+        body: 'En la pestaña Compras llevas tus listas de pedido: creas una lista, agregas productos y, cuando llega la mercancía, la recibes. Al recibirla, el stock sube y lo que estaba anotado como pedido en Faltantes se descuenta.',
       },
     ],
     quiz: [
       {
-        question: '¿Qué muestra el panel “Para llamar”?',
+        question: '¿Qué muestra el panel «Para llamar»?',
         options: ['Clientes con deudas', 'Proveedores con productos por reponer', 'Ventas del día'],
         answer: 1,
         why: 'Reúne a los proveedores a los que conviene contactar hoy para reponer stock.',
       },
     ],
-    terms: ['stock-minimo', 'entrada'],
+    terms: ['stock-minimo', 'entrada', 'faltante'],
   },
   {
     id: 'pc-reportes',
     audience: 'pc',
     icon: '📊',
     title: 'Reportes y auditoría',
-    minutes: 7,
-    goal: 'Leer cómo va el negocio y revisar quién hizo qué.',
+    minutes: 8,
+    goal: 'Leer cómo va el negocio, comparar a tus vendedores y revisar quién hizo qué.',
     route: '/reports',
     tourId: 'reports',
     video: 'pc-reportes.mp4',
     lessons: [
       {
         title: 'Elegir el periodo',
-        body: 'Primero eliges el periodo (Hoy, Ayer, 7 o 30 días, este mes o el anterior, o un rango propio) y luego la pestaña. Puedes comparar con el periodo anterior para ver la variación.',
+        body: 'Primero eliges el periodo con los botones rápidos (Últimos 7, 30 o 90 días, 12 meses, Año actual o Año anterior) o con las fechas Desde y Hasta, y luego la pestaña. Puedes marcar «Comparar» para ver la variación contra el periodo anterior. Los reportes se actualizan solos cuando llegan ventas del celular.',
       },
       {
         title: 'Las pestañas',
         body: 'Resumen muestra ventas, evolución y métodos de pago. Productos ordena por unidades, ingresos o ganancia. Inventario muestra el valor del stock y las alertas. Obligaciones muestra a quién le debes y qué vence pronto.',
       },
       {
+        title: 'Ventas por vendedor',
+        body: 'La pestaña Trabajadores reúne lo vendido por cada vendedor en el periodo elegido, para comparar rendimientos entre ellos. Para ver el detalle de un día (recorrido, facturas, por qué no compraron) ve a Trabajadores → Ventas por día.',
+      },
+      {
         title: 'Auditoría',
-        body: 'La auditoría es un registro de solo lectura con ventas, anulaciones, cambios de stock. Filtra por módulo, resultado o fechas, y usa “Solo errores” para detectar problemas.',
+        body: 'La auditoría es un registro de solo lectura con ventas recibidas, anulaciones, cambios de stock y cambios de trabajadores. Filtra por módulo, resultado o fechas, y usa «Solo errores» para detectar problemas.',
         tip: 'Si algo no cuadra, busca en la auditoría el evento exacto: dice quién, cuándo y qué cambió.',
       },
     ],
@@ -331,236 +356,159 @@ const BASE_MODULES: TrainingModule[] = [
     id: 'pc-trabajadores',
     audience: 'pc',
     icon: '🧭',
-    title: 'Trabajadores y rutas (administrador)',
-    minutes: 6,
-    goal: 'Crear los perfiles de tus vendedores, asignarles tiendas y revisar sus jornadas.',
+    title: 'Trabajadores, tiendas y rutas',
+    minutes: 9,
+    goal: 'Crear los perfiles de tus vendedores, asignarles tiendas, vincular sus celulares y revisar sus jornadas.',
     route: '/workers',
     video: 'pc-trabajadores.mp4',
     lessons: [
       {
-        title: 'Perfiles y tiendas',
-        body: 'Cada vendedor tiene un perfil con ID, nombre y cargo. El ID debe coincidir exactamente con el que el vendedor escribe en su celular, porque con él se reconocen sus archivos. Asigna a cada vendedor las tiendas de su ruta.',
-        steps: ['Pulsa “Crear trabajador” y escribe ID, nombre y cargo.', 'Abre su perfil y marca las tiendas de su recorrido.'],
-        tip: 'Si una tienda ya pertenece a otro vendedor, al marcarla se reasigna.',
+        title: 'Las secciones de Trabajadores',
+        body: 'La pantalla Trabajadores tiene cinco secciones: Recepción de jornadas (lo que llega de los celulares y la conexión con Drive), Ventas por resolver, Equipo (los perfiles), Tiendas y rutas, y Ventas por día.',
       },
       {
-        title: 'Jornadas',
-        body: 'Cuando un vendedor cierra su jornada en el celular, te entrega un archivo. Impórtalo en “Jornadas, consolidados y facturas” para ver sus ventas, visitas y facturas del día. Los perfiles se guardan en este equipo; las jornadas importadas se conservan mientras la aplicación esté abierta.',
+        title: 'Perfiles de vendedores',
+        body: 'En Equipo pulsa «＋ Crear trabajador» y escribe el ID, el nombre completo y el cargo. El ID debe coincidir exactamente con el que tiene el celular del vendedor, porque con él se reconocen sus jornadas. Cada tarjeta muestra lo vendido en 7 días, sus visitas, cuántas terminaron en venta, si su celular está en línea y sus jornadas recientes.',
+        steps: [
+          'Pulsa «＋ Crear trabajador» y escribe ID, nombre y cargo.',
+          'En su tarjeta, abre «Más ⋯» y elige «Generar archivo de configuración»: es el archivo que cargas en su celular.',
+          'Para darlo de baja, Editar y desmarca «Activo»; «Eliminar trabajador» pide pasar sus tiendas a otro vendedor.',
+        ],
+        tip: 'Si escribes un ID o un nombre que ya existe, el sistema lo numera («Ana 2») y te avisa: puedes cambiarlo con Editar.',
+      },
+      {
+        title: 'Tiendas y rutas',
+        body: 'En Tiendas y rutas ves todas las tiendas, filtradas por vendedor, y puedes buscar por tienda o municipio. Abre una tienda para ver su última visita y elegir el «Vendedor encargado». Si la tienda ya era de otro vendedor, al elegir el nuevo se reasigna. «Solo por recuperar» deja solo las tiendas cuya última visita no terminó en compra.',
+        tip: 'Una tienda creada desde el celular queda en la ruta del vendedor que la creó, salvo que tú ya se la hayas asignado a otro.',
+      },
+      {
+        title: 'Ausencias y jornadas pendientes',
+        body: 'En Recepción de jornadas, el seguimiento por día muestra los últimos 10 días de cada vendedor: Recibida, Llegó tarde, Falta o No trabajó. En «Pendientes» aparecen los días sin jornada; si ese día no trabajó, pulsa «No trabajó» para no contarlo como pendiente.',
+      },
+      {
+        title: 'Ventas por día',
+        body: 'Aquí eliges el equipo completo o un vendedor y ves el detalle de cada día: quién vendió, productos más vendidos, cómo pagaron, por qué no compraron, el recorrido en el mapa y las facturas del día, que puedes descargar en PDF.',
       },
     ],
     quiz: [
       {
-        question: '¿Qué debe coincidir entre el perfil del escritorio y el celular?',
+        question: '¿Qué debe coincidir entre el perfil del computador y el celular?',
         options: ['El nombre completo', 'El ID del trabajador', 'El color de la ruta'],
         answer: 1,
-        why: 'El ID es lo que relaciona los archivos del celular con su perfil.',
+        why: 'El ID es lo que relaciona las jornadas del celular con su perfil.',
+      },
+      {
+        question: 'Un vendedor no trabajó el martes. ¿Qué haces para que no figure como pendiente?',
+        options: ['Borras su perfil', 'Pulsas «No trabajó» en Pendientes', 'Esperas a que llegue su archivo'],
+        answer: 1,
+        why: 'Marcar «No trabajó» registra la ausencia y ese día deja de contar como pendiente.',
       },
     ],
-    terms: ['jornada', 'ruta', 'visita'],
+    terms: ['jornada', 'ruta', 'visita', 'ausencia'],
   },
-
-  /* ================================================================== CELULAR */
   {
-    id: 'movil-inicio',
-    audience: 'movil',
-    icon: '📱',
-    title: 'Tu celular de vendedor',
-    minutes: 4,
-    goal: 'Registrarte y conocer las pestañas de la app.',
+    id: 'pc-drive',
+    audience: 'pc',
+    icon: '☁️',
+    title: 'Recibir jornadas: conexión con Drive',
+    minutes: 10,
+    goal: 'Conectar el computador con Drive, traer las jornadas de los celulares, aceptar celulares y resolver rechazos.',
     route: '/workers',
-    video: 'movil-inicio.mp4',
+    video: 'pc-drive.mp4',
     lessons: [
       {
-        title: 'Registro inicial',
-        body: 'La primera vez te pide tu ID y tu nombre. Usa exactamente el ID que te dio tu administrador: con él se reconocen tus ventas y tus informes.',
-        tip: 'Si te equivocas de ID, tu administrador no podrá relacionar tu jornada con tu perfil.',
+        title: 'Cómo viajan las ventas',
+        body: 'El celular sube sus ventas a Drive por internet y el computador las trae por conexión directa. No necesitas «Google Drive para escritorio» ni una carpeta en el equipo. El computador revisa Drive cada 30 segundos y publica a los celulares el inventario, los productos y las tiendas pocos segundos después de cada cambio. Las jornadas nunca entran solas: tú las revisas y las confirmas.',
       },
       {
-        title: 'Las pestañas',
-        body: 'Abajo tienes seis pestañas: Inicio con tu resumen, Vender, Inventario, Historial, Visitas y Jornada. Todo funciona sin internet porque los datos viven en tu celular.',
-      },
-    ],
-    quiz: [
-      {
-        question: '¿Necesitas internet para vender?',
-        options: ['Sí, siempre', 'No, los datos están en tu celular', 'Solo para cobrar'],
-        answer: 1,
-        why: 'La app guarda todo en la base del teléfono; solo entregas los archivos al administrador al cerrar la jornada.',
-      },
-    ],
-    terms: ['jornada', 'ruta'],
-  },
-  {
-    id: 'movil-vender',
-    audience: 'movil',
-    icon: '🛒',
-    title: 'Vender en la ruta',
-    minutes: 6,
-    goal: 'Registrar una venta en una tienda desde el celular.',
-    route: '/workers',
-    video: 'movil-vender.mp4',
-    lessons: [
-      {
-        title: 'Elige la tienda',
-        body: 'Antes de registrar una venta debes elegir la tienda a la que se la vendes, entre las que tienes asignadas. Sin tienda, la app no deja confirmar.',
-      },
-      {
-        title: 'Agrega productos',
-        body: 'La lista de productos aparece sin buscar. Toca un producto para agregarlo, y el contador muestra cuántos llevas. Para encontrar uno escribe su nombre o código. Los productos agotados aparecen bloqueados.',
+        title: 'Conectar con Drive',
+        body: 'En Trabajadores → Recepción de jornadas está la tarjeta «Google Drive». Allí escribes la dirección del script (la que empieza por https://script.google.com y termina en /exec) y la clave del script. La clave se guarda solo en el Administrador de credenciales de Windows; en pantalla solo verás «Clave guardada».',
         steps: [
-          'Toca los productos que lleva la tienda.',
-          'Pulsa “Ver carrito” para revisar cantidades.',
-          'Confirma la venta.',
+          'Escribe la dirección del script y la clave del script.',
+          'Pulsa «Probar conexión» y espera el resultado.',
+          'Si todo está bien, pulsa «Guardar».',
+          'Para cambiarla más adelante, abre «Ajustes de Drive»; allí también está «Quitar conexión».',
         ],
+        tip: 'Al guardar de nuevo puedes dejar la clave vacía para conservar la que ya hay guardada.',
       },
       {
-        title: 'Después de vender',
-        body: 'El stock se descuenta al instante en tu celular. La venta queda en el Historial, y se envía al administrador cuando cierres la jornada.',
-      },
-    ],
-    quiz: [
-      {
-        question: '¿Qué necesitas elegir antes de confirmar una venta en el celular?',
-        options: ['El cliente por documento', 'La tienda asignada', 'El método de pago'],
-        answer: 1,
-        why: 'Cada venta del celular se registra contra una de tus tiendas asignadas.',
-      },
-    ],
-    terms: ['carrito', 'vuelto', 'stock'],
-  },
-  {
-    id: 'movil-inventario',
-    audience: 'movil',
-    icon: '📦',
-    title: 'El inventario en el celular',
-    minutes: 4,
-    goal: 'Entender de dónde sale tu stock y cómo actualizarlo.',
-    route: '/inventory',
-    video: 'movil-inventario.mp4',
-    lessons: [
-      {
-        title: 'De dónde sale el stock',
-        body: 'Tu stock es el que trae el último inventario que te dio el administrador, menos las ventas que has hecho y que él aún no ha incluido. Por eso baja solo cuando vendes.',
-        tip: 'No tienes costos en el celular: solo ves el valor de venta.',
-      },
-      {
-        title: 'Recibir un inventario nuevo',
-        body: 'Cuando el administrador te entregue un archivo de inventario, ve a Jornada → “Recibir inventario” y elígelo. Si el archivo no es de inventario o está incompleto, la app te lo dice y no cambia nada.',
-      },
-      {
-        title: 'Stock bajo',
-        body: 'Un producto con 5 unidades o menos aparece como stock bajo; con 0 aparece agotado y no se puede vender.',
-      },
-    ],
-    quiz: [
-      {
-        question: '¿Qué pasa con tu stock cuando haces una venta?',
-        options: ['Nada hasta cerrar la jornada', 'Baja al instante', 'Se reinicia'],
-        answer: 1,
-        why: 'El stock del celular se calcula con el último inventario menos tus ventas pendientes.',
-      },
-    ],
-    terms: ['stock', 'stock-minimo'],
-  },
-  {
-    id: 'movil-visitas',
-    audience: 'movil',
-    icon: '📍',
-    title: 'Tiendas y visitas',
-    minutes: 6,
-    goal: 'Recorrer tu ruta y dejar constancia de cada visita.',
-    route: '/worker-stores',
-    video: 'movil-visitas.mp4',
-    lessons: [
-      {
-        title: 'Mis tiendas y la ruta',
-        body: 'En Mis tiendas ves las tiendas de tu ruta, cuántas has atendido hoy y cuáles están pendientes. “Hacer ruta” abre Google Maps por etapas, porque cada tramo admite 5 ubicaciones: abre las etapas en orden.',
-      },
-      {
-        title: 'Crear una tienda',
-        body: 'Si encuentras un cliente nuevo, créalo desde Visitas con “+ Crear tienda”: nombre, dirección, municipio y su ubicación en el mapa. Queda guardada en tu celular y aparece en tu ruta.',
-      },
-      {
-        title: 'Registrar una visita',
-        body: 'Si no hubo venta, deja constancia: local cerrado, sin venta (con el motivo), no encontrado o reagendar.',
-        steps: ['Abre la pestaña Visitas.', 'Elige la tienda y la fecha.', 'Escoge el resultado y, si aplica, el motivo.', 'Guarda el informe.'],
-        tip: 'Registrar el motivo de “sin venta” le sirve a tu administrador para entender la ruta.',
-      },
-    ],
-    quiz: [
-      {
-        question: '¿Por qué la ruta se abre “por etapas” en Google Maps?',
-        options: ['Para ahorrar batería', 'Porque cada tramo admite 5 ubicaciones', 'Porque no hay internet'],
-        answer: 1,
-        why: 'Google Maps móvil limita cada tramo a 5 ubicaciones; las etapas cubren toda la ruta.',
-      },
-    ],
-    terms: ['ruta', 'visita'],
-  },
-  {
-    id: 'movil-cierre',
-    audience: 'movil',
-    icon: '📤',
-    title: 'Cerrar la jornada',
-    minutes: 4,
-    goal: 'Entregar tu día de trabajo al administrador sin perder nada.',
-    route: '/worker-json',
-    video: 'movil-cierre.mp4',
-    lessons: [
-      {
-        title: 'Qué es cerrar la jornada',
-        body: 'Al terminar el día, entrega al administrador tus ventas y visitas. La pestaña Jornada te dice cuántas ventas, cuánto dinero y cuántos informes tienes pendientes de enviar.',
+        title: 'Sincronizar y traer jornadas',
+        body: '«Sincronizar ahora» publica el inventario a los celulares y revisa de una vez las jornadas nuevas. Cuando hay jornadas esperando, el botón «Traer de Drive (n nuevas)» las descarga y te muestra la pantalla «Revisa antes de agregar», con el vendedor, el día, las visitas y el total de cada una, y el efecto sobre el inventario. Si todo está bien, pulsa «Agregar n jornada(s)».',
         steps: [
-          'Abre la pestaña Jornada.',
-          'Revisa el resumen de lo pendiente.',
-          'Pulsa “Cerrar jornada y guardar” y guarda el archivo.',
-          'Envía el archivo a tu administrador.',
+          'Pulsa «Traer de Drive».',
+          'Revisa cada jornada: estado, firma y aviso de inventario.',
+          'Pulsa «Agregar» para guardarlas. Lo que falle queda en «Ventas por resolver».',
         ],
+        tip: 'Si lo que ves no es lo esperado, pulsa «Cancelar»: no se guarda nada.',
       },
       {
-        title: 'Si no guardaste el archivo',
-        body: 'Si cerraste el aviso sin guardar o necesitas el archivo otra vez, usa “Volver a guardar la última”. No pierdes nada.',
-        tip: 'Cierra la jornada cada día: así el administrador puede actualizar el stock con tus ventas.',
+        title: 'Firma y vincular celulares',
+        body: 'Cada jornada llega firmada por el celular, y solo se aceptan las de celulares vinculados. La primera jornada de un celular nuevo muestra el botón «Vincular este celular» con su huella: comprueba que sea la que ves en el celular y vincúlalo. Si el celular se reinstaló o llega con otra clave, no se acepta solo: aparece «Aceptar este celular». En la sección «Celulares vinculados» (dentro de Herramientas manuales) puedes ver los vinculados, revocar uno y marcar «Exigir firma en todas las jornadas».',
+        tip: 'Acepta un celular con otra clave solo si sabes que es el del vendedor (por ejemplo, lo reinstaló). Si no lo esperabas, no lo aceptes.',
+      },
+      {
+        title: 'Ventas por resolver y rechazos',
+        body: 'Si una venta de una jornada no se pudo guardar, queda en Trabajadores → Ventas por resolver con el motivo y un consejo. «Reintentar» vuelve a probarla (por ejemplo, después de corregir un producto) y «Descartar…» la elimina escribiendo un motivo, que queda en la auditoría. Si el dato es inválido en el archivo, el celular debe corregirlo. Los archivos rechazados se cuentan como «En cuarentena» en Ajustes de Drive.',
+        tip: 'Una venta que llega sin existencias sí se guarda: deja el stock en negativo y aparece en Inventario → Faltantes.',
       },
     ],
     quiz: [
       {
-        question: 'Cerraste la jornada pero no guardaste el archivo. ¿Qué haces?',
-        options: ['Vuelves a vender todo', 'Usas “Volver a guardar la última”', 'Borras la app'],
+        question: '¿Dónde se guarda la clave del script de Drive?',
+        options: ['En el Administrador de credenciales de Windows', 'En un archivo de texto en el escritorio', 'En la base de datos, visible para todos'],
+        answer: 0,
+        why: 'La clave queda solo en el Administrador de credenciales; en pantalla solo se muestra «Clave guardada».',
+      },
+      {
+        question: 'Un celular llega con otra clave distinta a la vinculada. ¿Qué pasa?',
+        options: ['Se acepta solo', 'Pide «Aceptar este celular»', 'Se borran sus ventas'],
         answer: 1,
-        why: 'La app conserva el último cierre y te deja guardarlo otra vez.',
+        why: 'Un celular con otra clave no se acepta solo: tú decides si es el del vendedor.',
       },
     ],
-    terms: ['jornada', 'visita'],
+    terms: ['drive', 'firma', 'vincular-celular', 'huella', 'venta-por-resolver', 'jornada'],
   },
   {
-    id: 'movil-historial',
-    audience: 'movil',
-    icon: '🕑',
-    title: 'Tu historial de ventas',
-    minutes: 3,
-    goal: 'Consultar tus ventas del día y de días anteriores.',
-    route: '/sales-history',
-    video: 'movil-historial.mp4',
+    id: 'pc-respaldos',
+    audience: 'pc',
+    icon: '🛟',
+    title: 'Copias de seguridad y restauración',
+    minutes: 6,
+    goal: 'Proteger los datos del negocio y saber restaurarlos si el equipo falla.',
+    route: '/settings',
+    video: 'pc-respaldos.mp4',
     lessons: [
       {
-        title: 'Hoy por defecto',
-        body: 'El historial abre mostrando las ventas de hoy, con el total vendido arriba. Usa los botones Ayer, 7 días o Todo para ver más. Las ventas se agrupan por día con el subtotal de cada uno.',
+        title: 'Hacer y programar copias',
+        body: 'En Ajustes → Copias de seguridad ves el estado de la última copia y puedes pulsar «Hacer backup ahora». En «Programación» activas la copia automática, y en «Destino y retención» eliges dónde se guarda y cuántas conservar. También puedes cifrarla con contraseña y enviarla por correo.',
+        steps: ['Abre Ajustes → Copias de seguridad.', 'Activa la copia programada y revisa el destino.', 'Pulsa «Hacer backup ahora» para tener una copia de hoy.', 'Guarda una copia también fuera del equipo.'],
+        tip: 'Una copia que está solo en el mismo computador no te protege de un daño del disco.',
       },
       {
-        title: 'Filtros y detalle',
-        body: 'El botón Filtros agrega estado, fechas, número de venta y método de pago; la cifra junto al botón te dice cuántos filtros tienes activos. Toca una venta para ver sus productos y pagos.',
+        title: 'Copias automáticas de seguridad del programa',
+        body: 'Antes de aplicar una actualización que cambia la base de datos, el programa hace su propia copia, y una vez por semana comprueba que el último backup se puede restaurar en una base temporal. Si algo falla, aparece un aviso y queda en la auditoría.',
+      },
+      {
+        title: 'Restaurar desde un backup',
+        body: 'En la misma pantalla, la sección «Restaurar» abre «Restaurar desde un backup…». Eliges el archivo (.dump o .dump.enc), escribes la contraseña si está cifrado, comparas lo que hay en el backup con lo que hay ahora y escribes la palabra de confirmación. Antes de restaurar se guarda una copia de la base actual y, al terminar, la aplicación se reinicia.',
+        tip: 'Restaurar reemplaza los datos actuales por los del backup: revisa bien la fecha y las cantidades de la tabla antes de confirmar.',
       },
     ],
     quiz: [
       {
-        question: '¿Qué ventas muestra el historial al abrirlo en el celular?',
-        options: ['Todas', 'Las de hoy', 'Las de la semana'],
+        question: '¿Dónde conviene guardar una copia de seguridad?',
+        options: ['Solo en el mismo computador', 'También fuera del equipo', 'No hace falta guardarla'],
         answer: 1,
-        why: 'Abre en “Hoy”; con el botón “Todo” ves el historial completo.',
+        why: 'Si el disco se daña, la copia que estaba en el mismo equipo se pierde con él.',
+      },
+      {
+        question: 'Vas a restaurar un backup. ¿Qué haces antes de confirmar?',
+        options: ['Nada, restauro directo', 'Reviso la fecha y las cantidades del backup frente a las actuales', 'Apago el computador'],
+        answer: 1,
+        why: 'La pantalla compara el backup con los datos actuales: revisarla evita reemplazar datos más nuevos.',
       },
     ],
-    terms: ['anulacion'],
+    terms: ['backup', 'licencia'],
   },
 ];
 

@@ -16,10 +16,10 @@ describe('simulaciones de la capacitación', () => {
     }
   });
 
-  it('hay simulaciones para escritorio y para celular, con ids únicos', () => {
+  it('hay simulaciones del computador, con ids únicos', () => {
     expect(new Set(SIMULATIONS.map(sim => sim.id)).size).toBe(SIMULATIONS.length);
     expect(SIMULATIONS.some(sim => sim.frame === 'pc')).toBe(true);
-    expect(SIMULATIONS.some(sim => sim.frame === 'movil')).toBe(true);
+    expect(SIMULATIONS.every(sim => sim.moduleId.startsWith('pc-'))).toBe(true);
     expect(simulationsFor('pc-inventario')).toHaveLength(1);
   });
 

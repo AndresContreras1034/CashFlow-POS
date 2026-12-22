@@ -1,9 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { getTour, useTour } from '../tour';
-import { isMobileApp, useMobileLayout } from '../utils/mobileMode';
 import {
-  getModule, modulesFor, type Audience, type QuizQuestion, type TrainingModule,
+  getModule, modulesFor, type QuizQuestion, type TrainingModule,
 } from './content';
 import { GLOSSARY, glossaryById, searchGlossary } from './glossary';
 import {
@@ -24,9 +23,9 @@ import './training.css';
 type Tab = 'path' | 'glossary';
 
 export default function TrainingCenter() {
-  const phone = useMobileLayout();
   const [params, setParams] = useSearchParams();
-  const [audience, setAudience] = useState<Audience>(phone ? 'movil' : 'pc');
+  /** Esta capacitación es solo la del computador. */
+  const audience = 'pc';
   const [tab, setTab] = useState<Tab>(params.get('term') ? 'glossary' : 'path');
   const [progress, setProgress] = useState<TrainingProgress>(loadProgress);
   const [glossaryQuery, setGlossaryQuery] = useState(() => params.get('term') ?? '');
@@ -75,7 +74,6 @@ export default function TrainingCenter() {
           onProgress={update}
           onBack={() => openModule(null)}
           onTerm={goToTerm}
-          phone={phone}
           extras={extras}
           onExtras={setExtras}
           focusLesson={focusLesson}
@@ -107,21 +105,6 @@ export default function TrainingCenter() {
       </header>
 
       <HelpSearch audience={audience} onPick={pickHelp} />
-
-      <div className="training-switch" role="tablist" aria-label="Dónde vas a usar el programa">
-        {([['pc', '💻 En el computador'], ['movil', '📱 En el celular']] as const).map(([value, label]) => (
-          <button
-            key={value}
-            type="button"
-            role="tab"
-            aria-selected={audience === value}
-            className={audience === value ? 'is-active' : ''}
-            onClick={() => setAudience(value)}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
 
       <div className="training-tabs" role="tablist">
         <button type="button" role="tab" aria-selected={tab === 'path'} className={tab === 'path' ? 'is-active' : ''} onClick={() => setTab('path')}>
@@ -156,10 +139,10 @@ export default function TrainingCenter() {
               );
             })}
           </ol>
-          <ProgressPanel audience={audience} progress={progress} extras={extras} onExtras={setExtras} phone={phone} />
+          <ProgressPanel audience={audience} progress={progress} extras={extras} onExtras={setExtras} />
           <div className="training-footer">
-            <Link to={phone ? '/workers' : '/settings'} state={phone ? undefined : { section: 'tutorial' }}>
-              {phone ? 'Volver al inicio' : 'Ver tutoriales de cada pantalla'}
+            <Link to="/settings" state={{ section: 'tutorial' }}>
+              Ver tutoriales de cada pantalla
             </Link>
             <button
               type="button"
@@ -194,7 +177,7 @@ function Glossary({ query, onQuery }: { query: string; onQuery: (value: string) 
           type="search"
           value={query}
           onChange={event => onQuery(event.target.value)}
-          placeholder="Buscar un término: variante, arqueo, kardex…"
+          placeholder="Buscar un término: variante, faltante, kardex…"
           aria-label="Buscar en el glosario"
         />
       </label>
@@ -225,13 +208,12 @@ interface ModuleViewProps {
   onProgress: (next: TrainingProgress) => void;
   onBack: () => void;
   onTerm: (termId: string) => void;
-  phone: boolean;
   extras: Extras;
   onExtras: (next: Extras | ((previous: Extras) => Extras)) => void;
   focusLesson?: number;
 }
 
-function ModuleView({ module, progress, onProgress, onBack, onTerm, phone, extras, onExtras, focusLesson }: ModuleViewProps) {
+function ModuleView({ module, progress, onProgress, onBack, onTerm, extras, onExtras, focusLesson }: ModuleViewProps) {
   const navigate = useNavigate();
   const { startTour } = useTour();
   const [speaking, setSpeaking] = useState<number | null>(null);
@@ -429,16 +411,14 @@ function ModuleView({ module, progress, onProgress, onBack, onTerm, phone, extra
         <h2>Practica</h2>
         <p>Lo que se practica se aprende. Abre la pantalla real y repite los pasos.</p>
         <div className="training-practice__actions">
-          {module.tourId && !phone && getTour(module.tourId) && (
+          {module.tourId && getTour(module.tourId) && (
             <button type="button" className="training-primary" onClick={() => void startTour(module.tourId!)}>
               ▶ Tutorial guiado sobre la pantalla
             </button>
           )}
-          {(module.audience === 'pc' || isMobileApp() || phone) && (
-            <button type="button" className="training-secondary" onClick={() => navigate(module.route)}>
-              Ir a la pantalla
-            </button>
-          )}
+          <button type="button" className="training-secondary" onClick={() => navigate(module.route)}>
+            Ir a la pantalla
+          </button>
         </div>
       </section>
 

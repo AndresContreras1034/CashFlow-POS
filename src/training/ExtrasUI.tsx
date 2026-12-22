@@ -229,8 +229,8 @@ function weekDots(days: string[], now: Date) {
   });
 }
 
-export function ProgressPanel({ audience, progress, extras, onExtras, phone }: {
-  audience: Audience; progress: TrainingProgress; extras: Extras; onExtras: (next: Extras) => void; phone: boolean;
+export function ProgressPanel({ audience, progress, extras, onExtras }: {
+  audience: Audience; progress: TrainingProgress; extras: Extras; onExtras: (next: Extras) => void;
 }) {
   const [reviewing, setReviewing] = useState(false);
   const [certificate, setCertificate] = useState(false);
@@ -290,7 +290,7 @@ export function ProgressPanel({ audience, progress, extras, onExtras, phone }: {
       </div>
 
       {reviewing && <ReviewSession audience={audience} extras={extras} onExtras={onExtras} onClose={() => setReviewing(false)} />}
-      {certificate && <Certificate audience={audience} progress={progress} extras={extras} onExtras={onExtras} canPrint={!phone} onClose={() => setCertificate(false)} />}
+      {certificate && <Certificate audience={audience} progress={progress} extras={extras} onExtras={onExtras} canPrint onClose={() => setCertificate(false)} />}
     </section>
   );
 }
@@ -338,7 +338,7 @@ function Certificate({ audience, progress, extras, onExtras, canPrint, onClose }
         <p>Se certifica que</p>
         <strong className="xr-cert__name">{extras.name.trim() || 'Escribe tu nombre'}</strong>
         <p>
-          completó la capacitación {audience === 'pc' ? 'del programa en el computador' : 'de la app del vendedor en el celular'},
+          completó la capacitación del programa en el computador,
           con {modules.length} módulos aprobados, un promedio de {average} % en las evaluaciones
           y el nivel <b>{level.name}</b>.
         </p>
@@ -369,7 +369,7 @@ export function HelpSearch({ audience, onPick, footer }: { audience: Audience; o
           type="search"
           value={query}
           onChange={event => setQuery(event.target.value)}
-          placeholder="¿Cómo hago…? Prueba: anular, arqueo, ruta"
+          placeholder="¿Cómo hago…? Prueba: anular, faltantes, Drive"
           aria-label="Buscar ayuda"
         />
       </label>

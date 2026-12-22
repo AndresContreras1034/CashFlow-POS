@@ -1119,7 +1119,7 @@ export const Settings: React.FC = () => {
             <section className="settings-section training-banner">
               <div>
                 <h3>🎓 Capacitación completa</h3>
-                <p>Lecciones con voz, simulaciones para practicar, evaluación por módulo y glosario, para el computador y el celular.</p>
+                <p>Lecciones con voz, simulaciones para practicar, evaluación por módulo y glosario sobre el programa del computador.</p>
               </div>
               <div className="training-banner__actions">
                 <button type="button" className="training-primary" onClick={() => navigate('/training')}>Abrir capacitación</button>
