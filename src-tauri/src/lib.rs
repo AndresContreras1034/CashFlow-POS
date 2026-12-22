@@ -15,6 +15,7 @@ use modules::audit::router::*;
 use modules::auth::router::*;
 use modules::backup::router::*;
 use modules::drive_sync::handlers::*;
+use modules::drive_sync::relay::handlers::*;
 use modules::billing::router::*;
 use modules::commercial_calendar::router::*;
 use modules::customers::router::*;
@@ -775,6 +776,17 @@ pub fn run() {
             drive_sync_set_remote,
             drive_sync_test_remote,
             drive_sync_clear_remote,
+            relay_status,
+            relay_save_url,
+            relay_test,
+            relay_enroll,
+            relay_set_mode,
+            relay_issue_code,
+            relay_phones,
+            relay_revoke_phone,
+            relay_rotate_keys,
+            relay_dismiss_epoch_alert,
+            relay_clear,
             get_backup_settings,
             get_backup_status,
             update_backup_settings,

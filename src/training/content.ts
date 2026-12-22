@@ -590,6 +590,17 @@ const BASE_MODULES: TrainingModule[] = [
         tip: 'Si lo que ves no es lo esperado, pulsa «Cancelar»: no se guarda nada.',
       },
       {
+        title: 'Relé en internet (alternativa a Drive)',
+        body: 'En Ajustes → Sincronización eliges por dónde viajan las jornadas: Google Drive (lo predeterminado), el relé en internet o los dos a la vez. Para el relé escribes su dirección (https), pulsas «Probar conexión» y registras este PC con el código de arranque, que solo se usa esa vez y no se guarda. Cada celular nuevo se da de alta con «Nuevo código de celular»: es de un solo uso y caduca en minutos, se muestra una vez y se escribe en el celular. Las jornadas llegan por la misma pantalla «Revisa antes de agregar»; si una llega por Drive y por el relé no se duplica. Si el relé pierde sus datos, está en memoria, su base está por caducar, no responde o llevas el 70 % de los sondeos del día, verás una alerta clara arriba.',
+        steps: [
+          'Entra a Ajustes → Sincronización y escribe la dirección del relé; pulsa «Probar conexión».',
+          'Escribe el código de arranque y pulsa «Registrar este PC»; luego borra ese código en el servidor.',
+          'Elige «Relé en internet» o «Drive y relé a la vez».',
+          'Pulsa «Nuevo código de celular», escribe el código en el celular del vendedor y revoca el celular si se pierde.',
+        ],
+        tip: 'Si el relé se reinicia o pierde datos, los celulares reenvían lo que no vieron confirmado y el PC vuelve a publicarles la agenda; pulsa «Entendido» cuando lo hayas revisado.',
+      },
+      {
         title: 'Firma y vincular celulares',
         body: 'Cada jornada llega firmada por el celular, y solo se aceptan las de celulares vinculados. La primera jornada de un celular nuevo muestra el botón «Vincular este celular» con su huella: confirma con el vendedor que es su celular y vincúlalo. Si el celular se reinstaló o llega con otra clave, no se acepta solo: aparece «Aceptar este celular». En la sección «Celulares vinculados» (dentro de Herramientas manuales) puedes ver los vinculados, revocar uno y marcar «Exigir firma en todas las jornadas».',
         tip: 'Acepta un celular con otra clave solo si sabes que es el del vendedor (por ejemplo, lo reinstaló). Si no lo esperabas, no lo aceptes.',

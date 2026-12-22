@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { getDriveStatus, isDriveActive, type DriveStatus } from '../../services/driveSync.service';
+import { getRelayStatus, type RelayAlert } from '../../services/relay.service';
 import '../backup/BackupStatusBadge.css';
 
 const EVERY_MS = 30_000;
@@ -15,9 +16,16 @@ const ago = (minutes: number): string => {
 /** Cuándo fue la última vez que el PC revisó o publicó en Drive. */
 export function SyncStatusBadge() {
   const [status, setStatus] = useState<DriveStatus | null>(null);
+  const [alerts, setAlerts] = useState<RelayAlert[]>([]);
   const navigate = useNavigate();
   useEffect(() => {
-    const load = () => void getDriveStatus().then(setStatus).catch(() => undefined);
+    const load = () => void getDriveStatus()
+      .then(next => {
+        setStatus(next);
+        if (next.relayActive) void getRelayStatus().then(relay => setAlerts(relay.alerts)).catch(() => undefined);
+        else setAlerts([]);
+      })
+      .catch(() => undefined);
     load();
     const timer = window.setInterval(load, EVERY_MS);
     return () => window.clearInterval(timer);
@@ -27,15 +35,17 @@ export function SyncStatusBadge() {
   const last = Math.max(0, ...[status.lastCheckAt, status.lastPublishAt].map(value => (value ? Date.parse(value) : 0)));
   const minutes = last ? Math.max(0, Math.floor((Date.now() - last) / 60_000)) : null;
   // El PC revisa cada 30 s: pasado un cuarto de hora algo no está bien.
-  const level = status.lastError || status.lastPublishError || minutes === null || minutes > 60
-    ? 'critical' : minutes > 15 ? 'notice' : 'ok';
+  const relayCritical = alerts.find(alert => alert.level === 'critical');
+  const relayWarning = alerts.find(alert => alert.level === 'warning');
+  const level = status.lastError || status.lastPublishError || relayCritical || minutes === null || minutes > 60
+    ? 'critical' : relayWarning || minutes > 15 ? 'notice' : 'ok';
 
   return (
     <button
       type="button"
       className={`backup-badge-btn backup-badge-btn--${level}`}
-      onClick={() => navigate('/workers')}
-      title={status.lastError ?? status.lastPublishError ?? 'Ir a Recepción de jornadas'}
+      onClick={() => navigate(status.relayActive && (relayCritical || relayWarning) ? '/settings' : '/workers', status.relayActive && (relayCritical || relayWarning) ? { state: { section: 'sync' } } : undefined)}
+      title={relayCritical?.message ?? relayWarning?.message ?? status.lastError ?? status.lastPublishError ?? 'Ir a Recepción de jornadas'}
     >
       <span className="backup-badge-dot" aria-hidden="true" />
       {minutes === null ? 'Sin sincronizar' : `Sincronizado ${ago(minutes)}`}
