@@ -1,13 +1,17 @@
-# CashFlow POS
+# CashFlow POS - Mobile
 
-[![Platform](https://img.shields.io/badge/platform-Windows-0078D4?style=for-the-badge&logo=windows&logoColor=white)](#)
+[![Platform](https://img.shields.io/badge/platform-Android-3DDC84?style=for-the-badge&logo=android&logoColor=white)](#)
 [![Frontend](https://img.shields.io/badge/frontend-React%20%2B%20TypeScript-3178C6?style=for-the-badge&logo=react&logoColor=white)](#technology-stack)
 [![Backend](https://img.shields.io/badge/backend-Rust%20%2B%20Tauri-24C8DB?style=for-the-badge&logo=rust&logoColor=white)](#technology-stack)
-[![Database](https://img.shields.io/badge/database-PostgreSQL-4169E1?style=for-the-badge&logo=postgresql&logoColor=white)](#technology-stack)
+[![Database](https://img.shields.io/badge/database-SQLite-003B57?style=for-the-badge&logo=sqlite&logoColor=white)](#technology-stack)
 
-CashFlow POS is a Windows desktop point-of-sale and business-management application for
-small retail operations. It combines a React and TypeScript frontend with a Rust/Tauri
-backend and PostgreSQL persistence.
+**CashFlow POS - Mobile (route sales)** is the Android app a field salesperson (or deliverer)
+uses on the route of a candy distributor: sell offline, register visits, send return reports to
+the office, follow the weekly agenda and mark deliveries. Everything is stored locally in SQLite
+and sent automatically as signed workday files, over Google Drive or the free relay. It is built
+with React and TypeScript on a Rust/Tauri shell. The desktop supervision app that receives the
+workdays lives on branch `desktop-dulceria`; a number of desktop modules in this code base are
+shared and are not part of the phone product.
 
 The repository is **source-available but proprietary**. It is publicly readable for
 inspection and evaluation, but it is not distributed under an OSI-approved open-source
