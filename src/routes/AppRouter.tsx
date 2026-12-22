@@ -29,6 +29,7 @@ const ProductDetail = React.lazy(() =>
   })),
 );
 const Suppliers = React.lazy(() => import('../pages/Suppliers/Suppliers'));
+const SupplierPurchases = React.lazy(() => import('../pages/SupplierPurchases/SupplierPurchases'));
 const Workers = React.lazy(() => import('../pages/Workers/Workers'));
 const Deliveries = React.lazy(() => import('../pages/Deliveries/Deliveries'));
 const Settings = React.lazy(() =>
@@ -73,6 +74,7 @@ export const AppRouter: React.FC = () => (
 
             {/* Proveedores */}
             <Route path="/suppliers" element={<Suppliers />} />
+            <Route path="/suppliers/purchases" element={<SupplierPurchases />} />
 
             {/* Trabajadores */}
             <Route path="/workers" element={<Workers />} />
