@@ -65,6 +65,47 @@ describe('avances', () => {
   });
 });
 
+describe('avances hostiles', () => {
+  const run = async (files: Record<string, string>) => {
+    clearReadCache();
+    memory.clear();
+    await exchangeAdvances(folderWith(files), 'a', [], { now: NOW, retryDelayMs: -1 });
+    return loadPeers(NOW.getTime());
+  };
+
+  it('descarta un avance con fecha futura, pero tolera unos minutos de reloj', async () => {
+    const future = new Date('2100-01-01T00:00:00Z');
+    expect(await run({ 'Avance_b.json': JSON.stringify(advance('b', [sale('local-1', null, 999)], future)) })).toEqual([]);
+    const slight = new Date(NOW.getTime() + 5 * 60_000);
+    expect(await run({ 'Avance_c.json': JSON.stringify(advance('c', [sale('local-1', null, 1)], slight)) })).toHaveLength(1);
+  });
+
+  it('peerSold no cuenta un avance futuro', () => {
+    const future = advance('b', [sale('local-1', null, 5)], new Date('2100-01-01T00:00:00Z'));
+    const counted = { applied: new Set<string>(), partial: new Set<string>(), unapplied: new Set<string>() };
+    expect(peerSold([future], counted, NOW.getTime()).size).toBe(0);
+  });
+
+  it('descarta cantidades absurdas, negativas o no numéricas', async () => {
+    const bad = (quantity: unknown) => JSON.stringify({ ...advance('b', []), sales: [{ key: 'k', shift_id: null, items: [{ barcode: 'a', quantity }] }] });
+    for (const quantity of [1e9, -3, 0, '5', 1.5, null]) {
+      expect(await run({ 'Avance_b.json': bad(quantity) })).toEqual([]);
+    }
+  });
+
+  it('el worker_id debe coincidir con el nombre del archivo', async () => {
+    expect(await run({ 'Avance_x.json': JSON.stringify(advance('b', [sale('local-1', null, 1)])) })).toEqual([]);
+  });
+
+  it('lo ya guardado se filtra al cargar', () => {
+    memory.set('cashflow.mobile.peerAdvances', JSON.stringify([
+      advance('b', [sale('k', null, 1)]), advance('c', [sale('k', null, 1)], new Date('2100-01-01T00:00:00Z')),
+      advance('d', [sale('k', null, 10 ** 9)]), { basura: true },
+    ]));
+    expect(loadPeers(NOW.getTime()).map(peer => peer.worker_id)).toEqual(['b']);
+  });
+});
+
 describe('avance ya publicado', () => {
   it('recuerda lo publicado y detecta una venta nueva', async () => {
     forgetPublishedAdvance();
