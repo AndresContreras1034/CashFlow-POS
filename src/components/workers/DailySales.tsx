@@ -4,17 +4,18 @@ import { save } from '@tauri-apps/plugin-dialog';
 import type { PaymentMethod } from '../../types';
 import type { WorkerProfile, WorkdayExport } from '../../types/workforce';
 import { useSettings } from '../../context/AppContext';
-import { loadWorkdayDay } from '../../services/fieldTeam.service';
+import { listRouteStores, loadWorkdayDay } from '../../services/fieldTeam.service';
 import { savePurchasePdf } from '../../services/purchases.service';
 import { errorMessage } from '../../utils/audit';
 import { dailyTotals } from '../../utils/dailySales';
 import { withCustomerData } from '../../utils/invoiceCustomers';
 import { formatMoney } from '../../utils/format';
 import { getWorkerRouteColor } from '../../utils/routes';
-import { clockTime, computeWorkdayStats, mergeByWorker, consolidate, formatDuration, formatPercent } from '../../utils/workday';
+import { clockTime, mergeByWorker, consolidate, formatDuration, formatPercent } from '../../utils/workday';
 import {
   collectWorkdayInvoices, type WorkdayInvoice,
 } from '../../utils/workdayInvoices';
+import { summarizeShift, type AssignedStore } from '../../utils/shiftSummary';
 import type { SyncState } from '../../utils/workdaySync';
 import { WorkdayRouteSummary } from './WorkdayRouteSummary';
 import './DailySales.css';
@@ -95,7 +96,14 @@ export function DailySales({ workers, workdays, state, view, onViewChange, onGoT
   const totals = useMemo(() => consolidate(dayWorkdays), [dayWorkdays]);
   const invoices = useMemo(() => collectWorkdayInvoices(dayWorkdays), [dayWorkdays]);
   const selected = worker ? dayWorkdays[0] ?? null : null;
-  const selectedStats = useMemo(() => selected ? computeWorkdayStats(selected) : null, [selected]);
+  const [stores, setStores] = useState<AssignedStore[]>([]);
+  useEffect(() => {
+    let current = true;
+    // Sin las tiendas solo faltan la ruta cumplida y algunas ubicaciones.
+    listRouteStores().then(loaded => { if (current) setStores(loaded); }, () => undefined);
+    return () => { current = false; };
+  }, []);
+  const summary = useMemo(() => selected ? summarizeShift(selected, stores) : null, [selected, stores]);
   const topProducts = totals.topProducts.slice(0, 5);
   const reasons = Object.entries(totals.noSaleReasons).sort((a, b) => b[1] - a[1]);
   const paid = METHODS.filter(method => totals.byMethod[method.id] > 0);
@@ -220,14 +228,23 @@ export function DailySales({ workers, workdays, state, view, onViewChange, onGoT
             </section>
           )}
 
-          {selected && selectedStats && (
+          {selected && summary && (
             <>
               <dl className="sales-shift">
                 <div><dt>Horario</dt><dd>{clockTime(selected.shift.opened_at)} – {clockTime(selected.shift.closed_at)}</dd></div>
-                <div><dt>En tiendas</dt><dd>{formatDuration(selectedStats.inStoreMs)}</dd></div>
-                <div><dt>En camino</dt><dd>{formatDuration(selectedStats.travelMs)}</dd></div>
-                <div><dt>Distancia aprox.</dt><dd>{selectedStats.distanceKm.toLocaleString('es-CO')} km</dd></div>
-                <div><dt>Ruta cumplida</dt><dd>{selectedStats.plan.planned > 0 ? `${selectedStats.plan.visitedPlanned} de ${selectedStats.plan.planned}` : '—'}</dd></div>
+                <div><dt>Tiendas visitadas</dt><dd>{summary.storesVisited}</dd></div>
+                {summary.timed ? (
+                  <>
+                    <div><dt>En tiendas</dt><dd>{formatDuration(summary.stats.inStoreMs)}</dd></div>
+                    <div><dt>En camino</dt><dd>{formatDuration(summary.stats.travelMs)}</dd></div>
+                  </>
+                ) : (
+                  <div title="De la llegada a una tienda hasta la llegada a la siguiente">
+                    <dt>Entre una tienda y otra</dt><dd>{summary.avgBetweenMs === null ? '—' : formatDuration(summary.avgBetweenMs)}</dd>
+                  </div>
+                )}
+                <div><dt>Distancia aprox.</dt><dd>{summary.distanceKm === null ? '—' : `${summary.distanceKm.toLocaleString('es-CO')} km`}</dd></div>
+                <div><dt>Ruta cumplida</dt><dd>{summary.route ? `${summary.route.visited} de ${summary.route.total}` : '—'}</dd></div>
               </dl>
               <WorkdayRouteSummary key={selected.shift.id} workday={selected} />
             </>

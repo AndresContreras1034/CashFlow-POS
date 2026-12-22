@@ -9,14 +9,17 @@ import { listRouteStores } from '../../services/fieldTeam.service';
 interface RouteStop {
   visit: WorkdayVisit;
   location: GeoPoint | null;
-  sale: WorkdaySale | undefined;
+  /** Una parada puede tener varias facturas. */
+  sales: WorkdaySale[];
   name: string;
   outcome: string;
   markerColor: string;
 }
 
-function getOutcome(visit: WorkdayVisit, sale: WorkdaySale | undefined): { label: string; color: string } {
-  if (sale) return { label: `Factura ${sale.invoice}`, color: '#15803d' };
+function getOutcome(visit: WorkdayVisit, sales: WorkdaySale[]): { label: string; color: string } {
+  if (sales.length > 0) {
+    return { label: sales.length === 1 ? `Factura ${sales[0].invoice}` : `${sales.length} facturas`, color: '#15803d' };
+  }
   if (visit.outcome === 'invoiced') return { label: 'Facturada', color: '#15803d' };
   if (visit.outcome === 'closed') return { label: 'Cerrada', color: '#d97706' };
   if (visit.outcome === 'not_found') return { label: 'No encontrada', color: '#64748b' };
@@ -32,13 +35,13 @@ function getStops(workday: WorkdayExport, known: ReadonlyMap<string, GeoPoint>):
     .sort((a, b) => a.sequence - b.sequence)
     .map(visit => {
       const plannedStop = workday.route?.stops.find(stop => stop.sequence === visit.planned_stop);
-      const sale = workday.sales.find(item => item.visit_id === visit.id && item.status === 'completed');
-      const outcome = getOutcome(visit, sale);
+      const sales = workday.sales.filter(item => item.visit_id === visit.id && item.status === 'completed');
+      const outcome = getOutcome(visit, sales);
       return {
         visit,
         // Sin coordenadas en la visita se usan las de la tienda guardada en el PC.
         location: visit.location ?? plannedStop?.location ?? known.get(visit.customer_key ?? '') ?? null,
-        sale,
+        sales,
         name: visit.customer_name ?? plannedStop?.customer_name ?? `Tienda ${visit.sequence}`,
         outcome: outcome.label,
         markerColor: outcome.color,
@@ -151,7 +154,7 @@ export function WorkdayRouteSummary({ workday }: { workday: WorkdayExport }) {
                 <span className="workers-route-stop-number" style={{ backgroundColor: stop.markerColor }}>{stop.visit.sequence}</span>
                 <span className="workers-route-stop-body">
                   <strong>{stop.name}</strong>
-                  <span>{stop.outcome}{stop.sale ? ` · ${formatMoney(stop.sale.total)}` : ''}</span>
+                  <span>{stop.outcome}{stop.sales.length > 0 ? ` · ${formatMoney(stop.sales.reduce((sum, sale) => sum + sale.total, 0))}` : ''}</span>
                   <small>{clockTime(stop.visit.arrived_at)}{stop.visit.departed_at ? `–${clockTime(stop.visit.departed_at)}` : ' · sin hora de salida'}</small>
                   {stop.visit.notes && <small>{stop.visit.notes}</small>}
                 </span>
