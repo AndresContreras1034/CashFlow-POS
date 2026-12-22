@@ -24,6 +24,7 @@ use modules::developer::router::*;
 use modules::field_team::handlers::*;
 use modules::inventory::router::*;
 use modules::licensing::router::*;
+use modules::payroll::handlers::*;
 use modules::reports::router::*;
 use modules::sales::router::*;
 use modules::settings::router::*;
@@ -370,8 +371,7 @@ pub fn run() {
     logging::init(developer_state.clone());
 
     tauri::Builder::default()
-        // =====================================================
-        // Plugins
+        // ==============================================        // Plugins
         // =====================================================
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
@@ -615,6 +615,15 @@ pub fn run() {
             set_sale_delivery,
             list_sales_for_delivery,
             get_weekly_deliveries,
+=======
+            get_payroll_settings,
+            save_payroll_settings,
+            list_payroll_profiles,
+            save_payroll_profile,
+            get_payroll_preview,
+            close_payroll,
+            list_payroll_settlements,
+            mark_payroll_paid,
             get_sale,
             list_sales,
             void_sale,

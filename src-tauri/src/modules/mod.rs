@@ -11,6 +11,7 @@ pub mod drive_sync;
 pub mod field_team;
 pub mod inventory;
 pub mod licensing;
+pub mod payroll;
 pub mod reports;
 pub mod sales;
 pub mod settings; // ← agregar esta línea
