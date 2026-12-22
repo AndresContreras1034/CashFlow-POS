@@ -1,3 +1,4 @@
+pub mod agenda;
 pub mod audit;
 pub mod auth;
 pub mod backup;
@@ -12,9 +13,11 @@ pub mod field_team;
 pub mod inventory;
 pub mod licensing;
 pub mod payroll;
+pub mod presentations;
 pub mod reports;
 pub mod returns;
 pub mod sales;
+pub mod seller_reports;
 pub mod settings; // ← agregar esta línea
 pub mod stocktake;
 pub mod suppliers;

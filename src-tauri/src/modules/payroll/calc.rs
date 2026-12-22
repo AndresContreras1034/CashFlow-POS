@@ -39,17 +39,6 @@ impl PeriodKind {
         }
     }
 
-    /// Días «comerciales» para prorratear: semana 7, quincena 15, mes 30.
-    /// El mes de 30 días es la costumbre comercial; así febrero y los meses de
-    /// 31 días no cambian el valor de un día de sueldo.
-    pub fn commercial_days(self) -> i32 {
-        match self {
-            Self::Weekly => 7,
-            Self::Biweekly => 15,
-            Self::Monthly => 30,
-        }
-    }
-
     pub fn label(self) -> &'static str {
         match self {
             Self::Weekly => "semanal",
@@ -94,16 +83,107 @@ fn month_end(on: NaiveDate) -> NaiveDate {
     next - Duration::days(1)
 }
 
-/// Fracción del sueldo que corresponde al período de pago:
-/// `días comerciales del período de pago / días comerciales del período del
-/// sueldo`. Mismo tipo → 1/1 (sueldo completo). Pago menor que el sueldo
-/// (sueldo mensual, pago quincenal) → prorrateo (15/30). Pago mayor que el
-/// sueldo (sueldo semanal, pago mensual) → varias veces (30/7).
-pub fn proration(salary_period: PeriodKind, pay_period: PeriodKind) -> (i32, i32) {
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ProrationMethod {
+    /// Días fijos por tipo de período (por defecto 7 / 15 / 30).
+    Commercial,
+    /// Días reales del calendario del período pagado.
+    Calendar,
+}
+
+impl ProrationMethod {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Commercial => "commercial",
+            Self::Calendar => "calendar",
+        }
+    }
+
+    pub fn parse(text: &str) -> Result<Self, AppError> {
+        match text {
+            "commercial" => Ok(Self::Commercial),
+            "calendar" => Ok(Self::Calendar),
+            _ => Err(AppError::validation(
+                "El método de prorrateo debe ser días comerciales o días reales del calendario",
+            )),
+        }
+    }
+}
+
+/// Configuración del prorrateo. Se guarda dentro de cada liquidación cerrada.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ProrationConfig {
+    pub method: ProrationMethod,
+    pub weekly: i32,
+    pub biweekly: i32,
+    pub monthly: i32,
+}
+
+impl Default for ProrationConfig {
+    fn default() -> Self {
+        Self {
+            method: ProrationMethod::Commercial,
+            weekly: 7,
+            biweekly: 15,
+            monthly: 30,
+        }
+    }
+}
+
+impl ProrationConfig {
+    pub fn days(&self, kind: PeriodKind) -> i32 {
+        match kind {
+            PeriodKind::Weekly => self.weekly,
+            PeriodKind::Biweekly => self.biweekly,
+            PeriodKind::Monthly => self.monthly,
+        }
+    }
+
+    pub fn validate(&self) -> Result<(), AppError> {
+        for (label, days) in [
+            ("semana", self.weekly),
+            ("quincena", self.biweekly),
+            ("mes", self.monthly),
+        ] {
+            if !(1..=366).contains(&days) {
+                return Err(AppError::Validation(format!(
+                    "Los días comerciales de la {label} deben estar entre 1 y 366"
+                )));
+            }
+        }
+        Ok(())
+    }
+}
+
+/// Fracción del sueldo que corresponde al período pagado `start..=end`.
+///
+/// Mismo tipo de período → 1/1 (sueldo completo, sin importar cuántos días
+/// tenga el mes). Distinto tipo:
+/// - Comerciales: `días del período de pago / días del período del sueldo`,
+///   con los días configurados (7/15/30 por defecto).
+/// - Calendario: `días reales del período pagado / días reales del período del
+///   sueldo que contiene el primer día del pago` (p. ej. sueldo mensual pagado
+///   del 16 al 31 de diciembre = 16/31).
+pub fn proration(
+    salary_period: PeriodKind,
+    pay_period: PeriodKind,
+    config: &ProrationConfig,
+    start: NaiveDate,
+    end: NaiveDate,
+) -> (i32, i32) {
     if salary_period == pay_period {
-        (1, 1)
-    } else {
-        (pay_period.commercial_days(), salary_period.commercial_days())
+        return (1, 1);
+    }
+    match config.method {
+        ProrationMethod::Commercial => (config.days(pay_period), config.days(salary_period)),
+        ProrationMethod::Calendar => {
+            let (s, e) = period_bounds(salary_period, start);
+            (
+                ((end - start).num_days() + 1) as i32,
+                ((e - s).num_days() + 1) as i32,
+            )
+        }
     }
 }
 
@@ -144,7 +224,11 @@ pub struct LineInput {
     pub base_salary: i64,
     pub salary_period: PeriodKind,
     pub pay_period: PeriodKind,
-    /// Suma de las ventas entregadas y no anuladas, según la base elegida.
+    /// Primer y último día del período que se paga.
+    pub period_start: NaiveDate,
+    pub period_end: NaiveDate,
+    pub proration: ProrationConfig,
+    /// Suma de las ventas completadas (no anuladas) atribuidas a la persona.
     pub sales_total: i64,
     pub returns_total: i64,
     pub receives_commission: bool,
@@ -164,7 +248,13 @@ pub struct LineResult {
 }
 
 pub fn compute_line(input: &LineInput) -> LineResult {
-    let (num, den) = proration(input.salary_period, input.pay_period);
+    let (num, den) = proration(
+        input.salary_period,
+        input.pay_period,
+        &input.proration,
+        input.period_start,
+        input.period_end,
+    );
     let base_amount = prorated_salary(input.base_salary, num, den, input.decimals);
     // Las devoluciones restan de la base; si superan las ventas, la base es 0
     // (la comisión nunca es negativa: no se le cobra a la persona).
@@ -196,7 +286,7 @@ pub fn percent_text(bps: i32) -> String {
 }
 
 /// La fórmula con los números usados, para guardarla en la liquidación.
-pub fn formula_text(input: &LineInput, result: &LineResult, basis_label: &str) -> String {
+pub fn formula_text(input: &LineInput, result: &LineResult) -> String {
     let m = |v: i64| format_money(v, input.decimals);
     let salary = if result.proration_num == result.proration_den {
         format!(
@@ -206,21 +296,25 @@ pub fn formula_text(input: &LineInput, result: &LineResult, basis_label: &str) -
             m(result.base_amount)
         )
     } else {
+        let days = match input.proration.method {
+            ProrationMethod::Commercial => "días comerciales",
+            ProrationMethod::Calendar => "días reales del calendario",
+        };
         format!(
-            "Sueldo base {} ({}) × {}/{} días comerciales del pago {} = {}",
+            "Sueldo base {} ({}) × {}/{} {} del pago {} = {}",
             m(input.base_salary),
             input.salary_period.label(),
             result.proration_num,
             result.proration_den,
+            days,
             input.pay_period.label(),
             m(result.base_amount)
         )
     };
     let commission = if input.receives_commission {
         format!(
-            "comisión {} % × ({} {} − devoluciones {}) = {}",
+            "comisión {} % × (ventas {} − devoluciones registradas en el período {}, sin bajar de 0) = {}",
             percent_text(input.commission_bps),
-            basis_label,
             m(input.sales_total),
             m(input.returns_total),
             m(result.commission_amount)
@@ -244,6 +338,9 @@ mod tests {
             base_salary: base,
             salary_period: PeriodKind::Monthly,
             pay_period: PeriodKind::Monthly,
+            period_start: d("2026-11-01"),
+            period_end: d("2026-11-30"),
+            proration: ProrationConfig::default(),
             sales_total: sales,
             returns_total: 0,
             receives_commission: true,
@@ -313,6 +410,57 @@ mod tests {
     }
 
     #[test]
+    fn prorrateo_comercial_ajustable_y_calendario() {
+        // Sueldo mensual $ 1.500.000 pagado por quincena.
+        let mut q = input(150_000_000, 0);
+        q.pay_period = PeriodKind::Biweekly;
+        q.period_start = d("2026-11-01");
+        q.period_end = d("2026-11-15");
+        // Por defecto 15/30 → $ 750.000.
+        assert_eq!(compute_line(&q).base_amount, 75_000_000);
+        // Mes comercial de 31 días: 15/31 de $ 1.500.000 = 725.806,45 → 725.806 (COP).
+        q.proration.monthly = 31;
+        let r = compute_line(&q);
+        assert_eq!((r.proration_num, r.proration_den, r.base_amount), (15, 31, 72_580_600));
+        // Quincena de 14 días sobre mes de 28: sigue siendo la mitad.
+        q.proration = ProrationConfig { method: ProrationMethod::Commercial, weekly: 7, biweekly: 14, monthly: 28 };
+        assert_eq!(compute_line(&q).base_amount, 75_000_000);
+
+        // Calendario: segunda quincena de diciembre = 16/31.
+        q.proration = ProrationConfig { method: ProrationMethod::Calendar, ..ProrationConfig::default() };
+        q.period_start = d("2026-12-16");
+        q.period_end = d("2026-12-31");
+        let r = compute_line(&q);
+        assert_eq!((r.proration_num, r.proration_den), (16, 31));
+        assert_eq!(r.base_amount, 77_419_400); // 1.500.000 × 16/31 = 774.193,55 → 774.194 pesos
+        // Febrero 2027: del 1 al 15 son 15/28.
+        q.period_start = d("2027-02-01");
+        q.period_end = d("2027-02-15");
+        let r = compute_line(&q);
+        assert_eq!((r.proration_num, r.proration_den), (15, 28));
+        // Mismo tipo siempre es el sueldo completo, con cualquier método.
+        let mut m = input(150_000_000, 0);
+        m.proration.method = ProrationMethod::Calendar;
+        m.period_start = d("2027-02-01");
+        m.period_end = d("2027-02-28");
+        assert_eq!(compute_line(&m).base_amount, 150_000_000);
+        // Sueldo semanal pagado por mes de 30 días (calendario): 30/7.
+        let mut w = input(10_000_000, 0);
+        w.salary_period = PeriodKind::Weekly;
+        w.proration.method = ProrationMethod::Calendar;
+        w.period_start = d("2026-11-01");
+        w.period_end = d("2026-11-30");
+        let r = compute_line(&w);
+        assert_eq!((r.proration_num, r.proration_den), (30, 7));
+        let f = formula_text(&w, &r);
+        assert!(f.contains("días reales del calendario"), "{f}");
+        assert!(ProrationConfig { weekly: 0, ..ProrationConfig::default() }.validate().is_err());
+        assert!(ProrationConfig { monthly: 367, ..ProrationConfig::default() }.validate().is_err());
+        assert!(ProrationConfig::default().validate().is_ok());
+        assert!(ProrationMethod::parse("otro").is_err());
+    }
+
+    #[test]
     fn devoluciones_restan_y_no_dejan_comision_negativa() {
         let mut r = input(0, 100_000_000);
         r.returns_total = 40_000_000;
@@ -340,7 +488,7 @@ mod tests {
         assert_eq!(percent_text(200), "2");
         assert_eq!(percent_text(5), "0,05");
         let i = input(150_000_000, 100_000_000);
-        let f = formula_text(&i, &compute_line(&i), "ventas");
+        let f = formula_text(&i, &compute_line(&i));
         assert!(f.contains("1,5 %") && f.contains("devoluciones"), "{f}");
     }
 }

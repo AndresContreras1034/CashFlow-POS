@@ -5,14 +5,15 @@ import { PayrollView } from './Payroll';
 
 const line = (over: Partial<PayrollLine> = {}): PayrollLine => ({
   worker_id: 'w1', name: 'Ana Pérez', role: 'Vendedor de ruta', is_active: true, configured: true,
-  base_salary: 75_000_000, salary_period: 'monthly', proration_num: 15, proration_den: 30, base_amount: 75_000_000,
+  base_salary: 75_000_000, salary_period: 'monthly', proration_num: 15, proration_den: 30, proration_method: 'commercial', base_amount: 75_000_000,
   sales_count: 3, sales_total: 100_000_000, returns_total: 0, commission_base: 100_000_000, receives_commission: true,
   commission_bps: 150, own_commission: false, commission_amount: 1_500_000, total_pay: 76_500_000, pending_workdays: 0,
   formula: 'f', settlement: null, ...over,
 });
 const preview = (lines: PayrollLine[]): PayrollPreview => ({
   period_kind: 'biweekly', period_start: '2026-11-01', period_end: '2026-11-15', today: '2026-11-20', in_progress: false,
-  currency_decimals: 0, default_commission_bps: 150, commission_basis: 'total', lines,
+  currency_decimals: 0, default_commission_bps: 150, proration: { method: 'commercial', weekly: 7, biweekly: 15, monthly: 30 },
+  unattributed_count: 0, unattributed_total: 0, lines,
 });
 
 describe('pestaña Pago al personal', () => {

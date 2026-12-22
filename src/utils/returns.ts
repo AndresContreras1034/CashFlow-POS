@@ -41,7 +41,7 @@ export const deliveryLabel = (row: Pick<SaleReturn, 'route_id' | 'deliverer_id' 
 
 export const CSV_HEADERS = [
   'Devolución', 'Fecha', 'Venta', 'Cliente', 'Entregador', 'Ruta (id)', 'Motivo', 'Nota',
-  'Estado', 'Unidades', 'Valor', 'IVA incluido',
+  'Estado', 'Unidades', 'Valor',
 ];
 
 export function returnsToCsv(rows: SaleReturn[], decimals: number): string {
@@ -57,7 +57,6 @@ export function returnsToCsv(rows: SaleReturn[], decimals: number): string {
     STATUS_LABELS[row.status],
     row.total_units,
     formatCsvAmount(row.total_value, decimals),
-    formatCsvAmount(row.total_tax, decimals),
   ]);
   return toCsv(CSV_HEADERS, body);
 }

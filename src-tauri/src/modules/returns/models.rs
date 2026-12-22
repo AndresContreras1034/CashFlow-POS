@@ -1,7 +1,6 @@
 use chrono::{DateTime, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
-use uuid::Uuid;
 
 use super::dto::ReturnTotals;
 
@@ -51,8 +50,8 @@ pub struct SaleReturn {
     pub sale_id: i32,
     pub customer_id: Option<i32>,
     pub customer_name: Option<String>,
-    pub route_id: Option<Uuid>,
-    pub deliverer_id: Option<Uuid>,
+    pub route_id: Option<i32>,
+    pub deliverer_id: Option<i32>,
     pub deliverer_name: Option<String>,
     pub return_date: NaiveDate,
     pub reason_code: String,

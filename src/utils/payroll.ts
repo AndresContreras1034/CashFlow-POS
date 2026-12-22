@@ -1,8 +1,22 @@
 import { formatCsvAmount, toCsv, type CsvCell } from './csv';
+import { formatMoney } from './format';
 import { addDays } from './workdaySync';
 
 export type PeriodKind = 'weekly' | 'biweekly' | 'monthly';
-export type CommissionBasis = 'total' | 'net_of_tax';
+export type ProrationMethod = 'commercial' | 'calendar';
+
+export const PRORATION_METHOD_LABELS: Record<ProrationMethod, string> = {
+  commercial: 'Días comerciales fijos',
+  calendar: 'Días reales del calendario',
+};
+
+/** Días configurados por tipo de período (método «comerciales»). */
+export interface ProrationConfig {
+  method: ProrationMethod;
+  weekly: number;
+  biweekly: number;
+  monthly: number;
+}
 
 export const PERIOD_LABELS: Record<PeriodKind, string> = {
   weekly: 'Semanal', biweekly: 'Quincenal', monthly: 'Mensual',
@@ -11,7 +25,20 @@ export const PERIOD_LABELS: Record<PeriodKind, string> = {
 export interface PayrollSettings {
   period_kind: PeriodKind;
   default_commission_bps: number;
-  commission_basis: CommissionBasis;
+  proration_method: ProrationMethod;
+  days_weekly: number;
+  days_biweekly: number;
+  days_monthly: number;
+}
+
+/** Resultado de probar el prorrateo con un sueldo de ejemplo. */
+export interface ProrationPreview {
+  period_start: string;
+  period_end: string;
+  proration_num: number;
+  proration_den: number;
+  amount: number;
+  currency_decimals: number;
 }
 
 export interface PayrollProfile {
@@ -43,12 +70,14 @@ export interface Settlement {
   returns_total: number;
   commission_base: number;
   receives_commission: boolean;
-  commission_basis: CommissionBasis;
   commission_bps: number;
   commission_amount: number;
   total_pay: number;
   formula: string;
   warnings: string[];
+  /** Configuración del prorrateo usada al cerrar (no cambia después). */
+  proration_method: ProrationMethod;
+  proration_config: ProrationConfig;
   closed_by: string | null;
   closed_at: string;
   paid_on: string | null;
@@ -65,6 +94,7 @@ export interface PayrollLine {
   salary_period: PeriodKind;
   proration_num: number;
   proration_den: number;
+  proration_method: ProrationMethod;
   base_amount: number;
   sales_count: number;
   sales_total: number;
@@ -88,7 +118,10 @@ export interface PayrollPreview {
   in_progress: boolean;
   currency_decimals: number;
   default_commission_bps: number;
-  commission_basis: CommissionBasis;
+  proration: ProrationConfig;
+  /** Ventas completadas del período que no se atribuyen a nadie del equipo (no entran en ninguna comisión). */
+  unattributed_count: number;
+  unattributed_total: number;
   lines: PayrollLine[];
 }
 
@@ -146,8 +179,9 @@ export function payrollNotices(preview: PayrollPreview, missing: Record<string, 
       notices.push(`${line.name}: faltan ${days.length} ${days.length === 1 ? 'jornada' : 'jornadas'} por importar (${list}${days.length > 6 ? '…' : ''}). La cifra es parcial.`);
     }
   }
-  if (preview.lines.some(line => line.returns_total === 0 && !line.settlement)) {
-    notices.push('Las devoluciones aún no se descuentan: el módulo de devoluciones no está conectado a este cálculo.');
+  if (preview.unattributed_count > 0) {
+    const money = formatMoney(preview.unattributed_total, undefined, preview.currency_decimals);
+    notices.push(`${preview.unattributed_count} ${preview.unattributed_count === 1 ? 'venta' : 'ventas'} del período por ${money} no tienen trabajador asignado (hechas en esta computadora, entregas o personas fuera del equipo): no entran en ninguna comisión.`);
   }
   return notices;
 }

@@ -416,6 +416,15 @@ pub async fn delete_route(pool: &PgPool, route_id: i32) -> Result<(), AppError> 
             "La ruta tiene {used} venta(s) asignada(s); desactívala en vez de borrarla"
         )));
     }
+    let returned: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM sale_returns WHERE route_id = $1")
+        .bind(route_id)
+        .fetch_one(&mut *tx)
+        .await?;
+    if returned > 0 {
+        return Err(AppError::conflict(&format!(
+            "La ruta tiene {returned} devolución(es) registrada(s); desactívala en vez de borrarla"
+        )));
+    }
     sqlx::query("DELETE FROM delivery_routes WHERE id = $1")
         .bind(route_id)
         .execute(&mut *tx)

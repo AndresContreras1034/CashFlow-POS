@@ -28,7 +28,9 @@ import {
   deliveryLabel,
   returnsToCsv,
 } from '../../utils/returns';
+import { countPendingSellerReturnReports } from '../../services/sellerReports.service';
 import { NewReturnModal } from './NewReturnModal';
+import { SellerReportsPanel } from './SellerReportsPanel';
 import { ReturnDetailModal } from './ReturnDetailModal';
 import './Returns.css';
 
@@ -53,8 +55,8 @@ const EMPTY_FILTER: Applied = {
 const toFilter = (applied: Applied): ReturnFilter => ({
   date_from: applied.dateFrom || undefined,
   date_to: applied.dateTo || undefined,
-  route_id: applied.routeId || undefined,
-  deliverer_id: applied.delivererId || undefined,
+  route_id: applied.routeId ? Number(applied.routeId) : undefined,
+  deliverer_id: applied.delivererId ? Number(applied.delivererId) : undefined,
   reason_code: applied.reason || undefined,
   status: applied.status || undefined,
 });
@@ -75,6 +77,8 @@ export default function Returns() {
   const [exporting, setExporting] = useState<'csv' | 'pdf' | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const request = useRef(0);
+  const [tab, setTab] = useState<'devoluciones' | 'informes'>('devoluciones');
+  const [pendingReports, setPendingReports] = useState(0);
 
   useEffect(() => {
     listRoutesForReturns().then(setRoutes).catch(cause => setError(errorMessage(cause)));
@@ -92,6 +96,24 @@ export default function Returns() {
   }, [applied, page, reload]);
 
   const refresh = useCallback(() => setReload(value => value + 1), []);
+
+  useEffect(() => {
+    countPendingSellerReturnReports().then(setPendingReports).catch(() => setPendingReports(0));
+  }, []);
+
+  const tabsBar = (
+    <div className="returns-tabs" role="tablist" aria-label="Secciones de devoluciones">
+      <button type="button" role="tab" className="returns-tab" aria-selected={tab === 'devoluciones'}
+        onClick={() => setTab('devoluciones')}>Devoluciones</button>
+      <button type="button" role="tab" className="returns-tab" aria-selected={tab === 'informes'}
+        onClick={() => setTab('informes')}>
+        Informes de vendedores
+        {pendingReports > 0 && (
+          <span className="returns-tab-count" aria-label={`${pendingReports} pendientes`}>{pendingReports}</span>
+        )}
+      </button>
+    </div>
+  );
 
   const rangeInvalid = !!draft.dateFrom && !!draft.dateTo && draft.dateFrom > draft.dateTo;
 
@@ -167,6 +189,16 @@ export default function Returns() {
   const hasFilters = JSON.stringify(applied) !== JSON.stringify(EMPTY_FILTER);
   const totals = result?.totals;
 
+  if (tab === 'informes') {
+    return (
+      <div className="returns-page">
+        <header className="returns-header"><h1>Devoluciones</h1></header>
+        {tabsBar}
+        <SellerReportsPanel onPendingChange={setPendingReports} onReturnCreated={refresh} />
+      </div>
+    );
+  }
+
   return (
     <div className="returns-page">
       <header className="returns-header">
@@ -186,6 +218,7 @@ export default function Returns() {
         </div>
       </header>
 
+      {tabsBar}
       {error && <div className="returns-error" role="alert">{error}</div>}
       {notice && <div className="returns-ok" role="status">{notice}</div>}
 
@@ -251,7 +284,6 @@ export default function Returns() {
           <div><span>Devoluciones confirmadas</span><strong>{totals.count}</strong></div>
           <div><span>Unidades</span><strong>{totals.units}</strong></div>
           <div><span>Valor devuelto</span><strong>{formatMoney(totals.value)}</strong></div>
-          <div><span>IVA incluido</span><strong>{formatMoney(totals.tax)}</strong></div>
         </div>
       )}
 

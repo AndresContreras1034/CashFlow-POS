@@ -1,4 +1,5 @@
 import type { WorkerProfile } from '../types/workforce';
+import { cargarExtras, partirDireccion } from './municipios';
 
 /** Parada de ruta: un cliente activo, con su vendedor encargado. */
 export interface RouteStore {
@@ -17,11 +18,17 @@ export const UNASSIGNED_COLOR = '#64748b';
 export const getWorkerRouteColor = (_worker: WorkerProfile, index: number): string =>
   COLORS[Math.max(index, 0) % COLORS.length];
 
-/** El municipio es lo que va después de la última coma de la dirección. */
-export function municipalityOf(address: string | null): string {
-  const parts = (address ?? '').split(',').map(part => part.trim()).filter(Boolean);
-  return parts.length > 1 ? parts[parts.length - 1] : 'Sin municipio';
+/**
+ * El municipio es el último tramo de la dirección (sin departamento ni país). Si es uno conocido
+ * se devuelve con su nombre canónico, así «melgar » y «Melgar» agrupan igual; los datos no se tocan.
+ */
+export function municipalityOf(address: string | null, extras: readonly string[] = cargarExtras()): string {
+  const { municipio } = partirDireccion(address, extras);
+  if (municipio) return municipio;
+  return SIN_MUNICIPIO;
 }
+
+export const SIN_MUNICIPIO = 'Sin municipio';
 
 export const storesOf = (stores: RouteStore[], workerId: string): RouteStore[] =>
   stores.filter(store => store.workerId === workerId);

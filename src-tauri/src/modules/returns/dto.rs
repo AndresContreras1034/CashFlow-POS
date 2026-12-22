@@ -16,11 +16,11 @@ pub struct CreateReturnDto {
     /// Obligatoria: un doble clic o un reintento devuelven la misma devolución.
     pub idempotency_key: Uuid,
     pub sale_id: i32,
-    /// Sin llave foránea hasta integrar la migración 061 (rutas).
+    /// Ruta y entregador reales (módulo de entregas); llaves foráneas desde la migración 065.
     #[serde(default)]
-    pub route_id: Option<Uuid>,
+    pub route_id: Option<i32>,
     #[serde(default)]
-    pub deliverer_id: Option<Uuid>,
+    pub deliverer_id: Option<i32>,
     #[serde(default)]
     pub deliverer_name: Option<String>,
     pub return_date: NaiveDate,
@@ -43,8 +43,8 @@ pub struct VoidReturnDto {
 pub struct ReturnFilterDto {
     pub date_from: Option<NaiveDate>,
     pub date_to: Option<NaiveDate>,
-    pub route_id: Option<Uuid>,
-    pub deliverer_id: Option<Uuid>,
+    pub route_id: Option<i32>,
+    pub deliverer_id: Option<i32>,
     pub reason_code: Option<ReturnReason>,
     pub sale_id: Option<i32>,
     /// `confirmed` | `voided`; sin valor, ambas.
@@ -65,7 +65,7 @@ pub struct ReturnTotals {
 /// Resultado de `devoluciones_del_periodo`, pensado para la nómina.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct DevolucionesDelPeriodo {
-    pub persona: Uuid,
+    pub persona: i32,
     pub desde: NaiveDate,
     pub hasta: NaiveDate,
     /// Valor devuelto en centésimas, IVA incluido (mismo criterio que el total de la venta).

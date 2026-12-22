@@ -38,7 +38,9 @@ pub async fn set_delivery_route_driver(
     route_id: i32,
     driver_id: Option<i32>,
 ) -> Result<(), String> {
-    service::set_route_driver(&pool, route_id, driver_id).await.map_err(|e| e.to_string())
+    service::set_route_driver(&pool, route_id, driver_id).await.map_err(|e| e.to_string())?;
+    crate::modules::drive_sync::publish::publish_soon(&pool, "agenda");
+    Ok(())
 }
 
 #[tauri::command]
@@ -47,7 +49,9 @@ pub async fn set_delivery_route_stops(
     route_id: i32,
     customer_ids: Vec<i32>,
 ) -> Result<(), String> {
-    service::set_route_stops(&pool, route_id, customer_ids).await.map_err(|e| e.to_string())
+    service::set_route_stops(&pool, route_id, customer_ids).await.map_err(|e| e.to_string())?;
+    crate::modules::drive_sync::publish::publish_soon(&pool, "agenda");
+    Ok(())
 }
 
 #[tauri::command]
@@ -64,7 +68,9 @@ pub async fn set_sale_delivery(
 ) -> Result<(), String> {
     service::set_sale_delivery(&pool, sale_id, delivery_date, route_id)
         .await
-        .map_err(|e| e.to_string())
+        .map_err(|e| e.to_string())?;
+    crate::modules::drive_sync::publish::publish_soon(&pool, "agenda");
+    Ok(())
 }
 
 #[tauri::command]
