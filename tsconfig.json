@@ -21,6 +21,6 @@
     "noFallthroughCasesInSwitch": true
   },
   "include": ["src"],
-  "exclude": ["src/tour_viejo_backup"],
+  "exclude": ["src/tour_viejo_backup", "src/demo/equipoDemo.ts", "src/demo/semanaDemo.ts"],
   "references": [{ "path": "./tsconfig.node.json" }]
 }
