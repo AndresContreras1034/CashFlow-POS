@@ -1,4 +1,4 @@
-import { TRAINING_MODULES, type Audience } from './content';
+import { TRAINING_MODULES } from './content';
 import { GLOSSARY } from './glossary';
 import { SCENARIOS } from './scenarios';
 
@@ -58,13 +58,12 @@ function scoreOf(words: string[], title: string, body: string): number {
   return found >= Math.ceil(words.length / 2) ? score : 0;
 }
 
-export function searchHelp(query: string, audience: Audience, limit = 8): HelpResult[] {
+export function searchHelp(query: string, limit = 8): HelpResult[] {
   const words = tokens(query);
   if (words.length === 0) return [];
   const results: HelpResult[] = [];
 
   for (const module of TRAINING_MODULES) {
-    if (module.audience !== audience) continue;
     module.lessons.forEach((lesson, index) => {
       const body = [lesson.body, ...(lesson.steps ?? []), lesson.tip ?? '', module.title].join(' ');
       const score = scoreOf(words, lesson.title, body);
@@ -79,7 +78,7 @@ export function searchHelp(query: string, audience: Audience, limit = 8): HelpRe
 
   for (const scenario of SCENARIOS) {
     const module = TRAINING_MODULES.find(item => item.id === scenario.moduleId);
-    if (!module || module.audience !== audience) continue;
+    if (!module) continue;
     const score = scoreOf(words, scenario.title, scenario.situation);
     if (score > 0) {
       results.push({

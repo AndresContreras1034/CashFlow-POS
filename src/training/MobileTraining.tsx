@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { modulesFor, type TrainingModule } from './content';
+import { TRAINING_MODULES, type TrainingModule } from './content';
 import type { Extras } from './extras';
 import { HelpSearch, ModuleChallenges, ProgressPanel } from './ExtrasUI';
 import { guideFor, shotUrl } from './guides';
@@ -35,7 +35,7 @@ interface HomeProps {
 }
 
 export function MobileTrainingHome({ progress, onOpen, glossary, showGlossary, onTab, extras, onExtras, onHelp }: HomeProps) {
-  const modules = modulesFor('movil');
+  const modules = TRAINING_MODULES;
   const done = completedCount(progress, modules.map(module => module.id));
   const total = Math.round(
     modules.reduce((sum, module) => sum + modulePercent(progress, module.id, module.lessons.length), 0) / modules.length,
@@ -58,7 +58,7 @@ export function MobileTrainingHome({ progress, onOpen, glossary, showGlossary, o
         )}
       </header>
 
-      <HelpSearch audience="movil" onPick={onHelp} />
+      <HelpSearch onPick={onHelp} />
 
       <div className="mt-tabs" role="tablist">
         <button type="button" role="tab" aria-selected={!showGlossary} onClick={() => onTab('path')}><Icon name="cap" /> Módulos</button>
@@ -90,7 +90,7 @@ export function MobileTrainingHome({ progress, onOpen, glossary, showGlossary, o
         </ol>
       )}
 
-      {!showGlossary && <ProgressPanel audience="movil" progress={progress} extras={extras} onExtras={onExtras} phone />}
+      {!showGlossary && <ProgressPanel progress={progress} extras={extras} onExtras={onExtras} phone />}
 
       <Link className="mt-home" to="/workers">Volver al inicio</Link>
     </div>

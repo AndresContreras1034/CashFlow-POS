@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { TOURS } from '../tour/tours';
-import { TRAINING_MODULES, modulesFor } from './content';
+import { TRAINING_MODULES } from './content';
 import { GLOSSARY, glossaryById, searchGlossary } from './glossary';
 import { lessonScript, pickSpanishVoice } from './narration';
 import {
@@ -8,9 +7,15 @@ import {
 } from './progress';
 
 describe('contenido de la capacitación', () => {
-  it('cubre escritorio y celular', () => {
-    expect(modulesFor('pc').length).toBeGreaterThanOrEqual(8);
-    expect(modulesFor('movil').length).toBeGreaterThanOrEqual(5);
+  it('solo tiene módulos del celular', () => {
+    expect(TRAINING_MODULES.length).toBeGreaterThanOrEqual(5);
+    for (const module of TRAINING_MODULES) expect(module.id.startsWith('movil-'), module.id).toBe(true);
+  });
+
+  it('no menciona carpetas de Drive ni contenido del computador', () => {
+    const text = JSON.stringify([TRAINING_MODULES, GLOSSARY]).toLowerCase();
+    expect(text).not.toMatch(/selector de carpeta|elige(s)? la carpeta|carpeta de sincronizaci|elegir carpeta/);
+    expect(text).not.toMatch(/arqueo|kardex|informe z/);
   });
 
   it('tiene ids únicos y cada módulo con lecciones y evaluación', () => {
@@ -32,12 +37,9 @@ describe('contenido de la capacitación', () => {
     }
   });
 
-  it('solo enlaza términos del glosario y tutoriales que existen', () => {
-    const tourIds = new Set(TOURS.map(tour => tour.id));
+  it('solo enlaza términos del glosario que existen', () => {
     for (const module of TRAINING_MODULES) {
       for (const term of module.terms) expect(glossaryById(term), `${module.id} → ${term}`).toBeDefined();
-      if (module.tourId) expect(tourIds.has(module.tourId), `${module.id} → ${module.tourId}`).toBe(true);
-      if (module.audience === 'movil') expect(module.tourId).toBeUndefined();
     }
   });
 
@@ -49,7 +51,7 @@ describe('contenido de la capacitación', () => {
 
 describe('glosario', () => {
   it('busca sin importar tildes ni mayúsculas y ordena alfabéticamente', () => {
-    expect(searchGlossary('ANULACION').map(term => term.id)).toContain('anulacion');
+    expect(searchGlossary('SINCRONIZACION').map(term => term.id)).toContain('sincronizacion');
     const names = searchGlossary('').map(term => term.term);
     expect(names).toEqual([...names].sort((a, b) => a.localeCompare(b, 'es')));
   });

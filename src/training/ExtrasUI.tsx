@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { modulesFor, type Audience } from './content';
+import { TRAINING_MODULES } from './content';
 import {
   applyAnswer, canCertify, computeBadges, computeXp, currentStreak, dayKey, levelFor, loadExtras, saveExtras,
   type Extras,
@@ -154,8 +154,8 @@ export function ModuleChallenges({ moduleId, extras, onExtras }: { moduleId: str
 /* ------------------------------------------------- Repaso de errores */
 
 /** Todo lo que conviene repasar: preguntas falladas y retos que no salieron perfectos. */
-export function reviewQueue(extras: Extras, audience: Audience, limit = 8): string[] {
-  const modules = new Set(modulesFor(audience).map(module => module.id));
+export function reviewQueue(extras: Extras, limit = 8): string[] {
+  const modules = new Set(TRAINING_MODULES.map(module => module.id));
   const missed = extras.missed.filter(id => modules.has(id.split('#')[0])).map(id => `q:${id}`);
   const failed = SCENARIOS
     .filter(item => modules.has(item.moduleId))
@@ -164,10 +164,10 @@ export function reviewQueue(extras: Extras, audience: Audience, limit = 8): stri
   return [...missed, ...failed].slice(0, limit);
 }
 
-export function ReviewSession({ audience, extras, onExtras, onClose }: {
-  audience: Audience; extras: Extras; onExtras: (next: Extras) => void; onClose: () => void;
+export function ReviewSession({ extras, onExtras, onClose }: {
+  extras: Extras; onExtras: (next: Extras) => void; onClose: () => void;
 }) {
-  const [queue] = useState(() => shuffled(reviewQueue(extras, audience)));
+  const [queue] = useState(() => shuffled(reviewQueue(extras)));
   const [position, setPosition] = useState(0);
   const [fixed, setFixed] = useState(0);
   const [latest, setLatest] = useState(extras);
@@ -229,8 +229,8 @@ function weekDots(days: string[], now: Date) {
   });
 }
 
-export function ProgressPanel({ audience, progress, extras, onExtras, phone }: {
-  audience: Audience; progress: TrainingProgress; extras: Extras; onExtras: (next: Extras) => void; phone: boolean;
+export function ProgressPanel({ progress, extras, onExtras, phone }: {
+  progress: TrainingProgress; extras: Extras; onExtras: (next: Extras) => void; phone: boolean;
 }) {
   const [reviewing, setReviewing] = useState(false);
   const [certificate, setCertificate] = useState(false);
@@ -239,12 +239,12 @@ export function ProgressPanel({ audience, progress, extras, onExtras, phone }: {
   const xp = computeXp(progress, sims, extras);
   const level = levelFor(xp);
   const streak = currentStreak(extras.days, now);
-  const badges = computeBadges({ audience, progress, sims, extras, now });
+  const badges = computeBadges({ progress, sims, extras, now });
   const earned = badges.filter(badge => badge.earned).length;
-  const pending = reviewQueue(extras, audience, 99).length;
-  const ids = modulesFor(audience).map(module => module.id);
+  const pending = reviewQueue(extras, 99).length;
+  const ids = TRAINING_MODULES.map(module => module.id);
   const left = ids.filter(id => !isModuleDone(progress, id)).length;
-  const ready = canCertify(audience, progress);
+  const ready = canCertify(progress);
 
   return (
     <section className="xr-panel" aria-label="Tus logros">
@@ -289,16 +289,16 @@ export function ProgressPanel({ audience, progress, extras, onExtras, phone }: {
         </button>
       </div>
 
-      {reviewing && <ReviewSession audience={audience} extras={extras} onExtras={onExtras} onClose={() => setReviewing(false)} />}
-      {certificate && <Certificate audience={audience} progress={progress} extras={extras} onExtras={onExtras} canPrint={!phone} onClose={() => setCertificate(false)} />}
+      {reviewing && <ReviewSession extras={extras} onExtras={onExtras} onClose={() => setReviewing(false)} />}
+      {certificate && <Certificate progress={progress} extras={extras} onExtras={onExtras} canPrint={!phone} onClose={() => setCertificate(false)} />}
     </section>
   );
 }
 
-function Certificate({ audience, progress, extras, onExtras, canPrint, onClose }: {
-  audience: Audience; progress: TrainingProgress; extras: Extras; onExtras: (next: Extras) => void; canPrint: boolean; onClose: () => void;
+function Certificate({ progress, extras, onExtras, canPrint, onClose }: {
+  progress: TrainingProgress; extras: Extras; onExtras: (next: Extras) => void; canPrint: boolean; onClose: () => void;
 }) {
-  const modules = modulesFor(audience);
+  const modules = TRAINING_MODULES;
   const scores = modules.map(module => progress[module.id]?.score ?? 0);
   const average = Math.round(scores.reduce((sum, value) => sum + value, 0) / Math.max(scores.length, 1));
   const minutes = modules.reduce((sum, module) => sum + module.minutes, 0);
@@ -338,7 +338,7 @@ function Certificate({ audience, progress, extras, onExtras, canPrint, onClose }
         <p>Se certifica que</p>
         <strong className="xr-cert__name">{extras.name.trim() || 'Escribe tu nombre'}</strong>
         <p>
-          completó la capacitación {audience === 'pc' ? 'del programa en el computador' : 'de la app del vendedor en el celular'},
+          completó la capacitación de la app del vendedor en el celular,
           con {modules.length} módulos aprobados, un promedio de {average} % en las evaluaciones
           y el nivel <b>{level.name}</b>.
         </p>
@@ -356,9 +356,9 @@ function Certificate({ audience, progress, extras, onExtras, canPrint, onClose }
 
 const KIND_LABEL = { lesson: 'Lección', term: 'Glosario', challenge: 'Reto' } as const;
 
-export function HelpSearch({ audience, onPick, footer }: { audience: Audience; onPick: (result: HelpResult) => void; footer?: ReactNode }) {
+export function HelpSearch({ onPick, footer }: { onPick: (result: HelpResult) => void; footer?: ReactNode }) {
   const [query, setQuery] = useState('');
-  const results = useMemo(() => searchHelp(query, audience), [query, audience]);
+  const results = useMemo(() => searchHelp(query), [query]);
   const searching = query.trim().length > 1;
 
   return (

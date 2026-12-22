@@ -1,4 +1,4 @@
-import { modulesFor, type Audience } from './content';
+import { TRAINING_MODULES } from './content';
 import { PASS_SCORE, isModuleDone, type TrainingProgress } from './progress';
 import type { Verdict } from './scenarios';
 import type { SimProgress } from './simulation/simProgress';
@@ -184,15 +184,14 @@ export interface Badge {
 }
 
 export interface BadgeContext {
-  audience: Audience;
   progress: TrainingProgress;
   sims: SimProgress;
   extras: Extras;
   now?: Date;
 }
 
-export function computeBadges({ audience, progress, sims, extras, now }: BadgeContext): Badge[] {
-  const ids = modulesFor(audience).map(module => module.id);
+export function computeBadges({ progress, sims, extras, now }: BadgeContext): Badge[] {
+  const ids = TRAINING_MODULES.map(module => module.id);
   const mine = Object.entries(progress).filter(([id]) => ids.includes(id)).map(([, item]) => item);
   const verdicts = Object.entries(extras.challenges).filter(([id]) => !id.startsWith('q:'));
   const bests = verdicts.filter(([, verdict]) => verdict === 'best').length;
@@ -202,7 +201,7 @@ export function computeBadges({ audience, progress, sims, extras, now }: BadgeCo
     { id: 'primer-paso', title: 'Primer paso', detail: 'Marca tu primera lección como entendida.', earned: mine.some(item => item.lessons.length > 0) },
     { id: 'aprobado', title: 'Módulo aprobado', detail: 'Completa tu primer módulo.', earned: mine.some(item => item.completedAt) },
     { id: 'sin-errores', title: 'Sin errores', detail: 'Saca 100 % en una evaluación.', earned: mine.some(item => item.score === 100) },
-    { id: 'manos-a-la-obra', title: 'Manos a la obra', detail: 'Termina una práctica en la pantalla simulada.', earned: Object.values(sims).some(mark => mark.practiced) },
+    { id: 'manos-a-la-obra', title: 'Manos a la obra', detail: 'Termina una práctica en un recorrido de la app.', earned: Object.values(sims).some(mark => mark.practiced) },
     { id: 'buen-criterio', title: 'Buen criterio', detail: 'Acierta 5 retos de situaciones reales.', earned: bests >= 5 },
     { id: 'constante', title: 'Constante', detail: 'Practica 3 días seguidos.', earned: streak >= 3 },
     { id: 'repaso', title: 'De los errores se aprende', detail: 'Repasa y acierta todas tus preguntas falladas.', earned: everything && extras.missed.length === 0 },
@@ -227,7 +226,7 @@ export function longestStreak(days: string[]): number {
 }
 
 /** ¿Puede recibir el certificado de este recorrido? */
-export function canCertify(audience: Audience, progress: TrainingProgress): boolean {
-  const ids = modulesFor(audience).map(module => module.id);
+export function canCertify(progress: TrainingProgress): boolean {
+  const ids = TRAINING_MODULES.map(module => module.id);
   return ids.length > 0 && ids.every(id => isModuleDone(progress, id));
 }
