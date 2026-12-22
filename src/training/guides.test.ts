@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { modulesFor } from './content';
+import { TRAINING_MODULES } from './content';
 import { GUIDES, SHOT_HEIGHT, SHOT_WIDTH, guideFor, hits, shotUrl } from './guides';
 
 const files = Object.keys(import.meta.glob('../../public/capacitacion/pantallas/*.jpg'));
 
 describe('recorridos del celular', () => {
   it('cada módulo del celular tiene el suyo', () => {
-    for (const module of modulesFor('movil')) expect(guideFor(module.id).length, module.id).toBeGreaterThan(0);
+    for (const module of TRAINING_MODULES) expect(guideFor(module.id).length, module.id).toBeGreaterThan(0);
   });
 
   it('las imágenes existen y las zonas caen dentro de ellas', () => {

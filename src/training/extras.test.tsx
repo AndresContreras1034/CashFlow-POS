@@ -1,7 +1,7 @@
 import { renderToString } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
 import { describe, expect, it } from 'vitest';
-import { TRAINING_MODULES, modulesFor } from './content';
+import { TRAINING_MODULES } from './content';
 import {
   applyAnswer, canCertify, computeBadges, computeXp, currentStreak, emptyExtras, levelFor, longestStreak,
   recordActivity, recordChallenge, recordQuizResult,
@@ -36,11 +36,11 @@ describe('retos de situaciones', () => {
   });
 
   it('convierte una pregunta de la evaluación en reto', () => {
-    const challenge = quizChallenge('pc-caja', 0);
+    const challenge = quizChallenge('movil-cierre', 0);
     expect(challenge?.options.filter(option => option.verdict === 'best')).toHaveLength(1);
-    expect(challengeById('q:pc-caja#0')?.situation).toBe(challenge?.situation);
-    expect(challengeById('q:pc-caja#99')).toBeUndefined();
-    expect(challengeById('rt-pc-arqueo')?.moduleId).toBe('pc-caja');
+    expect(challengeById('q:movil-cierre#0')?.situation).toBe(challenge?.situation);
+    expect(challengeById('q:movil-cierre#99')).toBeUndefined();
+    expect(challengeById('rt-mv-apagado')?.moduleId).toBe('movil-cierre');
   });
 });
 
@@ -60,29 +60,29 @@ describe('racha, puntos y niveles', () => {
   });
 
   it('guarda el mejor resultado de un reto y nunca lo empeora', () => {
-    let extras = recordChallenge(emptyExtras(), 'rt-pc-arqueo', 'best');
-    extras = recordChallenge(extras, 'rt-pc-arqueo', 'bad');
-    expect(extras.challenges['rt-pc-arqueo']).toBe('best');
-    extras = recordChallenge(extras, 'rt-pc-caja', 'ok');
-    expect(extras.challenges['rt-pc-caja']).toBe('ok');
+    let extras = recordChallenge(emptyExtras(), 'rt-mv-apagado', 'best');
+    extras = recordChallenge(extras, 'rt-mv-apagado', 'bad');
+    expect(extras.challenges['rt-mv-apagado']).toBe('best');
+    extras = recordChallenge(extras, 'rt-mv-sin-senal', 'ok');
+    expect(extras.challenges['rt-mv-sin-senal']).toBe('ok');
   });
 
   it('las preguntas falladas quedan para repasar hasta acertarlas', () => {
-    let extras = recordQuizResult(emptyExtras(), 'pc-caja', [0, 1], []);
-    expect(extras.missed).toEqual(['pc-caja#0', 'pc-caja#1']);
-    extras = applyAnswer(extras, 'q:pc-caja#0', 'bad');
-    expect(extras.missed).toContain('pc-caja#0');
-    extras = applyAnswer(extras, 'q:pc-caja#0', 'best');
-    expect(extras.missed).toEqual(['pc-caja#1']);
-    extras = recordQuizResult(extras, 'pc-caja', [], [1]);
+    let extras = recordQuizResult(emptyExtras(), 'movil-cierre', [0, 1], []);
+    expect(extras.missed).toEqual(['movil-cierre#0', 'movil-cierre#1']);
+    extras = applyAnswer(extras, 'q:movil-cierre#0', 'bad');
+    expect(extras.missed).toContain('movil-cierre#0');
+    extras = applyAnswer(extras, 'q:movil-cierre#0', 'best');
+    expect(extras.missed).toEqual(['movil-cierre#1']);
+    extras = recordQuizResult(extras, 'movil-cierre', [], [1]);
     expect(extras.missed).toEqual([]);
   });
 
   it('calcula los puntos y el nivel', () => {
-    const progress: TrainingProgress = { 'pc-caja': { lessons: [0, 1, 2, 3], score: 100, completedAt: '2026-12-21' } };
-    const extras = recordChallenge(emptyExtras(), 'rt-pc-arqueo', 'best');
-    const xp = computeXp(progress, { 'sim-pc-caja': { watched: true, practiced: true } }, extras);
-    expect(xp).toBe(4 * 10 + 40 + 20 + 30 + 15 + 30 + 25);
+    const progress: TrainingProgress = { 'movil-cierre': { lessons: [0, 1, 2, 3, 4], score: 100, completedAt: '2026-12-21' } };
+    const extras = recordChallenge(emptyExtras(), 'rt-mv-apagado', 'best');
+    const xp = computeXp(progress, { 'guia-movil-cierre': { watched: true, practiced: true } }, extras);
+    expect(xp).toBe(5 * 10 + 40 + 20 + 30 + 15 + 30 + 25);
     expect(levelFor(0).name).toBe('Aprendiz');
     expect(levelFor(120).name).toBe('Practicante');
     expect(levelFor(5000)).toMatchObject({ name: 'Maestro', toNext: null, percent: 100 });
@@ -90,35 +90,35 @@ describe('racha, puntos y niveles', () => {
   });
 
   it('otorga insignias y el certificado solo con todos los módulos', () => {
-    const ids = modulesFor('movil').map(module => module.id);
+    const ids = TRAINING_MODULES.map(module => module.id);
     const done = (id: string): [string, ModuleProgress] => [id, { lessons: [0, 1], score: 100, completedAt: '2026-12-21' }];
     const partial: TrainingProgress = Object.fromEntries([done(ids[0])]);
-    const badges = computeBadges({ audience: 'movil', progress: partial, sims: {}, extras: emptyExtras(), now: at('2026-12-21') });
+    const badges = computeBadges({ progress: partial, sims: {}, extras: emptyExtras(), now: at('2026-12-21') });
     expect(badges.find(badge => badge.id === 'aprobado')?.earned).toBe(true);
     expect(badges.find(badge => badge.id === 'graduado')?.earned).toBe(false);
-    expect(canCertify('movil', partial)).toBe(false);
+    expect(canCertify(partial)).toBe(false);
     const all: TrainingProgress = Object.fromEntries(ids.map(done));
-    expect(canCertify('movil', all)).toBe(true);
-    expect(canCertify('pc', all)).toBe(false);
+    expect(canCertify(all)).toBe(true);
   });
 });
 
 describe('buscador de ayuda', () => {
   it('encuentra la lección sin importar tildes ni mayúsculas', () => {
-    const results = searchHelp('¿Cómo ANULO una venta?', 'pc');
+    const results = searchHelp('¿Cómo RESTAURO mi RESPALDO?');
     expect(results.length).toBeGreaterThan(0);
-    expect(results[0].moduleId).toBe('pc-historial');
+    expect(results[0].moduleId).toBe('movil-cierre');
   });
 
-  it('separa lo del celular de lo del computador', () => {
-    expect(searchHelp('jornada', 'movil').every(result => result.kind === 'term' || result.moduleId?.startsWith('movil-'))).toBe(true);
-    expect(searchHelp('arqueo', 'movil').filter(result => result.kind !== 'term')).toEqual([]);
+  it('todo lo que encuentra es del celular y no hay nada del computador', () => {
+    expect(searchHelp('jornada').every(result => result.kind === 'term' || result.moduleId?.startsWith('movil-'))).toBe(true);
+    expect(searchHelp('arqueo')).toEqual([]);
+    expect(searchHelp('kardex')).toEqual([]);
   });
 
   it('no devuelve nada con búsquedas vacías o solo palabras de relleno', () => {
-    expect(searchHelp('', 'pc')).toEqual([]);
-    expect(searchHelp('como hago para', 'pc')).toEqual([]);
-    expect(searchHelp('zzzzqqq', 'pc')).toEqual([]);
+    expect(searchHelp('')).toEqual([]);
+    expect(searchHelp('como hago para')).toEqual([]);
+    expect(searchHelp('zzzzqqq')).toEqual([]);
   });
 });
 
@@ -133,7 +133,7 @@ describe('pantallas nuevas', () => {
   });
 
   it('el panel muestra nivel, racha, insignias y certificado bloqueado', () => {
-    const html = wrap(<ProgressPanel audience="pc" progress={{}} extras={emptyExtras()} onExtras={() => undefined} phone={false} />);
+    const html = wrap(<ProgressPanel progress={{}} extras={emptyExtras()} onExtras={() => undefined} phone={false} />);
     expect(html).toContain('Aprendiz');
     expect(html).toContain('Empieza tu racha hoy');
     expect(html).toContain('Insignias');
@@ -142,20 +142,19 @@ describe('pantallas nuevas', () => {
   });
 
   it('el módulo trae retos de la vida real y el buscador', () => {
-    const module = wrap(<TrainingCenter />, '/training?m=pc-caja');
+    const module = wrap(<TrainingCenter />, '/training?m=movil-cierre');
     expect(module).toContain('Retos de la vida real');
     expect(module).toContain('¿Qué harías?');
     expect(wrap(<TrainingCenter />)).toContain('Buscar ayuda');
   });
 
-  it('la cola de repaso mezcla preguntas falladas y retos por mejorar, solo de su recorrido', () => {
-    const extras = { ...emptyExtras(), missed: ['pc-caja#0', 'movil-vender#0'], challenges: { 'rt-pc-arqueo': 'ok' as const, 'rt-pc-domicilio': 'best' as const } };
-    expect(reviewQueue(extras, 'pc')).toEqual(['q:pc-caja#0', 'rt-pc-arqueo']);
-    expect(reviewQueue(extras, 'movil')).toEqual(['q:movil-vender#0']);
+  it('la cola de repaso mezcla preguntas falladas y retos por mejorar, todo del celular', () => {
+    const extras = { ...emptyExtras(), missed: ['movil-cierre#0', 'movil-vender#0'], challenges: { 'rt-mv-apagado': 'ok' as const, 'rt-mv-celular-nuevo': 'best' as const } };
+    expect(reviewQueue(extras)).toEqual(['q:movil-cierre#0', 'q:movil-vender#0', 'rt-mv-apagado']);
   });
 
   it('el buscador se pinta y el repaso vacío dice que está al día', () => {
-    expect(wrap(<HelpSearch audience="pc" onPick={() => undefined} />)).toContain('¿Cómo hago');
+    expect(wrap(<HelpSearch onPick={() => undefined} />)).toContain('¿Cómo hago');
     expect(typeof ReviewSession).toBe('function');
   });
 });

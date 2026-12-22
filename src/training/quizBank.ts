@@ -5,178 +5,66 @@ import type { QuizQuestion } from './content';
  * para que el avance guardado (preguntas falladas) siga apuntando a la misma pregunta.
  */
 export const EXTRA_QUESTIONS: Record<string, QuizQuestion[]> = {
-  'pc-inicio': [
-    {
-      question: 'Cambias los decimales de la moneda con ventas ya hechas. ¿Qué pasa con los importes guardados?',
-      options: ['Se recalculan todos', 'No cambian: solo cambia cómo se muestran', 'Se borran'],
-      answer: 1,
-      why: 'Cambiar la moneda o los decimales no modifica los importes ya guardados.',
-    },
-    {
-      question: '¿Para qué sirve crear un usuario por cada persona de la caja?',
-      options: ['Para que cada uno entre con su rol y su PIN', 'Para ahorrar licencias', 'Para imprimir más tickets'],
-      answer: 0,
-      why: 'Cada usuario tiene su rol y su PIN, y eso permite saber quién hizo cada cosa.',
-    },
-  ],
-  'pc-inventario': [
-    {
-      question: 'Tu producto no tiene tallas ni colores. ¿Cuántas variantes necesita?',
-      options: ['Ninguna', 'Una', 'Una por cada cliente'],
-      answer: 1,
-      why: 'Lo que se vende es la variante: si no hay opciones, crea una sola.',
-    },
-    {
-      question: '¿La búsqueda del inventario mira solo la página que se ve?',
-      options: ['Sí, solo la visible', 'No, mira todo el inventario', 'Solo mira el código de barras'],
-      answer: 1,
-      why: 'La búsqueda recorre todo el inventario, por nombre, marca, SKU o código.',
-    },
-  ],
-  'pc-stock': [
-    {
-      question: 'Si el stock de un producto no cuadra, ¿dónde buscas la explicación?',
-      options: ['En el kardex', 'En el glosario', 'En la pantalla de clientes'],
-      answer: 0,
-      why: 'El kardex guarda cada entrada, salida, venta y ajuste, con fecha, motivo y quién lo hizo.',
-    },
-    {
-      question: '¿Cuál acción deja el stock en un valor exacto?',
-      options: ['Entrada', 'Salida', 'Ajuste'],
-      answer: 2,
-      why: 'Ajuste deja el stock en el valor que escribes; entrada suma y salida resta.',
-    },
-  ],
-  'pc-ventas': [
-    {
-      question: '¿Qué tecla confirma la venta?',
-      options: ['F2', 'F4', 'F9'],
-      answer: 2,
-      why: 'F9 confirma la venta; F2 va al escáner y F4 al efectivo recibido.',
-    },
-    {
-      question: 'En una venta de cortesía, ¿qué es obligatorio?',
-      options: ['Escribir el motivo', 'Elegir un cliente', 'Cobrar al menos $1'],
-      answer: 0,
-      why: 'El total queda en $0 y el motivo es obligatorio: así se sabe por qué se regaló.',
-    },
-    {
-      question: '¿Cuándo se puede confirmar una venta?',
-      options: ['Cuando hay un producto en el carrito', 'Cuando los pagos cubren exactamente el total', 'Cuando el turno está cerrado'],
-      answer: 1,
-      why: 'Los pagos deben cubrir el total para poder confirmar.',
-    },
-  ],
-  'pc-historial': [
-    {
-      question: '¿Cómo sale una reimpresión del ticket?',
-      options: ['Marcada como COPIA', 'Igual al original', 'Sin total'],
-      answer: 0,
-      why: 'La reimpresión se marca como COPIA para no confundirla con el ticket original.',
-    },
-    {
-      question: '¿Se puede deshacer una anulación?',
-      options: ['Sí, en el mismo día', 'No', 'Solo con permiso de un cliente'],
-      answer: 1,
-      why: 'Anular o devolver no se puede deshacer: por eso conviene revisar el número y el total antes.',
-    },
-  ],
-  'pc-caja': [
-    {
-      question: '¿Qué se compara en el arqueo?',
-      options: ['El efectivo contado y el esperado', 'Las ventas de hoy y las de ayer', 'El inventario y las deudas'],
-      answer: 0,
-      why: 'El sistema compara el efectivo que contaste con el que esperaba y genera el Informe Z con la diferencia.',
-    },
-    {
-      question: '¿Cuándo conviene contar el efectivo?',
-      options: ['Después de ver lo que espera el sistema', 'Antes de ver lo que espera el sistema', 'No hace falta contarlo'],
-      answer: 1,
-      why: 'Contar primero hace que el arqueo sea honesto.',
-    },
-  ],
-  'pc-clientes': [
-    {
-      question: '¿Qué pasa si asignas un cliente a una venta?',
-      options: ['Quedan guardadas sus compras', 'Se le cobra un recargo', 'La venta se anula'],
-      answer: 0,
-      why: 'Al asociar un cliente a una venta, queda guardada su historia de compras.',
-    },
-    {
-      question: '¿Qué filtran las tarjetas «Vencido» y «Próximo a vencer»?',
-      options: ['Los clientes', 'Las deudas', 'Los productos'],
-      answer: 1,
-      why: 'Filtran la lista de deudas con un clic.',
-    },
-  ],
-  'pc-proveedores': [
-    {
-      question: 'Un proveedor puede tener prioridad…',
-      options: ['Normal, preferido o urgente', 'Solo alta o baja', 'No tiene prioridad'],
-      answer: 0,
-      why: 'La prioridad puede ser normal, preferido o urgente.',
-    },
-    {
-      question: '¿Qué puedes hacer desde cada tarjeta de «Para llamar»?',
-      options: ['Llamar, escribir y copiar el pedido armado', 'Solo imprimir', 'Solo ver el saldo'],
-      answer: 0,
-      why: 'Puedes llamar, escribir por WhatsApp o correo y copiar el pedido ya armado.',
-    },
-  ],
-  'pc-reportes': [
-    {
-      question: '¿Qué pestaña muestra a quién le debes y qué vence pronto?',
-      options: ['Resumen', 'Inventario', 'Obligaciones'],
-      answer: 2,
-      why: 'Obligaciones muestra a quién le debes y qué vence pronto.',
-    },
-    {
-      question: '¿Para qué sirve el botón «Solo errores» de la auditoría?',
-      options: ['Para borrar errores', 'Para detectar problemas', 'Para corregir ventas'],
-      answer: 1,
-      why: 'Filtra los eventos que fallaron para que encuentres problemas más rápido.',
-    },
-  ],
-  'pc-trabajadores': [
-    {
-      question: '¿Qué le asignas a cada vendedor para su ruta?',
-      options: ['Sus tiendas', 'Su turno de caja', 'Su licencia'],
-      answer: 0,
-      why: 'Asignas las tiendas de su recorrido en su perfil.',
-    },
-    {
-      question: '¿Qué entrega el vendedor al cerrar su jornada?',
-      options: ['Un archivo', 'Una llamada', 'El celular'],
-      answer: 0,
-      why: 'Entrega un archivo con sus ventas, visitas y facturas del día, que tú importas.',
-    },
-  ],
   'movil-inicio': [
     {
       question: '¿Cuántas pestañas tiene la app del vendedor?',
       options: ['Tres', 'Seis', 'Diez'],
       answer: 1,
-      why: 'Inicio, Vender, Inventario, Historial, Visitas y Jornada.',
+      why: 'Inicio, Vender, Inventario, Historial, Visitas y Hoy.',
     },
     {
       question: '¿Qué escribes la primera vez que abres la app?',
       options: ['Tu nombre completo, como lo tiene tu administrador', 'Un apodo', 'El nombre de una tienda'],
       answer: 0,
-      why: 'Con tu nombre se reconocen tus ventas, informes y tiendas.',
+      why: 'Con tu nombre se reconocen tus ventas, informes y tiendas; el ID se asigna solo.',
+    },
+    {
+      question: '¿De cuántos números es tu PIN?',
+      options: ['Cuatro', 'Seis', 'Ocho'],
+      answer: 0,
+      why: 'El PIN son cuatro números que solo tú sabes.',
+    },
+    {
+      question: 'Olvidaste tu PIN. ¿Qué haces?',
+      options: [
+        'Desinstalas la app',
+        'Le pides al administrador que lo autorice y tocas «Olvidé mi PIN: ya lo autorizó el administrador»',
+        'Pruebas números hasta acertar',
+      ],
+      answer: 1,
+      why: 'Con tu celular conectado a Drive, el administrador autoriza el cambio y tú creas un PIN nuevo. También puedes cargar tu archivo de configuración.',
+    },
+    {
+      question: 'Fallaste el PIN cinco veces seguidas. ¿Qué pasa?',
+      options: ['Se borran tus ventas', 'Debes esperar 30 segundos', 'La app se desinstala'],
+      answer: 1,
+      why: 'Después de cinco errores la app te hace esperar 30 segundos antes de dejarte intentar de nuevo. No se borra nada.',
     },
   ],
   'movil-vender': [
     {
       question: 'Si la venta es de paso, ¿qué tocas?',
-      options: ['Vender sin cliente', 'Crear tienda', 'Cerrar jornada'],
+      options: ['Vender sin cliente', 'Crear tienda', 'Guardar respaldo'],
       answer: 0,
       why: '«Vender sin cliente» registra la venta sin ligarla a una tienda de tu ruta.',
     },
     {
-      question: '¿Qué pasa con un producto agotado?',
-      options: ['Se vende con stock negativo', 'Aparece bloqueado', 'Se oculta para siempre'],
+      question: '¿Qué pasa si intentas vender más de lo que dice el sistema?',
+      options: ['Se vende sin avisar', 'La app te avisa y te pregunta antes de confirmar', 'Es imposible venderlo'],
       answer: 1,
-      why: 'Los productos agotados aparecen bloqueados: no se pueden vender.',
+      why: 'El stock del celular puede estar desactualizado, así que la app te advierte y tú decides si vendes así.',
+    },
+    {
+      question: '¿Cómo marcas que ya saliste de una tienda?',
+      options: ['Tocando «Ya salí» en la lista de tiendas', 'No hace falta marcarlo', 'Cerrando la app'],
+      answer: 0,
+      why: 'Al escoger la tienda queda tu llegada; con «Ya salí» queda tu salida y el resultado de la visita.',
+    },
+    {
+      question: 'Total $18.500 y la tienda te da $20.000 en efectivo. ¿Quién calcula el vuelto?',
+      options: ['Tú, de cabeza', 'La app, cuando escribes lo recibido', 'El administrador después'],
+      answer: 1,
+      why: 'Al escribir el efectivo recibido (o tocar un billete), la app muestra el vuelto: $1.500.',
     },
   ],
   'movil-inventario': [
@@ -192,6 +80,12 @@ export const EXTRA_QUESTIONS: Record<string, QuizQuestion[]> = {
       answer: 1,
       why: 'El celular no tiene costos: solo ves el valor de venta.',
     },
+    {
+      question: 'El administrador publicó un inventario nuevo. ¿Cómo te llega?',
+      options: ['Solo si tú pides un archivo', 'La app lo baja sola al sincronizar', 'Tienes que reinstalar la app'],
+      answer: 1,
+      why: 'Con el celular conectado, la sincronización baja el inventario nuevo sin que hagas nada.',
+    },
   ],
   'movil-visitas': [
     {
@@ -204,21 +98,41 @@ export const EXTRA_QUESTIONS: Record<string, QuizQuestion[]> = {
       question: '¿Cómo creas una tienda nueva?',
       options: ['Desde Visitas con «+ Crear tienda»', 'Desde Inventario', 'No se puede en el celular'],
       answer: 0,
-      why: 'Se crea desde Visitas con nombre, dirección, municipio y ubicación.',
+      why: 'Se crea desde Visitas con nombre, dirección, municipio y ubicación en el mapa.',
     },
   ],
   'movil-cierre': [
     {
-      question: '¿Cuándo cierras la jornada?',
-      options: ['Al abrir la app', 'Cuando ya no vas a vender más', 'Después de cada venta'],
-      answer: 1,
-      why: 'Cierra el día cuando termines de vender y visitar.',
+      question: '¿Qué significa «Se envía solo» en la pestaña Hoy?',
+      options: [
+        'Que cada venta y visita le llega al administrador sin que tengas que cerrar nada',
+        'Que debes enviar el archivo por WhatsApp cada noche',
+        'Que la app se apaga sola',
+      ],
+      answer: 0,
+      why: 'Con conexión directa, la sincronización envía tus ventas y visitas por sí sola.',
     },
     {
-      question: '¿Qué te dice la pestaña Jornada antes de cerrar?',
-      options: ['Cuántas ventas, cuánto dinero e informes tienes pendientes', 'El costo de tus productos', 'El horario de las tiendas'],
+      question: '¿Cada cuánto sincroniza la app mientras está abierta?',
+      options: ['Cada minuto', 'Una vez al día', 'Solo si tocas un botón'],
       answer: 0,
-      why: 'Es el resumen de lo que vas a entregar.',
+      why: 'Sincroniza cada minuto, y también al volver la señal o al volver a la app. El punto de estado te deja hacerlo a mano.',
+    },
+    {
+      question: 'Tu celular se dañó. ¿Qué te salva las ventas que no se habían enviado?',
+      options: ['El respaldo del celular', 'Nada, se pierden', 'El historial de Google Maps'],
+      answer: 0,
+      why: 'El respaldo es lo único que recupera lo que no se envió. Se restaura en un celular nuevo con «Restaurar en un celular nuevo».',
+    },
+    {
+      question: 'No tienes conexión con Drive. ¿Cómo entregas tus ventas?',
+      options: [
+        'Con «Compartir mis ventas por WhatsApp o correo», dentro de «Sin conexión con Drive»',
+        'No se pueden entregar',
+        'Borrando la app',
+      ],
+      answer: 0,
+      why: 'Esa opción prepara el archivo de tu jornada para enviarlo por la app que elijas.',
     },
   ],
   'movil-historial': [
@@ -230,7 +144,7 @@ export const EXTRA_QUESTIONS: Record<string, QuizQuestion[]> = {
     },
     {
       question: '¿Cómo ves los productos y pagos de una venta?',
-      options: ['Tocando la venta', 'Cerrando la jornada', 'Con el botón Todo'],
+      options: ['Tocando la venta', 'Cerrando la app', 'Con el botón Todo'],
       answer: 0,
       why: 'Al tocar una venta se abre su detalle.',
     },

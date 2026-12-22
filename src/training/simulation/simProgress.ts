@@ -1,8 +1,10 @@
-import type { SimMode } from './Simulation';
+
+/** Modo del recorrido: «Ver el recorrido» o «Practicar». */
+export type SimMode = 'watch' | 'try';
 
 const KEY = 'cashflow_training_sims_v1';
 
-/** Qué simulaciones ya se vieron (modo Mírame) o se practicaron (modo Hazlo tú). */
+/** Qué recorridos ya se vieron (modo Mírame) o se practicaron (modo Hazlo tú). */
 export type SimProgress = Record<string, { watched?: boolean; practiced?: boolean }>;
 
 export function loadSimProgress(): SimProgress {
