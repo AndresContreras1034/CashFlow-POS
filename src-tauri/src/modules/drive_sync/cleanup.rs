@@ -256,9 +256,15 @@ mod tests {
         use super::super::testing::{fake_script, KEY};
         let (url, files) = fake_script();
         let t: DynTransport = Arc::new(RemoteScriptTransport::new(url, KEY).unwrap());
-        t.write("inventario/archivo/Inventario_a.json", b"{}").unwrap();
-        t.write("inventario/Inventario_b.json", b"{}").unwrap();
-        t.write("procesadas/ana/2026-01/j.json", br#"{"export_id":"no-existe"}"#).unwrap();
+        // El cliente HTTP es bloqueante: fuera del hilo asíncrono para no abortar al soltar su runtime.
+        let setup = t.clone();
+        tokio::task::spawn_blocking(move || {
+            setup.write("inventario/archivo/Inventario_a.json", b"{}").unwrap();
+            setup.write("inventario/Inventario_b.json", b"{}").unwrap();
+            setup.write("procesadas/ana/2026-01/j.json", br#"{"export_id":"no-existe"}"#).unwrap();
+        })
+        .await
+        .unwrap();
         let later = Utc::now().timestamp_millis() + 400 * DAY_MS;
         let report = clean(&pool, &t, later).await.unwrap();
         assert_eq!((report.deleted, report.kept_unverified), (1, 1), "{:?}", report.errors);
