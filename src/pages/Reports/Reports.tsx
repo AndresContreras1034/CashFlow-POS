@@ -10,7 +10,6 @@ import {
   type ReportRangePreset,
 } from '../../utils/reportRanges';
 import './Reports.css';
-import { useSlidingIndicator } from '../../hooks/useSlidingIndicator';
 import '../../components/reports/ReportsComponents.css';
 import { Skeleton } from '../../components/ui/Skeleton';
 
@@ -58,7 +57,6 @@ export default function Reports() {
   }));
   const importTick = useImportTick();
   const [activeTab, setActiveTab] = useState<'summary' | 'products' | 'inventory' | 'payables' | 'workers'>('summary');
-  const tabsRef = useSlidingIndicator<HTMLDivElement>(activeTab);
   const [categoryId, setCategoryId] = useState<number | null>(null);
   const [rankBy, setRankBy] = useState<'units' | 'revenue' | 'profit'>('revenue');
   const [productLimit, setProductLimit] = useState(10);
@@ -154,7 +152,7 @@ export default function Reports() {
         </div>
       </section>
 
-      <div ref={tabsRef} className="reports-tabs pill-tabs" role="tablist" aria-label="Secciones de reportes">
+      <div className="reports-tabs" role="tablist" aria-label="Secciones de reportes">
         <button
           type="button"
           role="tab"

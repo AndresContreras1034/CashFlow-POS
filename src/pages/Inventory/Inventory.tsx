@@ -1,5 +1,4 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { useSlidingIndicator } from '../../hooks/useSlidingIndicator';
 import { useImportTick } from '../../hooks/useImportTick';
 import { useSettings } from '../../context/AppContext';
 import { fileMoment, fileName } from '../../utils/fileNames';
@@ -91,8 +90,6 @@ export const Inventory: React.FC = () => {
   const [showCreate, setShowCreate] = useState(false);
   const [showImport, setShowImport] = useState(false);
   const [view, setView] = useState<'products' | 'shortages'>('products');
-  const viewTabsRef = useSlidingIndicator<HTMLDivElement>(view);
-  const activeTabsRef = useSlidingIndicator<HTMLDivElement>(filterActive);
   const negativeCount = lowStock.filter(item => item.stock < 0).length;
   const [showCategories, setShowCategories] = useState(false);
   const [editProduct, setEditProduct] = useState<ProductWithCategory | null>(null);
@@ -316,7 +313,7 @@ export const Inventory: React.FC = () => {
 
       <RestockAlert items={lowStock} showAction={view !== 'shortages'} onShow={() => setView('shortages')} />
 
-      <div ref={viewTabsRef} className="filter-tabs inv-view-tabs pill-tabs" role="tablist" aria-label="Vista del inventario">
+      <div className="filter-tabs inv-view-tabs" role="tablist" aria-label="Vista del inventario">
         <button
           type="button"
           role="tab"
@@ -377,7 +374,7 @@ export const Inventory: React.FC = () => {
           ))}
         </select>
 
-        <div ref={activeTabsRef} className="filter-tabs pill-tabs">
+        <div className="filter-tabs">
           {(['active', 'inactive', 'all'] as const).map(opt => (
             <button
               key={opt}

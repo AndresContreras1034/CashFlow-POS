@@ -90,7 +90,35 @@
 }
 
 /* ── Pestañas de vista ── */
-/* Pestañas: estilo en styles/pill-nav.css (.pill-tabs) */
+.suppliers-view-tabs {
+  display: flex;
+  gap: 4px;
+  border-bottom: 1px solid var(--border);
+}
+.suppliers-view-tab {
+  position: relative;
+  margin-bottom: -1px;
+  padding: 10px 16px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: color var(--transition), border-color var(--transition);
+}
+.suppliers-view-tab:hover { color: var(--text-primary); }
+.suppliers-view-tab[aria-selected='true'] {
+  color: var(--accent);
+  border-bottom-color: var(--accent);
+}
+.suppliers-view-tab:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+  border-radius: var(--radius-sm);
+}
 
 /* ── Directorio ── */
 .suppliers-directory { display: flex; flex-direction: column; gap: 12px; }
