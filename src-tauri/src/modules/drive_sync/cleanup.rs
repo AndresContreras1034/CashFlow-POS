@@ -103,7 +103,7 @@ async fn stored(pool: &PgPool, transport: &DynTransport, path: &str) -> Result<b
     .await?)
 }
 
-async fn clean(pool: &PgPool, transport: &DynTransport, now_ms: i64) -> Result<CleanupReport, AppError> {
+pub(super) async fn clean(pool: &PgPool, transport: &DynTransport, now_ms: i64) -> Result<CleanupReport, AppError> {
     let mut report = CleanupReport::default();
     let found = blocking({
         let transport = transport.clone();
