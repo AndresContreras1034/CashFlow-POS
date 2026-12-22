@@ -74,6 +74,7 @@ pub struct Row {
     pub relay_store_kind: Option<String>,
     pub relay_store_expires_at: Option<i64>,
     pub relay_status_at: Option<DateTime<Utc>>,
+    pub relay_paused_until: Option<i64>,
 }
 
 impl Row {
@@ -89,7 +90,7 @@ pub async fn settings(pool: &PgPool) -> Result<Row, AppError> {
     Ok(sqlx::query_as(
         "SELECT transport_mode, relay_url, relay_device_id, relay_since, relay_store_epoch, relay_epoch_alert,
                 relay_last_ok_at, relay_last_error, relay_fail_streak, relay_poll_day, relay_poll_count,
-                relay_request_count, relay_store_kind, relay_store_expires_at, relay_status_at
+                relay_request_count, relay_store_kind, relay_store_expires_at, relay_status_at, relay_paused_until
          FROM drive_sync_settings WHERE id = 1",
     )
     .fetch_one(pool)
@@ -134,7 +135,7 @@ pub async fn load_runtime(pool: &PgPool) -> Result<(), AppError> {
 
 /// Vuelca a la base lo que se supo en este ciclo (contadores, época, último error…).
 pub async fn persist(pool: &PgPool) {
-    let (since, epoch, ok_at, error, streak, polls, requests, store, status_known) = {
+    let (since, epoch, ok_at, error, streak, polls, requests, store, status_known, paused) = {
         let rt = lock_rt();
         (
             rt.since,
@@ -146,6 +147,7 @@ pub async fn persist(pool: &PgPool) {
             rt.requests_today(),
             rt.store.clone(),
             rt.status_at.is_some(),
+            rt.paused_until_ts,
         )
     };
     let result = sqlx::query(
@@ -155,7 +157,8 @@ pub async fn persist(pool: &PgPool) {
             relay_fail_streak = $5, relay_poll_day = $6, relay_poll_count = $7, relay_request_count = $8,
             relay_store_kind = COALESCE($9, relay_store_kind),
             relay_store_expires_at = CASE WHEN $10 THEN $11 ELSE relay_store_expires_at END,
-            relay_status_at = CASE WHEN $10 THEN NOW() ELSE relay_status_at END
+            relay_status_at = CASE WHEN $10 THEN NOW() ELSE relay_status_at END,
+            relay_paused_until = $12
          WHERE id = 1",
     )
     .bind(since)
@@ -169,6 +172,7 @@ pub async fn persist(pool: &PgPool) {
     .bind(store.as_ref().map(|s| s.kind.clone()))
     .bind(status_known)
     .bind(store.as_ref().and_then(|s| s.expires_at))
+    .bind(paused)
     .execute(pool)
     .await;
     if let Err(e) = result {
@@ -243,6 +247,14 @@ pub fn compute_alerts(row: &Row, now: DateTime<Utc>) -> Vec<RelayAlert> {
                 format!("La base del relé caduca en {days} día(s). Renueva o migra la base antes de esa fecha."),
             ));
         }
+    }
+    if let Some(until) = row.relay_paused_until.filter(|until| *until > now.timestamp()) {
+        alerts.push(alert(
+            "relay_paused",
+            "warning",
+            format!("El relé agotó su cuota diaria y está en pausa hasta {} (hora de este PC). Las jornadas esperan en los celulares y no se pierde nada; no es una falla.",
+                DateTime::<Utc>::from_timestamp(until, 0).unwrap_or(now).with_timezone(&Local).format("%H:%M")),
+        ));
     }
     if row.relay_fail_streak >= 3 {
         let long = row.relay_fail_streak >= 6 || row.relay_last_ok_at.is_none_or(|at| now.signed_duration_since(at) > chrono::Duration::hours(1));
@@ -339,7 +351,9 @@ fn parse_store(json: &Value) -> Option<StoreInfo> {
 pub fn refresh_status(client: &RelayClient) -> Result<bool, RelayError> {
     let reply = client.call("GET", "/v1/status", None, ReqKind::Other)?;
     let info = parse_store(&reply.json).ok_or_else(|| RelayError::Invalid("el estado no trae la época".into()))?;
+    let max_body = reply.json.get("limits").and_then(|l| l.get("max_body_bytes")).and_then(Value::as_u64);
     let mut rt = client.runtime().lock().unwrap_or_else(|p| p.into_inner());
+    rt.max_body_bytes = max_body;
     Ok(rt.on_status(Instant::now(), info))
 }
 

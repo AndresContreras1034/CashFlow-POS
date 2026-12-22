@@ -44,9 +44,15 @@ impl RelayError {
     pub fn is_outage(&self) -> bool {
         match self {
             Self::Network(_) | Self::Invalid(_) => true,
+            Self::Http { code, .. } if code == "quota_exhausted" => false,
             Self::Http { status, code, .. } => *status >= 500 || (*status == 429 && code != "daily_quota" && code != "enrollment_locked"),
             Self::Refused(_) => false,
         }
+    }
+
+    /// Cuota diaria del relé agotada (contrato 1.1): pausa, no falla.
+    pub fn is_quota_pause(&self) -> bool {
+        self.code() == Some("quota_exhausted")
     }
 
     pub fn is_not_found(&self) -> bool {
@@ -73,6 +79,7 @@ impl std::fmt::Display for RelayError {
                 "bad_signature" => write!(f, "El relé rechazó la firma de este PC (clave distinta a la registrada)."),
                 "code_invalid" | "code_used" | "code_expired" => write!(f, "El código de arranque no es válido, ya se usó o caducó."),
                 "enrollment_locked" => write!(f, "El relé bloqueó las altas por demasiados intentos fallidos; espera unos minutos."),
+                "quota_exhausted" => write!(f, "El relé agotó su cuota diaria y está en pausa; se reanuda solo (a medianoche UTC). Las jornadas esperan en los celulares."),
                 "daily_quota" => write!(f, "El celular alcanzó su tope diario de mensajes en el relé."),
                 _ => write!(f, "El relé respondió {status} ({code}): {message}"),
             },
@@ -213,7 +220,7 @@ impl RelayClient {
             status,
             code: error.and_then(|e| e.get("code")).and_then(Value::as_str).unwrap_or("unknown").to_string(),
             message: error.and_then(|e| e.get("message")).and_then(Value::as_str).unwrap_or_default().chars().take(200).collect(),
-            retry_after,
+            retry_after: retry_after.or_else(|| error.and_then(|e| e.get("retry_after")).and_then(Value::as_u64)),
             server_time: error.and_then(|e| e.get("server_time")).and_then(Value::as_i64),
         })
     }
@@ -222,6 +229,9 @@ impl RelayClient {
         let mut rt = self.lock();
         match outcome {
             Ok(_) => rt.on_success(Instant::now(), Utc::now()),
+            Err(RelayError::Http { retry_after, code, .. }) if code == "quota_exhausted" => {
+                rt.on_pause(Instant::now(), retry_after.unwrap_or(3600), Utc::now().timestamp(), runtime::jitter());
+            }
             Err(error) if error.is_outage() => {
                 let retry_after = match error {
                     RelayError::Http { retry_after, .. } => *retry_after,
@@ -300,6 +310,7 @@ mod tests {
         assert!(http(503, "store_unavailable").is_outage());
         assert!(http(429, "rate_limited").is_outage());
         assert!(!http(429, "daily_quota").is_outage());
+        assert!(!http(503, "quota_exhausted").is_outage() && http(503, "quota_exhausted").is_quota_pause());
         assert!(!http(404, "not_found").is_outage());
         assert!(!http(403, "device_revoked").is_outage());
         assert!(http(404, "not_found").is_not_found());

@@ -21,4 +21,5 @@ ALTER TABLE drive_sync_settings
     ADD COLUMN relay_request_count INTEGER NOT NULL DEFAULT 0,
     ADD COLUMN relay_store_kind    TEXT,
     ADD COLUMN relay_store_expires_at BIGINT,
-    ADD COLUMN relay_status_at     TIMESTAMPTZ;
+    ADD COLUMN relay_status_at     TIMESTAMPTZ,
+    ADD COLUMN relay_paused_until  BIGINT;

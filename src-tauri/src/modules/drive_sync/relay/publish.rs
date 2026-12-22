@@ -4,11 +4,12 @@
 //!
 //! * `agenda:<carpeta>`  → mensaje `agenda` (el `agenda.json` del trabajador).
 //! * `setup:<carpeta>`   → mensaje `config` (`Configuracion_*.json`, formato `cashflow-worker-setup`).
-//! * `vendor:<carpeta>`  → mensaje `config` con el inventario de sus tiendas (el cuerpo trae su propio
-//!   `format`; el celular distingue por contenido, igual que distingue los archivos de Drive).
+//! * `vendor:<carpeta>`  → mensaje `inventory` (contrato 1.1): el inventario con las tiendas del vendedor.
 //!
 //! Solo se envía lo que cambió por celular (huella en `drive_publish_targets`, destino
-//! `relay:<device>:<etiqueta>`). Si el celular registró clave de cifrado, el cuerpo va en sobre.
+//! `relay:<device>:<etiqueta>`). Hacia los celulares el cuerpo va en claro (`encrypted:false`): el celular
+//! actual no descifra mensajes hacia abajo. `ENCRYPT_DOWN` activa el sobre para los celulares que
+//! registraron clave (`GET /v1/devices` trae su `enc_public_key`) cuando el celular lo soporte.
 
 use std::collections::HashMap;
 
@@ -26,8 +27,10 @@ use crate::errors::app_error::AppError;
 use crate::modules::drive_sync::publish::{Output, PublishReport};
 use crate::modules::drive_sync::transport::blocking;
 
-/// Tope del cuerpo de un mensaje (CONTRATO §4).
+/// Tope del cuerpo de un mensaje si el relé no dice otro (CONTRATO §4; Cloudflare Free: 512 KiB).
 pub const MAX_BODY_BYTES: usize = 1_048_576;
+/// ¿Cifrar los mensajes hacia el celular cuando tiene clave? Apagado: el celular pide `encrypted:false`.
+pub const ENCRYPT_DOWN: bool = false;
 
 /// Qué mensaje del relé corresponde a un archivo publicado en Drive.
 #[derive(Debug, PartialEq, Eq)]
@@ -42,7 +45,7 @@ pub fn plan_for(output: &Output) -> Option<Plan> {
     let (kind, tag) = match prefix {
         "agenda" => ("agenda", "agenda"),
         "setup" => ("config", "config"),
-        "vendor" => ("config", "inventory"),
+        "vendor" => ("inventory", "inventory"),
         _ => return None,
     };
     Some(Plan { folder: folder.to_string(), kind, tag })
@@ -60,7 +63,8 @@ pub fn target_key(device_id: &str, tag: &str) -> String {
 
 /// Cuerpo listo para enviar: en claro o en sobre cifrado para ese celular.
 pub fn body_for(device: &DeviceInfo, kind: &str, export_id: &str, text: &str) -> Result<(bool, String), AppError> {
-    match device.enc_public_key.as_deref().and_then(unb64_array::<32>) {
+    let key = if ENCRYPT_DOWN { device.enc_public_key.as_deref().and_then(unb64_array::<32>) } else { None };
+    match key {
         Some(public) => envelope::seal(text.as_bytes(), &public, kind, export_id)
             .map(|sealed| (true, sealed))
             .ok_or_else(|| AppError::internal("No se pudo cifrar el mensaje para el celular")),
@@ -85,6 +89,7 @@ pub async fn publish(pool: &PgPool, store: &dyn SecretStore, outputs: &[Output],
     let Some(session) = config::session(pool, store, false).await? else { return Ok(report) };
     config::load_runtime(pool).await?;
     let session = std::sync::Arc::new(session);
+    let max_body = session.client.runtime().lock().unwrap_or_else(|p| p.into_inner()).max_body_bytes.map_or(MAX_BODY_BYTES, |m| (m as usize).min(MAX_BODY_BYTES));
     let devices = {
         let session = session.clone();
         blocking(move || Ok(fetch_devices(&session.client)?)).await?
@@ -107,8 +112,8 @@ pub async fn publish(pool: &PgPool, store: &dyn SecretStore, outputs: &[Output],
                 continue;
             }
             let label = format!("{} → {}", plan.tag, device.name);
-            if text.len() > MAX_BODY_BYTES {
-                report.errors.push(format!("{label}: supera el tope de {MAX_BODY_BYTES} bytes del relé"));
+            if text.len() > max_body {
+                report.errors.push(format!("{label}: supera el tope de {max_body} bytes del relé"));
                 continue;
             }
             let id = export_id(plan.tag, &output.hash, now_ts);
@@ -194,7 +199,7 @@ mod tests {
     fn cada_archivo_de_drive_tiene_su_mensaje_del_rele() {
         assert_eq!(plan_for(&output("agenda:ana")), Some(Plan { folder: "ana".into(), kind: "agenda", tag: "agenda" }));
         assert_eq!(plan_for(&output("setup:ana")), Some(Plan { folder: "ana".into(), kind: "config", tag: "config" }));
-        assert_eq!(plan_for(&output("vendor:ana")), Some(Plan { folder: "ana".into(), kind: "config", tag: "inventory" }));
+        assert_eq!(plan_for(&output("vendor:ana")), Some(Plan { folder: "ana".into(), kind: "inventory", tag: "inventory" }));
         // El inventario general no tiene destinatario.
         assert_eq!(plan_for(&output("general")), None);
     }
@@ -208,7 +213,7 @@ mod tests {
     }
 
     #[test]
-    fn con_clave_del_celular_el_cuerpo_va_cifrado_y_sin_ella_en_claro() {
+    fn el_cuerpo_va_en_claro_hoy_y_cifrado_solo_si_se_activa() {
         use super::super::wire::b64;
         let seed = [9u8; 32];
         let device = |key: Option<String>| DeviceInfo {
@@ -223,9 +228,12 @@ mod tests {
         let (encrypted, body) = body_for(&device(None), "config", "cfg-1", "{\"a\":1}").unwrap();
         assert!(!encrypted);
         assert_eq!(body, "{\"a\":1}");
-        let (encrypted, body) = body_for(&device(Some(b64(&envelope::public_of(&seed)))), "config", "cfg-1", "{\"a\":1}").unwrap();
-        assert!(encrypted && !body.contains("\"a\":1"));
-        assert_eq!(envelope::open(&body, &[seed], "config", "cfg-1").unwrap(), b"{\"a\":1}");
+        // El celular actual pide `encrypted:false`: aunque tenga clave, va en claro.
+        let with_key = device(Some(b64(&envelope::public_of(&seed))));
+        assert!(!ENCRYPT_DOWN && !body_for(&with_key, "config", "cfg-1", "{\"a\":1}").unwrap().0);
+        // La capacidad de cifrar para el celular existe y es compatible con el contrato.
+        let sealed = envelope::seal(b"{\"a\":1}", &envelope::public_of(&seed), "config", "cfg-1").unwrap();
+        assert_eq!(envelope::open(&sealed, &[seed], "config", "cfg-1").unwrap(), b"{\"a\":1}");
         // Una clave mal formada se trata como «sin clave» (el relé ya la valida al registrar).
         assert!(!body_for(&device(Some("corta".into())), "config", "x", "{}").unwrap().0);
     }
