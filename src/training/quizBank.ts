@@ -143,10 +143,10 @@ export const EXTRA_QUESTIONS: Record<string, QuizQuestion[]> = {
   ],
   'pc-drive': [
     {
-      question: '¿Las jornadas de los celulares se guardan solas al llegar?',
-      options: ['Sí, siempre', 'No: las traes y confirmas con «Agregar»', 'Solo las de los lunes'],
+      question: '¿Qué pasa con la jornada de un celular que todavía no has vinculado?',
+      options: ['Se guarda sola igual', 'Queda detenida hasta que lo vincules o lo aceptes', 'Se borra de Drive'],
       answer: 1,
-      why: 'El computador detecta las jornadas, pero tú las revisas en «Revisa antes de agregar» y confirmas.',
+      why: 'El computador guarda solo lo de celulares que ya reconoce. Un celular nuevo o con otra clave espera a que lo vincules («Vincular este celular») o lo aceptes.',
     },
     {
       question: '¿Para qué sirve «Sincronizar ahora»?',
