@@ -86,3 +86,26 @@ html.is-mobile-app .toast-dismiss { min-width: var(--tap-min); min-height: var(-
   }
   .ui-skeleton__row { animation: none; }
 }
+
+/* Vender: Cobrar/Confirmar grande y claro. Sube especificidad sobre Sales.css (sin !important). */
+html.is-mobile-app .sales-page .sales-confirm-btn {
+  width: 100%;
+  min-height: 56px;
+  margin-top: var(--space-4);
+  font-size: var(--fs-lg);
+  letter-spacing: 0.01em;
+}
+html.is-mobile-app .sales-page .sales-confirm-btn:disabled { background: var(--text-muted); color: #fff; box-shadow: none; }
+
+/* Carrito: precios y subtotales alineados, mismo ancho de cifra. */
+html.is-mobile-app .sales-table td[data-label="Precio unit."],
+html.is-mobile-app .sales-table td[data-label="Subtotal"] {
+  font-variant-numeric: tabular-nums;
+  font-weight: 650;
+  white-space: nowrap;
+}
+@media (min-width: 769px) {
+  html.is-mobile-app .sales-table :is(th:nth-child(2), td[data-label="Precio unit."], th:last-child) { text-align: right; }
+}
+html.is-mobile-app .sales-total-row { min-height: var(--tap-primary); }
+html.is-mobile-app .sales-total-value { font-size: var(--fs-xl); }

@@ -1,4 +1,5 @@
 import { useMemo, useState, type FormEvent } from 'react';
+import { EmptyState } from '../../components/ui/EmptyState';
 import { WorkdaysPanel } from '../../components/workers/WorkdaysPanel';
 import { WorkerStoresMap } from '../../components/workers/WorkerStoresMap';
 import { useStoreAssignments } from '../../context/StoreAssignments';
@@ -135,11 +136,9 @@ export default function Workers() {
         <summary>Directorio de trabajadores<small>{workers.length} perfil(es)</small></summary>
         <div className="workers-collapsible-content">
           {workers.length === 0 ? (
-            <div className="workers-empty">
-              <strong>El directorio está vacío.</strong>
-              <span>Crea un trabajador para poder asociar e importar sus jornadas.</span>
+            <EmptyState className="workers-empty" icon="👤" title="El directorio está vacío." hint="Crea un trabajador para poder asociar e importar sus jornadas.">
               <button type="button" className="workers-button workers-button--primary" onClick={() => setShowForm(true)}>Crear primer trabajador</button>
-            </div>
+            </EmptyState>
           ) : (
             <div className="workers-directory-grid">
               {workers.map(worker => (
