@@ -13,7 +13,7 @@ vi.mock('../../services/sales.service', () => ({
 }));
 vi.mock('../../services/mobileApp.service', async importOriginal => ({
   ...(await importOriginal<typeof import('../../services/mobileApp.service')>()),
-  sentEditBlock: vi.fn(async () => null), getCapabilities: vi.fn(),
+  sentEditBlock: vi.fn(async () => null), getCapabilities: vi.fn(), undoSaleVerdict: vi.fn(), undoSale: vi.fn(),
 }));
 vi.mock('../../hooks/useSaleDelivery', () => ({ useSaleDelivery: () => new Map() }));
 vi.mock('../../services/billing.service', () => ({ printSaleTicket: vi.fn() }));
@@ -41,8 +41,10 @@ const assignments = vi.hoisted(() => {
 vi.mock('../../context/StoreAssignments', () => ({ useStoreAssignments: () => assignments.value }));
 
 import { getSale, listSales } from '../../services/sales.service';
-import { getCapabilities } from '../../services/mobileApp.service';
+import { getCapabilities, undoSale, undoSaleVerdict } from '../../services/mobileApp.service';
+import { playFeedback } from '../../utils/actionFeedback';
 import { ALL_CAPABILITIES } from '../../utils/pcCapabilities';
+import { UNDO_REASON } from '../../utils/undoSale';
 import SalesHistory from './SalesHistory';
 
 setupDom();
@@ -57,6 +59,36 @@ beforeEach(() => {
   vi.mocked(getCapabilities).mockResolvedValue(ALL_CAPABILITIES);
   vi.mocked(listSales).mockResolvedValue({ data: [sale(7, 'T1') as unknown as Sale], total: 1, total_pages: 1, page: 1, page_size: 20, total_amount: 420000 });
   vi.mocked(getSale).mockResolvedValue(sale(7, 'T1'));
+  vi.mocked(undoSaleVerdict).mockResolvedValue({ kind: 'can', expiresAt: Date.now() + 200_000 });
+  vi.mocked(undoSale).mockResolvedValue(sale(7, 'T1', { status: 'cancelled', void_reason: UNDO_REASON }));
+});
+
+const open = async () => {
+  const u = user();
+  render(<MemoryRouter><SalesHistory /></MemoryRouter>);
+  await u.click(await screen.findByText('#7'));
+  return u;
+};
+
+describe('Historial de ventas: «Deshacer venta» (interacción real)', () => {
+  it('en el detalle de una venta reciente: Deshacer → la anula una vez, recarga la lista y muestra el aviso', async () => {
+    const u = await open();
+    await u.click(await screen.findByRole('button', { name: /Deshacer venta \(quedan \d min\)/ }));
+    await waitFor(() => expect(undoSale).toHaveBeenCalledTimes(1));
+    expect(undoSale).toHaveBeenCalledWith(7);
+    expect(await screen.findByTestId('undo-done')).toHaveTextContent('Venta #7 deshecha');
+    expect(playFeedback).toHaveBeenCalledWith('success');
+    await waitFor(() => expect(vi.mocked(listSales).mock.calls.length).toBeGreaterThan(1)); // la lista se recarga
+    expect(screen.queryByRole('button', { name: /Deshacer venta/ })).not.toBeInTheDocument();
+  });
+
+  it('venta vieja o ya enviada: no hay botón Deshacer, se explica y «Editar venta» sigue disponible', async () => {
+    vi.mocked(undoSaleVerdict).mockResolvedValue({ kind: 'sent' });
+    await open();
+    expect(await screen.findByTestId('undo-blocked')).toHaveTextContent(/ya viajó al administrador.*Editar venta/);
+    expect(screen.queryByRole('button', { name: /Deshacer venta/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Editar venta' })).toBeInTheDocument();
+  });
 });
 
 describe('Historial de ventas: buscador por tienda (QOE-13)', () => {

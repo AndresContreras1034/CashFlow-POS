@@ -35,6 +35,8 @@ import { sentEditBlock } from '../../services/mobileApp.service';
 import { useCapabilities } from '../../hooks/useCapabilities';
 import { Skeleton } from '../../components/ui/Skeleton';
 import { EmptyState } from '../../components/ui/EmptyState';
+import { UndoSale } from '../../components/sales/UndoSale';
+import { UNDO_REASON } from '../../utils/undoSale';
 import { ShareInvoiceWhatsapp } from '../../components/sales/ShareInvoiceWhatsapp';
 import { useSaleDelivery } from '../../hooks/useSaleDelivery';
 import { DELIVERY_DETAIL, DELIVERY_SHORT } from '../../utils/saleDelivery';
@@ -718,6 +720,9 @@ export default function SalesHistory() {
                   <div className="sales-history-print-success">Factura PDF guardada.</div>
                 )}
                 {isMobileApp() && <ShareInvoiceWhatsapp sale={selected} />}
+                {isMobileApp() && (selected.status === 'completed' || selected.void_reason === UNDO_REASON) && (
+                  <UndoSale saleId={selected.id} onUndone={updated => { setSelected(updated); void load(); }} />
+                )}
                 {isMobileApp() && editBlock && selected.status === 'completed' && (
                   <p className="sales-history-meta" role="status" data-testid="edit-blocked">{editBlock}</p>
                 )}

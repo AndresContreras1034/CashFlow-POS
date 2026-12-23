@@ -23,6 +23,7 @@ import { saveAgendaQuality } from '../utils/agendaStatus';
 import { applyDeliveryStates } from '../utils/deliveryStates';
 import { notify } from '../utils/notifications';
 import { NO_EDIT_SENT_NOTICE, type PcCapabilities } from '../utils/pcCapabilities';
+import { UNDO_REASON, undoBlockedText, undoVerdict, type UndoVerdict } from '../utils/undoSale';
 import type { DeliveryResultRecord } from '../utils/deliveryResults';
 import type { CreditPaymentInput } from '../utils/credits';
 import { buildInventoryRows, classifyStock, countStates, matchesFilter, searchRows, sortRows, type InventoryRow, type StockCounts, type StockFilterValue } from '../utils/inventoryView';
@@ -292,6 +293,40 @@ export async function createSale(dto: CreateSaleDto, storeId: string | null): Pr
 
 export async function getSale(id: number): Promise<SaleDetail> {
   return (await db()).getSale(id);
+}
+
+/** ¿Se puede deshacer esta venta ahora? (≤ 5 min, sin enviar, sin devoluciones ni abonos). */
+export async function undoSaleVerdict(id: number, now: number = Date.now()): Promise<UndoVerdict> {
+  const database = await db();
+  const sale = await database.getSale(id);
+  const returns = (await database.listReturnsForSales([id])).filter(report => report.validationStatus !== 'rejected');
+  const abonos = sale.credit?.id ? await database.listCreditPayments(sale.credit.id) : [];
+  return undoVerdict({
+    status: sale.status, createdAt: sale.created_at, voidReason: sale.void_reason,
+    sent: await database.wasSaleSent(id), hasFollowUps: returns.length > 0 || abonos.length > 0,
+  }, now);
+}
+
+/**
+ * Deshace una venta reciente reutilizando la anulación (`voidSale`): el stock vuelve al instante.
+ * Idempotente: un segundo toque (o dos a la vez) devuelve la venta ya deshecha, sin anular otra cosa.
+ */
+export async function undoSale(id: number, now: number = Date.now()): Promise<SaleDetail> {
+  const verdict = await undoSaleVerdict(id, now);
+  if (verdict.kind === 'done') return (await db()).getSale(id);
+  const blocked = undoBlockedText(verdict);
+  if (blocked) throw new Error(blocked);
+  try {
+    const sale = await (await db()).voidSale(id, { target_status: 'cancelled', reason: UNDO_REASON, performed_by: getWorkerProfile().name });
+    refreshProducts();
+    activity();
+    return sale;
+  } catch (error) {
+    // Otro toque llegó primero (la anulación se serializa): si quedó deshecha, es el mismo resultado.
+    const current = await (await db()).getSale(id);
+    if (current.status === 'cancelled' && current.void_reason === UNDO_REASON) return current;
+    throw error;
+  }
 }
 
 export async function voidSale(id: number, dto: VoidSaleDto): Promise<SaleDetail> {
