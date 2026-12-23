@@ -52,7 +52,7 @@ describe('saldo del fiado', () => {
   });
   it('ignora ventas anuladas o sin fiado y agrupa por tienda', () => {
     const rows = buildCreditRows([
-      sale(1, 'c1', 100), sale(2, 'c2', 300, { store_id: 'otra' }), sale(3, 'c3', 50, { status: 'voided' }),
+      sale(1, 'c1', 100), sale(2, 'c2', 300, { store_id: 'otra' }), sale(3, 'c3', 50, { status: 'cancelled' }),
       sale(4, 'c4', 70, { credit: null }), sale(5, 'c5', 200, {}, '2026-12-01'),
     ], [], TODAY);
     expect(rows.map(r => r.creditId)).toEqual(['c5', 'c2', 'c1']); // vencido primero, luego por vencimiento y venta reciente
