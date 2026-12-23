@@ -18,7 +18,7 @@
   flex-direction: column;
   gap: 6px;
   color: var(--text-secondary);
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-weight: 600;
 }
 
@@ -30,7 +30,7 @@
   background: var(--bg-surface);
   color: var(--text-primary);
   font: inherit;
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 
 .reports-products-filters select:focus-visible {
@@ -47,7 +47,7 @@
   width: 100%;
   border-collapse: collapse;
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: 0.75rem;
   text-align: left;
 }
 
@@ -60,7 +60,7 @@
 
 .reports-data-table th {
   color: var(--text-muted);
-  font-size: 10px;
+  font-size: 0.625rem;
   font-weight: 650;
   letter-spacing: 0.035em;
   text-transform: uppercase;
@@ -85,13 +85,13 @@
 }
 
 .reports-product-name strong {
-  font-size: 12px;
+  font-size: 0.75rem;
   font-weight: 650;
 }
 
 .reports-product-name small {
   color: var(--text-muted);
-  font-size: 10px;
+  font-size: 0.625rem;
   font-weight: 400;
 }
 
@@ -101,7 +101,7 @@
   padding: 4px 7px;
   border: 1px solid currentColor;
   border-radius: 99px;
-  font-size: 10px;
+  font-size: 0.625rem;
   font-weight: 600;
   white-space: nowrap;
 }
@@ -177,18 +177,18 @@
 
 .reports-stale-summary span {
   color: var(--text-muted);
-  font-size: 10px;
+  font-size: 0.625rem;
 }
 
 .reports-stale-summary strong {
   color: var(--text-primary);
-  font-size: 14px;
+  font-size: 0.875rem;
 }
 
 .reports-stale-warning {
   margin: 0;
   color: var(--warning);
-  font-size: 11px;
+  font-size: 0.6875rem;
 }
 
 .reports-products-status {

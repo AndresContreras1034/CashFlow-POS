@@ -7,12 +7,12 @@
   color: var(--text-primary);
   font-family: var(--font-sans);
 }
-.deliveries-header h1 { margin: 0; font-size: 22px; }
-.deliveries-header p { margin: 6px 0 0; color: var(--text-muted); font-size: 13px; }
+.deliveries-header h1 { margin: 0; font-size: 1.375rem; }
+.deliveries-header p { margin: 6px 0 0; color: var(--text-muted); font-size: 0.8125rem; }
 .deliveries-tabs { display: flex; gap: 6px; overflow-x: auto; border-bottom: 1px solid var(--border); }
 .deliveries-tab {
   position: relative; min-height: 42px; padding: 0 14px; border: 0; background: transparent;
-  color: var(--text-secondary); font: inherit; font-size: 13px; font-weight: 600; white-space: nowrap; cursor: pointer;
+  color: var(--text-secondary); font: inherit; font-size: 0.8125rem; font-weight: 600; white-space: nowrap; cursor: pointer;
 }
 .deliveries-tab:hover { color: var(--text-primary); }
 .deliveries-tab--active { color: var(--accent); }
@@ -22,29 +22,29 @@
 .deliveries-tab:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; }
 .deliveries-section { display: grid; min-width: 0; gap: 14px; }
 .deliveries-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
-.deliveries-hint { margin: 0; color: var(--text-muted); font-size: 12px; }
+.deliveries-hint { margin: 0; color: var(--text-muted); font-size: 0.75rem; }
 .deliveries-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .deliveries-form {
   display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; padding: 14px;
   border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg-surface);
 }
-.deliveries-form label { display: grid; gap: 4px; color: var(--text-secondary); font-size: 12px; }
+.deliveries-form label { display: grid; gap: 4px; color: var(--text-secondary); font-size: 0.75rem; }
 .deliveries-wide { grid-column: 1 / -1; }
 .deliveries-check { display: flex !important; align-items: center; gap: 6px; }
-.deliveries-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.deliveries-table { width: 100%; border-collapse: collapse; font-size: 0.8125rem; }
 .deliveries-table th, .deliveries-table td { padding: 8px 10px; border-bottom: 1px solid var(--border-subtle); text-align: left; vertical-align: middle; }
-.deliveries-table th { color: var(--text-secondary); font-size: 11px; font-weight: 600; text-transform: uppercase; }
+.deliveries-table th { color: var(--text-secondary); font-size: 0.6875rem; font-weight: 600; text-transform: uppercase; }
 .deliveries-row--off { color: var(--text-muted); }
-.deliveries-note { display: block; color: var(--text-muted); font-size: 11px; }
-.deliveries-day h2, .deliveries-subtitle { margin: 6px 0; font-size: 15px; }
+.deliveries-note { display: block; color: var(--text-muted); font-size: 0.6875rem; }
+.deliveries-day h2, .deliveries-subtitle { margin: 6px 0; font-size: 0.9375rem; }
 .deliveries-route {
   display: grid; gap: 8px; margin-bottom: 10px; padding: 12px;
   border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg-surface);
 }
 .deliveries-route--off { opacity: .65; }
 .deliveries-route-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
-.deliveries-inline { display: flex; align-items: center; gap: 6px; color: var(--text-secondary); font-size: 12px; }
-.deliveries-stops { margin: 0; padding-left: 20px; font-size: 13px; }
+.deliveries-inline { display: flex; align-items: center; gap: 6px; color: var(--text-secondary); font-size: 0.75rem; }
+.deliveries-stops { margin: 0; padding-left: 20px; font-size: 0.8125rem; }
 .deliveries-stops li { padding: 2px 0; }
 .deliveries-stops small { color: var(--text-muted); }
 .deliveries-editor { display: grid; gap: 8px; }
@@ -55,9 +55,9 @@
   display: grid; align-content: start; gap: 8px; padding: 12px;
   border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg-surface);
 }
-.deliveries-daycard h3 { margin: 0; font-size: 14px; }
+.deliveries-daycard h3 { margin: 0; font-size: 0.875rem; }
 .deliveries-daycard h3 small { color: var(--text-muted); font-weight: 400; }
-.deliveries-routecard { display: grid; gap: 2px; padding: 8px; border-radius: var(--radius-sm); background: var(--bg-hover); font-size: 12px; }
+.deliveries-routecard { display: grid; gap: 2px; padding: 8px; border-radius: var(--radius-sm); background: var(--bg-hover); font-size: 0.75rem; }
 .deliveries-routecard small { color: var(--text-muted); }
 .deliveries-routecard ul { margin: 4px 0 0; padding: 0; list-style: none; }
 .deliveries-routecard li { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 2px 0; }

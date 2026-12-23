@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
 import { listAuditEvents } from '../../services/audit.service';
@@ -51,6 +51,7 @@ export function Notifications() {
   const [seen, setSeen] = useState(() => Number(localStorage.getItem(SEEN_KEY)) || 0);
   // Lo que estaba sin ver al abrir se sigue resaltando mientras el panel está abierto.
   const [highlightAfter, setHighlightAfter] = useState(seen);
+  const drawerRef = useRef<HTMLElement | null>(null);
 
   const load = useCallback(() => {
     // Sin permiso para la auditoría no hay panel.
@@ -66,8 +67,17 @@ export function Notifications() {
   useEffect(() => {
     if (!open) return;
     const close = (event: KeyboardEvent) => { if (event.key === 'Escape') setOpen(false); };
+    // Clic/toque fuera del panel lo cierra (además del fondo oscuro, por si algo lo tapa).
+    const closeOutside = (event: PointerEvent) => {
+      const target = event.target;
+      if (target instanceof Node && drawerRef.current && !drawerRef.current.contains(target)) setOpen(false);
+    };
     window.addEventListener('keydown', close);
-    return () => window.removeEventListener('keydown', close);
+    document.addEventListener('pointerdown', closeOutside);
+    return () => {
+      window.removeEventListener('keydown', close);
+      document.removeEventListener('pointerdown', closeOutside);
+    };
   }, [open]);
 
   if (events.length === 0) return null;
@@ -100,7 +110,7 @@ export function Notifications() {
       {open && createPortal(
         <div className="notifications-layer">
           <button type="button" className="notifications-backdrop" aria-label="Cerrar notificaciones" onClick={() => setOpen(false)} />
-          <aside className="notifications-drawer" aria-label="Notificaciones">
+          <aside ref={drawerRef} className="notifications-drawer" aria-label="Notificaciones">
             <header>
               <h2>Notificaciones</h2>
               <button type="button" className="notifications-close" onClick={() => setOpen(false)}>Cerrar</button>

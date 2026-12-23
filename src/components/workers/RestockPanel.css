@@ -2,17 +2,17 @@
 .restock-actions .reports-export { margin: 0; }
 .restock-summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin: 0 0 14px; }
 .restock-summary > div { padding: 10px 12px; border: 1px solid var(--border-subtle); border-radius: 10px; background: var(--bg-hover); }
-.restock-summary dt { color: var(--text-muted); font-size: 11px; }
-.restock-summary dd { margin: 2px 0 0; color: var(--text-primary); font-size: 18px; font-weight: 700; }
+.restock-summary dt { color: var(--text-muted); font-size: 0.6875rem; }
+.restock-summary dd { margin: 2px 0 0; color: var(--text-primary); font-size: 1.125rem; font-weight: 700; }
 .restock-table-wrap { overflow-x: auto; }
-.restock-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.restock-table { width: 100%; border-collapse: collapse; font-size: 0.8125rem; }
 .restock-table th, .restock-table td { padding: 8px 10px; border-top: 1px solid var(--border-subtle); text-align: left; }
-.restock-table thead th { border-top: 0; color: var(--text-secondary); font-size: 11px; font-weight: 600; white-space: nowrap; }
+.restock-table thead th { border-top: 0; color: var(--text-secondary); font-size: 0.6875rem; font-weight: 600; white-space: nowrap; }
 .restock-table .num { text-align: right; font-variant-numeric: tabular-nums; }
-.restock-table .code { color: var(--text-muted); font-size: 12px; }
+.restock-table .code { color: var(--text-muted); font-size: 0.75rem; }
 .restock-table .neg { color: var(--danger); font-weight: 700; }
 .restock-table .strong { font-weight: 700; background: var(--warning-dim); }
-.restock-note { margin: 10px 0 0; color: var(--text-muted); font-size: 11px; }
+.restock-note { margin: 10px 0 0; color: var(--text-muted); font-size: 0.6875rem; }
 
 @media print {
   body.printing-restock * { visibility: hidden; }
