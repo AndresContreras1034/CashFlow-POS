@@ -268,12 +268,24 @@ fn format_item_line(item: &TicketLine, decimals: u8, show_discounts: bool) -> St
     }
 
     out.push('\n');
-    let detail = format!(
-        "{} x {}",
-        item.quantity,
-        format_money(item.unit_price, decimals)
-    );
-    let line_total = if show_discounts {
+    // Línea con fracción: «0,75 x $ 3.333» y el importe GUARDADO (nunca recalculado aquí).
+    let fractional = item.quantity_milli % crate::types::quantity::QTY_SCALE != 0;
+    let detail = if fractional {
+        format!(
+            "{} x {}",
+            crate::types::quantity::format_qty(item.quantity_milli),
+            format_money(item.unit_price, decimals)
+        )
+    } else {
+        format!(
+            "{} x {}",
+            item.quantity,
+            format_money(item.unit_price, decimals)
+        )
+    };
+    let line_total = if show_discounts && fractional {
+        item.subtotal + item.discount
+    } else if show_discounts {
         item.unit_price * i64::from(item.quantity)
     } else {
         item.subtotal
@@ -565,6 +577,7 @@ mod tests {
             attributes: String::new(),
             sku: None,
             quantity: 2,
+            quantity_milli: 2_000,
             unit_price: 10_000,
             discount: 2_000,
             subtotal: 18_000,
@@ -579,12 +592,33 @@ mod tests {
     }
 
     #[test]
+    fn ticket_item_fraccionado_imprime_cantidad_decimal_y_el_importe_guardado() {
+        // 0,75 × $3.333 = $2.500 (COP, sin decimales): el importe es el guardado.
+        let line = TicketLine {
+            product_name: "Panela".into(),
+            attributes: String::new(),
+            sku: None,
+            quantity: 1,
+            quantity_milli: 750,
+            unit_price: 333_300,
+            discount: 0,
+            subtotal: 250_000,
+        };
+        let rendered = format_item_line(&line, 2, true);
+        assert!(rendered.contains("0,75 x"), "{rendered}");
+        assert!(rendered.contains(&format_money(250_000, 2)), "{rendered}");
+        let net = format_item_line(&line, 2, false);
+        assert!(net.contains("0,75 x") && net.contains(&format_money(250_000, 2)), "{net}");
+    }
+
+    #[test]
     fn ticket_item_prints_net_without_discount_line_when_discounts_are_hidden() {
         let line = TicketLine {
             product_name: "Producto".into(),
             attributes: String::new(),
             sku: None,
             quantity: 2,
+            quantity_milli: 2_000,
             unit_price: 10_000,
             discount: 2_000,
             subtotal: 18_000,

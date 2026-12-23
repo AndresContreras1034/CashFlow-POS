@@ -10,6 +10,7 @@
 //! * `sync`      pegamento con el escáner. `handlers` comandos de Tauri.
 
 pub mod aead;
+pub mod auto;
 pub mod client;
 pub mod config;
 pub mod envelope;

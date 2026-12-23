@@ -173,6 +173,10 @@ pub struct AgendaFile {
     /// Campo aditivo: sin rechazos no se escribe y el archivo queda igual que antes.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub delivery_result_states: Vec<DeliveryResultState>,
+    /// Invitación del relé para vincularse solo (`{url, link_code}`). Solo con la capacidad
+    /// `relayAutoLink` encendida, relé activo y celular sin vincular; ausente en cualquier otro caso.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub relay: Option<crate::modules::drive_sync::relay::auto::RelayLink>,
     /// Qué entiende este PC (`fiados`, `saleEdits`, …). Siempre se publica, también
     /// a trabajadores sin tareas: sin él, el celular lo da todo por apagado.
     pub capabilities: super::capabilities::Capabilities,
@@ -188,6 +192,10 @@ pub struct ReturnValidation {
     /// Unidades aceptadas en total (rechazada = 0).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub accepted_qty: Option<i64>,
+    /// Aceptado exacto en milésimas; solo si alguna línea tiene fracción (aditivo: el campo
+    /// entero de arriba queda como piso).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub accepted_qty_milli: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub note: Option<String>,
     /// Cuándo decidió el administrador (RFC 3339, UTC).
@@ -250,6 +258,11 @@ pub struct ReturnValidationItem {
     pub name: String,
     pub quantity: i32,
     pub accepted_qty: i32,
+    /// Solo en líneas con fracción (declarado / aceptado exactos, en milésimas).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub quantity_milli: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub accepted_qty_milli: Option<i64>,
 }
 
 /// Id estable de una entrega: la misma venta en el mismo día da siempre el mismo UUID
@@ -317,6 +330,7 @@ pub fn build_file(
         return_validations: Vec::new(),
         sale_edit_decisions: Vec::new(),
         delivery_result_states: Vec::new(),
+        relay: None,
         capabilities: super::capabilities::current(),
     }
 }

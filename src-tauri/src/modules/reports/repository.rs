@@ -18,11 +18,12 @@ pub(super) const COSTED_SALES_CTES: &str = r#"
             si.sale_id,
             BOOL_AND(si.unit_cost IS NOT NULL) AS fully_costed,
             COALESCE(
-                SUM(si.unit_cost * si.quantity::BIGINT)
+                SUM(ROUND(si.unit_cost::NUMERIC * si.quantity_milli / 1000))
                     FILTER (WHERE si.unit_cost IS NOT NULL),
                 0
             )::BIGINT AS known_cogs,
-            COALESCE(SUM(si.quantity::BIGINT), 0)::BIGINT AS units_sold,
+            COALESCE(SUM(si.quantity_milli), 0)::BIGINT / 1000 AS units_sold,
+            COALESCE(SUM(si.quantity_milli), 0)::BIGINT AS units_sold_milli,
             COUNT(*) FILTER (WHERE si.unit_cost IS NULL)::BIGINT AS items_without_cost,
             COUNT(*)::BIGINT AS item_count
         FROM filtered_sale_items si
@@ -38,6 +39,7 @@ pub(super) const COSTED_SALES_CTES: &str = r#"
             (items.sale_id IS NOT NULL AND items.fully_costed) AS fully_costed,
             COALESCE(items.known_cogs, 0)::BIGINT AS known_cogs,
             COALESCE(items.units_sold, 0)::BIGINT AS units_sold,
+            COALESCE(items.units_sold_milli, 0)::BIGINT AS units_sold_milli,
             COALESCE(items.items_without_cost, 0)::BIGINT AS items_without_cost,
             COALESCE(items.item_count, 0)::BIGINT AS item_count
         FROM filtered_sales s
@@ -133,7 +135,7 @@ pub(super) const ALLOCATED_ITEMS_CTES: &str = r#",
             si.id AS item_id,
             si.sale_id,
             si.variant_id,
-            si.quantity::BIGINT AS quantity,
+            si.quantity_milli AS quantity_milli,
             si.unit_cost,
             s.fully_costed,
             s.total::NUMERIC AS gross_alloc,
@@ -148,7 +150,7 @@ pub(super) const ALLOCATED_ITEMS_CTES: &str = r#",
             si.id AS item_id,
             si.sale_id,
             si.variant_id,
-            si.quantity::BIGINT AS quantity,
+            si.quantity_milli AS quantity_milli,
             si.subtotal::NUMERIC AS item_subtotal,
             si.unit_cost,
             s.total::NUMERIC AS sale_total,
@@ -188,7 +190,7 @@ pub(super) const ALLOCATED_ITEMS_CTES: &str = r#",
             item_id,
             sale_id,
             variant_id,
-            quantity,
+            quantity_milli,
             unit_cost,
             fully_costed,
             gross_alloc,
@@ -236,6 +238,7 @@ struct SalesTotals {
 struct ItemTotals {
     cogs: i64,
     units_sold: i64,
+    units_sold_milli: i64,
     items_without_cost: i64,
     courtesy_cost: i64,
     cogs_costed_non_courtesy: i64,
@@ -276,6 +279,7 @@ struct ProductRankingRow {
     product_name: String,
     attributes: serde_json::Value,
     units: i64,
+    units_milli: i64,
     gross_revenue: i64,
     revenue: i64,
     profit: i64,
@@ -400,7 +404,8 @@ pub async fn fetch_sales_kpis(
         r#"{COSTED_SALES_CTES}
            SELECT
                COALESCE(SUM(s.known_cogs), 0)::BIGINT AS "cogs",
-               COALESCE(SUM(s.units_sold), 0)::BIGINT AS "units_sold",
+               COALESCE(SUM(s.units_sold_milli), 0)::BIGINT / 1000 AS "units_sold",
+               COALESCE(SUM(s.units_sold_milli), 0)::BIGINT AS "units_sold_milli",
                COALESCE(SUM(s.items_without_cost), 0)::BIGINT AS "items_without_cost",
                COALESCE(
                    SUM(s.known_cogs) FILTER (WHERE s.courtesy_reason IS NOT NULL),
@@ -451,6 +456,7 @@ pub async fn fetch_sales_kpis(
         gross_profit,
         margin_bps: super::range::margin_bps(gross_profit, items.profit_base_net_sales),
         units_sold: items.units_sold,
+        units_sold_milli: items.units_sold_milli,
         items_without_cost: items.items_without_cost,
         cancelled_count: sales.cancelled_count,
         refunded_count: sales.refunded_count,
@@ -630,20 +636,21 @@ pub async fn fetch_top_products(
            product_totals AS (
                SELECT
                    a.variant_id,
-                   COALESCE(SUM(a.quantity), 0)::BIGINT AS units,
+                   COALESCE(SUM(a.quantity_milli), 0)::BIGINT / 1000 AS units,
+                   COALESCE(SUM(a.quantity_milli), 0)::BIGINT AS units_milli,
                    COALESCE(SUM(a.gross_alloc), 0)::BIGINT AS gross_revenue,
                    COALESCE(SUM(a.gross_alloc - a.tax_alloc), 0)::BIGINT AS revenue,
                    COALESCE(SUM(
                        CASE WHEN a.fully_costed
                            THEN a.gross_alloc - a.tax_alloc
-                                - COALESCE(a.unit_cost::NUMERIC * a.quantity, 0)
+                                - COALESCE(a.unit_cost::NUMERIC * a.quantity_milli / 1000, 0)
                            ELSE 0
                        END
                    ), 0)::BIGINT AS profit,
                    COALESCE(SUM(a.gross_alloc - a.tax_alloc)
                        FILTER (WHERE a.fully_costed), 0)::BIGINT AS costed_revenue,
-                   COALESCE(SUM(a.quantity)
-                       FILTER (WHERE NOT a.fully_costed), 0)::BIGINT AS uncosted_units
+                   COALESCE(SUM(a.quantity_milli)
+                       FILTER (WHERE NOT a.fully_costed), 0)::BIGINT / 1000 AS uncosted_units
                FROM allocated_items a
                GROUP BY a.variant_id
            )
@@ -658,6 +665,7 @@ pub async fn fetch_top_products(
                p.name AS product_name,
                v.attributes,
                product_totals.units,
+               product_totals.units_milli,
                product_totals.gross_revenue,
                product_totals.revenue,
                product_totals.profit,
@@ -689,6 +697,7 @@ pub async fn fetch_top_products(
             product_name: row.product_name,
             attributes: row.attributes,
             units: row.units,
+            units_milli: row.units_milli,
             gross_revenue: row.gross_revenue,
             revenue: row.revenue,
             profit: row.profit,
@@ -712,20 +721,21 @@ pub async fn fetch_sales_by_category(
                SELECT
                    c.id AS category_id,
                    c.name AS category_name,
-                   COALESCE(SUM(a.quantity), 0)::BIGINT AS units,
+                   COALESCE(SUM(a.quantity_milli), 0)::BIGINT / 1000 AS units,
+                   COALESCE(SUM(a.quantity_milli), 0)::BIGINT AS units_milli,
                    COALESCE(SUM(a.gross_alloc), 0)::BIGINT AS gross_revenue,
                    COALESCE(SUM(a.gross_alloc - a.tax_alloc), 0)::BIGINT AS revenue,
                    COALESCE(SUM(
                        CASE WHEN a.fully_costed
                            THEN a.gross_alloc - a.tax_alloc
-                                - COALESCE(a.unit_cost::NUMERIC * a.quantity, 0)
+                                - COALESCE(a.unit_cost::NUMERIC * a.quantity_milli / 1000, 0)
                            ELSE 0
                        END
                    ), 0)::BIGINT AS profit,
                    COALESCE(SUM(a.gross_alloc - a.tax_alloc)
                        FILTER (WHERE a.fully_costed), 0)::BIGINT AS costed_revenue,
-                   COALESCE(SUM(a.quantity)
-                       FILTER (WHERE NOT a.fully_costed), 0)::BIGINT AS uncosted_units
+                   COALESCE(SUM(a.quantity_milli)
+                       FILTER (WHERE NOT a.fully_costed), 0)::BIGINT / 1000 AS uncosted_units
                FROM allocated_items a
                JOIN product_variants v ON v.id = a.variant_id
                JOIN products p ON p.id = v.product_id
@@ -781,13 +791,13 @@ pub async fn fetch_stale_products(
                    v.attributes,
                    v.stock,
                    v.cost,
-                   (v.stock::NUMERIC * v.cost::NUMERIC)::BIGINT AS stock_value_at_cost,
+                   (v.stock_milli::NUMERIC * v.cost::NUMERIC / 1000)::BIGINT AS stock_value_at_cost,
                    (v.cost = 0) AS cost_missing
                FROM product_variants v
                JOIN products p ON p.id = v.product_id
                WHERE v.is_active
                  AND p.is_active
-                 AND v.stock > 0
+                 AND v.stock_milli > 0
                  AND ($4::INT IS NULL OR p.category_id = $4)
                  AND v.created_at < ($1::DATE::TIMESTAMP AT TIME ZONE $3)
                  AND NOT EXISTS (
@@ -802,7 +812,7 @@ pub async fn fetch_stale_products(
            ),
            stale_totals AS (
                SELECT
-                   COALESCE(SUM(stock::NUMERIC * cost::NUMERIC)
+                   COALESCE(SUM(stock_value_at_cost)
                        FILTER (WHERE cost > 0), 0)::BIGINT AS total_value_at_cost,
                    COUNT(*)::BIGINT AS total_rows,
                    COUNT(*) FILTER (WHERE cost = 0)::BIGINT AS total_without_cost
@@ -872,14 +882,14 @@ pub async fn fetch_inventory_valuation(
     let totals_query = format!(
         r#"{ACTIVE_INVENTORY_VARIANTS_CTE}
            SELECT
-               COALESCE(SUM(stock::NUMERIC * cost::NUMERIC)
-                   FILTER (WHERE stock > 0 AND cost > 0), 0)::BIGINT AS value_at_cost,
-               COALESCE(SUM(stock::NUMERIC * price::NUMERIC)
-                   FILTER (WHERE stock > 0 AND cost > 0), 0)::BIGINT AS potential_sale_value,
+               COALESCE(SUM(stock_milli::NUMERIC * cost::NUMERIC / 1000)
+                   FILTER (WHERE stock_milli > 0 AND cost > 0), 0)::BIGINT AS value_at_cost,
+               COALESCE(SUM(stock_milli::NUMERIC * price::NUMERIC / 1000)
+                   FILTER (WHERE stock_milli > 0 AND cost > 0), 0)::BIGINT AS potential_sale_value,
                COUNT(*) FILTER (WHERE cost > 0)::BIGINT AS variants_valued,
-               COUNT(*) FILTER (WHERE stock > 0 AND cost = 0)::BIGINT AS variants_without_cost,
-               COUNT(*) FILTER (WHERE stock < 0)::BIGINT AS negative_stock_variants,
-               COALESCE(SUM(stock::BIGINT) FILTER (WHERE stock > 0), 0)::BIGINT AS units_in_stock
+               COUNT(*) FILTER (WHERE stock_milli > 0 AND cost = 0)::BIGINT AS variants_without_cost,
+               COUNT(*) FILTER (WHERE stock_milli < 0)::BIGINT AS negative_stock_variants,
+               COALESCE(SUM(stock_milli) FILTER (WHERE stock_milli > 0), 0)::BIGINT / 1000 AS units_in_stock
            FROM active_inventory_variants
            WHERE ($1::INT IS NULL OR category_id = $1)"#
     );
@@ -893,15 +903,15 @@ pub async fn fetch_inventory_valuation(
            SELECT
                c.id AS category_id,
                c.name AS category_name,
-               COALESCE(SUM(v.stock::BIGINT), 0)::BIGINT AS units,
-               COALESCE(SUM(v.stock::NUMERIC * v.cost::NUMERIC)
+               COALESCE(SUM(v.stock_milli), 0)::BIGINT / 1000 AS units,
+               COALESCE(SUM(v.stock_milli::NUMERIC * v.cost::NUMERIC / 1000)
                    FILTER (WHERE v.cost > 0), 0)::BIGINT AS value_at_cost,
-               COALESCE(SUM(v.stock::NUMERIC * v.price::NUMERIC)
+               COALESCE(SUM(v.stock_milli::NUMERIC * v.price::NUMERIC / 1000)
                    FILTER (WHERE v.cost > 0), 0)::BIGINT AS potential_sale_value,
                COUNT(*) FILTER (WHERE v.cost = 0)::BIGINT AS variants_without_cost
            FROM active_inventory_variants v
            JOIN categories c ON c.id = v.category_id
-           WHERE v.stock > 0
+           WHERE v.stock_milli > 0
              AND ($1::INT IS NULL OR v.category_id = $1)
            GROUP BY c.id, c.name
            ORDER BY value_at_cost DESC, category_id ASC"#
@@ -952,8 +962,8 @@ pub async fn fetch_inventory_turnover(
     let inventory_query = format!(
         r#"{ACTIVE_INVENTORY_VARIANTS_CTE}
            SELECT COALESCE(
-               SUM(stock::NUMERIC * cost::NUMERIC)
-                   FILTER (WHERE stock > 0 AND cost > 0), 0
+               SUM(stock_milli::NUMERIC * cost::NUMERIC / 1000)
+                   FILTER (WHERE stock_milli > 0 AND cost > 0), 0
            )::BIGINT
            FROM active_inventory_variants
            WHERE ($1::INT IS NULL OR category_id = $1)"#
@@ -965,12 +975,12 @@ pub async fn fetch_inventory_turnover(
 
     let cogs_query = r#"
         SELECT
-            COALESCE(SUM(si.unit_cost::NUMERIC * si.quantity::NUMERIC)
+            COALESCE(SUM(si.unit_cost::NUMERIC * si.quantity_milli::NUMERIC / 1000)
                 FILTER (WHERE si.unit_cost IS NOT NULL), 0)::BIGINT AS cogs,
             COUNT(*) FILTER (WHERE si.unit_cost IS NULL)::BIGINT AS uncosted_items,
-            COALESCE(SUM(si.quantity::BIGINT), 0)::BIGINT AS units_sold,
-            COALESCE(SUM(si.quantity::BIGINT)
-                FILTER (WHERE si.unit_cost IS NULL), 0)::BIGINT AS units_uncosted
+            COALESCE(SUM(si.quantity_milli), 0)::BIGINT / 1000 AS units_sold,
+            COALESCE(SUM(si.quantity_milli)
+                FILTER (WHERE si.unit_cost IS NULL), 0)::BIGINT / 1000 AS units_uncosted
         FROM sales s
         JOIN sale_items si ON si.sale_id = s.id
         -- Historical COGS must remain visible after a sold product is deactivated.
@@ -1028,7 +1038,7 @@ pub async fn fetch_stock_alerts(
            sales_by_variant AS (
                SELECT
                    si.variant_id,
-                   SUM(si.quantity::BIGINT)::BIGINT AS units_sold
+                   SUM(si.quantity_milli)::BIGINT / 1000 AS units_sold
                FROM sales s
                JOIN sale_items si ON si.sale_id = s.id
                JOIN active_inventory_variants active_v ON active_v.variant_id = si.variant_id
