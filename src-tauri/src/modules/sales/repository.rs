@@ -14,7 +14,7 @@ use crate::modules::inventory::{
     dto::StockOutDto, models::MovementType, repository as inventory_repo,
 };
 use crate::modules::sales::{
-    dto::{AssignSaleCustomerDto, CreateSaleDto, SaleFilterDto, VoidSaleDto},
+    dto::{AssignSaleCustomerDto, CreateSaleDto, SaleFilterDto, SaleMarks, VoidSaleDto},
     models::{PaymentMethod, Sale, SaleDetail, SaleItem, SalePayment, SaleStatus},
 };
 use crate::types::money::tax_included_in;
@@ -780,6 +780,46 @@ pub async fn assign_customer(
         .ok_or(AssignCustomerError::SaleNotFound)
 }
 
+/// Predicado SQL del filtro por etiqueta; `n` = número del parámetro con el texto del filtro.
+fn mark_predicate(n: usize) -> String {
+    format!(
+        "AND (${n}::TEXT IS NULL OR ${n}::TEXT = '' OR CASE ${n}::TEXT
+               WHEN 'edited' THEN EXISTS (SELECT 1 FROM imported_workday_sales i
+                                           WHERE i.sale_id = sales.id AND i.revision > 0)
+               WHEN 'returns' THEN
+                    EXISTS (SELECT 1 FROM seller_return_reports r
+                             WHERE r.sale_id = sales.id AND r.sale_link = 'linked' AND r.kind = 'return')
+                    OR EXISTS (SELECT 1 FROM sale_returns sr
+                                WHERE sr.sale_id = sales.id AND sr.status = 'confirmed')
+               WHEN 'regret' THEN EXISTS (SELECT 1 FROM seller_return_reports r
+                             WHERE r.sale_id = sales.id AND r.sale_link = 'linked' AND r.kind = 'regret')
+               ELSE TRUE END)"
+    )
+}
+
+/// Etiquetas de las ventas dadas (una consulta; solo lectura).
+pub async fn sale_marks(pool: &PgPool, ids: &[i32]) -> Result<Vec<SaleMarks>, sqlx::Error> {
+    if ids.is_empty() {
+        return Ok(Vec::new());
+    }
+    sqlx::query_as::<_, SaleMarks>(
+        r#"SELECT s.id AS sale_id,
+                  COALESCE((SELECT MAX(i.revision) FROM imported_workday_sales i WHERE i.sale_id = s.id), 0)::INT AS revision,
+                  (SELECT COUNT(*) FROM mobile_sale_edits e
+                    WHERE e.sale_id = s.id AND e.status IN ('en_revision', 'orphan'))::BIGINT AS edits_pending,
+                  (SELECT COUNT(*) FROM seller_return_reports r
+                    WHERE r.sale_id = s.id AND r.sale_link = 'linked' AND r.kind = 'return')::BIGINT AS return_reports,
+                  (SELECT COUNT(*) FROM seller_return_reports r
+                    WHERE r.sale_id = s.id AND r.sale_link = 'linked' AND r.kind = 'regret')::BIGINT AS regret_reports,
+                  (SELECT COUNT(*) FROM sale_returns sr
+                    WHERE sr.sale_id = s.id AND sr.status = 'confirmed')::BIGINT AS money_returns
+             FROM sales s WHERE s.id = ANY($1)"#,
+    )
+    .bind(ids)
+    .fetch_all(pool)
+    .await
+}
+
 pub async fn list_sales(
     pool: &PgPool,
     filter: &SaleFilterDto,
@@ -788,8 +828,10 @@ pub async fn list_sales(
     let page_size = filter.page_size.unwrap_or(20).clamp(1, 100);
     let offset = (page - 1) * page_size;
 
+    let mark_main = mark_predicate(9);
+    let mark_rest = mark_predicate(7);
     let rows = sqlx::query_as::<_, Sale>(
-        r#"SELECT id, customer_id, subtotal, tax, discount, total,
+        &format!(r#"SELECT id, customer_id, subtotal, tax, discount, total,
                   cash_received, change_given, status, notes, courtesy_reason, created_by, created_at,
                   voided_at, void_reason, voided_by
            FROM sales
@@ -802,8 +844,9 @@ pub async fn list_sales(
              AND ($5::INT IS NULL OR id = $5)
              AND ($6::TEXT IS NULL OR EXISTS
                   (SELECT 1 FROM sale_payments sp WHERE sp.sale_id = sales.id AND sp.method::TEXT = $6))
+             {mark_main}
            ORDER BY created_at DESC
-           LIMIT $7 OFFSET $8"#,
+           LIMIT $7 OFFSET $8"#),
     )
     .bind(filter.status.as_deref())
     .bind(filter.customer_id)
@@ -813,11 +856,12 @@ pub async fn list_sales(
     .bind(filter.payment_method.as_deref())
     .bind(page_size)
     .bind(offset)
+    .bind(filter.mark.as_deref())
     .fetch_all(pool)
     .await?;
 
     let total = sqlx::query_scalar::<_, i64>(
-        r#"SELECT COUNT(*)::BIGINT FROM sales
+        &format!(r#"SELECT COUNT(*)::BIGINT FROM sales
            WHERE ($1::TEXT IS NULL OR status::TEXT = $1)
              AND ($2::INT  IS NULL OR customer_id = $2)
              AND ($3::DATE IS NULL OR
@@ -826,7 +870,8 @@ pub async fn list_sales(
                   created_at < (($4::DATE + 1)::TIMESTAMP AT TIME ZONE (SELECT timezone FROM app_settings WHERE id = 1)))
              AND ($5::INT IS NULL OR id = $5)
              AND ($6::TEXT IS NULL OR EXISTS
-                  (SELECT 1 FROM sale_payments sp WHERE sp.sale_id = sales.id AND sp.method::TEXT = $6))"#,
+                  (SELECT 1 FROM sale_payments sp WHERE sp.sale_id = sales.id AND sp.method::TEXT = $6))
+             {mark_rest}"#),
     )
     .bind(filter.status.as_deref())
     .bind(filter.customer_id)
@@ -834,11 +879,12 @@ pub async fn list_sales(
     .bind(filter.date_to)
     .bind(filter.sale_id)
     .bind(filter.payment_method.as_deref())
+    .bind(filter.mark.as_deref())
     .fetch_one(pool)
     .await?;
 
     let total_amount = sqlx::query_scalar::<_, i64>(
-        r#"SELECT COALESCE(SUM(total), 0)::BIGINT FROM sales
+        &format!(r#"SELECT COALESCE(SUM(total), 0)::BIGINT FROM sales
            WHERE status = 'completed'
              AND ($1::TEXT IS NULL OR status::TEXT = $1)
              AND ($2::INT IS NULL OR customer_id = $2)
@@ -848,7 +894,8 @@ pub async fn list_sales(
                   created_at < (($4::DATE + 1)::TIMESTAMP AT TIME ZONE (SELECT timezone FROM app_settings WHERE id = 1)))
              AND ($5::INT IS NULL OR id = $5)
              AND ($6::TEXT IS NULL OR EXISTS
-                  (SELECT 1 FROM sale_payments sp WHERE sp.sale_id = sales.id AND sp.method::TEXT = $6))"#,
+                  (SELECT 1 FROM sale_payments sp WHERE sp.sale_id = sales.id AND sp.method::TEXT = $6))
+             {mark_rest}"#),
     )
     .bind(filter.status.as_deref())
     .bind(filter.customer_id)
@@ -856,6 +903,7 @@ pub async fn list_sales(
     .bind(filter.date_to)
     .bind(filter.sale_id)
     .bind(filter.payment_method.as_deref())
+    .bind(filter.mark.as_deref())
     .fetch_one(pool)
     .await?;
 

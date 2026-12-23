@@ -440,12 +440,30 @@ export interface SaleFilterDto {
   date_to?: string | null;
   sale_id?: number | null;
   payment_method?: string | null;
+  /** `edited` | `returns` | `regret`: solo ventas con esa etiqueta. Vacío = todas. */
+  mark?: SaleMarkFilter | null;
   page?: number;
   page_size?: number;
 }
 
+export type SaleMarkFilter = 'edited' | 'returns' | 'regret';
+
+/** Lo que el historial rotula de una venta. */
+export interface SaleMarks {
+  sale_id: number;
+  /** Revisión aplicada (0 = nunca editada). */
+  revision: number;
+  /** Ediciones del celular esperando decisión (en revisión o huérfanas). */
+  edits_pending: number;
+  return_reports: number;
+  regret_reports: number;
+  /** Devoluciones de dinero confirmadas. */
+  money_returns: number;
+}
+
 export interface SaleListResponse extends PaginatedResponse<Sale> {
   total_amount: number;
+  marks?: SaleMarks[];
 }
 export interface ImportRowResult {
   row_number: number;

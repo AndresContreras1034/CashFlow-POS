@@ -84,7 +84,7 @@ pub(super) async fn insert_row(
     verdict: &Verdict,
 ) -> Result<Option<i64>, sqlx::Error> {
     let is_decided = decided(verdict.status);
-    sqlx::query_scalar(
+    let inserted: Option<i64> = sqlx::query_scalar(
         "INSERT INTO mobile_sale_edits
              (device_id, edit_id, export_id, worker_id, worker_name, source_local_id, sale_id, revision,
               edited_at, reason_code, note, status, status_note, folded, period_closed, before_json,
@@ -118,7 +118,25 @@ pub(super) async fn insert_row(
     .bind(is_decided.then_some(AUTO))
     .bind(is_decided)
     .fetch_optional(&mut **tx)
-    .await
+    .await?;
+    if let Some(id) = inserted {
+        register_payroll_adjustment(tx, id, verdict, row.folded).await?;
+    }
+    Ok(inserted)
+}
+
+/// P4b: una edición APLICADA sobre una venta de un período ya liquidado deja su diferencia como
+/// ajuste de nómina pendiente (la liquidación cerrada no se toca). No hace nada en otro caso.
+async fn register_payroll_adjustment(
+    tx: &mut Transaction<'_, Postgres>,
+    edit_row_id: i64,
+    verdict: &Verdict,
+    folded: bool,
+) -> Result<(), sqlx::Error> {
+    if verdict.status == "applied" && verdict.period_closed && !folded {
+        crate::modules::payroll::edit_adjustments::register_applied_edit(tx, edit_row_id).await?;
+    }
+    Ok(())
 }
 
 /// Cambia el estado de una edición ya guardada (huérfana que encontró su venta, o decisión a mano).
@@ -152,6 +170,7 @@ pub(super) async fn update_row(
     .bind(is_decided)
     .execute(&mut **tx)
     .await?;
+    register_payroll_adjustment(tx, id, verdict, false).await?;
     Ok(())
 }
 

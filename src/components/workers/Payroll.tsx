@@ -39,6 +39,8 @@ interface ViewProps {
   notices: string[];
 }
 
+const signedMoney = (value: number, money: (v: number) => string) => (value > 0 ? `+${money(value)}` : money(value));
+
 /** Tabla del período: sin datos propios, para poder probarla sin la base. */
 export function PayrollView({ preview, notices }: ViewProps) {
   const money = (value: number) => formatMoney(value, undefined, preview.currency_decimals);
@@ -66,6 +68,7 @@ export function PayrollView({ preview, notices }: ViewProps) {
                 <th scope="col">Ventas</th>
                 <th scope="col">Total ventas</th>
                 <th scope="col">Devoluciones</th>
+                <th scope="col">Ajustes por edición</th>
                 <th scope="col">Comisión %</th>
                 <th scope="col">Comisión</th>
                 <th scope="col">Total a pagar</th>
@@ -78,8 +81,19 @@ export function PayrollView({ preview, notices }: ViewProps) {
                   <th scope="row">{line.name}<small>{line.role}</small></th>
                   <td>{money(line.base_amount)}{line.proration_num !== line.proration_den && <small>{`${line.proration_num}/${line.proration_den} del sueldo`}</small>}</td>
                   <td>{line.sales_count}</td>
-                  <td>{money(line.sales_total)}</td>
+                  <td>
+                    {money(line.sales_total)}
+                    {line.credit_pending > 0 && <small>{`de lo cual fiado pendiente: ${money(line.credit_pending)}`}</small>}
+                  </td>
                   <td>{money(line.returns_total)}</td>
+                  <td className="payroll-adjustments">
+                    {line.edit_adjustments_total !== 0 ? <b>{signedMoney(line.edit_adjustments_total, money)}</b> : money(0)}
+                    {line.edit_adjustments.map(item => (
+                      <small key={item.id} className={item.counted ? undefined : 'payroll-adjustments--skipped'}>
+                        {`${item.invoice ?? `venta #${item.sale_id}`} · edición ${item.edit_id.slice(0, 8)} rev. ${item.revision}: ${signedMoney(item.delta, money)}${item.counted ? '' : ' (venta anulada, no cuenta)'}`}
+                      </small>
+                    ))}
+                  </td>
                   <td>{line.receives_commission ? `${bpsToPercentText(line.commission_bps)} %${line.own_commission ? '' : ' (general)'}` : 'No recibe'}</td>
                   <td>{money(line.commission_amount)}</td>
                   <td><b>{money(line.total_pay)}</b></td>
@@ -94,6 +108,7 @@ export function PayrollView({ preview, notices }: ViewProps) {
                 <td>{total(line => line.sales_count)}</td>
                 <td>{money(total(line => line.sales_total))}</td>
                 <td>{money(total(line => line.returns_total))}</td>
+                <td>{money(total(line => line.edit_adjustments_total))}</td>
                 <td />
                 <td>{money(total(line => line.commission_amount))}</td>
                 <td>{money(total(line => line.total_pay))}</td>
@@ -436,7 +451,7 @@ function PayrollHistory({ items, onChanged }: { items: Settlement[] | null; onCh
                 <th scope="row">{item.worker_name}<small>Cerrada {item.closed_at}{item.closed_by ? ` por ${item.closed_by}` : ''}</small></th>
                 <td>{payrollPeriodLabel(item.period_start, item.period_end)}{item.proration_num !== item.proration_den && <small>{`Prorrateo ${item.proration_num}/${item.proration_den} (${PRORATION_METHOD_LABELS[item.proration_method].toLowerCase()})`}</small>}</td>
                 <td>{item.receives_commission ? `${bpsToPercentText(item.commission_bps)} %` : 'No recibe'}</td>
-                <td><b>{formatMoney(item.total_pay, undefined, item.currency_decimals)}</b>{item.warnings.length > 0 && <small>Cerrada con avisos de datos parciales</small>}</td>
+                <td><b>{formatMoney(item.total_pay, undefined, item.currency_decimals)}</b>{item.warnings.length > 0 && <small>Cerrada con avisos de datos parciales</small>}{item.edit_adjustments_total !== 0 && <small>{`Incluye ajustes por edición: ${signedMoney(item.edit_adjustments_total, value => formatMoney(value, undefined, item.currency_decimals))}`}</small>}</td>
                 <td>{item.paid_on ? <>Pagada el {item.paid_on}{item.paid_note && <small>{item.paid_note}</small>}</> : 'Por pagar'}</td>
                 <td>
                   {!item.paid_on && payingId !== item.id && <button type="button" className="workers-button" onClick={() => setPayingId(item.id)}>Marcar pagada</button>}

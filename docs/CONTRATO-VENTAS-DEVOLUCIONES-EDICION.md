@@ -294,8 +294,9 @@ pagos + fiado = total):
 
 **Período liquidado:** nunca se aplica sola ni en silencio: queda `en_revision` con el motivo y el administrador decide en
 la bandeja. «Aplicar» ejecuta lo mismo y guarda `period_closed = true`; la liquidación cerrada **no se modifica**. La
-diferencia de comisión se muestra como estimación (`base_delta` × % del vendedor); descontarla del período abierto
-siguiente es el paso P4b (no hecho): hoy queda registrada y visible.
+diferencia de comisión se muestra como estimación (`base_delta` × % del vendedor) y, al aplicarla, queda registrada como
+**ajuste por edición** pendiente del vendedor (P4b, migración 080): entra a la base de comisión del primer período que se
+cierre después, una sola vez (ver `docs/NOMINA-AJUSTE-POR-EDICION.md`).
 
 **Decisión del administrador** (`decide_sale_edit`): `apply` o `reject` (rechazar exige motivo). Solo sobre `en_revision`/`orphan`
 (`orphan` solo se puede rechazar hasta que llegue su venta). Aplicar no la frenan el período liquidado ni el stock negativo
@@ -357,7 +358,7 @@ Solo aditivas y re-ejecutables (`IF NOT EXISTS`); se probaron sobre una base de 
 - **P1** (informes «sin método»): agrupar por `(method, method_source)` en `reports/repository.rs`; ya hay datos con
   `method_source='default'`.
 - **P2** (devoluciones atribuidas): **hecho** (§4.0, §4.1). Pruebas: `return_attribution_integration`.
-- **P3** (ediciones): **hecho** (§5). Pruebas: `sale_edit_integration`. Pendientes de otros pasos: P4 (etiqueta «Editada» en el historial de ventas), P4b (ajuste de nómina por ediciones de períodos cerrados).
+- **P3** (ediciones): **hecho** (§5). Pruebas: `sale_edit_integration`. **P4** (etiquetas «Editada»/«Devolución»/«Arrepentimiento», filtro y tarjetas «Cambios» y «Devoluciones y arrepentimientos» en el historial) y **P4b** (ajuste de nómina por ediciones de períodos cerrados): hechos.
 
 ## 9. Tolerancia con celulares anteriores (`pc-hardening`, D-01 … D-06)
 
