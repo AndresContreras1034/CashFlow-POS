@@ -1,0 +1,12 @@
+.error-boundary {
+  display: grid;
+  gap: 8px;
+  margin: 12px;
+  padding: 14px;
+  border: 1px solid #d9534f;
+  border-radius: 12px;
+  background: #fdecea;
+  color: #8a1c14;
+}
+.error-boundary p { margin: 0; overflow-wrap: anywhere; }
+.error-boundary .btn { min-height: 44px; justify-self: start; }
