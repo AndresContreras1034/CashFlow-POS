@@ -35,16 +35,32 @@ Problema: «Le doy a sincronizar pero no sale nada… no sé si se está haciend
 ## Huella / Aceptar / Rechazar
 En el celular actual no hay botón «Aceptar huella»: la vinculación es con el código y la huella solo se muestra como dato (`SyncTransportCard`). Aceptar/rechazar la huella ocurre en el PC (fuera de alcance). El único «Aceptar» del celular (`Stocktake.tsx:335`) solo cierra un diálogo.
 
-## Faltan (handlers asíncronos sin estado de carga/resultado propio)
-Celular / compartidos:
-- `ReturnsSection.tsx`: «Compartir» (:183, solo mensaje) y «Eliminar» (:189).
-- `WorkdaysPanel.tsx`: importar jornada (:347), descargar facturas (:568, :594, :619).
-- `SalesHistory.tsx`: «Asignar cliente» (:718), imprimir (:631, tiene estado `printing` pero sin sonido).
-- `components/sales/StorePicker.tsx:79` («Ya salí»), `sales/…resumeHeldSale` (Sales.tsx:925).
-- `LoginGate.tsx:166` (pedir al administrador), `UserMenu.tsx:33` y `MobileLayout.tsx:55` (cerrar sesión).
-- `WorkerMobilePortal.tsx`: importar informes (input de archivo).
-- `Developer.tsx` (:155, :163), `tour/*`.
-Pantallas de PC/administración (no prioritarias en el celular; mismo patrón aplicable): `BackupRecipients`, `RestoreModal`, `SecretField`, `DiagnosticsButton`, `CustomerDetail`, `CommercialEventsSettings`, `MonitoringPanel`, `UsersSettings`, `PurchaseItemPicker`, `PurchasePanel`, `PurchaseLineRow`, `PurchasePdfDialog`, `PurchaseReceiveDialog`, `SupplierCategoriesTab`, `SupplierCsvButton`, `SupplierDetail`, `SupplierLinkPicker`, `SupplierProductsTab`, `UpdatePanel`, `AiAdviceCard`, `AuditDetail`.
+## Segunda pasada (rama feat/movil-feedback2)
+Cubiertas con `ActionButton` (carga «…ando», ✓/error con motivo, sonido, bloqueo de doble clic) o, donde el botón desaparece al terminar, con el resultado + sonido dados en el propio handler:
+| Acción | Archivo | Resultado que se ve |
+|---|---|---|
+| Compartir informe de devolución | `informes/ReturnsSection.tsx` | «Informe compartido» / «Texto copiado…» / error si no se pudo |
+| Eliminar informe (con confirmación nueva `ui/ConfirmActionButton.tsx`: cancelar no ejecuta ni dice «Listo») | `ReturnsSection.tsx` | «Informe de <tienda> eliminado.» |
+| Importar jornada | `workers/WorkdaysPanel.tsx` | «Importando…», luego el panel de resultado + sonido (éxito, o error si hubo rechazos) |
+| Descargar facturas (3 botones) | `WorkdaysPanel.tsx` | «3 facturas guardadas en un PDF.» / «Guardado cancelado» / error del PDF |
+| Asignar/cambiar cliente | `SalesHistory.tsx` | «Cliente asignado: <nombre>» / «Venta dejada como consumidor final» |
+| Reimprimir (COPIA) | `SalesHistory.tsx` | «Copia de la venta #N enviada a la impresora» / error |
+| «Ya salí» | `sales/StorePicker.tsx` | «Saliste de <tienda>: con venta / sin venta.» |
+| Retomar venta en espera | `pages/Sales/Sales.tsx` | «Venta en espera cargada: N producto(s)» / aviso de vaciar el carrito |
+| Imprimir ticket (solo PC) | `Sales.tsx` | «Ticket de la venta #N enviado a la impresora» / error |
+| «Olvidé mi PIN: ya lo autorizó el administrador» | `workers/LoginGate.tsx` | «El administrador lo autorizó: crea tu nuevo PIN.» / «todavía no lo ha autorizado» / error. También suena al recuperar con archivo de configuración |
+| Cerrar sesión (menú) | `auth/UserMenu.tsx` | «Cerrando sesión…»; error con motivo si falla |
+| Cerrar sesión (avatar del celular) | `layout/MobileLayout.tsx` (+css) | botón deshabilitado/ocupado; si falla, aviso con «Reintentar» |
+| Importar mis informes (input de archivo) | `workers/WorkerMobilePortal.tsx` | «Importando informes…», «N informe(s) propios importados» y sonido |
+| Probar aviso del celular | `layout/PhoneNotifications.tsx` | «Enviado…» / «Android lo bloqueó…» (error) |
+
+## Sin cubrir, con motivo
+- `LinkCodeForm` «Pegar»: instantáneo; el texto aparece en el campo y el error ya se muestra.
+- `Developer.tsx` (refrescar/copiar) y `tour/*` (iniciar recorrido): pantallas de desarrollo/ayuda; el resultado es inmediato y visible (se abre el recorrido). Sin riesgo de «no sé si pasó».
+- `Stocktake.tsx:335` «Aceptar»: solo cierra un diálogo.
+- Pantallas de PC/administración (no están en el celular; mismo patrón aplicable cuando se toquen): `BackupRecipients`, `RestoreModal`, `SecretField`, `DiagnosticsButton`, `ConnectionWizard`, `CustomerDetail`, `CommercialEventsSettings`, `MonitoringPanel`, `UsersSettings`, `AiAdvisorSettings`, `AiAdviceCard`, `AuditDetail`, `UpdatePanel`, y los de proveedores/compras (`Purchase*`, `Supplier*`). Varias ya muestran «Guardando…»/mensaje propio; no se tocaron para no cambiar lógica ni chocar con otros agentes.
+- Panel Fiados: lo hace otro agente.
+- Nota: en botones que desaparecen al terminar (Eliminar, Ya salí, Retomar, Asignar, PIN) el sonido lo da el handler con `playFeedback`, porque el controlador de `useAction` no avisa tras desmontarse.
 
 ## No probado
-Nada visto ni oído en un dispositivo real (tonos, vibración, layout del botón/mensaje en las tarjetas). Las pruebas automáticas no usan DOM: cubren el controlador, los tonos con WebAudio simulado y el HTML de cada estado.
+Nada visto ni oído en un dispositivo real (tonos, vibración, layout del botón/mensaje en las tarjetas). Las pruebas automáticas no usan DOM: cubren el controlador, los tonos con WebAudio simulado y el HTML de cada estado (`ConfirmActionButton.test.tsx` añade el marcado/resultados de la segunda pasada). Tampoco se probó en pantalla el cambio de los botones de WorkdaysPanel (`workers-link-button`) a `ActionButton`: el espaciado del anillo puede necesitar ajuste.

@@ -6,6 +6,8 @@ import { bogotaIso } from '../../utils/mobileWorkday';
 import { colombiaDay } from '../../utils/liveDay';
 import type { RouteStore } from '../../utils/routeStores';
 import { pickStores } from '../../utils/storePicker';
+import { ActionButton } from '../ui/ActionButton';
+import { playFeedback } from '../../utils/actionFeedback';
 
 /** Con pocas tiendas se ven todas de un vistazo y el buscador sobra. */
 const SEARCH_FROM = 6;
@@ -38,6 +40,7 @@ export function StorePicker({ stores, workerId, onSelect }: Props) {
   }, [workerId]);
 
   const [open, setOpen] = useState(() => currentVisit());
+  const [leftNotice, setLeftNotice] = useState<string | null>(null);
   const openStore = stores.find(store => store.id === open?.storeId);
 
   const select = (storeId: string) => {
@@ -45,7 +48,7 @@ export function StorePicker({ stores, workerId, onSelect }: Props) {
     onSelect(storeId);
   };
 
-  const leave = async (storeId: string) => {
+  const leave = async (storeId: string): Promise<string> => {
     const today = colombiaDay(Date.now());
     // Se consulta al salir: la venta puede haberse registrado hace un momento.
     const [sales, reports] = await Promise.all([
@@ -59,6 +62,11 @@ export function StorePicker({ stores, workerId, onSelect }: Props) {
     const outcome = sold ? 'invoiced' : report?.outcome ?? 'no_sale';
     leaveStore(storeId, { outcome, noSaleReason: outcome === 'no_sale' ? report?.no_sale_reason ?? 'other' : null });
     setOpen(currentVisit());
+    // El botón desaparece al salir: el resultado y el sonido se dan aquí.
+    const message = `Saliste de ${stores.find(store => store.id === storeId)?.name ?? 'la tienda'}: ${outcome === 'invoiced' ? 'con venta' : 'sin venta'}.`;
+    setLeftNotice(message);
+    playFeedback('success');
+    return message;
   };
 
   const municipalities = useMemo(
@@ -76,9 +84,10 @@ export function StorePicker({ stores, workerId, onSelect }: Props) {
       {open && openStore && (
         <div className="sales-where-open">
           <span>Estás en <strong>{openStore.name}</strong> desde las {clockTime(bogotaIso(open.arrivedAt))}</span>
-          <button type="button" onClick={() => void leave(open.storeId)}>Ya salí</button>
+          <ActionButton label="Ya salí" pendingLabel="Saliendo…" onAction={() => leave(open.storeId)} />
         </div>
       )}
+      {!open && leftNotice && <p className="sales-where-count" role="status"><span aria-hidden="true">✓ </span>{leftNotice}</p>}
       {stores.length >= SEARCH_FROM && (
         <div className="sales-where-tools">
           <input
