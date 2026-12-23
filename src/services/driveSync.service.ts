@@ -18,6 +18,8 @@ export interface DriveStatus {
   errors: number;
   processed: number;
   rejected: number;
+  /** Mensajes del relé que este PC no pudo abrir: no se confirmaron y se reintentan. */
+  unreadable: number;
   publishDaily: boolean;
   /** Hora diaria de publicación, `HH:MM`. */
   publishTime: string;

@@ -45,6 +45,8 @@ pub struct DriveStatus {
     pub errors: i64,
     pub processed: i64,
     pub rejected: i64,
+    /// H-03: mensajes del relé que este PC no pudo abrir; no se confirmaron y se reintentan.
+    pub unreadable: i64,
     pub publish_daily: bool,
     pub publish_time: String,
     pub last_publish_at: Option<DateTime<Utc>>,
@@ -131,6 +133,7 @@ pub async fn status(pool: &PgPool) -> Result<DriveStatus, AppError> {
         errors: count("error"),
         processed: count("processed"),
         rejected: count("rejected"),
+        unreadable: count("unreadable"),
         publish_daily,
         publish_time,
         last_publish_at,
@@ -218,6 +221,7 @@ async fn scan_candidates(
     let _ = tokio::fs::create_dir_all(&inbox).await;
     // Solo se recuerdan los archivos que siguen en la carpeta.
     cache.lock().unwrap().retain(|path, _| candidates.iter().any(|entry| &entry.relative_path == path));
+    let mut unreadable = 0usize;
     for entry in candidates {
         let cached = cache
             .lock()
@@ -262,7 +266,7 @@ async fn scan_candidates(
                 }
             }
         }
-        let sha = sha.unwrap_or_default();
+        let mut sha = sha.unwrap_or_default();
         cache
             .lock()
             .unwrap()
@@ -286,7 +290,22 @@ async fn scan_candidates(
                 let t = transport.clone();
                 let path = entry.relative_path.clone();
                 match blocking(move || t.read(&path)).await {
-                    Ok(b) => b,
+                    Ok(b) => {
+                        // Lo que se lee ahora puede ser otro contenido que lo recordado (un mensaje del
+                        // relé que antes no se podía abrir y ya sí): la huella se recalcula.
+                        let fresh = sha256_hex(&b);
+                        if fresh != sha {
+                            sha = fresh;
+                            cache
+                                .lock()
+                                .unwrap()
+                                .insert(entry.relative_path.clone(), (entry.size, entry.modified_ms, sha.clone()));
+                            if known_state(pool, &sha, &entry.relative_path).await?.is_some() {
+                                continue;
+                            }
+                        }
+                        b
+                    }
                     Err(e) => {
                         warnings.push(format!("{}: {e}", entry.relative_path));
                         continue;
@@ -294,6 +313,18 @@ async fn scan_candidates(
                 }
             }
         };
+        // H-03: un mensaje del relé que no se pudo abrir NO pasa a la importación (que lo
+        // rechazaría y lo confirmaría en el relé): queda `unreadable`, con aviso, y se reintenta.
+        if let Some(reason) = super::relay::transport::unreadable_reason(&entry.relative_path, &bytes) {
+            note_unreadable(pool, &entry.relative_path, &sha, &reason).await?;
+            unreadable += 1;
+            continue;
+        }
+        // Si antes estuvo ilegible y ahora se abre (otra clave, reenvío), deja de ser un aviso.
+        sqlx::query("DELETE FROM drive_sync_files WHERE relative_path = $1 AND state = 'unreadable'")
+            .bind(&entry.relative_path)
+            .execute(pool)
+            .await?;
         super::relay::sync::before_import(pool, &entry.relative_path, &bytes).await;
         let _ = tokio::fs::write(inbox.join(format!("{sha}.json")), &bytes).await;
         sqlx::query(
@@ -306,6 +337,29 @@ async fn scan_candidates(
         .execute(pool)
         .await?;
     }
+    if unreadable > 0 {
+        // También frena el cursor del relé: el mensaje sigue pendiente allí y se vuelve a listar.
+        warnings.push(format!(
+            "{unreadable} mensaje(s) del relé no se pudieron abrir (clave que este PC no tiene o archivo dañado): NO se confirmaron, siguen en el relé y se reintentan"
+        ));
+    }
+    Ok(())
+}
+
+/// Deja constancia local de un mensaje del relé ilegible (se refresca en cada reintento).
+async fn note_unreadable(pool: &PgPool, relative_path: &str, sha: &str, reason: &str) -> Result<(), AppError> {
+    sqlx::query(
+        "INSERT INTO drive_sync_files (relative_path, sha256, state, error, processed_at)
+         VALUES ($1, $2, 'unreadable', $3, NOW())
+         ON CONFLICT (relative_path, sha256) DO UPDATE
+         SET state = 'unreadable', error = $3, processed_at = NOW()
+         WHERE drive_sync_files.state IN ('unreadable', 'ready', 'error')",
+    )
+    .bind(relative_path)
+    .bind(sha)
+    .bind(reason)
+    .execute(pool)
+    .await?;
     Ok(())
 }
 
@@ -350,6 +404,10 @@ pub async fn scan_once(app: Option<&tauri::AppHandle>, pool: &PgPool) -> Result<
     }
 
     scan_candidates(pool, &transport, candidates, &mut warnings, sha_cache()).await?;
+    // Un aviso que ya no se refresca = el mensaje desapareció del relé (retención, otro medio): se quita.
+    let _ = sqlx::query("DELETE FROM drive_sync_files WHERE state = 'unreadable' AND processed_at < NOW() - INTERVAL '2 hours'")
+        .execute(pool)
+        .await;
 
     record_check(pool, (!warnings.is_empty()).then(|| warnings.join(" · "))).await;
     // Cursor del relé: solo avanza si todo lo listado quedó registrado.
@@ -467,6 +525,12 @@ fn unique_name(transport: &dyn SyncTransport, dir: &str, file: &str, sha: &str) 
     Ok(format!("{dir}/{stem}_{}.json", &sha[..8.min(sha.len())]))
 }
 
+enum Moved {
+    To(String),
+    Unchanged,
+    Unreadable(String),
+}
+
 async fn ack_one(pool: &PgPool, transport: &DynTransport, ack: &DriveAck) -> Result<(), AppError> {
     let (vendor, file) = parse_candidate(&ack.relative_path)
         .ok_or_else(|| AppError::validation("Ruta de archivo no válida"))?;
@@ -499,7 +563,7 @@ async fn ack_one(pool: &PgPool, transport: &DynTransport, ack: &DriveAck) -> Res
         let relative_path = ack.relative_path.clone();
         let expected_sha = ack.sha256.clone();
         let reason = reason.clone();
-        move || -> Result<Option<String>, AppError> {
+        move || -> Result<Moved, AppError> {
             // Una lectura que falla por la red no es «el archivo cambió»: es un error pasajero y la
             // fila queda para reintentar. Solo «No existe» o un contenido distinto lo dejan sin mover.
             let current_matches = match transport.read(&relative_path) {
@@ -508,7 +572,15 @@ async fn ack_one(pool: &PgPool, transport: &DynTransport, ack: &DriveAck) -> Res
                 Err(error) => return Err(error),
             };
             if !current_matches {
-                return Ok(None);
+                return Ok(Moved::Unchanged);
+            }
+            // H-03: lo que no se pudo abrir no se confirma en el relé aunque el front lo marque rechazado.
+            if super::relay::transport::is_relay_path(&relative_path) {
+              if let Ok(bytes) = transport.read(&relative_path) {
+                if let Some(why) = super::relay::transport::unreadable_reason(&relative_path, &bytes) {
+                    return Ok(Moved::Unreadable(why));
+                }
+              }
             }
             let to = if state == "processed" {
                 let dir = format!("{DIR_PROCESADAS}/{vendor}/{}", Local::now().format("%Y-%m"));
@@ -525,10 +597,19 @@ async fn ack_one(pool: &PgPool, transport: &DynTransport, ack: &DriveAck) -> Res
                 to
             };
             transport.move_verified(&relative_path, &to)?;
-            Ok(Some(to))
+            Ok(Moved::To(to))
         }
     })
     .await?;
+    let destination = match destination {
+        Moved::To(to) => Some(to),
+        Moved::Unchanged => None,
+        Moved::Unreadable(why) => {
+            note_unreadable(pool, &ack.relative_path, &ack.sha256, &why).await?;
+            tracing::warn!(path = %ack.relative_path, reason = %why, "Mensaje del relé ilegible: no se confirma");
+            return Ok(());
+        }
+    };
     sqlx::query(
         "UPDATE drive_sync_files
          SET state = $3, processed_at = NOW(), error = $4, export_ids = $5

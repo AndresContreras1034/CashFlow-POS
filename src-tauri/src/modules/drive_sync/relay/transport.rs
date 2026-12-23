@@ -72,11 +72,23 @@ fn missing(path: &str) -> AppError {
     AppError::Internal(format!("No existe {path}."))
 }
 
-/// Un mensaje que no se puede leer (sobre ilegible, huella distinta) se entrega como un
-/// archivo inválido: el importador lo rechaza como a cualquier jornada corrupta y se confirma
-/// en el relé, en lugar de reintentarlo para siempre.
+/// Un mensaje que no se puede leer (sobre ilegible, clave que este PC no tiene, huella distinta)
+/// se entrega al escáner como un aviso `{"relay_error": …}`. H-03: el escáner NO lo ofrece a la
+/// importación ni lo confirma (`ack`) en el relé —confirmarlo lo daría por entregado y el reenvío
+/// del celular con el mismo `export_id` quedaría como «duplicado» 90 días—: lo deja como
+/// `unreadable` en la base local, avisa en el panel y lo reintenta cada tanto.
 pub fn unreadable(reason: &str) -> Vec<u8> {
     json!({ "relay_error": reason }).to_string().into_bytes()
+}
+
+/// Si `bytes` es el aviso de un mensaje ilegible del relé, el motivo.
+pub fn unreadable_reason(relative_path: &str, bytes: &[u8]) -> Option<String> {
+    if !is_relay_path(relative_path) || bytes.len() > 4096 {
+        return None;
+    }
+    let value: Value = serde_json::from_slice(bytes).ok()?;
+    let object = value.as_object().filter(|o| o.len() == 1)?;
+    object.get("relay_error")?.as_str().map(str::to_string)
 }
 
 /// Cuerpo en claro del mensaje (descifrado si hace falta).
@@ -213,8 +225,15 @@ impl SyncTransport for RelayTransport {
     fn read(&self, relative_path: &str) -> Result<Vec<u8>, AppError> {
         let Some(id) = message_id_of(relative_path) else { return Err(missing(relative_path)) };
         let client = &self.session.client;
-        if let Some(bytes) = client.runtime().lock().unwrap_or_else(|p| p.into_inner()).body(&id) {
-            return Ok(bytes);
+        {
+            let rt = client.runtime().lock().unwrap_or_else(|p| p.into_inner());
+            if let Some(bytes) = rt.body(&id) {
+                return Ok(bytes);
+            }
+            // Ilegible hace poco: no se vuelve a pedir en cada escaneo (cuenta contra el tope diario).
+            if let Some(notice) = rt.unreadable_cached(&id, std::time::Instant::now()) {
+                return Ok(notice);
+            }
         }
         let reply = match client.call("GET", &format!("/v1/messages/{id}"), None, ReqKind::Other) {
             Ok(reply) => reply,
@@ -222,7 +241,12 @@ impl SyncTransport for RelayTransport {
             Err(error) => return Err(app(error)),
         };
         let bytes = message_bytes(&reply.json, self.x_keys());
-        client.runtime().lock().unwrap_or_else(|p| p.into_inner()).remember_body(&id, bytes.clone());
+        let mut rt = client.runtime().lock().unwrap_or_else(|p| p.into_inner());
+        if unreadable_reason(relative_path, &bytes).is_some() {
+            rt.remember_unreadable(&id, std::time::Instant::now(), bytes.clone());
+        } else {
+            rt.remember_body(&id, bytes.clone());
+        }
         Ok(bytes)
     }
 
