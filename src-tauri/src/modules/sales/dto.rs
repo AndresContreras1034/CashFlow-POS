@@ -55,6 +55,9 @@ pub struct SaleFilterDto {
     pub date_to: Option<NaiveDate>,
     pub sale_id: Option<i32>,
     pub payment_method: Option<String>,
+    /// `edited` (editadas por el vendedor), `returns` (con devolución, de dinero o informada) o
+    /// `regret` (con arrepentimiento informado). Vacío = todas.
+    pub mark: Option<String>,
     pub page: Option<i64>,
     pub page_size: Option<i64>,
 }
@@ -71,6 +74,8 @@ pub struct PaginatedResponse<T> {
 #[derive(Debug, Serialize)]
 pub struct SaleListResponse {
     pub data: Vec<crate::modules::sales::models::Sale>,
+    /// Etiquetas («Editada», devoluciones, arrepentimientos) de las ventas de esta página.
+    pub marks: Vec<SaleMarks>,
     pub total: i64,
     pub page: i64,
     pub page_size: i64,
@@ -78,9 +83,26 @@ pub struct SaleListResponse {
     pub total_amount: i64,
 }
 
+/// Lo que el historial rotula de una venta (solo lectura; no cambia nada del negocio).
+#[derive(Debug, Clone, Serialize, sqlx::FromRow)]
+pub struct SaleMarks {
+    pub sale_id: i32,
+    /// Revisión aplicada de la venta (0 = nunca editada).
+    pub revision: i32,
+    /// Ediciones del celular que esperan decisión (en revisión o huérfanas).
+    pub edits_pending: i64,
+    /// Informes de devolución del vendedor vinculados a la venta.
+    pub return_reports: i64,
+    /// Informes de arrepentimiento vinculados a la venta.
+    pub regret_reports: i64,
+    /// Devoluciones de dinero confirmadas.
+    pub money_returns: i64,
+}
+
 impl SaleListResponse {
     pub fn new(
         data: Vec<crate::modules::sales::models::Sale>,
+        marks: Vec<SaleMarks>,
         total: i64,
         page: i64,
         page_size: i64,
@@ -93,6 +115,7 @@ impl SaleListResponse {
         };
         Self {
             data,
+            marks,
             total,
             page,
             page_size,
