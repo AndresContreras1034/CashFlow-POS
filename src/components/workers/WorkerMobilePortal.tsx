@@ -1,3 +1,4 @@
+import { StoreSearchSelect } from '../sales/StoreSearchSelect';
 import { SyncDot } from './SyncDot';
 import { ActionButton } from '../ui/ActionButton';
 import { newIdempotencyKey } from '../../utils/debts';
@@ -739,12 +740,12 @@ export default function WorkerMobilePortal() {
           ) : (
             <section className="worker-portal-card">
               <form className="worker-portal-report-form" onSubmit={submitReport}>
-                <label>
-                  <span>Tienda asignada</span>
-                  <select value={selectedStoreId} onChange={event => setSelectedStoreId(event.target.value)}>
-                    {assignedStores.map(store => <option key={store.id} value={store.id}>{store.name} · {store.municipality}</option>)}
-                  </select>
-                </label>
+                <StoreSearchSelect
+                  label="Tienda asignada"
+                  stores={assignedStores}
+                  value={selectedStoreId}
+                  onChange={setSelectedStoreId}
+                />
                 {selectedStore && (
                   <p className="worker-portal-selected-store">
                     {selectedStore.address}, {selectedStore.municipality}

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { RouteStore } from './routeStores';
-import { pickStores } from './storePicker';
+import { matchesQuery, pickStores } from './storePicker';
 
 const store = (id: string, name: string, municipality: string): RouteStore =>
   ({ id, name, municipality, address: 'Calle 1', coordinates: [4, -74] });
@@ -32,5 +32,14 @@ describe('pickStores con ruta del día', () => {
   });
   it('sin ruta no cambia el orden', () => {
     expect(pick([])).toEqual(['1', '2', '3']);
+  });
+});
+
+describe('matchesQuery', () => {
+  it('ignora tildes y mayúsculas, exige todas las palabras y acepta búsqueda vacía', () => {
+    expect(matchesQuery('José Pérez', 'jose')).toBe(true);
+    expect(matchesQuery('José Pérez', 'PEREZ jo')).toBe(true);
+    expect(matchesQuery('José Pérez', 'jose gomez')).toBe(false);
+    expect(matchesQuery('Tienda eliminada', '  ')).toBe(true);
   });
 });
