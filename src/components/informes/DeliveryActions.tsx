@@ -5,6 +5,7 @@ import { formatMoney, minorToInput, parseMoneyInput } from '../../utils/format';
 import { saveDeliveryResult } from '../../services/mobileApp.service';
 import { newReturnId } from '../../utils/returnReports';
 import type { AgendaItem } from '../../utils/agenda';
+import { rejectedDeliveryText, type DeliveryResultState } from '../../utils/deliveryStates';
 import {
   DELIVERY_NOTE_MAX, DELIVERY_REASONS, DELIVERY_REASON_LABEL, validateDelivery,
   type DeliveryReason, type DeliveryResultRecord, type DeliveryStatus,
@@ -19,10 +20,13 @@ export function resultFor(item: AgendaItem, results: readonly DeliveryResultReco
 }
 
 /** Botones del entregador: no vende ni toca inventario; solo anota qué pasó con la entrega. */
-export function DeliveryActions({ item, workerId, results, locked }: {
+export function DeliveryActions({ item, workerId, results, locked, pcStates }: {
   item: AgendaItem; workerId: string; results: readonly DeliveryResultRecord[]; locked: boolean;
+  /** Lo que el PC dice de las entregas que no pudo guardar (H-05). */
+  pcStates?: Record<string, DeliveryResultState>;
 }) {
   const existing = resultFor(item, results);
+  const rejection = existing ? pcStates?.[existing.id] : undefined;
   const [mode, setMode] = useState<DeliveryStatus | null>(null);
   const [collected, setCollected] = useState('');
   const [reason, setReason] = useState<DeliveryReason | ''>('');
@@ -84,9 +88,13 @@ export function DeliveryActions({ item, workerId, results, locked }: {
             ? existing.collected ? `Cobrado ${formatMoney(existing.collected)}` : 'Sin cobro anotado'
             : `${existing.reason ? DELIVERY_REASON_LABEL[existing.reason] : ''}${existing.note ? ` · ${existing.note}` : ''}`}
         </small>
-        {existing.sentExportId
+        {rejection && (
+          <small className="informes-message informes-message--error" role="alert">{rejectedDeliveryText(rejection)}</small>
+        )}
+        {existing.sentExportId && !rejection
           ? <small>Enviado a la oficina</small>
-          : <button type="button" className="informes-btn agenda-btn" onClick={() => open(existing.status)}>Cambiar</button>}
+          // Un rechazo del PC no se reenvía solo: al marcarla de nuevo sale un resultado nuevo (otro id) y el viejo queda como estaba.
+          : <button type="button" className="informes-btn agenda-btn" onClick={() => open(existing.status)}>{rejection ? 'Marcar de nuevo' : 'Cambiar'}</button>}
       </div>
     );
   }

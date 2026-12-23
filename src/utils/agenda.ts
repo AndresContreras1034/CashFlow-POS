@@ -8,6 +8,7 @@ import { addDays, weekStart } from './weekReport';
 import { parseReturnValidations, type ReturnValidation } from './returnValidations';
 import { parseSaleEditDecisions } from './saleEdit';
 import { parseCapabilities, type PcCapabilities } from './pcCapabilities';
+import { parseDeliveryResultStates, type DeliveryResultState } from './deliveryStates';
 import type { SaleEditDecision } from '../types/workforce';
 
 export type AgendaRole = 'seller' | 'deliverer';
@@ -37,6 +38,8 @@ export interface Agenda {
   returnValidations?: ReturnValidation[];
   /** Decisiones del PC sobre las ediciones de ventas; se aplican a `sale_edits` y no se guardan con la agenda. */
   saleEditDecisions?: SaleEditDecision[];
+  /** Entregas que el PC no pudo guardar (`rejected`) o ya resolvió (`resolved`); se guardan aparte y no con la agenda (H-05). */
+  deliveryResultStates?: DeliveryResultState[];
   /** Lo que el PC dice entender (`docs/CONTRATO-CAPACIDADES.md`); ausente = PC viejo = todo apagado. Se guarda aparte. */
   capabilities?: PcCapabilities;
 }
@@ -93,7 +96,13 @@ function parseEntry(raw: unknown): AgendaEntry | null {
   }
 }
 
-export interface ParsedAgenda { agenda: Agenda; skipped: number }
+export interface ParsedAgenda {
+  agenda: Agenda;
+  /** Entradas dañadas o repetidas que se omitieron (H-21: se le dice al vendedor). */
+  skipped: number;
+  /** Entradas válidas que sobraron sobre el máximo por día / total y no se guardaron (H-21: no se rechaza toda la agenda). */
+  trimmed: number;
+}
 
 /**
  * Valida el texto de `agenda.json`. Lanza `AgendaError` (mensaje en español) si el archivo no sirve;
@@ -115,12 +124,12 @@ export function parseAgenda(content: string, expectedWorkerId?: string): ParsedA
 
   const weeks: Record<string, AgendaEntry[]> = {};
   let skipped = 0;
+  let trimmed = 0;
   let total = 0;
   for (const day of DAYS) {
     const list = raw.weeks[day];
     if (list === undefined) { weeks[day] = []; continue; }
     if (!Array.isArray(list)) throw new AgendaError(`El día ${day} de la agenda no es una lista.`);
-    if (list.length > MAX_ENTRIES_PER_DAY) throw new AgendaError(`El día ${day} trae demasiados pendientes (máximo ${MAX_ENTRIES_PER_DAY}).`);
     const seen = new Set<string>();
     weeks[day] = [];
     for (const item of list) {
@@ -129,17 +138,26 @@ export function parseAgenda(content: string, expectedWorkerId?: string): ParsedA
       if (!entry || seen.has(entry.id)) { skipped += 1; continue; }
       seen.add(entry.id);
       weeks[day].push(entry);
-      total += 1;
     }
-    if (total > MAX_ENTRIES_TOTAL) throw new AgendaError('La agenda trae demasiados pendientes.');
+    // Pasarse del máximo NO tumba la agenda (antes se rechazaba entera y el vendedor seguía con la vieja sin saberlo):
+    // se queda con las primeras por posición y se cuenta lo que sobró para avisarlo.
+    const room = Math.max(0, Math.min(MAX_ENTRIES_PER_DAY, MAX_ENTRIES_TOTAL - total));
+    const valid = weeks[day].length;
+    if (valid > room) {
+      weeks[day] = sortEntries(weeks[day]).slice(0, room);
+      trimmed += valid - room;
+    }
+    total += weeks[day].length;
   }
   const returnValidations = parseReturnValidations(raw.returnValidations);
   const saleEditDecisions = parseSaleEditDecisions(raw.saleEditDecisions);
+  const deliveryStates = parseDeliveryResultStates(raw.deliveryResultStates);
   return {
     agenda: { version: 1, workerId, role: raw.role, updatedAt, weeks, ...(returnValidations.length > 0 ? { returnValidations } : {}),
       ...(saleEditDecisions.length > 0 ? { saleEditDecisions } : {}),
+      ...(deliveryStates.states.length > 0 ? { deliveryResultStates: deliveryStates.states } : {}),
       ...(raw.capabilities !== undefined ? { capabilities: parseCapabilities(raw.capabilities) } : {}) },
-    skipped,
+    skipped, trimmed,
   };
 }
 
