@@ -24,6 +24,7 @@ import { isMobileApp, useMobileLayout } from '../../utils/mobileMode';
 import { saveFile } from '../../utils/saveFile';
 import { exportName, localDay, unusedName } from '../../utils/exportName';
 import { getSettings } from '../../services/settings.service';
+import { matchesQuery } from '../../utils/storePicker';
 import { useStoreAssignments } from '../../context/StoreAssignments';
 import { collectionLabel, paymentLines } from '../../utils/saleCollection';
 import { RETURN_REASON_LABEL, longDate, validationLabel, type ReturnReportRecord } from '../../utils/returnReports';
@@ -65,6 +66,8 @@ export default function SalesHistory() {
   const [saleNumber, setSaleNumber] = useState('');
   const [paymentMethod, setPaymentMethod] = useState('');
   const [withReturn, setWithReturn] = useState(false);
+  /** Celular: buscador por tienda (sin tildes, todas las palabras). */
+  const [storeQuery, setStoreQuery] = useState('');
   const [saleReturns, setSaleReturns] = useState<Record<number, ReturnReportRecord[]>>({});
   /** Celular: ediciones de cada venta de la página (la más nueva primero). */
   const [saleEdits, setSaleEdits] = useState<Record<number, SaleEditRecord[]>>({});
@@ -75,7 +78,7 @@ export default function SalesHistory() {
   const [applied, setApplied] = useState({
     status: '', dateFrom: initialRange.from, dateTo: initialRange.to, saleId: null as number | null,
     paymentMethod: '', cashSessionId: null as number | null, withReturn: false,
-    customerId: null as number | null,
+    customerId: null as number | null, storeQuery: '',
   });
   const reqRef = useRef(0);
   const [customerNames, setCustomerNames] = useState<Record<number, string>>({});
@@ -144,6 +147,9 @@ export default function SalesHistory() {
         cash_session_id: applied.cashSessionId,
         with_return: applied.withReturn || null,
         customer_id: applied.customerId,
+        ...(isMobileApp() && applied.storeQuery.trim()
+          ? { store_ids: stores.filter(store => matchesQuery(`${store.name} ${store.address} ${store.municipality}`, applied.storeQuery)).map(store => store.id) }
+          : {}),
         page,
         page_size: pageSize,
       };
@@ -171,7 +177,7 @@ export default function SalesHistory() {
     } finally {
       if (id === reqRef.current) setLoading(false);
     }
-  }, [applied, page, ensureNames, workerView]);
+  }, [applied, page, ensureNames, workerView, stores]);
 
   useEffect(() => {
     load();
@@ -179,7 +185,7 @@ export default function SalesHistory() {
 
   const activePreset = detectPreset(applied.dateFrom, applied.dateTo, new Date());
   // Cuántos filtros además del rango de fechas hay activos (para el botón "Filtros").
-  const extraFilters = [applied.status, applied.paymentMethod, applied.saleId, applied.cashSessionId, applied.customerId, applied.withReturn]
+  const extraFilters = [applied.status, applied.paymentMethod, applied.saleId, applied.cashSessionId, applied.customerId, applied.withReturn, applied.storeQuery.trim()]
     .filter(value => value !== '' && value !== null).length;
   const dayGroups = useMemo(() => groupSalesByDay(sales), [sales]);
   const hasAnyFilter = extraFilters > 0 || Boolean(applied.dateFrom || applied.dateTo);
@@ -219,6 +225,7 @@ export default function SalesHistory() {
       cashSessionId: sessionId,
       withReturn,
       customerId: filterCustomer?.id ?? null,
+      storeQuery,
     });
     setPage(1);
   }
@@ -232,6 +239,7 @@ export default function SalesHistory() {
     setCashSessionId('');
     setWithReturn(false);
     setFilterCustomer(null);
+    setStoreQuery('');
     setApplied({
       status: '',
       dateFrom: '',
@@ -241,6 +249,7 @@ export default function SalesHistory() {
       cashSessionId: null,
       withReturn: false,
       customerId: null,
+      storeQuery: '',
     });
     setPage(1);
   }
@@ -490,6 +499,19 @@ export default function SalesHistory() {
             <option value="transfer">Transferencia</option>
           </select>
         </div>
+        {isMobileApp() && (
+          <div className="form-field">
+            <label htmlFor="sales-history-store">Tienda</label>
+            <input
+              id="sales-history-store"
+              className="form-input"
+              type="search"
+              value={storeQuery}
+              onChange={(e) => setStoreQuery(e.target.value)}
+              placeholder="Nombre de la tienda (sin tildes)"
+            />
+          </div>
+        )}
         {isMobileApp() && (
           <div className="form-field">
             <label>

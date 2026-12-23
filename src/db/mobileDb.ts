@@ -767,6 +767,8 @@ export interface SalesPageQuery {
   paymentMethod?: string | null;
   /** Solo ventas con informe de devolución o arrepentimiento. */
   withReturn?: boolean;
+  /** Solo ventas de estas tiendas (vacío = ninguna). */
+  storeIds?: readonly string[];
   page: number;
   pageSize: number;
 }
@@ -881,6 +883,7 @@ export async function openMobileDb(db: SqlDb, peers: () => Advance[] = loadPeers
     if (query.paymentMethod) {
       where.push(`id IN (SELECT sale_id FROM sale_methods WHERE method = ${bind(query.paymentMethod)})`);
     }
+    if (query.storeIds) where.push(`json_extract(data, '$.store_id') IN (SELECT value FROM json_each(${bind(JSON.stringify(query.storeIds))}))`);
     if (query.withReturn) where.push('EXISTS (SELECT 1 FROM return_reports r WHERE r.sale_local_id = sales.id)');
     const condition = where.length > 0 ? `WHERE ${where.join(' AND ')}` : '';
     const [totals] = await db.select<{ total: number; amount: number | null }[]>(
