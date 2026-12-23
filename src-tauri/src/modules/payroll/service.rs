@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use sqlx::{PgConnection, PgPool};
 
-use super::calc::{self, LineInput, PeriodKind, ProrationConfig, ProrationMethod};
+use super::calc::{self, CycleConfig, CycleMode, LineInput, PeriodKind, ProrationConfig, ProrationMethod};
 use super::edit_adjustments::{self, EditAdjustmentItem};
 use crate::errors::app_error::AppError;
 use crate::modules::audit::{
@@ -83,9 +83,25 @@ pub struct PayrollSettings {
     pub days_weekly: i32,
     pub days_biweekly: i32,
     pub days_monthly: i32,
+    /// `calendar` (por defecto), `every_n_days` o `pay_day` (ver migración 088).
+    pub cycle_mode: String,
+    pub cycle_days: Option<i32>,
+    pub cycle_anchor: Option<NaiveDate>,
+    pub cycle_pay_day: Option<i32>,
 }
 
 impl PayrollSettings {
+    /// Ciclo de corte configurado. `kind` = `period_kind` de las reglas.
+    pub fn cycle_config(&self) -> Result<CycleConfig, AppError> {
+        Ok(CycleConfig {
+            mode: CycleMode::parse(&self.cycle_mode)?,
+            kind: PeriodKind::parse(&self.period_kind)?,
+            days: self.cycle_days.unwrap_or(15),
+            anchor: self.cycle_anchor,
+            pay_day: self.cycle_pay_day.unwrap_or(15),
+        })
+    }
+
     pub fn proration_config(&self) -> Result<ProrationConfig, AppError> {
         Ok(ProrationConfig {
             method: ProrationMethod::parse(&self.proration_method)?,
@@ -109,7 +125,8 @@ pub struct SavePayrollSettingsDto {
 pub async fn get_settings(pool: &PgPool) -> Result<PayrollSettings, AppError> {
     Ok(sqlx::query_as(
         "SELECT period_kind, default_commission_bps, proration_method,
-                days_weekly, days_biweekly, days_monthly
+                days_weekly, days_biweekly, days_monthly,
+                cycle_mode, cycle_days, cycle_anchor, cycle_pay_day
          FROM payroll_settings WHERE id = 1",
     )
     .fetch_one(pool)
@@ -225,6 +242,65 @@ pub async fn save_settings(
     get_settings(pool).await
 }
 
+/// Ciclo de corte que se guarda (NOM-6). `days`/`anchor` solo para `every_n_days`, `pay_day` solo
+/// para `pay_day`; lo que no corresponde al modo se ignora y se guarda vacío.
+#[derive(Debug, Deserialize)]
+pub struct SavePayrollCycleDto {
+    pub mode: String,
+    pub days: Option<i32>,
+    pub anchor: Option<NaiveDate>,
+    pub pay_day: Option<i32>,
+}
+
+/// Guarda el ciclo de corte. Nunca toca liquidaciones ya cerradas. Si el nuevo ciclo se cruza con
+/// liquidaciones existentes, el aviso sale en la vista previa y el cierre se rechaza.
+pub async fn save_cycle(pool: &PgPool, dto: SavePayrollCycleDto) -> Result<PayrollSettings, AppError> {
+    let mode = CycleMode::parse(&dto.mode)?;
+    let before = get_settings(pool).await?;
+    let config = CycleConfig {
+        mode,
+        kind: PeriodKind::parse(&before.period_kind)?,
+        days: dto.days.unwrap_or(0),
+        anchor: dto.anchor,
+        pay_day: dto.pay_day.unwrap_or(0),
+    };
+    config.validate()?;
+    let (days, anchor, pay_day) = match mode {
+        CycleMode::Calendar => (None, None, None),
+        CycleMode::EveryNDays => (Some(config.days), config.anchor, None),
+        CycleMode::PayDay => (None, None, Some(config.pay_day)),
+    };
+    let mut tx = pool.begin().await?;
+    sqlx::query(
+        "UPDATE payroll_settings SET cycle_mode = $1, cycle_days = $2, cycle_anchor = $3,
+                cycle_pay_day = $4, updated_at = NOW() WHERE id = 1",
+    )
+    .bind(mode.as_str())
+    .bind(days)
+    .bind(anchor)
+    .bind(pay_day)
+    .execute(&mut *tx)
+    .await?;
+    audit_repository::insert_event(
+        &mut tx,
+        payroll_event(
+            "payroll.cycle",
+            "payroll_settings",
+            "1".into(),
+            "Ciclo de corte del pago al personal actualizado".into(),
+            json!({
+                "before": { "cycle_mode": before.cycle_mode, "cycle_days": before.cycle_days,
+                            "cycle_anchor": before.cycle_anchor, "cycle_pay_day": before.cycle_pay_day },
+                "after": { "cycle_mode": mode.as_str(), "cycle_days": days,
+                           "cycle_anchor": anchor, "cycle_pay_day": pay_day },
+            }),
+        ),
+    )
+    .await?;
+    tx.commit().await?;
+    get_settings(pool).await
+}
+
 #[derive(Debug, Serialize, sqlx::FromRow)]
 pub struct PayrollProfile {
     pub worker_id: String,
@@ -236,6 +312,8 @@ pub struct PayrollProfile {
     pub receives_commission: bool,
     /// `None`: usa la comisión general.
     pub commission_bps: Option<i32>,
+    /// Reserva para anticipos en puntos básicos del total a pagar (0 = sin reserva).
+    pub advance_reserve_bps: i32,
 }
 
 #[derive(Debug, Deserialize)]
@@ -251,7 +329,8 @@ const PROFILE_SELECT: &str = "SELECT w.id AS worker_id, w.name, w.role, w.is_act
             COALESCE(p.base_salary, 0) AS base_salary,
             COALESCE(p.salary_period, 'monthly') AS salary_period,
             COALESCE(p.receives_commission, FALSE) AS receives_commission,
-            p.commission_bps
+            p.commission_bps,
+            COALESCE(p.advance_reserve_bps, 0) AS advance_reserve_bps
      FROM field_workers w LEFT JOIN payroll_profiles p ON p.worker_id = w.id";
 
 pub async fn list_profiles(pool: &PgPool) -> Result<Vec<PayrollProfile>, AppError> {
@@ -319,6 +398,55 @@ pub async fn save_profile(
         .await?)
 }
 
+/// Reserva para anticipos de una persona (0..=10000 puntos básicos del total a pagar). No cambia
+/// liquidaciones ya cerradas (guardan su propia foto). Si la persona no tenía perfil, se crea uno
+/// vacío (sin sueldo ni comisión: sigue sin poder liquidarse hasta configurarlo).
+pub async fn save_advance_reserve(
+    pool: &PgPool,
+    worker_id: &str,
+    bps: i32,
+) -> Result<PayrollProfile, AppError> {
+    if !(0..=10_000).contains(&bps) {
+        return Err(AppError::validation(
+            "La reserva para anticipos debe estar entre 0 y 100 %",
+        ));
+    }
+    let mut tx = pool.begin().await?;
+    let exists: Option<String> =
+        sqlx::query_scalar("SELECT id FROM field_workers WHERE id = $1 FOR SHARE")
+            .bind(worker_id)
+            .fetch_optional(&mut *tx)
+            .await?;
+    if exists.is_none() {
+        return Err(AppError::not_found("La persona no existe en el equipo"));
+    }
+    sqlx::query(
+        "INSERT INTO payroll_profiles (worker_id, advance_reserve_bps) VALUES ($1, $2)
+         ON CONFLICT (worker_id) DO UPDATE SET advance_reserve_bps = EXCLUDED.advance_reserve_bps,
+                                               updated_at = NOW()",
+    )
+    .bind(worker_id)
+    .bind(bps)
+    .execute(&mut *tx)
+    .await?;
+    audit_repository::insert_event(
+        &mut tx,
+        payroll_event(
+            "payroll.advance_reserve",
+            "payroll_profile",
+            worker_id.to_string(),
+            format!("Reserva para anticipos de {worker_id} actualizada"),
+            json!({ "advance_reserve_bps": bps }),
+        ),
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(sqlx::query_as(&format!("{PROFILE_SELECT} WHERE w.id = $1"))
+        .bind(worker_id)
+        .fetch_one(pool)
+        .await?)
+}
+
 // ------------------------------------------------------------
 // Liquidaciones guardadas
 // ------------------------------------------------------------
@@ -362,6 +490,14 @@ pub struct Settlement {
     pub edit_adjustments_total: i64,
     /// Detalle: `[{sale_id, invoice, edit_id, revision, delta, applied_on, …}]`.
     pub edit_adjustments: Value,
+    /// Ciclo con el que se cerró (`calendar`, `every_n_days`, `pay_day`). Foto.
+    pub cycle_mode: String,
+    /// Parte de la comisión que corresponde a fiado pendiente al cerrar. Informativa: el negocio
+    /// absorbe el fiado impago, no se descuenta. Foto.
+    pub commission_on_credit: i64,
+    /// Reserva para anticipos al cerrar (porcentaje en puntos básicos y monto). Foto.
+    pub advance_reserve_bps: i32,
+    pub advance_reserve: i64,
 }
 
 const SETTLEMENT_COLUMNS: &str = "id, worker_id, worker_name, period_kind, period_start, period_end,
@@ -370,7 +506,8 @@ const SETTLEMENT_COLUMNS: &str = "id, worker_id, worker_name, period_kind, perio
             receives_commission, commission_basis, commission_bps, commission_amount,
             total_pay, formula, warnings, proration_method, proration_config, closed_by,
             to_char(closed_at AT TIME ZONE 'America/Bogota', 'YYYY-MM-DD HH24:MI') AS closed_at,
-            paid_on, paid_note, edit_adjustments_total, edit_adjustments";
+            paid_on, paid_note, edit_adjustments_total, edit_adjustments,
+            cycle_mode, commission_on_credit, advance_reserve_bps, advance_reserve";
 
 fn settlement_select() -> String {
     format!("SELECT {SETTLEMENT_COLUMNS} FROM payroll_settlements")
@@ -417,6 +554,13 @@ pub struct PayrollLine {
     /// Informativo, no cambia el cálculo: fiado que sigue pendiente de las ventas del período
     /// (la comisión se paga sobre lo vendido, incluye lo fiado). Cifra de hoy, no de la foto.
     pub credit_pending: i64,
+    /// Parte de `commission_amount` que corresponde al fiado pendiente (misma base y porcentaje).
+    /// El negocio absorbe el fiado impago: NO se descuenta. Con liquidación cerrada, la foto.
+    pub commission_on_credit: i64,
+    /// Reserva para anticipos (perfil) y su monto sobre `total_pay`; lo que se paga ahora.
+    pub advance_reserve_bps: i32,
+    pub advance_reserve: i64,
+    pub net_to_pay_now: i64,
     pub formula: String,
     pub settlement: Option<Settlement>,
 }
@@ -432,6 +576,11 @@ pub struct PayrollPreview {
     pub in_progress: bool,
     pub currency_decimals: i16,
     pub default_commission_bps: i32,
+    /// Modo de ciclo con el que se calculó el período (`calendar` si no hay ciclo configurado).
+    pub cycle_mode: String,
+    /// Liquidaciones ya cerradas que se cruzan con este período sin coincidir con él (no se
+    /// reabren ni se solapan: el cierre se rechaza). Una línea de texto por cada una.
+    pub overlap_warnings: Vec<String>,
     pub proration: ProrationConfig,
     /// Ventas completadas del período que NO se pueden atribuir a ninguna persona
     /// del equipo (ventas hechas en esta computadora, de entregas o de rutas, o de
@@ -665,6 +814,8 @@ async fn build_lines(
             edit_adjustments: adjustments_total,
             receives_commission: p.receives_commission,
             commission_bps: bps,
+            credit_pending: credit_pending_amount,
+            advance_reserve_bps: p.advance_reserve_bps,
             decimals,
         };
         let result = calc::compute_line(&input);
@@ -694,6 +845,10 @@ async fn build_lines(
             edit_adjustments_total: adjustments_total,
             edit_adjustments: adjustment_items,
             credit_pending: credit_pending_amount,
+            commission_on_credit: result.commission_on_credit,
+            advance_reserve_bps: p.advance_reserve_bps,
+            advance_reserve: result.advance_reserve,
+            net_to_pay_now: result.net_to_pay_now,
             formula,
             settlement: None,
         };
@@ -715,6 +870,10 @@ async fn build_lines(
             line.commission_amount = s.commission_amount;
             line.total_pay = s.total_pay;
             line.edit_adjustments_total = s.edit_adjustments_total;
+            line.commission_on_credit = s.commission_on_credit;
+            line.advance_reserve_bps = s.advance_reserve_bps;
+            line.advance_reserve = s.advance_reserve;
+            line.net_to_pay_now = s.total_pay - s.advance_reserve;
             line.formula = s.formula.clone();
             line.settlement = Some(s);
         }
@@ -723,17 +882,64 @@ async fn build_lines(
     Ok(out)
 }
 
+/// Período que contiene `on` según el ciclo configurado. En modo `calendar` (por defecto) es
+/// exactamente `period_bounds(kind, on)` con el tipo que pide quien llama. Con ciclo
+/// personalizado MANDA el ciclo: `kind` se ignora y el tipo nominal (para el sueldo y para
+/// `period_kind`, que debe cumplir el CHECK existente) es el de las reglas (`period_kind`).
+fn resolve_period(
+    settings: &PayrollSettings,
+    kind: PeriodKind,
+    on: NaiveDate,
+) -> Result<(PeriodKind, NaiveDate, NaiveDate, CycleMode), AppError> {
+    let cfg = settings.cycle_config()?;
+    if cfg.mode == CycleMode::Calendar {
+        let (start, end) = calc::period_bounds(kind, on);
+        Ok((kind, start, end, CycleMode::Calendar))
+    } else {
+        cfg.validate()?;
+        let (start, end) = calc::cycle_bounds(&cfg, on);
+        Ok((cfg.kind, start, end, cfg.mode))
+    }
+}
+
+/// Liquidaciones cerradas que se cruzan con `start..=end` sin ser exactamente ese período.
+async fn overlapping_settlements(
+    conn: &mut PgConnection,
+    start: NaiveDate,
+    end: NaiveDate,
+) -> Result<Vec<String>, AppError> {
+    let rows: Vec<(String, NaiveDate, NaiveDate)> = sqlx::query_as(
+        "SELECT worker_name, period_start, period_end FROM payroll_settlements
+         WHERE period_start <= $2 AND period_end >= $1
+           AND NOT (period_start = $1 AND period_end = $2)
+         ORDER BY period_start, worker_name LIMIT 50",
+    )
+    .bind(start)
+    .bind(end)
+    .fetch_all(&mut *conn)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(|(name, s, e)| {
+            format!(
+                "{name} ya tiene una liquidación cerrada del {s} al {e} que se cruza con este período ({start} a {end}): no se reabre ni se solapa, el cierre se rechazará"
+            )
+        })
+        .collect())
+}
+
 pub async fn preview(
     pool: &PgPool,
     kind: PeriodKind,
     on: NaiveDate,
 ) -> Result<PayrollPreview, AppError> {
-    let (start, end) = calc::period_bounds(kind, on);
     let settings = get_settings(pool).await?;
+    let (kind, start, end, cycle_mode) = resolve_period(&settings, kind, on)?;
     let mut conn = pool.acquire().await?;
     let env = env(&mut conn).await?;
     let lines = build_lines(&mut conn, kind, start, end, &settings, env.decimals, None).await?;
     let (unattributed_count, unattributed_total) = unattributed_sales(&mut conn, start, end).await?;
+    let overlap_warnings = overlapping_settlements(&mut conn, start, end).await?;
     Ok(PayrollPreview {
         period_kind: kind.as_str().to_string(),
         period_start: start,
@@ -742,6 +948,8 @@ pub async fn preview(
         in_progress: env.today <= end,
         currency_decimals: env.decimals as i16,
         default_commission_bps: settings.default_commission_bps,
+        cycle_mode: cycle_mode.as_str().to_string(),
+        overlap_warnings,
         proration: settings.proration_config()?,
         unattributed_count,
         unattributed_total,
@@ -782,14 +990,14 @@ pub async fn close_period(
     if worker_ids.is_empty() {
         return Err(AppError::validation("Elige al menos una persona"));
     }
-    let (start, end) = calc::period_bounds(kind, on);
+    let settings = get_settings(pool).await?;
+    let (kind, start, end, cycle_mode) = resolve_period(&settings, kind, on)?;
     let warnings: Vec<String> = warnings
         .into_iter()
         .map(|w| w.trim().chars().take(MAX_WARNING_CHARS).collect::<String>())
         .filter(|w| !w.is_empty())
         .take(MAX_WARNINGS)
         .collect();
-    let settings = get_settings(pool).await?;
     let proration = settings.proration_config()?;
 
     let mut tx = pool.begin().await?;
@@ -850,8 +1058,13 @@ pub async fn close_period(
         .await?;
         if let Some((s, e)) = overlap {
             return Err(AppError::Validation(format!(
-                "{} ya tiene una liquidación que se cruza con este período ({s} a {e})",
-                line.name
+                "{} ya tiene una liquidación que se cruza con este período ({s} a {e}){}",
+                line.name,
+                if cycle_mode == CycleMode::Calendar {
+                    ""
+                } else {
+                    ": un período ya cerrado no se reabre ni se solapa; ajusta el ciclo o la fecha ancla"
+                }
             )));
         }
         let mut all_warnings = warnings.clone();
@@ -876,8 +1089,9 @@ pub async fn close_period(
                  sales_count, sales_total, returns_total, commission_base, receives_commission,
                  commission_basis, commission_bps, commission_amount, total_pay, formula,
                  warnings, closed_by, proration_method, proration_config,
-                 edit_adjustments_total, edit_adjustments)
-             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,'total',$17,$18,$19,$20,$21,$22,$23,$24,$25,$26)
+                 edit_adjustments_total, edit_adjustments,
+                 cycle_mode, commission_on_credit, advance_reserve_bps, advance_reserve)
+             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,'total',$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30)
              RETURNING {SETTLEMENT_COLUMNS}"
         ))
         .bind(&line.worker_id)
@@ -906,6 +1120,10 @@ pub async fn close_period(
         .bind(json!(proration))
         .bind(line.edit_adjustments_total)
         .bind(json!(counted_items))
+        .bind(cycle_mode.as_str())
+        .bind(line.commission_on_credit)
+        .bind(line.advance_reserve_bps)
+        .bind(line.advance_reserve)
         .fetch_one(&mut *tx)
         .await?;
         edit_adjustments::settle(&mut tx, &settled_ids, saved.id).await?;
@@ -922,6 +1140,9 @@ pub async fn close_period(
                     "formula": line.formula,
                     "edit_adjustments_total": line.edit_adjustments_total,
                     "edit_adjustments": counted_items,
+                    "cycle_mode": cycle_mode.as_str(),
+                    "commission_on_credit": line.commission_on_credit,
+                    "advance_reserve": line.advance_reserve,
                 }),
             ),
         )
@@ -999,4 +1220,72 @@ pub async fn mark_paid(
         .bind(id)
         .fetch_one(pool)
         .await?)
+}
+
+// ------------------------------------------------------------
+// NOM-7: aviso de pago próximo
+// ------------------------------------------------------------
+
+/// Aviso estructurado: faltan 0–5 días para la fecha de pago del ciclo configurado.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct PayrollDueNotice {
+    /// Último día (inclusive) del ciclo en curso = fecha de pago.
+    pub pay_date: NaiveDate,
+    /// 0 = hoy es el día de pago.
+    pub days_left: i64,
+    pub cycle_start: NaiveDate,
+    pub cycle_end: NaiveDate,
+    /// Personas activas con sueldo o comisión configurados y SIN liquidación (ni cruzada) en el ciclo.
+    pub people_unsettled: i64,
+}
+
+/// Días de antelación del aviso.
+pub const DUE_NOTICE_DAYS: i64 = 5;
+
+/// `None` si el ciclo es `calendar` (no hay ciclo configurado) o faltan más de 5 días.
+pub async fn payroll_due_notice(
+    pool: &PgPool,
+    today: NaiveDate,
+) -> Result<Option<PayrollDueNotice>, AppError> {
+    let settings = get_settings(pool).await?;
+    let cfg = settings.cycle_config()?;
+    if cfg.mode == CycleMode::Calendar {
+        return Ok(None);
+    }
+    cfg.validate()?;
+    let (cycle_start, cycle_end) = calc::cycle_bounds(&cfg, today);
+    let pay_date = calc::next_pay_date(&cfg, today);
+    let days_left = (pay_date - today).num_days();
+    if !(0..=DUE_NOTICE_DAYS).contains(&days_left) {
+        return Ok(None);
+    }
+    let people_unsettled: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*)::BIGINT
+         FROM field_workers w
+         JOIN payroll_profiles p ON p.worker_id = w.id
+         WHERE w.is_active AND (p.base_salary > 0 OR p.receives_commission)
+           AND NOT EXISTS (SELECT 1 FROM payroll_settlements s
+                            WHERE s.worker_id = w.id
+                              AND s.period_start <= $2 AND s.period_end >= $1)",
+    )
+    .bind(cycle_start)
+    .bind(cycle_end)
+    .fetch_one(pool)
+    .await?;
+    Ok(Some(PayrollDueNotice {
+        pay_date,
+        days_left,
+        cycle_start,
+        cycle_end,
+        people_unsettled,
+    }))
+}
+
+/// Igual que `payroll_due_notice` con «hoy» en la zona horaria del negocio.
+pub async fn payroll_due_notice_today(pool: &PgPool) -> Result<Option<PayrollDueNotice>, AppError> {
+    let today: NaiveDate =
+        sqlx::query_scalar("SELECT (NOW() AT TIME ZONE timezone)::DATE FROM app_settings WHERE id = 1")
+            .fetch_one(pool)
+            .await?;
+    payroll_due_notice(pool, today).await
 }
