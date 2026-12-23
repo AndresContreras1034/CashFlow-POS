@@ -1105,7 +1105,7 @@ export async function openMobileDb(db: SqlDb, peers: () => Advance[] = loadPeers
   async function applyInventoryNow(
     raw: unknown,
     workerId?: string,
-  ): Promise<{ generatedOn: string; updated: number; withoutPrice: string[] }> {
+  ): Promise<{ generatedOn: string; updated: number; received: number; withoutPrice: string[] }> {
     const snapshot = parseInventorySnapshot(raw);
     const known = new Set((await allProducts()).map(product => product.barcode));
     const withoutPrice: string[] = [];
@@ -1134,7 +1134,7 @@ export async function openMobileDb(db: SqlDb, peers: () => Advance[] = loadPeers
     await db.execute(
       'DELETE FROM snapshots WHERE id NOT IN (SELECT id FROM snapshots ORDER BY id DESC LIMIT 3)',
     );
-    return { generatedOn: snapshot.generated_on, updated, withoutPrice };
+    return { generatedOn: snapshot.generated_on, updated, received: snapshot.products.length, withoutPrice };
   }
 
   /**

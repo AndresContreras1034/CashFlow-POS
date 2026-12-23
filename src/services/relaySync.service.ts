@@ -345,10 +345,10 @@ async function applyItem(item: { kind: string; export_id: string; body: string; 
       const same = key === loadSyncState().lastInventoryKey
         && (typeof snapshotId !== 'string' || snapshotId === await currentSnapshotId());
       if (same) return 'ignored';
-      const { generatedOn } = await applyInventory(raw);
+      const { generatedOn, received, updated } = await applyInventory(raw);
       patchSyncState({
         lastInventoryName: item.export_id, lastInventoryKey: key, lastInventoryAppliedAt: new Date(runtime.now()).toISOString(),
-        lastInventoryGeneratedOn: generatedOn ?? null, lastDownloadAt: new Date(runtime.now()).toISOString(), lastDownloadError: null,
+        lastInventoryGeneratedOn: generatedOn ?? null, lastInventoryProducts: received ?? updated ?? null, lastDownloadAt: new Date(runtime.now()).toISOString(), lastDownloadError: null,
         ...(typeof snapshotId === 'string' ? { lastDownloadSnapshotId: snapshotId } : {}),
       });
       notify('Llegó inventario nuevo del PC.');
