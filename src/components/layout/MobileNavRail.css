@@ -1,0 +1,101 @@
+/*
+ * Riel lateral (ajuste «Barra de navegación: lateral»).
+ * La versión píldora/menú push se revirtió porque se encimaba al contenido:
+ * aquí el riel es una COLUMNA de la rejilla; el contenido ocupa la otra y se
+ * desplaza a su derecha. Nada va flotando ni con position: fixed.
+ */
+.mobile-layout.mobile-layout--side {
+  --mobile-rail-width: 68px;
+  /* Sin barra inferior: las pantallas ya no reservan espacio abajo. */
+  --mobile-tabs-height: env(safe-area-inset-bottom, 0px);
+  grid-template-columns: var(--mobile-rail-width) minmax(0, 1fr);
+  grid-template-rows: calc(var(--mobile-header-height) + env(safe-area-inset-top)) auto minmax(0, 1fr);
+}
+
+.mobile-layout--side > .mobile-layout__header { grid-column: 1 / -1; grid-row: 1; }
+.mobile-layout--side > .sync-alerts { grid-column: 1 / -1; grid-row: 2; }
+
+.mobile-layout--side > .mobile-layout__tabs {
+  grid-column: 1;
+  grid-row: 3;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+  min-height: 0;
+  padding: 8px 4px calc(8px + env(safe-area-inset-bottom));
+  overflow-x: hidden;
+  /* Con el teclado abierto o en horizontal, el riel se desplaza en vez de recortarse. */
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 0;
+  border-right: 1px solid var(--border-subtle);
+  background: #fff;
+  box-shadow: none;
+}
+
+.mobile-layout--side > .mobile-layout__main { grid-column: 2; grid-row: 3; }
+
+.mobile-layout--side .mobile-layout__tabs .mobile-layout__tab {
+  position: relative;
+  flex: 0 0 auto;
+  width: 100%;
+  min-height: 56px; /* >= 44 px táctiles */
+  padding: 4px 2px;
+  gap: 2px;
+  font-size: 10px;
+}
+
+.mobile-layout--side .mobile-layout__tabs .mobile-layout__tab-icon { width: 40px; height: 28px; border-radius: 14px; }
+.mobile-layout--side .mobile-layout__tabs .mobile-layout__tab-icon svg { width: 21px; height: 21px; }
+
+/* Pestaña activa clara: fondo, color y marca en el borde del riel. */
+.mobile-layout--side .mobile-layout__tabs .mobile-layout__tab.is-active {
+  background: var(--accent-dim);
+  color: var(--accent);
+  font-weight: 750;
+}
+.mobile-layout--side .mobile-layout__tabs .mobile-layout__tab.is-active::after {
+  content: '';
+  position: absolute;
+  top: 12px;
+  right: -5px;
+  bottom: 12px;
+  width: 3px;
+  border-radius: 3px 0 0 3px;
+  background: var(--accent);
+}
+.mobile-layout--side .mobile-layout__tabs .mobile-layout__tab.is-active .mobile-layout__tab-icon { background: transparent; transform: none; }
+
+/* Los elementos «fijos» de las pantallas se corren a la derecha del riel. */
+.mobile-layout--side .sales-mobile-cart-trigger { left: calc(var(--mobile-rail-width) + 12px + env(safe-area-inset-left)); }
+.mobile-layout--side .toast-container { left: calc(var(--mobile-rail-width) + 12px); bottom: 12px; }
+
+/* Pantalla pequeña (320 px): riel más angosto. */
+@media (max-width: 360px) {
+  .mobile-layout.mobile-layout--side { --mobile-rail-width: 58px; }
+  .mobile-layout--side .mobile-layout__tabs .mobile-layout__tab { font-size: 9px; }
+  .mobile-layout--side .mobile-layout__tabs .mobile-layout__tab-icon { width: 36px; }
+}
+
+/* Poca altura (horizontal o teclado abierto): pestañas compactas, siempre >= 44 px. */
+@media (max-height: 500px) {
+  .mobile-layout--side > .mobile-layout__tabs { gap: 2px; padding-block: 4px; }
+  .mobile-layout--side .mobile-layout__tabs .mobile-layout__tab { min-height: 44px; }
+  .mobile-layout--side .mobile-layout__tabs .mobile-layout__tab-icon { height: 22px; }
+  .mobile-layout--side .mobile-layout__tabs .mobile-layout__tab-icon svg { width: 18px; height: 18px; }
+}
+
+/* Selector del ajuste. */
+.nav-mode-setting__options { display: flex; gap: 8px; }
+.nav-mode-setting__option {
+  flex: 1;
+  min-height: 44px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-weight: 650;
+}
+.nav-mode-setting__option.is-active { border-color: var(--accent); background: var(--accent-dim); color: var(--accent); }
