@@ -1,8 +1,9 @@
 /**
  * Tipografía y tamaño de letra de la interfaz.
  * Solo familias del sistema (la app es offline y la CSP bloquea fuentes remotas).
- * El tamaño se aplica con `zoom` en <html>, que escala TODO (px fijos incluidos);
- * la variable --ui-zoom permite compensar unidades vh/vw en el CSS.
+ * El tamaño se aplica como `font-size` (porcentaje) en <html>: solo cambia el texto,
+ * porque todo el CSS de texto usa rem. El lienzo (ventana, contenedores en px/vh/vw)
+ * NO se escala. No usar `zoom` ni `transform: scale` globales.
  */
 export const FONT_SCALES = [
   { id: 'small', name: 'Pequeño', value: 0.9 },
@@ -68,13 +69,11 @@ export const loadSavedFontFamily = (): FontFamilyId => {
 export const applyFontScaleStyle = (scale: FontScale): void => {
   const value = FONT_SCALES.find(s => s.id === scale)?.value ?? 1;
   const root = document.documentElement;
-  if (value === 1) {
-    root.style.removeProperty('zoom');
-    root.style.removeProperty('--ui-zoom');
-  } else {
-    root.style.setProperty('zoom', String(value));
-    root.style.setProperty('--ui-zoom', String(value));
-  }
+  // Limpia restos del antiguo zoom global (si los hubiera).
+  root.style.removeProperty('zoom');
+  root.style.removeProperty('--ui-zoom');
+  if (value === 1) root.style.removeProperty('font-size');
+  else root.style.setProperty('font-size', `${Math.round(value * 100)}%`);
 };
 
 export const applyFontFamilyStyle = (family: FontFamilyId): void => {

@@ -20,14 +20,14 @@
 
 .suppliers-title {
   margin: 0;
-  font-size: 24px;
+  font-size: 1.5rem;
   font-weight: 700;
   color: var(--text-primary);
 }
 
 .suppliers-subtitle {
   margin: 4px 0 0;
-  font-size: 13.5px;
+  font-size: 0.84375rem;
   color: var(--text-muted);
 }
 
@@ -46,13 +46,13 @@
 .suppliers-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 13.5px;
+  font-size: 0.84375rem;
   text-align: left;
 }
 
 .suppliers-sub {
   display: block;
-  font-size: 12px;
+  font-size: 0.75rem;
   color: var(--text-muted);
   margin-top: 2px;
 }
@@ -74,7 +74,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  font-size: 13.5px;
+  font-size: 0.84375rem;
 }
 
 @container app-content (max-width: 768px) {
@@ -104,7 +104,7 @@
   background: transparent;
   color: var(--text-secondary);
   font: inherit;
-  font-size: 14px;
+  font-size: 0.875rem;
   font-weight: 600;
   cursor: pointer;
   transition: color var(--transition), border-color var(--transition);
@@ -138,14 +138,14 @@
   gap: 12px;
   min-height: 20px;
 }
-.suppliers-status { margin: 0; font-size: 13px; color: var(--text-muted); }
+.suppliers-status { margin: 0; font-size: 0.8125rem; color: var(--text-muted); }
 .suppliers-clear-link {
   border: 0;
   background: none;
   padding: 0;
   color: var(--accent);
   font: inherit;
-  font-size: 13px;
+  font-size: 0.8125rem;
   font-weight: 600;
   text-decoration: underline;
   cursor: pointer;
@@ -168,7 +168,7 @@
 .suppliers-table th {
   background: var(--bg-hover);
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: 0.75rem;
   font-weight: 600;
   white-space: nowrap;
 }
@@ -190,7 +190,7 @@
   border-radius: 10px;
   background: var(--accent-dim);
   color: var(--accent);
-  font-size: 13px;
+  font-size: 0.8125rem;
   font-weight: 700;
   letter-spacing: 0.02em;
 }
@@ -210,17 +210,17 @@
 }
 .suppliers-row:hover .suppliers-link { color: var(--accent); }
 .suppliers-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 2px; }
-.suppliers-name-line .suppliers-badge { padding: 1px 8px; font-size: 11px; }
+.suppliers-name-line .suppliers-badge { padding: 1px 8px; font-size: 0.6875rem; }
 
 .suppliers-phone { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .suppliers-ellipsis { max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.suppliers-none { color: var(--text-muted); font-size: 12.5px; }
-.suppliers-ok { color: var(--success); font-size: 12.5px; font-weight: 600; white-space: nowrap; }
+.suppliers-none { color: var(--text-muted); font-size: 0.78125rem; }
+.suppliers-ok { color: var(--success); font-size: 0.78125rem; font-weight: 600; white-space: nowrap; }
 .suppliers-chevron {
   width: 1%;
   padding-left: 0 !important;
   color: var(--text-muted);
-  font-size: 20px;
+  font-size: 1.25rem;
   text-align: right;
 }
 .suppliers-row:hover .suppliers-chevron { color: var(--accent); }
@@ -265,15 +265,15 @@
   border: 1px dashed var(--border);
   border-radius: 12px;
 }
-.suppliers-empty-icon { font-size: 30px; opacity: 0.7; margin-bottom: 4px; }
-.suppliers-empty-title { margin: 0; font-size: 15px; font-weight: 600; color: var(--text-primary); }
-.suppliers-empty-text { margin: 0 0 8px; max-width: 420px; font-size: 13px; color: var(--text-secondary); }
+.suppliers-empty-icon { font-size: 1.875rem; opacity: 0.7; margin-bottom: 4px; }
+.suppliers-empty-title { margin: 0; font-size: 0.9375rem; font-weight: 600; color: var(--text-primary); }
+.suppliers-empty-text { margin: 0 0 8px; max-width: 420px; font-size: 0.8125rem; color: var(--text-secondary); }
 
 .suppliers-pagination {
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 16px;
-  font-size: 13.5px;
+  font-size: 0.84375rem;
   color: var(--text-secondary);
 }

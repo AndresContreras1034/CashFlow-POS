@@ -26,31 +26,31 @@
 
 .reports-inventory-kpi > span {
   color: var(--text-muted);
-  font-size: 11px;
+  font-size: 0.6875rem;
 }
 
 .reports-inventory-kpi > strong {
   overflow-wrap: anywhere;
   color: var(--text-primary);
-  font-size: 17px;
+  font-size: 1.0625rem;
   font-variant-numeric: tabular-nums;
 }
 
 .reports-inventory-kpi > small {
   color: var(--text-muted);
-  font-size: 11px;
+  font-size: 0.6875rem;
   line-height: 1.4;
 }
 
 .reports-inventory-kpi--primary > strong {
   color: var(--accent);
-  font-size: 22px;
+  font-size: 1.375rem;
 }
 
 .reports-inventory-warning {
   margin: 12px 0 0;
   color: var(--warning);
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 
 .reports-inventory-warning + .reports-inventory-warning {
@@ -72,7 +72,7 @@
   padding: 4px 8px;
   border: 1px solid currentColor;
   border-radius: 99px;
-  font-size: 10px;
+  font-size: 0.625rem;
   font-weight: 650;
   white-space: nowrap;
 }

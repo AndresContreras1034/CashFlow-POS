@@ -7,8 +7,8 @@
   padding: 20px 16px 48px;
   color: var(--text-primary);
 }
-.training-page h1 { margin: 0; font-size: 24px; }
-.training-page h2 { margin: 0; font-size: 17px; }
+.training-page h1 { margin: 0; font-size: 1.5rem; }
+.training-page h2 { margin: 0; font-size: 1.0625rem; }
 
 .training-primary,
 .training-secondary,
@@ -60,8 +60,8 @@
 }
 .training-hero p { margin: 6px 0 0; color: var(--text-muted); line-height: 1.5; }
 .training-hero__progress { display: grid; gap: 4px; }
-.training-hero__progress strong { font-size: 22px; }
-.training-hero__progress span { color: var(--text-muted); font-size: 13px; }
+.training-hero__progress strong { font-size: 1.375rem; }
+.training-hero__progress span { color: var(--text-muted); font-size: 0.8125rem; }
 
 .training-bar {
   display: block;
@@ -136,14 +136,14 @@
 .training-card.is-done .training-card__num { background: var(--success, var(--accent)); }
 .training-card__body { display: grid; gap: 2px; min-width: 0; }
 .training-card__body small { color: var(--text-muted); line-height: 1.4; }
-.training-card__meta { color: var(--text-muted); font-size: 12px; }
+.training-card__meta { color: var(--text-muted); font-size: 0.75rem; }
 
 .training-footer {
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
   gap: 12px;
-  font-size: 14px;
+  font-size: 0.875rem;
 }
 .training-footer a { color: var(--accent); }
 .training-link {
@@ -172,7 +172,7 @@
   border-radius: var(--radius, 12px);
   background: #000;
 }
-.training-video figcaption { margin-top: 4px; color: var(--text-muted); font-size: 12px; }
+.training-video figcaption { margin-top: 4px; color: var(--text-muted); font-size: 0.75rem; }
 
 .training-voice {
   display: flex;
@@ -182,7 +182,7 @@
   padding: 10px 14px;
   border: 1px dashed var(--border);
   border-radius: var(--radius-sm, 8px);
-  font-size: 14px;
+  font-size: 0.875rem;
 }
 .training-voice label { display: flex; align-items: center; gap: 6px; }
 .training-voice select {
@@ -215,7 +215,7 @@
   border-radius: 50%;
   background: var(--accent);
   color: #fff;
-  font-size: 13px;
+  font-size: 0.8125rem;
 }
 .training-lessons p { margin: 0; line-height: 1.6; }
 .training-steps { margin: 0; padding-left: 22px; display: grid; gap: 6px; line-height: 1.5; }
@@ -288,7 +288,7 @@
 .training-option.is-chosen { border-color: var(--accent); }
 .training-option.is-right { border-color: var(--success, #15803d); background: var(--success-dim, rgba(21, 128, 61, .12)); }
 .training-option.is-wrong { border-color: var(--danger, #b91c1c); background: var(--danger-dim, rgba(185, 28, 28, .12)); }
-.training-why { font-size: 14px; }
+.training-why { font-size: 0.875rem; }
 .training-result { display: grid; gap: 8px; padding: 12px; border-radius: var(--radius-sm, 8px); background: var(--bg-base); }
 
 /* ---------- Glosario ---------- */
@@ -320,7 +320,7 @@
 }
 .training-glossary dt { font-weight: 700; }
 .training-glossary dd { margin: 4px 0 0; line-height: 1.55; }
-.training-glossary dd em { display: block; margin-top: 6px; color: var(--text-muted); font-size: 14px; }
+.training-glossary dd em { display: block; margin-top: 6px; color: var(--text-muted); font-size: 0.875rem; }
 .training-empty { color: var(--text-muted); }
 
 /* ---------- Bienvenida (primera vez) ---------- */
@@ -345,8 +345,8 @@
   color: var(--text-primary);
   box-shadow: 0 20px 60px rgba(0, 0, 0, .35);
 }
-.training-welcome__icon { font-size: 40px; }
-.training-welcome__panel h2 { margin: 0; font-size: 22px; }
+.training-welcome__icon { font-size: 2.5rem; }
+.training-welcome__panel h2 { margin: 0; font-size: 1.375rem; }
 .training-welcome__panel p { margin: 0; line-height: 1.55; }
 .training-welcome__panel ul { margin: 0; padding-left: 20px; display: grid; gap: 4px; color: var(--text-muted); }
 .training-welcome__panel small { color: var(--text-muted); }
@@ -373,21 +373,21 @@
 
 /* ---------- Práctica simulada ---------- */
 .training-sims { display: grid; gap: 12px; padding: 16px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg-elevated); }
-.training-sims h2 { margin: 0; font-size: 18px; }
-.training-sims > p { margin: 0; color: var(--text-muted); font-size: 13px; }
+.training-sims h2 { margin: 0; font-size: 1.125rem; }
+.training-sims > p { margin: 0; color: var(--text-muted); font-size: 0.8125rem; }
 .training-sim-card { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 12px; border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); background: var(--bg-base); }
 .training-sim-card > div:first-child { display: grid; gap: 2px; min-width: 0; }
 .training-sim-card small { color: var(--text-muted); }
-.training-sim-card__status { color: var(--success); font-size: 12px; font-weight: 650; }
+.training-sim-card__status { color: var(--success); font-size: 0.75rem; font-weight: 650; }
 
 .sim { display: grid; gap: 12px; padding: 14px; border: 1px solid var(--accent); border-radius: var(--radius); background: var(--bg-base); }
 .sim__head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
-.sim__head h3 { margin: 0; font-size: 16px; }
-.sim__head p { margin: 2px 0 0; color: var(--text-muted); font-size: 13px; }
+.sim__head h3 { margin: 0; font-size: 1rem; }
+.sim__head p { margin: 2px 0 0; color: var(--text-muted); font-size: 0.8125rem; }
 .sim__modes { display: flex; gap: 6px; }
 .sim__modes button, .sim__controls button {
   min-height: 40px; padding: 0 14px; border: 1px solid var(--border); border-radius: 999px;
-  background: var(--bg-elevated); color: var(--text-primary); font: inherit; font-size: 13px; cursor: pointer;
+  background: var(--bg-elevated); color: var(--text-primary); font: inherit; font-size: 0.8125rem; cursor: pointer;
 }
 .sim__modes button[aria-pressed="true"], .sim__controls button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); font-weight: 650; }
 .sim__controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
@@ -399,18 +399,18 @@
 
 .sim-frame { overflow: hidden; margin: 0 auto; width: 100%; border: 1px solid var(--border); border-radius: 12px; background: #fff; color: #1f2937; box-shadow: 0 6px 24px rgb(0 0 0 / 14%); }
 .sim-frame--pc { max-width: 640px; }
-.sim-frame__bar { display: flex; align-items: center; gap: 6px; padding: 8px 12px; background: #eef1f5; font-size: 12px; }
+.sim-frame__bar { display: flex; align-items: center; gap: 6px; padding: 8px 12px; background: #eef1f5; font-size: 0.75rem; }
 .sim-frame__bar span { width: 9px; height: 9px; border-radius: 50%; background: #c5cad3; }
 .sim-frame__bar b { margin-left: 8px; font-weight: 650; }
 
-.sim-screen { position: relative; display: grid; gap: 10px; align-content: start; min-height: 280px; padding: 14px; font-size: 13px; }
+.sim-screen { position: relative; display: grid; gap: 10px; align-content: start; min-height: 280px; padding: 14px; font-size: 0.8125rem; }
 .sim-group { display: flex; flex-wrap: wrap; gap: 8px; }
 .sim-group--nav { justify-content: space-between; }
 .sim-group--tile > .sim-el { flex: 1 1 90px; }
 .sim-el { position: relative; border-radius: 8px; transition: box-shadow .2s, background .2s, transform .2s; animation: sim-pop .3s ease; }
 @keyframes sim-pop { from { opacity: 0; transform: translateY(6px); } }
 .sim-el--field { display: grid; gap: 3px; padding: 8px 10px; border: 1px solid #d5dae1; background: #fff; }
-.sim-el--field small, .sim-el--tile small { color: #6b7280; font-size: 11px; }
+.sim-el--field small, .sim-el--tile small { color: #6b7280; font-size: 0.6875rem; }
 .sim-input { min-height: 18px; font-weight: 600; }
 .sim-input em { color: #9ca3af; font-style: normal; font-weight: 400; }
 .sim-caret { display: inline-block; width: 1px; height: 14px; margin-left: 1px; background: currentcolor; vertical-align: -2px; animation: sim-blink 1s steps(1) infinite; }
@@ -418,11 +418,11 @@
 .sim-el--row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 9px 10px; border: 1px solid #e5e7eb; background: #f9fafb; }
 .sim-el--row small { color: #6b7280; }
 .sim-el--tile { display: grid; gap: 2px; padding: 10px; border: 1px solid #e5e7eb; background: #f3f4f6; }
-.sim-el--tile strong { font-size: 17px; }
+.sim-el--tile strong { font-size: 1.0625rem; }
 .sim-el--button { display: grid; place-items: center; min-height: 38px; padding: 0 12px; border: 1px solid #cbd2dc; background: #fff; font-weight: 600; }
 .sim-el--button.is-primary { border-color: #2563eb; background: #2563eb; color: #fff; }
 .sim-el--chip, .sim-el--nav { display: grid; place-items: center; min-height: 34px; padding: 0 12px; border: 1px solid #cbd2dc; border-radius: 999px; background: #fff; font-weight: 600; }
-.sim-el--nav { border-radius: 8px; padding: 0 8px; font-size: 11px; }
+.sim-el--nav { border-radius: 8px; padding: 0 8px; font-size: 0.6875rem; }
 .sim-el--text { padding: 4px 2px; color: #374151; }
 .sim-el.is-done { opacity: .85; }
 .sim-el.is-target { box-shadow: 0 0 0 3px #f59e0b; animation: sim-pulse 1.2s ease-in-out infinite; z-index: 1; }
@@ -443,8 +443,8 @@
 }
 @keyframes sim-ripple { from { transform: scale(.3); opacity: 1; } to { transform: scale(1.3); opacity: 0; } }
 
-.sim-caption { display: grid; gap: 4px; margin: 0; padding: 12px 14px; border-left: 4px solid var(--accent); border-radius: var(--radius-sm); background: var(--bg-elevated); font-size: 15px; line-height: 1.45; }
-.sim-caption__count { color: var(--text-muted); font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
+.sim-caption { display: grid; gap: 4px; margin: 0; padding: 12px 14px; border-left: 4px solid var(--accent); border-radius: var(--radius-sm); background: var(--bg-elevated); font-size: 0.9375rem; line-height: 1.45; }
+.sim-caption__count { color: var(--text-muted); font-size: 0.6875rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
 .sim-done { display: grid; gap: 6px; padding: 14px; border: 1px solid var(--success); border-radius: var(--radius-sm); background: var(--bg-elevated); }
 .sim-done p { margin: 0; color: var(--text-muted); }
 

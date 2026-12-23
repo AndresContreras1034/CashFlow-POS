@@ -29,14 +29,14 @@
 .sidebar-date {
   padding: 10px 16px 0;
   color: rgba(255, 255, 255, 0.72);
-  font-size: 10.5px;
+  font-size: 0.65625rem;
   line-height: 1.45;
 }
 
 .sidebar-clock {
   padding: 1px 16px 4px;
   color: rgba(255, 255, 255, 0.9);
-  font-size: 13px;
+  font-size: 0.8125rem;
   font-variant-numeric: tabular-nums;
   font-weight: 600;
   letter-spacing: 0.04em;
@@ -60,7 +60,7 @@
   border-radius: var(--radius);
   color: #D0D5DD;
   text-decoration: none;
-  font-size: 13.5px;
+  font-size: 0.84375rem;
   font-weight: 500;
   transition: background var(--transition), color var(--transition);
 }
@@ -79,7 +79,7 @@
   padding: 12px 14px 16px;
   border-top: 1px solid rgba(255, 255, 255, 0.1);
   color: rgba(255, 255, 255, 0.58);
-  font-size: 11px;
+  font-size: 0.6875rem;
   line-height: 1.4;
 }
 
@@ -102,14 +102,14 @@
 .sidebar-footer-version {
   margin-top: 2px;
   color: rgba(255, 255, 255, 0.42);
-  font-size: 10px;
+  font-size: 0.625rem;
   letter-spacing: 0.04em;
 }
 
 .sidebar-footer-license {
   margin-top: 2px;
   color: rgba(255, 255, 255, 0.72);
-  font-size: 10px;
+  font-size: 0.625rem;
   line-height: 1.45;
 }
 
@@ -121,7 +121,7 @@
   background: transparent;
   color: rgba(255, 255, 255, 0.8);
   font: inherit;
-  font-size: 10px;
+  font-size: 0.625rem;
   text-align: left;
   text-decoration: underline;
   text-underline-offset: 2px;
@@ -137,7 +137,7 @@
   flex-direction: column;
   gap: 18px;
   color: var(--text-secondary);
-  font-size: 13px;
+  font-size: 0.8125rem;
   line-height: 1.65;
 }
 
@@ -149,7 +149,7 @@
 
 .sidebar-terms-content h3 {
   color: var(--text-primary);
-  font-size: 14px;
+  font-size: 0.875rem;
 }
 
 .sidebar-terms-intro {
@@ -161,11 +161,11 @@
   padding-top: 12px;
   border-top: 1px solid var(--border-subtle);
   color: var(--text-muted);
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 /* ── Presentación ── */
 .sidebar-date { margin: 10px 10px 0; padding: 8px 10px 0; border-radius: 10px 10px 0 0; background: rgba(255, 255, 255, 0.06); }
-.sidebar-clock { margin: 0 10px; padding: 1px 10px 8px; border-radius: 0 0 10px 10px; background: rgba(255, 255, 255, 0.06); font-size: 17px; }
+.sidebar-clock { margin: 0 10px; padding: 1px 10px 8px; border-radius: 0 0 10px 10px; background: rgba(255, 255, 255, 0.06); font-size: 1.0625rem; }
 .sidebar-nav { padding: 10px; gap: 3px; }
 .sidebar-link { position: relative; gap: 11px; min-height: 38px; padding: 8px 11px; border-radius: 10px; }
 .sidebar-link svg { flex-shrink: 0; width: 18px; height: 18px; opacity: 0.75; }
@@ -173,7 +173,7 @@
 .sidebar-link--active:hover { background: #fff; color: #1f2937; font-weight: 700; }
 .sidebar-link--active svg { opacity: 1; }
 .sidebar-link:focus-visible { outline: 2px solid #fff; outline-offset: 1px; }
-.sidebar-link-key { margin-left: auto; padding: 0 6px; border: 1px solid currentColor; border-radius: 5px; font-family: var(--font-mono); font-size: 10px; opacity: 0.55; }
+.sidebar-link-key { margin-left: auto; padding: 0 6px; border: 1px solid currentColor; border-radius: 5px; font-family: var(--font-mono); font-size: 0.625rem; opacity: 0.55; }
 .sidebar-footer { gap: 3px; padding: 10px 14px 12px; }
 .sidebar-footer-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .sidebar-footer-row .sidebar-footer-version,

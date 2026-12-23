@@ -35,20 +35,20 @@
 }
 
 .suppliers-card-label {
-  font-size: 12px;
+  font-size: 0.75rem;
   font-weight: 500;
   color: var(--text-muted);
 }
 
 .suppliers-card-value {
-  font-size: 24px;
+  font-size: 1.5rem;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   line-height: 1.2;
 }
 
 .suppliers-card-sub {
-  font-size: 12px;
+  font-size: 0.75rem;
   color: var(--text-muted);
   min-height: 18px;
 }
@@ -67,7 +67,7 @@
   background: var(--danger-dim);
   border: 1px solid var(--danger);
   border-radius: var(--radius-sm);
-  font-size: 13px;
+  font-size: 0.8125rem;
   color: var(--danger);
   display: flex;
   align-items: center;
@@ -77,7 +77,7 @@
 
 .suppliers-summary-error button {
   padding: 4px 12px;
-  font-size: 12px;
+  font-size: 0.75rem;
   min-height: auto;
 }
 

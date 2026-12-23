@@ -21,7 +21,7 @@
   align-items: center;
   gap: 7px;
   color: var(--text-secondary);
-  font-size: 12.5px;
+  font-size: 0.78125rem;
   cursor: pointer;
 }
 
@@ -37,7 +37,7 @@
 
 .supplier-picker-results-toolbar {
   color: var(--text-secondary);
-  font-size: 12.5px;
+  font-size: 0.78125rem;
 }
 
 .supplier-picker-table-wrap {
@@ -52,7 +52,7 @@
   width: 100%;
   border-collapse: collapse;
   text-align: left;
-  font-size: 12.5px;
+  font-size: 0.78125rem;
 }
 
 .supplier-picker-table th,
@@ -68,7 +68,7 @@
   z-index: 1;
   background: var(--bg-elevated);
   color: var(--text-secondary);
-  font-size: 10.5px;
+  font-size: 0.65625rem;
   letter-spacing: 0.03em;
   text-transform: uppercase;
   white-space: nowrap;
@@ -82,19 +82,19 @@
   display: block;
   margin-top: 2px;
   color: var(--text-muted);
-  font-size: 11px;
+  font-size: 0.6875rem;
 }
 
 .supplier-picker-muted {
   margin: 0;
   color: var(--text-muted);
-  font-size: 13px;
+  font-size: 0.8125rem;
 }
 
 .supplier-picker-notice {
   margin: 0;
   color: var(--text-secondary);
-  font-size: 12.5px;
+  font-size: 0.78125rem;
 }
 
 .supplier-picker-error {
@@ -103,13 +103,13 @@
   border-radius: var(--radius-sm);
   background: var(--danger-dim);
   color: var(--danger);
-  font-size: 12.5px;
+  font-size: 0.78125rem;
 }
 
 .supplier-picker-pagination {
   justify-content: center;
   color: var(--text-secondary);
-  font-size: 12.5px;
+  font-size: 0.78125rem;
 }
 
 .supplier-picker-selection {
@@ -123,7 +123,7 @@
 .supplier-picker-selection-head {
   justify-content: flex-start;
   color: var(--text-primary);
-  font-size: 13px;
+  font-size: 0.8125rem;
 }
 
 .supplier-picker-chips {
@@ -143,7 +143,7 @@
   border-radius: 999px;
   background: var(--bg-elevated);
   color: var(--text-secondary);
-  font-size: 11.5px;
+  font-size: 0.71875rem;
 }
 
 .supplier-picker-chip {
@@ -159,7 +159,7 @@
   background: transparent;
   color: var(--text-muted);
   cursor: pointer;
-  font-size: 16px;
+  font-size: 1rem;
   line-height: 1;
 }
 
