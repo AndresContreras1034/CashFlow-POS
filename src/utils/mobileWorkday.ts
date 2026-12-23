@@ -428,6 +428,8 @@ export interface InventorySnapshot {
   partial_shift_ids?: string[];
   unapplied_sale_ids?: string[];
   products: CatalogEntry[];
+  /** Decimales de la moneda del PC (0..2); ausente = 0 (COP). Con él el celular redondeará las fracciones igual que el PC. */
+  currency_decimals?: number;
   /** Tiendas asignadas en el PC, de todos los vendedores. Los PC anteriores no lo envían. */
   route_stores?: SnapshotStore[];
 }
@@ -460,14 +462,21 @@ export function parseInventorySnapshot(value: unknown): InventorySnapshot {
   // Presentaciones: se acepta el par base_barcode+units solo si es válido; si no, se descarta
   // el par (el producto sigue entrando como un producto normal).
   const products = snapshot.products.map(item => {
-    const { base_barcode: base, units, ...rest } = item as CatalogEntry;
+    const { base_barcode: base, units, fractional, stock_milli: stockMilli, ...rest } = item as CatalogEntry;
     const valid = typeof base === 'string' && base.trim() !== '' && base !== item.barcode
       && typeof units === 'number' && Number.isInteger(units) && units >= 2 && units <= 100000;
-    return valid ? { ...rest, base_barcode: base, units } : rest;
+    if (valid) return { ...rest, base_barcode: base, units };
+    // F-5 (aditivo): `fractional` solo vale como el entero 1 y `stock_milli` solo con él, entero seguro y a menos
+    // de una unidad del `stock`; lo demás se descarta y el producto sigue entrando como entero (PC anterior).
+    if (fractional !== 1) return rest;
+    const exact = Number.isSafeInteger(stockMilli) && Math.abs((stockMilli as number) - item.stock * 1000) <= 1000;
+    return { ...rest, fractional: 1 as const, ...(exact ? { stock_milli: stockMilli } : {}) };
   });
   // H-09 (aditivo): una marca de agua mal formada se descarta (como si el PC no la enviara) en vez de rechazar el inventario.
-  const { applied_before: appliedBefore, ...rest } = snapshot as InventorySnapshot;
+  const { applied_before: appliedBefore, currency_decimals: decimals, ...rest } = snapshot as InventorySnapshot;
+  const currency = typeof decimals === 'number' && Number.isInteger(decimals) && decimals >= 0 && decimals <= 2
+    ? { currency_decimals: decimals } : {};
   const watermark = typeof appliedBefore === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(appliedBefore)
     && !Number.isNaN(Date.parse(`${appliedBefore}T00:00:00Z`)) ? { applied_before: appliedBefore } : {};
-  return { ...rest, ...watermark, products } as InventorySnapshot;
+  return { ...rest, ...watermark, ...currency, products } as InventorySnapshot;
 }
