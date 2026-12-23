@@ -383,6 +383,15 @@ async fn store(
 /// de un día grande): ese motivo, y solo ese, hace que el abono se reintente cuando llegue el fiado.
 const FIADO_NOT_RECEIVED: &str = "El fiado del abono no se ha recibido";
 
+/// R-T1-2: días que un abono huérfano se sigue reintentando (desde que se guardó su rechazo).
+pub const ORPHAN_RETRY_MAX_DAYS: i32 = 60;
+/// R-T1-2: máximo de abonos huérfanos que se reintentan por importación (los más antiguos primero).
+pub const ORPHAN_RETRY_MAX_PER_PASS: i64 = 500;
+/// Motivo (visible en el registro de rechazos) de un abono huérfano que superó `ORPHAN_RETRY_MAX_DAYS`:
+/// ya no se reintenta solo, pero se conserva con su `raw` para revisarlo con el vendedor. Debe caber en 300.
+pub const ORPHAN_ABANDONED: &str =
+    "Abandonado: el fiado de este abono no llegó en 60 días; revisa con el vendedor";
+
 enum PaymentVerdict {
     Stored,
     Duplicate,
@@ -418,6 +427,19 @@ async fn apply_payment(
     let Some((fiado_id, total, status)) = fiado else {
         return Ok(PaymentVerdict::Rejected(FIADO_NOT_RECEIVED));
     };
+    // R-T1-1: otra importación del mismo abono pudo ganar el bloqueo y guardarlo mientras esperábamos.
+    // Con el fiado ya bloqueado se vuelve a mirar (READ COMMITTED ve ya lo confirmado): si existe es un
+    // duplicado, no un «supera el saldo» ni un choque con `uq_fiado_payments_source`.
+    let known: Option<i64> = sqlx::query_scalar(
+        "SELECT id FROM fiado_payments WHERE device_id = $1 AND source_payment_id = $2",
+    )
+    .bind(device_id)
+    .bind(&payment.id)
+    .fetch_optional(&mut **sp)
+    .await?;
+    if known.is_some() {
+        return Ok(PaymentVerdict::Duplicate);
+    }
     if status != "active" {
         return Ok(PaymentVerdict::Rejected("El fiado está anulado en el PC"));
     }
@@ -431,11 +453,14 @@ async fn apply_payment(
     if payment.amount > total - paid {
         return Ok(PaymentVerdict::Rejected("El abono supera el saldo del fiado"));
     }
-    sqlx::query(
+    // Cinturón y tirantes: si aun así el abono ya existe, no se aborta la jornada entera.
+    let inserted: Option<i64> = sqlx::query_scalar(
         "INSERT INTO fiado_payments
              (fiado_id, origin, device_id, source_payment_id, amount, method, paid_at,
               received_by, note, created_by)
-         VALUES ($1, 'movil', $2, $3, $4, $5, $6, $7, $8, $7)",
+         VALUES ($1, 'movil', $2, $3, $4, $5, $6, $7, $8, $7)
+         ON CONFLICT (device_id, source_payment_id) DO NOTHING
+         RETURNING id",
     )
     .bind(fiado_id)
     .bind(device_id)
@@ -445,9 +470,9 @@ async fn apply_payment(
     .bind(payment.paid_at)
     .bind(worker_name)
     .bind(&payment.note)
-    .execute(&mut **sp)
+    .fetch_optional(&mut **sp)
     .await?;
-    Ok(PaymentVerdict::Stored)
+    Ok(if inserted.is_some() { PaymentVerdict::Stored } else { PaymentVerdict::Duplicate })
 }
 
 /// Un abono que llegó ANTES que su fiado (otro lote o jornada del mismo celular que aún no se recibía) quedó guardado
@@ -458,12 +483,27 @@ async fn retry_pending_payments(
     source: &Source<'_>,
     outcome: &mut CreditOutcome,
 ) -> Result<(), sqlx::Error> {
-    let pending: Vec<(i64, String, Option<String>, Option<Value>)> = sqlx::query_as(
-        "SELECT id, item_id, worker_name, raw FROM fiado_import_rejections
-          WHERE device_id = $1 AND kind = 'payment' AND reason = $2 ORDER BY id",
+    // Los huérfanos más viejos que el tope dejan de reintentarse: se marcan con un motivo distinto y
+    // visible, sin borrar la fila ni su `raw`.
+    sqlx::query(
+        "UPDATE fiado_import_rejections SET reason = $3
+          WHERE device_id = $1 AND kind = 'payment' AND reason = $2
+            AND received_at < NOW() - ($4::int * INTERVAL '1 day')",
     )
     .bind(source.device_id)
     .bind(FIADO_NOT_RECEIVED)
+    .bind(ORPHAN_ABANDONED)
+    .bind(ORPHAN_RETRY_MAX_DAYS)
+    .execute(&mut **sp)
+    .await?;
+    let pending: Vec<(i64, String, Option<String>, Option<Value>)> = sqlx::query_as(
+        "SELECT id, item_id, worker_name, raw FROM fiado_import_rejections
+          WHERE device_id = $1 AND kind = 'payment' AND reason = $2
+          ORDER BY received_at, id LIMIT $3",
+    )
+    .bind(source.device_id)
+    .bind(FIADO_NOT_RECEIVED)
+    .bind(ORPHAN_RETRY_MAX_PER_PASS)
     .fetch_all(&mut **sp)
     .await?;
     for (id, item_id, worker_name, raw) in pending {
