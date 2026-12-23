@@ -34,10 +34,53 @@ pub(super) struct WorkdaySale {
 pub(super) struct WorkdaySaleItem {
     pub(super) barcode: String,
     pub(super) quantity: i32,
+    /// Línea fraccionaria (venta de «Caja»): milésimas de unidad, con `quantity: 0` como
+    /// centinela. Se guarda sin interpretar (puede venir mal formado) y se valida en
+    /// `effective_milli`: un valor ilegible rechaza la venta con motivo, nunca se ignora.
+    #[serde(default)]
+    pub(super) quantity_milli: Option<Value>,
     pub(super) unit_price: i64,
     pub(super) discount: i64,
     pub(super) tax: i64,
     pub(super) subtotal: i64,
+}
+
+/// Por qué la cantidad de una línea no se puede leer.
+#[derive(Debug, PartialEq, Eq)]
+pub(super) enum QuantityProblem {
+    /// Ni `quantity` entera positiva ni `quantity_milli` (mensaje histórico).
+    Missing,
+    /// `quantity_milli` presente pero mal formado o fuera de 1..=100 000 000.
+    Invalid,
+}
+
+impl WorkdaySaleItem {
+    /// Cantidad en milésimas: `quantity_milli` (entero 1..=`QTY_MAX_MILLI`) si viene, si no
+    /// `quantity × 1000`. Con `quantity_milli` y una `quantity` positiva que no lo
+    /// acompaña (`quantity × 1000 ≠ quantity_milli`) la línea es ambigua y se rechaza.
+    /// Un `quantity_milli` múltiplo de 1000 es una línea entera.
+    pub(super) fn effective_milli(&self) -> Result<i64, QuantityProblem> {
+        use crate::types::quantity::{QTY_MAX_MILLI, QTY_SCALE};
+        match &self.quantity_milli {
+            None | Some(Value::Null) => {
+                if self.quantity > 0 {
+                    Ok(i64::from(self.quantity) * QTY_SCALE)
+                } else {
+                    Err(QuantityProblem::Missing)
+                }
+            }
+            Some(value) => {
+                let milli = value
+                    .as_i64()
+                    .filter(|milli| (1..=QTY_MAX_MILLI).contains(milli))
+                    .ok_or(QuantityProblem::Invalid)?;
+                if self.quantity != 0 && i64::from(self.quantity) * QTY_SCALE != milli {
+                    return Err(QuantityProblem::Invalid);
+                }
+                Ok(milli)
+            }
+        }
+    }
 }
 
 #[derive(Debug, Deserialize)]
@@ -476,4 +519,59 @@ pub(super) fn validate_geo(point: Option<&GeoPoint>, path: &str) -> Result<(), S
         validate_iso(captured_at, &format!("{path}.captured_at"))?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod quantity_tests {
+    use super::*;
+    use serde_json::json;
+
+    fn item(value: Value) -> WorkdaySaleItem {
+        let mut base = json!({
+            "barcode": "770", "quantity": 1, "unit_price": 1000,
+            "discount": 0, "tax": 0, "subtotal": 1000
+        });
+        for (key, field) in value.as_object().unwrap() {
+            base[key] = field.clone();
+        }
+        serde_json::from_value(base).unwrap()
+    }
+
+    #[test]
+    fn la_linea_entera_vieja_no_cambia() {
+        assert_eq!(item(json!({"quantity": 3})).effective_milli(), Ok(3000));
+        assert_eq!(item(json!({"quantity_milli": null})).effective_milli(), Ok(1000));
+    }
+
+    #[test]
+    fn la_linea_fraccionaria_usa_el_centinela_cero() {
+        assert_eq!(item(json!({"quantity": 0, "quantity_milli": 500})).effective_milli(), Ok(500));
+        assert_eq!(item(json!({"quantity": 0, "quantity_milli": 100_000_000})).effective_milli(), Ok(100_000_000));
+        assert_eq!(item(json!({"quantity": 0, "quantity_milli": 1})).effective_milli(), Ok(1));
+    }
+
+    #[test]
+    fn un_multiplo_de_mil_es_una_linea_entera() {
+        assert_eq!(item(json!({"quantity": 0, "quantity_milli": 2000})).effective_milli(), Ok(2000));
+        assert_eq!(item(json!({"quantity": 2, "quantity_milli": 2000})).effective_milli(), Ok(2000));
+    }
+
+    #[test]
+    fn sin_cantidad_valida_se_rechaza_con_el_motivo_historico() {
+        assert_eq!(item(json!({"quantity": 0})).effective_milli(), Err(QuantityProblem::Missing));
+        assert_eq!(item(json!({"quantity": -2})).effective_milli(), Err(QuantityProblem::Missing));
+    }
+
+    #[test]
+    fn un_quantity_milli_mal_formado_nunca_se_ignora() {
+        for bad in [json!(0), json!(-5), json!(100_000_001), json!(0.5), json!("500"), json!(true), json!([500])] {
+            let line = item(json!({"quantity": 0, "quantity_milli": bad.clone()}));
+            assert_eq!(line.effective_milli(), Err(QuantityProblem::Invalid), "{bad}");
+        }
+    }
+
+    #[test]
+    fn una_cantidad_entera_distinta_de_la_fraccion_es_ambigua() {
+        assert_eq!(item(json!({"quantity": 1, "quantity_milli": 500})).effective_milli(), Err(QuantityProblem::Invalid));
+    }
 }
