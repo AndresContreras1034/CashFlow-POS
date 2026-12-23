@@ -103,6 +103,14 @@ describe('enlaces y rutas', () => {
     expect(router).toMatch(/path="\/fiados" element=\{<LegacyCuentasRedirect/);
   });
 
+  it('los totales de «Me deben» salen de la suma en la base, no de la lista cortada en 2.000', () => {
+    const page = sources['/src/pages/Cuentas/Cuentas.tsx'];
+    expect(page).toContain('getFiadoTotals');
+    expect(page).not.toContain('listFiados');
+    expect(page).not.toMatch(/summarize\(/);
+    expect(sources['/src/services/fiados.service.ts']).toContain("invoke('get_fiado_totals'");
+  });
+
   it('el CSS de la página usa rem para el texto', () => {
     expect(sources['/src/pages/Cuentas/Cuentas.css']).not.toMatch(/font-size:[^;]*px/);
   });

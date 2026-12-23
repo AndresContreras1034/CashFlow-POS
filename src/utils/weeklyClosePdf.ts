@@ -51,16 +51,18 @@ export function createWeeklyClosePdf(
   }
 
   const columns: Column[] = [
-    { title: 'Día', width: 44, align: 'left' },
-    { title: 'Ventas', width: 17, align: 'right' },
-    { title: 'Total ventas', width: 36, align: 'right' },
-    { title: 'Visitas', width: 17, align: 'right' },
-    { title: 'Tiendas visit.', width: 24, align: 'right' },
-    { title: 'Con compra', width: 22, align: 'right' },
-    { title: 'Ausencias', width: 20, align: 'right' },
-    { title: 'Pendientes', width: 22, align: 'right' },
-    { title: 'Sin importar', width: 22, align: 'right' },
-    { title: 'Estado', width: 30, align: 'left' },
+    { title: 'Día', width: 36, align: 'left' },
+    { title: 'Ventas', width: 14, align: 'right' },
+    { title: 'Total ventas', width: 28, align: 'right' },
+    { title: 'Cobrado', width: 28, align: 'right' },
+    { title: 'Fiado', width: 26, align: 'right' },
+    { title: 'Visitas', width: 14, align: 'right' },
+    { title: 'Tiendas visit.', width: 20, align: 'right' },
+    { title: 'Con compra', width: 18, align: 'right' },
+    { title: 'Ausencias', width: 17, align: 'right' },
+    { title: 'Pendientes', width: 18, align: 'right' },
+    { title: 'Sin importar', width: 18, align: 'right' },
+    { title: 'Estado', width: 24, align: 'left' },
   ];
   const drawRow = (cells: string[], bold = false, shaded = false) => {
     const height = 6.6;
@@ -85,15 +87,18 @@ export function createWeeklyClosePdf(
   for (const day of current.days) {
     drawRow([
       `${weekdayName(day.date)} ${day.date.slice(8, 10)}/${day.date.slice(5, 7)}`,
-      String(day.salesCount), money(day.total), String(day.visits), String(day.storesVisited), String(day.storesBought),
+      String(day.salesCount), money(day.total), money(day.total - day.credit), money(day.credit), String(day.visits),
+      String(day.storesVisited), String(day.storesBought),
       String(day.absences), String(day.pending), String(day.missing.length), dayStateLabel(day),
     ]);
   }
   const t = current.totals;
-  drawRow(['Total semana', String(t.salesCount), money(t.total), String(t.visits), String(t.storesVisited), String(t.storesBought),
+  drawRow(['Total semana', String(t.salesCount), money(t.total), money(t.total - t.credit), money(t.credit), String(t.visits),
+    String(t.storesVisited), String(t.storesBought),
     String(t.absences), String(t.pending), String(t.missing), close.notices.length > 0 ? 'Parcial' : 'Final'], true, true);
   const p = comparison.previous.totals;
-  drawRow(['Semana anterior', String(p.salesCount), money(p.total), String(p.visits), String(p.storesVisited), String(p.storesBought),
+  drawRow(['Semana anterior', String(p.salesCount), money(p.total), money(p.total - p.credit), money(p.credit), String(p.visits),
+    String(p.storesVisited), String(p.storesBought),
     String(p.absences), String(p.pending), String(p.missing), '']);
   y += 3;
   pdf.setFont('helvetica', 'bold');
@@ -108,7 +113,7 @@ export function createWeeklyClosePdf(
     pdf.setFont('helvetica', 'normal');
     pdf.setFontSize(8.5);
     for (const item of current.workers) {
-      pdf.text(`${item.worker.name}: ${money(item.total)} - ${item.salesCount} ventas, ${item.visits} visitas, ${item.workdays} jornadas`, margin + 2, y);
+      pdf.text(`${item.worker.name}: ${money(item.total)} (cobrado ${money(item.total - item.credit)}, fiado ${money(item.credit)}) - ${item.salesCount} ventas, ${item.visits} visitas, ${item.workdays} jornadas`, margin + 2, y);
       y += 4.2;
     }
     y += 2;

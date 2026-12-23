@@ -38,6 +38,18 @@ pub async fn list_pending_workday_sales(
         .map_err(|error| error.to_string())
 }
 
+/// Cuadre de caja de las jornadas de `from` a `to`, por día y vendedor (ADM-01).
+#[tauri::command]
+pub async fn list_workday_cash(
+    pool: State<'_, DbPool>,
+    from: chrono::NaiveDate,
+    to: chrono::NaiveDate,
+) -> Result<Vec<workday_import::WorkdayCashRow>, String> {
+    workday_import::list_workday_cash(&pool, from, to)
+        .await
+        .map_err(|error| error.to_string())
+}
+
 #[tauri::command]
 pub async fn retry_workday_import(
     pool: State<'_, DbPool>,

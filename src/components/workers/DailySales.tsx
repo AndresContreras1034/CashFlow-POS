@@ -21,6 +21,9 @@ import {
 import { summarizeShift, type AssignedStore } from '../../utils/shiftSummary';
 import type { SyncState } from '../../utils/workdaySync';
 import { WorkdayRouteSummary } from './WorkdayRouteSummary';
+import { WorkdayCashCard } from './WorkdayCashCard';
+import { listWorkdayCash } from '../../services/workdayImport.service';
+import type { WorkdayCashRow } from '../../utils/workdayCash';
 import './DailySales.css';
 
 const METHODS: { id: PaymentMethod; label: string; color: string }[] = [
@@ -92,11 +95,34 @@ export function DailySales({ workers, workdays, state, view, onViewChange, onGoT
   }, [date, workdays]);
   const isLoadingDay = detail?.date !== date;
 
+  // Caja del día (apertura, esperado, contado y diferencia) que el PC guardó al importar.
+  const [cash, setCash] = useState<{ date: string; rows: WorkdayCashRow[] } | null>(null);
+  const [cashError, setCashError] = useState<string | null>(null);
+  useEffect(() => {
+    let current = true;
+    setCashError(null);
+    listWorkdayCash(date, date).then(
+      rows => { if (current) setCash({ date, rows }); },
+      cause => { if (current) setCashError(`No se pudo leer la caja del día: ${errorMessage(cause)}`); },
+    );
+    return () => { current = false; };
+  }, [date, workdays]);
+
   const dayWorkdays = useMemo(
     () => isLoadingDay ? [] : mergeByWorker(detail!.workdays.filter(item => scope.some(person => person.id === item.worker.id))),
     [detail, isLoadingDay, scope],
   );
   const totals = useMemo(() => consolidate(dayWorkdays), [dayWorkdays]);
+  const cashRows = useMemo(
+    () => cash?.date === date ? cash.rows.filter(row => scope.some(person => person.id === row.worker_id)) : [],
+    [cash, date, scope],
+  );
+  const withoutCash = useMemo(
+    () => cash?.date === date
+      ? dayWorkdays.filter(item => !cashRows.some(row => row.worker_id === item.worker.id)).map(item => item.worker.name)
+      : [],
+    [cash, date, dayWorkdays, cashRows],
+  );
   const invoices = useMemo(() => collectWorkdayInvoices(dayWorkdays), [dayWorkdays]);
   const selected = worker ? dayWorkdays[0] ?? null : null;
   const [stores, setStores] = useState<AssignedStore[]>([]);
@@ -159,7 +185,7 @@ export function DailySales({ workers, workdays, state, view, onViewChange, onGoT
         </header>
         <div className="sales-chart">
           {days.map(item => {
-            const description = `${longDate(item.date)}: ${item.workdays > 0 ? formatMoney(item.total) : 'sin datos'}${item.missing.length > 0 ? `, falta ${item.missing.map(person => person.name).join(' y ')}` : ''}`;
+            const description = `${longDate(item.date)}: ${item.workdays > 0 ? formatMoney(item.total) : 'sin datos'}${item.credit > 0 ? ` (fiado ${formatMoney(item.credit)})` : ''}${item.missing.length > 0 ? `, falta ${item.missing.map(person => person.name).join(' y ')}` : ''}`;
             return (
               <button
                 type="button"
@@ -203,10 +229,14 @@ export function DailySales({ workers, workdays, state, view, onViewChange, onGoT
       ) : (
         <>
           <div className="sales-kpis">
-            <article className="sales-kpi--hero"><span>Vendido</span><strong>{formatMoney(totals.salesTotal)}</strong><small>{totals.salesCount} facturas · promedio {formatMoney(totals.avgTicket)}</small></article>
+            <article className="sales-kpi--hero"><span>Vendido</span><strong>{formatMoney(totals.salesTotal)}</strong><small>{totals.salesCount} facturas · promedio {formatMoney(totals.avgTicket)}</small><small>Cobrado {formatMoney(totals.salesTotal - totals.creditTotal)} + Fiado {formatMoney(totals.creditTotal)}</small></article>
             <article><span>Visitas</span><strong>{totals.visits}</strong><small>{totals.invoicedVisits} compraron ({formatPercent(totals.conversion)})</small></article>
             <article><span>Clientes nuevos</span><strong>{totals.newCustomers}</strong><small>registrados en la calle</small></article>
           </div>
+
+          {cashError
+            ? <p className="workers-form-error" role="alert">{cashError}</p>
+            : cash?.date === date && <WorkdayCashCard title="Caja del día" rows={cashRows} withoutCash={withoutCash} />}
 
           {!worker && (
             <section className="sales-card">
@@ -221,7 +251,7 @@ export function DailySales({ workers, workdays, state, view, onViewChange, onGoT
                         <strong>{row.name}</strong>
                         <span className="sales-meter"><span style={{ width: `${(row.salesTotal / Math.max(...totals.byWorker.map(item => item.salesTotal), 1)) * 100}%`, backgroundColor: person ? getWorkerRouteColor(person, index) : undefined }} /></span>
                         <b>{formatMoney(row.salesTotal)}</b>
-                        <small>{row.visits} visitas · {formatPercent(row.conversion)} compraron</small>
+                        <small>{row.visits} visitas · {formatPercent(row.conversion)} compraron · cobrado {formatMoney(row.salesTotal - row.creditTotal)} · fiado {formatMoney(row.creditTotal)}</small>
                         <em aria-hidden="true">›</em>
                       </button>
                     </li>

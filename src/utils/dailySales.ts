@@ -1,10 +1,13 @@
 import type { WorkerProfile, WorkdayExport } from '../types/workforce';
 import type { RouteStore } from './routes';
 import { addDays, buildCoverage, workdayDate, type SyncState } from './workdaySync';
+import { creditTotalOf } from './workday';
 
 export interface DayTotal {
   date: string;
   total: number;
+  /** Parte del total que quedó fiada (Cobrado = total − credit). */
+  credit: number;
   workdays: number;
   /** Trabajadores cuya jornada de ese día aún no llega: el total es parcial. */
   missing: WorkerProfile[];
@@ -30,6 +33,7 @@ export function dailyTotals(
     return {
       date,
       total: completedTotal(own),
+      credit: own.reduce((total, workday) => total + creditTotalOf(workday), 0),
       workdays: own.length,
       missing: rows.filter(row => row.missing.includes(date)).map(row => row.worker),
     };
