@@ -9,6 +9,8 @@ import type { RouteStore } from '../../utils/routeStores';
 import { staleWarning, staleWorkdays } from '../../utils/unconfirmed';
 import { SyncFolderCard } from './SyncFolderCard';
 import { SyncTransportCard } from './SyncTransportCard';
+import { SyncSummaryCard } from './SyncSummaryCard';
+import './SyncSummaryCard.css';
 import { shareWorkdays } from '../../utils/workdayFile';
 import { useToday } from './useToday';
 import type { WorkerStoreReport } from '../../utils/workerStoreReports';
@@ -103,6 +105,7 @@ export function WorkerDayPanel({ worker, reports, stores, onSummary }: Props) {
         <p className="worker-portal-hint">Tus ventas y visitas le llegan al administrador solas, juntas unos 2 minutos después de la última (o ya mismo con «Enviar ya», o al salir de la app); no tienes que cerrar nada.</p>
         {stale > 0 && <p className="worker-portal-message worker-portal-message--error">{staleWarning(stale)}</p>}
       </section>
+      <SyncSummaryCard />
       <SyncTransportCard />
       <SyncFolderCard version={summary} />
       <details className="worker-portal-card worker-portal-transfer">
