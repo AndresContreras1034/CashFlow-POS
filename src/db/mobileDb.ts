@@ -804,10 +804,29 @@ export const reportKey = (report: WorkerStoreReport): string =>
 
 /** Ventas para el avance: las que el PC no ha descontado y las recientes ($1 = desde cuándo). */
 const ADVANCE_SALES = `
-  WITH latest AS MATERIALIZED (SELECT payload FROM snapshots ORDER BY id DESC LIMIT 1)
+  WITH latest AS MATERIALIZED (SELECT payload FROM snapshots ORDER BY id DESC LIMIT 1),
+  -- Escala: solo se abren las ventas que PUEDEN cumplir alguna condición de abajo (sin enviar, de los últimos días, o en una
+  -- jornada que el PC no aplicó). Antes se leía el JSON de TODAS las ventas (≈ 450 ms con 52.000). La condición exacta se repite
+  -- después, así que el resultado es el mismo.
+  candidates AS MATERIALIZED (
+    SELECT id FROM sales INDEXED BY sales_day WHERE id NOT IN (SELECT sale_id FROM sent_sales)
+    UNION
+    -- Un instante ≥ $1 cae en un día de Colombia ≥ al de $1 (el índice está por día de Colombia).
+    SELECT id FROM sales INDEXED BY sales_day WHERE date(json_extract(data, '$.created_at'), '-5 hours') >= date($1, '-5 hours')
+    UNION
+    SELECT m.sale_id FROM sent_sales m
+    WHERE m.shift_id NOT IN (
+      SELECT a.value FROM latest, json_each(latest.payload, '$.applied_shift_ids') a
+      UNION ALL ${OLD_APPLIED_SHIFTS}
+      UNION ALL SELECT q.value FROM latest, json_each(latest.payload, '$.partial_shift_ids') q)
+    UNION
+    SELECT m.sale_id FROM sent_sales m
+    WHERE 'sale-' || m.shift_id || '-' || m.sale_id IN (
+      SELECT u.value FROM latest, json_each(latest.payload, '$.unapplied_sale_ids') u)
+  )
   SELECT s.id, m.shift_id, s.data
   FROM sales s LEFT JOIN sent_sales m ON m.sale_id = s.id
-  WHERE json_extract(s.data, '$.status') = 'completed' AND (
+  WHERE s.id IN (SELECT id FROM candidates) AND json_extract(s.data, '$.status') = 'completed' AND (
     m.shift_id IS NULL
     OR julianday(json_extract(s.data, '$.created_at')) >= julianday($1)
     OR m.shift_id NOT IN (
@@ -1711,6 +1730,15 @@ export async function openMobileDb(db: SqlDb, peers: () => Advance[] = loadPeers
     );
   });
 
+  /** Liga filas (por id) a la jornada que las lleva; solo las que siguen sin enviar. */
+  async function markSent(table: 'return_reports' | 'sale_edits' | 'delivery_results', ids: readonly string[], exportId: string) {
+    if (ids.length === 0) return;
+    await db.execute(
+      `UPDATE ${table} SET sent_export_id = $1 WHERE id IN (SELECT value FROM json_each($2)) AND sent_export_id IS NULL`,
+      [exportId, JSON.stringify(ids)],
+    );
+  }
+
   /** Genera las jornadas pendientes. Quedan marcadas como enviadas al guardarse. */
   const closeWorkday = (
     worker: WorkerProfile,
@@ -1768,36 +1796,14 @@ export async function openMobileDb(db: SqlDb, peers: () => Advance[] = loadPeers
       'INSERT INTO exports (workdays, sent_sales, sent_reports) VALUES ($1, $2, $3)',
       [JSON.stringify(workdays), JSON.stringify(sentSales), JSON.stringify(unsentReports.map(reportKey))],
     );
-    // Cada informe de devolución queda ligado a la jornada que lo lleva: desde ahí no se edita.
+    // Cada informe de devolución, edición de una venta ya enviada, abono y resultado de entrega queda ligado a la jornada que lo
+    // lleva (desde ahí no se editan). Una sola sentencia por jornada y tabla (antes una por fila: cada una era su propia
+    // escritura en disco y con 90 abonos pendientes el cierre tardaba más de un segundo). Idempotente: solo los aún sin enviar.
     for (const workday of workdays) {
-      for (const report of workday.returnReports ?? []) {
-        await db.execute(
-          'UPDATE return_reports SET sent_export_id = $1 WHERE id = $2 AND sent_export_id IS NULL',
-          [workday.export_id, report.id],
-        );
-      }
-    }
-    // Cada edición de una venta ya enviada queda ligada a la jornada que la lleva.
-    for (const workday of workdays) {
-      for (const edit of workday.saleEdits ?? []) {
-        await db.execute(
-          'UPDATE sale_edits SET sent_export_id = $1 WHERE id = $2 AND sent_export_id IS NULL',
-          [workday.export_id, edit.id],
-        );
-      }
-    }
-    // Cada abono a un fiado queda ligado a la jornada que lo lleva (el PC lo reconoce por su id).
-    for (const workday of workdays) {
+      await markSent('return_reports', (workday.returnReports ?? []).map(report => report.id), workday.export_id);
+      await markSent('sale_edits', (workday.saleEdits ?? []).map(edit => edit.id), workday.export_id);
       await credits.markPaymentsSent((workday.creditPayments ?? []).map(payment => payment.id), workday.export_id);
-    }
-    // Igual con los resultados de entrega: desde que viajan ya no se editan.
-    for (const workday of workdays) {
-      for (const result of workday.deliveryResults ?? []) {
-        await db.execute(
-          'UPDATE delivery_results SET sent_export_id = $1 WHERE id = $2 AND sent_export_id IS NULL',
-          [workday.export_id, result.id],
-        );
-      }
+      await markSent('delivery_results', (workday.deliveryResults ?? []).map(result => result.id), workday.export_id);
     }
     return workdays;
   }
