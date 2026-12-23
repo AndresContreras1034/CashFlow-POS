@@ -90,6 +90,7 @@ async fn backup_then_restore_brings_back_exactly_the_saved_data() {
         .await
         .unwrap();
 
+    sqlx::query("UPDATE drive_sync_settings SET snapshot_seq = 1000 WHERE id = 1").execute(&pool).await.unwrap();
     insert_customer(&pool, "Tienda antes del respaldo").await;
     let record = service::run_backup(&pool, &backup_dir, BackupKind::Manual, Some("ci".into()))
         .await
@@ -101,6 +102,8 @@ async fn backup_then_restore_brings_back_exactly_the_saved_data() {
 
     // Lo que pasa después del respaldo no debe sobrevivir a la restauración.
     insert_customer(&pool, "Tienda después del respaldo").await;
+    // H-08: tras el respaldo el PC siguió publicando; restaurar NO debe bajar la marca del inventario.
+    sqlx::query("UPDATE drive_sync_settings SET snapshot_seq = 9000000000000 WHERE id = 1").execute(&pool).await.unwrap();
     assert_eq!(customer_names(&pool).await.len(), 2);
 
     let inspection = restore::inspect(&pool, file.clone(), None).await.unwrap();
@@ -145,6 +148,8 @@ async fn backup_then_restore_brings_back_exactly_the_saved_data() {
     .await
     .unwrap();
     assert!(audited >= 1, "la restauración queda en la auditoría");
+    let seq: i64 = sqlx::query_scalar("SELECT snapshot_seq FROM drive_sync_settings WHERE id = 1").fetch_one(&restored).await.unwrap();
+    assert_eq!(seq, 9_000_000_000_000, "H-08: el snapshot_seq publicado no baja al restaurar");
     restored.close().await;
 
     // Limpieza: la base restaurada y la copia pre_restore que deja el intercambio.
