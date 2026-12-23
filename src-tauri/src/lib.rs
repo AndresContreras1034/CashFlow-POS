@@ -454,6 +454,11 @@ pub fn run() {
                 .into());
             }
 
+            {
+                // Relé automático: alta sola del PC si el .env trae el código (sin código no hace nada).
+                let relay_pool = scheduler_pool.clone();
+                tauri::async_runtime::spawn(async move { modules::drive_sync::relay::auto::startup(&relay_pool).await });
+            }
             modules::drive_sync::service::spawn(handle.clone(), scheduler_pool.clone());
             modules::drive_sync::publish::spawn(scheduler_pool.clone());
             modules::backup::scheduler::spawn(handle.clone(), scheduler_pool);

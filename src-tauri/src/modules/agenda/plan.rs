@@ -173,6 +173,10 @@ pub struct AgendaFile {
     /// Campo aditivo: sin rechazos no se escribe y el archivo queda igual que antes.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub delivery_result_states: Vec<DeliveryResultState>,
+    /// Invitación del relé para vincularse solo (`{url, link_code}`). Solo con la capacidad
+    /// `relayAutoLink` encendida, relé activo y celular sin vincular; ausente en cualquier otro caso.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub relay: Option<crate::modules::drive_sync::relay::auto::RelayLink>,
     /// Qué entiende este PC (`fiados`, `saleEdits`, …). Siempre se publica, también
     /// a trabajadores sin tareas: sin él, el celular lo da todo por apagado.
     pub capabilities: super::capabilities::Capabilities,
@@ -326,6 +330,7 @@ pub fn build_file(
         return_validations: Vec::new(),
         sale_edit_decisions: Vec::new(),
         delivery_result_states: Vec::new(),
+        relay: None,
         capabilities: super::capabilities::current(),
     }
 }

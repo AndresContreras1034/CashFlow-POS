@@ -32,6 +32,20 @@ pub const CAP_REGRET: u8 = 1;
 /// se rechaza (esa venta, no la jornada). Se enciende —y se publica— en F-13.
 pub const CAP_FRACTIONAL_SALES: u8 = 0;
 
+/// Vinculación automática del celular por el relé (`relay` en la agenda): **apagada** hasta que el
+/// celular que la canjea esté integrado. Apagada no viaja en `capabilities` (la huella no cambia) ni
+/// se publica `relay`. Se enciende aquí, en un solo lugar.
+pub const CAP_RELAY_AUTO_LINK: u8 = 0;
+
+/// ¿Publica el PC la invitación del relé en la agenda de cada trabajador?
+pub const fn relay_auto_link_enabled() -> bool {
+    CAP_RELAY_AUTO_LINK == 1
+}
+
+fn is_off(value: &u8) -> bool {
+    *value == 0
+}
+
 /// ¿Admite el PC ventas fraccionarias en lo que importa?
 pub const fn fractional_sales_enabled() -> bool {
     CAP_FRACTIONAL_SALES == 1
@@ -45,6 +59,9 @@ pub struct Capabilities {
     pub sale_edits: u8,
     pub return_attribution: u8,
     pub regret: u8,
+    /// Solo se publica encendida (ausente = apagada para el celular).
+    #[serde(skip_serializing_if = "is_off")]
+    pub relay_auto_link: u8,
 }
 
 /// Las capacidades vigentes de este PC (función única).
@@ -54,6 +71,7 @@ pub const fn current() -> Capabilities {
         sale_edits: CAP_SALE_EDITS,
         return_attribution: CAP_RETURN_ATTRIBUTION,
         regret: CAP_REGRET,
+        relay_auto_link: CAP_RELAY_AUTO_LINK,
     }
 }
 
@@ -68,5 +86,12 @@ mod tests {
             json,
             r#"{"fiados":1,"saleEdits":1,"returnAttribution":1,"regret":1}"#
         );
+    }
+
+    #[test]
+    fn la_capacidad_del_rele_solo_viaja_encendida() {
+        let on = Capabilities { relay_auto_link: 1, ..current() };
+        assert!(serde_json::to_string(&on).unwrap().ends_with(r#","relayAutoLink":1}"#));
+        assert!(!serde_json::to_string(&current()).unwrap().contains("relayAutoLink"));
     }
 }
