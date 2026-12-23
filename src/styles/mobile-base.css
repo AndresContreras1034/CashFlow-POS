@@ -29,11 +29,11 @@
   --space-5: clamp(18px, 5vw, 28px);
 
   /* Tipografía fluida (mínimo 16px en campos para que Android no haga zoom). */
-  --fs-xs: clamp(11px, 2.9vw, 12px);
-  --fs-sm: clamp(12.5px, 3.4vw, 14px);
-  --fs-md: clamp(14px, 3.9vw, 16px);
-  --fs-lg: clamp(17px, 4.8vw, 20px);
-  --fs-xl: clamp(21px, 6.2vw, 26px);
+  --fs-xs: clamp(0.75rem, 2.9vw, 0.75rem);
+  --fs-sm: clamp(0.875rem, 3.4vw, 0.9375rem);
+  --fs-md: clamp(0.9375rem, 3.9vw, 1rem);
+  --fs-lg: clamp(1.0625rem, 4.8vw, 1.25rem);
+  --fs-xl: clamp(1.3125rem, 6.2vw, 1.625rem);
 
   /* Tamaño mínimo para tocar con el dedo; botón principal de Vender/Cobrar. */
   --tap-min: 44px;
@@ -105,7 +105,7 @@ html.is-mobile-app :is(button, [role="button"], select, input:not([type="checkbo
 
 /* Campos a 16px: si no, Android hace zoom al tocarlos. */
 html.is-mobile-app :is(input, select, textarea) {
-  font-size: max(16px, 1em);
+  font-size: max(1rem, 1em);
   max-width: 100%;
 }
 
