@@ -5,7 +5,7 @@ import { useAction } from '../../hooks/useAction';
 import { ActionButton, ActionSpinner, ActionStatus } from '../ui/ActionButton';
 import {
   closePayroll, getPayrollPreview, getPayrollSettings, listPayrollProfiles, listPayrollSettlements, loadPayrollBoard,
-  markPayrollPaid, previewPayrollProration, savePayrollProfile, savePayrollSettings,
+  markPayrollPaid, previewPayrollProration, savePayrollAdvanceReserve, savePayrollProfile, savePayrollSettings,
 } from '../../services/payroll.service';
 import { savePurchasePdf } from '../../services/purchases.service';
 import { saveReportCsv } from '../../services/reports.service';
@@ -13,7 +13,7 @@ import { errorMessage } from '../../utils/audit';
 import { askConfirm } from '../../utils/confirm';
 import { formatMoney, parseMoneyInput } from '../../utils/format';
 import {
-  bpsToPercentText, closeWarnings, dayAfter, dayBefore, lineState, parsePercentToBps, payrollCsv, payrollCsvReport, payrollNotices,
+  bpsToPercentText, closeWarnings, commissionOnCreditText, dayAfter, dayBefore, lineState, parsePercentToBps, payrollCsv, payrollCsvReport, payrollNotices,
   payrollPeriodLabel, PERIOD_LABELS, PRORATION_METHOD_LABELS, settlementsCsv, type PayrollPreview, type PayrollProfile,
   type PayrollSettings, type PeriodKind, type ProrationMethod, type ProrationPreview, type Settlement,
 } from '../../utils/payroll';
@@ -24,6 +24,7 @@ import { listWorkdayCash } from '../../services/workdayImport.service';
 import { daysBetween } from '../../utils/weeklyClose';
 import { buildCoverage } from '../../utils/workdaySync';
 import type { WorkdayExport } from '../../types/workforce';
+import { PayrollCycleFields, PayrollDueBanner } from './PayrollCycle';
 import { EmptyState } from '../ui/EmptyState';
 import { Skeleton } from '../ui/Skeleton';
 import './Payroll.css';
@@ -75,6 +76,8 @@ export function PayrollView({ preview, notices }: ViewProps) {
                 <th scope="col">Comisión %</th>
                 <th scope="col">Comisión</th>
                 <th scope="col">Total a pagar</th>
+                <th scope="col">Reserva para anticipos</th>
+                <th scope="col">A pagar ahora</th>
                 <th scope="col">Estado</th>
               </tr>
             </thead>
@@ -98,8 +101,13 @@ export function PayrollView({ preview, notices }: ViewProps) {
                     ))}
                   </td>
                   <td>{line.receives_commission ? `${bpsToPercentText(line.commission_bps)} %${line.own_commission ? '' : ' (general)'}` : 'No recibe'}</td>
-                  <td>{money(line.commission_amount)}</td>
+                  <td>
+                    {money(line.commission_amount)}
+                    {line.commission_on_credit > 0 && <small className="payroll-credit-note">{commissionOnCreditText(money(line.commission_on_credit))}</small>}
+                  </td>
                   <td><b>{money(line.total_pay)}</b></td>
+                  <td>{money(line.advance_reserve)}{line.advance_reserve_bps > 0 && <small>{`${bpsToPercentText(line.advance_reserve_bps)} % del total`}</small>}</td>
+                  <td><b>{money(line.net_to_pay_now)}</b></td>
                   <td>{lineState(line)}</td>
                 </tr>
               ))}
@@ -115,6 +123,8 @@ export function PayrollView({ preview, notices }: ViewProps) {
                 <td />
                 <td>{money(total(line => line.commission_amount))}</td>
                 <td>{money(total(line => line.total_pay))}</td>
+                <td>{money(total(line => line.advance_reserve))}</td>
+                <td>{money(total(line => line.net_to_pay_now))}</td>
                 <td>{notices.length > 0 ? 'Parcial' : 'Final'}</td>
               </tr>
             </tfoot>
@@ -262,6 +272,12 @@ export function PayrollTab({ workers, refreshKey }: Props) {
           <ActionButton className="workers-button workers-button--primary" title={unclosedHint} disabled={!preview || preview.in_progress || closable.length === 0} beforeRun={confirmClose} action={closePeriod} pendingLabel="Guardando…" errorPrefix="No se pudo cerrar la liquidación" successHideMs={12000}>Cerrar liquidación</ActionButton>
         </div>
       </div>
+      <PayrollDueBanner refreshKey={version} />
+      {preview && preview.overlap_warnings.length > 0 && (
+        <ul className="payroll-notices" role="status" aria-label="Cruces con liquidaciones cerradas">
+          {preview.overlap_warnings.map(text => <li key={text}>{text}</li>)}
+        </ul>
+      )}
       {error && <p className="workers-form-error" role="alert">{error}</p>}
       {notice && <p className="workers-notice" role="status">{notice}</p>}
       {!preview && !error && <Skeleton rows={4} label="Calculando el período…" />}
@@ -345,6 +361,7 @@ function PayrollConditions({ rules, profiles, decimals, onSaved }: {
         </label>
         <ActionButton className="workers-button" disabled={!rules} action={saveRules} pendingLabel="Guardando…" errorPrefix="No se pudieron guardar las reglas">Guardar reglas</ActionButton>
       </fieldset>
+      <PayrollCycleFields rules={rules} onSaved={onSaved} />
       <fieldset className="payroll-rules">
         <legend>Prorrateo del sueldo</legend>
         <label>Método
@@ -386,7 +403,7 @@ function PayrollConditions({ rules, profiles, decimals, onSaved }: {
       ) : (
         <div className="payroll-table-wrap">
           <table className="payroll-table">
-            <thead><tr><th scope="col">Persona</th><th scope="col">Sueldo base</th><th scope="col">El sueldo es</th><th scope="col">Recibe comisión</th><th scope="col">% propio</th><th scope="col" /></tr></thead>
+            <thead><tr><th scope="col">Persona</th><th scope="col">Sueldo base</th><th scope="col">El sueldo es</th><th scope="col">Recibe comisión</th><th scope="col">% propio</th><th scope="col">% reservado para anticipos</th><th scope="col" /></tr></thead>
             <tbody>
               {profiles.map(profile => <ProfileRow key={profile.worker_id} profile={profile} decimals={decimals} defaultBps={rules?.default_commission_bps ?? null} onSaved={onSaved} />)}
             </tbody>
@@ -397,19 +414,24 @@ function PayrollConditions({ rules, profiles, decimals, onSaved }: {
   );
 }
 
-function ProfileRow({ profile, decimals, defaultBps, onSaved }: {
+/** Fila de condiciones de una persona (exportada para pruebas). */
+export function ProfileRow({ profile, decimals, defaultBps, onSaved }: {
   profile: PayrollProfile; decimals: number; defaultBps: number | null; onSaved: () => void;
 }) {
   const [salary, setSalary] = useState(centsToInput(profile.base_salary, decimals));
   const [period, setPeriod] = useState(profile.salary_period);
   const [receives, setReceives] = useState(profile.receives_commission);
   const [percent, setPercent] = useState(profile.commission_bps === null ? '' : bpsToPercentText(profile.commission_bps));
+  const [reserve, setReserve] = useState(bpsToPercentText(profile.advance_reserve_bps ?? 0));
   const submit = async () => {
+    const reserveBps = reserve.trim() === '' ? 0 : parsePercentToBps(reserve);
+    if (reserveBps === null) throw new Error('La reserva para anticipos debe estar entre 0 y 100 %, con hasta dos decimales');
     const cents = salary.trim() === '' ? 0 : parseMoneyInput(salary.replace(',', '.'), decimals);
     if (cents === null) throw new Error('Sueldo no válido');
     const bps = percent.trim() === '' ? null : parsePercentToBps(percent);
     if (percent.trim() !== '' && bps === null) throw new Error('El porcentaje debe estar entre 0 y 100');
     await savePayrollProfile({ worker_id: profile.worker_id, base_salary: cents, salary_period: period, receives_commission: receives, commission_bps: bps });
+    if (reserveBps !== (profile.advance_reserve_bps ?? 0)) await savePayrollAdvanceReserve(profile.worker_id, reserveBps);
     onSaved();
     return `Condiciones de ${profile.name} guardadas`;
   };
@@ -425,6 +447,7 @@ function ProfileRow({ profile, decimals, defaultBps, onSaved }: {
       </td>
       <td><input type="checkbox" checked={receives} onChange={event => setReceives(event.target.checked)} aria-label={`${profile.name} recibe comisión`} /></td>
       <td><input inputMode="decimal" placeholder={defaultBps === null ? 'general' : `${bpsToPercentText(defaultBps)} (general)`} value={percent} onChange={event => setPercent(event.target.value)} aria-label={`Porcentaje propio de ${profile.name}`} /></td>
+      <td><input inputMode="decimal" placeholder="0" value={reserve} onChange={event => setReserve(event.target.value)} aria-label={`Porcentaje reservado para anticipos de ${profile.name}`} /></td>
       <td><ActionButton className="workers-button" action={submit} pendingLabel="Guardando…" errorPrefix="No se pudo guardar">Guardar</ActionButton></td>
     </tr>
   );
@@ -468,7 +491,7 @@ function PayrollHistory({ items, onChanged }: { items: Settlement[] | null; onCh
                 <th scope="row">{item.worker_name}<small>Cerrada {item.closed_at}{item.closed_by ? ` por ${item.closed_by}` : ''}</small></th>
                 <td>{payrollPeriodLabel(item.period_start, item.period_end)}{item.proration_num !== item.proration_den && <small>{`Prorrateo ${item.proration_num}/${item.proration_den} (${PRORATION_METHOD_LABELS[item.proration_method].toLowerCase()})`}</small>}</td>
                 <td>{item.receives_commission ? `${bpsToPercentText(item.commission_bps)} %` : 'No recibe'}</td>
-                <td><b>{formatMoney(item.total_pay, undefined, item.currency_decimals)}</b>{item.warnings.length > 0 && <small>Cerrada con avisos de datos parciales</small>}{item.edit_adjustments_total !== 0 && <small>{`Incluye ajustes por edición: ${signedMoney(item.edit_adjustments_total, value => formatMoney(value, undefined, item.currency_decimals))}`}</small>}</td>
+                <td><b>{formatMoney(item.total_pay, undefined, item.currency_decimals)}</b>{item.warnings.length > 0 && <small>Cerrada con avisos de datos parciales</small>}{item.commission_on_credit > 0 && <small>{commissionOnCreditText(formatMoney(item.commission_on_credit, undefined, item.currency_decimals))}</small>}{item.advance_reserve > 0 && <small>{`Reserva para anticipos: ${formatMoney(item.advance_reserve, undefined, item.currency_decimals)}`}</small>}{item.edit_adjustments_total !== 0 && <small>{`Incluye ajustes por edición: ${signedMoney(item.edit_adjustments_total, value => formatMoney(value, undefined, item.currency_decimals))}`}</small>}</td>
                 <td>{item.paid_on ? <>Pagada el {item.paid_on}{item.paid_note && <small>{item.paid_note}</small>}</> : 'Por pagar'}</td>
                 <td>
                   {!item.paid_on && payingId !== item.id && <button type="button" className="workers-button" onClick={() => setPayingId(item.id)}>Marcar pagada</button>}

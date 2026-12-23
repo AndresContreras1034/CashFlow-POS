@@ -10,12 +10,13 @@ const line = (over: Partial<PayrollLine> = {}): PayrollLine => ({
   sales_count: 3, sales_total: 123_456_700, returns_total: 0, commission_base: 123_456_700, receives_commission: true,
   commission_bps: 150, own_commission: false, commission_amount: 1_851_900, total_pay: 151_851_900, pending_workdays: 0,
   edit_adjustments_total: 0, edit_adjustments: [], credit_pending: 0,
+  commission_on_credit: 0, advance_reserve_bps: 0, advance_reserve: 0, net_to_pay_now: 151_851_900,
   formula: 'Sueldo base ...', settlement: null, ...over,
 });
 
 const preview = (lines: PayrollLine[], over: Partial<PayrollPreview> = {}): PayrollPreview => ({
   period_kind: 'monthly', period_start: '2026-11-01', period_end: '2026-11-30', today: '2026-12-02', in_progress: false,
-  currency_decimals: 0, default_commission_bps: 150, proration: { method: 'commercial', weekly: 7, biweekly: 15, monthly: 30 },
+  currency_decimals: 0, default_commission_bps: 150, cycle_mode: 'calendar', overlap_warnings: [], proration: { method: 'commercial', weekly: 7, biweekly: 15, monthly: 30 },
   unattributed_count: 0, unattributed_total: 0, lines, ...over,
 });
 
