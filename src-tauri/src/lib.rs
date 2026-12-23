@@ -757,6 +757,8 @@ pub fn run() {
             list_supplier_categories,
             link_supplier_variant,
             link_supplier_variants,
+            preview_supplier_import,
+            apply_supplier_import,
             search_linkable_variants,
             list_linkable_variant_ids,
             update_supplier_variant,
