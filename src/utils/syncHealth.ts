@@ -99,6 +99,13 @@ export interface Row {
   goTo?: { section: SyncSection; label: string };
 }
 
+export interface PublicationInfo {
+  /** «Publicado 11:00:15 · seq 42», o `null` si no hay hora de publicación. */
+  line: string | null;
+  /** Espacio previsto: hoy el celular no reporta el `snapshot_seq` aplicado, así que no se inventa un «3/5». */
+  applied: string;
+}
+
 export interface StorageBar { pct: number; warn: boolean; critical: boolean; text: string }
 
 export interface Overview {
@@ -107,6 +114,8 @@ export interface Overview {
   issueCount: number;
   channels: Row[];
   inventory: Row;
+  /** ADM-11: confirmación visible de lo último publicado a los celulares. */
+  publication: PublicationInfo;
   workers: Row[];
   capabilities: { key: string; label: string; state: 'on' | 'off' | 'unknown' }[];
   storage: StorageBar | null;
@@ -206,6 +215,18 @@ function relayRow(drive: DriveInput | null, relay: RelayInput | null, now: numbe
     : light === 'green' ? 'Funcionando: el PC revisa el relé con normalidad.'
     : light === 'red' ? 'Hay un problema con el relé: revisa el detalle.' : 'Funciona, pero hay cosas por revisar.';
   return { ...base, light, summary, details, goTo: light === 'green' ? undefined : { section: 'sync', label: 'Ir a Recepción de jornadas' } };
+}
+
+const pad2 = (n: number) => String(n).padStart(2, '0');
+
+/** «Publicado HH:MM:SS · seq N» con la hora local; sin hora válida no hay línea. */
+export function publicationInfo(input: OverviewInput): PublicationInfo {
+  const applied = 'Aplicado por los celulares: sin dato (el celular aún no informa qué versión aplicó)';
+  const at = input.drive?.lastPublishAt ? new Date(input.drive.lastPublishAt) : null;
+  if (!at || Number.isNaN(at.getTime())) return { line: null, applied };
+  const time = `${pad2(at.getHours())}:${pad2(at.getMinutes())}:${pad2(at.getSeconds())}`;
+  const seq = input.inventory?.snapshotSeq;
+  return { line: `Publicado ${time} · seq ${seq != null ? seq : '—'}`, applied };
 }
 
 function inventoryRow(input: OverviewInput): Row {
@@ -310,7 +331,7 @@ export function buildSyncOverview(input: OverviewInput): Overview {
     : issueCount === 0 ? 'Todo al día: la sincronización viaja bien.'
     : `${plural(issueCount, 'cosa', 'cosas')} por revisar.`;
   return {
-    light, headline, issueCount, channels, inventory, workers,
+    light, headline, issueCount, channels, inventory, publication: publicationInfo(input), workers,
     capabilities: capabilityRows(input.capabilities),
     storage: storageBar(input.relay),
   };

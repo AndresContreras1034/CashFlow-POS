@@ -84,6 +84,10 @@ export function SyncHealthView({ overview, onGoTo, onRefresh }: {
       )}
       <h3>Inventario</h3>
       <ul className="sync-health__rows"><RowView row={overview.inventory} onGoTo={onGoTo} /></ul>
+      <p className="sync-health__publish" role="status" aria-label="Confirmación de inventario publicado">
+        <strong>{overview.publication.line ?? 'Aún no se ha publicado el inventario'}</strong>
+        <span className="sync-health__note"> · {overview.publication.applied}</span>
+      </p>
       <h3>Por vendedor</h3>
       {overview.workers.length === 0
         ? <p className="sync-health__note">No hay vendedores registrados.</p>
@@ -95,7 +99,7 @@ export function SyncHealthView({ overview, onGoTo, onRefresh }: {
         ))}
       </ul>
       <p className="sync-health__note">
-        Datos que hoy no llegan a esta pantalla (pendiente de backend): funciones del PC, almacenamiento del relé y número de versión del inventario publicado.
+        Datos que hoy no llegan a esta pantalla (pendiente de backend): funciones del PC, almacenamiento del relé y qué versión del inventario aplicó cada celular.
       </p>
     </section>
   );
