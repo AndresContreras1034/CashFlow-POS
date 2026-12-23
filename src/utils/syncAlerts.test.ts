@@ -67,6 +67,7 @@ describe('alertas del relé en el celular', () => {
 
   it('pendientes sin enviar y modo avión', () => {
     expect(relayAlerts(linked({}, { unsent: 4, online: false }))[0]).toMatchObject({ id: 'offline', action: null });
+    expect(relayAlerts(linked({}, { unsent: 4, online: false }))[0].text).toContain('4 ventas guardadas en tu celular, aunque se apague');
     expect(relayAlerts(linked({ lastOkAt: NOW - 20 * 60_000 }, { unsent: 4 }))[0]).toMatchObject({ id: 'pending', action: 'sync' });
   });
 });
