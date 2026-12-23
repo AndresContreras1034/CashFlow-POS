@@ -6,6 +6,7 @@ import { errorMessage } from '../../utils/audit';
 import { formatAttributes, formatMoney } from '../../utils/format';
 import { daysSince, orderLines, sinceLabel, TREND_LABELS } from '../../utils/shortages';
 import './ShortagesPanel.css';
+import { ActionSpinner } from '../ui/ActionButton';
 
 interface Props {
   addToast: (message: string, type: 'success' | 'error' | 'info') => void;
@@ -169,7 +170,7 @@ export const ShortagesPanel: React.FC<Props> = ({ addToast, onChanged, pending =
           disabled={lines.length === 0 || saving}
           onClick={() => void markOrdered()}
         >
-          {saving ? 'Registrando…' : `Pedido hecho (${lines.length})`}
+          {saving ? <><ActionSpinner /> Registrando…</> : `Pedido hecho (${lines.length})`}
         </button>
       </div>
       <p className="shortages-note">

@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import '../licensing/LicenseGate.css';
 import '../auth/AuthGate.css';
+import { ActionSpinner } from '../ui/ActionButton';
 
 interface ConnectionProblem {
   kind: 'not_configured' | 'unreachable' | 'auth' | 'missing_database' | 'invalid' | 'other';
@@ -198,7 +199,7 @@ const DbSetupScreen: React.FC<{ status: DbSetupStatus }> = ({ status }) => {
               {busy === 'test' ? 'Probando…' : 'Probar conexión'}
             </button>
             <button type="submit" className="btn btn-primary" disabled={busy !== null || !result?.ok}>
-              {busy === 'save' ? 'Guardando…' : 'Guardar y reiniciar'}
+              {busy === 'save' ? <><ActionSpinner /> Guardando…</> : 'Guardar y reiniciar'}
             </button>
           </div>
         </form>
