@@ -33,6 +33,7 @@ export function syncStatus(
   if (state.lastDownloadError || state.lastError || !state.lastSyncOkAt) {
     return { tone: 'bad', text: `Sin sincronizar · última vez: ${last}${queued}` };
   }
+  if (state.lastInventoryProducts === 0) return { tone: 'warn', text: 'Inventario vacío: el PC no envió productos' };
   if (state.rejections.length > 0) return { tone: 'warn', text: 'El PC rechazó una jornada' };
   if (pending > 0) return { tone: 'warn', text: `Sincronizado · ${last}${queued}` };
   const generated = state.lastInventoryGeneratedOn;

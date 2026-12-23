@@ -43,10 +43,10 @@ export const EXTRA_QUESTIONS: Record<string, QuizQuestion[]> = {
   ],
   'movil-vender': [
     {
-      question: 'Si la venta es de paso, ¿qué tocas?',
-      options: ['Vender sin cliente', 'Crear tienda', 'Guardar respaldo'],
+      question: 'Si el cliente no está en tu ruta, ¿qué haces antes de vender?',
+      options: ['Crear la tienda', 'Vender a nombre de otra tienda', 'Guardar respaldo'],
       answer: 0,
-      why: '«Vender sin cliente» registra la venta sin ligarla a una tienda de tu ruta.',
+      why: 'Toda venta lleva cliente: se crea la tienda desde Visitas y luego se le vende.',
     },
     {
       question: '¿Qué pasa si intentas vender más de lo que dice el sistema?',

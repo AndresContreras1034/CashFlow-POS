@@ -256,6 +256,16 @@ describe('descarga', () => {
     expect(d.applyInventory).toHaveBeenCalledTimes(1);
   });
 
+  it('informa cuántos productos recibió (0 = inventario vacío)', async () => {
+    const folder = fakeFolder({ 'inventario/Inventario_2026-12-14_a.json': JSON.stringify({ snapshot_id: 's2', products: [] }) });
+    const vacio = await pullFromFolder(folder, deps({ applyInventory: vi.fn(async () => ({ generatedOn: '2026-12-14', updated: 0, received: 0 })) }));
+    expect(vacio.inventoryProducts).toBe(0);
+    const con = await pullFromFolder(folder, deps({ applyInventory: vi.fn(async () => ({ generatedOn: '2026-12-14', updated: 3, received: 5 })) }));
+    expect(con.inventoryProducts).toBe(5);
+    const viejo = await pullFromFolder(folder, deps());
+    expect(viejo.inventoryProducts).toBe(3);
+  });
+
   it('el mismo archivo ya aplicado no vuelve a aplicarse', async () => {
     const text = JSON.stringify({ snapshot_id: 's2' });
     const folder = fakeFolder({ 'inventario/Inventario_a.json': text });
