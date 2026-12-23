@@ -32,6 +32,10 @@ export interface DriveStatus {
   transportMode: 'drive' | 'relay' | 'both';
   /** El relé está en uso (modo con relé y PC registrado). */
   relayActive: boolean;
+  /** Relé 1.3 (opcional): fracción 0..1 usada de su almacenamiento. Ausente con un relé 1.2. */
+  relayStorageUsedRatio?: number;
+  /** Relé 1.3 (opcional): mensajes sin confirmar por dirección y tipo (`{up:{workday:2},down:{…}}`). */
+  relayOpenByKind?: Record<string, Record<string, number>>;
 }
 
 export interface PublishReport { published: string[]; unchanged: number; archived: number; errors: string[] }
