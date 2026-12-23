@@ -62,8 +62,11 @@ pub async fn set_stocktake_count(
     stocktake_id: i32,
     variant_id: i32,
     counted_stock: Option<i32>,
+    counted_stock_milli: Option<i64>,
 ) -> Result<(), String> {
-    service::set_count(&pool, stocktake_id, variant_id, counted_stock)
+    // `counted_stock_milli` (1 unidad = 1000) manda; si no viene, `counted_stock` × 1000.
+    let counted_milli = counted_stock_milli.or(counted_stock.map(|count| i64::from(count) * 1000));
+    service::set_count_milli(&pool, stocktake_id, variant_id, counted_milli)
         .await
         .map_err(|error| error.to_string())
 }
