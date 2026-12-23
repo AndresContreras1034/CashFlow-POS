@@ -35,6 +35,8 @@ import { useCapabilities } from '../../hooks/useCapabilities';
 import { Skeleton } from '../../components/ui/Skeleton';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { ShareInvoiceWhatsapp } from '../../components/sales/ShareInvoiceWhatsapp';
+import { useSaleDelivery } from '../../hooks/useSaleDelivery';
+import { DELIVERY_DETAIL, DELIVERY_SHORT } from '../../utils/saleDelivery';
 import './SalesHistory.css';
 
 const statusLabel: Record<SaleStatus, string> = {
@@ -67,6 +69,7 @@ export default function SalesHistory() {
   /** Celular: ediciones de cada venta de la página (la más nueva primero). */
   const [saleEdits, setSaleEdits] = useState<Record<number, SaleEditRecord[]>>({});
   const [editing, setEditing] = useState(false);
+  const deliveries = useSaleDelivery(useMemo(() => (isMobileApp() ? sales.map(sale => sale.id) : []), [sales]));
   const [cashSessionId, setCashSessionId] = useState('');
   const [filterCustomer, setFilterCustomer] = useState<CustomerRef | null>(null);
   const [applied, setApplied] = useState({
@@ -573,6 +576,15 @@ export default function SalesHistory() {
                       <span className={`sales-history-status status-${s.status}`}>
                         {statusLabel[s.status]}
                       </span>
+                      {deliveries.get(s.id) && (
+                        <span
+                          className={`sales-history-sent sales-history-sent--${DELIVERY_SHORT[deliveries.get(s.id)!] === 'Enviada ✓' ? 'ok' : 'wait'}`}
+                          data-testid="delivery-tag"
+                          title={DELIVERY_DETAIL[deliveries.get(s.id)!]}
+                        >
+                          {DELIVERY_SHORT[deliveries.get(s.id)!]}
+                        </span>
+                      )}
                     </td>
                     <td data-label="Total">
                       {formatMoney(s.total)}
@@ -691,6 +703,9 @@ export default function SalesHistory() {
                   {!workerView && <> · Vendedor: {selected.created_by}</>}
                   {isMobileApp() && <> · Tienda: {storeName(selected.store_id)}</>}
                 </p>
+                {isMobileApp() && deliveries.get(selected.id) && (
+                  <p className="sales-history-meta" role="status" data-testid="delivery-detail">{DELIVERY_DETAIL[deliveries.get(selected.id)!]}</p>
+                )}
                 {isMobileApp() && (selected.revision ?? 0) > 0 && (() => {
                   const last = saleEdits[selected.id]?.[0];
                   return (

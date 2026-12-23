@@ -2,12 +2,15 @@ import { Link } from 'react-router-dom';
 import { EmptyState } from '../ui/EmptyState';
 import { formatMoney } from '../../utils/format';
 import type { RouteStore } from '../../utils/routeStores';
+import { MyDayCard } from './MyDayCard';
 
 export interface StoreVisitStatus { label: string; tone: 'done' | 'report' | 'pending' }
 
 /** Mis tiendas de hoy: usa el estado que ya calcula el portal (venta, informe o pendiente). */
-export function TodaySection({ stores, status, sold }: {
+export function TodaySection({ stores, status, sold, workerId }: {
   stores: RouteStore[]; status: Map<string, StoreVisitStatus>; sold: { count: number; total: number };
+  /** Con el vendedor se muestra «Mi día» arriba. */
+  workerId?: string;
 }) {
   if (stores.length === 0) {
     return (
@@ -21,6 +24,7 @@ export function TodaySection({ stores, status, sold }: {
   const percent = Math.round((attended / stores.length) * 100);
   return (
     <div className="informes-stack informes-enter">
+      {workerId && <MyDayCard workerId={workerId} />}
       <section className="informes-card informes-summary" aria-label="Avance de hoy">
         <span className="informes-label">Avance de hoy</span>
         <strong className="informes-total informes-num">{attended} de {stores.length}</strong>

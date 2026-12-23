@@ -633,7 +633,7 @@ export default function WorkerMobilePortal() {
           {informesSection === 'resumen' && <SummarySection worker={worker} stores={assignedStores} />}
           {informesSection === 'agenda' && <AgendaSection worker={worker} stores={assignedStores} />}
           {informesSection === 'hoy' && (
-            <TodaySection stores={assignedStores} status={visitStatus} sold={soldToday} />
+            <TodaySection stores={assignedStores} status={visitStatus} sold={soldToday} workerId={worker.id} />
           )}
           {informesSection === 'semana' && <WeekSection workerId={worker.id} />}
           {informesSection === 'devoluciones' && <ReturnsSection worker={worker} stores={assignedStores} />}
