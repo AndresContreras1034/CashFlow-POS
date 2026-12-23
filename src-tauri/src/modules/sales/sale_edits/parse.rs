@@ -60,6 +60,15 @@ fn clean_text(value: Option<&Value>, label: &str, max: usize) -> Result<Option<S
     Ok(Some(text.to_string()))
 }
 
+/// Texto libre (notas): se sanea y se corta, nunca se rechaza (D-01).
+fn free_text(value: Option<&Value>, label: &str, max: usize) -> Result<Option<String>, String> {
+    match value.filter(|value| !value.is_null()) {
+        None => Ok(None),
+        Some(Value::String(text)) => Ok(crate::modules::free_text::clean(text, max)),
+        Some(_) => Err(format!("{label} debe ser texto")),
+    }
+}
+
 fn parse_credit(raw: &Value) -> Result<Option<ParsedCredit>, String> {
     if raw.is_null() {
         return Ok(None);
@@ -80,18 +89,16 @@ fn parse_credit(raw: &Value) -> Result<Option<ParsedCredit>, String> {
     if !(1..=MAX_AMOUNT).contains(&amount) {
         return Err(format!("credit.amount debe estar entre 1 y {MAX_AMOUNT}"));
     }
-    let due_date = match clean_text(raw.get("dueDate").or_else(|| raw.get("due_date")), "credit.dueDate", 10)? {
-        Some(text) => Some(
-            NaiveDate::parse_from_str(&text, "%Y-%m-%d")
-                .map_err(|_| "credit.dueDate debe ser una fecha AAAA-MM-DD".to_string())?,
-        ),
-        None => None,
-    };
+    // Un vencimiento ilegible se ignora (D-03): nunca invalida la edición. El anterior a la venta lo descarta `apply`.
+    let due_date = clean_text(raw.get("dueDate").or_else(|| raw.get("due_date")), "credit.dueDate", 10)
+        .ok()
+        .flatten()
+        .and_then(|text| NaiveDate::parse_from_str(&text, "%Y-%m-%d").ok());
     Ok(Some(ParsedCredit {
         id,
         amount,
         due_date,
-        note: clean_text(raw.get("note"), "credit.note", 500)?,
+        note: free_text(raw.get("note"), "credit.note", 500)?,
     }))
 }
 
@@ -139,7 +146,7 @@ pub fn parse_edit(raw: &Value) -> Result<ParsedEdit, Invalid> {
         .filter(|reason| REASONS.contains(reason))
         .ok_or_else(|| invalid("reason debe ser error, discount, payment u other"))?
         .to_string();
-    let note = clean_text(raw.get("note"), "note", MAX_NOTE).map_err(|text| invalid(&text))?;
+    let note = free_text(raw.get("note"), "note", MAX_NOTE).map_err(|text| invalid(&text))?;
     let sale = raw
         .get("sale")
         .filter(|sale| sale.is_object())

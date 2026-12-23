@@ -134,13 +134,20 @@ async fn an_invalid_report_is_rejected_without_blocking_the_workday(pool: PgPool
         .await
         .unwrap()
         .return_reports;
-    assert_eq!((outcome.received, outcome.stored), (5, 1));
-    assert_eq!(outcome.rejected.len(), 4);
-    assert_eq!(count(&pool, "seller_return_report_rejections").await, 4);
+    // El nombre de tienda con «<» ya no rechaza (D-01): se sanea y el informe se guarda.
+    assert_eq!((outcome.received, outcome.stored), (5, 2));
+    assert_eq!(outcome.rejected.len(), 3);
+    assert_eq!(count(&pool, "seller_return_report_rejections").await, 3);
+    let store: String = sqlx::query_scalar("SELECT store_name FROM seller_return_reports WHERE report_id = $1::uuid")
+        .bind("6f1c0c3e-8a0e-4c47-9b57-2f3f3f7a1a55")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(store, "‹script›alert(1)‹/script›");
 
     // Reimportar no repite los rechazos.
     import_workday_sales(&pool, file).await.unwrap();
-    assert_eq!(count(&pool, "seller_return_report_rejections").await, 4);
+    assert_eq!(count(&pool, "seller_return_report_rejections").await, 3);
 
     // Un campo que no es lista tampoco bloquea la jornada.
     let mut broken = workday();

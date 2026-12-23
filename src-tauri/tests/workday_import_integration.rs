@@ -313,10 +313,10 @@ async fn negative_tax_is_a_permanent_rejection(pool: PgPool) {
 async fn sales_at_route_stores_import_without_customer(pool: PgPool) {
     seed(&pool, 10).await;
     let mut file = workday();
-    // Tienda asignada (`TDA:`) y tienda creada en el celular (`local:`, ya
-    // registrada en el archivo y vinculada como cliente).
+    // Tienda creada en el celular (`local:`, ya registrada en el archivo y vinculada como cliente) o `TDA:` sin
+    // número: entran sin cliente. (`TDA:<id>` inexistente ya no: H-18, ver la prueba siguiente.)
     file["sales"] = json!([
-        sale("sale-tda", Some("TDA:42"), 1, 0, 0),
+        sale("sale-tda", Some("TDA:sin-numero"), 1, 0, 0),
         sale("sale-local", Some("local:store-1"), 1, 0, 0),
     ]);
 
@@ -328,7 +328,75 @@ async fn sales_at_route_stores_import_without_customer(pool: PgPool) {
             .fetch_one(&pool)
             .await
             .unwrap();
-    assert_eq!(without_customer, 1, "solo la tienda TDA: entra sin cliente");
+    assert_eq!(without_customer, 1, "solo la tienda TDA: sin número entra sin cliente");
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn route_store_whose_customer_is_missing_is_retryable_with_a_limit(pool: PgPool) {
+    // H-18: `TDA:<id>` inexistente → la venta NO entra sin cliente en silencio: queda por resolver (reintentable),
+    // con tope de intentos; agotado, deja de reintentarse pero sigue visible en «Ventas por resolver».
+    seed(&pool, 10).await;
+    let mut file = workday();
+    file["sales"] = json!([sale("sale-tda", Some("TDA:42"), 1, 0, 0), sale("sale-local", Some("local:store-1"), 1, 0, 0)]);
+
+    let first = import_workday_sales(&pool, file.clone()).await.unwrap();
+    assert_eq!(first.imported.len(), 1, "{first:?}");
+    assert_eq!(first.rejected.len(), 1);
+    assert!(first.rejected[0].retryable && first.rejected[0].attempts == 1, "{:?}", first.rejected);
+    assert!(first.rejected[0].reason.contains("TDA:42"));
+    let pending = list_pending_sales(&pool).await.unwrap();
+    assert_eq!(pending.len(), 1, "visible en «Ventas por resolver»");
+    assert!(pending[0].retryable);
+
+    // Reintentos mientras el cliente siga sin existir: 2, 3, 4 reintentables; el 5.º agota el tope.
+    for attempt in 2..=4 {
+        let again = import_workday_sales(&pool, file.clone()).await.unwrap();
+        assert!(!again.replayed);
+        assert_eq!((again.rejected[0].attempts, again.rejected[0].retryable), (attempt, true), "{:?}", again.rejected);
+        assert_eq!(again.imported.len(), 1, "la venta ya importada no se duplica");
+    }
+    let last = import_workday_sales(&pool, file.clone()).await.unwrap();
+    assert_eq!((last.rejected[0].attempts, last.rejected[0].retryable), (5, false), "{:?}", last.rejected);
+    assert!(last.rejected[0].reason.contains("descarta"), "{:?}", last.rejected);
+    assert_eq!(list_pending_sales(&pool).await.unwrap().len(), 1, "sigue visible");
+    // Agotado el tope, el archivo ya no se reprocesa.
+    assert!(import_workday_sales(&pool, file).await.unwrap().replayed);
+    let sales: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM sales").fetch_one(&pool).await.unwrap();
+    assert_eq!(sales, 1);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn missing_route_customer_is_picked_up_once_it_exists(pool: PgPool) {
+    seed(&pool, 10).await;
+    let mut file = workday();
+    file["sales"] = json!([sale("sale-tda", Some("TDA:42"), 1, 0, 0)]);
+    let first = import_workday_sales(&pool, file.clone()).await.unwrap();
+    assert_eq!((first.imported.len(), first.rejected.len()), (0, 1));
+    sqlx::query("INSERT INTO customers (id, name) VALUES (42, 'La Esquina')").execute(&pool).await.unwrap();
+    let retry = import_workday_sales(&pool, file).await.unwrap();
+    assert_eq!((retry.imported.len(), retry.rejected.len()), (1, 0), "{retry:?}");
+    let customer: Option<i32> = sqlx::query_scalar("SELECT customer_id FROM sales").fetch_one(&pool).await.unwrap();
+    assert_eq!(customer, Some(42));
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn applied_shift_ids_only_list_the_recent_window_and_add_a_watermark(pool: PgPool) {
+    // H-09/R-03 (aditivo): sin jornadas viejas el archivo queda igual que antes (sin `applied_before`); con jornadas
+    // de más de 120 días salen de la lista y la marca avisa que lo anterior a esa fecha ya está aplicado.
+    seed(&pool, 10).await;
+    let file = workday();
+    let imported = import_workday_sales(&pool, file).await.unwrap();
+    assert!(imported.rejected.is_empty());
+    let fresh = inventory_snapshot(&pool).await.unwrap();
+    assert_eq!(fresh.applied_shift_ids.len(), 1);
+    assert_eq!(fresh.applied_before, None);
+    assert!(serde_json::to_value(&fresh).unwrap().get("applied_before").is_none(), "formato idéntico al anterior");
+
+    sqlx::query("UPDATE workday_sales_imports SET created_at = NOW() - INTERVAL '200 days'").execute(&pool).await.unwrap();
+    let old = inventory_snapshot(&pool).await.unwrap();
+    assert!(old.applied_shift_ids.is_empty(), "{:?}", old.applied_shift_ids);
+    let mark = old.applied_before.expect("marca de agua");
+    assert_eq!(mark.len(), 10, "{mark}");
 }
 
 #[sqlx::test(migrations = "./migrations")]
