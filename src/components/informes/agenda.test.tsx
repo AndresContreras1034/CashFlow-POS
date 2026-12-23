@@ -92,11 +92,11 @@ describe('Agenda del trabajador', () => {
   });
 
   it('las pestañas: el vendedor ve todas; el entregador solo Agenda y Devoluciones', () => {
-    expect(sectionsForRole('seller').map(section => section.key)).toEqual(['agenda', 'hoy', 'semana', 'devoluciones', 'visita']);
+    expect(sectionsForRole('seller').map(section => section.key)).toEqual(['resumen', 'agenda', 'hoy', 'semana', 'devoluciones', 'visita']);
     expect(sectionsForRole('deliverer').map(section => section.key)).toEqual(['agenda', 'devoluciones']);
     expect(parseInformesSection('visita', 'deliverer')).toBe('agenda');
     expect(parseInformesSection('agenda', 'seller')).toBe('agenda');
-    expect(parseInformesSection('nada')).toBe('hoy');
+    expect(parseInformesSection('nada')).toBe('resumen');
     const html = renderToString(<MemoryRouter><InformesTabs active="agenda" role="deliverer" /></MemoryRouter>);
     expect(html).toContain('Agenda');
     expect(html).not.toContain('Visitas');

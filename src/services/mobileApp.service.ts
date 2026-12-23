@@ -273,6 +273,12 @@ export async function listSales(filter: SaleFilterDto = {}): Promise<SaleListRes
   };
 }
 
+/** Ventas completadas de un rango de días de Colombia, con sus renglones (para el resumen de Informes). */
+export async function listSalesInRange(from: string, to: string) {
+  const page = await (await db()).listSalesPage({ status: 'completed', dateFrom: from, dateTo: to, page: 1, pageSize: 100_000 });
+  return page.sales;
+}
+
 // ---------- Tiendas y visitas ----------
 
 // Las versiones anteriores guardaban esto fuera de la base. Se pasa una sola vez.
