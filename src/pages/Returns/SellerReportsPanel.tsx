@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { Modal } from '../../components/ui/Modal';
 import { Skeleton } from '../../components/ui/Skeleton';
+import { ActionSpinner } from '../../components/ui/ActionButton';
+import { playSound } from '../../utils/sound';
 import {
   linkSellerReturnReport,
   listRejectedSellerReturnReports,
@@ -363,7 +365,6 @@ export function SellerReportsPanel({ onPendingChange, onReturnCreated }: Props) 
           onClose={() => setOpenId(null)}
           onCreateReturn={() => setCreatingFor(opened)}
           onResolved={message => { setOpenId(null); setNotice(message); refresh(); }}
-          onError={setError}
         />
       )}
       {creatingFor && (
@@ -382,12 +383,20 @@ interface DetailProps {
   onClose: () => void;
   onCreateReturn: () => void;
   onResolved: (message: string) => void;
-  onError: (message: string) => void;
 }
 
-function ReportDetailModal({ report, onClose, onCreateReturn, onResolved, onError }: DetailProps) {
+/** Etiqueta de un botón mientras su acción corre: spinner + texto de progreso. */
+function Working({ active, label, children }: { active: boolean; label: string; children: React.ReactNode }) {
+  return active ? <><ActionSpinner /> <span>{label}</span></> : <>{children}</>;
+}
+
+function ReportDetailModal({ report, onClose, onCreateReturn, onResolved }: DetailProps) {
   const [note, setNote] = useState('');
   const [saving, setSaving] = useState(false);
+  // Qué acción corre (para su «Haciendo…») y el error, que se ve DENTRO del modal (la página queda detrás).
+  const [doing, setDoing] = useState<'money' | 'accept' | 'reject' | 'unlink' | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const inFlight = useRef(false);
   const [withoutSale, setWithoutSale] = useState(false);
   const [linking, setLinking] = useState(false);
   const pending = report.status === 'pendiente' && report.validation_status === 'por_validar';
@@ -407,18 +416,26 @@ function ReportDetailModal({ report, onClose, onCreateReturn, onResolved, onErro
   const confirmNeeded = pending && needsSaleConfirmation(report);
   const unconfirmed = confirmNeeded && !(withoutSale && note.trim());
 
-  const run = async (action: () => Promise<unknown>, message: string) => {
+  const run = async (kind: NonNullable<typeof doing>, action: () => Promise<unknown>, message: string) => {
+    if (inFlight.current) return; // un segundo clic no duplica la acción
+    inFlight.current = true;
     setSaving(true);
+    setDoing(kind);
+    setError(null);
     try {
       await action();
       onResolved(message);
     } catch (cause) {
-      onError(errorMessage(cause));
+      setError(errorMessage(cause));
+      playSound('error');
       setSaving(false);
+      setDoing(null);
+    } finally {
+      inFlight.current = false;
     }
   };
 
-  const accept = () => run(() => validateSellerReturnReport(report.id, {
+  const accept = () => run('accept', () => validateSellerReturnReport(report.id, {
     decision,
     items: decision === 'adjusted'
       ? entered.map(line => ({ item_id: line.item.id ?? 0, accepted_qty: line.value }))
@@ -430,15 +447,17 @@ function ReportDetailModal({ report, onClose, onCreateReturn, onResolved, onErro
     ? `Devolución ajustada: ${total} unidades volvieron al inventario.`
     : `Devolución aceptada: ${total} unidades volvieron al inventario.`);
 
-  const reject = () => run(() => validateSellerReturnReport(report.id, {
+  const reject = () => run('reject', () => validateSellerReturnReport(report.id, {
     decision: 'rejected', note: note.trim(), ...actorField('performed_by'),
   }), 'Devolución rechazada: el inventario no cambió.');
 
   const moneyReturn = () => run(
+    'money',
     () => returnMoneyForSellerReport(report.id, actorField('performed_by')),
     'Devolución de dinero registrada. El stock ya había vuelto al validar: no se repuso otra vez.',
   );
   const unlink = () => run(
+    'unlink',
     () => unlinkSellerReturnReport(report.id, actorField('performed_by').performed_by),
     'El informe quedó «sin venta».',
   );
@@ -520,8 +539,9 @@ function ReportDetailModal({ report, onClose, onCreateReturn, onResolved, onErro
         )}
         {canReturnMoney(report) && (
           <div className="seller-reports-actions">
-            <button type="button" className="btn btn-primary" disabled={saving} onClick={() => void moneyReturn()}>
-              Registrar devolución de dinero
+            <button type="button" className="btn btn-primary" disabled={saving} aria-busy={doing === 'money'}
+              onClick={() => void moneyReturn()}>
+              <Working active={doing === 'money'} label="Registrando…">Registrar devolución de dinero</Working>
             </button>
             <span className="returns-muted">
               Devuelve el dinero de lo aceptado; el stock ya volvió al validar y no se repone otra vez.
@@ -553,18 +573,22 @@ function ReportDetailModal({ report, onClose, onCreateReturn, onResolved, onErro
             <div className="seller-reports-actions">
               <button type="button" className="btn btn-primary"
                 disabled={saving || !allValid || total === 0 || blockedByUnknown || (changed && !note.trim()) || unconfirmed}
-                onClick={() => void accept()}>
-                {changed ? `Ajustar y reponer ${total} unidades` : `Aceptar y reponer ${total} unidades`}
+                aria-busy={doing === 'accept'} onClick={() => void accept()}>
+                <Working active={doing === 'accept'} label={changed ? 'Ajustando…' : 'Aceptando…'}>
+                  {changed ? `Ajustar y reponer ${total} unidades` : `Aceptar y reponer ${total} unidades`}
+                </Working>
               </button>
-              <button type="button" className="btn" disabled={saving || !note.trim()} onClick={() => void reject()}>
-                Rechazar
+              <button type="button" className="btn" disabled={saving || !note.trim()} aria-busy={doing === 'reject'}
+                onClick={() => void reject()}>
+                <Working active={doing === 'reject'} label="Rechazando…">Rechazar</Working>
               </button>
               <button type="button" className="btn" disabled={saving} onClick={() => setLinking(true)}>
                 Vincular a venta…
               </button>
               {report.sale_link !== 'none' && (
-                <button type="button" className="btn" disabled={saving} onClick={() => void unlink()}>
-                  Dejar sin venta
+                <button type="button" className="btn" disabled={saving} aria-busy={doing === 'unlink'}
+                  onClick={() => void unlink()}>
+                  <Working active={doing === 'unlink'} label="Guardando…">Dejar sin venta</Working>
                 </button>
               )}
               <button type="button" className="btn" disabled={saving} onClick={onCreateReturn}>
@@ -573,13 +597,13 @@ function ReportDetailModal({ report, onClose, onCreateReturn, onResolved, onErro
             </div>
           </>
         )}
+        {error && <div className="returns-error" role="alert">{error}</div>}
       </div>
       {linking && (
         <LinkSaleModal
           report={report}
           onClose={() => setLinking(false)}
           onLinked={message => { setLinking(false); onResolved(message); }}
-          onError={onError}
         />
       )}
     </Modal>
@@ -590,31 +614,41 @@ interface LinkProps {
   report: SellerReport;
   onClose: () => void;
   onLinked: (message: string) => void;
-  onError: (message: string) => void;
 }
 
 /** Busca entre las ventas del mismo vendedor y vincula el informe a la elegida. */
-function LinkSaleModal({ report, onClose, onLinked, onError }: LinkProps) {
+function LinkSaleModal({ report, onClose, onLinked }: LinkProps) {
   const [text, setText] = useState('');
   const [sales, setSales] = useState<CandidateSale[] | null>(null);
   const [busy, setBusy] = useState(false);
+  const [linkingId, setLinkingId] = useState<number | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const inFlight = useRef(false);
 
   const search = useCallback(() => {
     searchSalesForReturnReport(report.id, text)
       .then(setSales)
-      .catch(cause => { onError(errorMessage(cause)); setSales([]); });
-  }, [report.id, text, onError]);
+      .catch(cause => { setError(errorMessage(cause)); setSales([]); });
+  }, [report.id, text]);
 
   useEffect(() => { search(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const link = async (sale: CandidateSale) => {
+    if (inFlight.current) return; // un segundo clic no duplica el vínculo
+    inFlight.current = true;
     setBusy(true);
+    setLinkingId(sale.id);
+    setError(null);
     try {
       await linkSellerReturnReport(report.id, sale.id, actorField('performed_by').performed_by);
       onLinked(`Informe vinculado a la venta ${sale.invoice ?? `#${sale.id}`}.`);
     } catch (cause) {
-      onError(errorMessage(cause));
+      setError(errorMessage(cause));
+      playSound('error');
       setBusy(false);
+      setLinkingId(null);
+    } finally {
+      inFlight.current = false;
     }
   };
 
@@ -629,6 +663,7 @@ function LinkSaleModal({ report, onClose, onLinked, onError }: LinkProps) {
           <button type="submit" className="btn">Buscar</button>
         </div>
       </form>
+      {error && <div className="returns-error" role="alert">{error}</div>}
       <p className="returns-muted">
         Ventas de {report.worker_name} de los 60 días anteriores al informe. Las de la misma tienda salen primero.
       </p>
@@ -646,7 +681,10 @@ function LinkSaleModal({ report, onClose, onLinked, onError }: LinkProps) {
                 <td>{sale.created_at.slice(0, 10)}</td>
                 <td>{sale.customer_name ?? '—'}{sale.same_customer ? ' ✓' : ''}</td>
                 <td className="num">{formatMoney(sale.total)}</td>
-                <td><button type="button" className="btn" disabled={busy} onClick={() => void link(sale)}>Vincular</button></td>
+                <td><button type="button" className="btn" disabled={busy} aria-busy={linkingId === sale.id}
+                  onClick={() => void link(sale)}>
+                  <Working active={linkingId === sale.id} label="Vinculando…">Vincular</Working>
+                </button></td>
               </tr>
             ))}
           </tbody>
