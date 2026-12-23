@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { save } from '@tauri-apps/plugin-dialog';
 import { useSettings } from '../../context/AppContext';
+import { useAction } from '../../hooks/useAction';
+import { ActionButton, ActionSpinner, ActionStatus } from '../ui/ActionButton';
 import {
   closePayroll, getPayrollPreview, getPayrollSettings, listPayrollProfiles, listPayrollSettlements, loadPayrollBoard,
   markPayrollPaid, previewPayrollProration, savePayrollProfile, savePayrollSettings,
@@ -122,7 +124,6 @@ export function PayrollTab({ workers, refreshKey }: Props) {
   const [missing, setMissing] = useState<Record<string, string[]>>({});
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [busy, setBusy] = useState<'pdf' | 'csv' | 'close' | null>(null);
   const [history, setHistory] = useState<Settlement[] | null>(null);
   const [profiles, setProfiles] = useState<PayrollProfile[] | null>(null);
   const [version, setVersion] = useState(0);
@@ -169,41 +170,40 @@ export function PayrollTab({ workers, refreshKey }: Props) {
   const closable = preview?.lines.filter(line => line.configured && !line.settlement) ?? [];
 
   const exportFile = async (type: 'pdf' | 'csv') => {
-    if (!preview || busy) return;
-    setBusy(type);
+    if (!preview) return;
     setNotice(null);
-    try {
+    {
       if (type === 'csv') {
         const report = payrollCsvReport(preview, notices);
         const path = await save({ defaultPath: report.filename, filters: [{ name: 'CSV', extensions: ['csv'] }] });
-        if (path) await saveReportCsv(path, payrollCsv(preview, notices));
+        if (!path) return { message: 'Guardado cancelado', silent: true };
+        await saveReportCsv(path, payrollCsv(preview, notices));
       } else {
         const { createPayrollPdf } = await import('../../utils/payrollPdf');
         const bytes = new Uint8Array(createPayrollPdf(preview, notices, app.business_name).output('arraybuffer'));
         const path = await save({ defaultPath: `pago-personal-${preview.period_start}.pdf`, filters: [{ name: 'PDF', extensions: ['pdf'] }] });
-        if (path) await savePurchasePdf(/\.pdf$/i.test(path) ? path : `${path}.pdf`, Array.from(bytes));
+        if (!path) return { message: 'Guardado cancelado', silent: true };
+        await savePurchasePdf(/\.pdf$/i.test(path) ? path : `${path}.pdf`, Array.from(bytes));
       }
-    } catch (cause) {
-      setError(`No se pudo guardar el ${type.toUpperCase()}: ${errorMessage(cause)}`);
-    } finally {
-      setBusy(null);
+      return `${type.toUpperCase()} guardado`;
     }
   };
 
-  const closePeriod = async () => {
-    if (!preview || !kind || busy || closable.length === 0) return;
+  const confirmClose = async () => {
+    if (!preview || !kind || closable.length === 0) return false;
     const partial = notices.length > 0 ? '\n\nHay avisos de datos parciales; quedarán anotados en la liquidación.' : '';
-    if (!await askConfirm(`Se guardará la liquidación del ${payrollPeriodLabel(preview.period_start, preview.period_end)} para ${closable.length} ${closable.length === 1 ? 'persona' : 'personas'} con el porcentaje y sueldo de hoy. Después no se puede cambiar.${partial}`)) return;
-    setBusy('close');
+    return await askConfirm(`Se guardará la liquidación del ${payrollPeriodLabel(preview.period_start, preview.period_end)} para ${closable.length} ${closable.length === 1 ? 'persona' : 'personas'} con el porcentaje y sueldo de hoy. Después no se puede cambiar.${partial}`);
+  };
+
+  const closePeriod = async () => {
+    if (!preview || !kind || closable.length === 0) throw new Error('No hay nada por cerrar en este período');
     setNotice(null);
-    try {
+    {
       const result = await closePayroll(kind, preview.period_start, closable.map(line => line.worker_id), notices.filter(text => !text.startsWith('El período sigue')));
-      setNotice(`Liquidación guardada: ${result.created.length} ${result.created.length === 1 ? 'persona' : 'personas'}${result.already_closed.length ? `; ya estaban cerradas: ${result.already_closed.join(', ')}` : ''}.`);
+      const text = `Liquidación guardada: ${result.created.length} ${result.created.length === 1 ? 'persona' : 'personas'}${result.already_closed.length ? `; ya estaban cerradas: ${result.already_closed.join(', ')}` : ''}.`;
+      setNotice(text);
       reload();
-    } catch (cause) {
-      setError(errorMessage(cause));
-    } finally {
-      setBusy(null);
+      return text;
     }
   };
 
@@ -225,15 +225,9 @@ export function PayrollTab({ workers, refreshKey }: Props) {
           </select>
         </label>
         <div className="payroll-export">
-          <button type="button" className="workers-button" disabled={!preview || preview.lines.length === 0 || busy !== null} onClick={() => void exportFile('pdf')}>
-            {busy === 'pdf' ? 'Generando…' : 'Descargar PDF'}
-          </button>
-          <button type="button" className="workers-button" disabled={!preview || preview.lines.length === 0 || busy !== null} onClick={() => void exportFile('csv')}>
-            {busy === 'csv' ? 'Guardando…' : 'Exportar CSV'}
-          </button>
-          <button type="button" className="workers-button workers-button--primary" title={unclosedHint} disabled={!preview || preview.in_progress || closable.length === 0 || busy !== null} onClick={() => void closePeriod()}>
-            {busy === 'close' ? 'Guardando…' : 'Cerrar liquidación'}
-          </button>
+          <ActionButton className="workers-button" disabled={!preview || preview.lines.length === 0} action={() => exportFile('pdf')} pendingLabel="Generando…" errorPrefix="No se pudo guardar el PDF">Descargar PDF</ActionButton>
+          <ActionButton className="workers-button" disabled={!preview || preview.lines.length === 0} action={() => exportFile('csv')} pendingLabel="Guardando…" errorPrefix="No se pudo guardar el CSV">Exportar CSV</ActionButton>
+          <ActionButton className="workers-button workers-button--primary" title={unclosedHint} disabled={!preview || preview.in_progress || closable.length === 0} beforeRun={confirmClose} action={closePeriod} pendingLabel="Guardando…" errorPrefix="No se pudo cerrar la liquidación" successHideMs={12000}>Cerrar liquidación</ActionButton>
         </div>
       </div>
       {error && <p className="workers-form-error" role="alert">{error}</p>}
@@ -262,7 +256,6 @@ function PayrollConditions({ rules, profiles, decimals, onSaved }: {
   const [method, setMethod] = useState<ProrationMethod>('commercial');
   const [days, setDays] = useState({ weekly: '7', biweekly: '15', monthly: '30' });
   const [example, setExample] = useState<ProrationPreview | null>(null);
-  const [message, setMessage] = useState<string | null>(null);
 
   useEffect(() => {
     if (!rules) return;
@@ -294,16 +287,16 @@ function PayrollConditions({ rules, profiles, decimals, onSaved }: {
 
   const saveRules = async () => {
     const bps = parsePercentToBps(percent);
-    if (bps === null) { setMessage('El porcentaje debe estar entre 0 y 100, con hasta dos decimales.'); return; }
-    if (!parsedDays) { setMessage('Los días comerciales deben ser números enteros entre 1 y 366.'); return; }
-    try {
+    if (bps === null) throw new Error('El porcentaje debe estar entre 0 y 100, con hasta dos decimales');
+    if (!parsedDays) throw new Error('Los días comerciales deben ser números enteros entre 1 y 366');
+    {
       await savePayrollSettings({
         period_kind: period, default_commission_bps: bps, proration_method: method,
         days_weekly: parsedDays.weekly, days_biweekly: parsedDays.biweekly, days_monthly: parsedDays.monthly,
       });
-      setMessage('Reglas guardadas. Solo cambian los cálculos nuevos: lo ya liquidado no se toca.');
       onSaved();
-    } catch (cause) { setMessage(errorMessage(cause)); }
+      return 'Reglas guardadas. Solo cambian los cálculos nuevos: lo ya liquidado no se toca.';
+    }
   };
 
   return (
@@ -318,7 +311,7 @@ function PayrollConditions({ rules, profiles, decimals, onSaved }: {
         <label>Comisión general (%)
           <input inputMode="decimal" value={percent} onChange={event => setPercent(event.target.value)} aria-label="Comisión general en porcentaje" />
         </label>
-        <button type="button" className="workers-button" disabled={!rules} onClick={() => void saveRules()}>Guardar reglas</button>
+        <ActionButton className="workers-button" disabled={!rules} action={saveRules} pendingLabel="Guardando…" errorPrefix="No se pudieron guardar las reglas">Guardar reglas</ActionButton>
       </fieldset>
       <fieldset className="payroll-rules">
         <legend>Prorrateo del sueldo</legend>
@@ -356,7 +349,6 @@ function PayrollConditions({ rules, profiles, decimals, onSaved }: {
         las ventas del período, la comisión es 0 y el exceso no se arrastra al siguiente. Si una venta se anula después de cerrar
         su período, la liquidación ya cerrada no se corrige. Cada liquidación cerrada guarda el método y los días que usó.
       </p>
-      {message && <p className="workers-notice" role="status">{message}</p>}
       {profiles === null ? <Skeleton rows={3} /> : profiles.length === 0 ? (
         <EmptyState title="Aún no hay trabajadores" text="Crea trabajadores en la sección «Equipo»; luego define aquí su sueldo y comisión." />
       ) : (
@@ -380,18 +372,14 @@ function ProfileRow({ profile, decimals, defaultBps, onSaved }: {
   const [period, setPeriod] = useState(profile.salary_period);
   const [receives, setReceives] = useState(profile.receives_commission);
   const [percent, setPercent] = useState(profile.commission_bps === null ? '' : bpsToPercentText(profile.commission_bps));
-  const [state, setState] = useState<string | null>(null);
-
   const submit = async () => {
     const cents = salary.trim() === '' ? 0 : parseMoneyInput(salary.replace(',', '.'), decimals);
-    if (cents === null) { setState('Sueldo no válido'); return; }
+    if (cents === null) throw new Error('Sueldo no válido');
     const bps = percent.trim() === '' ? null : parsePercentToBps(percent);
-    if (percent.trim() !== '' && bps === null) { setState('% entre 0 y 100'); return; }
-    try {
-      await savePayrollProfile({ worker_id: profile.worker_id, base_salary: cents, salary_period: period, receives_commission: receives, commission_bps: bps });
-      setState('Guardado');
-      onSaved();
-    } catch (cause) { setState(errorMessage(cause)); }
+    if (percent.trim() !== '' && bps === null) throw new Error('El porcentaje debe estar entre 0 y 100');
+    await savePayrollProfile({ worker_id: profile.worker_id, base_salary: cents, salary_period: period, receives_commission: receives, commission_bps: bps });
+    onSaved();
+    return `Condiciones de ${profile.name} guardadas`;
   };
 
   return (
@@ -405,7 +393,7 @@ function ProfileRow({ profile, decimals, defaultBps, onSaved }: {
       </td>
       <td><input type="checkbox" checked={receives} onChange={event => setReceives(event.target.checked)} aria-label={`${profile.name} recibe comisión`} /></td>
       <td><input inputMode="decimal" placeholder={defaultBps === null ? 'general' : `${bpsToPercentText(defaultBps)} (general)`} value={percent} onChange={event => setPercent(event.target.value)} aria-label={`Porcentaje propio de ${profile.name}`} /></td>
-      <td><button type="button" className="workers-button" onClick={() => void submit()}>Guardar</button>{state && <small role="status"> {state}</small>}</td>
+      <td><ActionButton className="workers-button" action={submit} pendingLabel="Guardando…" errorPrefix="No se pudo guardar">Guardar</ActionButton></td>
     </tr>
   );
 }
@@ -414,7 +402,7 @@ function PayrollHistory({ items, onChanged }: { items: Settlement[] | null; onCh
   const [payingId, setPayingId] = useState<number | null>(null);
   const [paidOn, setPaidOn] = useState(() => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Bogota' }));
   const [note, setNote] = useState('');
-  const [error, setError] = useState<string | null>(null);
+  const payAction = useAction({ errorPrefix: 'No se pudo marcar como pagada' });
 
   if (items === null) return <Skeleton rows={3} />;
   if (items.length === 0) {
@@ -422,25 +410,23 @@ function PayrollHistory({ items, onChanged }: { items: Settlement[] | null; onCh
   }
 
   const pay = async (id: number) => {
-    try {
-      await markPayrollPaid(id, paidOn, note.trim() || null);
-      setPayingId(null);
-      setNote('');
-      setError(null);
-      onChanged();
-    } catch (cause) { setError(errorMessage(cause)); }
+    await markPayrollPaid(id, paidOn, note.trim() || null);
+    setPayingId(null);
+    setNote('');
+    onChanged();
+    return `Liquidación marcada como pagada el ${paidOn}`;
   };
 
   const exportHistory = async () => {
-    try {
-      const path = await save({ defaultPath: 'liquidaciones-personal.csv', filters: [{ name: 'CSV', extensions: ['csv'] }] });
-      if (path) await saveReportCsv(path, settlementsCsv(items));
-    } catch (cause) { setError(errorMessage(cause)); }
+    const path = await save({ defaultPath: 'liquidaciones-personal.csv', filters: [{ name: 'CSV', extensions: ['csv'] }] });
+    if (!path) return { message: 'Guardado cancelado', silent: true };
+    await saveReportCsv(path, settlementsCsv(items));
+    return 'Historial exportado';
   };
 
   return (
     <>
-      {error && <p className="workers-form-error" role="alert">{error}</p>}
+      <ActionStatus state={payAction.state} message={payAction.message} banner />
       <div className="payroll-table-wrap">
         <table className="payroll-table">
           <thead><tr><th scope="col">Persona</th><th scope="col">Período</th><th scope="col">Comisión %</th><th scope="col">Total pagado / a pagar</th><th scope="col">Estado</th><th scope="col" /></tr></thead>
@@ -458,7 +444,7 @@ function PayrollHistory({ items, onChanged }: { items: Settlement[] | null; onCh
                     <span className="payroll-pay">
                       <input type="date" value={paidOn} onChange={event => setPaidOn(event.target.value)} aria-label="Fecha de pago" />
                       <input placeholder="Nota (opcional)" maxLength={500} value={note} onChange={event => setNote(event.target.value)} aria-label="Nota de pago" />
-                      <button type="button" className="workers-button workers-button--primary" onClick={() => void pay(item.id)}>Guardar</button>
+                      <button type="button" className="workers-button workers-button--primary" disabled={payAction.pending} aria-busy={payAction.pending} onClick={() => void payAction.run(() => pay(item.id))}>{payAction.pending ? <><ActionSpinner /> Guardando…</> : 'Guardar'}</button>
                       <button type="button" className="workers-link-button" onClick={() => setPayingId(null)}>Cancelar</button>
                     </span>
                   )}
@@ -468,7 +454,7 @@ function PayrollHistory({ items, onChanged }: { items: Settlement[] | null; onCh
           </tbody>
         </table>
       </div>
-      <button type="button" className="workers-button" onClick={() => void exportHistory()}>Exportar historial (CSV)</button>
+      <ActionButton className="workers-button" action={exportHistory} pendingLabel="Exportando…" errorPrefix="No se pudo exportar">Exportar historial (CSV)</ActionButton>
     </>
   );
 }
