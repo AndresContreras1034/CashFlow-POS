@@ -2,13 +2,24 @@ import { invoke } from '@tauri-apps/api/core';
 import type { WorkdayExport } from '../types/workforce';
 import { addDays } from '../utils/workdaySync';
 import type {
-  PayrollPreview, PayrollProfile, PayrollSettings, PeriodKind, Settlement, CloseResult, ProrationPreview,
+  PayrollCycleDto, PayrollDueNotice, PayrollPreview, PayrollProfile, PayrollSettings, PeriodKind, Settlement, CloseResult, ProrationPreview,
 } from '../utils/payroll';
 
 export const getPayrollSettings = (): Promise<PayrollSettings> => invoke('get_payroll_settings');
 
-export const savePayrollSettings = (dto: PayrollSettings): Promise<PayrollSettings> =>
+/** Solo las reglas generales: el ciclo se guarda aparte con `savePayrollCycle`. */
+export const savePayrollSettings = (dto: Omit<PayrollSettings, 'cycle_mode' | 'cycle_days' | 'cycle_anchor' | 'cycle_pay_day'>): Promise<PayrollSettings> =>
   invoke('save_payroll_settings', { dto });
+
+export const savePayrollCycle = (dto: PayrollCycleDto): Promise<PayrollSettings> =>
+  invoke('save_payroll_cycle', { dto });
+
+/** `null`: sin aviso (ciclo calendario o faltan más de 5 días). */
+export const getPayrollDueNotice = (): Promise<PayrollDueNotice | null> => invoke('get_payroll_due_notice');
+
+/** Reserva para anticipos en puntos básicos (0–10000). */
+export const savePayrollAdvanceReserve = (workerId: string, advanceReserveBps: number): Promise<PayrollProfile> =>
+  invoke('save_payroll_advance_reserve', { workerId, advanceReserveBps });
 
 /** Prueba el prorrateo con un sueldo de ejemplo y los valores que se están editando (no guarda nada). */
 export const previewPayrollProration = (args: {
