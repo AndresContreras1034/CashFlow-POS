@@ -11,6 +11,7 @@ use uuid::Uuid;
 use super::link;
 use super::service::{self, SellerReport};
 use crate::errors::app_error::AppError;
+use crate::types::quantity::format_qty;
 use crate::modules::audit::{
     dto::NewAuditEvent,
     models::{AuditCategory, AuditModule, AuditOutcome},
@@ -235,9 +236,9 @@ pub async fn return_money(
     };
     // Lo aceptado por producto (en unidades base) y las líneas de la venta donde repartirlo.
     let accepted: Vec<(i32, i64)> = sqlx::query_as(
-        "SELECT variant_id, SUM(accepted_qty::bigint * units_per)::bigint
+        "SELECT variant_id, SUM(accepted_qty_milli::bigint * units_per)::bigint
            FROM seller_return_report_items
-          WHERE report_pk = $1 AND variant_id IS NOT NULL AND COALESCE(accepted_qty, 0) > 0
+          WHERE report_pk = $1 AND variant_id IS NOT NULL AND COALESCE(accepted_qty_milli, 0) > 0
           GROUP BY variant_id ORDER BY variant_id",
     )
     .bind(report_id)
@@ -251,7 +252,7 @@ pub async fn return_money(
     for (variant, mut remaining) in accepted {
         let lines: Vec<(i32, i64)> = sqlx::query_as(
             "SELECT si.id,
-                    (si.quantity - COALESCE((SELECT SUM(ri.quantity) FROM sale_return_items ri
+                    (si.quantity_milli - COALESCE((SELECT SUM(ri.quantity_milli) FROM sale_return_items ri
                                               JOIN sale_returns sr ON sr.id = ri.return_id
                                              WHERE ri.sale_item_id = si.id AND sr.status = 'confirmed'), 0))::bigint
                FROM sale_items si WHERE si.sale_id = $1 AND si.variant_id = $2 ORDER BY si.id",
@@ -268,8 +269,8 @@ pub async fn return_money(
             if take > 0 {
                 items.push(ReturnItemDto {
                     sale_item_id,
-                    quantity: i32::try_from(take)
-                        .map_err(|_| AppError::validation("Cantidad demasiado grande"))?,
+                    quantity: 0,
+                    quantity_milli: Some(take),
                     destination,
                 });
                 remaining -= take;
@@ -315,9 +316,11 @@ pub async fn return_money(
     .await
     .map_err(|error| match error {
         returns_repository::ReturnError::SaleNotReturnable(message) => AppError::validation(&message),
-        returns_repository::ReturnError::ExceedsAvailable { available, requested, .. } => {
+        returns_repository::ReturnError::ExceedsAvailable { available_milli, requested_milli, .. } => {
             AppError::validation(&format!(
-                "No se puede devolver más de lo vendido. Disponible: {available}, solicitado: {requested}"
+                "No se puede devolver más de lo vendido. Disponible: {}, solicitado: {}",
+                format_qty(available_milli),
+                format_qty(requested_milli)
             ))
         }
         returns_repository::ReturnError::Db(db) => AppError::from(db),

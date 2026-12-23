@@ -73,6 +73,8 @@ pub struct SaleReturnItem {
     pub sale_item_id: i32,
     pub variant_id: i32,
     pub quantity: i32,
+    /// Cantidad exacta en milésimas (entera = `quantity × 1000`).
+    pub quantity_milli: i64,
     pub destination: String,
     pub value: i64,
     pub tax: i64,
@@ -109,6 +111,10 @@ pub struct ReturnableItem {
     pub sold: i32,
     pub returned: i32,
     pub available: i32,
+    /// Lo mismo en milésimas (exacto para líneas fraccionarias).
+    pub sold_milli: i64,
+    pub returned_milli: i64,
+    pub available_milli: i64,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -130,6 +136,9 @@ pub struct ReturnableSale {
 pub struct ReturnPreviewLine {
     pub sale_item_id: i32,
     pub quantity: i32,
+    /// Solo en líneas con fracción: la cantidad exacta.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub quantity_milli: Option<i64>,
     pub value: i64,
     pub tax: i64,
 }

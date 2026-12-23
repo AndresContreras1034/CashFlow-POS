@@ -138,13 +138,15 @@ pub async fn store_reports(
                 resolve_variant(tx, item.product_id.as_deref(), &item.name).await?;
             sqlx::query(
                 "INSERT INTO seller_return_report_items
-                     (report_pk, product_id, name, quantity, variant_id, units_per)
-                 VALUES ($1, $2, $3, $4, $5, $6)",
+                     (report_pk, product_id, name, quantity, quantity_milli, variant_id, units_per)
+                 VALUES ($1, $2, $3, $4, $5, $6, $7)",
             )
             .bind(report_pk)
             .bind(&item.product_id)
             .bind(&item.name)
             .bind(item.quantity)
+            // Entera: NULL y el disparador guarda cantidad × 1000.
+            .bind(item.quantity_milli)
             .bind(resolved.map(|r| r.0))
             .bind(resolved.map_or(1, |r| r.1))
             .execute(&mut **tx)

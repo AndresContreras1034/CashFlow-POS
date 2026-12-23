@@ -28,6 +28,8 @@ pub struct ValidItem {
     pub product_id: Option<String>,
     pub name: String,
     pub quantity: i32,
+    /// Solo con fracción: la cantidad exacta en milésimas (`quantity` es su techo).
+    pub quantity_milli: Option<i64>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -175,6 +177,33 @@ pub fn validate_report(raw: &Value) -> Result<ValidReport, String> {
             MAX_ID,
             false,
         )?;
+        // Línea fraccionaria (`quantity_milli`, con `quantity: 0` de centinela): un valor mal
+        // formado rechaza el informe con motivo, nunca se ignora.
+        let milli_raw = pick(item, &["quantity_milli", "quantityMilli"]).filter(|value| !value.is_null());
+        if let Some(raw_milli) = milli_raw {
+            let milli = raw_milli
+                .as_i64()
+                .filter(|milli| *milli >= 1)
+                .ok_or_else(|| format!("{path}.quantity_milli debe ser un entero positivo"))?;
+            if milli > MAX_QUANTITY * 1000 {
+                dropped_lines.push(format!(
+                    "{path} ({name}): la cantidad {} supera el máximo de {MAX_QUANTITY}; esa línea no se registró",
+                    crate::types::quantity::format_qty(milli)
+                ));
+                continue;
+            }
+            let given = pick(item, &["quantity"]).and_then(Value::as_i64).unwrap_or(0);
+            if given != 0 && given * 1000 != milli {
+                return Err(format!("{path}.quantity y quantity_milli no coinciden"));
+            }
+            items.push(ValidItem {
+                product_id,
+                name,
+                quantity: ((milli + 999) / 1000) as i32,
+                quantity_milli: (milli % 1000 != 0).then_some(milli),
+            });
+            continue;
+        }
         // D-02: una cantidad por encima del máximo rechaza solo ESA línea (con motivo), no el informe.
         if let Some(over) = pick(item, &["quantity"])
             .and_then(Value::as_i64)
@@ -195,6 +224,7 @@ pub fn validate_report(raw: &Value) -> Result<ValidReport, String> {
             product_id,
             name,
             quantity: quantity as i32,
+            quantity_milli: None,
         });
     }
     if items.is_empty() {

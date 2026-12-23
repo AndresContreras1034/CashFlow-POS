@@ -7,8 +7,21 @@ use super::models::{ReturnDestination, ReturnReason};
 #[derive(Debug, Clone, Deserialize)]
 pub struct ReturnItemDto {
     pub sale_item_id: i32,
+    /// Unidades enteras (compatibilidad). Con `quantity_milli` se ignora.
+    #[serde(default)]
     pub quantity: i32,
+    /// Cantidad exacta en milésimas (línea fraccionaria); manda sobre `quantity`.
+    #[serde(default)]
+    pub quantity_milli: Option<i64>,
     pub destination: ReturnDestination,
+}
+
+impl ReturnItemDto {
+    /// Cantidad a devolver en milésimas (`quantity_milli`, o `quantity × 1000`).
+    pub fn milli(&self) -> i64 {
+        self.quantity_milli
+            .unwrap_or_else(|| i64::from(self.quantity) * crate::types::quantity::QTY_SCALE)
+    }
 }
 
 #[derive(Debug, Clone, Deserialize)]
