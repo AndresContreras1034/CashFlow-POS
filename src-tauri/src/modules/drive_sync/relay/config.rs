@@ -233,6 +233,38 @@ pub struct AlertExtras {
     pub joined_phones: Vec<String>,
     /// Invitaciones sin usar que caducan pronto: (trabajador, segundos que faltan).
     pub expiring: Vec<(String, i64)>,
+    /// Contrato 1.3: fracción usada del almacenamiento del relé (de `GET /v1/status`, en memoria).
+    pub storage_ratio: Option<f64>,
+}
+
+/// Umbrales de aviso del almacenamiento del relé.
+pub const STORAGE_WARN: f64 = 0.70;
+pub const STORAGE_CRITICAL: f64 = 0.90;
+
+/// Umbral alcanzado: (código estable, nivel, porcentaje redondeado).
+pub fn storage_threshold(ratio: f64) -> Option<(&'static str, &'static str, u32)> {
+    let percent = (ratio * 100.0).round() as u32;
+    if ratio >= STORAGE_CRITICAL {
+        Some(("relay_storage_90", "critical", percent))
+    } else if ratio >= STORAGE_WARN {
+        Some(("relay_storage_70", "warning", percent))
+    } else {
+        None
+    }
+}
+
+/// Fracción de almacenamiento que dijo el relé la última vez (`None` con un relé 1.2).
+pub fn storage_ratio_now() -> Option<f64> {
+    let shared = runtime::global();
+    let rt = shared.lock().unwrap_or_else(|p| p.into_inner());
+    rt.store.as_ref().and_then(|s| s.storage_used_ratio)
+}
+
+/// `counts.open_by_kind` de la última consulta de estado.
+pub fn open_by_kind_now() -> Option<Value> {
+    let shared = runtime::global();
+    let rt = shared.lock().unwrap_or_else(|p| p.into_inner());
+    rt.store.as_ref().and_then(|s| s.open_by_kind.clone())
 }
 
 fn since_text(at: Option<DateTime<Utc>>, now: DateTime<Utc>) -> String {
@@ -364,6 +396,21 @@ pub fn compute_alerts(row: &Row, extras: &AlertExtras, now: DateTime<Utc>) -> Ve
             ),
         ));
     }
+    if let Some((code, level, percent)) = extras.storage_ratio.and_then(storage_threshold) {
+        alerts.push(alert(
+            code,
+            level,
+            "Almacenamiento del relé",
+            format!(
+                "El relé está al {percent} % de su almacenamiento. Qué hacer: {}",
+                if level == "critical" {
+                    "libera espacio o amplía la base del relé ya; al llenarse dejará de guardar mensajes."
+                } else {
+                    "revisa la base del relé antes de que se llene; los mensajes confirmados se limpian solos con el tiempo."
+                }
+            ),
+        ));
+    }
     alerts
 }
 
@@ -457,7 +504,8 @@ pub fn status_of(row: Row, extras: &AlertExtras, now: DateTime<Utc>) -> RelaySta
 
 pub async fn status(pool: &PgPool) -> Result<RelayStatus, AppError> {
     let row = settings(pool).await?;
-    let extras = if row.mode().uses_relay() && row.enrolled() { alert_extras(pool).await } else { AlertExtras::default() };
+    let mut extras = if row.mode().uses_relay() && row.enrolled() { alert_extras(pool).await } else { AlertExtras::default() };
+    extras.storage_ratio = storage_ratio_now();
     Ok(status_of(row, &extras, Utc::now()))
 }
 
@@ -466,11 +514,29 @@ pub async fn status(pool: &PgPool) -> Result<RelayStatus, AppError> {
 // ---------------------------------------------------------------------------------------------
 
 fn parse_store(json: &Value) -> Option<StoreInfo> {
+    let storage_bytes = json.get("storage_bytes").and_then(Value::as_u64);
+    let storage_limit_bytes = json.get("storage_limit_bytes").and_then(Value::as_u64);
+    let storage_used_ratio = storage_ratio_of(json);
     Some(StoreInfo {
         kind: json.get("store_kind")?.as_str()?.to_string(),
         epoch: json.get("store_epoch")?.as_str()?.to_string(),
         expires_at: json.get("store_expires_at").and_then(Value::as_i64),
+        storage_bytes,
+        storage_limit_bytes,
+        storage_used_ratio,
+        open_by_kind: json.get("counts").and_then(|c| c.get("open_by_kind")).filter(|v| v.is_object()).cloned(),
     })
+}
+
+/// Fracción usada del almacenamiento (contrato 1.3). `None` si el relé no la trae (1.2) o no conoce
+/// `storage_bytes` (`null`). Si falta el cociente pero hay bytes y tope, se calcula.
+pub fn storage_ratio_of(json: &Value) -> Option<f64> {
+    let bytes = json.get("storage_bytes").and_then(Value::as_u64)?;
+    let ratio = json.get("storage_used_ratio").and_then(Value::as_f64).or_else(|| {
+        let limit = json.get("storage_limit_bytes").and_then(Value::as_u64).filter(|l| *l > 0)?;
+        Some(bytes as f64 / limit as f64)
+    })?;
+    (ratio.is_finite() && ratio >= 0.0).then_some(ratio)
 }
 
 /// Consulta `GET /v1/status` y anota época, tipo y caducidad en el estado en memoria.

@@ -58,6 +58,13 @@ pub struct DriveStatus {
     pub transport_mode: String,
     /// El relé está en uso (modo con relé y PC registrado).
     pub relay_active: bool,
+    /// Contrato 1.3 (aditivo, opcional): fracción 0..1 usada del almacenamiento del relé. `None` con un
+    /// relé 1.2 o si el relé no conoce `storage_bytes`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub relay_storage_used_ratio: Option<f64>,
+    /// Contrato 1.3 (aditivo, opcional): `counts.open_by_kind` del relé.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub relay_open_by_kind: Option<serde_json::Value>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -123,6 +130,8 @@ pub async fn status(pool: &PgPool) -> Result<DriveStatus, AppError> {
     Ok(DriveStatus {
         transport_mode: relay.transport_mode.clone(),
         relay_active: relay.mode().uses_relay() && relay.enrolled(),
+        relay_storage_used_ratio: if relay.mode().uses_relay() && relay.enrolled() { super::relay::config::storage_ratio_now() } else { None },
+        relay_open_by_kind: if relay.mode().uses_relay() && relay.enrolled() { super::relay::config::open_by_kind_now() } else { None },
         remote_key_saved: remote_url.is_some() && remote_config::has_stored_key(),
         remote_url,
         last_cleanup_at,

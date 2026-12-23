@@ -114,6 +114,19 @@ async fn ack(pool: &PgPool, file: &DriveFile, outcome: &str) {
     assert!(results.iter().all(|r| r.ok), "{results:?}");
 }
 
+/// Simula que pasó tiempo desde la última publicación al relé (reloj simulado: se retrocede `published_at`).
+async fn age_targets(pool: &PgPool, secs: i64) {
+    sqlx::query("UPDATE drive_publish_targets SET published_at = published_at - make_interval(secs => $1::DOUBLE PRECISION) WHERE target LIKE 'relay:%'")
+        .bind(secs)
+        .execute(pool)
+        .await
+        .unwrap();
+}
+
+fn live(relay: &FakeRelay, device: &str, kind: &str) -> Vec<super::fake_relay::Msg> {
+    relay.down_messages(device).into_iter().filter(|m| m.kind == kind && m.ack_reason.is_none()).collect()
+}
+
 fn office_public(relay: &FakeRelay) -> [u8; 32] {
     let st = relay.state.lock().unwrap();
     unb64_array(st.devices.iter().find(|d| d.role == "office" && d.status == "active").unwrap().enc.as_deref().unwrap()).unwrap()
@@ -553,8 +566,9 @@ async fn publicacion_a_cada_celular_cifrada_sin_repetir_lo_que_no_cambio(pool: P
     let report = publish::publish_all(&pool, "prueba").await.unwrap();
     assert!(report.published.is_empty() && report.errors.is_empty(), "{report:?}");
     assert_eq!(relay.down_messages(&ana).len(), first.len());
-    // Cambia el nombre del negocio: solo se reenvía la configuración.
+    // Cambia el nombre del negocio: solo se reenvía la configuración (pasada la ventana de coalescencia).
     sqlx::query("UPDATE app_settings SET business_name = 'Dulces del Sur' WHERE id = 1").execute(&pool).await.unwrap();
+    age_targets(&pool, 10 * 60).await;
     let report = publish::publish_all(&pool, "prueba").await.unwrap();
     assert!(report.errors.is_empty(), "{report:?}");
     let after = relay.down_messages(&ana);
@@ -1184,4 +1198,253 @@ async fn invitacion_contra_el_servidor_real(pool: PgPool) {
     let (late, late_key) = new_phone(&u, 52);
     assert!(phone_joins(&late, &late_key, &c, "Tarde", None).await.is_err());
     assert_eq!(phone_call(&phone, "GET", "/v1/status".into(), None).await.unwrap()["device"]["status"], "active");
+}
+
+// ---------------------------------------------------------------------------------------------
+// Relé 1.3: coalescencia de la publicación, celulares activos, almacenamiento y reemplazos
+// ---------------------------------------------------------------------------------------------
+
+#[sqlx::test(migrations = "./migrations")]
+async fn varias_republicaciones_en_la_ventana_son_un_mensaje_y_el_ultimo_estado_siempre_sale(pool: PgPool) {
+    let _gate = fresh().await;
+    seed_catalog(&pool).await;
+    let relay = FakeRelay::start(BOOT);
+    relay.state.lock().unwrap().contract_13 = true;
+    config::enroll(&pool, secret_store(), relay.url.clone(), BOOT.into()).await.unwrap();
+    let ana = relay.add_phone("Andrés", Some("w1"), None);
+    config::set_mode(&pool, Mode::Relay).await.unwrap();
+    let first = relay.down_messages(&ana);
+    assert!(first.len() >= 3, "agenda, configuración e inventario salen al activar ({})", first.len());
+    assert_eq!(live(&relay, &ana, "config").len(), 1);
+
+    // Cinco cambios seguidos del nombre del negocio, cada uno con su republicación: ninguno sale (ventana de 3 min).
+    for n in 1..=5 {
+        sqlx::query("UPDATE app_settings SET business_name = $1 WHERE id = 1").bind(format!("Dulces {n}")).execute(&pool).await.unwrap();
+        let report = publish::publish_all(&pool, "prueba").await.unwrap();
+        assert!(report.errors.is_empty(), "{report:?}");
+        assert!(report.published.is_empty(), "dentro de la ventana no se publica: {report:?}");
+        assert_eq!(report.deferred, 1, "{report:?}");
+        assert!(report.retry_in_secs.is_some_and(|s| (1..=180).contains(&s)), "{report:?}");
+    }
+    assert_eq!(relay.down_messages(&ana).len(), first.len(), "ningún mensaje nuevo en el relé");
+    let pending: bool = sqlx::query_scalar("SELECT publish_pending FROM drive_sync_settings WHERE id = 1").fetch_one(&pool).await.unwrap();
+    assert!(pending, "lo que espera su ventana queda pendiente para el ciclo de fondo");
+
+    // Al abrirse la ventana sale UN mensaje con el ÚLTIMO estado; el anterior queda reemplazado.
+    age_targets(&pool, 4 * 60).await;
+    let report = publish::publish_all(&pool, "prueba").await.unwrap();
+    assert_eq!((report.published.len(), report.deferred), (1, 0), "{report:?}");
+    assert_eq!(relay.down_messages(&ana).len(), first.len() + 1);
+    let configs = live(&relay, &ana, "config");
+    assert_eq!(configs.len(), 1, "solo el último queda vivo en el relé");
+    let setup: Value = serde_json::from_str(&configs[0].body).unwrap();
+    assert!(setup.to_string().contains("Dulces 5"), "salió el último estado, no uno intermedio");
+    let replaced = relay.down_messages(&ana).into_iter().filter(|m| m.ack_reason.as_deref() == Some("replaced")).count();
+    assert_eq!(replaced, 1);
+
+    // Sin cambios no hay nada más; un cambio posterior vuelve a salir en SU ventana (no antes).
+    age_targets(&pool, 4 * 60).await;
+    assert!(publish::publish_all(&pool, "prueba").await.unwrap().published.is_empty());
+    sqlx::query("UPDATE app_settings SET business_name = 'Dulces 6' WHERE id = 1").execute(&pool).await.unwrap();
+    let report = publish::publish_all(&pool, "prueba").await.unwrap();
+    assert_eq!((report.published.len(), report.deferred), (1, 0), "tras una ventana vacía el cambio sale de inmediato: {report:?}");
+    sqlx::query("UPDATE app_settings SET business_name = 'Dulces 7' WHERE id = 1").execute(&pool).await.unwrap();
+    assert_eq!(publish::publish_all(&pool, "prueba").await.unwrap().deferred, 1);
+    // Reintentar con el mismo contenido dentro de la misma ventana usa el mismo export_id (idempotente).
+    let now = chrono::Utc::now().timestamp();
+    assert_eq!(super::publish::window_start(now), super::publish::window_start(now - now.rem_euclid(180) + 1));
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn un_celular_inactivo_no_recibe_y_al_volver_recibe_el_ultimo_estado(pool: PgPool) {
+    let _gate = fresh().await;
+    seed_catalog(&pool).await;
+    let relay = FakeRelay::start(BOOT);
+    relay.state.lock().unwrap().contract_13 = true;
+    config::enroll(&pool, secret_store(), relay.url.clone(), BOOT.into()).await.unwrap();
+    let now = chrono::Utc::now().timestamp();
+    let activo = relay.add_phone("Activo", Some("w1"), None);
+    let viejo = relay.add_phone("Hace semanas", Some("w1"), None);
+    let nuevo = relay.add_phone("Recién vinculado", Some("w1"), None);
+    {
+        let mut st = relay.state.lock().unwrap();
+        st.devices.iter_mut().find(|d| d.id == activo).unwrap().last_seen = Some(now - 3600);
+        st.devices.iter_mut().find(|d| d.id == viejo).unwrap().last_seen = Some(now - 20 * 86_400);
+        // `nuevo`: last_seen nulo (aún no sincroniza): no se le niega su configuración.
+    }
+    config::set_mode(&pool, Mode::Relay).await.unwrap();
+    assert!(relay.down_messages(&activo).len() >= 3);
+    assert!(relay.down_messages(&nuevo).len() >= 3, "un celular recién vinculado (sin last_seen) sí recibe");
+    assert!(relay.down_messages(&viejo).is_empty(), "inactivo hace 20 días: no se gastan mensajes");
+    // Cambio de contenido: el inactivo sigue sin recibir.
+    sqlx::query("UPDATE app_settings SET business_name = 'Otro nombre' WHERE id = 1").execute(&pool).await.unwrap();
+    age_targets(&pool, 600).await;
+    publish::publish_all(&pool, "prueba").await.unwrap();
+    assert!(relay.down_messages(&viejo).is_empty());
+    // Vuelve a conectarse: el siguiente ciclo le entrega el ÚLTIMO estado (una sola vez cada tipo).
+    relay.state.lock().unwrap().devices.iter_mut().find(|d| d.id == viejo).unwrap().last_seen = Some(chrono::Utc::now().timestamp());
+    rt(|r| r.devices_gap_override = Some(Duration::ZERO));
+    publish::publish_all(&pool, "prueba").await.unwrap();
+    for kind in ["agenda", "config", "inventory"] {
+        assert_eq!(live(&relay, &viejo, kind).len(), 1, "{kind}");
+    }
+    let setup = live(&relay, &viejo, "config").remove(0);
+    assert!(setup.body.contains("Otro nombre"));
+}
+
+#[test]
+fn la_actividad_del_celular_usa_last_seen_luego_el_alta_y_sin_dato_cuenta_como_activo() {
+    use super::publish::{is_active, ACTIVE_DAYS};
+    use super::runtime::DeviceInfo;
+    let now = 1_800_000_000;
+    let device = |seen: Option<i64>, enrolled: Option<i64>| DeviceInfo { last_seen_at: seen, enrolled_at: enrolled, ..Default::default() };
+    assert!(is_active(&device(Some(now - 13 * 86_400), None), now, ACTIVE_DAYS));
+    assert!(!is_active(&device(Some(now - 15 * 86_400), None), now, ACTIVE_DAYS));
+    assert!(is_active(&device(None, Some(now - 86_400)), now, ACTIVE_DAYS));
+    assert!(!is_active(&device(None, Some(now - 40 * 86_400)), now, ACTIVE_DAYS));
+    assert!(is_active(&device(None, None), now, ACTIVE_DAYS));
+    assert!(is_active(&device(Some(0), Some(0)), now, ACTIVE_DAYS), "ceros = desconocido");
+}
+
+#[test]
+fn el_presupuesto_de_down_por_celular_es_una_ventana_deslizante_de_24_horas() {
+    let mut rt = Runtime::default();
+    let t0 = 1_800_000_000;
+    for i in 0..5 {
+        rt.note_down("c1", t0 + i);
+    }
+    assert_eq!(rt.down_in_last_day("c1", t0 + 100), 5);
+    assert_eq!(rt.down_in_last_day("c2", t0 + 100), 0);
+    assert_eq!(rt.down_frees_in("c1", t0 + 100), 86_400 - 100);
+    assert_eq!(rt.down_in_last_day("c1", t0 + 86_400 + 2), 2, "los tres más viejos ya no cuentan");
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn el_tope_propio_de_down_por_dia_deja_margen_y_lo_pendiente_sale_despues(pool: PgPool) {
+    let _gate = fresh().await;
+    seed_catalog(&pool).await;
+    let relay = FakeRelay::start(BOOT);
+    relay.state.lock().unwrap().contract_13 = true;
+    config::enroll(&pool, secret_store(), relay.url.clone(), BOOT.into()).await.unwrap();
+    let ana = relay.add_phone("Andrés", Some("w1"), None);
+    config::set_mode(&pool, Mode::Relay).await.unwrap();
+    let before = relay.down_messages(&ana).len();
+    // El PC ya mandó 150 mensajes a este celular hoy: aunque la ventana esté abierta, espera.
+    let now = chrono::Utc::now().timestamp();
+    rt(|r| {
+        for _ in 0..super::publish::DOWN_SOFT_CAP {
+            r.note_down(&ana, now - 3600);
+        }
+    });
+    sqlx::query("UPDATE app_settings SET business_name = 'Con tope' WHERE id = 1").execute(&pool).await.unwrap();
+    age_targets(&pool, 600).await;
+    let report = publish::publish_all(&pool, "prueba").await.unwrap();
+    assert!(report.published.is_empty() && report.deferred >= 1, "{report:?}");
+    assert_eq!(relay.down_messages(&ana).len(), before);
+    // Pasadas 24 h de los envíos más viejos, el último estado sale.
+    rt(|r| *r = Runtime::default());
+    rt(|r| {
+        r.poll_gap_override = Some(Duration::ZERO);
+        r.devices_gap_override = Some(Duration::ZERO);
+    });
+    let report = publish::publish_all(&pool, "prueba").await.unwrap();
+    assert_eq!(report.published.len(), 1, "{report:?}");
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn status_12_y_13_almacenamiento_alerta_al_70_y_90_una_vez_por_umbral_y_dia(pool: PgPool) {
+    let _gate = fresh().await;
+    let relay = setup(&pool, Mode::Relay).await;
+    let notices = |code: &'static str| {
+        let pool = pool.clone();
+        async move { sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM audit_events WHERE action = $1").bind(code).fetch_one(&pool).await.unwrap() }
+    };
+    // Relé 1.2: sin campos nuevos. Todo sigue igual y los campos opcionales quedan vacíos.
+    config::test_connection(&pool, secret_store(), None).await.unwrap();
+    let status = service::status(&pool).await.unwrap();
+    assert!(status.relay_active && status.relay_storage_used_ratio.is_none() && status.relay_open_by_kind.is_none());
+    let json = serde_json::to_value(&status).unwrap();
+    assert!(json.get("relayStorageUsedRatio").is_none(), "aditivo: no aparece si no hay dato");
+    assert!(config::status(&pool).await.unwrap().alerts.is_empty());
+
+    // Relé 1.3 al 12 %: se exponen los campos, sin alerta.
+    relay.state.lock().unwrap().contract_13 = true;
+    relay.state.lock().unwrap().storage = (Some(60_000_000), 500_000_000);
+    config::test_connection(&pool, secret_store(), None).await.unwrap();
+    let status = service::status(&pool).await.unwrap();
+    assert!((status.relay_storage_used_ratio.unwrap() - 0.12).abs() < 1e-9);
+    assert_eq!(status.relay_open_by_kind.as_ref().unwrap()["down"]["inventory"], 3);
+    assert!(config::status(&pool).await.unwrap().alerts.iter().all(|a| !a.code.starts_with("relay_storage")));
+    assert_eq!(serde_json::to_value(&status).unwrap()["relayOpenByKind"]["up"]["workday"], 2);
+
+    // 69 % no avisa; 72 % avisa (amarillo) con el porcentaje.
+    relay.state.lock().unwrap().storage = (Some(345_000_000), 500_000_000);
+    config::test_connection(&pool, secret_store(), None).await.unwrap();
+    assert!(config::status(&pool).await.unwrap().alerts.iter().all(|a| !a.code.starts_with("relay_storage")));
+    relay.state.lock().unwrap().storage = (Some(360_000_000), 500_000_000);
+    config::test_connection(&pool, secret_store(), None).await.unwrap();
+    let alerts = config::status(&pool).await.unwrap().alerts;
+    let alert = alerts.iter().find(|a| a.code == "relay_storage_70").unwrap_or_else(|| panic!("{alerts:?}"));
+    assert_eq!(alert.level, "warning");
+    assert!(alert.message.contains("El relé está al 72 % de su almacenamiento"), "{}", alert.message);
+    // Sin spam: muchos sondeos el mismo día = UN registro del umbral.
+    for _ in 0..4 {
+        super::sync::storage_notice(&pool).await;
+    }
+    assert_eq!(notices("relay_storage_70").await, 1);
+    // 91 %: crítica, y su propio aviso del día (el de 70 % no se repite).
+    relay.state.lock().unwrap().storage = (Some(455_000_000), 500_000_000);
+    config::test_connection(&pool, secret_store(), None).await.unwrap();
+    let alerts = config::status(&pool).await.unwrap().alerts;
+    assert!(alerts.iter().any(|a| a.code == "relay_storage_90" && a.level == "critical" && a.message.contains("91 %")), "{alerts:?}");
+    assert!(alerts.iter().all(|a| a.code != "relay_storage_70"));
+    super::sync::storage_notice(&pool).await;
+    super::sync::storage_notice(&pool).await;
+    assert_eq!((notices("relay_storage_70").await, notices("relay_storage_90").await), (1, 1));
+    // Al día siguiente vuelve a quedar constancia (simulado: el aviso de ayer).
+    super::sync::storage_notice_on(&pool, Local::now().date_naive() + chrono::Duration::days(1)).await;
+    assert_eq!(notices("relay_storage_90").await, 2);
+    // `storage_bytes: null` (el relé no lo sabe): se ignora, sin alerta ni dato.
+    relay.state.lock().unwrap().storage = (None, 500_000_000);
+    config::test_connection(&pool, secret_store(), None).await.unwrap();
+    assert!(config::status(&pool).await.unwrap().alerts.iter().all(|a| !a.code.starts_with("relay_storage")));
+    assert!(service::status(&pool).await.unwrap().relay_storage_used_ratio.is_none());
+}
+
+#[test]
+fn el_estado_del_rele_se_lee_con_campos_nuevos_ausentes_nulos_o_desconocidos() {
+    use super::config::{storage_ratio_of, storage_threshold};
+    assert_eq!(storage_ratio_of(&json!({"store_kind": "d1"})), None);
+    assert_eq!(storage_ratio_of(&json!({"storage_bytes": null, "storage_limit_bytes": 5, "storage_used_ratio": null})), None);
+    assert_eq!(storage_ratio_of(&json!({"storage_bytes": 7, "storage_used_ratio": 0.5})), Some(0.5));
+    assert_eq!(storage_ratio_of(&json!({"storage_bytes": 50, "storage_limit_bytes": 100})), Some(0.5), "se calcula si falta el cociente");
+    assert_eq!(storage_ratio_of(&json!({"storage_bytes": 50, "storage_limit_bytes": 0})), None);
+    assert_eq!(storage_ratio_of(&json!({"storage_bytes": 1, "storage_used_ratio": -1.0})), None);
+    assert!(storage_threshold(0.699).is_none());
+    assert_eq!(storage_threshold(0.70).map(|t| t.0), Some("relay_storage_70"));
+    assert_eq!(storage_threshold(0.899).map(|t| t.1), Some("warning"));
+    assert_eq!(storage_threshold(0.90).map(|t| t.1), Some("critical"));
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn mensajes_con_ack_reason_y_respuestas_con_replaced_no_rompen_ni_se_importan(pool: PgPool) {
+    let _gate = fresh().await;
+    seed_catalog(&pool).await;
+    let relay = FakeRelay::start(BOOT);
+    relay.state.lock().unwrap().contract_13 = true;
+    config::enroll(&pool, secret_store(), relay.url.clone(), BOOT.into()).await.unwrap();
+    let phone = relay.add_phone("Andrés", Some("w1"), None);
+    config::set_mode(&pool, Mode::Relay).await.unwrap();
+    crate::modules::sales::workday_devices::set_require_signature(&pool, false).await.unwrap();
+    // Una jornada normal (ack_reason ausente) y otra marcada `replaced` (no debería existir hacia arriba: se ignora).
+    relay.phone_sends(&phone, "workday", "exp-w1-1", &serde_json::to_string(&workday("exp-w1-1", 1)).unwrap(), false);
+    let replaced = relay.phone_sends(&phone, "workday", "exp-w1-2", &serde_json::to_string(&workday("exp-w1-2", 1)).unwrap(), false);
+    relay.state.lock().unwrap().messages.iter_mut().find(|m| m.id == replaced).unwrap().ack_reason = Some("replaced".into());
+    let status = service::scan_once(None, &pool).await.unwrap();
+    assert_eq!((status.ready, status.errors, status.unreadable), (1, 0, 0), "{status:?}");
+    // Las publicaciones con `replaced` en la respuesta ya se probaron arriba; aquí además un PUT con `replaced` > 0.
+    sqlx::query("UPDATE app_settings SET business_name = 'Nuevo' WHERE id = 1").execute(&pool).await.unwrap();
+    age_targets(&pool, 600).await;
+    let report = publish::publish_all(&pool, "prueba").await.unwrap();
+    assert!(report.errors.is_empty() && report.published.len() == 1, "{report:?}");
 }

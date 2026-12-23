@@ -29,6 +29,8 @@ pub struct Dev {
     pub invitation: Option<String>,
     pub worker_name: Option<String>,
     pub approved: bool,
+    /// Último contacto del celular con el relé (`last_seen_at`); `None` = nulo.
+    pub last_seen: Option<i64>,
 }
 
 #[derive(Clone, Debug)]
@@ -55,6 +57,8 @@ pub struct Msg {
     pub body: String,
     pub status: String,
     pub created_at: i64,
+    /// Contrato 1.3: `replaced` si lo sustituyó un `down` más nuevo del mismo tipo.
+    pub ack_reason: Option<String>,
 }
 
 pub struct State {
@@ -67,6 +71,10 @@ pub struct State {
     pub invitations: Vec<Inv>,
     /// Simula un relé con contrato 1.1: ignora los campos de invitación.
     pub contract_11: bool,
+    /// Simula un relé 1.3: reemplaza `down` viejos, responde `replaced`, `ack_reason` y almacenamiento en `/v1/status`.
+    pub contract_13: bool,
+    /// (`storage_bytes`, `storage_limit_bytes`) que dice `/v1/status` con contrato 1.3.
+    pub storage: (Option<u64>, u64),
     /// Entrega la clave pública de cada celular en `GET /v1/devices`.
     pub expose_public_key: bool,
     pub max_per_worker: usize,
@@ -112,6 +120,9 @@ impl State {
             "export_id": m.export_id, "encrypted": m.encrypted, "size": m.body.len(), "sha256": sha_hex(&m.body),
             "status": m.status, "created_at": m.created_at,
         });
+        if let Some(reason) = &m.ack_reason {
+            v["ack_reason"] = json!(reason);
+        }
         if with_body {
             v["body"] = json!(m.body);
         }
@@ -120,7 +131,7 @@ impl State {
 
     fn dev_json(d: &Dev, expose_pk: bool) -> Value {
         let mut v = json!({"device_id": d.id, "name": d.name, "worker_ref": d.worker_ref, "role": d.role, "status": d.status,
-               "created_at": 0, "last_seen_at": null, "enc_public_key": d.enc,
+               "created_at": 0, "last_seen_at": d.last_seen, "enc_public_key": d.enc,
                "enrolled_via": if d.invitation.is_some() { "invitation" } else { "code" }, "invitation_id": d.invitation,
                "worker_name": d.worker_name, "approved_by_office": d.approved, "enrolled_at": 0});
         if expose_pk {
@@ -154,8 +165,23 @@ impl State {
             body: body.into(),
             status: "pending".into(),
             created_at: created,
+            ack_reason: None,
         });
-        (201, json!({"id": id, "seq": self.seq, "status": "pending", "duplicate": false, "created_at": created}), vec![])
+        let mut replaced = 0;
+        if self.contract_13 && direction == "down" && ["inventory", "agenda", "config"].contains(&kind) {
+            let newest = self.seq;
+            for old in self.messages.iter_mut().filter(|m| m.direction == "down" && m.device_id == device && m.kind == kind && m.status != "acked" && m.seq < newest) {
+                old.status = "acked".into();
+                old.ack_reason = Some("replaced".into());
+                old.body = String::new();
+                replaced += 1;
+            }
+        }
+        let mut reply = json!({"id": id, "seq": self.seq, "status": "pending", "duplicate": false, "created_at": created});
+        if self.contract_13 && direction == "down" {
+            reply["replaced"] = json!(replaced);
+        }
+        (201, reply, vec![])
     }
 }
 
@@ -291,14 +317,25 @@ fn handle(shared: &Mutex<State>, method: &str, target: &str, headers: &[(String,
                     v.uses += 1;
                 }
             }
-            st.devices.push(Dev { id: device.clone(), pk: public_key, enc: text("enc_public_key"), role: role_wanted.clone(), name, worker_ref, status: "active".into(), invitation: via, worker_name, approved });
+            st.devices.push(Dev { id: device.clone(), pk: public_key, enc: text("enc_public_key"), role: role_wanted.clone(), name, worker_ref, status: "active".into(), invitation: via, worker_name, approved, last_seen: None });
             let office = st.office().map(|o| json!({"device_id": o.id, "enc_public_key": o.enc}));
             (201, json!({"device_id": device, "role": role_wanted, "status": "active", "office": office, "store_epoch": st.epoch, "server_time": st.server_time()}), vec![])
         }
         ("GET", "/v1/status") => (
             200,
-            json!({"server_time": st.server_time(), "api": "v1", "store_kind": st.store_kind, "store_epoch": st.epoch, "store_expires_at": st.expires_at,
-                   "device": {"device_id": device, "role": role, "status": "active"}}),
+            {
+                let mut v = json!({"server_time": st.server_time(), "api": "v1", "store_kind": st.store_kind, "store_epoch": st.epoch, "store_expires_at": st.expires_at,
+                   "device": {"device_id": device, "role": role, "status": "active"}});
+                if st.contract_13 {
+                    let (bytes, limit) = st.storage;
+                    v["counts"] = json!({"pending": 0, "received_by_office": 0, "devices_active": 1, "open_by_kind": {"up": {"workday": 2}, "down": {"inventory": 3}}});
+                    v["storage_bytes"] = json!(bytes);
+                    v["storage_limit_bytes"] = json!(limit);
+                    v["storage_used_ratio"] = json!(bytes.map(|b| b as f64 / limit as f64));
+                    v["campo_futuro_desconocido"] = json!({"x": 1});
+                }
+                v
+            },
             vec![],
         ),
         ("GET", "/v1/office-key") => match st.office() {
@@ -461,6 +498,8 @@ impl FakeRelay {
             codes: vec![],
             invitations: vec![],
             contract_11: false,
+            contract_13: false,
+            storage: (Some(1_000_000), 500_000_000),
             expose_public_key: false,
             max_per_worker: 3,
             messages: vec![],
