@@ -10,6 +10,7 @@ import {
 import { syncDeveloperMode } from '../../utils/developerMode';
 import '../licensing/LicenseGate.css';
 import './AuthGate.css';
+import { ActionSpinner } from '../ui/ActionButton';
 
 interface AuthContextValue {
   user: SessionUser;
@@ -223,7 +224,7 @@ const SetupForm: React.FC<{ onDone: (user: SessionUser) => void }> = ({ onDone }
       <span className="license-help">Mínimo 8 caracteres. Guárdala en un lugar seguro.</span>
       {error && <p className="license-error" role="alert">{error}</p>}
       <button type="submit" className="license-activate" disabled={busy}>
-        {busy ? 'Creando…' : 'Crear administrador y entrar'}
+        {busy ? <><ActionSpinner /> Creando…</> : 'Crear administrador y entrar'}
       </button>
     </form>
   );
@@ -282,7 +283,7 @@ const LoginForm: React.FC<{ notice?: string; onDone: (user: SessionUser) => void
       </label>
       {error && <p className="license-error" role="alert">{error}</p>}
       <button type="submit" className="license-activate" disabled={busy}>
-        {busy ? 'Entrando…' : 'Entrar'}
+        {busy ? <><ActionSpinner /> Entrando…</> : 'Entrar'}
       </button>
       <span className="license-help">
         ¿Olvidaste la contraseña? Pide a otro usuario que la restablezca desde Ajustes → Usuarios.

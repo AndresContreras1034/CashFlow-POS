@@ -34,6 +34,8 @@ import { SellerReportsPanel } from './SellerReportsPanel';
 import { ReturnsSummaryPanel } from './ReturnsSummaryPanel';
 import { ReturnDetailModal } from './ReturnDetailModal';
 import './Returns.css';
+import { ActionSpinner } from '../../components/ui/ActionButton';
+import { playSound } from '../../utils/sound';
 
 const PAGE_SIZE = 20;
 const EXPORT_PAGE_SIZE = 100;
@@ -182,8 +184,10 @@ export default function Returns() {
           ? `Archivo guardado con las primeras ${rows.length} devoluciones; afina los filtros para el resto.`
           : `${kind.toUpperCase()} guardado.`,
       );
+      playSound('success');
     } catch (cause) {
       setError(`No se pudo guardar el ${kind.toUpperCase()}: ${errorMessage(cause)}`);
+      playSound('error');
     } finally {
       setExporting(null);
     }
@@ -219,11 +223,11 @@ export default function Returns() {
         <div className="returns-header-actions">
           <button type="button" className="btn" disabled={exporting !== null || !result?.total}
             onClick={() => void exportFile('csv')}>
-            {exporting === 'csv' ? 'Exportando…' : 'Exportar CSV'}
+            {exporting === 'csv' ? <><ActionSpinner /> Exportando…</> : 'Exportar CSV'}
           </button>
           <button type="button" className="btn" disabled={exporting !== null || !result?.total}
             onClick={() => void exportFile('pdf')}>
-            {exporting === 'pdf' ? 'Exportando…' : 'Exportar PDF'}
+            {exporting === 'pdf' ? <><ActionSpinner /> Exportando…</> : 'Exportar PDF'}
           </button>
           <button type="button" className="btn btn-primary" onClick={() => setCreating(true)}>
             Nueva devolución

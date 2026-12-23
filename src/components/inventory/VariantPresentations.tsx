@@ -12,6 +12,7 @@ import {
 import { formatMoney, minorToInput, parseMoneyInput, MONEY_DEFAULTS } from '../../utils/format';
 import { actorField, getOperatorOrNull } from '../../utils/preferences';
 import './VariantPresentations.css';
+import { ActionSpinner } from '../ui/ActionButton';
 
 const errorMessage = (error: unknown): string =>
   error instanceof Error ? error.message : typeof error === 'string' ? error : 'Error desconocido';
@@ -393,7 +394,7 @@ export const VariantPresentations: React.FC<Props> = ({ variant, onChanged }) =>
             <button type="button" className="btn btn-ghost" onClick={() => setForm(null)}>Cancelar</button>
             <button type="button" className="btn btn-primary" disabled={saving || !input || !preview}
               onClick={() => void save()}>
-              {saving ? 'Guardando…' : 'Guardar presentación'}
+              {saving ? <><ActionSpinner /> Guardando…</> : 'Guardar presentación'}
             </button>
           </div>
         </div>
