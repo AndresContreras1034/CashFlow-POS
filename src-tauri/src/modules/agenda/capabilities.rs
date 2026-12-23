@@ -15,11 +15,14 @@ use serde::Serialize;
 pub const CAP_FIADOS: u8 = 1;
 /// `saleEdits[]` + `saleEditDecisions[]` (paso P3). Apagada hasta entonces.
 pub const CAP_SALE_EDITS: u8 = 0;
-/// Atribución de devoluciones a una venta con vinculación y validación por
-/// venta (paso P2). Apagada hasta entonces.
-pub const CAP_RETURN_ATTRIBUTION: u8 = 0;
-/// Informes `regret` de punta a punta (paso P2). Apagada hasta entonces.
-pub const CAP_REGRET: u8 = 0;
+/// Atribución de devoluciones a una venta (paso P2): el PC enlaza el informe con la venta
+/// (`saleLocalId` → `imported_workday_sales`), aplica el tope por venta al validar, permite
+/// vincular a mano y publica `returnValidations` con `saleLocalId`/`link`/`moneyReturned`.
+/// Verificado con `return_attribution_integration`.
+pub const CAP_RETURN_ATTRIBUTION: u8 = 1;
+/// Informes `regret` de punta a punta (paso P2): se aceptan, se validan y el celular recibe
+/// la decisión, también el rechazo en la importación (`origin:"import"`).
+pub const CAP_REGRET: u8 = 1;
 
 /// Objeto `capabilities` tal como viaja: cada valor es `1` o `0`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -50,7 +53,7 @@ mod tests {
         let json = serde_json::to_string(&current()).unwrap();
         assert_eq!(
             json,
-            r#"{"fiados":1,"saleEdits":0,"returnAttribution":0,"regret":0}"#
+            r#"{"fiados":1,"saleEdits":0,"returnAttribution":1,"regret":1}"#
         );
     }
 }

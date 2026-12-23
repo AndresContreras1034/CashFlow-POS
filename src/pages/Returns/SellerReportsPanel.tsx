@@ -3,27 +3,40 @@ import { EmptyState } from '../../components/ui/EmptyState';
 import { Modal } from '../../components/ui/Modal';
 import { Skeleton } from '../../components/ui/Skeleton';
 import {
+  linkSellerReturnReport,
   listRejectedSellerReturnReports,
   listSellerReturnReports,
   resolveSellerReturnReport,
+  returnMoneyForSellerReport,
+  searchSalesForReturnReport,
+  unlinkSellerReturnReport,
   validateSellerReturnReport,
 } from '../../services/sellerReports.service';
 import type { ReturnDetail } from '../../types/returns';
 import type {
+  CandidateSale,
   RejectedSellerReport,
+  SaleLink,
   SellerReport,
   SellerReportFilter,
+  SellerReportKind,
   SellerReportList,
   ValidationStatus,
 } from '../../types/sellerReports';
 import { errorMessage } from '../../utils/audit';
-import { REASON_LABELS } from '../../utils/returns';
+import { sellerReasonLabel } from '../../utils/returns';
 import {
+  KIND_LABELS,
+  SALE_LINK_LABELS,
   VALIDATION_LABELS,
   acceptedUnits,
   buildSuggestion,
+  canReturnMoney,
+  needsSaleConfirmation,
+  saleLabel,
   totalUnits,
 } from '../../utils/sellerReports';
+import { formatMoney } from '../../utils/format';
 import { actorField } from '../../utils/preferences';
 import { NewReturnModal } from './NewReturnModal';
 import './SellerReports.css';
@@ -36,9 +49,15 @@ interface Applied {
   store: string;
   dateFrom: string;
   dateTo: string;
+  kind: '' | SellerReportKind;
+  saleLink: '' | SaleLink;
+  product: string;
 }
 
-const EMPTY: Applied = { validation: 'por_validar', workerId: '', store: '', dateFrom: '', dateTo: '' };
+const EMPTY: Applied = {
+  validation: 'por_validar', workerId: '', store: '', dateFrom: '', dateTo: '',
+  kind: '', saleLink: '', product: '',
+};
 
 const toFilter = (a: Applied): SellerReportFilter => ({
   validation: a.validation || undefined,
@@ -46,6 +65,9 @@ const toFilter = (a: Applied): SellerReportFilter => ({
   store: a.store.trim() || undefined,
   date_from: a.dateFrom || undefined,
   date_to: a.dateTo || undefined,
+  kind: a.kind || undefined,
+  sale_link: a.saleLink || undefined,
+  product: a.product.trim() || undefined,
 });
 
 interface Props {
@@ -142,6 +164,31 @@ export function SellerReportsPanel({ onPendingChange, onReturnCreated }: Props) 
             onChange={e => setDraft({ ...draft, store: e.target.value })} />
         </div>
         <div className="returns-field">
+          <label htmlFor="sr-kind">Tipo</label>
+          <select id="sr-kind" className="form-input" value={draft.kind}
+            onChange={e => setDraft({ ...draft, kind: e.target.value as Applied['kind'] })}>
+            <option value="">Todos</option>
+            {(Object.keys(KIND_LABELS) as SellerReportKind[]).map(code => (
+              <option key={code} value={code}>{KIND_LABELS[code]}</option>
+            ))}
+          </select>
+        </div>
+        <div className="returns-field">
+          <label htmlFor="sr-link">Venta</label>
+          <select id="sr-link" className="form-input" value={draft.saleLink}
+            onChange={e => setDraft({ ...draft, saleLink: e.target.value as Applied['saleLink'] })}>
+            <option value="">Todas</option>
+            {(Object.keys(SALE_LINK_LABELS) as SaleLink[]).map(code => (
+              <option key={code} value={code}>{SALE_LINK_LABELS[code]}</option>
+            ))}
+          </select>
+        </div>
+        <div className="returns-field">
+          <label htmlFor="sr-product">Producto</label>
+          <input id="sr-product" className="form-input" value={draft.product} placeholder="Nombre del producto"
+            onChange={e => setDraft({ ...draft, product: e.target.value })} />
+        </div>
+        <div className="returns-field">
           <label htmlFor="sr-from">Desde</label>
           <input id="sr-from" type="date" className="form-input" value={draft.dateFrom}
             onChange={e => setDraft({ ...draft, dateFrom: e.target.value })} />
@@ -178,7 +225,7 @@ export function SellerReportsPanel({ onPendingChange, onReturnCreated }: Props) 
               <table className="returns-table returns-list">
                 <thead>
                   <tr>
-                    <th>Fecha</th><th>Vendedor</th><th>Tienda</th><th>Motivo</th>
+                    <th>Fecha</th><th>Vendedor</th><th>Tienda</th><th>Tipo</th><th>Motivo</th><th>Venta</th>
                     <th className="num">Declaradas</th><th className="num">Aceptadas</th><th>Validación</th>
                   </tr>
                 </thead>
@@ -190,7 +237,16 @@ export function SellerReportsPanel({ onPendingChange, onReturnCreated }: Props) 
                       <td>{row.report_date}</td>
                       <td>{row.worker_name}</td>
                       <td>{row.store_name}</td>
-                      <td>{REASON_LABELS[row.reason_code]}</td>
+                      <td>{KIND_LABELS[row.kind] ?? row.kind}</td>
+                      <td>{sellerReasonLabel(row.reason_code)}</td>
+                      <td>
+                        {saleLabel(row)}
+                        {row.sale_link !== 'linked' && (
+                          <span className={`seller-reports-link seller-reports-link--${row.sale_link}`}>
+                            {' '}· {SALE_LINK_LABELS[row.sale_link]}
+                          </span>
+                        )}
+                      </td>
                       <td className="num">{totalUnits(row)}</td>
                       <td className="num">{row.validation_status === 'por_validar' || row.validation_status === 'legacy' ? '—' : acceptedUnits(row)}</td>
                       <td>
@@ -266,6 +322,8 @@ interface DetailProps {
 function ReportDetailModal({ report, onClose, onCreateReturn, onResolved, onError }: DetailProps) {
   const [note, setNote] = useState('');
   const [saving, setSaving] = useState(false);
+  const [withoutSale, setWithoutSale] = useState(false);
+  const [linking, setLinking] = useState(false);
   const pending = report.status === 'pendiente' && report.validation_status === 'por_validar';
   const [qty, setQty] = useState<Record<number, string>>(() =>
     Object.fromEntries(report.items.map(item => [item.id ?? 0, String(item.quantity)])));
@@ -279,6 +337,9 @@ function ReportDetailModal({ report, onClose, onCreateReturn, onResolved, onErro
   const total = entered.reduce((sum, line) => sum + (line.valid ? line.value : 0), 0);
   const blockedByUnknown = entered.some(line => line.valid && line.value > 0 && line.item.variant_id == null);
   const decision: 'accepted' | 'adjusted' = changed ? 'adjusted' : 'accepted';
+  // Declaró una venta que no está vinculada: hay que vincularla o confirmar «Aceptar sin venta».
+  const confirmNeeded = pending && needsSaleConfirmation(report);
+  const unconfirmed = confirmNeeded && !(withoutSale && note.trim());
 
   const run = async (action: () => Promise<unknown>, message: string) => {
     setSaving(true);
@@ -297,6 +358,7 @@ function ReportDetailModal({ report, onClose, onCreateReturn, onResolved, onErro
       ? entered.map(line => ({ item_id: line.item.id ?? 0, accepted_qty: line.value }))
       : undefined,
     note: note.trim() || undefined,
+    accept_without_sale: confirmNeeded && withoutSale ? true : undefined,
     ...actorField('performed_by'),
   }), decision === 'adjusted'
     ? `Devolución ajustada: ${total} unidades volvieron al inventario.`
@@ -306,8 +368,17 @@ function ReportDetailModal({ report, onClose, onCreateReturn, onResolved, onErro
     decision: 'rejected', note: note.trim(), ...actorField('performed_by'),
   }), 'Devolución rechazada: el inventario no cambió.');
 
+  const moneyReturn = () => run(
+    () => returnMoneyForSellerReport(report.id, actorField('performed_by')),
+    'Devolución de dinero registrada. El stock ya había vuelto al validar: no se repuso otra vez.',
+  );
+  const unlink = () => run(
+    () => unlinkSellerReturnReport(report.id, actorField('performed_by').performed_by),
+    'El informe quedó «sin venta».',
+  );
+
   return (
-    <Modal title={`Devolución de ${report.worker_name}`} onClose={onClose} width={720}>
+    <Modal title={`${KIND_LABELS[report.kind] ?? 'Devolución'} de ${report.worker_name}`} onClose={onClose} width={720}>
       <div className="seller-reports-detail">
         <p className="returns-muted">
           {report.store_name} · {report.report_date} ·{' '}
@@ -315,12 +386,32 @@ function ReportDetailModal({ report, onClose, onCreateReturn, onResolved, onErro
             {VALIDATION_LABELS[report.validation_status]}
           </span>
         </p>
-        <p><strong>Motivo:</strong> {REASON_LABELS[report.reason_code]}</p>
+        <p><strong>Motivo:</strong> {sellerReasonLabel(report.reason_code)}</p>
+        <p data-testid="sale-attribution">
+          <strong>Venta:</strong> {saleLabel(report)}
+          {report.sale_link === 'linked'
+            ? <> · <span className="seller-reports-link seller-reports-link--linked">
+                {report.linked_by ? `vinculada a mano por ${report.linked_by}` : 'vinculada'}
+              </span></>
+            : <> · <span className={`seller-reports-link seller-reports-link--${report.sale_link}`}>
+                {report.sale_link === 'none' && report.sale_local_id == null
+                  ? 'sin venta registrada'
+                  : SALE_LINK_LABELS[report.sale_link].toLowerCase()}
+              </span></>}
+          {report.sale_total != null && report.sale_link !== 'linked' && ` · total declarado ${formatMoney(report.sale_total)}`}
+        </p>
+        {report.sale_link === 'mismatch' && (
+          <p className="returns-error-inline">
+            La venta que declaró el celular no coincide con la del PC (otro cliente, hora o total):
+            no suma a lo ya devuelto hasta que la vincules a mano.
+          </p>
+        )}
         {report.note && <p><strong>Nota del vendedor:</strong> {report.note}</p>}
         <table className="returns-table">
           <thead>
             <tr>
               <th>Producto</th><th className="num">Declaradas</th>
+              {report.sale_link === 'linked' && <th className="num">Vendidas</th>}
               <th className="num">{pending ? 'Aceptar' : 'Aceptadas'}</th>
             </tr>
           </thead>
@@ -334,6 +425,12 @@ function ReportDetailModal({ report, onClose, onCreateReturn, onResolved, onErro
                   )}
                 </td>
                 <td className="num">{item.quantity}</td>
+                {report.sale_link === 'linked' && (
+                  <td className="num">
+                    {item.sold_qty == null ? '—' : item.sold_qty}
+                    {item.sold_qty === 0 && <span className="returns-error-inline"> · no figura en la venta</span>}
+                  </td>
+                )}
                 <td className="num">
                   {pending ? (
                     <input type="number" min={0} max={item.quantity} className="form-input"
@@ -355,6 +452,16 @@ function ReportDetailModal({ report, onClose, onCreateReturn, onResolved, onErro
             {report.sale_return_id ? ` · Devolución #${report.sale_return_id}` : ''}
           </p>
         )}
+        {canReturnMoney(report) && (
+          <div className="seller-reports-actions">
+            <button type="button" className="btn btn-primary" disabled={saving} onClick={() => void moneyReturn()}>
+              Registrar devolución de dinero
+            </button>
+            <span className="returns-muted">
+              Devuelve el dinero de lo aceptado; el stock ya volvió al validar y no se repone otra vez.
+            </span>
+          </div>
+        )}
         {pending && (
           <>
             <p className="returns-muted">
@@ -366,6 +473,12 @@ function ReportDetailModal({ report, onClose, onCreateReturn, onResolved, onErro
               <textarea id="sr-note" className="form-input" rows={2} maxLength={500} value={note}
                 onChange={e => setNote(e.target.value)} />
             </div>
+            {confirmNeeded && (
+              <label className="seller-reports-confirm">
+                <input type="checkbox" checked={withoutSale} onChange={e => setWithoutSale(e.target.checked)} />
+                {' '}Aceptar sin venta (escribe la nota): la venta declarada no está vinculada
+              </label>
+            )}
             {blockedByUnknown && (
               <p className="returns-error-inline">
                 Hay productos que no existen en el inventario: pon su cantidad en 0 o créalos antes de validar.
@@ -373,13 +486,21 @@ function ReportDetailModal({ report, onClose, onCreateReturn, onResolved, onErro
             )}
             <div className="seller-reports-actions">
               <button type="button" className="btn btn-primary"
-                disabled={saving || !allValid || total === 0 || blockedByUnknown || (changed && !note.trim())}
+                disabled={saving || !allValid || total === 0 || blockedByUnknown || (changed && !note.trim()) || unconfirmed}
                 onClick={() => void accept()}>
                 {changed ? `Ajustar y reponer ${total} unidades` : `Aceptar y reponer ${total} unidades`}
               </button>
               <button type="button" className="btn" disabled={saving || !note.trim()} onClick={() => void reject()}>
                 Rechazar
               </button>
+              <button type="button" className="btn" disabled={saving} onClick={() => setLinking(true)}>
+                Vincular a venta…
+              </button>
+              {report.sale_link !== 'none' && (
+                <button type="button" className="btn" disabled={saving} onClick={() => void unlink()}>
+                  Dejar sin venta
+                </button>
+              )}
               <button type="button" className="btn" disabled={saving} onClick={onCreateReturn}>
                 Crear devolución desde este informe
               </button>
@@ -387,6 +508,84 @@ function ReportDetailModal({ report, onClose, onCreateReturn, onResolved, onErro
           </>
         )}
       </div>
+      {linking && (
+        <LinkSaleModal
+          report={report}
+          onClose={() => setLinking(false)}
+          onLinked={message => { setLinking(false); onResolved(message); }}
+          onError={onError}
+        />
+      )}
+    </Modal>
+  );
+}
+
+interface LinkProps {
+  report: SellerReport;
+  onClose: () => void;
+  onLinked: (message: string) => void;
+  onError: (message: string) => void;
+}
+
+/** Busca entre las ventas del mismo vendedor y vincula el informe a la elegida. */
+function LinkSaleModal({ report, onClose, onLinked, onError }: LinkProps) {
+  const [text, setText] = useState('');
+  const [sales, setSales] = useState<CandidateSale[] | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const search = useCallback(() => {
+    searchSalesForReturnReport(report.id, text)
+      .then(setSales)
+      .catch(cause => { onError(errorMessage(cause)); setSales([]); });
+  }, [report.id, text, onError]);
+
+  useEffect(() => { search(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const link = async (sale: CandidateSale) => {
+    setBusy(true);
+    try {
+      await linkSellerReturnReport(report.id, sale.id, actorField('performed_by').performed_by);
+      onLinked(`Informe vinculado a la venta ${sale.invoice ?? `#${sale.id}`}.`);
+    } catch (cause) {
+      onError(errorMessage(cause));
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Modal title="Vincular a una venta" onClose={onClose} width={680}>
+      <form className="returns-filters" onSubmit={e => { e.preventDefault(); search(); }}>
+        <div className="returns-field">
+          <label htmlFor="ls-text">Factura o tienda</label>
+          <input id="ls-text" className="form-input" value={text} onChange={e => setText(e.target.value)} />
+        </div>
+        <div className="returns-filter-actions">
+          <button type="submit" className="btn">Buscar</button>
+        </div>
+      </form>
+      <p className="returns-muted">
+        Ventas de {report.worker_name} de los 60 días anteriores al informe. Las de la misma tienda salen primero.
+      </p>
+      {sales === null ? (
+        <Skeleton rows={3} label="Buscando ventas…" />
+      ) : sales.length === 0 ? (
+        <p className="returns-muted">No hay ventas que coincidan.</p>
+      ) : (
+        <table className="returns-table">
+          <thead><tr><th>Factura</th><th>Fecha</th><th>Tienda</th><th className="num">Total</th><th /></tr></thead>
+          <tbody>
+            {sales.map(sale => (
+              <tr key={sale.id}>
+                <td>{sale.invoice ?? `#${sale.id}`}</td>
+                <td>{sale.created_at.slice(0, 10)}</td>
+                <td>{sale.customer_name ?? '—'}{sale.same_customer ? ' ✓' : ''}</td>
+                <td className="num">{formatMoney(sale.total)}</td>
+                <td><button type="button" className="btn" disabled={busy} onClick={() => void link(sale)}>Vincular</button></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
     </Modal>
   );
 }

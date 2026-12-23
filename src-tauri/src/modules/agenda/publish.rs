@@ -97,32 +97,49 @@ pub async fn outputs(pool: &PgPool, now: NaiveDateTime) -> Result<Vec<Output>, A
 
 /// Cuántos días y cuántas decisiones se publican: el archivo no crece sin límite
 /// (el celular ya recibió las anteriores).
-/// (id, report_id, validation_status, validation_note, validated_at)
-type ValidatedReportRow = (i64, String, String, Option<String>, chrono::DateTime<Utc>);
+/// (id, report_id, validation_status, validation_note, validated_at, sale_link, sale_local_id de la
+/// venta vinculada en ese celular, devolución de dinero hecha)
+type ValidatedReportRow = (
+    i64,
+    String,
+    String,
+    Option<String>,
+    chrono::DateTime<Utc>,
+    String,
+    Option<i64>,
+    bool,
+);
 
 const VALIDATION_DAYS: i64 = 60;
 const MAX_VALIDATIONS: i64 = 200;
 
-/// Decisiones recientes del administrador sobre los informes de este trabajador.
+/// Decisiones recientes sobre los informes de este trabajador: las del administrador
+/// (aceptado/ajustado/rechazado) y los informes que el PC rechazó al recibirlos (H-10).
 pub async fn return_validations(
     pool: &PgPool,
     worker_id: &str,
     now: chrono::DateTime<Utc>,
 ) -> Result<Vec<ReturnValidation>, AppError> {
+    let since = now - Duration::days(VALIDATION_DAYS);
     let reports: Vec<ValidatedReportRow> = sqlx::query_as(
-        "SELECT id, report_id::text, validation_status, validation_note, validated_at
-           FROM seller_return_reports
-          WHERE worker_id = $1 AND validation_status IN ('accepted', 'rejected', 'adjusted')
-            AND validated_at >= $2
-          ORDER BY validated_at DESC, id DESC LIMIT $3",
+        "SELECT r.id, r.report_id::text, r.validation_status, r.validation_note, r.validated_at,
+                r.sale_link,
+                CASE WHEN r.sale_link = 'linked'
+                     THEN (SELECT i.source_local_id FROM imported_workday_sales i
+                            WHERE i.sale_id = r.sale_id AND i.device_id = r.device_id LIMIT 1) END,
+                (r.sale_return_id IS NOT NULL)
+           FROM seller_return_reports r
+          WHERE r.worker_id = $1 AND r.validation_status IN ('accepted', 'rejected', 'adjusted')
+            AND r.validated_at >= $2
+          ORDER BY r.validated_at DESC, r.id DESC LIMIT $3",
     )
     .bind(worker_id)
-    .bind(now - Duration::days(VALIDATION_DAYS))
+    .bind(since)
     .bind(MAX_VALIDATIONS)
     .fetch_all(pool)
     .await?;
     let mut out = Vec::with_capacity(reports.len());
-    for (pk, report_id, status, note, at) in reports {
+    for (pk, report_id, status, note, at, link, sale_local_id, money) in reports {
         let lines: Vec<(Option<String>, String, i32, i32)> = sqlx::query_as(
             "SELECT product_id, name, quantity, COALESCE(accepted_qty, 0)
                FROM seller_return_report_items WHERE report_pk = $1 ORDER BY id",
@@ -151,7 +168,44 @@ pub async fn return_validations(
             note,
             at: at.to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
             items,
+            sale_local_id,
+            link: (link != "none").then_some(link),
+            money_returned: money.then_some(true),
+            origin: None,
         });
     }
+
+    // Informes que el PC rechazó al recibir la jornada: sin esto el celular los marca «enviados»
+    // y nunca se entera. Un informe que sí se guardó (mismo id) manda sobre el rechazo.
+    let rejected: Vec<(String, String, chrono::DateTime<Utc>)> = sqlx::query_as(
+        "SELECT DISTINCT ON (j.report_id) j.report_id, j.reason, j.received_at
+           FROM seller_return_report_rejections j
+          WHERE j.worker_id = $1 AND j.received_at >= $2 AND j.report_id NOT LIKE '#%'
+            AND NOT EXISTS (SELECT 1 FROM seller_return_reports r
+                             WHERE r.worker_id = j.worker_id AND r.report_id::text = lower(j.report_id))
+          ORDER BY j.report_id, j.received_at DESC
+          LIMIT $3",
+    )
+    .bind(worker_id)
+    .bind(since)
+    .bind(MAX_VALIDATIONS)
+    .fetch_all(pool)
+    .await?;
+    for (report_id, reason, at) in rejected {
+        out.push(ReturnValidation {
+            report_id,
+            status: "rejected".to_string(),
+            accepted_qty: Some(0),
+            note: Some(reason),
+            at: at.to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
+            items: Vec::new(),
+            sale_local_id: None,
+            link: None,
+            money_returned: None,
+            origin: Some("import".to_string()),
+        });
+    }
+    out.sort_by(|a, b| b.at.cmp(&a.at).then_with(|| a.report_id.cmp(&b.report_id)));
+    out.truncate(MAX_VALIDATIONS as usize);
     Ok(out)
 }

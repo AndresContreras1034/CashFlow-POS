@@ -279,6 +279,31 @@ pub async fn create_return(
     pool: &PgPool,
     dto: CreateReturnDto,
 ) -> Result<ReturnDetail, ReturnError> {
+    create_return_with(pool, dto, None).await
+}
+
+/// Devolución de dinero que nace de un informe del vendedor ya validado (P2): si el stock ya
+/// subió al validar el informe (`stock_applied`), aquí NO se repone otra vez
+/// (`sale_returns.stock_from_report`). El informe queda enlazado (`sale_return_id`).
+pub async fn create_return_from_report(
+    pool: &PgPool,
+    dto: CreateReturnDto,
+    report_id: i64,
+) -> Result<ReturnDetail, ReturnError> {
+    create_return_with(pool, dto, Some(report_id)).await
+}
+
+/// Datos del informe validado que origina una devolución de dinero.
+struct ReportOrigin {
+    id: i64,
+    stock_applied: bool,
+}
+
+async fn create_return_with(
+    pool: &PgPool,
+    dto: CreateReturnDto,
+    from_report: Option<i64>,
+) -> Result<ReturnDetail, ReturnError> {
     let mut tx = pool.begin().await?;
 
     sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))")
@@ -303,6 +328,11 @@ pub async fn create_return(
             "La fecha de la devolución no puede ser anterior a la venta ni futura".to_string(),
         ));
     }
+    let origin = match from_report {
+        Some(report_id) => Some(check_report_origin(&mut tx, report_id, &plan).await?),
+        None => None,
+    };
+    let stock_from_report = origin.as_ref().is_some_and(|o| o.stock_applied);
 
     if let Some(route_id) = dto.route_id {
         let exists: Option<i32> = sqlx::query_scalar("SELECT id FROM delivery_routes WHERE id = $1")
@@ -387,7 +417,7 @@ pub async fn create_return(
         .execute(&mut *tx)
         .await?;
 
-        if line.destination == ReturnDestination::Restock {
+        if line.destination == ReturnDestination::Restock && !stock_from_report {
             inventory_repo::apply_stock_return(
                 &mut tx,
                 line.variant_id,
@@ -399,6 +429,22 @@ pub async fn create_return(
             )
             .await?;
         }
+    }
+
+    if let Some(origin) = &origin {
+        sqlx::query(
+            "UPDATE sale_returns SET source_report_id = $2, stock_from_report = $3 WHERE id = $1",
+        )
+        .bind(return_id)
+        .bind(origin.id)
+        .bind(stock_from_report)
+        .execute(&mut *tx)
+        .await?;
+        sqlx::query("UPDATE seller_return_reports SET sale_return_id = $2 WHERE id = $1")
+            .bind(origin.id)
+            .bind(return_id)
+            .execute(&mut *tx)
+            .await?;
     }
 
     let restocked: i64 = plan
@@ -428,7 +474,9 @@ pub async fn create_return(
                 "value": plan.total_value,
                 "tax": plan.total_tax,
                 "units": plan.total_units,
-                "units_restocked": restocked,
+                "units_restocked": if stock_from_report { 0 } else { restocked },
+                "source_report_id": origin.as_ref().map(|o| o.id),
+                "stock_from_report": stock_from_report,
                 "units_wasted": plan.total_units - restocked,
                 "idempotency_key": dto.idempotency_key,
             })),
@@ -443,6 +491,62 @@ pub async fn create_return(
         .ok_or(ReturnError::ReturnNotFound)
 }
 
+/// El informe debe estar validado (aceptado/ajustado), vinculado a esta venta, sin otra
+/// devolución de dinero, y lo devuelto por producto no puede pasar de lo que se aceptó.
+async fn check_report_origin(
+    conn: &mut PgConnection,
+    report_id: i64,
+    plan: &Plan,
+) -> Result<ReportOrigin, ReturnError> {
+    // (validation_status, stock_applied, sale_return_id, sale_id, sale_link)
+    type OriginRow = (String, bool, Option<i64>, Option<i32>, String);
+    let head: Option<OriginRow> = sqlx::query_as(
+        "SELECT validation_status, stock_applied, sale_return_id, sale_id, sale_link
+           FROM seller_return_reports WHERE id = $1 FOR UPDATE",
+    )
+    .bind(report_id)
+    .fetch_optional(&mut *conn)
+    .await?;
+    let invalid = |message: &str| ReturnError::SaleNotReturnable(message.to_string());
+    let Some((validation, stock_applied, sale_return_id, sale_id, link)) = head else {
+        return Err(invalid("El informe del vendedor no existe"));
+    };
+    if !matches!(validation.as_str(), "accepted" | "adjusted") {
+        return Err(invalid("El informe del vendedor debe estar validado (aceptado o ajustado)"));
+    }
+    if sale_return_id.is_some() {
+        return Err(invalid("Ese informe ya tiene una devolución de dinero"));
+    }
+    if link != "linked" || sale_id != Some(plan.sale_id) {
+        return Err(invalid("El informe no está vinculado a esa venta"));
+    }
+    let accepted: Vec<(i32, i64)> = sqlx::query_as(
+        "SELECT variant_id, SUM(accepted_qty::bigint * units_per)::bigint
+           FROM seller_return_report_items
+          WHERE report_pk = $1 AND variant_id IS NOT NULL AND COALESCE(accepted_qty, 0) > 0
+          GROUP BY variant_id",
+    )
+    .bind(report_id)
+    .fetch_all(&mut *conn)
+    .await?;
+    let mut asked: HashMap<i32, i64> = HashMap::new();
+    for line in &plan.lines {
+        *asked.entry(line.variant_id).or_insert(0) += i64::from(line.quantity);
+    }
+    for (variant, quantity) in asked {
+        let allowed = accepted
+            .iter()
+            .find(|(v, _)| *v == variant)
+            .map_or(0, |(_, q)| *q);
+        if quantity > allowed {
+            return Err(invalid(
+                "La devolución de dinero supera lo que el administrador aceptó en el informe",
+            ));
+        }
+    }
+    Ok(ReportOrigin { id: report_id, stock_applied })
+}
+
 pub async fn void_return(
     pool: &PgPool,
     id: i64,
@@ -450,12 +554,13 @@ pub async fn void_return(
 ) -> Result<ReturnDetail, ReturnError> {
     let mut tx = pool.begin().await?;
 
-    let head: Option<(String, i32)> =
-        sqlx::query_as("SELECT status, sale_id FROM sale_returns WHERE id = $1 FOR UPDATE")
-            .bind(id)
-            .fetch_optional(&mut *tx)
-            .await?;
-    let (status, sale_id) = head.ok_or(ReturnError::ReturnNotFound)?;
+    let head: Option<(String, i32, bool)> = sqlx::query_as(
+        "SELECT status, sale_id, stock_from_report FROM sale_returns WHERE id = $1 FOR UPDATE",
+    )
+    .bind(id)
+    .fetch_optional(&mut *tx)
+    .await?;
+    let (status, sale_id, stock_from_report) = head.ok_or(ReturnError::ReturnNotFound)?;
     if status != "confirmed" {
         return Err(ReturnError::AlreadyVoided);
     }
@@ -468,7 +573,8 @@ pub async fn void_return(
     .bind(id)
     .fetch_all(&mut *tx)
     .await?;
-    items.retain(|(_, _, destination, _)| destination == "restock");
+    // Si el stock subió al validar el informe (no con esta devolución), anular el dinero no lo baja.
+    items.retain(|(_, _, destination, _)| destination == "restock" && !stock_from_report);
 
     // Primero se comprueba todo el stock: o se revierte completo o nada.
     let mut needed: HashMap<i32, i32> = HashMap::new();
@@ -528,6 +634,15 @@ pub async fn void_return(
     if updated.rows_affected() != 1 {
         return Err(ReturnError::AlreadyVoided);
     }
+    // El informe vuelve a poder tener su devolución de dinero.
+    sqlx::query(
+        "UPDATE seller_return_reports r SET sale_return_id = NULL
+           FROM sale_returns s
+          WHERE s.id = $1 AND s.source_report_id = r.id AND r.sale_return_id = $1",
+    )
+    .bind(id)
+        .execute(&mut *tx)
+        .await?;
 
     audit_repo::insert_event(
         &mut tx,

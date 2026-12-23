@@ -187,6 +187,19 @@ pub struct ReturnValidation {
     /// Unidades aceptadas por línea, solo cuando se ajustó.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub items: Vec<ReturnValidationItem>,
+    /// Venta (número local del celular) a la que quedó atribuida. Solo con enlace `linked`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sale_local_id: Option<i64>,
+    /// `pending` | `linked` | `mismatch` (ausente = `none`, sin venta).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub link: Option<String>,
+    /// Ya existe la devolución de dinero (solo se escribe cuando es `true`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub money_returned: Option<bool>,
+    /// De dónde viene la decisión: ausente = el administrador validó el informe;
+    /// `import` = el PC rechazó el informe al recibir la jornada (H-10), `note` trae el motivo.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub origin: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
