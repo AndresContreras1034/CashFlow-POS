@@ -34,6 +34,7 @@ import {
 import { readStored, writeStored } from '../../utils/mobileStorage';
 import { countReports, getPendingSummary, listReports, listSales, saveReports } from '../../services/mobileApp.service';
 import { MobileBackupCard } from './MobileBackupCard';
+import { NavModeSetting } from '../layout/NavModeSetting';
 import { exportName, unusedName } from '../../utils/exportName';
 import { EmptyState } from '../ui/EmptyState';
 import { InformesTabs, parseInformesSection } from '../informes/InformesTabs';
@@ -804,6 +805,7 @@ export default function WorkerMobilePortal() {
           {error && <p className="worker-portal-message worker-portal-message--error" role="alert">{error}</p>}
           {notice && <p className="worker-portal-message" role="status">{notice}</p>}
           {isMobileApp() && <MobileBackupCard pendingSales={pending?.sales ?? 0} />}
+          <NavModeSetting />
           <section className="worker-portal-card worker-portal-transfer">
             <div className="worker-portal-section-heading">
               <h2>Copia de mis informes</h2>
