@@ -116,7 +116,8 @@ describe('contrato cruzado: jornadas firmadas del celular', () => {
           writeFileSync(path, text);
         } else if (dir === targets[0]) {
           expect(existsSync(path), `falta ${path}: genera con CROSS_FIXTURES_WRITE=1`).toBe(true);
-          expect(readFileSync(path, 'utf8'), step.file).toBe(text);
+          // Windows puede bajar el archivo con CRLF (core.autocrlf): el contenido es el mismo.
+          expect(readFileSync(path, 'utf8').replace(/\r\n/g, '\n'), step.file).toBe(text);
         }
       }
     }
