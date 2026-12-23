@@ -7,7 +7,7 @@
   background: var(--bg-elevated);
   color: var(--text-primary);
   font-family: var(--font-sans);
-  font-size: 14px;
+  font-size: 0.875rem;
   outline: none;
   transition: border-color var(--transition);
 }
@@ -27,7 +27,7 @@
   background: transparent;
   color: var(--text-secondary);
   font-family: var(--font-sans);
-  font-size: 13.5px;
+  font-size: 0.84375rem;
   font-weight: 600;
   cursor: pointer;
   transition: background var(--transition), color var(--transition), opacity var(--transition);
@@ -46,7 +46,7 @@
   border-radius: 999px;
   background: var(--bg-hover);
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: 0.75rem;
   font-weight: 700;
 }
 .suppliers-badge-ok { background: var(--success-dim); color: var(--success); }
@@ -69,7 +69,7 @@
   top: 50%;
   transform: translateY(-50%);
   color: var(--text-muted);
-  font-size: 16px;
+  font-size: 1rem;
   pointer-events: none;
 }
 .suppliers-search-input {
@@ -81,7 +81,7 @@
   background: var(--bg-surface);
   color: var(--text-primary);
   font-family: var(--font-sans);
-  font-size: 13.5px;
+  font-size: 0.84375rem;
   outline: none;
   transition: border-color var(--transition), box-shadow var(--transition);
 }
@@ -101,7 +101,7 @@
   border-radius: 50%;
   background: none;
   color: var(--text-muted);
-  font-size: 18px;
+  font-size: 1.125rem;
   line-height: 1;
   cursor: pointer;
 }
@@ -122,7 +122,7 @@
   background: none;
   color: var(--text-secondary);
   font: inherit;
-  font-size: 13px;
+  font-size: 0.8125rem;
   font-weight: 500;
   cursor: pointer;
   transition: background var(--transition), color var(--transition);
@@ -141,7 +141,7 @@
   background: var(--bg-surface);
   color: var(--text-secondary);
   font: inherit;
-  font-size: 12.5px;
+  font-size: 0.78125rem;
   font-weight: 600;
   cursor: pointer;
   transition: border-color var(--transition), background var(--transition), color var(--transition);

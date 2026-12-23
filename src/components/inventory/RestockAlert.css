@@ -10,8 +10,8 @@
   color: var(--text-primary);
 }
 
-.restock-alert-icon { color: var(--warning); font-size: 20px; line-height: 1; }
-.restock-alert-body { display: flex; flex: 1; min-width: 0; flex-direction: column; gap: 2px; font-size: 13px; }
-.restock-alert-body strong { font-size: 14px; }
-.restock-alert-names { color: var(--text-secondary); font-size: 12px; }
+.restock-alert-icon { color: var(--warning); font-size: 1.25rem; line-height: 1; }
+.restock-alert-body { display: flex; flex: 1; min-width: 0; flex-direction: column; gap: 2px; font-size: 0.8125rem; }
+.restock-alert-body strong { font-size: 0.875rem; }
+.restock-alert-names { color: var(--text-secondary); font-size: 0.75rem; }
 .restock-alert .btn { flex-shrink: 0; border-color: var(--warning); color: var(--text-primary); }

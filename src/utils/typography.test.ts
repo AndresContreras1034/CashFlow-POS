@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   FONT_FAMILY_STORAGE_KEY,
+  FONT_SCALES,
   FONT_SCALE_STORAGE_KEY,
   applyFontFamily,
   applyFontScale,
@@ -47,9 +48,19 @@ describe('typography', () => {
 
   it('aplica y persiste el tamaño', () => {
     applyFontScale('xlarge');
-    expect(root().style.getPropertyValue('--ui-zoom')).toBe('1.3');
+    expect(root().style.getPropertyValue('font-size')).toBe('130%');
+    expect(root().style.getPropertyValue('zoom')).toBe('');
+    expect(root().style.getPropertyValue('--ui-zoom')).toBe('');
     expect(localStorage.getItem(FONT_SCALE_STORAGE_KEY)).toBe('xlarge');
     expect(loadSavedFontScale()).toBe('xlarge');
+  });
+
+  it('cada tamaño cambia solo el font-size de <html>, nunca zoom', () => {
+    for (const { id, value } of FONT_SCALES) {
+      applyFontScale(id);
+      expect(root().style.getPropertyValue('zoom')).toBe('');
+      expect(root().style.getPropertyValue('font-size')).toBe(value === 1 ? '' : `${Math.round(value * 100)}%`);
+    }
   });
 
   it('aplica y persiste la tipografía con interlineado de alta legibilidad', () => {
@@ -63,7 +74,7 @@ describe('typography', () => {
     localStorage.setItem(FONT_SCALE_STORAGE_KEY, 'small');
     localStorage.setItem(FONT_FAMILY_STORAGE_KEY, 'serif');
     applySavedTypography();
-    expect(root().style.getPropertyValue('--ui-zoom')).toBe('0.9');
+    expect(root().style.getPropertyValue('font-size')).toBe('90%');
     expect(root().style.getPropertyValue('--font-sans')).toContain('Georgia');
   });
 
@@ -71,7 +82,7 @@ describe('typography', () => {
     applyFontScale('large');
     applyFontFamily('mono');
     resetTypography();
-    expect(root().style.getPropertyValue('--ui-zoom')).toBe('');
+    expect(root().style.getPropertyValue('font-size')).toBe('');
     expect(root().style.getPropertyValue('--font-sans')).toBe('');
     expect(loadSavedFontScale()).toBe('normal');
     expect(loadSavedFontFamily()).toBe('system');

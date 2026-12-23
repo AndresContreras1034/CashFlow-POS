@@ -14,7 +14,7 @@
 }
 .debts-table th[scope='row'] { position: static; background: transparent; font-weight: 500; }
 .debts-main { min-width: 200px; }
-.debts-sub { display: block; font-size: 12px; color: var(--text-muted); overflow-wrap: anywhere; }
+.debts-sub { display: block; font-size: 0.75rem; color: var(--text-muted); overflow-wrap: anywhere; }
 .debts-nowrap { white-space: nowrap; display: block; margin-bottom: 2px; }
 .debts-actions { white-space: nowrap; text-align: right; }
 .debts-row--voided td { color: var(--text-muted); }

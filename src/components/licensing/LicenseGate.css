@@ -25,14 +25,14 @@
 
 .license-brand {
   color: var(--accent);
-  font-size: 12px;
+  font-size: 0.75rem;
   font-weight: 800;
   letter-spacing: 0.14em;
 }
 
 .license-card h1 {
   margin: 0;
-  font-size: 24px;
+  font-size: 1.5rem;
 }
 
 .license-card p {
@@ -58,7 +58,7 @@
 
 .license-field-label {
   color: var(--text-secondary);
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-weight: 700;
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -74,7 +74,7 @@
   min-width: 0;
   overflow-wrap: anywhere;
   color: var(--text-primary);
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 
 .license-copy {
@@ -88,19 +88,19 @@
 }
 
 .license-help {
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 
 .license-status-message {
   color: var(--text-secondary);
-  font-size: 13px;
+  font-size: 0.8125rem;
 }
 
 .license-error,
 .license-notice {
   padding: 10px 12px;
   border-radius: var(--radius-sm);
-  font-size: 13px;
+  font-size: 0.8125rem;
 }
 
 .license-error {
@@ -132,7 +132,7 @@
 
 .license-source-note {
   padding-top: 4px;
-  font-size: 11px;
+  font-size: 0.6875rem;
 }
 
 @media (max-width: 480px) {
@@ -157,10 +157,10 @@
   background: var(--bg-surface);
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
   color: var(--text-primary);
-  font-size: 13px;
+  font-size: 0.8125rem;
 }
 .license-expiry div { display: flex; flex-direction: column; gap: 2px; }
-.license-expiry span { color: var(--text-muted); font-size: 12px; }
+.license-expiry span { color: var(--text-muted); font-size: 0.75rem; }
 .license-expiry button {
   min-height: 32px;
   padding: 0 12px;
@@ -169,7 +169,7 @@
   background: var(--bg-surface);
   color: var(--text-primary);
   font: inherit;
-  font-size: 12px;
+  font-size: 0.75rem;
   font-weight: 600;
   cursor: pointer;
 }
