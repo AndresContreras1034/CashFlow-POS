@@ -225,7 +225,7 @@ pub async fn register_applied_edit(
         }
     };
     audit_repository::insert_event(
-        &mut **tx,
+        tx,
         NewAuditEvent {
             correlation_id: None,
             category: AuditCategory::Business,
