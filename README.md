@@ -184,7 +184,7 @@ src/                         React application
   services/                  Tauri command clients
   utils/                     Frontend utilities
 src-tauri/
-  migrations/                PostgreSQL migrations 001 through 039
+  migrations/                PostgreSQL migrations (001 through 081 today)
   src/db/                    Database connection and migration startup
   src/modules/               Domain modules
   src/logging.rs             Console and Developer Mode logging
@@ -208,6 +208,50 @@ The repository targets Windows desktop development and requires:
 The exact PostgreSQL server version is not hard-coded by the application. The database
 schema is managed by SQLx migrations and the configured `DATABASE_URL`. Rust builds use
 the committed SQLx query cache by default, so `DATABASE_URL` is only required at runtime.
+
+## Guía rápida de entorno y pruebas (en español)
+
+Resumen técnico para quien levanta el proyecto desde cero. Los detalles están en las secciones en inglés de más abajo.
+
+**Herramientas necesarias**
+
+| Herramienta | Versión / nota |
+| --- | --- |
+| Node.js y npm | Node 20 o más nuevo |
+| Rust | El que fija `rust-toolchain.toml` (hoy `1.97.0`, con `clippy` y `rustfmt`); `rustup` lo instala solo la primera vez |
+| PostgreSQL | 16 a 18 (la guía de tienda usa la 18). Para las pruebas basta con tener sus binarios (`initdb`, `pg_ctl`) instalados |
+| Herramientas de C++ de Microsoft | Las que pide Tauri en Windows |
+| JDK 17 o 21 | **Solo** para compilar el celular con Gradle (Android), que vive en otro repositorio. **No uses el JDK 25** (el que trae Android Studio) |
+
+**Levantar la aplicación**
+
+```powershell
+npm install
+# src-tauri/.env con DATABASE_URL=postgres://usuario:clave@localhost:5432/pos_db  (no se sube a git)
+npm run tauri dev
+```
+
+Las migraciones (`src-tauri/migrations`, hoy 001 a 081) se aplican solas al arrancar. **Haz un respaldo de la base antes de abrir una versión con migraciones nuevas.**
+
+**Correr las pruebas**
+
+```powershell
+# Frontend: tipos y pruebas
+npm.cmd exec -- tsc --noEmit
+npm.cmd run test                       # vitest run
+
+# Rust contra un PostgreSQL desechable (no toca tu base ni su servicio)
+node scripts/probar-bd.mjs                              # todo
+node scripts/probar-bd.mjs --no-fail-fast               # no se detiene en la primera falla
+node scripts/probar-bd.mjs --lib                        # solo unitarias
+node scripts/probar-bd.mjs --no-fail-fast --test sales_integration   # un archivo de pruebas
+```
+
+`scripts/probar-bd.mjs` crea un servidor PostgreSQL temporal en un puerto libre, con contraseña aleatoria, ejecuta `cargo test` con lo que le pases y lo borra al terminar. Busca los binarios en `PG_BIN` o en la versión más nueva de `Program Files\PostgreSQL`. Los argumentos van directo a `cargo test`.
+
+Antes de entregar un cambio: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` (desde `src-tauri`), `tsc --noEmit` y las pruebas anteriores.
+
+**Documentación útil:** `docs/MANUAL-USUARIO.md` (dueño del negocio), `docs/CONTRATO-VIAJE-INTEGRIDAD.md` (qué viaja entre celular, PC y relé), `docs/PROVEEDOR-PRODUCTOS.md`, `docs/CUENTAS-PAGINA-UNICA.md`, `docs/ESTADO-SINCRONIZACION.md`, `docs/NOMINA-AJUSTE-POR-EDICION.md` y `CHANGELOG.md`.
 
 ## Installation and Database Setup
 

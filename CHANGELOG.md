@@ -6,7 +6,37 @@ a mano al actualizar, MENOR para funciones nuevas, PARCHE para correcciones. Las
 `rutas-pc-vX.Y.Z` (ver `docs/PUBLICAR_VERSION.md`).
 
 ## [Sin publicar]
-### Agregado
+
+### 2026-12-23 (por área)
+Todo está en la rama de integración `feat/pc-integracion` (PC) y `feat/movil-integracion` (celular), sin `push` ni APK. «Probado» significa pruebas automáticas, no visto en pantalla real. Las migraciones nuevas (072 en adelante, hasta la 081) **no se han aplicado a la base real** según el backlog: respaldar la base antes de abrir esta versión.
+
+#### PC (`feat/pc-integracion`)
+- **Cuentas:** una sola entrada del menú con las pestañas «Por cobrar · Fiados» y «Por pagar · Deudas» y dos totales («Me deben» / «Debo»). `/debts` y `/fiados` redirigen. Solo interfaz (`4d78437`; `docs/CUENTAS-PAGINA-UNICA.md`).
+- **Proveedor ↔ producto (migración 081):** la compra a proveedor rechaza productos no vinculados al proveedor (transacción, sin efectos parciales); «Vincular un producto a este proveedor» desde la compra; ✕ «Quitar» en cada fila con «Deshacer»; importar proveedores desde texto/CSV (`proveedor,telefono,producto_codigo`) con vista previa, todo o nada e idempotente (`c98e4c4`, `62bd32c`, `c9df370`; `docs/PROVEEDOR-PRODUCTOS.md`).
+- **Inventario → «Entrada por proveedor»:** segundo punto de entrada del mismo formulario de compra (`4cfbf7e`).
+- **Presentaciones:** el código para el celular es automático (`PR{id}`, o `PR{id}-2`, `-3`… si colisiona); la casilla «Se vende» es lo único que decide el usuario; un código ya publicado no cambia (`7f8e0fa`). Sin migración.
+- **Bandeja «Por hacer»:** página con insignias en el menú, acciones en lote en ediciones, ventas por resolver e informes de devolución, y atajos J/K/A/R; «Pedido hecho» pasa a «Registrar pedido» en Faltantes (`aea7ac4`, `69654ec`, `032c9c4`). El buscador de facturas del día (`f782ef2`) existe como componente pero **no está conectado** a la pantalla.
+- **Estado de sincronización:** tarjeta con semáforo en Recepción de jornadas (`ed21e7a`; `docs/ESTADO-SINCRONIZACION.md`).
+- **Nómina:** ajuste por edición de ventas de períodos ya liquidados, migración 080 (`fdaad7c`; `docs/NOMINA-AJUSTE-POR-EDICION.md`); historial de ventas con etiquetas Editada / Devolución / Arrepentimiento (`6dee319`).
+- **Ventas del celular:** cobro simplificado «Pagado (sin método)» y fiado en detalle y ticket (`4d1cdaa`); devoluciones atribuidas a una venta (`77e352f`); recepción y aplicación de ediciones del celular (`3809f47`); capacidades y campos nuevos de jornada, migraciones 076/077 (`13deb27`).
+- **Viaje e integridad** (`docs/CONTRATO-VIAJE-INTEGRIDAD.md`): un mensaje del relé que el PC no puede abrir ya no se confirma (H-03); resultados de entrega rechazados dejan rastro (H-05, migración 078); visitas únicas (H-06, migración 079); el inventario se republica tras cada movimiento de stock (H-07) y `snapshot_seq` nunca baja, tampoco al restaurar un respaldo (H-08); `applied_shift_ids` con ventana de 120 días y marca `applied_before` (H-09); cliente inexistente se reintenta con tope (H-18).
+- **Tolerancia a APK anteriores:** texto libre saneado en vez de rechazar la venta, vencimiento inválido tolerado, línea excedida rechazada sola, informe sobre venta editada (D-01/02/03/06; `de2c2aa`). Pruebas de contrato cruzado con jornadas firmadas reales y de lotes de 346 ventas, y abono que llega antes que su fiado queda pendiente y se reintenta (`121ec63`, `99fdacf`).
+- **Relé 1.3 (cliente PC):** publicación coalescida por celular y tipo (3 min), solo celulares activos, lectura de `storage_used_ratio`/`open_by_kind` de `/v1/status` y alertas al 70 % y 90 % (`484f164`, `d511aa4`, `aca79e3`; `docs/RELE-PUBLICACION-COALESCIDA.md`).
+- **Interfaz:** anchos y tablas en `rem`, textos de gráficos que siguen el tamaño de letra, guardia de pruebas contra `px` grandes (`dec6016`, `5b81c90`, `8c915ff`); feedback (spinner, resultado y sonido) en nómina, cierre semanal, fiados, deudas, clientes, entregas, exportaciones e inventario (`34266db`…`bbf468d`).
+- **Cantidades fraccionarias (solo núcleo numérico):** vectores y `quantity.rs` (`af23c23`). Aún sin migración ni efecto visible: no se pueden vender fracciones.
+
+#### Celular (`feat/movil-integracion`)
+- Fiados con abonos, cobro «Pagado/Fiado», editar ventas enviadas, devoluciones con venta y arrepentimiento, todo condicionado a las capacidades que declara el PC (`0ff8cd6`, V10).
+- **Viaje:** el inventario viejo no pisa al nuevo (`feb48bc`); resultados de entrega rechazados y agenda sin pérdidas silenciosas (`7811cda`); envío agrupado (2 min) y jornadas grandes en lotes de ≤150 ventas con sufijo `-pN` (`aa8fa97`); una jornada rechazada por Drive no se reenvía en cada arranque (`56c6b40`); toda jornada anterior a `applied_before` se da por aplicada (`d2d241f`).
+- **Experiencia del vendedor:** deuda visible por negocio y «Cobrar abono» desde la venta (`b081835`), repetir el último pedido (`beeb987`), «Mi día» y marca de envío por venta (`e278d45`), orden de ruta y «Siguiente negocio» (`c4680a5`), motivo de «sin venta» en un toque (`afabd82`), «Seguir en esta tienda» (`7c20af5`) y fricciones triviales (`fcb8143`).
+- **Inventario:** lista por producto y tarjetas «Stock bajo» / «Agotado» pulsables (`b5f3b7a`); tarjeta de estado de sincronización (`509ebff`).
+- **Fraccionadas (preparación):** núcleo numérico, migración SQLite V11 con stock en milésimas y lectura de la capacidad `fractionalSales` (`0c14816`, `81d1f01`, `ace962f`).
+
+#### Relé 1.3 (solo en la rama `perf/rele-coalescer`; **no desplegado**)
+- `26adf7a`: reemplazo de mensajes `down`, `/v1/status` con almacenamiento, inbox acotado y presupuesto multivendedor. Su commit es del 22-12; requiere revisión de seguridad antes de desplegar. El cliente PC tiene pruebas con respuestas de `/v1/status` 1.2 y 1.3.
+
+### Acumulado anterior (sin fecha)
+#### Agregado
 - Compras a proveedores: solo se pueden comprar productos **vinculados** al proveedor (el servidor rechaza, con un mensaje claro, una compra con un producto no vinculado; las compras ya hechas no cambian). «Entrada por proveedor»/«Nueva compra» ofrecen solo los productos de ese proveedor y un botón «Vincular un producto a este proveedor»; cada fila de la compra tiene ✕ «Quitar» (confirmación breve si ya tiene cantidad o costo, y «Deshacer»). Proveedores → «Importar proveedores» (texto pegado o CSV `proveedor,telefono,producto_codigo`, vista previa, todo o nada, idempotente) y «Asignar productos» en la ficha. Migración 081 aditiva (rellena los vínculos con lo ya facturado). Detalle en `docs/PROVEEDOR-PRODUCTOS.md`.
 - Relé → vincular celulares con un código: en Ajustes → Sincronización, «Crear código de vinculación» por trabajador (`CFP1.…`, 7 días, 3 celulares) deja al celular vinculado y activo solo, aunque el PC esté apagado, sin «Aceptar este celular»; el PC reconoce al celular, lo audita, le publica su configuración y agenda, e importa sus jornadas firmadas al volver. Con el relé registrado el transporte pasa a «Ambos» (dirección del relé precargada), con alertas claras (relé caído desde cuándo, cuota al 70 %, base reiniciada, ventas sin importar, invitación por caducar, celular vinculado) y el cifrado usa el paquete estándar `chacha20poly1305`. Migración 071 aditiva.
 - Ajustes → Sincronización: segundo transporte «Relé en internet» junto a Google Drive (Drive sigue siendo el predeterminado; se elige Drive, relé o ambos). El PC se registra una vez con el código de arranque (clave Ed25519 solo en el Administrador de credenciales), firma sus peticiones según el contrato, sondea cada 30 s con retroceso y tope diario de 2 880 sondeos, trae las jornadas por el mismo escáner/importador (sin duplicar si llegan por Drive y por el relé) y las confirma solo tras importarlas, publica agenda/configuración/inventario a cada celular (cifrado si el celular tiene clave), emite códigos de alta de un solo uso, revoca celulares, rota claves y avisa si el relé perdió datos, está en memoria, caduca, no responde o llega al 70 % de la cuota. Migración 070 aditiva.
@@ -23,10 +53,10 @@ a mano al actualizar, MENOR para funciones nuevas, PARCHE para correcciones. Las
 - Pago al personal: la comisión descuenta las devoluciones confirmadas de las ventas que hizo cada persona (devolución → venta → trabajador) y el cálculo avisa, con la cifra, de las ventas del período que no tienen trabajador asignado.
 - Devoluciones: la ruta y el entregador se eligen de los registros reales de Entregas, con llaves foráneas en la base (migración 065); un id inexistente se rechaza.
 
-### Corregido
+#### Corregido
 - Revisión de funciones con dinero: la nómina descuenta las devoluciones por el momento en que se registran (no por la fecha elegida, que podía caer en un período ya cerrado); las unidades y el tipo de una presentación ya vendida o enviada a los celulares no se pueden cambiar y la importación avisa si difieren de ventas anteriores; el código de una variante no puede coincidir con el de una presentación; el nombre de un entregador de hasta 120 caracteres ya no rompe la devolución. Migración 069 aditiva.
 
-### Cambiado
+#### Cambiado
 - Sin IVA en la app: se quitaron la opción «total sin IVA» de la comisión y las columnas e importes de IVA de Devoluciones (pantalla, CSV y PDF). Los datos ya guardados se conservan.
 - Devoluciones: `route_id` y `deliverer_id` pasan de UUID a entero (los de Entregas, migración 061); no había valores reales porque las listas estaban vacías.
 
