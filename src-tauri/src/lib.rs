@@ -31,6 +31,7 @@ use modules::reports::router::*;
 use modules::presentations::router::*;
 use modules::returns::router::*;
 use modules::sales::router::*;
+use modules::fiados::handlers::*;
 use modules::seller_reports::handlers::*;
 use modules::settings::router::*;
 use modules::stocktake::router::*;
@@ -659,6 +660,18 @@ pub fn run() {
             count_pending_seller_return_reports,
             list_rejected_seller_return_reports,
             resolve_seller_return_report,
+            validate_seller_return_report,
+            // =================================================
+            // Fiados (lo que los clientes deben)
+            // =================================================
+            list_fiados,
+            get_fiado,
+            create_fiado,
+            register_fiado_payment,
+            void_fiado_payment,
+            void_fiado,
+            list_rejected_fiado_imports,
+            seller_returns_summary,
             // =================================================
             // Billing / Printer
             // =================================================

@@ -161,6 +161,39 @@ pub struct AgendaFile {
     pub role: &'static str,
     pub updated_at: String,
     pub weeks: BTreeMap<String, Vec<PublishedItem>>,
+    /// Decisiones del administrador sobre las devoluciones que declaró este trabajador.
+    /// Campo aditivo: sin decisiones no se escribe y el archivo queda igual que antes.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub return_validations: Vec<ReturnValidation>,
+}
+
+/// Una decisión sobre un informe de devolución (`returnReports[].id` del celular).
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct ReturnValidation {
+    pub report_id: String,
+    /// `accepted`, `rejected` o `adjusted`.
+    pub status: String,
+    /// Unidades aceptadas en total (rechazada = 0).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub accepted_qty: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
+    /// Cuándo decidió el administrador (RFC 3339, UTC).
+    pub at: String,
+    /// Unidades aceptadas por línea, solo cuando se ajustó.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub items: Vec<ReturnValidationItem>,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct ReturnValidationItem {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub product_id: Option<String>,
+    pub name: String,
+    pub quantity: i32,
+    pub accepted_qty: i32,
 }
 
 /// Id estable de una entrega: la misma venta en el mismo día da siempre el mismo UUID
@@ -225,6 +258,7 @@ pub fn build_file(
         role,
         updated_at: updated_at.to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
         weeks,
+        return_validations: Vec::new(),
     }
 }
 

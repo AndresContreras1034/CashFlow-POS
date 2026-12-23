@@ -17,6 +17,7 @@ const Customers = React.lazy(() => import('../pages/Customers/Customers'));
 const Debts = React.lazy(() =>
   import('../pages/Debts/Debts').then(module => ({ default: module.Debts })),
 );
+const Fiados = React.lazy(() => import('../pages/Fiados/Fiados'));
 const Developer = React.lazy(() =>
   import('../pages/Developer/Developer').then(module => ({ default: module.Developer })),
 );
@@ -71,6 +72,9 @@ export const AppRouter: React.FC = () => (
 
             {/* Deudas */}
             <Route path="/debts" element={<Debts />} />
+
+            {/* Fiados: lo que los clientes le deben al negocio */}
+            <Route path="/fiados" element={<Fiados />} />
 
             {/* Proveedores */}
             <Route path="/suppliers" element={<Suppliers />} />

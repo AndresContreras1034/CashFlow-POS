@@ -6,6 +6,7 @@ import {
   listRejectedSellerReturnReports,
   listSellerReturnReports,
   resolveSellerReturnReport,
+  validateSellerReturnReport,
 } from '../../services/sellerReports.service';
 import type { ReturnDetail } from '../../types/returns';
 import type {
@@ -13,13 +14,13 @@ import type {
   SellerReport,
   SellerReportFilter,
   SellerReportList,
-  SellerReportStatus,
+  ValidationStatus,
 } from '../../types/sellerReports';
 import { errorMessage } from '../../utils/audit';
 import { REASON_LABELS } from '../../utils/returns';
 import {
-  REPORT_STATUSES,
-  REPORT_STATUS_LABELS,
+  VALIDATION_LABELS,
+  acceptedUnits,
   buildSuggestion,
   totalUnits,
 } from '../../utils/sellerReports';
@@ -30,17 +31,17 @@ import './SellerReports.css';
 const PAGE_SIZE = 20;
 
 interface Applied {
-  status: '' | SellerReportStatus;
+  validation: '' | ValidationStatus;
   workerId: string;
   store: string;
   dateFrom: string;
   dateTo: string;
 }
 
-const EMPTY: Applied = { status: 'pendiente', workerId: '', store: '', dateFrom: '', dateTo: '' };
+const EMPTY: Applied = { validation: 'por_validar', workerId: '', store: '', dateFrom: '', dateTo: '' };
 
 const toFilter = (a: Applied): SellerReportFilter => ({
-  status: a.status || undefined,
+  validation: a.validation || undefined,
   worker_id: a.workerId || undefined,
   store: a.store.trim() || undefined,
   date_from: a.dateFrom || undefined,
@@ -118,11 +119,13 @@ export function SellerReportsPanel({ onPendingChange, onReturnCreated }: Props) 
 
       <form className="returns-filters" onSubmit={apply}>
         <div className="returns-field">
-          <label htmlFor="sr-status">Estado</label>
-          <select id="sr-status" className="form-input" value={draft.status}
-            onChange={e => setDraft({ ...draft, status: e.target.value as Applied['status'] })}>
-            <option value="">Todos</option>
-            {REPORT_STATUSES.map(code => <option key={code} value={code}>{REPORT_STATUS_LABELS[code]}</option>)}
+          <label htmlFor="sr-status">Validación</label>
+          <select id="sr-status" className="form-input" value={draft.validation}
+            onChange={e => setDraft({ ...draft, validation: e.target.value as Applied['validation'] })}>
+            <option value="">Todas</option>
+            {(Object.keys(VALIDATION_LABELS) as ValidationStatus[]).map(code => (
+              <option key={code} value={code}>{VALIDATION_LABELS[code]}</option>
+            ))}
           </select>
         </div>
         <div className="returns-field">
@@ -164,10 +167,10 @@ export function SellerReportsPanel({ onPendingChange, onReturnCreated }: Props) 
         ) : result && result.data.length === 0 ? (
           <EmptyState
             icon="📝"
-            title={hasFilters ? 'Ningún informe cumple esos filtros' : 'Aún no hay informes de vendedores'}
+            title={hasFilters ? 'Ninguna devolución cumple esos filtros' : 'No hay devoluciones por validar'}
             text={hasFilters
-              ? 'Prueba con otro estado, vendedor o rango de fechas.'
-              : 'Los informes llegan con la jornada que el vendedor sube desde el celular.'}
+              ? 'Prueba con otra validación, vendedor o rango de fechas.'
+              : 'Las devoluciones que declara el vendedor llegan con su jornada y esperan aquí tu validación.'}
           />
         ) : (
           result && (
@@ -176,7 +179,7 @@ export function SellerReportsPanel({ onPendingChange, onReturnCreated }: Props) 
                 <thead>
                   <tr>
                     <th>Fecha</th><th>Vendedor</th><th>Tienda</th><th>Motivo</th>
-                    <th className="num">Unid.</th><th>Estado</th>
+                    <th className="num">Declaradas</th><th className="num">Aceptadas</th><th>Validación</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -189,9 +192,10 @@ export function SellerReportsPanel({ onPendingChange, onReturnCreated }: Props) 
                       <td>{row.store_name}</td>
                       <td>{REASON_LABELS[row.reason_code]}</td>
                       <td className="num">{totalUnits(row)}</td>
+                      <td className="num">{row.validation_status === 'por_validar' || row.validation_status === 'legacy' ? '—' : acceptedUnits(row)}</td>
                       <td>
-                        <span className={`seller-reports-status seller-reports-status--${row.status}`}>
-                          {REPORT_STATUS_LABELS[row.status]}
+                        <span className={`seller-reports-status seller-reports-status--${row.validation_status}`}>
+                          {VALIDATION_LABELS[row.validation_status]}
                         </span>
                       </td>
                     </tr>
@@ -262,70 +266,122 @@ interface DetailProps {
 function ReportDetailModal({ report, onClose, onCreateReturn, onResolved, onError }: DetailProps) {
   const [note, setNote] = useState('');
   const [saving, setSaving] = useState(false);
-  const pending = report.status === 'pendiente';
+  const pending = report.status === 'pendiente' && report.validation_status === 'por_validar';
+  const [qty, setQty] = useState<Record<number, string>>(() =>
+    Object.fromEntries(report.items.map(item => [item.id ?? 0, String(item.quantity)])));
 
-  const resolve = async (action: 'atendido' | 'descartado') => {
-    if (action === 'descartado' && !note.trim()) return;
+  const entered = report.items.map(item => {
+    const value = Number(qty[item.id ?? 0]);
+    return { item, value, valid: Number.isInteger(value) && value >= 0 && value <= item.quantity };
+  });
+  const allValid = entered.every(line => line.valid);
+  const changed = entered.some(line => line.value !== line.item.quantity);
+  const total = entered.reduce((sum, line) => sum + (line.valid ? line.value : 0), 0);
+  const blockedByUnknown = entered.some(line => line.valid && line.value > 0 && line.item.variant_id == null);
+  const decision: 'accepted' | 'adjusted' = changed ? 'adjusted' : 'accepted';
+
+  const run = async (action: () => Promise<unknown>, message: string) => {
     setSaving(true);
     try {
-      await resolveSellerReturnReport(report.id, {
-        action,
-        note: note.trim() || undefined,
-        ...actorField('performed_by'),
-      });
-      onResolved(action === 'atendido' ? 'Informe marcado como atendido.' : 'Informe descartado.');
+      await action();
+      onResolved(message);
     } catch (cause) {
       onError(errorMessage(cause));
       setSaving(false);
     }
   };
 
+  const accept = () => run(() => validateSellerReturnReport(report.id, {
+    decision,
+    items: decision === 'adjusted'
+      ? entered.map(line => ({ item_id: line.item.id ?? 0, accepted_qty: line.value }))
+      : undefined,
+    note: note.trim() || undefined,
+    ...actorField('performed_by'),
+  }), decision === 'adjusted'
+    ? `Devolución ajustada: ${total} unidades volvieron al inventario.`
+    : `Devolución aceptada: ${total} unidades volvieron al inventario.`);
+
+  const reject = () => run(() => validateSellerReturnReport(report.id, {
+    decision: 'rejected', note: note.trim(), ...actorField('performed_by'),
+  }), 'Devolución rechazada: el inventario no cambió.');
+
   return (
-    <Modal title={`Informe de ${report.worker_name}`} onClose={onClose} width={680}>
+    <Modal title={`Devolución de ${report.worker_name}`} onClose={onClose} width={720}>
       <div className="seller-reports-detail">
         <p className="returns-muted">
           {report.store_name} · {report.report_date} ·{' '}
-          <span className={`seller-reports-status seller-reports-status--${report.status}`}>
-            {REPORT_STATUS_LABELS[report.status]}
+          <span className={`seller-reports-status seller-reports-status--${report.validation_status}`}>
+            {VALIDATION_LABELS[report.validation_status]}
           </span>
         </p>
         <p><strong>Motivo:</strong> {REASON_LABELS[report.reason_code]}</p>
         {report.note && <p><strong>Nota del vendedor:</strong> {report.note}</p>}
         <table className="returns-table">
-          <thead><tr><th>Producto</th><th className="num">Cantidad</th></tr></thead>
+          <thead>
+            <tr>
+              <th>Producto</th><th className="num">Declaradas</th>
+              <th className="num">{pending ? 'Aceptar' : 'Aceptadas'}</th>
+            </tr>
+          </thead>
           <tbody>
-            {report.items.map((item, index) => (
+            {entered.map(({ item, valid }, index) => (
               <tr key={`${item.name}-${index}`}>
-                <td>{item.name}</td><td className="num">{item.quantity}</td>
+                <td>
+                  {item.variant_name ?? item.name}
+                  {item.variant_id == null && (
+                    <span className="returns-error-inline"> · no existe en el inventario</span>
+                  )}
+                </td>
+                <td className="num">{item.quantity}</td>
+                <td className="num">
+                  {pending ? (
+                    <input type="number" min={0} max={item.quantity} className="form-input"
+                      style={{ width: 80 }} aria-label={`Unidades a aceptar de ${item.name}`}
+                      aria-invalid={!valid} value={qty[item.id ?? 0]}
+                      onChange={e => setQty({ ...qty, [item.id ?? 0]: e.target.value })} />
+                  ) : (item.accepted_qty ?? '—')}
+                </td>
               </tr>
             ))}
           </tbody>
         </table>
         {!pending && (
           <p className="returns-muted">
-            {REPORT_STATUS_LABELS[report.status]} por {report.handled_by ?? '—'}
-            {report.handled_at ? ` el ${report.handled_at.slice(0, 10)}` : ''}
-            {report.handled_note ? ` · ${report.handled_note}` : ''}
+            {VALIDATION_LABELS[report.validation_status]} por {report.validated_by ?? report.handled_by ?? '—'}
+            {(report.validated_at ?? report.handled_at) ? ` el ${(report.validated_at ?? report.handled_at ?? '').slice(0, 10)}` : ''}
+            {report.validation_note ?? report.handled_note ? ` · ${report.validation_note ?? report.handled_note}` : ''}
+            {report.stock_applied ? ' · El stock volvió al inventario' : ''}
             {report.sale_return_id ? ` · Devolución #${report.sale_return_id}` : ''}
           </p>
         )}
         {pending && (
           <>
+            <p className="returns-muted">
+              El stock solo vuelve al inventario cuando validas. Con cantidades menores a las declaradas,
+              la devolución se ajusta y debes escribir el motivo.
+            </p>
             <div className="returns-field">
-              <label htmlFor="sr-note">Nota (obligatoria para descartar)</label>
+              <label htmlFor="sr-note">Nota (obligatoria para rechazar o ajustar)</label>
               <textarea id="sr-note" className="form-input" rows={2} maxLength={500} value={note}
                 onChange={e => setNote(e.target.value)} />
             </div>
+            {blockedByUnknown && (
+              <p className="returns-error-inline">
+                Hay productos que no existen en el inventario: pon su cantidad en 0 o créalos antes de validar.
+              </p>
+            )}
             <div className="seller-reports-actions">
-              <button type="button" className="btn btn-primary" disabled={saving} onClick={onCreateReturn}>
+              <button type="button" className="btn btn-primary"
+                disabled={saving || !allValid || total === 0 || blockedByUnknown || (changed && !note.trim())}
+                onClick={() => void accept()}>
+                {changed ? `Ajustar y reponer ${total} unidades` : `Aceptar y reponer ${total} unidades`}
+              </button>
+              <button type="button" className="btn" disabled={saving || !note.trim()} onClick={() => void reject()}>
+                Rechazar
+              </button>
+              <button type="button" className="btn" disabled={saving} onClick={onCreateReturn}>
                 Crear devolución desde este informe
-              </button>
-              <button type="button" className="btn" disabled={saving} onClick={() => void resolve('atendido')}>
-                Marcar atendido
-              </button>
-              <button type="button" className="btn" disabled={saving || !note.trim()}
-                onClick={() => void resolve('descartado')}>
-                Descartar
               </button>
             </div>
           </>

@@ -14,11 +14,14 @@ use crate::modules::audit::{
 use crate::modules::auth::session;
 
 const STATUSES: [&str; 3] = ["pendiente", "atendido", "descartado"];
+const VALIDATIONS: [&str; 5] = ["por_validar", "accepted", "rejected", "adjusted", "legacy"];
 const MAX_PAGE_SIZE: i64 = 100;
 
 #[derive(Debug, Default, Deserialize)]
 pub struct ReportFilter {
     pub status: Option<String>,
+    /// `por_validar`, `accepted`, `rejected`, `adjusted` o `legacy`.
+    pub validation: Option<String>,
     pub worker_id: Option<String>,
     /// Texto contenido en el nombre de la tienda.
     pub store: Option<String>,
@@ -30,9 +33,22 @@ pub struct ReportFilter {
 
 #[derive(Debug, Serialize, Deserialize)]
 pub struct ReportItem {
+    #[serde(default)]
+    pub id: Option<i64>,
     pub product_id: Option<String>,
     pub name: String,
     pub quantity: i32,
+    /// Unidades aceptadas por el administrador (`None` = aún sin validar).
+    #[serde(default)]
+    pub accepted_qty: Option<i32>,
+    /// Producto del PC al que corresponde la línea (`None` = sin equivalencia).
+    #[serde(default)]
+    pub variant_id: Option<i32>,
+    #[serde(default)]
+    pub variant_name: Option<String>,
+    /// Unidades base por cada unidad declarada (presentaciones).
+    #[serde(default)]
+    pub units_per: Option<i32>,
 }
 
 #[derive(Debug, Serialize, sqlx::FromRow)]
@@ -54,6 +70,13 @@ pub struct SellerReport {
     pub handled_by: Option<String>,
     pub handled_at: Option<DateTime<Utc>>,
     pub handled_note: Option<String>,
+    /// `por_validar`, `accepted`, `rejected`, `adjusted` o `legacy` (atendido antes de la validación).
+    pub validation_status: String,
+    pub validated_by: Option<String>,
+    pub validated_at: Option<DateTime<Utc>>,
+    pub validation_note: Option<String>,
+    /// El stock ya volvió al inventario del PC por esta validación.
+    pub stock_applied: bool,
     pub items: Json<Vec<ReportItem>>,
 }
 
@@ -102,8 +125,12 @@ const SELECT: &str = "SELECT r.id, r.report_id::text AS report_id, r.worker_id, 
         END AS customer_id,
         r.report_date, r.reported_at, r.reason_code, r.note, r.status, r.sale_return_id,
         r.handled_by, r.handled_at, r.handled_note,
+        r.validation_status, r.validated_by, r.validated_at, r.validation_note, r.stock_applied,
         COALESCE((SELECT jsonb_agg(jsonb_build_object(
-                    'product_id', i.product_id, 'name', i.name, 'quantity', i.quantity)
+                    'id', i.id, 'product_id', i.product_id, 'name', i.name, 'quantity', i.quantity,
+                    'accepted_qty', i.accepted_qty, 'variant_id', i.variant_id, 'units_per', i.units_per,
+                    'variant_name', (SELECT p.name FROM product_variants v
+                                     JOIN products p ON p.id = v.product_id WHERE v.id = i.variant_id))
                   ORDER BY i.id)
                   FROM seller_return_report_items i WHERE i.report_pk = r.id), '[]'::jsonb) AS items
      FROM seller_return_reports r";
@@ -113,6 +140,12 @@ pub async fn list(pool: &PgPool, filter: ReportFilter) -> Result<ReportList, App
     if let Some(status) = &status {
         if !STATUSES.contains(&status.as_str()) {
             return Err(AppError::validation("Estado de informe no válido"));
+        }
+    }
+    let validation = filter.validation.filter(|s| !s.is_empty());
+    if let Some(validation) = &validation {
+        if !VALIDATIONS.contains(&validation.as_str()) {
+            return Err(AppError::validation("Estado de validación no válido"));
         }
     }
     let worker = filter.worker_id.filter(|s| !s.is_empty());
@@ -134,7 +167,8 @@ pub async fn list(pool: &PgPool, filter: ReportFilter) -> Result<ReportList, App
           AND ($2::text IS NULL OR r.worker_id = $2)
           AND ($3::text IS NULL OR r.store_name ILIKE '%' || replace(replace(replace($3, '\\', '\\\\'), '%', '\\%'), '_', '\\_') || '%')
           AND ($4::date IS NULL OR r.report_date >= $4)
-          AND ($5::date IS NULL OR r.report_date <= $5)";
+          AND ($5::date IS NULL OR r.report_date <= $5)
+          AND ($6::text IS NULL OR r.validation_status = $6)";
     let total: i64 = sqlx::query_scalar(&format!(
         "SELECT COUNT(*) FROM seller_return_reports r{WHERE}"
     ))
@@ -143,17 +177,19 @@ pub async fn list(pool: &PgPool, filter: ReportFilter) -> Result<ReportList, App
     .bind(&store)
     .bind(filter.date_from)
     .bind(filter.date_to)
+    .bind(&validation)
     .fetch_one(pool)
     .await?;
     let data: Vec<SellerReport> = sqlx::query_as(&format!(
-        "{SELECT}{WHERE} ORDER BY (r.status = 'pendiente') DESC, r.report_date DESC, r.id DESC
-         LIMIT $6 OFFSET $7"
+        "{SELECT}{WHERE} ORDER BY (r.validation_status = 'por_validar') DESC, (r.status = 'pendiente') DESC, r.report_date DESC, r.id DESC
+         LIMIT $7 OFFSET $8"
     ))
     .bind(&status)
     .bind(&worker)
     .bind(&store)
     .bind(filter.date_from)
     .bind(filter.date_to)
+    .bind(&validation)
     .bind(page_size)
     .bind((page - 1) * page_size)
     .fetch_all(pool)
@@ -175,9 +211,19 @@ pub async fn list(pool: &PgPool, filter: ReportFilter) -> Result<ReportList, App
     })
 }
 
+/// Un informe por su id (con sus líneas y su validación).
+pub async fn get(pool: &PgPool, id: i64) -> Result<SellerReport, AppError> {
+    sqlx::query_as(&format!("{SELECT} WHERE r.id = $1"))
+        .bind(id)
+        .fetch_optional(pool)
+        .await?
+        .ok_or_else(|| AppError::not_found("El informe no existe"))
+}
+
 pub async fn pending_count(pool: &PgPool) -> Result<i64, AppError> {
     Ok(
-        sqlx::query_scalar("SELECT COUNT(*) FROM seller_return_reports WHERE status = 'pendiente'")
+        sqlx::query_scalar("SELECT COUNT(*) FROM seller_return_reports
+         WHERE status = 'pendiente' AND validation_status = 'por_validar'")
             .fetch_one(pool)
             .await?,
     )
@@ -236,7 +282,15 @@ pub async fn resolve(pool: &PgPool, id: i64, dto: ResolveDto) -> Result<SellerRe
     let updated: Option<(String, String)> = sqlx::query_as(
         "UPDATE seller_return_reports
             SET status = $2, handled_by = $3, handled_at = NOW(), handled_note = $4,
-                sale_return_id = $5
+                sale_return_id = $5,
+                validated_by = CASE WHEN validation_status = 'por_validar' THEN $3 ELSE validated_by END,
+                validated_at = CASE WHEN validation_status = 'por_validar' THEN NOW() ELSE validated_at END,
+                validation_note = CASE WHEN validation_status = 'por_validar' THEN $4 ELSE validation_note END,
+                validation_status = CASE
+                    WHEN validation_status <> 'por_validar' THEN validation_status
+                    WHEN $2 = 'descartado' THEN 'rejected'
+                    WHEN $5::bigint IS NOT NULL THEN 'accepted'
+                    ELSE 'legacy' END
           WHERE id = $1 AND status = 'pendiente'
           RETURNING worker_name, store_name",
     )
@@ -258,6 +312,18 @@ pub async fn resolve(pool: &PgPool, id: i64, dto: ResolveDto) -> Result<SellerRe
             Some(status) => AppError::conflict(&format!("Este informe ya está {status}")),
         });
     };
+    // Descartar = 0 unidades aceptadas. Atendido con devolución creada = todo aceptado
+    // (el stock lo repuso esa devolución, no esta pantalla).
+    sqlx::query(
+        "UPDATE seller_return_report_items i
+            SET accepted_qty = CASE WHEN r.validation_status = 'rejected' THEN 0 ELSE i.quantity END
+           FROM seller_return_reports r
+          WHERE r.id = $1 AND i.report_pk = r.id AND i.accepted_qty IS NULL
+            AND r.validation_status IN ('accepted', 'rejected')",
+    )
+    .bind(id)
+    .execute(&mut *tx)
+    .await?;
     audit_repository::insert_event(
         &mut tx,
         NewAuditEvent {
