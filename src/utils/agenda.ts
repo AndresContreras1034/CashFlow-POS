@@ -5,6 +5,7 @@
  * Contrato: `docs/AGENDA-TRABAJADORES.md`.
  */
 import { addDays, weekStart } from './weekReport';
+import { parseReturnValidations, type ReturnValidation } from './returnValidations';
 
 export type AgendaRole = 'seller' | 'deliverer';
 export type AgendaKind = 'visit' | 'task' | 'delivery';
@@ -29,6 +30,8 @@ export interface Agenda {
   updatedAt: string;
   /** '1' = lunes … '7' = domingo. */
   weeks: Record<string, AgendaEntry[]>;
+  /** Decisiones del PC sobre devoluciones declaradas; se aplican a los informes y no se guardan con la agenda. */
+  returnValidations?: ReturnValidation[];
 }
 
 export const AGENDA_FILE = 'agenda.json';
@@ -123,7 +126,11 @@ export function parseAgenda(content: string, expectedWorkerId?: string): ParsedA
     }
     if (total > MAX_ENTRIES_TOTAL) throw new AgendaError('La agenda trae demasiados pendientes.');
   }
-  return { agenda: { version: 1, workerId, role: raw.role, updatedAt, weeks }, skipped };
+  const returnValidations = parseReturnValidations(raw.returnValidations);
+  return {
+    agenda: { version: 1, workerId, role: raw.role, updatedAt, weeks, ...(returnValidations.length > 0 ? { returnValidations } : {}) },
+    skipped,
+  };
 }
 
 // ---------- Días ----------

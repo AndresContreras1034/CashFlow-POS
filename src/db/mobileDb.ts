@@ -23,7 +23,8 @@ import type { RouteStore } from '../utils/routeStores';
 import { buildMobileWorkdays, parseInventorySnapshot, type SnapshotStore } from '../utils/mobileWorkday';
 import type { VisitTiming } from '../utils/visitLog';
 import type { WorkerStoreReport } from '../utils/workerStoreReports';
-import type { ReturnReportRecord } from '../utils/returnReports';
+import type { ReturnReportRecord, SaleOption } from '../utils/returnReports';
+import type { ReturnValidation } from '../utils/returnValidations';
 import { MAX_ITEMS } from '../utils/returnReports';
 import type { Agenda } from '../utils/agenda';
 import type { DeliveryResultRecord } from '../utils/deliveryResults';
@@ -495,6 +496,8 @@ export interface SalesPageQuery {
   dateTo?: string | null;
   saleId?: number | null;
   paymentMethod?: string | null;
+  /** Solo ventas con informe de devolución o arrepentimiento. */
+  withReturn?: boolean;
   page: number;
   pageSize: number;
 }
@@ -599,6 +602,7 @@ export async function openMobileDb(db: SqlDb, peers: () => Advance[] = loadPeers
     if (query.paymentMethod) {
       where.push(`EXISTS (SELECT 1 FROM json_each(data, '$.payments') p WHERE json_extract(p.value, '$.method') = ${bind(query.paymentMethod)})`);
     }
+    if (query.withReturn) where.push('EXISTS (SELECT 1 FROM return_reports r WHERE r.sale_local_id = sales.id)');
     const condition = where.length > 0 ? `WHERE ${where.join(' AND ')}` : '';
     const [totals] = await db.select<{ total: number; amount: number | null }[]>(
       `SELECT COUNT(*) AS total,
@@ -879,6 +883,68 @@ export async function openMobileDb(db: SqlDb, peers: () => Advance[] = loadPeers
         report.kind ?? 'return', report.saleLocalId ?? null, report.saleInvoice ?? null,
         report.saleCreatedAt ?? null, report.saleTotal ?? null],
     );
+  });
+
+  /** Ventas completadas de una tienda (últimos `days` días) para elegir de cuál viene la devolución. */
+  async function listSalesForReturn(storeId: string, now: Date = new Date(), days = 60): Promise<SaleOption[]> {
+    const since = new Date(now.getTime() - days * 86_400_000).toISOString();
+    const rows = await db.select<{ id: number; data: string }[]>(
+      `SELECT id, data FROM sales
+       WHERE json_extract(data, '$.store_id') = $1 AND json_extract(data, '$.status') = 'completed'
+         AND json_extract(data, '$.created_at') >= $2
+       ORDER BY id DESC LIMIT 100`,
+      [storeId, since],
+    );
+    if (rows.length === 0) return [];
+    const barcodes = new Map((await db.select<{ id: number; barcode: string }[]>('SELECT id, barcode FROM products'))
+      .map(product => [product.id, product.barcode]));
+    return rows.map(row => {
+      const sale = toSale(row);
+      return {
+        saleLocalId: row.id,
+        createdAt: sale.created_at,
+        total: sale.total,
+        lines: sale.items.map(item => ({
+          productId: barcodes.get(item.variant_id) ?? `SIN-CODIGO-${item.variant_id}`,
+          name: sale.item_names.find(name => name.item_id === item.id)?.product_name ?? 'Producto',
+          quantity: item.quantity,
+        })),
+      };
+    });
+  }
+
+  /** Informes (devoluciones y arrepentimientos) atribuidos a esas ventas, para el historial. */
+  async function listReturnsForSales(saleIds: number[]): Promise<ReturnReportRecord[]> {
+    if (saleIds.length === 0) return [];
+    const marks = saleIds.map((_, index) => `$${index + 1}`).join(', ');
+    const rows = await db.select<ReturnRow[]>(
+      `SELECT * FROM return_reports WHERE sale_local_id IN (${marks}) ORDER BY report_date DESC, created_at DESC`,
+      saleIds,
+    );
+    return rows.map(toReturnReport);
+  }
+
+  /**
+   * Guarda lo que decidió el PC (`returnValidations`). Idempotente; una decisión más vieja que la
+   * ya guardada no la pisa. Devuelve cuántos informes cambiaron.
+   */
+  const applyReturnValidations = (list: ReturnValidation[]) => writable(async () => {
+    let changed = 0;
+    for (const item of list) {
+      const [row] = await db.select<{ validated_at: string | null; validation_status: string | null; link: string | null }[]>(
+        'SELECT validated_at, validation_status, link FROM return_reports WHERE id = $1', [item.reportId],
+      );
+      if (!row) continue;
+      if (row.validated_at && Date.parse(row.validated_at) > Date.parse(item.at)) continue;
+      if (row.validation_status === item.status && row.validated_at === item.at && (row.link ?? null) === (item.link ?? null)) continue;
+      await db.execute(
+        `UPDATE return_reports SET validation_status = $1, accepted_qty = $2, validation_note = $3, validated_at = $4, link = $5
+         WHERE id = $6`,
+        [item.status, item.acceptedQty, item.note ?? null, item.at, item.link ?? null, item.reportId],
+      );
+      changed += 1;
+    }
+    return changed;
   });
 
   const deleteReturnReport = (id: string) => writable(async () => {
@@ -1468,6 +1534,7 @@ export async function openMobileDb(db: SqlDb, peers: () => Advance[] = loadPeers
     pendingWork, lastExport, unconfirmedExports, listExports, getExport, workerIdConflict, rememberWorkerId, closeWorkday, applyInventory, latestSnapshotId,
     listStores, saveStore, listReports, countReports, saveReports,
     listReturnReports, pendingReturnReports, saveReturnReport, deleteReturnReport, salesByDayStore,
+    listSalesForReturn, listReturnsForSales, applyReturnValidations,
     getAgenda, saveAgenda, listTaskDone, setTaskDone, listDeliveryResults, pendingDeliveryResults, saveDeliveryResult,
   };
 }
