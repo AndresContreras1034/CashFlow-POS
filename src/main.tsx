@@ -5,11 +5,14 @@ import ReactDOM from 'react-dom/client';
 import App from './App';
 import { applyTheme, loadSavedTheme } from './utils/theme';
 import { isMobileApp } from './utils/mobileMode';
+import { applyAccessibility } from './utils/accessibility';
 
 // Marca el celular para que mobile-base.css solo afecte a Android.
 if (isMobileApp()) document.documentElement.classList.add('is-mobile-app');
 
 applyTheme(loadSavedTheme());
+// Tamaño de letra, modo sol y ahorro de batería guardados en este celular.
+if (isMobileApp()) applyAccessibility();
 
 ReactDOM.createRoot(document.getElementById('root') as HTMLElement).render(
   <React.StrictMode>
