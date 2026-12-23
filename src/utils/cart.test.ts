@@ -3,7 +3,9 @@ import type { CartLine } from './cart';
 import {
   cartHasInvalidDiscount,
   cartSubtotal,
+  collectionPayments,
   computeCheckout,
+  computeCollection,
   lineDiscountInvalid,
   lineGross,
   lineNet,
@@ -142,5 +144,45 @@ describe('cart calculations', () => {
     expect(retryFingerprint(payload)).not.toBe(
       retryFingerprint({ ...payload, discount: 100 })
     );
+  });
+});
+
+describe('cobro simplificado (Pagado / Fiado / mixto)', () => {
+  it('todo pagado: un pago cash no declarado por el total', () => {
+    const c = computeCollection(15_000_000, 'paid', null);
+    expect(c).toEqual({ paymentMode: 'paid', paidAmount: 15_000_000, creditAmount: 0, error: null });
+    expect(collectionPayments(c)).toEqual([{ method: 'cash', amount: 15_000_000, declared: false }]);
+  });
+
+  it('todo fiado: sin pagos y todo el total a crédito', () => {
+    const c = computeCollection(15_000_000, 'credit', 0);
+    expect(c).toEqual({ paymentMode: 'credit', paidAmount: 0, creditAmount: 15_000_000, error: null });
+    expect(collectionPayments(c)).toEqual([]);
+  });
+
+  it('mixto: $150.000 = $100.000 pagado + $50.000 fiado', () => {
+    const c = computeCollection(15_000_000, 'credit', 10_000_000);
+    expect(c).toEqual({ paymentMode: 'mixed', paidAmount: 10_000_000, creditAmount: 5_000_000, error: null });
+    expect(collectionPayments(c)).toEqual([{ method: 'cash', amount: 10_000_000, declared: false }]);
+  });
+
+  it('fiado con pago igual al total se normaliza a Pagado', () => {
+    expect(computeCollection(500, 'credit', 500)).toMatchObject({ paymentMode: 'paid', paidAmount: 500, creditAmount: 0, error: null });
+  });
+
+  it('fiado con pago 0 se normaliza a todo fiado', () => {
+    expect(computeCollection(500, 'credit', 0)).toMatchObject({ paymentMode: 'credit', paidAmount: 0, creditAmount: 500, error: null });
+  });
+
+  it('pago mayor al total o inválido se bloquea', () => {
+    expect(computeCollection(500, 'credit', 501).error).toMatch(/mayor/);
+    expect(computeCollection(500, 'credit', null).error).toMatch(/válido/);
+    expect(computeCollection(500, 'credit', -1).error).toMatch(/válido/);
+  });
+
+  it('cortesía (total 0) no genera fiado ni pagos', () => {
+    const c = computeCollection(0, 'credit', 0);
+    expect(c).toEqual({ paymentMode: 'paid', paidAmount: 0, creditAmount: 0, error: null });
+    expect(collectionPayments(c)).toEqual([]);
   });
 });
