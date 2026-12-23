@@ -36,6 +36,7 @@ import { readStored, writeStored } from '../../utils/mobileStorage';
 import { countReports, getPendingSummary, listReports, listSales, saveReports } from '../../services/mobileApp.service';
 import { MobileBackupCard } from './MobileBackupCard';
 import { NavModeSetting } from '../layout/NavModeSetting';
+import { playFeedback, primeFeedback } from '../../utils/actionFeedback';
 import { FeedbackSoundSetting } from '../layout/FeedbackSoundSetting';
 import { exportName, unusedName } from '../../utils/exportName';
 import { EmptyState } from '../ui/EmptyState';
@@ -141,6 +142,7 @@ export default function WorkerMobilePortal() {
   const [notes, setNotes] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [importingReports, setImportingReports] = useState(false);
   const [createStoreOpen, setCreateStoreOpen] = useState(false);
   const [newStoreName, setNewStoreName] = useState('');
   const [newStoreAddress, setNewStoreAddress] = useState('');
@@ -379,9 +381,10 @@ export default function WorkerMobilePortal() {
   };
 
   const importReports = async (file: File | undefined) => {
-    if (!file) return;
+    if (!file || importingReports) return;
     setError(null);
     setNotice(null);
+    setImportingReports(true);
     try {
       const parsed: unknown = JSON.parse(await file.text());
       const imported = parseWorkerStoreReportExport(parsed, worker.id, assignedStoreIds);
@@ -393,10 +396,14 @@ export default function WorkerMobilePortal() {
         report,
       ));
       const next = [...byDayAndStore.values()];
-      if (!(await persistReports(next, imported))) return;
+      if (!(await persistReports(next, imported))) { playFeedback('error'); return; }
       setNotice(`${imported.length} informe(s) propios importados.`);
+      playFeedback('success');
     } catch (cause) {
       setError(`No se pudo importar el archivo: ${errorMessage(cause)}`);
+      playFeedback('error');
+    } finally {
+      setImportingReports(false);
     }
   };
 
@@ -825,10 +832,13 @@ export default function WorkerMobilePortal() {
               onAction={exportReports}
             />
             <label className="worker-portal-file">
-              <span>Importar mis informes</span>
+              <span>{importingReports ? 'Importando informes…' : 'Importar mis informes'}</span>
               <input
                 type="file"
                 accept=".json,application/json"
+                disabled={importingReports}
+                aria-busy={importingReports}
+                onClick={primeFeedback}
                 onChange={event => {
                   void importReports(event.currentTarget.files?.[0]);
                   event.currentTarget.value = '';

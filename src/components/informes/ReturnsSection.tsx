@@ -1,5 +1,7 @@
 import { playFeedback, primeFeedback } from '../../utils/actionFeedback';
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { ActionButton } from '../ui/ActionButton';
+import { ConfirmActionButton } from '../ui/ConfirmActionButton';
 import { EmptyState } from '../ui/EmptyState';
 import { Skeleton } from '../ui/Skeleton';
 import { errorMessage } from '../../utils/audit';
@@ -120,22 +122,29 @@ export function ReturnsSection({ worker, stores }: { worker: { id: string; name:
     }
   };
 
-  const remove = async (record: ReturnReportRecord) => {
-    if (!(await askConfirm(`¿Eliminar el informe de ${record.storeName}?`, 'Eliminar'))) return;
+  const remove = async (record: ReturnReportRecord): Promise<string | { message: string; failed: boolean }> => {
     try {
       await deleteReturnReport(record.id);
       await load();
-      setNotice('Informe eliminado.');
+      const message = `Informe de ${record.storeName} eliminado.`;
+      setNotice(`✓ ${message}`);
       setSelected(null);
       setView('list');
+      // El botón desaparece al volver a la lista: el sonido se da aquí.
+      playFeedback('success');
+      return message;
     } catch (cause) {
-      setError(errorMessage(cause));
+      const message = errorMessage(cause);
+      setError(message);
+      return { message, failed: true };
     }
   };
 
-  const share = async (record: ReturnReportRecord) => {
+  const share = async (record: ReturnReportRecord): Promise<string | { message: string; failed: boolean }> => {
     const result = await shareText('Informe de devolución', returnReportText(toExportReport(record), worker.name));
-    setNotice(result === 'shared' ? 'Informe compartido.' : result === 'copied' ? 'Texto copiado: pégalo en WhatsApp o correo.' : 'No se pudo compartir en este equipo.');
+    const message = result === 'shared' ? 'Informe compartido.' : result === 'copied' ? 'Texto copiado: pégalo en WhatsApp o correo.' : 'No se pudo compartir en este equipo.';
+    setNotice(result === 'failed' ? message : `✓ ${message}`);
+    return result === 'failed' ? { message, failed: true } : message;
   };
 
   if (!isMobileApp()) {
@@ -185,13 +194,20 @@ export function ReturnsSection({ worker, stores }: { worker: { id: string; name:
         {notice && <p className="informes-message" role="status">{notice}</p>}
         {error && <p className="informes-message informes-message--error" role="alert">{error}</p>}
         <div className="informes-actions">
-          <button type="button" className="informes-btn" onClick={() => void share(record)}>Compartir</button>
+          <ActionButton className="informes-btn" label="Compartir" pendingLabel="Compartiendo…" inlineMessage={false} onAction={() => share(record)} />
           {record.sentExportId ? (
             <p className="informes-hint">Ya llegó a la oficina, por eso no se puede editar ni eliminar.</p>
           ) : (
             <>
               <button type="button" className="informes-btn" onClick={() => startEdit(record)}>Editar</button>
-              <button type="button" className="informes-btn informes-btn--danger" onClick={() => void remove(record)}>Eliminar</button>
+              <ConfirmActionButton
+                className="informes-btn informes-btn--danger"
+                label="Eliminar"
+                pendingLabel="Eliminando…"
+                inlineMessage={false}
+                confirm={() => askConfirm(`¿Eliminar el informe de ${record.storeName}?`, 'Eliminar')}
+                onAction={() => remove(record)}
+              />
             </>
           )}
         </div>
