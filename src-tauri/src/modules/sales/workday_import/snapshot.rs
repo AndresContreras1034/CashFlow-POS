@@ -113,14 +113,14 @@ pub async fn inventory_snapshot(pool: &PgPool) -> Result<InventorySnapshot, sqlx
     // Sin presentaciones esta consulta devuelve exactamente lo mismo que antes.
     let products: Vec<SnapshotProduct> = sqlx::query_as(
         "SELECT barcode, name, stock, price FROM (
-             SELECT btrim(v.barcode) AS barcode,
+             SELECT COALESCE(NULLIF(btrim(v.barcode), ''), NULLIF(btrim(v.sku), ''), v.id::TEXT) AS barcode,
                     concat_ws(' · ', p.name, NULLIF(
                         (SELECT string_agg(value, ' ' ORDER BY key) FROM jsonb_each_text(v.attributes)),
                         '')) AS name,
                     v.stock, v.price
              FROM product_variants v
              JOIN products p ON p.id = v.product_id
-             WHERE v.is_active AND p.is_active AND NULLIF(btrim(v.barcode), '') IS NOT NULL
+             WHERE v.is_active AND p.is_active
              UNION ALL
              SELECT btrim(pr.barcode) AS barcode,
                     concat_ws(' · ', p.name, NULLIF(
@@ -140,13 +140,9 @@ pub async fn inventory_snapshot(pool: &PgPool) -> Result<InventorySnapshot, sqlx
     )
     .fetch_all(&mut *tx)
     .await?;
-    let skipped_without_barcode: i64 = sqlx::query_scalar(
-        "SELECT COUNT(*) FROM product_variants v
-         JOIN products p ON p.id = v.product_id
-         WHERE v.is_active AND p.is_active AND NULLIF(btrim(v.barcode), '') IS NULL",
-    )
-    .fetch_one(&mut *tx)
-    .await?;
+    // Ya no se excluye a nadie: sin código de barras se usa el SKU (o el id). Se conserva el
+    // campo, siempre en 0, para no romper el formato del archivo.
+    let skipped_without_barcode: i64 = 0;
     let route_stores: Vec<SnapshotStore> = sqlx::query_as(
         "SELECT c.id AS customer_id, a.worker_id, c.name, c.address, c.notes, c.phone,
                 COALESCE(c.latitude, l.latitude) AS latitude,
