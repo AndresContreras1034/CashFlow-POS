@@ -9,6 +9,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 use sqlx::{PgConnection, PgPool};
 
+use std::collections::HashMap;
+
+use super::link::{self, Claim, Link};
 use super::service::{self, SellerReport};
 use crate::errors::app_error::AppError;
 use crate::modules::audit::{
@@ -63,7 +66,7 @@ pub struct ItemQty {
     pub accepted_qty: i32,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Default, Deserialize)]
 pub struct ValidateDto {
     /// `accepted`, `adjusted` o `rejected`.
     pub decision: String,
@@ -72,6 +75,11 @@ pub struct ValidateDto {
     pub items: Vec<ItemQty>,
     pub note: Option<String>,
     pub performed_by: Option<String>,
+    /// «Aceptar sin venta»: permite aceptar mercancía de un informe cuya venta declarada no está
+    /// vinculada (`pending`/`mismatch`) o de una línea que no figura en la venta. Exige nota.
+    /// No levanta el tope por venta: lo vendido menos lo ya devuelto sigue mandando.
+    #[serde(default)]
+    pub accept_without_sale: bool,
 }
 
 fn clean_note(note: Option<String>) -> Result<Option<String>, AppError> {
@@ -89,6 +97,69 @@ fn clean_note(note: Option<String>) -> Result<Option<String>, AppError> {
 
 /// (id, product_id, name, quantity, variant_id, units_per) de una línea del informe.
 type ReturnLineRow = (i64, Option<String>, String, i32, Option<i32>, i32);
+
+/// Cabecera del informe que necesita la validación.
+#[derive(Debug, sqlx::FromRow)]
+struct ReportHead {
+    status: String,
+    validation_status: String,
+    worker_name: String,
+    store_name: String,
+    device_id: String,
+    store_id: Option<String>,
+    sale_link: String,
+    sale_id: Option<i32>,
+    sale_local_id: Option<i64>,
+    sale_created_at: Option<chrono::DateTime<chrono::Utc>>,
+    sale_total: Option<i64>,
+}
+
+/// Unidades base vendidas de un producto en una venta.
+async fn sold_base(conn: &mut PgConnection, sale_id: i32, variant_id: i32) -> Result<i64, AppError> {
+    Ok(sqlx::query_scalar(
+        "SELECT COALESCE(SUM(quantity), 0)::bigint FROM sale_items WHERE sale_id = $1 AND variant_id = $2",
+    )
+    .bind(sale_id)
+    .bind(variant_id)
+    .fetch_one(&mut *conn)
+    .await?)
+}
+
+/// Unidades base de un producto de esa venta que YA se dieron por devueltas: lo aceptado en
+/// otros informes vinculados a la misma venta + lo devuelto en dinero que no nace de un informe
+/// (las devoluciones de dinero de un informe no se cuentan dos veces: ya cuenta el informe).
+pub async fn already_returned(
+    conn: &mut PgConnection,
+    sale_id: i32,
+    variant_id: i32,
+    except_report: i64,
+) -> Result<i64, AppError> {
+    let from_reports: i64 = sqlx::query_scalar(
+        "SELECT COALESCE(SUM(i.accepted_qty::bigint * i.units_per), 0)::bigint
+           FROM seller_return_report_items i
+           JOIN seller_return_reports r ON r.id = i.report_pk
+          WHERE r.sale_id = $1 AND r.sale_link = 'linked' AND r.id <> $3
+            AND i.variant_id = $2 AND i.accepted_qty IS NOT NULL
+            AND r.validation_status IN ('accepted', 'adjusted')",
+    )
+    .bind(sale_id)
+    .bind(variant_id)
+    .bind(except_report)
+    .fetch_one(&mut *conn)
+    .await?;
+    let from_money: i64 = sqlx::query_scalar(
+        "SELECT COALESCE(SUM(ri.quantity), 0)::bigint
+           FROM sale_return_items ri JOIN sale_returns sr ON sr.id = ri.return_id
+          WHERE sr.sale_id = $1 AND sr.status = 'confirmed' AND ri.variant_id = $2
+            AND sr.source_report_id IS NULL
+            AND NOT EXISTS (SELECT 1 FROM seller_return_reports x WHERE x.sale_return_id = sr.id)",
+    )
+    .bind(sale_id)
+    .bind(variant_id)
+    .fetch_one(&mut *conn)
+    .await?;
+    Ok(from_reports + from_money)
+}
 
 pub async fn validate(pool: &PgPool, id: i64, dto: ValidateDto) -> Result<SellerReport, AppError> {
     if !matches!(dto.decision.as_str(), "accepted" | "adjusted" | "rejected") {
@@ -108,19 +179,47 @@ pub async fn validate(pool: &PgPool, id: i64, dto: ValidateDto) -> Result<Seller
         .unwrap_or_else(|| "administrador".to_string());
 
     let mut tx = pool.begin().await?;
-    let head: Option<(String, String, String, String)> = sqlx::query_as(
-        "SELECT status, validation_status, worker_name, store_name
+    let head: Option<ReportHead> = sqlx::query_as(
+        "SELECT status, validation_status, worker_name, store_name, device_id, store_id,
+                sale_link, sale_id, sale_local_id, sale_created_at, sale_total
            FROM seller_return_reports WHERE id = $1 FOR UPDATE",
     )
     .bind(id)
     .fetch_optional(&mut *tx)
     .await?;
-    let Some((status, validation_status, worker_name, store_name)) = head else {
+    let Some(mut head) = head else {
         return Err(AppError::not_found("El informe no existe"));
     };
-    if status != "pendiente" || validation_status != "por_validar" {
+    if head.status != "pendiente" || head.validation_status != "por_validar" {
         return Err(AppError::conflict("Este informe ya fue validado o atendido"));
     }
+    // Si la venta ya llegó, se vincula antes de decidir (también pasa al abrir la bandeja).
+    if let ("pending", Some(local)) = (head.sale_link.as_str(), head.sale_local_id) {
+        let found = link::resolve(
+            &mut tx,
+            &Claim {
+                device_id: &head.device_id,
+                store_id: head.store_id.as_deref(),
+                sale_local_id: local,
+                sale_created_at: head.sale_created_at,
+                sale_total: head.sale_total,
+            },
+        )
+        .await?;
+        if found != Link::Pending {
+            link::apply(&mut tx, id, found).await?;
+            let (state, sale): (String, Option<i32>) =
+                sqlx::query_as("SELECT sale_link, sale_id FROM seller_return_reports WHERE id = $1")
+                    .bind(id)
+                    .fetch_one(&mut *tx)
+                    .await?;
+            head.sale_link = state;
+            head.sale_id = sale;
+        }
+    }
+    let worker_name = head.worker_name.clone();
+    let store_name = head.store_name.clone();
+    let linked_sale = if head.sale_link == "linked" { head.sale_id } else { None };
 
     let lines: Vec<ReturnLineRow> = sqlx::query_as(
         "SELECT id, product_id, name, quantity, variant_id, units_per
@@ -167,14 +266,74 @@ pub async fn validate(pool: &PgPool, id: i64, dto: ValidateDto) -> Result<Seller
         dto.decision.as_str()
     };
 
-    // El stock vuelve solo si el producto existe en el inventario: sin equivalencia no se adivina.
-    let mut returned_units: i64 = 0;
-    let mut movements = Vec::new();
+    // A qué producto del PC corresponde cada línea (sin equivalencia no se repone nada).
+    let mut resolved_lines: Vec<Option<(i32, i32)>> = Vec::with_capacity(lines.len());
     for (line, qty) in lines.iter().zip(&accepted) {
         let mut resolved = line.4.map(|variant| (variant, line.5));
         if *qty > 0 && resolved.is_none() {
             resolved = resolve_variant(&mut tx, line.1.as_deref(), &line.2).await?;
         }
+        resolved_lines.push(resolved);
+    }
+
+    // Atribución a la venta: tope por venta y confirmaciones.
+    let wants_stock = accepted.iter().any(|a| *a > 0);
+    let declared_sale = head.sale_local_id.is_some();
+    let confirmed = dto.accept_without_sale && note.is_some();
+    let mut accepted_without_sale = false;
+    if wants_stock && declared_sale && linked_sale.is_none() {
+        if !confirmed {
+            return Err(AppError::validation(match head.sale_link.as_str() {
+                "mismatch" => "La venta que declaró el celular no coincide con la del PC. Vincúlala a la venta correcta o confirma «Aceptar sin venta» con una nota",
+                _ => "La venta que declaró el celular aún no está vinculada. Vincúlala, espera a que llegue o confirma «Aceptar sin venta» con una nota",
+            }));
+        }
+        accepted_without_sale = true;
+    }
+    let mut sold_by_line: Vec<Option<i32>> = vec![None; lines.len()];
+    if let Some(sale_id) = linked_sale {
+        // Total pedido por producto (dos líneas del mismo producto comparten el tope).
+        let mut requested: HashMap<i32, i64> = HashMap::new();
+        for (resolved, qty) in resolved_lines.iter().zip(&accepted) {
+            if let (Some((variant, per)), true) = (resolved, *qty > 0) {
+                *requested.entry(*variant).or_insert(0) += i64::from(*qty) * i64::from(*per);
+            }
+        }
+        for (index, (line, resolved)) in lines.iter().zip(&resolved_lines).enumerate() {
+            let Some((variant, per)) = resolved else { continue };
+            let sold = sold_base(&mut tx, sale_id, *variant).await?;
+            sold_by_line[index] = Some(i32::try_from(sold / i64::from((*per).max(1))).unwrap_or(i32::MAX));
+            let Some(want) = requested.get(variant).copied() else { continue };
+            if accepted[index] == 0 {
+                continue;
+            }
+            if sold == 0 {
+                if !confirmed {
+                    return Err(AppError::validation(&format!(
+                        "«{}» no figura en la venta atribuida: recházala o confirma «Aceptar sin venta» con una nota",
+                        line.2
+                    )));
+                }
+                accepted_without_sale = true;
+                continue;
+            }
+            let used = already_returned(&mut tx, sale_id, *variant, id).await?;
+            let left = (sold - used).max(0);
+            if want > left {
+                return Err(AppError::validation(&format!(
+                    "«{}» supera lo vendido de esa venta (quedan {})",
+                    line.2,
+                    left / i64::from((*per).max(1))
+                )));
+            }
+        }
+    }
+
+    // El stock vuelve solo si el producto existe en el inventario: sin equivalencia no se adivina.
+    let mut returned_units: i64 = 0;
+    let mut movements = Vec::new();
+    for (index, (line, qty)) in lines.iter().zip(&accepted).enumerate() {
+        let resolved = resolved_lines[index];
         if *qty > 0 {
             let Some((variant_id, units_per)) = resolved else {
                 return Err(AppError::validation(&format!(
@@ -205,13 +364,15 @@ pub async fn validate(pool: &PgPool, id: i64, dto: ValidateDto) -> Result<Seller
         }
         sqlx::query(
             "UPDATE seller_return_report_items
-                SET accepted_qty = $2, variant_id = COALESCE($3, variant_id), units_per = $4
+                SET accepted_qty = $2, variant_id = COALESCE($3, variant_id), units_per = $4,
+                    sold_qty = COALESCE($5, sold_qty)
               WHERE id = $1",
         )
         .bind(line.0)
         .bind(qty)
         .bind(resolved.map(|r| r.0))
         .bind(resolved.map_or(line.5, |r| r.1))
+        .bind(sold_by_line[index])
         .execute(&mut *tx)
         .await?;
     }
@@ -260,6 +421,9 @@ pub async fn validate(pool: &PgPool, id: i64, dto: ValidateDto) -> Result<Seller
                 "declared_units": declared,
                 "accepted_units": accepted_total,
                 "units_returned_to_stock": returned_units,
+                "sale_link": head.sale_link,
+                "sale_id": linked_sale,
+                "accepted_without_sale": accepted_without_sale,
                 "movements": movements,
                 "note": note,
             })),

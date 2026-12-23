@@ -51,3 +51,13 @@ describe('returnsToCsv', () => {
     expect(line).not.toContain(';197');
   });
 });
+
+describe('motivo «regret» de los informes del vendedor', () => {
+  it('tiene etiqueta en informes, pero no se ofrece como motivo de devolución de dinero', async () => {
+    const { SELLER_REASON_LABELS, REASON_CODES, sellerReasonLabel } = await import('./returns');
+    expect(SELLER_REASON_LABELS.regret).toBe('Se arrepintió');
+    expect(REASON_CODES).not.toContain('regret');
+    expect(sellerReasonLabel('damaged')).toBe('Producto dañado');
+    expect(sellerReasonLabel('algo_nuevo')).toBe('algo_nuevo');
+  });
+});

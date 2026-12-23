@@ -1,6 +1,7 @@
 use tauri::State;
 
 use super::service::{self, RejectedReport, ReportFilter, ReportList, ResolveDto, SellerReport};
+use super::money::{self, CandidateSale, MoneyReturnDto};
 use super::validation::{self, ReturnsSummary, SummaryFilter, ValidateDto};
 use crate::db::DbPool;
 
@@ -67,4 +68,70 @@ pub async fn seller_returns_summary(
     validation::summary(&pool, filter)
         .await
         .map_err(|e| e.to_string())
+}
+
+/// Vincula a mano un informe por validar con una venta del PC.
+#[tauri::command]
+pub async fn link_seller_return_report(
+    pool: State<'_, DbPool>,
+    id: i64,
+    sale_id: i32,
+    performed_by: Option<String>,
+) -> Result<SellerReport, String> {
+    let report = money::link_to_sale(&pool, id, sale_id, performed_by)
+        .await
+        .map_err(|e| e.to_string())?;
+    crate::modules::drive_sync::publish::publish_soon(&pool, "informe vinculado a una venta");
+    Ok(report)
+}
+
+/// Deja un informe «sin venta».
+#[tauri::command]
+pub async fn unlink_seller_return_report(
+    pool: State<'_, DbPool>,
+    id: i64,
+    performed_by: Option<String>,
+) -> Result<SellerReport, String> {
+    let report = money::unlink(&pool, id, performed_by)
+        .await
+        .map_err(|e| e.to_string())?;
+    crate::modules::drive_sync::publish::publish_soon(&pool, "informe sin venta");
+    Ok(report)
+}
+
+/// Ventas del vendedor que se pueden vincular a un informe.
+#[tauri::command]
+pub async fn search_sales_for_return_report(
+    pool: State<'_, DbPool>,
+    id: i64,
+    text: Option<String>,
+) -> Result<Vec<CandidateSale>, String> {
+    money::search_sales(&pool, id, text)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+/// Informes atribuidos a una venta (detalle de la venta).
+#[tauri::command]
+pub async fn list_seller_return_reports_for_sale(
+    pool: State<'_, DbPool>,
+    sale_id: i32,
+) -> Result<Vec<SellerReport>, String> {
+    service::list_for_sale(&pool, sale_id)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+/// Registra la devolución de dinero de un informe validado, sin volver a subir stock.
+#[tauri::command]
+pub async fn return_money_for_seller_report(
+    pool: State<'_, DbPool>,
+    id: i64,
+    dto: Option<MoneyReturnDto>,
+) -> Result<crate::modules::returns::models::ReturnDetail, String> {
+    let detail = money::return_money(&pool, id, dto.unwrap_or_default())
+        .await
+        .map_err(|e| e.to_string())?;
+    crate::modules::drive_sync::publish::publish_soon(&pool, "devolución de dinero registrada");
+    Ok(detail)
 }

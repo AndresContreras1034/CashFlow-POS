@@ -662,6 +662,11 @@ pub fn run() {
             list_rejected_seller_return_reports,
             resolve_seller_return_report,
             validate_seller_return_report,
+            link_seller_return_report,
+            unlink_seller_return_report,
+            search_sales_for_return_report,
+            list_seller_return_reports_for_sale,
+            return_money_for_seller_report,
             // =================================================
             // Fiados (lo que los clientes deben)
             // =================================================

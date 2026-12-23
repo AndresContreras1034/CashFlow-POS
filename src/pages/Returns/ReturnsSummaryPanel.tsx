@@ -10,9 +10,8 @@ import { errorMessage } from '../../utils/audit';
 import { todayInTimeZone } from '../../utils/debts';
 import { fileName } from '../../utils/fileNames';
 import { formatMoney } from '../../utils/format';
-import { REASON_LABELS } from '../../utils/returns';
+import { sellerReasonLabel } from '../../utils/returns';
 import { summaryToCsv } from '../../utils/sellerReports';
-import type { ReturnReason } from '../../types/returns';
 import './SellerReports.css';
 
 type Dimension = 'by_worker' | 'by_product' | 'by_reason';
@@ -24,7 +23,7 @@ const SECTIONS: { key: Dimension; title: string; column: string }[] = [
 ];
 
 const labelOf = (dimension: Dimension, row: ReturnsSummaryRow): string =>
-  dimension === 'by_reason' ? (REASON_LABELS[row.key as ReturnReason] ?? row.label) : row.label;
+  dimension === 'by_reason' ? (sellerReasonLabel(row.key) || row.label) : row.label;
 
 /** Informe de devoluciones que declaran los vendedores: pendientes de validar frente a validadas. */
 export function ReturnsSummaryPanel() {

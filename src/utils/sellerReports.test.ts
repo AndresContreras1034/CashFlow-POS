@@ -3,6 +3,9 @@ import type { SellerReport } from '../types/sellerReports';
 import {
   acceptedUnits,
   buildSuggestion,
+  canReturnMoney,
+  needsSaleConfirmation,
+  saleLabel,
   normalizeName,
   suggestedQuantity,
   summaryToCsv,
@@ -17,6 +20,9 @@ const report: SellerReport = {
   sale_return_id: null, handled_by: null, handled_at: null, handled_note: null,
   validation_status: 'por_validar', validated_by: null, validated_at: null, validation_note: null,
   stock_applied: false,
+  kind: 'return', sale_id: null, sale_number: null, sale_local_id: null, sale_invoice: null,
+  sale_created_at: null, sale_total: null, sale_link: 'none', linked_by: null, linked_at: null,
+  money_returned: false,
   items: [{ product_id: null, name: 'Gomitas 80 g', quantity: 3 }, { product_id: null, name: 'Chicle', quantity: 2 }],
 };
 
@@ -64,5 +70,41 @@ describe('validación de devoluciones', () => {
     const csv = summaryToCsv('Producto', [row], r => r.label);
     expect(csv.split('\n')[1].startsWith("'=cmd")).toBe(true);
     expect(csv.split('\n')[1]).toContain('200');
+  });
+});
+
+describe('atribución a una venta y arrepentimiento', () => {
+  it('«regret» se sugiere como «otro» con su nota, porque sale_returns no lo admite', () => {
+    const regret: SellerReport = { ...report, reason_code: 'regret', kind: 'regret', note: 'las gomitas' };
+    const suggestion = buildSuggestion(regret);
+    expect(suggestion.reason).toBe('other');
+    expect(suggestion.note).toBe('Se arrepintió: las gomitas');
+  });
+
+  it('muestra la venta atribuida: la del PC si está vinculada, si no la que declaró el celular', () => {
+    expect(saleLabel(report)).toBe('—');
+    expect(saleLabel({ ...report, sale_local_id: 118, sale_invoice: 'W1-118', sale_link: 'pending' })).toBe('W1-118');
+    expect(saleLabel({ ...report, sale_local_id: 118, sale_link: 'pending' })).toBe('Venta local 118');
+    expect(saleLabel({ ...report, sale_link: 'linked', sale_id: 7, sale_number: 'W1-118' })).toBe('W1-118');
+    expect(saleLabel({ ...report, sale_link: 'linked', sale_id: 7 })).toBe('Venta #7');
+  });
+
+  it('pide confirmar solo si declaró una venta que no está vinculada', () => {
+    expect(needsSaleConfirmation(report)).toBe(false);
+    expect(needsSaleConfirmation({ ...report, sale_local_id: 5, sale_link: 'pending' })).toBe(true);
+    expect(needsSaleConfirmation({ ...report, sale_local_id: 5, sale_link: 'mismatch' })).toBe(true);
+    expect(needsSaleConfirmation({ ...report, sale_local_id: 5, sale_link: 'linked' })).toBe(false);
+  });
+
+  it('la devolución de dinero exige informe validado, vinculado y sin otra hecha', () => {
+    const done: SellerReport = {
+      ...report, validation_status: 'accepted', sale_link: 'linked', sale_id: 7,
+      items: [{ product_id: null, name: 'G', quantity: 2, accepted_qty: 2 }],
+    };
+    expect(canReturnMoney(done)).toBe(true);
+    expect(canReturnMoney({ ...done, money_returned: true })).toBe(false);
+    expect(canReturnMoney({ ...done, sale_link: 'none' })).toBe(false);
+    expect(canReturnMoney({ ...done, validation_status: 'por_validar' })).toBe(false);
+    expect(canReturnMoney({ ...done, validation_status: 'rejected' })).toBe(false);
   });
 });
