@@ -52,6 +52,9 @@ fn input(variant_id: i32, name: &str, kind: &str, units: i32, rule: &str) -> Pre
         adjust_bps: 0,
         rounding_step: 1,
         manual_price: None,
+        // Los casos de 066 no piden código automático: se prueban aparte (074).
+        for_purchase: true,
+        for_sale: false,
         performed_by: None,
     }
 }
@@ -458,4 +461,213 @@ async fn a_variant_code_cannot_match_a_presentation_code(pool: PgPool) {
         .execute(&pool)
         .await
         .unwrap();
+}
+
+// ---------------------------------------------------------------------------
+// 074: casillas «se compra / se vende así», código automático y listado masivo.
+// ---------------------------------------------------------------------------
+
+#[sqlx::test(migrations = "./migrations")]
+async fn selling_without_a_code_gets_an_automatic_pr_code(pool: PgPool) {
+    let variant = seed(&pool, 100).await;
+    let mut caja = input(variant, "Caja x12", "caja", 12, "unidad");
+    caja.for_sale = true;
+    let saved = service::save(&pool, caja.clone()).await.unwrap();
+    assert_eq!(saved.barcode.as_deref(), Some(format!("PR{}", saved.id).as_str()));
+    assert!(saved.for_sale && saved.for_purchase);
+
+    // Dos presentaciones distintas reciben códigos distintos.
+    let mut media = input(variant, "Media caja", "media", 6, "unidad");
+    media.for_sale = true;
+    let media = service::save(&pool, media).await.unwrap();
+    assert_eq!(media.barcode.as_deref(), Some(format!("PR{}", media.id).as_str()));
+    assert_ne!(saved.barcode, media.barcode);
+
+    // Editar sin reescribir el código lo conserva (no se regenera ni se pierde).
+    let mut edit = caja.clone();
+    edit.id = Some(saved.id);
+    edit.name = "Caja de 12".into();
+    let edited = service::save(&pool, edit).await.unwrap();
+    assert_eq!(edited.barcode, saved.barcode);
+    assert_eq!(edited.name, "Caja de 12");
+
+    // Sin código manual y con la casilla apagada: no hay código, no se vende.
+    let mut only_buy = input(variant, "Paquete x4", "paquete", 4, "unidad");
+    only_buy.for_sale = false;
+    let only_buy = service::save(&pool, only_buy).await.unwrap();
+    assert_eq!(only_buy.barcode, None);
+    assert!(!only_buy.for_sale && only_buy.for_purchase);
+
+    // Encender «se vende» después genera el código sin tocar lo demás.
+    let mut turn_on = input(variant, "Paquete x4", "paquete", 4, "unidad");
+    turn_on.id = Some(only_buy.id);
+    turn_on.for_sale = true;
+    let turned = service::save(&pool, turn_on).await.unwrap();
+    assert_eq!(turned.barcode.as_deref(), Some(format!("PR{}", only_buy.id).as_str()));
+    assert!(turned.for_sale);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn a_manual_code_is_kept_and_the_checkboxes_round_trip(pool: PgPool) {
+    let variant = seed(&pool, 100).await;
+    let mut caja = input(variant, "Caja x12", "caja", 12, "unidad");
+    caja.barcode = Some("CAJA-12".into());
+    caja.for_sale = true;
+    caja.for_purchase = false;
+    let saved = service::save(&pool, caja).await.unwrap();
+    assert_eq!(saved.barcode.as_deref(), Some("CAJA-12"));
+    assert!(saved.for_sale && !saved.for_purchase);
+    let listed = service::list(&pool, variant).await.unwrap();
+    assert!(listed[0].for_sale && !listed[0].for_purchase);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn the_automatic_code_never_collides_with_a_product_code(pool: PgPool) {
+    let variant = seed(&pool, 100).await;
+    // La presentación sin vender sirve para conocer el id que tendría su código.
+    let draft = service::save(&pool, input(variant, "Caja x12", "caja", 12, "unidad"))
+        .await
+        .unwrap();
+    // Otro producto ya usa justo ese código como SKU.
+    sqlx::query(
+        "INSERT INTO product_variants (product_id, attributes, sku, price, stock)
+         SELECT product_id, '{\"t\":\"b\"}'::jsonb, $1, 100, 0 FROM product_variants WHERE id = $2",
+    )
+    .bind(format!("PR{}", draft.id))
+    .bind(variant)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let mut sell = input(variant, "Caja x12", "caja", 12, "unidad");
+    sell.id = Some(draft.id);
+    sell.for_sale = true;
+    let error = service::save(&pool, sell).await.unwrap_err().to_string();
+    assert!(error.contains("código"), "{error}");
+    // Nada quedó a medias.
+    let now = &service::list(&pool, variant).await.unwrap()[0];
+    assert_eq!((now.barcode.clone(), now.for_sale), (None, false));
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn duplicate_codes_are_rejected_even_for_automatic_ones(pool: PgPool) {
+    let variant = seed(&pool, 100).await;
+    let mut first = input(variant, "Caja x12", "caja", 12, "unidad");
+    first.for_sale = true;
+    let first = service::save(&pool, first).await.unwrap();
+    // Escribir a mano el código automático de otra presentación: rechazado.
+    let mut dup = input(variant, "Caja x24", "caja", 24, "unidad");
+    dup.for_sale = true;
+    dup.barcode = first.barcode.clone();
+    assert!(service::save(&pool, dup).await.is_err());
+    assert_eq!(count(&pool, "product_presentations").await, 1);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn a_box_always_declares_how_many_units_it_holds(pool: PgPool) {
+    let variant = seed(&pool, 10).await;
+    for units in [-5, 0, 1] {
+        let mut bad = input(variant, "Caja", "caja", units, "unidad");
+        bad.for_sale = true;
+        assert!(service::save(&pool, bad).await.is_err(), "units {units}");
+    }
+    // Y la base lo exige por si alguien se salta el servicio.
+    let raw = sqlx::query(
+        "INSERT INTO product_presentations (variant_id, name, kind, units, price)
+         VALUES ($1, 'Caja', 'caja', 1, 100)",
+    )
+    .bind(variant)
+    .execute(&pool)
+    .await;
+    assert!(raw.is_err());
+    let raw = sqlx::query(
+        "INSERT INTO product_presentations (variant_id, name, kind, units, price)
+         VALUES ($1, 'Caja', 'caja', NULL, 100)",
+    )
+    .bind(variant)
+    .execute(&pool)
+    .await;
+    assert!(raw.is_err());
+    assert_eq!(count(&pool, "product_presentations").await, 0);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn the_database_refuses_a_sellable_presentation_without_code(pool: PgPool) {
+    let variant = seed(&pool, 10).await;
+    let raw = sqlx::query(
+        "INSERT INTO product_presentations (variant_id, name, kind, units, price, for_sale)
+         VALUES ($1, 'Caja', 'caja', 12, 100, TRUE)",
+    )
+    .bind(variant)
+    .execute(&pool)
+    .await
+    .unwrap_err();
+    assert!(raw.to_string().contains("ck_presentation_sale_needs_code"), "{raw}");
+    // Sin código y sin venta sí cabe (solo se compra).
+    sqlx::query(
+        "INSERT INTO product_presentations (variant_id, name, kind, units, price, for_sale)
+         VALUES ($1, 'Caja', 'caja', 12, 100, FALSE)",
+    )
+    .bind(variant)
+    .execute(&pool)
+    .await
+    .unwrap();
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn list_for_variants_returns_active_presentations_in_one_query(pool: PgPool) {
+    let first = seed(&pool, 100).await;
+    let second: i32 = sqlx::query_scalar(
+        "INSERT INTO product_variants (product_id, attributes, barcode, price, stock)
+         SELECT product_id, '{\"t\":\"x\"}'::jsonb, '7700000000999', 900, 5
+         FROM product_variants WHERE id = $1 RETURNING id",
+    )
+    .bind(first)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let third = {
+        // Variante sin presentaciones.
+        sqlx::query_scalar::<_, i32>(
+            "INSERT INTO product_variants (product_id, attributes, barcode, price, stock)
+             SELECT product_id, '{\"t\":\"y\"}'::jsonb, '7700000000998', 900, 5
+             FROM product_variants WHERE id = $1 RETURNING id",
+        )
+        .bind(first)
+        .fetch_one(&pool)
+        .await
+        .unwrap()
+    };
+    let (caja, media) = box_and_half(&pool, first).await;
+    let mut other = input(second, "Caja x24", "caja", 24, "unidad");
+    other.for_purchase = false;
+    let other = service::save(&pool, other).await.unwrap();
+
+    let all = service::list_for_variants(&pool, vec![first, second, third]).await.unwrap();
+    assert_eq!(all.len(), 3);
+    let ids = |v: i32| all.iter().filter(|p| p.variant_id == v).map(|p| p.id).collect::<Vec<_>>();
+    assert_eq!(ids(first), vec![caja, media]); // unidades de mayor a menor
+    assert_eq!(ids(second), vec![other.id]);
+    assert!(ids(third).is_empty());
+    let summary = all.iter().find(|p| p.id == other.id).unwrap();
+    assert_eq!((summary.units, summary.for_purchase, summary.for_sale), (24, false, false));
+
+    // Las inactivas no salen; una lista vacía no consulta nada.
+    service::set_active(&pool, media, false, None).await.unwrap();
+    let after = service::list_for_variants(&pool, vec![first]).await.unwrap();
+    assert_eq!(after.iter().map(|p| p.id).collect::<Vec<_>>(), vec![caja]);
+    assert!(service::list_for_variants(&pool, vec![]).await.unwrap().is_empty());
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn units_stay_locked_after_publishing_with_an_automatic_code(pool: PgPool) {
+    let variant = seed(&pool, 100).await;
+    let mut caja = input(variant, "Caja x12", "caja", 12, "unidad");
+    caja.for_sale = true;
+    let saved = service::save(&pool, caja.clone()).await.unwrap();
+    // El código ya viajó en un inventario enviado al celular.
+    inventory_snapshot(&pool).await.unwrap();
+    let mut change = caja;
+    change.id = Some(saved.id);
+    change.units = 24;
+    assert!(service::save(&pool, change).await.is_err());
 }

@@ -1,7 +1,7 @@
 use tauri::State;
 
 use super::dto::PresentationInput;
-use super::models::{Presentation, PresentationPreview, PriceChange};
+use super::models::{Presentation, PresentationPreview, PresentationSummary, PriceChange};
 use super::service;
 use crate::db::DbPool;
 use crate::modules::drive_sync::publish::publish_soon;
@@ -20,6 +20,16 @@ pub async fn list_presentations(
     variant_id: i32,
 ) -> Result<Vec<Presentation>, String> {
     service::list(&pool, variant_id)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn list_presentations_for_variants(
+    pool: State<'_, DbPool>,
+    variant_ids: Vec<i32>,
+) -> Result<Vec<PresentationSummary>, String> {
+    service::list_for_variants(&pool, variant_ids)
         .await
         .map_err(|e| e.to_string())
 }
