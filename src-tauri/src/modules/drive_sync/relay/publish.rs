@@ -13,7 +13,7 @@
 
 use std::collections::HashMap;
 
-use serde_json::json;
+use serde_json::{json, Value};
 use sqlx::PgPool;
 
 use super::client::RelayError;
@@ -31,6 +31,37 @@ use crate::modules::drive_sync::transport::blocking;
 pub const MAX_BODY_BYTES: usize = 1_048_576;
 /// ¿Cifrar los mensajes hacia el celular cuando tiene clave? Apagado: el celular pide `encrypted:false`.
 pub const ENCRYPT_DOWN: bool = false;
+
+/// COALESCER (R-05/P3): separación mínima entre dos publicaciones del MISMO tipo al MISMO celular.
+/// Cada publicación crea un mensaje `down` que cuenta contra los `MAX_DOWN_PER_DAY` (200) del relé
+/// aunque el siguiente lo reemplace (contrato 1.3-a). Un cambio que llega durante la espera no se
+/// pierde: queda pendiente y sale en la siguiente ventana (siempre el ÚLTIMO estado).
+pub const MIN_GAP_SECS: i64 = 3 * 60;
+/// Solo se publica a celulares «activos»: los que hablaron con el relé en los últimos N días.
+pub const ACTIVE_DAYS: i64 = 14;
+/// Presupuesto propio de mensajes `down` por celular en 24 h, por debajo del tope de 200 del relé
+/// (deja margen para avisos y para otro PC/reinicio).
+pub const DOWN_SOFT_CAP: usize = 150;
+
+/// ¿Sincronizó el celular hace menos de `days` días? Sin dato (`last_seen_at` nulo, p. ej. recién
+/// vinculado) se usa su alta; sin ninguno de los dos se considera activo (no se le niega su configuración).
+pub fn is_active(device: &DeviceInfo, now_ts: i64, days: i64) -> bool {
+    let seen = device.last_seen_at.filter(|t| *t > 0).or(device.enrolled_at.filter(|t| *t > 0));
+    seen.is_none_or(|at| now_ts - at <= days * 86_400)
+}
+
+/// Hora «redondeada» a la ventana: el mismo contenido enviado dos veces dentro de la misma ventana
+/// (reintento tras un fallo de red) lleva el mismo `export_id` y el relé lo trata como duplicado.
+pub fn window_start(now_ts: i64) -> i64 {
+    now_ts - now_ts.rem_euclid(MIN_GAP_SECS)
+}
+
+/// Sufijo del `export_id` con la «vida» de la base del relé: tras una restauración o un reinicio
+/// (época nueva) el mismo contenido es otro mensaje y no choca con uno de la época anterior.
+pub fn epoch_tag(epoch: Option<&str>) -> String {
+    let clean: String = epoch.unwrap_or_default().chars().filter(|c| c.is_ascii_alphanumeric()).collect();
+    if clean.is_empty() { String::new() } else { format!("-{}", &clean[clean.len().saturating_sub(8)..]) }
+}
 
 /// Qué mensaje del relé corresponde a un archivo publicado en Drive.
 #[derive(Debug, PartialEq, Eq)]
@@ -106,10 +137,14 @@ pub async fn publish(pool: &PgPool, store: &dyn SecretStore, outputs: &[Output],
         let session = session.clone();
         blocking(move || Ok(fetch_devices(&session.client)?)).await?
     };
-    let rows: Vec<(String, String)> = sqlx::query_as("SELECT target, sha256 FROM drive_publish_targets WHERE target LIKE 'relay:%'")
-        .fetch_all(pool)
-        .await?;
-    let known: HashMap<String, String> = rows.into_iter().collect();
+    let rows: Vec<(String, String, i64)> = sqlx::query_as(
+        "SELECT target, sha256, EXTRACT(EPOCH FROM published_at)::BIGINT FROM drive_publish_targets WHERE target LIKE 'relay:%'",
+    )
+    .fetch_all(pool)
+    .await?;
+    let known: HashMap<String, (String, i64)> = rows.into_iter().map(|(t, h, at)| (t, (h, at))).collect();
+    let epoch_tag = epoch_tag(session.client.runtime().lock().unwrap_or_else(|p| p.into_inner()).store.as_ref().map(|s| s.epoch.as_str()));
+    let mut planned_per_device: HashMap<String, usize> = HashMap::new();
 
     let mut jobs: Vec<Job> = Vec::new();
     for output in outputs {
@@ -119,10 +154,35 @@ pub async fn publish(pool: &PgPool, store: &dyn SecretStore, outputs: &[Output],
             if folder_for(device.worker_ref.as_deref(), &device.device_id) != plan.folder {
                 continue;
             }
-            if known.get(&target_key(&device.device_id, plan.tag)) == Some(&output.hash) {
+            let previous = known.get(&target_key(&device.device_id, plan.tag));
+            if previous.is_some_and(|(hash, _)| *hash == output.hash) {
                 report.unchanged += 1;
                 continue;
             }
+            // Solo a celulares activos: uno que lleva semanas sin conectarse no gasta mensajes `down`.
+            // Cuando vuelva, su huella sigue distinta y recibe el último estado en la siguiente publicación.
+            if !is_active(device, now_ts, ACTIVE_DAYS) {
+                tracing::debug!(device = %device.device_id, "Relé: celular inactivo, no se le publica");
+                continue;
+            }
+            // Ventana de coalescencia por celular y tipo, y presupuesto diario de mensajes `down`.
+            let wait = {
+                let since_last = previous.map_or(i64::MAX, |(_, at)| now_ts - *at);
+                let mut wait = if since_last < MIN_GAP_SECS { MIN_GAP_SECS - since_last.max(0) } else { 0 };
+                let mut rt = session.client.runtime().lock().unwrap_or_else(|p| p.into_inner());
+                let used = rt.down_in_last_day(&device.device_id, now_ts) + planned_per_device.get(&device.device_id).copied().unwrap_or(0);
+                if used >= DOWN_SOFT_CAP {
+                    wait = wait.max(rt.down_frees_in(&device.device_id, now_ts).max(MIN_GAP_SECS));
+                }
+                wait
+            };
+            if wait > 0 {
+                report.deferred += 1;
+                let wait = wait as u64;
+                report.retry_in_secs = Some(report.retry_in_secs.map_or(wait, |known| known.min(wait)));
+                continue;
+            }
+            *planned_per_device.entry(device.device_id.clone()).or_default() += 1;
             let label = format!("{} → {}", plan.tag, device.name);
             if text.len() > max_body {
                 report.errors.push(format!("{label}: supera el tope de {max_body} bytes del relé"));
@@ -133,7 +193,7 @@ pub async fn publish(pool: &PgPool, store: &dyn SecretStore, outputs: &[Output],
                 tracing::warn!("{warning}");
                 report.warnings.push(warning);
             }
-            let id = export_id(plan.tag, &output.hash, now_ts);
+            let id = format!("{}{epoch_tag}", export_id(plan.tag, &output.hash, window_start(now_ts)));
             match body_for(device, plan.kind, &id, &text) {
                 Ok((encrypted, body)) => jobs.push(Job {
                     device: device.clone(),
@@ -153,7 +213,7 @@ pub async fn publish(pool: &PgPool, store: &dyn SecretStore, outputs: &[Output],
         return Ok(report);
     }
 
-    let results: Vec<(Job, Result<(), RelayError>)> = {
+    let results: Vec<(Job, Result<u64, RelayError>)> = {
         let session = session.clone();
         blocking(move || {
             let mut out = Vec::new();
@@ -171,7 +231,11 @@ pub async fn publish(pool: &PgPool, store: &dyn SecretStore, outputs: &[Output],
                 })
                 .to_string();
                 let target = format!("/v1/config/{}", job.device.device_id);
-                let result = session.client.call("PUT", &target, Some(body.as_bytes()), ReqKind::Other).map(|_| ());
+                // 1.3: `replaced` = cuántos `down` anteriores del mismo tipo reemplazó (ausente en un relé 1.2).
+                let result = session
+                    .client
+                    .call("PUT", &target, Some(body.as_bytes()), ReqKind::Other)
+                    .map(|reply| reply.json.get("replaced").and_then(Value::as_u64).unwrap_or(0));
                 // Si el relé está caído o en pausa, no se insiste con el resto.
                 stop = matches!(&result, Err(e) if e.is_outage() || matches!(e, RelayError::Refused(_)));
                 out.push((job, result));
@@ -183,15 +247,20 @@ pub async fn publish(pool: &PgPool, store: &dyn SecretStore, outputs: &[Output],
 
     for (job, result) in results {
         match result {
-            Ok(()) => {
+            Ok(replaced) => {
+                if replaced > 0 {
+                    tracing::debug!(device = %job.device.device_id, replaced, "Relé: el mensaje reemplazó a uno anterior sin confirmar");
+                }
+                session.client.runtime().lock().unwrap_or_else(|p| p.into_inner()).note_down(&job.device.device_id, now_ts);
                 sqlx::query(
-                    "INSERT INTO drive_publish_targets (target, sha256, relative_path) VALUES ($1, $2, $3)
+                    "INSERT INTO drive_publish_targets (target, sha256, relative_path, published_at) VALUES ($1, $2, $3, to_timestamp($4::BIGINT::DOUBLE PRECISION))
                      ON CONFLICT (target) DO UPDATE
-                     SET sha256 = EXCLUDED.sha256, relative_path = EXCLUDED.relative_path, published_at = NOW()",
+                     SET sha256 = EXCLUDED.sha256, relative_path = EXCLUDED.relative_path, published_at = EXCLUDED.published_at",
                 )
                 .bind(target_key(&job.device.device_id, job.plan_tag))
                 .bind(&job.hash)
                 .bind(&job.export_id)
+                .bind(now_ts)
                 .execute(pool)
                 .await?;
                 report.published.push(job.label);

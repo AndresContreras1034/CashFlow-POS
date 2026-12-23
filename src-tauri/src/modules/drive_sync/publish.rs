@@ -60,17 +60,28 @@ pub struct PublishReport {
     /// Avisos que no impiden publicar (H-09/R-03: un archivo llegó al 70 % del tope del relé).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub warnings: Vec<String>,
+    /// Relé: envíos que esperan la ventana de coalescencia (o el presupuesto diario); salen solos después.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub deferred: usize,
+    /// Segundos hasta que el primero de los envíos en espera puede salir.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub retry_in_secs: Option<u64>,
+}
+
+fn is_zero(n: &usize) -> bool {
+    *n == 0
 }
 
 impl PublishReport {
     pub fn summary(&self) -> String {
         format!(
-            "{} publicado(s), {} sin cambios, {} archivado(s){}{}",
+            "{} publicado(s), {} sin cambios, {} archivado(s){}{}{}",
             self.published.len(),
             self.unchanged,
             self.archived,
             if self.errors.is_empty() { String::new() } else { format!(", {} con error", self.errors.len()) },
-            if self.warnings.is_empty() { String::new() } else { format!(", {} aviso(s)", self.warnings.len()) }
+            if self.warnings.is_empty() { String::new() } else { format!(", {} aviso(s)", self.warnings.len()) },
+            if self.deferred == 0 { String::new() } else { format!(", {} en espera de su ventana", self.deferred) }
         )
     }
 }
@@ -441,12 +452,16 @@ pub async fn publish_all(pool: &PgPool, reason: &str) -> Result<PublishReport, A
                 Ok(done) => {
                     report.published.extend(done.published);
                     report.unchanged += done.unchanged;
+                    report.warnings.extend(done.warnings);
+                    report.deferred += done.deferred;
+                    report.retry_in_secs = [report.retry_in_secs, done.retry_in_secs].into_iter().flatten().min();
                     report.errors.extend(done.errors.into_iter().map(|e| format!("Relé: {e}")));
                 }
                 Err(e) => report.errors.push(format!("Relé: {e}")),
             }
         }
-        if !report.errors.is_empty() {
+        // Lo que espera su ventana de coalescencia queda pendiente: el ciclo de fondo lo publica solo.
+        if !report.errors.is_empty() || report.deferred > 0 {
             set_pending(pool, true).await;
         }
         // Los IDs que chocan son un problema de datos, no transitorio: se avisa, sin reintentar.
@@ -632,8 +647,11 @@ pub fn spawn(pool: PgPool) {
                 let reason = publish_reason(daily, daily_due(now, &time, last), pending);
                 if let (false, Some(reason)) = (waiting, reason) {
                     // Solo cuenta como hecha si salió bien; si no, se reintenta.
-                    if published_ok(&publish_all(&pool, reason).await) {
-                        retry_after = None;
+                    let result = publish_all(&pool, reason).await;
+                    let wait_window = result.as_ref().ok().and_then(|r| r.retry_in_secs.filter(|_| r.deferred > 0));
+                    if published_ok(&result) {
+                        // Nada falló: si algo espera su ventana de coalescencia, se vuelve a mirar cuando termine.
+                        retry_after = wait_window.map(|secs| std::time::Instant::now() + std::time::Duration::from_secs(secs + 2));
                         if reason == "hora diaria" {
                             let _ = sqlx::query("UPDATE drive_sync_settings SET last_daily_on = $1 WHERE id = 1")
                                 .bind(now.date())
