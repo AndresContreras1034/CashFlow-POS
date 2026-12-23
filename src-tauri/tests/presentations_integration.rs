@@ -62,10 +62,13 @@ fn input(variant_id: i32, name: &str, kind: &str, units: i32, rule: &str) -> Pre
 async fn box_and_half(pool: &PgPool, variant_id: i32) -> (i32, i32) {
     let mut caja = input(variant_id, "Caja x12", "caja", 12, "unidad");
     caja.barcode = Some("CAJA-12".into());
+    // Desde el paso 3 el snapshot solo ofrece al celular lo que se vende.
+    caja.for_sale = true;
     let caja = service::save(pool, caja).await.unwrap();
     let mut media = input(variant_id, "Media caja", "media", 6, "caja");
     media.reference_id = Some(caja.id);
     media.barcode = Some("MEDIA-6".into());
+    media.for_sale = true;
     let media = service::save(pool, media).await.unwrap();
     (caja.id, media.id)
 }
@@ -339,6 +342,7 @@ fn edit(id: i32, variant_id: i32, units: i32) -> PresentationInput {
     let mut dto = input(variant_id, "Caja", "caja", units, "manual");
     dto.id = Some(id);
     dto.barcode = Some("CAJA-ED".into());
+    dto.for_sale = true;
     dto.manual_price = Some(2_400_000);
     dto
 }
@@ -349,6 +353,7 @@ async fn units_cannot_change_once_the_presentation_was_published_or_sold(pool: P
     let variant = seed(&pool, 1000).await;
     let mut caja = input(variant, "Caja", "caja", 12, "manual");
     caja.barcode = Some("CAJA-ED".into());
+    caja.for_sale = true; // solo lo que se vende viaja al celular (paso 3)
     caja.manual_price = Some(2_400_000);
     let caja = service::save(&pool, caja).await.unwrap();
 
