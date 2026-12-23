@@ -269,6 +269,8 @@ export interface SyncState {
   lastInventoryAppliedAt: string | null;
   /** Fecha («generated_on») que trae ese inventario. */
   lastInventoryGeneratedOn: string | null;
+  /** Cuántos productos traía ese inventario (null = no se sabe; 0 = llegó vacío). */
+  lastInventoryProducts?: number | null;
   /** Por qué falló la última bajada (null si salió bien). */
   lastDownloadError: string | null;
   /** Jornadas sin confirmar que el PC apartó, con su motivo. */
@@ -384,7 +386,7 @@ export interface PullDeps {
   /** Nombre del último inventario aplicado: uno anterior no lo pisa. */
   lastInventoryName?(): string | null;
   currentSnapshotId(): Promise<string | undefined>;
-  applyInventory(raw: unknown): Promise<{ generatedOn: string; updated: number }>;
+  applyInventory(raw: unknown): Promise<{ generatedOn: string; updated: number; received?: number }>;
   /** Recibe el texto de un Configuracion_*.json; lo valida y lo guarda solo si es de este vendedor (devuelve true). */
   applySetup(text: string): boolean;
   /**
@@ -400,6 +402,8 @@ export interface PullResult {
   inventoryName?: string;
   inventoryKey?: string;
   generatedOn?: string;
+  /** Productos que traía el inventario aplicado (0 = llegó vacío). */
+  inventoryProducts?: number;
   setup: 'applied' | 'missing' | 'error';
   /** Agenda semanal del trabajador. Aparte de `errors`: una agenda dañada no es una falla de la sincronización. */
   agenda?: 'applied' | 'unchanged' | 'missing' | 'error';
@@ -456,7 +460,9 @@ export async function pullFromFolder(folder: SyncFolder, deps: PullDeps): Promis
         if (older || (sameFile && sameSnapshot)) {
           result.inventory = 'unchanged';
         } else {
-          result.generatedOn = (await deps.applyInventory(raw)).generatedOn;
+          const applied = await deps.applyInventory(raw);
+          result.generatedOn = applied.generatedOn;
+          result.inventoryProducts = applied.received ?? applied.updated;
           result.inventory = 'applied';
         }
       }

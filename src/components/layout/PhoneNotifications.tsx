@@ -1,8 +1,12 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   lastSeenAt, listNotifications, markSeen, NOTIFICATIONS_CHANGED, testNotification, type PhoneNotification,
 } from '../../utils/notifications';
 import './PhoneNotifications.css';
+
+/** Un clic/toque cuenta como «fuera» si no cae dentro de ninguna de las zonas (panel, campana). */
+export const isOutside = (target: Node | null, zones: ({ contains(node: Node): boolean } | null)[]): boolean =>
+  target !== null && !zones.some(zone => zone?.contains(target));
 
 const when = (at: number) => new Date(at).toLocaleString('es-CO', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
 
@@ -18,6 +22,8 @@ export function PhoneNotifications() {
     return () => window.removeEventListener(NOTIFICATIONS_CHANGED, load);
   }, []);
 
+  const bellRef = useRef<HTMLButtonElement>(null);
+  const panelRef = useRef<HTMLElement>(null);
   const unread = items.filter(item => item.at > seen).length;
   const close = () => {
     const newest = items[0]?.at ?? seen;
@@ -25,10 +31,28 @@ export function PhoneNotifications() {
     setSeen(newest);
     setOpen(false);
   };
+  const closeRef = useRef(close);
+  closeRef.current = close;
+
+  // Clic o toque fuera del panel (y fuera de la campana, que ya alterna) o tecla Escape lo cierran.
+  useEffect(() => {
+    if (!open) return undefined;
+    const onPointer = (event: Event) => {
+      if (isOutside(event.target as Node | null, [panelRef.current, bellRef.current])) closeRef.current();
+    };
+    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') closeRef.current(); };
+    document.addEventListener('pointerdown', onPointer);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('pointerdown', onPointer);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [open]);
 
   return (
     <>
       <button
+        ref={bellRef}
         type="button"
         className="phone-bell"
         aria-label={unread > 0 ? `Notificaciones, ${unread} sin ver` : 'Notificaciones'}
@@ -41,7 +65,7 @@ export function PhoneNotifications() {
         {unread > 0 && <b>{unread > 9 ? '9+' : unread}</b>}
       </button>
       {open && (
-        <section className="phone-notifications" aria-label="Notificaciones">
+        <section ref={panelRef} className="phone-notifications" aria-label="Notificaciones">
           <header>
             <strong>Notificaciones</strong>
             <button type="button" onClick={close}>Cerrar</button>

@@ -153,6 +153,12 @@ export function SyncFolderCard({ version }: { version?: unknown }) {
               ? <>{state.lastInventoryName} · aplicado {when(state.lastInventoryAppliedAt)}{state.lastInventoryGeneratedOn ? ` · del ${state.lastInventoryGeneratedOn}` : ''}</>
               : 'ninguno todavía'}
           </li>
+          {state.lastInventoryProducts != null && state.lastInventoryProducts > 0 && (
+            <li>Productos recibidos: {state.lastInventoryProducts}</li>
+          )}
+          {state.lastInventoryProducts === 0 && (
+            <li role="alert">El inventario llegó vacío (0 productos): no hay nada para vender. Pide al administrador que publique el inventario desde el PC.</li>
+          )}
           {state.lastDownloadError && <li role="alert">No se pudo bajar el inventario: {state.lastDownloadError}</li>}
           <li>Pendientes por subir: {pending}</li>
           {upload && <li role="status">{upload.text}</li>}
@@ -190,12 +196,14 @@ export function SyncFolderCard({ version }: { version?: unknown }) {
               const { upload: up, download: down, others } = await syncCycle(true);
               const sent = up?.uploaded.length ?? 0;
               const inventory = {
-                applied: ` Inventario nuevo aplicado (${down?.inventoryName}).`,
+                applied: down?.inventoryProducts === 0
+                  ? ` ATENCIÓN: el inventario llegó vacío (0 productos). Pide al administrador que lo publique de nuevo.`
+                  : ` Inventario nuevo aplicado (${down?.inventoryName}${down?.inventoryProducts == null ? '' : `, ${down.inventoryProducts} producto(s)`}).`,
                 unchanged: ' El inventario ya era el más reciente de la carpeta.',
                 missing: ' No hay inventario publicado en la carpeta.',
                 error: ' No se pudo bajar el inventario (ver el aviso).',
               }[down?.inventory ?? 'missing'];
-              return `Sincronizado: ${sent} archivo(s) guardado(s) en Drive; llegarán al PC cuando Drive los suba.${inventory}${others ? ` Se restaron las ventas de ${others} vendedor(es) más.` : ''}`;
+              return `${down?.inventory === 'applied' && down.inventoryProducts === 0 ? 'Sincronizado, pero SIN productos' : 'Sincronizado'}: ${sent} archivo(s) guardado(s) en Drive; llegarán al PC cuando Drive los suba.${inventory}${others ? ` Se restaron las ventas de ${others} vendedor(es) más.` : ''}`;
             })}
           >
             Sincronizar ahora

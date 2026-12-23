@@ -18,6 +18,16 @@ describe('syncStatus', () => {
   it('PC que no lo reconoce', () => expect(syncStatus({ ...base, notOnPc: true }, env).tone).toBe('bad'));
   it('inventario viejo', () =>
     expect(syncStatus({ ...base, lastInventoryGeneratedOn: '2026-12-18' }, env).text).toBe('Sincronizado · inventario del 18/12'));
+  it('inventario vacío: aviso claro, no «Sincronizado»', () => {
+    const status = syncStatus({ ...base, lastInventoryProducts: 0 }, env);
+    expect(status.tone).toBe('warn');
+    expect(status.text).not.toMatch(/^Sincronizado/);
+    expect(status.text).toMatch(/vac[ií]o/i);
+  });
+  it('inventario con productos sigue «Sincronizado»', () =>
+    expect(syncStatus({ ...base, lastInventoryProducts: 12 }, env).tone).toBe('ok'));
+  it('un error de red pesa más que el inventario vacío', () =>
+    expect(syncStatus({ ...base, lastInventoryProducts: 0, lastDownloadError: 'sin red' }, env).tone).toBe('bad'));
   it('hace rato que no revisa', () =>
     expect(syncStatus({ ...base, lastSyncOkAt: '2026-12-21T10:00:00' }, env).text).toBe('Última revisión: hace 2 h'));
 });
