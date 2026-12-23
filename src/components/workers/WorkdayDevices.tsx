@@ -1,3 +1,5 @@
+import { ActionStatus } from '../ui/ActionButton';
+import { useAction } from '../../hooks/useAction';
 import { useCallback, useEffect, useState } from 'react';
 import {
   getWorkdaySyncPolicy, listWorkdayDevices, revokeWorkdayDevice, setWorkdaySyncPolicy,
@@ -16,6 +18,7 @@ export function WorkdayDevices({ version }: { version: number }) {
   const [problem, setProblem] = useState<string | null>(null);
   const [confirmRevoke, setConfirmRevoke] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const act = useAction();
 
   const load = useCallback(async () => {
     try {
@@ -30,13 +33,14 @@ export function WorkdayDevices({ version }: { version: number }) {
 
   useEffect(() => { void load(); }, [load, version]);
 
-  const run = async (action: () => Promise<unknown>) => {
+  const run = async (action: () => Promise<unknown>, done: string, failure: string) => {
     setBusy(true);
     try {
-      await action();
-      await load();
-    } catch (cause) {
-      setProblem(text(cause));
+      await act.run(async () => {
+        await action();
+        await load();
+        return done;
+      }, { errorPrefix: failure });
     } finally {
       setBusy(false);
     }
@@ -53,13 +57,14 @@ export function WorkdayDevices({ version }: { version: number }) {
         </div>
       </header>
       {problem && <p className="sync-error" role="alert">{problem}</p>}
+      <ActionStatus state={act.state} message={act.message} banner />
       {policy && (
         <label className="sync-policy">
           <input
             type="checkbox"
             checked={policy.require_signature}
             disabled={busy}
-            onChange={event => void run(() => setWorkdaySyncPolicy(event.target.checked))}
+            onChange={event => void run(() => setWorkdaySyncPolicy(event.target.checked), event.target.checked ? 'Ahora se exige firma en todas las jornadas' : 'Ya no se exige firma', 'No se pudo guardar')}
           />
           <span>
             <strong>Exigir firma en todas las jornadas</strong>
@@ -96,12 +101,13 @@ export function WorkdayDevices({ version }: { version: number }) {
                     type="button"
                     className="workers-button workers-button--primary"
                     disabled={busy}
+                    aria-busy={busy}
                     onClick={() => void run(async () => {
                       await revokeWorkdayDevice(device.device_id);
                       setConfirmRevoke(null);
-                    })}
+                    }, `Celular ${device.label ?? device.device_id} revocado`, 'No se pudo revocar')}
                   >
-                    Sí, revocar
+                    {busy ? 'Revocando…' : 'Sí, revocar'}
                   </button>
                 </div>
               ) : (

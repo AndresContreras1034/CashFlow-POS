@@ -93,6 +93,9 @@ export const describePublish = (report: PublishReport): string => {
 
 export const isValidPublishTime = (time: string): boolean => /^([01]\d|2[0-3]):[0-5]\d$/.test(time);
 
+/** Resultado de «Revisar ahora»: el estado nuevo y, si falló, el motivo (para mostrarlo). */
+export interface DriveScanOutcome { status: DriveStatus | null; error?: string }
+
 export const pendingDriveFiles = (status: DriveStatus | null): number =>
   status ? status.ready + status.errors : 0;
 

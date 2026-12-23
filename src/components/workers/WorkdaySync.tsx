@@ -9,10 +9,12 @@ import {
 import { PRICE_REFERENCE_LABEL, unwrapSignedFiles } from '../../utils/workdaySignature';
 import { trustDevice } from '../../services/autoImport';
 import { WorkdayDevices } from './WorkdayDevices';
+import { ActionButton, ActionSpinner, ActionStatus } from '../ui/ActionButton';
+import { useAction } from '../../hooks/useAction';
 import { DriveSyncPanel } from './DriveSyncPanel';
 import {
   ackDriveFiles, buildAcks, fetchDriveFiles, resultOfError, resultOfReport,
-  toImportFiles, type DriveFile, type DriveStatus, type ExportResult,
+  toImportFiles, type DriveFile, type DriveScanOutcome, type DriveStatus, type ExportResult,
 } from '../../services/driveSync.service';
 import type { ImportPreview, WorkerProfile } from '../../types/workforce';
 import { formatMoney } from '../../utils/format';
@@ -52,7 +54,7 @@ interface Props {
   /** Estado de la conexión con Drive y cómo refrescarlo (lo maneja Trabajadores). */
   drive: DriveStatus | null;
   onDriveChange: (status: DriveStatus | null) => void;
-  onDriveScan: () => Promise<void>;
+  onDriveScan: () => Promise<DriveScanOutcome | void>;
 }
 
 export function WorkdaySync({ workers, registeredIds, workdays, state, onReload, onToggleAbsence, onOpenDay, drive, onDriveChange, onDriveScan }: Props) {
@@ -63,6 +65,9 @@ export function WorkdaySync({ workers, registeredIds, workdays, state, onReload,
   const [notice, setNotice] = useState<string | null>(null);
   const [problems, setProblems] = useState<string[]>([]);
   const [isSaving, setIsSaving] = useState(false);
+  // Feedback de acciones: celulares (aceptar/vincular), importar jornada y descargar inventario.
+  const deviceAction = useAction();
+  const importAction = useAction();
   // Archivo firmado original por export_id, y lo que dijo el PC de cada firma.
   const [signedFiles, setSignedFiles] = useState<Map<string, SignedWorkdayFile>>(new Map());
   const [signatures, setSignatures] = useState<Record<string, SignatureInspection>>({});
@@ -110,20 +115,20 @@ export function WorkdaySync({ workers, registeredIds, workdays, state, onReload,
     }
   };
 
-  const loadFromDrive = async () => {
+  const loadFromDrive = async (): Promise<string> => {
     setIsReading(true);
     setNotice(null);
+    setProblems([]);
     try {
       await onDriveScan();
       const fetched = await fetchDriveFiles();
       if (fetched.length === 0) {
         setNotice('No hay archivos nuevos en Drive.');
-        return;
+        return 'Sin novedades: no hay archivos nuevos';
       }
       await openImportFiles(toImportFiles(fetched));
       setDriveFiles(fetched);
-    } catch (cause) {
-      setProblems([`No se pudo traer de Drive: ${String(cause)}`]);
+      return `${fetched.length} archivo(s) listos para revisar`;
     } finally {
       setIsReading(false);
     }
@@ -161,29 +166,23 @@ export function WorkdaySync({ workers, registeredIds, workdays, state, onReload,
 
   const pairDevice = async (workday: WorkdayExport, inspection: SignatureInspection) => {
     if (!inspection.device_id || !inspection.public_key || !preview) return;
-    try {
-      await pairWorkdayDevice({
-        device_id: inspection.device_id,
-        public_key: inspection.public_key,
-        label: `Celular de ${workday.worker.name}`,
-      });
-      setDevicesVersion(version => version + 1);
-      await inspectSignatures(preview.accepted);
-    } catch (cause) {
-      setProblems([`No se pudo vincular el celular: ${String(cause)}`]);
-    }
+    await pairWorkdayDevice({
+      device_id: inspection.device_id,
+      public_key: inspection.public_key,
+      label: `Celular de ${workday.worker.name}`,
+    });
+    setDevicesVersion(version => version + 1);
+    await inspectSignatures(preview.accepted);
+    return `Celular de ${workday.worker.name} vinculado (huella ${inspection.fingerprint})`;
   };
 
   /** El celular cambió de clave (reinstalado): se reemplaza la anterior. */
   const acceptDevice = async (workday: WorkdayExport, inspection: SignatureInspection) => {
     if (!preview) return;
-    try {
-      await trustDevice(inspection, workday.worker.name);
-      setDevicesVersion(version => version + 1);
-      await inspectSignatures(preview.accepted);
-    } catch (cause) {
-      setProblems([`No se pudo aceptar el celular: ${String(cause)}`]);
-    }
+    await trustDevice(inspection, workday.worker.name);
+    setDevicesVersion(version => version + 1);
+    await inspectSignatures(preview.accepted);
+    return `Celular aceptado (huella ${inspection.fingerprint})`;
   };
 
   const describePrice = (warning: PriceWarning, reference: string | null) => {
@@ -196,7 +195,7 @@ export function WorkdaySync({ workers, registeredIds, workdays, state, onReload,
   const describeUnits = (warning: UnitsWarning) =>
     `Factura ${warning.source_invoice}: ${warning.barcode} × ${warning.quantity} se descontó con ${warning.current_units} unidades por presentación, pero antes se vendía con ${warning.previous_units}. Revisa el inventario.`;
 
-  const confirm = async () => {
+  const confirm = async (): Promise<string | void> => {
     if (!preview || preview.accepted.length === 0) return;
     setProblems([]);
     setNotice(null);
@@ -251,6 +250,10 @@ export function WorkdaySync({ workers, registeredIds, workdays, state, onReload,
     setNotice(`${saved} venta(s) guardada(s) en la base de datos. ${knownSalesNotice(known)}${failures.length > 0 ? ' Lo pendiente queda en la pestaña «Ventas por resolver».' : ''}`);
     setPreview(null);
     setIsSaving(false);
+    if (saved === 0 && failures.length > 0) {
+      throw new Error(`No se guardó ninguna venta; ${failures.length} problema(s) (quedan en «Ventas por resolver»)`);
+    }
+    return `${saved} venta(s) guardada(s)${failures.length > 0 ? `; ${failures.length} problema(s) quedan por resolver` : ''}`;
   };
 
   const blockedBySignature = preview !== null && preview.accepted.some(workday => {
@@ -263,15 +266,9 @@ export function WorkdaySync({ workers, registeredIds, workdays, state, onReload,
     else if (cell.status === 'excused') onToggleAbsence(workerId, cell.date);
   };
 
-  const downloadInventory = async () => {
+  const downloadInventory = async (): Promise<string> => {
     setProblems([]);
-    let snapshot;
-    try {
-      snapshot = await getInventorySnapshot();
-    } catch (cause) {
-      setProblems([`No se pudo generar el inventario: ${String(cause)}`]);
-      return;
-    }
+    const snapshot = await getInventorySnapshot();
     const url = URL.createObjectURL(new Blob([JSON.stringify(snapshot, null, 2)], { type: 'application/json' }));
     const link = document.createElement('a');
     link.href = url;
@@ -281,6 +278,7 @@ export function WorkdaySync({ workers, registeredIds, workdays, state, onReload,
     window.setTimeout(() => URL.revokeObjectURL(url), 1_000);
     const skipped = snapshot.skipped_without_barcode;
     setNotice(`Se generó ${name}. Envíalo a tus trabajadores.${skipped ? ` ${skipped} producto(s) sin código de barras no se incluyeron.` : ''}`);
+    return `Inventario descargado: ${snapshot.products.length} producto(s)${skipped ? `, ${skipped} sin código omitidos` : ''}`;
   };
 
   const drop = (event: DragEvent) => {
@@ -302,10 +300,11 @@ export function WorkdaySync({ workers, registeredIds, workdays, state, onReload,
         busy={isReading}
         onChange={onDriveChange}
         onScan={onDriveScan}
-        onLoad={() => void loadFromDrive()}
+        onLoad={loadFromDrive}
       />
 
 
+      <ActionStatus state={importAction.state} message={importAction.message} />
       {notice && <p className="sync-notice" role="status">{notice}</p>}
       {restock && <RestockPanel rows={restock.rows} summary={restock.summary} businessName={settings?.business_name} />}
       {priceNotes.length > 0 && (
@@ -343,13 +342,17 @@ export function WorkdaySync({ workers, registeredIds, workdays, state, onReload,
                       <>
                         <small className={tone}>{inspection.signed ? '🔒 ' : ''}{inspection.message}</small>
                         {inspection.device_status === 'key_mismatch' && (
-                          <button type="button" className="workers-button workers-button--primary" onClick={() => void acceptDevice(workday, inspection)}>
-                            Aceptar este celular (huella {inspection.fingerprint})
+                          <button type="button" className="workers-button workers-button--primary action-btn" disabled={deviceAction.pending} aria-busy={deviceAction.pending}
+                            onClick={() => void deviceAction.run(() => acceptDevice(workday, inspection), { errorPrefix: 'No se pudo aceptar el celular' })}>
+                            {deviceAction.pending && <ActionSpinner />}
+                            <span>{deviceAction.pending ? 'Aceptando…' : `Aceptar este celular (huella ${inspection.fingerprint})`}</span>
                           </button>
                         )}
                         {(inspection.device_status === 'unpaired' || inspection.device_status === 'revoked') && (
-                          <button type="button" className="workers-button" onClick={() => void pairDevice(workday, inspection)}>
-                            Vincular este celular (huella {inspection.fingerprint})
+                          <button type="button" className="workers-button action-btn" disabled={deviceAction.pending} aria-busy={deviceAction.pending}
+                            onClick={() => void deviceAction.run(() => pairDevice(workday, inspection), { errorPrefix: 'No se pudo vincular el celular' })}>
+                            {deviceAction.pending && <ActionSpinner />}
+                            <span>{deviceAction.pending ? 'Vinculando…' : `Vincular este celular (huella ${inspection.fingerprint})`}</span>
                           </button>
                         )}
                       </>
@@ -359,13 +362,18 @@ export function WorkdaySync({ workers, registeredIds, workdays, state, onReload,
               </li>
             ))}
           </ul>
+          <ActionStatus state={deviceAction.state} message={deviceAction.message} />
           {preview.stockImpact.length > 0 && (
             <p className="sync-impact">
               Inventario: {preview.stockImpact.map(row => `${row.name} −${row.quantity}${row.negative ? ' (queda en negativo)' : ''}`).join(' · ')}
             </p>
           )}
           <div className="sync-actions">
-            <button type="button" className="workers-button workers-button--primary" disabled={isSaving || preview.accepted.length === 0 || blockedBySignature} onClick={() => void confirm()}>{isSaving ? 'Guardando…' : `Agregar ${preview.accepted.length} jornada(s)`}</button>
+            <button type="button" className="workers-button workers-button--primary action-btn" disabled={isSaving || importAction.pending || preview.accepted.length === 0 || blockedBySignature} aria-busy={isSaving}
+              onClick={() => void importAction.run(async () => { try { return await confirm(); } finally { setIsSaving(false); } }, { errorPrefix: 'No se pudo importar' })}>
+              {(isSaving || importAction.pending) && <ActionSpinner />}
+              <span>{isSaving || importAction.pending ? 'Guardando…' : `Agregar ${preview.accepted.length} jornada(s)`}</span>
+            </button>
             <button type="button" className="workers-button" onClick={() => { setPreview(null); setDriveFiles([]); }}>Cancelar</button>
           </div>
         </section>
@@ -459,7 +467,7 @@ export function WorkdaySync({ workers, registeredIds, workdays, state, onReload,
           </ul>
           {pending.length > 0 && <p className="sync-impact">Ojo: faltan {pending.length} jornada(s), así que el stock real puede ser menor.</p>}
           <div className="sync-actions">
-            <button type="button" className="workers-button workers-button--primary" onClick={() => void downloadInventory()}>Descargar inventario (JSON)</button>
+            <ActionButton className="workers-button workers-button--primary" action={downloadInventory} pendingLabel="Generando…" errorPrefix="No se pudo generar el inventario">Descargar inventario (JSON)</ActionButton>
           </div>
         </section>
       {log.length > 0 && (
