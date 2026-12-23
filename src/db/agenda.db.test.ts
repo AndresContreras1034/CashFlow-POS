@@ -52,15 +52,15 @@ describe('migración 5: agenda y entregas', () => {
       products: await sql.select('SELECT * FROM products'), meta: await sql.select('SELECT * FROM meta'),
       returns: await sql.select('SELECT * FROM return_reports'),
     };
-    expect(MIGRATIONS).toHaveLength(5);
-    expect(await migrate(sql)).toBe(5);
+    expect(MIGRATIONS.length).toBeGreaterThanOrEqual(5);
+    expect(await migrate(sql, MIGRATIONS.slice(0, 5))).toBe(5);
     const [{ user_version: version }] = await sql.select<{ user_version: number }[]>('PRAGMA user_version');
     expect(version).toBe(5);
     expect(await sql.select('SELECT * FROM products')).toEqual(before.products);
     expect(await sql.select('SELECT * FROM meta')).toEqual(before.meta);
     expect(await sql.select('SELECT * FROM return_reports')).toEqual(before.returns);
     for (const table of ['agenda', 'agenda_task_done', 'delivery_results']) expect(await sql.select(`SELECT * FROM ${table}`)).toEqual([]);
-    expect(await migrate(sql)).toBe(5);
+    expect(await migrate(sql, MIGRATIONS.slice(0, 5))).toBe(5);
   });
 });
 
