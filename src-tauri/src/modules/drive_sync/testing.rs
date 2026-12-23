@@ -10,6 +10,13 @@ use serde_json::{json, Value};
 
 pub const KEY: &str = "clave-secreta-de-prueba";
 
+/// Candado de TODA prueba que llame a `scan_once`. Ese escáner tiene un candado global y usa
+/// `try_lock`: si otro escaneo (de otra prueba, en el mismo proceso) lo tiene, devuelve el estado
+/// SIN escanear. Dos pruebas en paralelo se lo quitaban y una veía sus archivos sin tocar
+/// (ciclo_tests.rs «sigue sin quitarse el archivo» de forma intermitente). Las pruebas del relé
+/// y las del ciclo lo toman completo, así que se ejecutan de una en una.
+pub static SCAN_GATE: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
 /// Servidor falso con la misma lógica que `Codigo.gs`, en memoria.
 pub fn fake_script() -> (String, Arc<Mutex<BTreeMap<String, String>>>) {
     fake_script_with(true)

@@ -344,7 +344,7 @@ async fn phone_return_reports_link_attribute_and_validate(pool: PgPool) {
     // Ajustada: pidió 4 y acepta 3 → stock +3. Rechazada: no cambia nada.
     let adjusted = ValidateDto {
         decision: "adjusted".into(),
-        items: vec![ItemQty { item_id: damaged_s2.items.0[0].id.unwrap(), accepted_qty: 3 }],
+        items: vec![ItemQty { item_id: damaged_s2.items.0[0].id.unwrap(), accepted_qty: 3, accepted_qty_milli: None }],
         note: Some("Una estaba abierta".into()),
         ..Default::default()
     };
@@ -506,7 +506,7 @@ async fn phone_sale_edits_flow_and_what_the_pc_publishes_for_the_phone(pool: PgP
         s2.id,
         ValidateDto {
             decision: "adjusted".into(),
-            items: vec![ItemQty { item_id: s2.items.0[0].id.unwrap(), accepted_qty: 3 }],
+            items: vec![ItemQty { item_id: s2.items.0[0].id.unwrap(), accepted_qty: 3, accepted_qty_milli: None }],
             note: Some("Una estaba abierta".into()),
             ..Default::default()
         },

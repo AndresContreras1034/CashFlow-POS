@@ -70,6 +70,8 @@ pub struct SalesKpis {
     pub gross_profit: i64,
     pub margin_bps: i32,
     pub units_sold: i64,
+    /// Lo mismo en milésimas (exacto con ventas fraccionadas; `units_sold` es su piso).
+    pub units_sold_milli: i64,
     pub items_without_cost: i64,
     pub cancelled_count: i64,
     pub refunded_count: i64,
@@ -129,6 +131,8 @@ pub struct TopProduct {
     pub product_name: String,
     pub attributes: serde_json::Value,
     pub units: i64,
+    /// Unidades exactas en milésimas (`units` es su piso).
+    pub units_milli: i64,
     pub gross_revenue: i64,
     pub revenue: i64,
     pub profit: i64,

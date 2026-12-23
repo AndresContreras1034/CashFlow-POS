@@ -576,7 +576,18 @@ async fn migration_062_is_additive_and_keeps_existing_data(pool: PgPool) {
         snapshot("products").await,
         snapshot("product_variants").await,
     ];
-    assert_eq!(old, now);
+    // La 082 (venta fraccionada) agrega `fractional` y `stock_milli` a las variantes: se quitan de
+    // lo nuevo para comprobar que TODO lo anterior quedó idéntico (la 062 no cambia nada).
+    let without_082 = |mut table: serde_json::Value| {
+        for row in table.as_array_mut().into_iter().flatten() {
+            if let Some(object) = row.as_object_mut() {
+                object.remove("fractional");
+                object.remove("stock_milli");
+            }
+        }
+        table
+    };
+    assert_eq!(old, now.map(without_082));
     let tables: i64 = sqlx::query_scalar(
         "SELECT COUNT(*) FROM information_schema.tables
          WHERE table_name IN ('supplier_purchases', 'supplier_purchase_items')",

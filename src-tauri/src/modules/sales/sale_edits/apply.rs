@@ -19,12 +19,13 @@ use crate::modules::audit::{
     repository as audit_repository,
 };
 use crate::modules::inventory::{
-    dto::{StockEntryDto, StockOutDto},
+    dto::{StockEntryMilliDto, StockOutMilliDto},
     models::MovementType,
     repository as inventory_repository,
 };
 use crate::modules::sales::workday_import::{plan_edit, EditPlan, PlanError, PlannedLine};
 use crate::modules::seller_reports::validation::already_returned;
+use crate::types::quantity::format_qty;
 
 /// Segundos de diferencia aceptados entre la hora declarada por el celular y la de la venta.
 const CREATED_AT_TOLERANCE_SECS: i64 = 2;
@@ -36,6 +37,8 @@ pub struct Ctx<'a> {
     pub worker_name: &'a str,
     /// La jornada que trae la edición (para comparar precios); `Null` = catálogo actual.
     pub payload: &'a Value,
+    /// Capacidad `fractionalSales`: con 0 una línea con fracción se rechaza.
+    pub fractional_enabled: bool,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -97,7 +100,7 @@ struct SaleRow {
 struct OldLine {
     id: i32,
     variant_id: i32,
-    quantity: i32,
+    quantity_milli: i64,
     unit_price: i64,
     discount: i64,
     name: String,
@@ -108,7 +111,7 @@ struct VariantInfo {
     id: i32,
     barcode: String,
     name: String,
-    stock: i32,
+    stock_milli: i64,
     allow_negative: bool,
 }
 
@@ -127,7 +130,7 @@ enum RowOp {
 }
 
 fn snapshot_of_lines<'a>(
-    lines: impl Iterator<Item = (i32, i32, i64, i64)> + 'a,
+    lines: impl Iterator<Item = (i32, i64, i64, i64)> + 'a,
     info: &HashMap<i32, VariantInfo>,
     total: i64,
     discount: i64,
@@ -136,7 +139,7 @@ fn snapshot_of_lines<'a>(
     credit: i64,
 ) -> Snapshot {
     let items = lines
-        .map(|(variant_id, quantity, unit_price, line_discount)| {
+        .map(|(variant_id, quantity_milli, unit_price, line_discount)| {
             let known = info.get(&variant_id);
             SnapItem {
                 barcode: known
@@ -144,7 +147,8 @@ fn snapshot_of_lines<'a>(
                     .filter(|code| !code.is_empty())
                     .unwrap_or_else(|| format!("variante-{variant_id}")),
                 name: known.map(|v| v.name.clone()).unwrap_or_default(),
-                quantity: i64::from(quantity),
+                quantity: (quantity_milli + 999) / 1000,
+                quantity_milli: (quantity_milli % 1000 != 0).then_some(quantity_milli),
                 unit_price,
                 discount: line_discount,
             }
@@ -341,6 +345,7 @@ pub async fn evaluate(
         ctx.payload,
         sale_json,
         new_credit,
+        ctx.fractional_enabled,
     )
     .await
     {
@@ -353,7 +358,7 @@ pub async fn evaluate(
 
     // 7. Antes (de la base) y después, y la diferencia exacta de stock.
     let old_lines: Vec<OldLine> = sqlx::query_as(
-        "SELECT si.id, si.variant_id, si.quantity, si.unit_price, si.discount,
+        "SELECT si.id, si.variant_id, si.quantity_milli, si.unit_price, si.discount,
                 p.name
            FROM sale_items si
            JOIN product_variants v ON v.id = si.variant_id
@@ -367,7 +372,7 @@ pub async fn evaluate(
     variant_ids.extend(plan.lines.iter().map(|l| l.variant_id));
     let ids: Vec<i32> = variant_ids.iter().copied().collect();
     let infos: Vec<VariantInfo> = sqlx::query_as(
-        "SELECT v.id, COALESCE(v.barcode, '') AS barcode, p.name, v.stock, v.allow_negative
+        "SELECT v.id, COALESCE(v.barcode, '') AS barcode, p.name, v.stock_milli, v.allow_negative
            FROM product_variants v JOIN products p ON p.id = v.product_id
           WHERE v.id = ANY($1) ORDER BY v.id",
     )
@@ -391,7 +396,7 @@ pub async fn evaluate(
         .fetch_one(&mut **tx)
         .await?;
     let before = snapshot_of_lines(
-        old_lines.iter().map(|l| (l.variant_id, l.quantity, l.unit_price, l.discount)),
+        old_lines.iter().map(|l| (l.variant_id, l.quantity_milli, l.unit_price, l.discount)),
         &info,
         row.total,
         old_discount,
@@ -400,7 +405,7 @@ pub async fn evaluate(
         old_credit,
     );
     let after = snapshot_of_lines(
-        plan.lines.iter().map(|l| (l.variant_id, l.quantity, l.unit_price, l.discount)),
+        plan.lines.iter().map(|l| (l.variant_id, l.quantity_milli, l.unit_price, l.discount)),
         &info,
         plan.total,
         plan.discount,
@@ -412,11 +417,11 @@ pub async fn evaluate(
 
     let mut old_by_variant: BTreeMap<i32, i64> = BTreeMap::new();
     for line in &old_lines {
-        *old_by_variant.entry(line.variant_id).or_default() += i64::from(line.quantity);
+        *old_by_variant.entry(line.variant_id).or_default() += line.quantity_milli;
     }
     let mut new_by_variant: BTreeMap<i32, i64> = BTreeMap::new();
     for line in &plan.lines {
-        *new_by_variant.entry(line.variant_id).or_default() += i64::from(line.quantity);
+        *new_by_variant.entry(line.variant_id).or_default() += line.quantity_milli;
     }
     let mut delta: BTreeMap<i32, i64> = BTreeMap::new();
     for variant in &variant_ids {
@@ -431,12 +436,18 @@ pub async fn evaluate(
             .iter()
             .map(|(variant, change)| {
                 let known = info.get(variant);
-                json!({
+                // `delta` en unidades (igual que siempre cuando es entero) y, solo si hay fracción,
+                // `delta_milli` con el valor exacto.
+                let mut entry = json!({
                     "variant_id": variant,
                     "barcode": known.map(|v| v.barcode.clone()).unwrap_or_default(),
                     "name": known.map(|v| v.name.clone()).unwrap_or_default(),
-                    "delta": change,
-                })
+                    "delta": change / 1000,
+                });
+                if change % 1000 != 0 {
+                    entry["delta_milli"] = json!(change);
+                }
+                entry
             })
             .collect(),
     );
@@ -470,7 +481,9 @@ pub async fn evaluate(
             return Ok(Verdict {
                 status: "rejected",
                 note: Some(format!(
-                    "«{name}»: la venta ya tiene {returned} devueltas y la edición deja {kept}"
+                    "«{name}»: la venta ya tiene {} devueltas y la edición deja {}",
+                    format_qty(returned),
+                    format_qty(kept)
                 )),
                 ..verdict
             });
@@ -479,7 +492,7 @@ pub async fn evaluate(
 
     // 9. Cómo cambian las líneas guardadas (las devoluciones apuntan a líneas concretas).
     let returned_rows: HashMap<i32, i64> = sqlx::query_as::<_, (i32, i64)>(
-        "SELECT ri.sale_item_id, SUM(ri.quantity)::bigint
+        "SELECT ri.sale_item_id, SUM(ri.quantity_milli)::bigint
            FROM sale_return_items ri JOIN sale_returns sr ON sr.id = ri.return_id
           WHERE sr.sale_id = $1 AND sr.status = 'confirmed' GROUP BY ri.sale_item_id",
     )
@@ -506,12 +519,14 @@ pub async fn evaluate(
             match (olds.get(index), news.get(index)) {
                 (Some(old), Some(new)) => {
                     let returned = returned_rows.get(&old.id).copied().unwrap_or(0);
-                    if i64::from(new.quantity) < returned {
+                    if new.quantity_milli < returned {
                         return Ok(Verdict {
                             status: "rejected",
                             note: Some(format!(
-                                "«{}»: la línea tiene {returned} devueltas y la edición deja {}",
-                                old.name, new.quantity
+                                "«{}»: la línea tiene {} devueltas y la edición deja {}",
+                                old.name,
+                                format_qty(returned),
+                                format_qty(new.quantity_milli)
                             )),
                             ..verdict
                         });
@@ -610,11 +625,16 @@ pub async fn evaluate(
                 change > 0
                     && info
                         .get(&variant)
-                        .is_some_and(|v| !v.allow_negative && i64::from(v.stock) - change < 0)
+                        .is_some_and(|v| !v.allow_negative && v.stock_milli - change < 0)
             })
             .map(|(variant, change)| {
                 let known = &info[variant];
-                format!("{} (hay {}, faltan {})", known.name, known.stock, change - i64::from(known.stock).max(0))
+                format!(
+                    "{} (hay {}, faltan {})",
+                    known.name,
+                    format_qty(known.stock_milli),
+                    format_qty(change - known.stock_milli.max(0))
+                )
             })
             .collect();
         if !short.is_empty() {
@@ -638,7 +658,8 @@ pub async fn evaluate(
         match op {
             RowOp::Update(id, line) => {
                 sqlx::query(
-                    "UPDATE sale_items SET quantity = $2, unit_price = $3, discount = $4, tax = $5, subtotal = $6
+                    "UPDATE sale_items SET quantity = $2, quantity_milli = $7, unit_price = $3, discount = $4,
+                            tax = $5, subtotal = $6
                       WHERE id = $1",
                 )
                 .bind(id)
@@ -647,14 +668,15 @@ pub async fn evaluate(
                 .bind(line.discount)
                 .bind(line.tax)
                 .bind(line.subtotal)
+                .bind(line.quantity_milli)
                 .execute(&mut **tx)
                 .await?;
             }
             RowOp::Insert(line) => {
                 sqlx::query(
                     "INSERT INTO sale_items
-                         (sale_id, variant_id, quantity, unit_price, unit_cost, discount, tax, subtotal)
-                     VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
+                         (sale_id, variant_id, quantity, quantity_milli, unit_price, unit_cost, discount, tax, subtotal)
+                     VALUES ($1, $2, $3, $9, $4, $5, $6, $7, $8)",
                 )
                 .bind(sale_id)
                 .bind(line.variant_id)
@@ -664,6 +686,7 @@ pub async fn evaluate(
                 .bind(line.discount)
                 .bind(line.tax)
                 .bind(line.subtotal)
+                .bind(line.quantity_milli)
                 .execute(&mut **tx)
                 .await?;
             }
@@ -725,14 +748,13 @@ pub async fn evaluate(
             .bind(variant)
             .fetch_one(&mut **tx)
             .await?;
-        let quantity = i32::try_from(change.abs())
-            .map_err(|_| sqlx::Error::Protocol("diferencia de stock fuera de rango".into()))?;
+        let quantity_milli = change.abs();
         if *change > 0 {
-            inventory_repository::apply_route_sale_out(
+            inventory_repository::apply_route_sale_out_milli(
                 tx,
-                StockOutDto {
+                StockOutMilliDto {
                     variant_id: *variant,
-                    quantity,
+                    quantity_milli,
                     unit_cost: cost,
                     reason: None,
                     notes: Some(note.clone()),
@@ -743,11 +765,11 @@ pub async fn evaluate(
             )
             .await?;
         } else {
-            inventory_repository::apply_stock_entry(
+            inventory_repository::apply_stock_entry_milli(
                 tx,
-                StockEntryDto {
+                StockEntryMilliDto {
                     variant_id: *variant,
-                    quantity,
+                    quantity_milli,
                     unit_cost: cost,
                     notes: Some(note.clone()),
                     created_by: by.clone(),

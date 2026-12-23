@@ -171,6 +171,7 @@ async fn give_back_now(pool: &PgPool, sale_id: i32, item_id: i32, quantity: i32,
             items: vec![ReturnItemDto {
                 sale_item_id: item_id,
                 quantity,
+                quantity_milli: None,
                 destination: ReturnDestination::Restock,
             }],
             created_by: Some("nomina-test".into()),

@@ -13,7 +13,7 @@ use crate::{
             models::{AuditCategory, AuditModule, AuditOutcome},
             repository as audit_repository,
         },
-        inventory::{dto::StockOutDto, repository as inventory_repository},
+        inventory::{dto::StockOutMilliDto, repository as inventory_repository},
     },
     types::money::tax_included_in,
 };
@@ -32,9 +32,10 @@ use crate::modules::seller_reports::import::{
 pub use cash::{list_workday_cash, WorkdayCashRow};
 pub(crate) use edit_support::{plan_edit, EditPlan, PlanError, PlannedLine};
 pub use error::WorkdayImportError;
-pub use pending::{dismiss_sale, list_pending_sales, retry_import, PendingSale};
+pub use pending::{dismiss_sale, list_pending_sales, retry_import, retry_import_with, PendingSale};
 use schema::*;
 use crate::modules::presentations::calc as presentation_calc;
+use crate::types::quantity::{format_qty, line_amount_checked, QtyError, QTY_SCALE};
 pub use snapshot::{inventory_snapshot, InventorySnapshot, SnapshotProduct};
 
 /// Inicio de los motivos de `skipped` que además sacan la venta del panel.
@@ -102,6 +103,9 @@ pub struct PriceWarning {
     pub source_invoice: String,
     pub barcode: String,
     pub quantity: i32,
+    /// Línea fraccionaria: la cantidad exacta en milésimas (`quantity` es su techo).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub quantity_milli: Option<i64>,
     /// `None` si el producto no estaba en la lista de referencia.
     pub expected_price: Option<i64>,
     pub received_price: i64,
@@ -264,7 +268,23 @@ pub async fn import_workday_sales(
     pool: &PgPool,
     file: Value,
 ) -> Result<WorkdaySalesImportReport, WorkdayImportError> {
-    let result = import_workday_sales_inner(pool, file).await;
+    import_workday_sales_with(
+        pool,
+        file,
+        crate::modules::agenda::capabilities::fractional_sales_enabled(),
+    )
+    .await
+}
+
+/// Igual que `import_workday_sales`, con la capacidad `fractionalSales` dada. La app usa la
+/// constante de `agenda/capabilities.rs` (hoy apagada); las pruebas la encienden aquí.
+#[doc(hidden)]
+pub async fn import_workday_sales_with(
+    pool: &PgPool,
+    file: Value,
+    fractional_enabled: bool,
+) -> Result<WorkdaySalesImportReport, WorkdayImportError> {
+    let result = import_workday_sales_inner(pool, file, fractional_enabled).await;
     // H-07: las ventas del celular bajaron existencias en el PC; los demás celulares deben enterarse.
     if result.as_ref().is_ok_and(|report| !report.replayed && !report.imported.is_empty()) {
         crate::modules::drive_sync::publish::stock_changed(pool, "importación de jornada");
@@ -290,6 +310,7 @@ pub async fn import_workday_sales(
 async fn import_workday_sales_inner(
     pool: &PgPool,
     file: Value,
+    fractional_enabled: bool,
 ) -> Result<WorkdaySalesImportReport, WorkdayImportError> {
     let opened = super::workday_signature::open(file).map_err(WorkdayImportError::Rejected)?;
     let decision = {
@@ -303,7 +324,7 @@ async fn import_workday_sales_inner(
     }
     let signed = decision.inspection.signed;
     let fingerprint = decision.inspection.fingerprint.clone();
-    process_workday(pool, decision.payload, signed, fingerprint, None).await
+    process_workday(pool, decision.payload, signed, fingerprint, None, fractional_enabled).await
 }
 
 /// Importa una jornada cuyo origen ya se aceptó. `stored_sha256` llega al
@@ -314,6 +335,7 @@ async fn process_workday(
     signed: bool,
     device_fingerprint: Option<String>,
     stored_sha256: Option<String>,
+    fractional_enabled: bool,
 ) -> Result<WorkdaySalesImportReport, WorkdayImportError> {
     // D-01: PostgreSQL no guarda U+0000 en JSONB; un NUL dentro de cualquier texto libre tumbaba la jornada entera
     // al guardar el archivo recibido. La firma ya se verificó sobre el original: aquí se quita de los textos.
@@ -620,6 +642,7 @@ async fn process_workday(
             currency_decimals as u8,
             &price_reference,
             credit_by_sale.get(&sale.id).copied().unwrap_or(0),
+            fractional_enabled,
         )
         .await
         {
@@ -707,6 +730,7 @@ async fn process_workday(
             export_id: &export_id,
             worker_id: &worker_id,
             worker_name: &worker_name,
+            fractional_enabled,
         },
         &payload,
     )
@@ -796,6 +820,7 @@ async fn import_one_sale(
     currency_decimals: u8,
     price_reference: &PriceReference,
     credit_amount: i64,
+    fractional_enabled: bool,
 ) -> Result<(ImportedSale, Vec<PriceWarning>, Vec<UnitsWarning>), ImportSaleError> {
     let created_at = parse_sale_created_at(sale)?;
     if sale.items.is_empty() {
@@ -827,6 +852,7 @@ async fn import_one_sale(
         currency_decimals,
         price_reference,
         credit_amount,
+        fractional_enabled,
     )
     .await?;
     insert_prepared_sale(tx, device_id, export_id, worker_name, sale, prepared).await
@@ -846,6 +872,8 @@ struct PreparedSale<'a> {
     created_at: DateTime<Utc>,
     customer_id: Option<i32>,
     resolved: Vec<(&'a WorkdaySaleItem, i32)>,
+    /// Cantidad de cada línea de `resolved` en milésimas (entera = unidades × 1000).
+    quantities_milli: Vec<i64>,
     targets: Vec<Target>,
     variants: HashMap<i32, VariantRecord>,
     expected_tax: i64,
@@ -868,6 +896,7 @@ async fn prepare_sale<'a>(
     currency_decimals: u8,
     price_reference: &PriceReference,
     credit_amount: i64,
+    fractional_enabled: bool,
 ) -> Result<PreparedSale<'a>, ImportSaleError> {
     let mut price_warnings = Vec::new();
     let mut units_warnings = Vec::new();
@@ -876,10 +905,12 @@ async fn prepare_sale<'a>(
 
     let mut resolved = Vec::with_capacity(sale.items.len());
     let mut targets: Vec<Target> = Vec::with_capacity(sale.items.len());
+    let mut quantities_milli: Vec<i64> = Vec::with_capacity(sale.items.len());
     let mut gross_total = 0_i64;
     let mut line_discounts = 0_i64;
     for item in &sale.items {
-        if item.barcode.trim().is_empty() || item.quantity <= 0 {
+        let quantity_milli = item.effective_milli();
+        if item.barcode.trim().is_empty() || quantity_milli == Err(QuantityProblem::Missing) {
             return Err(ImportSaleError::Rejected(
                 "Cada producto debe tener barcode y cantidad positiva".to_string(),
             ));
@@ -891,6 +922,18 @@ async fn prepare_sale<'a>(
         }
         let target = resolve_target(tx, &item.barcode).await?;
         let variant_id = target.variant_id;
+        let Ok(qty_milli) = quantity_milli else {
+            let label = item_label(tx, &target).await?;
+            return Err(ImportSaleError::Rejected(format!(
+                "La cantidad de «{label}» no es válida (0,001 a 100 000)."
+            )));
+        };
+        let whole = qty_milli % QTY_SCALE == 0;
+        // Cantidad en unidades para lo entero; el techo para avisos de lo fraccionario.
+        let units = ((qty_milli + QTY_SCALE - 1) / QTY_SCALE) as i32;
+        if !whole {
+            guard_fraction(tx, &target, qty_milli, fractional_enabled).await?;
+        }
         if let Some(presentation_id) = target.presentation_id {
             // Si antes se vendió con otras unidades, alguien las cambió: el stock se
             // descuenta con las actuales y el celular pudo vender con las viejas.
@@ -908,7 +951,7 @@ async fn prepare_sale<'a>(
                     source_sale_id: sale.id.clone(),
                     source_invoice: sale.invoice.clone(),
                     barcode: item.barcode.clone(),
-                    quantity: item.quantity,
+                    quantity: units,
                     current_units: target.units,
                     previous_units,
                 });
@@ -920,17 +963,26 @@ async fn prepare_sale<'a>(
                 source_sale_id: sale.id.clone(),
                 source_invoice: sale.invoice.clone(),
                 barcode: item.barcode.clone(),
-                quantity: item.quantity,
+                quantity: units,
+                quantity_milli: (!whole).then_some(qty_milli),
                 expected_price,
                 received_price: item.unit_price,
             });
         }
-        let imported_gross = item
-            .unit_price
-            .checked_mul(item.quantity as i64)
-            .ok_or_else(|| {
+        // Lo entero se calcula EXACTAMENTE como siempre; lo fraccionario con `line_amount`
+        // (la misma función que el celular: i128, mitad lejos de cero, un solo redondeo).
+        let imported_gross = if whole {
+            item.unit_price.checked_mul(i64::from(units)).ok_or_else(|| {
                 ImportSaleError::Rejected("Importe de producto fuera de rango".into())
-            })?;
+            })?
+        } else {
+            line_amount_checked(item.unit_price, qty_milli, currency_decimals).map_err(|error| {
+                ImportSaleError::Rejected(match error {
+                    QtyError::ImporteCero => "Esa cantidad cuesta menos de la unidad mínima de la moneda; sube la cantidad.".to_string(),
+                    _ => "Importe de producto fuera de rango".to_string(),
+                })
+            })?
+        };
         if item.discount > imported_gross {
             return Err(ImportSaleError::Rejected(format!(
                 "El descuento de {} supera el importe de la línea",
@@ -939,10 +991,18 @@ async fn prepare_sale<'a>(
         }
         let expected_subtotal = imported_gross - item.discount;
         if item.subtotal != expected_subtotal {
-            return Err(ImportSaleError::Rejected(format!(
-                "El subtotal de {} no coincide con cantidad × precio − descuento",
-                item.barcode
-            )));
+            return Err(ImportSaleError::Rejected(if whole {
+                format!(
+                    "El subtotal de {} no coincide con cantidad × precio − descuento",
+                    item.barcode
+                )
+            } else {
+                format!(
+                    "El subtotal de {} no coincide con cantidad × precio − descuento (cantidad {})",
+                    item.barcode,
+                    format_qty(qty_milli)
+                )
+            }));
         }
         gross_total = gross_total
             .checked_add(imported_gross)
@@ -951,11 +1011,21 @@ async fn prepare_sale<'a>(
             .checked_add(item.discount)
             .ok_or_else(|| ImportSaleError::Rejected("Descuento de venta fuera de rango".into()))?;
         resolved.push((item, variant_id));
+        quantities_milli.push(qty_milli);
         targets.push(target);
     }
 
-    if let Some(invoice) =
-        received_before(tx, device_id, export_id, sale, created_at, &resolved, &targets).await?
+    if let Some(invoice) = received_before(
+        tx,
+        device_id,
+        export_id,
+        sale,
+        created_at,
+        &resolved,
+        &quantities_milli,
+        &targets,
+    )
+    .await?
     {
         return Err(ImportSaleError::AlreadyReceived(format!(
             "{ALREADY_RECEIVED} (factura {invoice}): no se importa dos veces"
@@ -1058,6 +1128,7 @@ async fn prepare_sale<'a>(
         created_at,
         customer_id,
         resolved,
+        quantities_milli,
         targets,
         variants,
         expected_tax,
@@ -1080,6 +1151,7 @@ async fn insert_prepared_sale(
         created_at,
         customer_id,
         resolved,
+        quantities_milli,
         targets,
         variants,
         expected_tax,
@@ -1105,26 +1177,37 @@ async fn insert_prepared_sale(
     .fetch_one(&mut **tx)
     .await?;
 
-    for (((item, variant_id), target), line_tax) in
-        resolved.iter().zip(&targets).zip(allocated_taxes)
+    for ((((item, variant_id), target), line_tax), qty_milli) in resolved
+        .iter()
+        .zip(&targets)
+        .zip(allocated_taxes)
+        .zip(&quantities_milli)
     {
+        let qty_milli = *qty_milli;
+        let whole = qty_milli % QTY_SCALE == 0;
+        let units = ((qty_milli + QTY_SCALE - 1) / QTY_SCALE) as i32;
         let variant = variants.get(variant_id).ok_or_else(|| {
             ImportSaleError::Rejected("Producto no disponible en el catálogo".to_string())
         })?;
         // Producto normal (units == 1): una línea idéntica a la del archivo.
         // Presentación: líneas en unidades base cuya suma es exacta.
-        let stored = presentation_calc::split_sale_line(
-            item.quantity,
-            target.units,
-            item.unit_price,
-            item.discount,
-        )
-        .map_err(|_| {
-            ImportSaleError::Rejected(format!(
-                "No se pudo convertir la presentación de {} a unidades",
-                item.barcode
-            ))
-        })?;
+        // Fracción («Caja»): una sola línea con su cantidad en milésimas.
+        let stored = if whole {
+            presentation_calc::split_sale_line(units, target.units, item.unit_price, item.discount)
+                .map_err(|_| {
+                    ImportSaleError::Rejected(format!(
+                        "No se pudo convertir la presentación de {} a unidades",
+                        item.barcode
+                    ))
+                })?
+        } else {
+            vec![presentation_calc::StoredLine {
+                quantity: units,
+                unit_price: item.unit_price,
+                discount: item.discount,
+                subtotal: item.subtotal,
+            }]
+        };
         let line_taxes = if stored.len() == 1 {
             vec![line_tax]
         } else {
@@ -1136,12 +1219,14 @@ async fn insert_prepared_sale(
         for (line, tax) in stored.iter().zip(line_taxes) {
             sqlx::query(
                 "INSERT INTO sale_items
-                     (sale_id, variant_id, quantity, unit_price, unit_cost, discount, tax, subtotal)
-                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
+                     (sale_id, variant_id, quantity, quantity_milli, unit_price, unit_cost, discount, tax, subtotal)
+                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)",
             )
             .bind(sale_id)
             .bind(variant.id)
             .bind(line.quantity)
+            // Entera: NULL y el disparador la guarda como cantidad × 1000 (como siempre).
+            .bind((!whole).then_some(qty_milli))
             .bind(line.unit_price)
             .bind((variant.cost > 0).then_some(variant.cost))
             .bind(line.discount)
@@ -1150,12 +1235,16 @@ async fn insert_prepared_sale(
             .execute(&mut **tx)
             .await?;
 
-            // El stock baja UNA vez por línea guardada, en unidades base.
-            inventory_repository::apply_route_sale_out(
+            // El stock baja UNA vez por línea guardada, en milésimas de la unidad base.
+            inventory_repository::apply_route_sale_out_milli(
                 tx,
-                StockOutDto {
+                StockOutMilliDto {
                     variant_id: variant.id,
-                    quantity: line.quantity,
+                    quantity_milli: if whole {
+                        i64::from(line.quantity) * QTY_SCALE
+                    } else {
+                        qty_milli
+                    },
                     unit_cost: (variant.cost > 0).then_some(variant.cost),
                     reason: None,
                     notes: Some(format!("Importación móvil · venta {}", sale.id)),
@@ -1184,7 +1273,7 @@ async fn insert_prepared_sale(
             )
             .bind(sale_id)
             .bind(presentation_id)
-            .bind(item.quantity)
+            .bind(units)
             .bind(target.units)
             .bind(item.unit_price)
             .execute(&mut **tx)
@@ -1290,6 +1379,7 @@ async fn audit_skipped(
 /// misma hora, total, número local y productos. Al restaurar un respaldo y
 /// volver a cerrar, el id y la factura cambian (llevan la hora del cierre),
 /// pero eso no.
+#[allow(clippy::too_many_arguments)]
 async fn received_before(
     tx: &mut Transaction<'_, Postgres>,
     device_id: &str,
@@ -1297,6 +1387,7 @@ async fn received_before(
     sale: &WorkdaySale,
     created_at: DateTime<Utc>,
     resolved: &[(&WorkdaySaleItem, i32)],
+    quantities_milli: &[i64],
     targets: &[Target],
 ) -> Result<Option<String>, sqlx::Error> {
     let candidates: Vec<(i32, String)> = sqlx::query_as(
@@ -1315,25 +1406,36 @@ async fn received_before(
     .fetch_all(&mut **tx)
     .await?;
     // Las líneas se comparan como quedan guardadas (unidades base).
-    let mut lines: Vec<(i32, i32, i64, i64)> = Vec::with_capacity(resolved.len());
-    for ((item, variant_id), target) in resolved.iter().zip(targets) {
+    // En milésimas: dos líneas de 0,5 y 0,25 no deben chocar por su techo (1).
+    let mut lines: Vec<(i32, i64, i64, i64)> = Vec::with_capacity(resolved.len());
+    for (((item, variant_id), target), qty_milli) in
+        resolved.iter().zip(targets).zip(quantities_milli)
+    {
+        if qty_milli % QTY_SCALE != 0 {
+            lines.push((*variant_id, *qty_milli, item.unit_price, item.discount));
+            continue;
+        }
+        let units = (qty_milli / QTY_SCALE) as i32;
         let stored = presentation_calc::split_sale_line(
-            item.quantity,
+            units,
             target.units,
             item.unit_price,
             item.discount,
         )
         .unwrap_or_default();
-        lines.extend(
-            stored
-                .into_iter()
-                .map(|line| (*variant_id, line.quantity, line.unit_price, line.discount)),
-        );
+        lines.extend(stored.into_iter().map(|line| {
+            (
+                *variant_id,
+                i64::from(line.quantity) * QTY_SCALE,
+                line.unit_price,
+                line.discount,
+            )
+        }));
     }
     lines.sort_unstable();
     for (sale_id, invoice) in candidates {
-        let stored: Vec<(i32, i32, i64, i64)> = sqlx::query_as(
-            "SELECT variant_id, quantity, unit_price, discount FROM sale_items
+        let stored: Vec<(i32, i64, i64, i64)> = sqlx::query_as(
+            "SELECT variant_id, quantity_milli, unit_price, discount FROM sale_items
              WHERE sale_id = $1 ORDER BY 1, 2, 3, 4",
         )
         .bind(sale_id)
@@ -1344,6 +1446,67 @@ async fn received_before(
         }
     }
     Ok(None)
+}
+
+/// Nombre con el que se nombra una línea en un rechazo: la presentación o el producto.
+async fn item_label(
+    tx: &mut Transaction<'_, Postgres>,
+    target: &Target,
+) -> Result<String, sqlx::Error> {
+    if let Some(presentation_id) = target.presentation_id {
+        let name: Option<String> =
+            sqlx::query_scalar("SELECT name FROM product_presentations WHERE id = $1")
+                .bind(presentation_id)
+                .fetch_optional(&mut **tx)
+                .await?;
+        if let Some(name) = name {
+            return Ok(name);
+        }
+    }
+    let name: Option<String> = sqlx::query_scalar(
+        "SELECT p.name FROM product_variants v JOIN products p ON p.id = v.product_id
+          WHERE v.id = $1",
+    )
+    .bind(target.variant_id)
+    .fetch_optional(&mut **tx)
+    .await?;
+    Ok(name.unwrap_or_else(|| format!("producto {}", target.variant_id)))
+}
+
+/// Una línea con fracción solo entra si el PC la admite (capacidad `fractionalSales`), el
+/// código es de la variante (no de una presentación) y la variante tiene la casilla «Caja».
+/// Rechaza SOLO esa venta (como un subtotal inválido); el resto de la jornada sigue.
+/// Reintentable cuando lo arregla el administrador (casilla) o una actualización (capacidad).
+async fn guard_fraction(
+    tx: &mut Transaction<'_, Postgres>,
+    target: &Target,
+    qty_milli: i64,
+    fractional_enabled: bool,
+) -> Result<(), ImportSaleError> {
+    let label = item_label(tx, target).await?;
+    let shown = format_qty(qty_milli);
+    if !fractional_enabled {
+        return Err(ImportSaleError::Retryable(format!(
+            "«{label}»: este PC aún no admite ventas por fracciones (cantidad {shown}). \
+             La venta queda por resolver hasta que el PC se actualice."
+        )));
+    }
+    if target.presentation_id.is_some() {
+        return Err(ImportSaleError::Rejected(format!(
+            "«{label}» solo se vende en cajas enteras."
+        )));
+    }
+    let fractional: bool =
+        sqlx::query_scalar("SELECT fractional FROM product_variants WHERE id = $1")
+            .bind(target.variant_id)
+            .fetch_one(&mut **tx)
+            .await?;
+    if !fractional {
+        return Err(ImportSaleError::Retryable(format!(
+            "«{label}» no se vende por fracciones (activa «Caja» en la variante): cantidad {shown}."
+        )));
+    }
+    Ok(())
 }
 
 async fn resolve_customer_id(

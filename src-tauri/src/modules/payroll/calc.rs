@@ -83,6 +83,138 @@ fn month_end(on: NaiveDate) -> NaiveDate {
     next - Duration::days(1)
 }
 
+// ------------------------------------------------------------
+// Ciclo de corte configurable (NOM-6)
+// ------------------------------------------------------------
+
+/// Cómo se decide el período que se liquida.
+/// - `Calendar` (por defecto): el de siempre (`period_bounds` con el tipo elegido).
+/// - `EveryNDays`: ciclos de N días seguidos, anclados a una fecha (`anchor`): el primer
+///   ciclo empieza el día del ancla; hacia atrás (antes del ancla) siguen los mismos bloques.
+/// - `PayDay`: el período TERMINA en el día de pago D del mes (inclusive) y empieza el día
+///   siguiente al día D del mes anterior (D=15 → 16 mar–15 abr).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CycleMode {
+    Calendar,
+    EveryNDays,
+    PayDay,
+}
+
+impl CycleMode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Calendar => "calendar",
+            Self::EveryNDays => "every_n_days",
+            Self::PayDay => "pay_day",
+        }
+    }
+
+    pub fn parse(text: &str) -> Result<Self, AppError> {
+        match text {
+            "calendar" => Ok(Self::Calendar),
+            "every_n_days" => Ok(Self::EveryNDays),
+            "pay_day" => Ok(Self::PayDay),
+            _ => Err(AppError::validation(
+                "El ciclo debe ser calendario, cada N días o con día de pago",
+            )),
+        }
+    }
+}
+
+/// Configuración del ciclo. `kind` es el tipo de período «nominal» (semanal/quincenal/mensual):
+/// en modo calendario es el período de siempre; en los otros modos es el tipo que se guarda en
+/// la liquidación (`period_kind`, que debe cumplir el CHECK existente) y con el que se
+/// prorratea el sueldo.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CycleConfig {
+    pub mode: CycleMode,
+    pub kind: PeriodKind,
+    /// Solo `EveryNDays`: 1..=31.
+    pub days: i32,
+    /// Solo `EveryNDays`: primer día de un ciclo.
+    pub anchor: Option<NaiveDate>,
+    /// Solo `PayDay`: 1..=28.
+    pub pay_day: i32,
+}
+
+impl CycleConfig {
+    pub fn calendar(kind: PeriodKind) -> Self {
+        Self { mode: CycleMode::Calendar, kind, days: 15, anchor: None, pay_day: 15 }
+    }
+
+    pub fn validate(&self) -> Result<(), AppError> {
+        match self.mode {
+            CycleMode::Calendar => Ok(()),
+            CycleMode::EveryNDays => {
+                if !(1..=31).contains(&self.days) {
+                    return Err(AppError::validation(
+                        "Los días del ciclo deben estar entre 1 y 31",
+                    ));
+                }
+                match self.anchor {
+                    None => Err(AppError::validation(
+                        "Falta la fecha de inicio (ancla) del ciclo cada N días",
+                    )),
+                    Some(a) if !(2000..=2100).contains(&a.year()) => Err(AppError::validation(
+                        "La fecha de inicio (ancla) del ciclo debe estar entre los años 2000 y 2100",
+                    )),
+                    Some(_) => Ok(()),
+                }
+            }
+            CycleMode::PayDay => {
+                if !(1..=28).contains(&self.pay_day) {
+                    Err(AppError::validation(
+                        "El día de pago debe estar entre 1 y 28 (así existe todos los meses)",
+                    ))
+                } else {
+                    Ok(())
+                }
+            }
+        }
+    }
+}
+
+fn first_of_month(on: NaiveDate) -> NaiveDate {
+    on.with_day(1).unwrap()
+}
+
+/// Día `day` (1..=28) del mes anterior al de `on`.
+fn day_of_previous_month(on: NaiveDate, day: u32) -> NaiveDate {
+    (first_of_month(on) - Duration::days(1)).with_day(day).unwrap()
+}
+
+/// Primer y último día del ciclo que contiene `on`. Con configuración inválida (no validada)
+/// cae al período calendario, nunca entra en pánico.
+pub fn cycle_bounds(config: &CycleConfig, on: NaiveDate) -> (NaiveDate, NaiveDate) {
+    match (config.mode, config.anchor) {
+        (CycleMode::EveryNDays, Some(anchor)) if (1..=31).contains(&config.days) => {
+            let n = config.days as i64;
+            let start = anchor + Duration::days((on - anchor).num_days().div_euclid(n) * n);
+            (start, start + Duration::days(n - 1))
+        }
+        (CycleMode::PayDay, _) if (1..=28).contains(&config.pay_day) => {
+            let d = config.pay_day as u32;
+            let end = if on.day() <= d {
+                on.with_day(d).unwrap()
+            } else {
+                // Día D del mes siguiente.
+                (month_end(on) + Duration::days(1)).with_day(d).unwrap()
+            };
+            // Empieza el día después del día D del mes anterior (con D=28, 1.º de marzo si es
+            // el caso de febrero: nunca depende de que exista el día 29).
+            (day_of_previous_month(end, d) + Duration::days(1), end)
+        }
+        _ => period_bounds(config.kind, on),
+    }
+}
+
+/// Fecha de pago del ciclo que contiene `on`: su último día (inclusive). Si `on` es ese día,
+/// devuelve `on` (faltan 0 días). En modo calendario es el fin del período calendario.
+pub fn next_pay_date(config: &CycleConfig, on: NaiveDate) -> NaiveDate {
+    cycle_bounds(config, on).1
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ProrationMethod {
@@ -236,6 +368,10 @@ pub struct LineInput {
     pub receives_commission: bool,
     /// Porcentaje que aplica (el propio o el general), en puntos básicos.
     pub commission_bps: i32,
+    /// Fiado todavía pendiente de las ventas del período (informativo; el negocio lo absorbe).
+    pub credit_pending: i64,
+    /// Reserva para anticipos, en puntos básicos del total a pagar (0 = sin reserva).
+    pub advance_reserve_bps: i32,
     pub decimals: u8,
 }
 
@@ -246,7 +382,35 @@ pub struct LineResult {
     pub base_amount: i64,
     pub commission_base: i64,
     pub commission_amount: i64,
+    /// Parte de `commission_amount` que corresponde a fiado pendiente (NO se descuenta).
+    pub commission_on_credit: i64,
     pub total_pay: i64,
+    /// Parte del total que se aparta como reserva para anticipos (≤ total_pay).
+    pub advance_reserve: i64,
+    /// `total_pay - advance_reserve`.
+    pub net_to_pay_now: i64,
+}
+
+/// Parte de la comisión que corresponde al fiado pendiente: misma base y mismo porcentaje sobre
+/// el fiado (acotado a la base de comisión, que ya descuenta devoluciones), redondeada una sola
+/// vez y sin superar la comisión total. Solo informativo: no baja el pago.
+pub fn commission_on_credit(
+    credit_pending: i64,
+    commission_base: i64,
+    bps: i32,
+    total_commission: i64,
+    decimals: u8,
+) -> i64 {
+    let credit_base = credit_pending.max(0).min(commission_base.max(0));
+    commission_amount(credit_base, bps, decimals).min(total_commission)
+}
+
+/// Reserva para anticipos: `bps` del total, redondeo mitad hacia arriba una sola vez, ≤ total.
+pub fn advance_reserve(total_pay: i64, bps: i32, decimals: u8) -> i64 {
+    if bps <= 0 || total_pay <= 0 {
+        return 0;
+    }
+    tax_on_net(total_pay, bps.min(10_000), decimals).clamp(0, total_pay)
 }
 
 pub fn compute_line(input: &LineInput) -> LineResult {
@@ -267,13 +431,29 @@ pub fn compute_line(input: &LineInput) -> LineResult {
     } else {
         0
     };
+    let on_credit = if input.receives_commission {
+        commission_on_credit(
+            input.credit_pending,
+            commission_base,
+            input.commission_bps,
+            commission,
+            input.decimals,
+        )
+    } else {
+        0
+    };
+    let total_pay = base_amount + commission;
+    let reserve = advance_reserve(total_pay, input.advance_reserve_bps, input.decimals);
     LineResult {
         proration_num: num,
         proration_den: den,
         base_amount,
         commission_base,
         commission_amount: commission,
-        total_pay: base_amount + commission,
+        commission_on_credit: on_credit,
+        total_pay,
+        advance_reserve: reserve,
+        net_to_pay_now: total_pay - reserve,
     }
 }
 
@@ -320,17 +500,36 @@ pub fn formula_text(input: &LineInput, result: &LineResult) -> String {
             a if a > 0 => format!(" + ajustes por ediciones de ventas ya liquidadas {}", m(a)),
             a => format!(" − ajustes por ediciones de ventas ya liquidadas {}", m(-a)),
         };
-        format!(
+        let base = format!(
             "comisión {} % × (ventas {} − devoluciones registradas en el período {}{adjustments}, sin bajar de 0) = {}",
             percent_text(input.commission_bps),
             m(input.sales_total),
             m(input.returns_total),
             m(result.commission_amount)
-        )
+        );
+        if result.commission_on_credit > 0 {
+            format!(
+                "{base} (de esa comisión, {} corresponde a fiado pendiente de {}: se paga sobre lo vendido, el negocio absorbe el fiado impago y no se descuenta a la persona)",
+                m(result.commission_on_credit),
+                m(input.credit_pending.min(result.commission_base))
+            )
+        } else {
+            base
+        }
     } else {
         "sin comisión".to_string()
     };
-    format!("{salary}; {commission}; total {}", m(result.total_pay))
+    let mut text = format!("{salary}; {commission}; total {}", m(result.total_pay));
+    if input.advance_reserve_bps > 0 {
+        text.push_str(&format!(
+            "; reserva para anticipos {} % de {} = {}; a pagar ahora {}",
+            percent_text(input.advance_reserve_bps),
+            m(result.total_pay),
+            m(result.advance_reserve),
+            m(result.net_to_pay_now)
+        ));
+    }
+    text
 }
 
 #[cfg(test)]
@@ -354,6 +553,8 @@ mod tests {
             edit_adjustments: 0,
             receives_commission: true,
             commission_bps: 150,
+            credit_pending: 0,
+            advance_reserve_bps: 0,
             decimals: 0,
         }
     }
@@ -502,6 +703,217 @@ mod tests {
         r.edit_adjustments = 9_999;
         r.receives_commission = false;
         assert_eq!(compute_line(&r).commission_amount, 0);
+    }
+
+    // ------------------------- NOM-6: ciclos -------------------------
+
+    fn cycle(mode: CycleMode, days: i32, anchor: Option<&str>, pay_day: i32) -> CycleConfig {
+        CycleConfig { mode, kind: PeriodKind::Biweekly, days, anchor: anchor.map(d), pay_day }
+    }
+
+    #[test]
+    fn ciclo_calendario_es_identico_a_period_bounds() {
+        for kind in [PeriodKind::Weekly, PeriodKind::Biweekly, PeriodKind::Monthly] {
+            for on in ["2026-12-31", "2027-02-28", "2028-02-29", "2027-01-01"] {
+                assert_eq!(cycle_bounds(&CycleConfig::calendar(kind), d(on)), period_bounds(kind, d(on)));
+            }
+        }
+    }
+
+    #[test]
+    fn ciclo_cada_n_dias_con_ancla() {
+        let c = cycle(CycleMode::EveryNDays, 15, Some("2026-01-01"), 15);
+        assert_eq!(cycle_bounds(&c, d("2026-01-01")), (d("2026-01-01"), d("2026-01-15")));
+        assert_eq!(cycle_bounds(&c, d("2026-01-15")), (d("2026-01-01"), d("2026-01-15")));
+        assert_eq!(cycle_bounds(&c, d("2026-01-16")), (d("2026-01-16"), d("2026-01-30")));
+        // Fin de mes: el ciclo cruza a febrero.
+        assert_eq!(cycle_bounds(&c, d("2026-01-31")), (d("2026-01-31"), d("2026-02-14")));
+        // Año nuevo: 364 días desde el ancla → 24 ciclos completos (360 días) + 4.
+        assert_eq!(cycle_bounds(&c, d("2026-12-31")), (d("2026-12-27"), d("2027-01-10")));
+        assert_eq!(cycle_bounds(&c, d("2027-01-05")), (d("2026-12-27"), d("2027-01-10")));
+        // 29 de febrero (bisiesto): ancla 1-feb-2028.
+        let leap = cycle(CycleMode::EveryNDays, 15, Some("2028-02-01"), 15);
+        assert_eq!(cycle_bounds(&leap, d("2028-02-29")), (d("2028-02-16"), d("2028-03-01")));
+        // Febrero normal con N=31.
+        let n31 = cycle(CycleMode::EveryNDays, 31, Some("2027-01-01"), 15);
+        assert_eq!(cycle_bounds(&n31, d("2027-02-10")), (d("2027-02-01"), d("2027-03-03")));
+        // N=1: cada día es un ciclo.
+        let n1 = cycle(CycleMode::EveryNDays, 1, Some("2026-01-01"), 15);
+        assert_eq!(cycle_bounds(&n1, d("2026-06-07")), (d("2026-06-07"), d("2026-06-07")));
+    }
+
+    #[test]
+    fn ciclo_con_ancla_en_el_futuro_sigue_hacia_atras() {
+        let c = cycle(CycleMode::EveryNDays, 15, Some("2026-03-10"), 15);
+        assert_eq!(cycle_bounds(&c, d("2026-03-10")), (d("2026-03-10"), d("2026-03-24")));
+        assert_eq!(cycle_bounds(&c, d("2026-03-09")), (d("2026-02-23"), d("2026-03-09")));
+        assert_eq!(cycle_bounds(&c, d("2026-03-01")), (d("2026-02-23"), d("2026-03-09")));
+        assert_eq!(cycle_bounds(&c, d("2025-12-31")), (d("2025-12-25"), d("2026-01-08")));
+    }
+
+    #[test]
+    fn ciclo_con_dia_de_pago_termina_en_ese_dia() {
+        let c = cycle(CycleMode::PayDay, 15, None, 15);
+        assert_eq!(cycle_bounds(&c, d("2026-04-10")), (d("2026-03-16"), d("2026-04-15")));
+        // El día de pago pertenece al ciclo que termina (inclusive).
+        assert_eq!(cycle_bounds(&c, d("2026-04-15")), (d("2026-03-16"), d("2026-04-15")));
+        assert_eq!(cycle_bounds(&c, d("2026-04-16")), (d("2026-04-16"), d("2026-05-15")));
+        // Año nuevo y febrero.
+        assert_eq!(cycle_bounds(&c, d("2026-01-10")), (d("2025-12-16"), d("2026-01-15")));
+        assert_eq!(cycle_bounds(&c, d("2026-12-20")), (d("2026-12-16"), d("2027-01-15")));
+        assert_eq!(cycle_bounds(&c, d("2027-02-20")), (d("2027-02-16"), d("2027-03-15")));
+        // D=28: febrero (normal y bisiesto) no depende de que exista un día 29.
+        let c28 = cycle(CycleMode::PayDay, 15, None, 28);
+        assert_eq!(cycle_bounds(&c28, d("2027-03-05")), (d("2027-03-01"), d("2027-03-28")));
+        assert_eq!(cycle_bounds(&c28, d("2027-02-10")), (d("2027-01-29"), d("2027-02-28")));
+        assert_eq!(cycle_bounds(&c28, d("2028-03-10")), (d("2028-02-29"), d("2028-03-28")));
+        assert_eq!(cycle_bounds(&c28, d("2027-03-29")), (d("2027-03-29"), d("2027-04-28")));
+        // D=1: del 2 al 1.º del mes siguiente.
+        let c1 = cycle(CycleMode::PayDay, 15, None, 1);
+        assert_eq!(cycle_bounds(&c1, d("2026-04-01")), (d("2026-03-02"), d("2026-04-01")));
+        assert_eq!(cycle_bounds(&c1, d("2026-04-02")), (d("2026-04-02"), d("2026-05-01")));
+        assert_eq!(cycle_bounds(&c1, d("2026-01-01")), (d("2025-12-02"), d("2026-01-01")));
+    }
+
+    #[test]
+    fn los_ciclos_no_dejan_huecos_ni_se_solapan() {
+        let configs = [
+            cycle(CycleMode::EveryNDays, 15, Some("2026-03-10"), 15),
+            cycle(CycleMode::EveryNDays, 7, Some("2030-01-01"), 15),
+            cycle(CycleMode::PayDay, 15, None, 1),
+            cycle(CycleMode::PayDay, 15, None, 15),
+            cycle(CycleMode::PayDay, 15, None, 28),
+        ];
+        for c in configs {
+            let mut day = d("2027-12-20");
+            for _ in 0..800 {
+                let (s, e) = cycle_bounds(&c, day);
+                assert!(s <= day && day <= e, "{c:?} {day}");
+                // El día siguiente al fin abre el ciclo siguiente.
+                assert_eq!(cycle_bounds(&c, e + Duration::days(1)).0, e + Duration::days(1), "{c:?} {day}");
+                assert_eq!(cycle_bounds(&c, s).1, e);
+                day += Duration::days(1);
+            }
+        }
+    }
+
+    #[test]
+    fn proxima_fecha_de_pago() {
+        let c = cycle(CycleMode::PayDay, 15, None, 15);
+        assert_eq!(next_pay_date(&c, d("2026-04-10")), d("2026-04-15"));
+        assert_eq!(next_pay_date(&c, d("2026-04-15")), d("2026-04-15"));
+        assert_eq!(next_pay_date(&c, d("2026-04-16")), d("2026-05-15"));
+        let n = cycle(CycleMode::EveryNDays, 15, Some("2026-01-01"), 15);
+        assert_eq!(next_pay_date(&n, d("2026-01-20")), d("2026-01-30"));
+        assert_eq!(next_pay_date(&CycleConfig::calendar(PeriodKind::Biweekly), d("2026-02-10")), d("2026-02-15"));
+    }
+
+    #[test]
+    fn ciclo_valida_con_mensajes_en_espanol() {
+        let msg = |c: CycleConfig| c.validate().unwrap_err().to_string();
+        assert!(msg(cycle(CycleMode::EveryNDays, 0, Some("2026-01-01"), 15)).contains("entre 1 y 31"));
+        assert!(msg(cycle(CycleMode::EveryNDays, 32, Some("2026-01-01"), 15)).contains("entre 1 y 31"));
+        assert!(msg(cycle(CycleMode::EveryNDays, 15, None, 15)).contains("ancla"));
+        assert!(msg(cycle(CycleMode::EveryNDays, 15, Some("1999-12-31"), 15)).contains("ancla"));
+        assert!(msg(cycle(CycleMode::PayDay, 15, None, 0)).contains("entre 1 y 28"));
+        assert!(msg(cycle(CycleMode::PayDay, 15, None, 29)).contains("entre 1 y 28"));
+        assert!(cycle(CycleMode::EveryNDays, 31, Some("2026-01-01"), 15).validate().is_ok());
+        assert!(cycle(CycleMode::PayDay, 15, None, 28).validate().is_ok());
+        assert!(CycleConfig::calendar(PeriodKind::Monthly).validate().is_ok());
+        assert!(CycleMode::parse("diario").is_err());
+        // Configuración sin validar nunca entra en pánico: cae al calendario.
+        let bad = cycle(CycleMode::EveryNDays, 0, None, 99);
+        assert_eq!(cycle_bounds(&bad, d("2026-04-10")), period_bounds(PeriodKind::Biweekly, d("2026-04-10")));
+    }
+
+    // ------------------------- NOM-8 / NOM-9: dinero real (COP) -------------------------
+
+    /// Sueldo $ 1.300.000 quincenal, comisión 1,5 %, ventas $ 8.450.000 (de ellas $ 1.200.000
+    /// fiado), devoluciones $ 230.000, reserva 10 %. En centésimas.
+    const SALARY: i64 = 130_000_000;
+    const SALES: i64 = 845_000_000;
+    const RETURNS: i64 = 23_000_000;
+    const CREDIT: i64 = 120_000_000;
+    // Base = 8.450.000 − 230.000 = 8.220.000; comisión = 1,5 % = 123.300.
+    const BASE: i64 = 822_000_000;
+    const COMMISSION: i64 = 12_330_000;
+    // Fiado: 1,5 % de 1.200.000 = 18.000.
+    const ON_CREDIT: i64 = 1_800_000;
+    // Total = 1.300.000 + 123.300 = 1.423.300; reserva 10 % = 142.330; ahora 1.280.970.
+    const TOTAL: i64 = 142_330_000;
+    const RESERVE: i64 = 14_233_000;
+    const NOW: i64 = 128_097_000;
+
+    fn real_case() -> LineInput {
+        let mut i = input(SALARY, SALES);
+        i.salary_period = PeriodKind::Biweekly;
+        i.pay_period = PeriodKind::Biweekly;
+        i.period_start = d("2026-11-01");
+        i.period_end = d("2026-11-15");
+        i.returns_total = RETURNS;
+        i.credit_pending = CREDIT;
+        i.advance_reserve_bps = 1_000;
+        i
+    }
+
+    #[test]
+    fn ejemplo_real_comision_fiado_y_reserva() {
+        let i = real_case();
+        let r = compute_line(&i);
+        assert_eq!(r.commission_base, BASE);
+        assert_eq!(r.commission_amount, COMMISSION);
+        assert_eq!(r.commission_on_credit, ON_CREDIT);
+        assert_eq!(r.total_pay, TOTAL);
+        assert_eq!(r.advance_reserve, RESERVE);
+        assert_eq!(r.net_to_pay_now, NOW);
+        // El fiado NO baja el pago: mismo total sin fiado.
+        let mut sin = i.clone();
+        sin.credit_pending = 0;
+        assert_eq!(compute_line(&sin).total_pay, TOTAL);
+        let f = formula_text(&i, &r);
+        assert!(f.contains("fiado pendiente"), "{f}");
+        assert!(f.contains("reserva para anticipos 10 %"), "{f}");
+        assert!(f.contains("a pagar ahora $") || f.contains("a pagar ahora"), "{f}");
+        // Con 0 todo es idéntico a antes: la fórmula no menciona fiado ni reserva.
+        let mut plain = i.clone();
+        plain.credit_pending = 0;
+        plain.advance_reserve_bps = 0;
+        let rp = compute_line(&plain);
+        assert_eq!((rp.advance_reserve, rp.net_to_pay_now, rp.commission_on_credit), (0, TOTAL, 0));
+        let fp = formula_text(&plain, &rp);
+        assert!(!fp.contains("fiado") && !fp.contains("reserva"), "{fp}");
+    }
+
+    #[test]
+    fn fiado_acotado_por_la_base_y_la_comision() {
+        // Devoluciones se llevan casi toda la base: el fiado no puede pasar de la base.
+        let mut i = input(0, 100_000_000);
+        i.returns_total = 90_000_000;
+        i.credit_pending = 50_000_000;
+        let r = compute_line(&i);
+        assert_eq!((r.commission_base, r.commission_amount, r.commission_on_credit), (10_000_000, 150_000, 150_000));
+        // Sin comisión no hay parte de fiado.
+        i.receives_commission = false;
+        assert_eq!(compute_line(&i).commission_on_credit, 0);
+        // Fiado negativo (dato raro) cuenta 0.
+        i.receives_commission = true;
+        i.credit_pending = -5;
+        assert_eq!(compute_line(&i).commission_on_credit, 0);
+        // Redondeo propio, nunca más que el total: 1,5 % de 100 pesos = 1,5 → 2 pesos.
+        assert_eq!(commission_on_credit(10_000, 10_000, 150, 200, 0), 200);
+        assert_eq!(commission_on_credit(10_000, 10_000, 150, 100, 0), 100);
+    }
+
+    #[test]
+    fn reserva_redondea_una_vez_y_nunca_supera_el_total() {
+        assert_eq!(advance_reserve(1_000, 1_500, 0), 200); // 1,5 pesos → 2 (mitad hacia arriba)
+        assert_eq!(advance_reserve(1_000, 1_000, 0), 100);
+        assert_eq!(advance_reserve(50, 10_000, 0), 50); // redondearía a 100 > total: se acota
+        assert_eq!(advance_reserve(142_330_001, 1_000, 2), 14_233_000); // 2 decimales: al centavo
+        assert_eq!(advance_reserve(142_330_005, 1_000, 2), 14_233_001); // 14.233.000,5 → ,01
+        assert_eq!(advance_reserve(142_330_000, 0, 0), 0);
+        assert_eq!(advance_reserve(142_330_000, 10_000, 0), 142_330_000);
+        assert_eq!(advance_reserve(0, 5_000, 0), 0);
     }
 
     #[test]
