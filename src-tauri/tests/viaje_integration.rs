@@ -298,7 +298,7 @@ fn return_dto(sale_id: i32, sale_item_id: i32) -> CreateReturnDto {
         return_date: NaiveDate::from_ymd_opt(2026, 12, 22).unwrap(),
         reason_code: ReturnReason::Damaged,
         reason_note: None,
-        items: vec![ReturnItemDto { sale_item_id, quantity: 1, destination: ReturnDestination::Restock }],
+        items: vec![ReturnItemDto { sale_item_id, quantity: 1, quantity_milli: None, destination: ReturnDestination::Restock }],
         created_by: Some("viaje".into()),
     }
 }

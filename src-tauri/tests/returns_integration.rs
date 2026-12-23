@@ -124,6 +124,7 @@ fn ret(sale_id: i32, items: Vec<(i32, i32, ReturnDestination)>) -> CreateReturnD
             .map(|(sale_item_id, quantity, destination)| ReturnItemDto {
                 sale_item_id,
                 quantity,
+                quantity_milli: None,
                 destination,
             })
             .collect(),
@@ -744,6 +745,7 @@ async fn r12_la_vista_previa_coincide_con_lo_guardado_y_no_escribe(pool: PgPool)
     let items = vec![ReturnItemDto {
         sale_item_id: sale.items[0].id,
         quantity: 2,
+        quantity_milli: None,
         destination: Restock,
     }];
     let preview = service::preview_return(&pool, sale.sale.id, items)

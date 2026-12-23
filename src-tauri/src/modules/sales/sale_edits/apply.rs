@@ -476,12 +476,13 @@ pub async fn evaluate(
         let returned = already_returned(tx, sale_id, *variant, -1)
             .await
             .map_err(|_| sqlx::Error::Protocol("no se pudo leer lo devuelto de la venta".into()))?;
-        if kept < returned * 1000 {
+        if kept < returned {
             let name = info.get(variant).map(|v| v.name.as_str()).unwrap_or("un producto");
             return Ok(Verdict {
                 status: "rejected",
                 note: Some(format!(
-                    "«{name}»: la venta ya tiene {returned} devueltas y la edición deja {}",
+                    "«{name}»: la venta ya tiene {} devueltas y la edición deja {}",
+                    format_qty(returned),
                     format_qty(kept)
                 )),
                 ..verdict
