@@ -165,6 +165,9 @@ pub struct AgendaFile {
     /// Campo aditivo: sin decisiones no se escribe y el archivo queda igual que antes.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub return_validations: Vec<ReturnValidation>,
+    /// Qué entiende este PC (`fiados`, `saleEdits`, …). Siempre se publica, también
+    /// a trabajadores sin tareas: sin él, el celular lo da todo por apagado.
+    pub capabilities: super::capabilities::Capabilities,
 }
 
 /// Una decisión sobre un informe de devolución (`returnReports[].id` del celular).
@@ -259,6 +262,7 @@ pub fn build_file(
         updated_at: updated_at.to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
         weeks,
         return_validations: Vec::new(),
+        capabilities: super::capabilities::current(),
     }
 }
 

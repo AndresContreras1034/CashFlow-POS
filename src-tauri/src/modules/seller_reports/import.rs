@@ -99,8 +99,10 @@ pub async fn store_reports(
         let inserted: Option<i64> = sqlx::query_scalar(
             "INSERT INTO seller_return_reports
                  (report_id, device_id, export_id, worker_id, worker_name, store_id, store_name,
-                  report_date, reported_at, reason_code, note)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+                  report_date, reported_at, reason_code, note,
+                  kind, sale_local_id, sale_invoice, sale_created_at, sale_total, sale_link)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11,
+                     $12, $13, $14, $15, $16, $17)
              ON CONFLICT (device_id, report_id) DO NOTHING
              RETURNING id",
         )
@@ -115,6 +117,14 @@ pub async fn store_reports(
         .bind(report.created_at)
         .bind(&report.reason)
         .bind(&report.note)
+        .bind(&report.kind)
+        .bind(report.sale_local_id)
+        .bind(&report.sale_invoice)
+        .bind(report.sale_created_at)
+        .bind(report.sale_total)
+        // Con venta declarada queda «pending» hasta que el enlace con la venta del PC
+        // se resuelva (paso P2); sin venta, «none».
+        .bind(if report.sale_local_id.is_some() { "pending" } else { "none" })
         .fetch_optional(&mut **tx)
         .await?;
         let Some(report_pk) = inserted else {
