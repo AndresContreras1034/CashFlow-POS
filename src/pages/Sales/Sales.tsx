@@ -749,11 +749,11 @@ export default function Sales() {
   return (
     <div className={`sales-page${cart.length > 0 ? ' sales-page--cart' : ''}`}>
       <header className="sales-page-heading">
-        <span className="sales-page-eyebrow">VENTA EN RUTA</span>
+        {!phone && <span className="sales-page-eyebrow">VENTA EN RUTA</span>}
         <h1>Ventas</h1>
-        <p>Busca los productos y prepara el pedido de tu tienda.</p>
+        {!phone && <p>Busca los productos y prepara el pedido de tu tienda.</p>}
       </header>
-      <p className="sales-shortcuts">Atajos: F2 escáner · F9 confirmar · Esc cerrar aviso</p>
+      {!phone && <p className="sales-shortcuts">Atajos: F2 escáner · F9 confirmar · Esc cerrar aviso</p>}
       {error && <div className="form-error">{error}</div>}
       {printError && !lastSaleId && <div className="form-error">{printError}</div>}
       {notice && <div className="sales-meta">{notice}</div>}

@@ -803,3 +803,10 @@
 /* QOE-07: «Seguir en esta tienda» (rem; ≥ 14 px). */
 .sales-stay-toggle { min-height: 2.75rem; padding: 0 0.875rem; border: 1px solid var(--border); border-radius: 0.75rem; background: var(--bg-base); color: var(--text-primary); font: inherit; font-size: 0.9375rem; font-weight: 600; }
 .sales-stay-toggle--on { border-color: var(--accent); background: var(--accent-dim); color: var(--accent); }
+
+/* QOE-14: historial con la tienda grande y la hora; «Más opciones» plegables (rem; ≥ 14 px en lo que se lee). */
+.mobile-layout .sales-history-card .sales-history-table .sales-history-row td[data-label="Tienda"] { font-size: 1.0625rem; font-weight: 700; }
+.mobile-layout .sales-history-card .sales-history-table .sales-history-row td[data-label="Fecha"] { font-size: 0.875rem; }
+.mobile-layout .sales-history-card .sales-history-table .sales-history-row td[data-label="#"] { font-size: 0.75rem; opacity: .7; }
+.fiados-more, .worker-portal-more { display: grid; gap: 0.5rem; }
+.fiados-more > summary, .worker-portal-more > summary { min-height: 2.75rem; display: flex; align-items: center; font-size: 0.9375rem; color: var(--accent); cursor: pointer; }
