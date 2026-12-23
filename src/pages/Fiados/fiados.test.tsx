@@ -67,3 +67,12 @@ describe('panel Fiados', () => {
     expect(html).toContain('max="2026-12-22"');
   });
 });
+
+describe('búsqueda de tienda en Fiados', () => {
+  it('muestra el buscador cuando hay fiados', () => {
+    expect(view()).toContain('aria-label="Buscar tienda"');
+  });
+  it('sin fiados no muestra buscador', () => {
+    expect(view({ rows: [] })).not.toContain('aria-label="Buscar tienda"');
+  });
+});

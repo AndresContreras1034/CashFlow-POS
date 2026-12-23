@@ -4,6 +4,13 @@ import { orderByRoute } from './routeOrder';
 /** Sin tildes ni mayúsculas: en el celular se busca «jose» y no «José». */
 const plain = (text: string) => text.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
 
+/** ¿El texto contiene todas las palabras de la búsqueda (sin tildes ni mayúsculas)? Búsqueda vacía = sí. */
+export const matchesQuery = (text: string, query: string): boolean => {
+  const words = plain(query).split(/\s+/).filter(Boolean);
+  const haystack = plain(text);
+  return words.every(word => haystack.includes(word));
+};
+
 /** Todas las palabras deben aparecer; las tiendas ya atendidas hoy quedan al final. */
 export function pickStores(
   stores: RouteStore[],
