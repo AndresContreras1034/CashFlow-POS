@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { leaveStore, listReports, listSales } from '../../services/mobileApp.service';
-import { arrive, currentVisit } from '../../utils/visitLog';
+import { arrive, currentVisit, departedStoreIds } from '../../utils/visitLog';
+import { useRouteOrder } from '../../hooks/useRouteOrder';
+import { nextRouteStore } from '../../utils/routeOrder';
 import { clockTime } from '../../utils/workday';
 import { bogotaIso } from '../../utils/mobileWorkday';
 import { colombiaDay } from '../../utils/liveDay';
@@ -24,6 +26,9 @@ export function StorePicker({ stores, workerId, onSelect }: Props) {
   const [query, setQuery] = useState('');
   const [municipality, setMunicipality] = useState('');
   const debts = useStoreDebts();
+  const routeIds = useRouteOrder(workerId);
+  // Tiendas de las que ya se salió hoy (con o sin venta): «siguiente negocio» las salta.
+  const [departedTick, setDepartedTick] = useState(0);
   const [visited, setVisited] = useState<ReadonlySet<string>>(new Set());
 
   useEffect(() => {
@@ -65,6 +70,7 @@ export function StorePicker({ stores, workerId, onSelect }: Props) {
     const outcome = sold ? 'invoiced' : report?.outcome ?? 'no_sale';
     leaveStore(storeId, { outcome, noSaleReason: outcome === 'no_sale' ? report?.no_sale_reason ?? 'other' : null });
     setOpen(currentVisit());
+    setDepartedTick(tick => tick + 1);
     // El botón desaparece al salir: el resultado y el sonido se dan aquí.
     const message = `Saliste de ${stores.find(store => store.id === storeId)?.name ?? 'la tienda'}: ${outcome === 'invoiced' ? 'con venta' : 'sin venta'}.`;
     setLeftNotice(message);
@@ -77,9 +83,15 @@ export function StorePicker({ stores, workerId, onSelect }: Props) {
     [stores],
   );
   const shown = useMemo(
-    () => pickStores(stores, { query, municipality, visited }),
-    [stores, query, municipality, visited],
+    () => pickStores(stores, { query, municipality, visited, routeIds }),
+    [stores, query, municipality, visited, routeIds],
   );
+  const next = useMemo(() => {
+    const attended = new Set([...visited, ...departedStoreIds(colombiaDay(Date.now()), colombiaDay)]);
+    return nextRouteStore(stores, routeIds, attended, open?.storeId);
+    // departedTick fuerza releer el registro de visitas tras «Ya salí».
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [stores, routeIds, visited, open, departedTick]);
   const done = stores.filter(store => visited.has(store.id)).length;
 
   return (
@@ -89,6 +101,15 @@ export function StorePicker({ stores, workerId, onSelect }: Props) {
           <span>Estás en <strong>{openStore.name}</strong> desde las {clockTime(bogotaIso(open.arrivedAt))}</span>
           <ActionButton label="Ya salí" pendingLabel="Saliendo…" onAction={() => leave(open.storeId)} />
         </div>
+      )}
+      {!open && next && (
+        <ActionButton
+          className="sales-where-next"
+          label={`Siguiente negocio: ${next.name}`}
+          pendingLabel="Abriendo…"
+          inlineMessage={false}
+          onAction={() => { select(next.id); return `Abriendo ${next.name}`; }}
+        />
       )}
       {!open && leftNotice && <p className="sales-where-count" role="status"><span aria-hidden="true">✓ </span>{leftNotice}</p>}
       {stores.length >= SEARCH_FROM && (

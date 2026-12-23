@@ -793,3 +793,6 @@
 .sales-where-open button { flex: none; min-height: 44px; padding: 0 16px; border: 0; border-radius: 10px; background: var(--accent); color: #fff; font: inherit; font-weight: 700; }
 .sales-store-current { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 46px; padding: 8px 14px; border: 1px solid var(--accent); border-radius: 12px; background: var(--bg-surface); color: var(--text-primary); font: inherit; text-align: left; }
 .sales-store-current em { font-style: normal; font-size: 12px; font-weight: 600; color: var(--accent); }
+
+/* QOE-03: «Siguiente negocio» (rem; ≥ 14 px). */
+.sales-where-next { min-height: 3.5rem; padding: 0 1rem; border: 0; border-radius: 0.875rem; background: var(--accent); color: #fff; font: inherit; font-size: 1.0625rem; font-weight: 700; }
