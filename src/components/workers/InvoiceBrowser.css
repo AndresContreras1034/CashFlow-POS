@@ -1,0 +1,4 @@
+.invoice-browser { display: grid; gap: 0.5rem; }
+.invoice-browser__search { display: grid; gap: 0.25rem; max-width: 26rem; font-size: 0.75rem; color: var(--text-secondary); }
+.invoice-browser__count { margin: 0; font-size: 0.75rem; color: var(--text-secondary); }
+.invoice-browser__pages { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0.75rem; font-size: 0.75rem; }
