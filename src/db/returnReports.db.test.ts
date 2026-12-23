@@ -187,3 +187,68 @@ describe('huso horario', () => {
     }
   });
 });
+
+describe('M3: devolución atribuida (SQLite real)', () => {
+  async function setup() {
+    const db = await openMobileDb(memoryDb());
+    await db.applyInventory(inventory);
+    const [product] = await db.listProducts();
+    const sale = await db.createSale({
+      idempotency_key: 'k1', items: [{ variant_id: product.id, quantity: 5 }], created_by: worker.name, payments: [],
+      payment_mode: 'credit', paid_amount: 0, credit: { amount: 2_100_000 },
+    }, MOCK_STORES[0].id);
+    return { db, sale };
+  }
+
+  it('lista las ventas de la tienda con sus líneas (por código de barras)', async () => {
+    const { db, sale } = await setup();
+    const options = await db.listSalesForReturn(MOCK_STORES[0].id);
+    expect(options).toEqual([expect.objectContaining({
+      saleLocalId: sale.id, total: sale.total,
+      lines: [{ productId: '7700000000043', name: 'Gomitas Trululu 80 g', quantity: 5 }],
+    })]);
+    expect(await db.listSalesForReturn('otra-tienda')).toEqual([]);
+  });
+
+  it('guarda la venta de origen y el tipo, y los muestra por venta', async () => {
+    const { db, sale } = await setup();
+    await db.saveReturnReport(record('r1', { reason: 'regret', kind: 'regret', saleLocalId: sale.id, saleTotal: sale.total }));
+    await db.saveReturnReport(record('r2')); // sin venta
+    const [found] = await db.listReturnsForSales([sale.id, 9999]);
+    expect(found).toMatchObject({ id: 'r1', kind: 'regret', saleLocalId: sale.id });
+    expect(await db.listReturnsForSales([])).toEqual([]);
+    const page = await db.listSalesPage({ withReturn: true, page: 1, pageSize: 20 });
+    expect(page.sales.map(item => item.id)).toEqual([sale.id]);
+    expect((await db.listSalesPage({ page: 1, pageSize: 20 })).total).toBe(1);
+  });
+
+  it('aplica cada estado de validación, es idempotente y no pisa una decisión más nueva', async () => {
+    const { db } = await setup();
+    for (const id of ['a', 'b', 'c', 'd']) await db.saveReturnReport(record(id));
+    const at = '2026-12-22T21:30:00Z';
+    expect(await db.applyReturnValidations([
+      { reportId: 'a', status: 'accepted', acceptedQty: 3, at, link: 'linked' },
+      { reportId: 'b', status: 'rejected', acceptedQty: 0, note: 'No procede', at },
+      { reportId: 'c', status: 'adjusted', acceptedQty: 1, at },
+      { reportId: 'zzz', status: 'accepted', acceptedQty: 1, at }, // informe que este celular no tiene
+    ])).toBe(3);
+    const byId = Object.fromEntries((await db.listReturnReports('w1')).map(item => [item.id, item]));
+    expect(byId.a).toMatchObject({ validationStatus: 'accepted', acceptedQty: 3, link: 'linked', validatedAt: at });
+    expect(byId.b).toMatchObject({ validationStatus: 'rejected', validationNote: 'No procede' });
+    expect(byId.c.validationStatus).toBe('adjusted');
+    expect(byId.d.validationStatus).toBeUndefined();
+    // La misma decisión otra vez no cambia nada; una más vieja tampoco.
+    expect(await db.applyReturnValidations([{ reportId: 'a', status: 'accepted', acceptedQty: 3, at, link: 'linked' }])).toBe(0);
+    expect(await db.applyReturnValidations([{ reportId: 'a', status: 'rejected', acceptedQty: 0, at: '2026-12-20T00:00:00Z' }])).toBe(0);
+    expect((await db.listReturnReports('w1')).find(item => item.id === 'a')!.validationStatus).toBe('accepted');
+  });
+
+  it('un informe viejo sin los campos nuevos se lee y se exporta como antes', async () => {
+    const { db } = await setup();
+    await db.saveReturnReport(record('old'));
+    const [old] = await db.listReturnReports('w1');
+    expect(old.saleLocalId).toBeUndefined();
+    expect(old.validationStatus).toBeUndefined();
+    expect(old.kind).toBeUndefined();
+  });
+});

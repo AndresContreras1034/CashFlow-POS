@@ -7,8 +7,25 @@ import type {
   ReturnReason, ReturnReportExport, ReturnSaleLink, ReturnValidationStatus,
 } from '../types/workforce';
 
-/** Motivos que ofrece el formulario. `regret` ya viaja en el contrato; el formulario lo ofrece en el paso M3. */
-export const RETURN_REASONS: readonly ReturnReason[] = ['damaged', 'expired', 'order_error', 'store_closed', 'other'];
+/** Motivos que ofrece el formulario (`regret` = el comprador se arrepintió). */
+export const RETURN_REASONS: readonly ReturnReason[] = ['damaged', 'expired', 'order_error', 'store_closed', 'other', 'regret'];
+
+/** Estado de la validación que decide el PC (solo lectura en el celular). */
+export const VALIDATION_LABEL: Record<ReturnValidationStatus | 'pending', string> = {
+  pending: 'Pendiente',
+  accepted: 'Validada',
+  rejected: 'Rechazada',
+  adjusted: 'Ajustada',
+};
+
+/** Un informe sin decisión del PC está «Pendiente». */
+export const validationLabel = (report: { validationStatus?: ReturnValidationStatus }): string =>
+  VALIDATION_LABEL[report.validationStatus ?? 'pending'];
+
+/** `kind` que viaja: el arrepentimiento es su propio tipo; lo demás es devolución. */
+export const kindOfReason = (reason: ReturnReason): 'return' | 'regret' => (reason === 'regret' ? 'regret' : 'return');
+
+export const NO_SALE_NOTE_MIN = 5;
 
 export const RETURN_REASON_LABEL: Record<ReturnReason, string> = {
   damaged: 'Producto dañado',
@@ -51,6 +68,38 @@ export interface ReturnDraft {
   saleInvoice?: string;
   saleCreatedAt?: string;
   saleTotal?: number;
+  /** El vendedor eligió «Sin venta registrada» (exige nota). */
+  noSale?: boolean;
+}
+
+/** Una venta que se puede elegir como origen de la devolución. */
+export interface SaleOption {
+  saleLocalId: number;
+  createdAt: string;
+  total: number;
+  lines: { productId: string; name: string; quantity: number }[];
+}
+
+/**
+ * Lo que aún se puede devolver de cada producto de la venta: vendido − lo ya declarado en otros
+ * informes de esa venta que el PC no rechazó (`ignoreId` = el informe que se está editando).
+ */
+export function returnableByProduct(
+  sale: SaleOption, reports: readonly ReturnReportRecord[], ignoreId?: string,
+): Map<string, { name: string; max: number }> {
+  const result = new Map<string, { name: string; max: number }>();
+  for (const line of sale.lines) {
+    const entry = result.get(line.productId);
+    result.set(line.productId, { name: line.name, max: (entry?.max ?? 0) + line.quantity });
+  }
+  for (const report of reports) {
+    if (report.id === ignoreId || report.saleLocalId !== sale.saleLocalId || report.validationStatus === 'rejected') continue;
+    for (const item of report.items) {
+      const entry = item.productId ? result.get(item.productId) : undefined;
+      if (entry) entry.max = Math.max(0, entry.max - item.quantity);
+    }
+  }
+  return result;
 }
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -69,12 +118,19 @@ export function newReturnId(): string {
 }
 
 /** Mensaje en español del primer problema del borrador, o null si se puede guardar. */
-export function validateReturnDraft(draft: ReturnDraft, today: string): string | null {
+export function validateReturnDraft(
+  draft: ReturnDraft, today: string, returnable?: ReadonlyMap<string, { name: string; max: number }>,
+): string | null {
   if (!draft.storeName.trim()) return 'Elige la tienda.';
   if (!DATE.test(draft.reportDate)) return 'La fecha no es válida.';
   if (draft.reportDate > today) return 'La fecha no puede ser futura.';
   if (!draft.reason) return 'Elige el motivo de la devolución.';
   if (draft.reason === 'other' && !draft.note.trim()) return 'Con «Otro motivo» la nota es obligatoria.';
+  const hasSale = draft.saleLocalId !== undefined;
+  if (!hasSale && !draft.noSale) return 'Elige la venta de origen o «Sin venta registrada».';
+  if (!hasSale && draft.note.trim().length < NO_SALE_NOTE_MIN) {
+    return `Sin venta registrada la nota es obligatoria (mínimo ${NO_SALE_NOTE_MIN} caracteres).`;
+  }
   if (draft.note.length > NOTE_MAX) return `La nota admite hasta ${NOTE_MAX} caracteres.`;
   if (draft.items.length === 0) return 'Agrega al menos un producto.';
   if (draft.items.length > MAX_ITEMS) return `Máximo ${MAX_ITEMS} productos por informe.`;
@@ -82,6 +138,20 @@ export function validateReturnDraft(draft: ReturnDraft, today: string): string |
     if (!item.name.trim()) return 'Un producto no tiene nombre.';
     if (!Number.isSafeInteger(item.quantity) || item.quantity < 1 || item.quantity > MAX_QUANTITY) {
       return `La cantidad de «${item.name}» debe ser un número entero mayor que cero.`;
+    }
+  }
+  if (hasSale && returnable) {
+    const asked = new Map<string, number>();
+    for (const item of draft.items) {
+      const limit = item.productId ? returnable.get(item.productId) : undefined;
+      if (!limit) return `«${item.name}» no está en la venta elegida.`;
+      const total = (asked.get(item.productId!) ?? 0) + item.quantity;
+      asked.set(item.productId!, total);
+      if (total > limit.max) {
+        return limit.max === 0
+          ? `De «${item.name}» ya no queda nada por devolver de esa venta.`
+          : `De «${item.name}» solo se pueden devolver ${limit.max} de esa venta.`;
+      }
     }
   }
   return null;
@@ -110,7 +180,7 @@ export function toExportReport(record: ReturnReportExport): ReturnReportExport {
     storeName: record.storeName,
     reason: record.reason,
     // Aditivos: solo viajan si el informe los trae (los informes anteriores salen idénticos).
-    ...(record.kind && record.kind !== 'return' ? { kind: record.kind } : {}),
+    ...(kindOfReason(record.reason) === 'regret' || (record.kind && record.kind !== 'return') ? { kind: 'regret' as const } : {}),
     ...(note ? { note } : {}),
     items: record.items.map(item => ({
       ...(item.productId ? { productId: item.productId } : {}),

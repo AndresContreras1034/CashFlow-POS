@@ -49,3 +49,10 @@ export async function assignSaleCustomer(
 ): Promise<SaleDetail> {
   return invoke('assign_sale_customer', { id, dto });
 }
+
+/** Celular: informes de devolución y arrepentimiento atribuidos a esas ventas (vacío en el PC). */
+export async function listSaleReturns(saleIds: number[]) {
+  if (!isMobileApp() || saleIds.length === 0) return [];
+  const mobile = await import('./mobileApp.service');
+  return mobile.listReturnsForSales(saleIds);
+}

@@ -1,7 +1,7 @@
 import React, { useEffect, useState, useCallback, useMemo, useRef } from 'react';
 import { save } from '@tauri-apps/plugin-dialog';
 import type { Sale, SaleDetail, SaleFilterDto, SaleStatus, VoidSaleDto } from '../../types';
-import { listSales, getSale, voidSale, assignSaleCustomer } from '../../services/sales.service';
+import { listSales, getSale, voidSale, assignSaleCustomer, listSaleReturns } from '../../services/sales.service';
 import { CustomerPicker, type CustomerRef } from '../../components/customers/CustomerPicker';
 import { getCustomer, getCustomerNames } from '../../services/customers.service';
 import { printSaleTicket } from '../../services/billing.service';
@@ -23,6 +23,8 @@ import { saveFile } from '../../utils/saveFile';
 import { exportName, localDay, unusedName } from '../../utils/exportName';
 import { getSettings } from '../../services/settings.service';
 import { useStoreAssignments } from '../../context/StoreAssignments';
+import { collectionLabel, paymentLines } from '../../utils/saleCollection';
+import { RETURN_REASON_LABEL, longDate, validationLabel, type ReturnReportRecord } from '../../utils/returnReports';
 import { Skeleton } from '../../components/ui/Skeleton';
 import { EmptyState } from '../../components/ui/EmptyState';
 import './SalesHistory.css';
@@ -33,11 +35,6 @@ const statusLabel: Record<SaleStatus, string> = {
   refunded: 'Reembolsada',
 };
 
-const paymentMethodLabel: Record<string, string> = {
-  cash: 'Efectivo',
-  card: 'Tarjeta',
-  transfer: 'Transferencia',
-};
 
 export default function SalesHistory() {
   const workerView = useMobileLayout();
@@ -57,11 +54,13 @@ export default function SalesHistory() {
   const [dateTo, setDateTo] = useState(initialRange.to);
   const [saleNumber, setSaleNumber] = useState('');
   const [paymentMethod, setPaymentMethod] = useState('');
+  const [withReturn, setWithReturn] = useState(false);
+  const [saleReturns, setSaleReturns] = useState<Record<number, ReturnReportRecord[]>>({});
   const [cashSessionId, setCashSessionId] = useState('');
   const [filterCustomer, setFilterCustomer] = useState<CustomerRef | null>(null);
   const [applied, setApplied] = useState({
     status: '', dateFrom: initialRange.from, dateTo: initialRange.to, saleId: null as number | null,
-    paymentMethod: '', cashSessionId: null as number | null,
+    paymentMethod: '', cashSessionId: null as number | null, withReturn: false,
     customerId: null as number | null,
   });
   const reqRef = useRef(0);
@@ -118,6 +117,7 @@ export default function SalesHistory() {
         sale_id: applied.saleId,
         payment_method: applied.paymentMethod || null,
         cash_session_id: applied.cashSessionId,
+        with_return: applied.withReturn || null,
         customer_id: applied.customerId,
         page,
         page_size: pageSize,
@@ -127,6 +127,14 @@ export default function SalesHistory() {
       setSales(res.data);
       setTotal(res.total);
       setTotalAmount(res.total_amount);
+      if (isMobileApp()) {
+        // Una consulta para toda la página: etiqueta «Devolución» en cada fila.
+        const grouped: Record<number, ReturnReportRecord[]> = {};
+        for (const report of await listSaleReturns(res.data.map(sale => sale.id))) {
+          if (report.saleLocalId !== undefined) (grouped[report.saleLocalId] ??= []).push(report);
+        }
+        if (id === reqRef.current) setSaleReturns(grouped);
+      }
       if (!workerView) void ensureNames(res.data.map(sale => sale.customer_id));
     } catch (e) {
       if (id !== reqRef.current) return;
@@ -142,7 +150,7 @@ export default function SalesHistory() {
 
   const activePreset = detectPreset(applied.dateFrom, applied.dateTo, new Date());
   // Cuántos filtros además del rango de fechas hay activos (para el botón "Filtros").
-  const extraFilters = [applied.status, applied.paymentMethod, applied.saleId, applied.cashSessionId, applied.customerId]
+  const extraFilters = [applied.status, applied.paymentMethod, applied.saleId, applied.cashSessionId, applied.customerId, applied.withReturn]
     .filter(value => value !== '' && value !== null).length;
   const dayGroups = useMemo(() => groupSalesByDay(sales), [sales]);
   const hasAnyFilter = extraFilters > 0 || Boolean(applied.dateFrom || applied.dateTo);
@@ -180,6 +188,7 @@ export default function SalesHistory() {
       saleId,
       paymentMethod,
       cashSessionId: sessionId,
+      withReturn,
       customerId: filterCustomer?.id ?? null,
     });
     setPage(1);
@@ -192,6 +201,7 @@ export default function SalesHistory() {
     setSaleNumber('');
     setPaymentMethod('');
     setCashSessionId('');
+    setWithReturn(false);
     setFilterCustomer(null);
     setApplied({
       status: '',
@@ -200,6 +210,7 @@ export default function SalesHistory() {
       saleId: null,
       paymentMethod: '',
       cashSessionId: null,
+      withReturn: false,
       customerId: null,
     });
     setPage(1);
@@ -431,6 +442,14 @@ export default function SalesHistory() {
             <option value="transfer">Transferencia</option>
           </select>
         </div>
+        {isMobileApp() && (
+          <div className="form-field">
+            <label>
+              <input type="checkbox" checked={withReturn} onChange={(e) => setWithReturn(e.target.checked)} />
+              {' '}Con devolución o arrepentimiento
+            </label>
+          </div>
+        )}
         {!workerView && <div className="form-field">
           <label>Turno #</label>
           <input className="form-input" type="number" min={1} value={cashSessionId} onChange={(e) => setCashSessionId(e.target.value)} />
@@ -514,6 +533,11 @@ export default function SalesHistory() {
                       {formatMoney(s.total)}
                       {s.courtesy_reason && (
                         <span className="sales-history-courtesy">Cortesía</span>
+                      )}
+                      {(saleReturns[s.id]?.length ?? 0) > 0 && (
+                        <span className="sales-history-courtesy" data-testid="return-tag">
+                          {saleReturns[s.id].every(report => report.reason === 'regret') ? 'Arrepentimiento' : 'Devolución'}
+                        </span>
                       )}
                     </td>
                     {!workerView && <td>{customerLabel(s.customer_id)}</td>}
@@ -810,17 +834,34 @@ export default function SalesHistory() {
                 </div>
 
                 <h3>Pagos</h3>
+                {collectionLabel(selected) && (
+                  <p className="sales-history-collection" data-testid="collection-label">Cobro: {collectionLabel(selected)}</p>
+                )}
                 <ul className="sales-history-payments">
-                  {selected.payments.length === 0 ? (
+                  {paymentLines(selected).length === 0 ? (
                     <li>Sin pagos</li>
                   ) : (
-                    selected.payments.map((p) => (
-                      <li key={p.id}>
-                        {paymentMethodLabel[p.method] ?? p.method} — {formatMoney(p.amount)}
+                    paymentLines(selected).map((line) => (
+                      <li key={line.key}>
+                        {line.label} — {formatMoney(line.amount)}
                       </li>
                     ))
                   )}
                 </ul>
+
+                {isMobileApp() && (saleReturns[selected.id]?.length ?? 0) > 0 && (
+                  <>
+                    <h3>Devoluciones y arrepentimientos</h3>
+                    <ul className="sales-history-payments" aria-label="Devoluciones de la venta">
+                      {saleReturns[selected.id].map((report) => (
+                        <li key={report.id}>
+                          {RETURN_REASON_LABEL[report.reason]} · {report.items.map(item => `${item.quantity} × ${item.name}`).join(', ')}
+                          {' · '}{longDate(report.reportDate)} · <strong>{validationLabel(report)}</strong>
+                        </li>
+                      ))}
+                    </ul>
+                  </>
+                )}
 
                 {selected.notes && (
                   <p className="sales-history-notes">Notas: {selected.notes}</p>
