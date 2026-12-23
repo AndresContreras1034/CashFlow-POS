@@ -9,7 +9,7 @@ export interface WorkdayImportReport {
    * `retryable`: falta algo en el servidor (stock, producto, cliente); se
    * arregla y se vuelve a cargar el archivo. `false`: dato inválido.
    */
-  rejected: { source_sale_id: string; reason: string; retryable: boolean }[];
+  rejected: { source_sale_id: string; reason: string; retryable: boolean; attempts?: number }[];
   /** Ventas anuladas en el celular: no se importan y no son un error. */
   skipped: { source_sale_id: string; reason: string }[];
   replayed: boolean;
@@ -22,6 +22,8 @@ export interface WorkdayImportReport {
   units_warnings?: UnitsWarning[];
   /** Productos de este archivo que quedaron con existencias negativas. */
   negative_stock: { barcode: string; name: string; stock: number }[];
+  /** Fiados y abonos de la jornada. `warnings`: avisos que no rechazan nada (p. ej. «vencimiento inválido ignorado»). */
+  credit?: { warnings?: [string, string, string][] };
   /** Ediciones de ventas que traía la jornada. Ausente si no trajo ninguna. */
   sale_edits?: {
     received: number; applied: number; en_revision: number; rejected: number; orphan: number;

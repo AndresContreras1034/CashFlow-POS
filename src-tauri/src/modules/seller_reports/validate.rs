@@ -40,6 +40,8 @@ pub struct ValidReport {
     pub reason: String,
     pub note: Option<String>,
     pub items: Vec<ValidItem>,
+    /// Líneas que NO se guardaron (D-02): cantidad sobre el máximo. Solo se rechaza la línea, con su motivo.
+    pub dropped_lines: Vec<String>,
     /// `return` | `regret`. Ausente en el archivo = `return` (`regret` si el motivo lo es).
     pub kind: String,
     /// Venta de origen que declaró el celular (todo opcional y tolerante: un dato
@@ -73,9 +75,11 @@ fn pick<'a>(object: &'a Value, names: &[&str]) -> Option<&'a Value> {
         .find_map(|name| object.get(*name).filter(|value| !value.is_null()))
 }
 
-/// Texto sin HTML ni caracteres de control (salvo saltos de línea y tabulador).
+/// Texto libre saneado (D-01): `<`/`>` se sustituyen y los caracteres de control se quitan; nunca rechaza por eso.
+/// Solo el largo excesivo y lo obligatorio siguen siendo error (para los identificadores y fechas es lo correcto).
 fn clean(value: &str, label: &str, max: usize, required: bool) -> Result<Option<String>, String> {
-    let text = value.trim();
+    let sanitized = crate::modules::free_text::sanitize(value);
+    let text = sanitized.trim();
     if text.is_empty() {
         return if required {
             Err(format!("{label} es obligatorio"))
@@ -85,15 +89,6 @@ fn clean(value: &str, label: &str, max: usize, required: bool) -> Result<Option<
     }
     if text.chars().count() > max {
         return Err(format!("{label} admite hasta {max} caracteres"));
-    }
-    if text.contains(['<', '>']) {
-        return Err(format!("{label} no puede llevar etiquetas HTML"));
-    }
-    if text
-        .chars()
-        .any(|c| c.is_control() && !matches!(c, '\n' | '\t'))
-    {
-        return Err(format!("{label} tiene caracteres no permitidos"));
     }
     Ok(Some(text.to_string()))
 }
@@ -159,6 +154,7 @@ pub fn validate_report(raw: &Value) -> Result<ValidReport, String> {
         return Err(format!("El informe admite hasta {MAX_ITEMS} productos"));
     }
     let mut items = Vec::with_capacity(items_raw.len());
+    let mut dropped_lines = Vec::new();
     for (index, item) in items_raw.iter().enumerate() {
         if !item.is_object() {
             return Err(format!("items[{index}] no es un objeto"));
@@ -179,6 +175,16 @@ pub fn validate_report(raw: &Value) -> Result<ValidReport, String> {
             MAX_ID,
             false,
         )?;
+        // D-02: una cantidad por encima del máximo rechaza solo ESA línea (con motivo), no el informe.
+        if let Some(over) = pick(item, &["quantity"])
+            .and_then(Value::as_i64)
+            .filter(|quantity| *quantity > MAX_QUANTITY)
+        {
+            dropped_lines.push(format!(
+                "{path} ({name}): la cantidad {over} supera el máximo de {MAX_QUANTITY}; esa línea no se registró"
+            ));
+            continue;
+        }
         let quantity = pick(item, &["quantity"])
             .and_then(Value::as_i64)
             .filter(|quantity| (1..=MAX_QUANTITY).contains(quantity))
@@ -190,6 +196,9 @@ pub fn validate_report(raw: &Value) -> Result<ValidReport, String> {
             name,
             quantity: quantity as i32,
         });
+    }
+    if items.is_empty() {
+        return Err(dropped_lines.join("; "));
     }
     let kind = match pick(raw, &["kind"]).and_then(Value::as_str) {
         Some(kind) if KINDS.contains(&kind) => kind.to_string(),
@@ -227,6 +236,7 @@ pub fn validate_report(raw: &Value) -> Result<ValidReport, String> {
         reason,
         note,
         items,
+        dropped_lines,
     })
 }
 
@@ -275,11 +285,10 @@ mod tests {
             ("reportDate", json!("22/12/2026")),
             ("reason", json!("robo")),
             ("storeName", json!("  ")),
-            ("note", json!("<b>hola</b>")),
             ("items", json!([])),
             ("items", json!([{ "name": "x", "quantity": 0 }])),
             ("items", json!([{ "name": "x", "quantity": 1.5 }])),
-            ("items", json!([{ "name": "x", "quantity": 10001 }])),
+            ("items", json!([{ "name": "x", "quantity": 10001 }])), // sola y excedida: no queda ninguna línea
             ("items", json!([{ "name": "x", "quantity": "2" }])),
             ("items", json!([{ "name": "", "quantity": 2 }])),
             ("note", json!("x".repeat(501))),
@@ -289,6 +298,35 @@ mod tests {
             report[field] = value.clone();
             assert!(validate_report(&report).is_err(), "{field}={value}");
         }
+    }
+
+    #[test]
+    fn free_text_is_sanitized_never_rejected() {
+        let mut report = good();
+        report["note"] = json!("Faltaban <b>5</b> cajas\u{7}");
+        report["storeName"] = json!("Tienda <La> Esquina");
+        report["items"][0]["name"] = json!("Gomitas <80 g>");
+        let valid = validate_report(&report).unwrap();
+        assert_eq!(valid.note.as_deref(), Some("Faltaban ‹b›5‹/b› cajas"));
+        assert_eq!(valid.store_name, "Tienda ‹La› Esquina");
+        assert_eq!(valid.items[0].name, "Gomitas ‹80 g›");
+    }
+
+    #[test]
+    fn an_excessive_quantity_drops_only_that_line() {
+        let mut report = good();
+        report["items"] = json!([
+            { "productId": "A", "name": "Normal", "quantity": 3 },
+            { "productId": "B", "name": "Enorme", "quantity": 15000 },
+        ]);
+        let valid = validate_report(&report).unwrap();
+        assert_eq!(valid.items.len(), 1);
+        assert_eq!(valid.items[0].name, "Normal");
+        assert_eq!(valid.dropped_lines.len(), 1);
+        assert!(valid.dropped_lines[0].contains("15000") && valid.dropped_lines[0].contains("10000"));
+        // Si no queda ninguna línea, el informe se rechaza con el motivo de la línea.
+        report["items"] = json!([{ "name": "Enorme", "quantity": 15000 }]);
+        assert!(validate_report(&report).unwrap_err().contains("15000"));
     }
 
     #[test]
@@ -309,7 +347,7 @@ mod tests {
         value["saleLocalId"] = json!("118");
         value["saleCreatedAt"] = json!("ayer");
         value["saleTotal"] = json!(-5);
-        value["saleInvoice"] = json!("<b>x</b>");
+        value["saleInvoice"] = json!("x".repeat(101));
         value["kind"] = json!("otra");
         let report = validate_report(&value).unwrap();
         assert_eq!(report.sale_local_id, None);

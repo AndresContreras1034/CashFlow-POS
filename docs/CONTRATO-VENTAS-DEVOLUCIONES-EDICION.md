@@ -358,3 +358,17 @@ Solo aditivas y re-ejecutables (`IF NOT EXISTS`); se probaron sobre una base de 
   `method_source='default'`.
 - **P2** (devoluciones atribuidas): **hecho** (§4.0, §4.1). Pruebas: `return_attribution_integration`.
 - **P3** (ediciones): **hecho** (§5). Pruebas: `sale_edit_integration`. Pendientes de otros pasos: P4 (etiqueta «Editada» en el historial de ventas), P4b (ajuste de nómina por ediciones de períodos cerrados).
+
+## 9. Tolerancia con celulares anteriores (`pc-hardening`, D-01 … D-06)
+
+Un APK anterior sigue en la calle. Regla general: **un texto libre o una fecha mala nunca tumba una venta**. Todo lo
+que sigue es solo del lado PC; el formato de la jornada no cambia. Pruebas: `tests/cross_contract_phone.rs` con los
+archivos de `tests/data/cross/apk-anterior/`.
+
+| Id | Regla | Dónde |
+|---|---|---|
+| D-01 | **Texto libre = sanear, nunca rechazar.** `<` → `‹`, `>` → `›`, se quitan los caracteres de control (salvo salto de línea y tabulador), se recorta y, si pasa el tope, se corta. Aplica a: nota y `storeName` de fiados y abonos, `note` y `credit.note` de ediciones, `note`/`storeName`/nombre de producto/`saleInvoice` de informes y `observations` de la venta. Los **identificadores** (ids, `storeId`, fechas, motivos) **no** son texto libre y siguen validándose. Antes, una nota con `<` rechazaba el fiado y, por arrastre, la venta entera («Los pagos no suman el total de la venta»). | `modules/free_text.rs`; `fiados/import.rs`; `sale_edits/parse.rs`; `seller_reports/validate.rs`; `workday_import` |
+| D-03 | **`dueDate` anterior a la fecha de la venta (o ilegible) no rechaza nada:** el fiado se guarda **sin vencimiento** y la jornada deja constancia en su registro de recepción: `credit.warnings = [["credit", "<id>", "vencimiento inválido ignorado: …"]]` (campo aditivo, solo aparece si hay avisos; el PC los muestra junto a los avisos de precios al importar). En una edición el mismo vencimiento se ignora. | `fiados/import.rs` (`CreditOutcome.warnings`) |
+| D-02 | **Cantidad sobre el máximo (10 000) en un informe:** se rechaza solo **esa línea**, con motivo, y el informe se guarda con las demás. La línea descartada queda en «informes rechazados» con la clave `#línea:<uuid>:<n>` (no se publica al celular como informe rechazado). Si el informe se queda **sin ninguna línea válida**, se rechaza completo con el motivo de la línea. Cantidad 0, negativa o no entera sigue rechazando el informe. | `seller_reports/validate.rs`, `import.rs` |
+| D-06 | **Informe sobre una venta editada en el celular:** el total declarado cuadra si coincide con el total actual de la venta **o** con el de cualquier edición de ese celular para esa venta en estado `applied`, `en_revision` u `orphan` (no `rejected` ni `superseded`). Los informes `mismatch` (no vinculados a mano y aún por validar) se reevalúan en cada importación, también tras importar `saleEdits`, así que si la edición llega después que el informe, este se vincula solo. | `seller_reports/link.rs` |
+| — | El texto de rechazo de una edición que viaja al celular (`saleEditDecisions[].note`) es «Rechazada por el administrador: …»: **no lleva el nombre** de quien decidió (sí queda en la auditoría del PC). | `sale_edits/service.rs` |
