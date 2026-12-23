@@ -323,10 +323,10 @@ async function applyItem(item: { kind: string; export_id: string; body: string; 
   const workerId = getWorkerProfile().id;
   switch (item.kind) {
     case 'agenda': {
-      const { agenda } = parseAgenda(item.body);
+      const { agenda, skipped, trimmed } = parseAgenda(item.body);
       // Una agenda de otro trabajador no se aplica a este celular.
       if (agenda.workerId !== workerId) return 'ignored';
-      await saveAgenda(agenda, colombiaDay(runtime.now()));
+      await saveAgenda(agenda, colombiaDay(runtime.now()), { skipped, trimmed });
       saveAgendaStatus(null);
       return 'applied';
     }

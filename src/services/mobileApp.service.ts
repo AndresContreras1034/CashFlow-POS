@@ -19,6 +19,9 @@ import { parseWorkerStoreReports, type WorkerStoreReport } from '../utils/worker
 import type { ReturnReportRecord } from '../utils/returnReports';
 import type { EditSaleInput } from '../utils/saleEdit';
 import type { Agenda } from '../utils/agenda';
+import { saveAgendaQuality } from '../utils/agendaStatus';
+import { applyDeliveryStates } from '../utils/deliveryStates';
+import { notify } from '../utils/notifications';
 import { NO_EDIT_SENT_NOTICE, type PcCapabilities } from '../utils/pcCapabilities';
 import type { DeliveryResultRecord } from '../utils/deliveryResults';
 import type { CreditPaymentInput } from '../utils/credits';
@@ -382,9 +385,17 @@ export async function sentEditBlock(saleId: number): Promise<string | null> {
 export const getAgenda = async (workerId: string) => (await db()).getAgenda(workerId);
 
 /** Guarda la agenda ya validada. Devuelve true si es nueva (una más vieja o igual no cambia nada). */
-export async function saveAgenda(agenda: Agenda, today: string): Promise<boolean> {
+export async function saveAgenda(agenda: Agenda, today: string, quality?: { skipped: number; trimmed: number }): Promise<boolean> {
   const database = await db();
   const applied = await applyAgendaDecisions(database, agenda);
+  // H-21: lo que no se pudo leer o no cupo se le dice al vendedor (antes se perdía en silencio).
+  if (quality) saveAgendaQuality(quality);
+  // H-05: entregas que el PC no pudo guardar (marca) o ya resolvió (se quita la marca). Sin el campo: sin marcas.
+  const marks = applyDeliveryStates(applied.deliveryResultStates, agenda.updatedAt);
+  if (marks.added.length > 0) {
+    notify(marks.added.length === 1 ? 'El PC no pudo guardar una entrega. Revísala en tu agenda.' : `El PC no pudo guardar ${marks.added.length} entregas. Revísalas en tu agenda.`, 'warn');
+  }
+  if (marks.changed) globalThis.dispatchEvent?.(new Event(AGENDA_CHANGED));
   if (applied.capabilitiesChanged) globalThis.dispatchEvent?.(new Event(CAPABILITIES_CHANGED));
   if (applied.returnsChanged > 0) globalThis.dispatchEvent?.(new Event(ACTIVITY_EVENT));
   if (applied.editsChanged > 0) {

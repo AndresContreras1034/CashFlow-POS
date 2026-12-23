@@ -465,10 +465,10 @@ export async function downloadUpdates(shared?: SyncFolder): Promise<PullResult |
         return true;
       },
       applyAgenda: async text => {
-        const { agenda } = parseAgenda(text);
+        const { agenda, skipped, trimmed } = parseAgenda(text);
         // La agenda de otro trabajador (carpeta compartida) no se aplica a este celular.
         if (agenda.workerId !== getWorkerProfile().id) return false;
-        const changed = await saveAgenda(agenda, colombiaDay(Date.now()));
+        const changed = await saveAgenda(agenda, colombiaDay(Date.now()), { skipped, trimmed });
         return changed ? 'applied' : 'unchanged';
       },
     });

@@ -54,10 +54,47 @@ describe('parseAgenda', () => {
     expect(skipped).toBe(11);
   });
 
-  it('respeta los máximos de tamaño', () => {
-    const many = Array.from({ length: 201 }, (_, index) => ({ id: `t${index}`, kind: 'task', text: 'x', position: index }));
-    expect(() => parseAgenda(file({}, { '1': many }))).toThrow(/demasiados/);
+  it('H-21: pasarse de 200 entradas en un día NO rechaza la agenda: se queda con las primeras y avisa cuántas sobraron', () => {
+    const many = Array.from({ length: 250 }, (_, index) => ({ id: `t${index}`, kind: 'task', text: 'x', position: 250 - index }));
+    const { agenda, trimmed, skipped } = parseAgenda(file({}, { '1': many, '2': [{ id: 'ok', kind: 'task', text: 'otro día', position: 1 }] }));
+    expect(agenda.weeks['1']).toHaveLength(200);
+    expect(agenda.weeks['1'][0].position).toBe(1); // se quedan las de menor posición
+    expect(agenda.weeks['2']).toHaveLength(1); // los demás días siguen igual
+    expect(trimmed).toBe(50);
+    expect(skipped).toBe(0);
+  });
+
+  it('H-21: el máximo total (1000) también recorta en vez de rechazar', () => {
+    const day = (prefix: string) => Array.from({ length: 200 }, (_, index) => ({ id: `${prefix}${index}`, kind: 'task', text: 'x', position: index }));
+    const { agenda, trimmed } = parseAgenda(file({}, { '1': day('a'), '2': day('b'), '3': day('c'), '4': day('d'), '5': day('e'), '6': day('f') }));
+    expect(Object.values(agenda.weeks).reduce((sum, list) => sum + list.length, 0)).toBe(1000);
+    expect(trimmed).toBe(200);
+  });
+
+  it('respeta el tamaño máximo del archivo', () => {
     expect(() => parseAgenda(' '.repeat(600 * 1024))).toThrow(/grande/);
+  });
+
+  it('H-21: las dañadas se cuentan aparte de las sobrantes', () => {
+    const { skipped, trimmed } = parseAgenda(file({}, { '1': [{ id: 'a', kind: 'task', text: 'x', position: 1 }, { kind: 'task' }, 'basura'] }));
+    expect({ skipped, trimmed }).toEqual({ skipped: 2, trimmed: 0 });
+  });
+
+  it('H-05: lee deliveryResultStates (rejected/resolved) y descarta lo dañado sin tumbar la agenda; ausente = sin campo', () => {
+    const states = [
+      { resultId: '11111111-1111-4111-8111-111111111111', saleId: 41, status: 'rejected', note: 'La venta no existe o está anulada', at: '2026-12-23T13:20:00Z' },
+      { resultId: '22222222-2222-4222-8222-222222222222', status: 'resolved', note: 'Se registró a mano' },
+      { resultId: '33333333-3333-4333-8333-333333333333', status: 'otra' },
+      { status: 'rejected' },
+      'basura',
+    ];
+    const { agenda } = parseAgenda(file({ deliveryResultStates: states }, {}));
+    expect(agenda.deliveryResultStates).toEqual([
+      { resultId: '11111111-1111-4111-8111-111111111111', saleId: '41', status: 'rejected', note: 'La venta no existe o está anulada', at: '2026-12-23T13:20:00Z' },
+      { resultId: '22222222-2222-4222-8222-222222222222', status: 'resolved', note: 'Se registró a mano' },
+    ]);
+    expect(parseAgenda(file({}, {})).agenda.deliveryResultStates).toBeUndefined();
+    expect(parseAgenda(file({ deliveryResultStates: 'no es lista' }, {})).agenda.deliveryResultStates).toBeUndefined();
   });
 
   it('el texto es plano: solo se limpian caracteres de control; nada se ejecuta', () => {
