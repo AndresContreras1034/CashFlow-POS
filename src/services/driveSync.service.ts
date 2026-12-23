@@ -482,6 +482,7 @@ export async function downloadUpdates(shared?: SyncFolder): Promise<PullResult |
         lastInventoryKey: result.inventoryKey ?? null,
         lastInventoryAppliedAt: new Date().toISOString(),
         lastInventoryGeneratedOn: result.generatedOn ?? null,
+        lastInventoryProducts: result.inventoryProducts ?? null,
       } : {}),
     });
     if (result.inventory === 'applied') notify('Llegó inventario nuevo del PC.');
