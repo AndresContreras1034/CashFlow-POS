@@ -383,6 +383,15 @@ async fn store(
 /// de un día grande): ese motivo, y solo ese, hace que el abono se reintente cuando llegue el fiado.
 const FIADO_NOT_RECEIVED: &str = "El fiado del abono no se ha recibido";
 
+/// R-T1-2: días que un abono huérfano se sigue reintentando (desde que se guardó su rechazo).
+pub const ORPHAN_RETRY_MAX_DAYS: i32 = 60;
+/// R-T1-2: máximo de abonos huérfanos que se reintentan por importación (los más antiguos primero).
+pub const ORPHAN_RETRY_MAX_PER_PASS: i64 = 500;
+/// Motivo (visible en el registro de rechazos) de un abono huérfano que superó `ORPHAN_RETRY_MAX_DAYS`:
+/// ya no se reintenta solo, pero se conserva con su `raw` para revisarlo con el vendedor. Debe caber en 300.
+pub const ORPHAN_ABANDONED: &str =
+    "Abandonado: el fiado de este abono no llegó en 60 días; revisa con el vendedor";
+
 enum PaymentVerdict {
     Stored,
     Duplicate,
@@ -474,12 +483,27 @@ async fn retry_pending_payments(
     source: &Source<'_>,
     outcome: &mut CreditOutcome,
 ) -> Result<(), sqlx::Error> {
-    let pending: Vec<(i64, String, Option<String>, Option<Value>)> = sqlx::query_as(
-        "SELECT id, item_id, worker_name, raw FROM fiado_import_rejections
-          WHERE device_id = $1 AND kind = 'payment' AND reason = $2 ORDER BY id",
+    // Los huérfanos más viejos que el tope dejan de reintentarse: se marcan con un motivo distinto y
+    // visible, sin borrar la fila ni su `raw`.
+    sqlx::query(
+        "UPDATE fiado_import_rejections SET reason = $3
+          WHERE device_id = $1 AND kind = 'payment' AND reason = $2
+            AND received_at < NOW() - ($4::int * INTERVAL '1 day')",
     )
     .bind(source.device_id)
     .bind(FIADO_NOT_RECEIVED)
+    .bind(ORPHAN_ABANDONED)
+    .bind(ORPHAN_RETRY_MAX_DAYS)
+    .execute(&mut **sp)
+    .await?;
+    let pending: Vec<(i64, String, Option<String>, Option<Value>)> = sqlx::query_as(
+        "SELECT id, item_id, worker_name, raw FROM fiado_import_rejections
+          WHERE device_id = $1 AND kind = 'payment' AND reason = $2
+          ORDER BY received_at, id LIMIT $3",
+    )
+    .bind(source.device_id)
+    .bind(FIADO_NOT_RECEIVED)
+    .bind(ORPHAN_RETRY_MAX_PER_PASS)
     .fetch_all(&mut **sp)
     .await?;
     for (id, item_id, worker_name, raw) in pending {
