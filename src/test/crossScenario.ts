@@ -238,7 +238,8 @@ export async function runScenario(): Promise<Scenario> {
   // ---- 22-dic: devolución de una venta que ya se editó (la edición sigue en revisión en el PC) ----
   at('2026-12-22T17:00:00Z');
   await db.saveReturnReport(report(idOf(6), {
-    createdAt: '2026-12-22T17:00:00.000Z', reportDate: '2026-12-22', note: 'Una se cayó',
+    // S7 es de la tienda B (`TDA:13`): el informe lleva la de su venta, no la de `report()` por defecto (A).
+    createdAt: '2026-12-22T17:00:00.000Z', reportDate: '2026-12-22', storeId: STORE_B, storeName: 'Mini Mercado Sol', note: 'Una se cayó',
     items: [{ productId: GOM, name: 'Gomitas 80 g', quantity: 1 }],
     // El celular declara la venta COMO ESTÁ AHORA (editada: 3 × 3.000), no como la conoce el PC (10 × 3.000).
     saleLocalId: sales.S7.id, saleCreatedAt: sales.S7.created_at, saleTotal: 900_000,
