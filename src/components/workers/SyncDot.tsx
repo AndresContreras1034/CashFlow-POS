@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { errorMessage } from '../../utils/audit';
 import { scheduleUiRefresh } from '../../utils/accessibility';
 import { syncCycle } from '../../services/driveSync.service';
 import { loadQueue, loadSyncState, SYNC_STATE_CHANGED } from '../../utils/driveSync';
@@ -12,6 +13,7 @@ import './SyncDot.css';
 export function SyncDot() {
   const [, setTick] = useState(0);
   const [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState<string | null>(null);
   useEffect(() => {
     const refresh = () => setTick(tick => tick + 1);
     const stopRefresh = scheduleUiRefresh(refresh, 30_000);
@@ -35,8 +37,12 @@ export function SyncDot() {
     ? { tone: 'bad' as const, text: `Falta vincular${flags.pending > 0 ? ` · ${flags.pending} por enviar` : ''}` }
     : worst;
   const syncNow = () => {
+    if (busy) return;
     setBusy(true);
-    void syncCycle(true).catch(() => undefined).finally(() => setBusy(false));
+    setFailure(null);
+    void syncCycle(true)
+      .catch((cause: unknown) => setFailure(`No se pudo sincronizar: ${errorMessage(cause) || 'error desconocido'}`))
+      .finally(() => setBusy(false));
   };
 
   return (
@@ -45,6 +51,7 @@ export function SyncDot() {
         <span aria-hidden="true" />
         {text}
       </button>
+      {failure && <p className="sync-dot__saved" role="alert">{failure}</p>}
       {flags.pending > 0 && <p className="sync-dot__saved">{SAVED_LINE_PLURAL}.</p>}
     </>
   );

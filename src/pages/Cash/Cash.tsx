@@ -19,6 +19,7 @@ import { printCashReport } from '../../services/billing.service';
 import { formatMoney, parseMoneyInput, moneyStep, MONEY_DEFAULTS } from '../../utils/format';
 import { useAuth } from '../../context/AuthContext';
 import CashReport from '../../components/cash/CashReport';
+import { SubmitActionButton, useSubmitAction } from '../../components/ui/SubmitActionButton';
 import './Cash.css';
 
 export default function Cash() {
@@ -74,15 +75,13 @@ export default function Cash() {
     loadSession();
   }, [loadSession]);
 
-  async function handleOpenSession(e: React.FormEvent) {
-    e.preventDefault();
+  // Las tres acciones devuelven su resultado o lanzan: el botón (useSubmitAction) lo muestra JUNTO a sí mismo
+  // y no deja repetir el envío mientras corre (un doble toque no abre dos turnos, no cierra dos veces ni duplica el movimiento).
+  async function handleOpenSession(): Promise<string> {
     setError(null);
     const amountCents = parseMoneyInput(openingAmount);
-    if (amountCents === null) {
-      setError('Ingresa un monto inicial válido');
-      return;
-    }
-    try {
+    if (amountCents === null) throw new Error('Ingresa un monto inicial válido');
+    {
       const operatorName = operator.trim();
       await openCashSession({
         opening_amount: amountCents,
@@ -93,21 +92,16 @@ export default function Cash() {
       setOpeningAmount('');
       setOpeningNotes('');
       await loadSession();
-    } catch (e) {
-      setError(String(e));
+      return 'Turno abierto';
     }
   }
 
-  async function handleAddMovement(e: React.FormEvent) {
-    e.preventDefault();
+  async function handleAddMovement(): Promise<string | void> {
     if (!session) return;
     setError(null);
     const amountCents = parseMoneyInput(movementAmount);
-    if (amountCents === null || amountCents <= 0) {
-      setError('Ingresa un monto válido mayor a 0');
-      return;
-    }
-    try {
+    if (amountCents === null || amountCents <= 0) throw new Error('Ingresa un monto válido mayor a 0');
+    {
       const operatorName = operator.trim();
       await registerCashMovement(session.id, {
         movement_type: movementType,
@@ -121,21 +115,16 @@ export default function Cash() {
         cashReport?.kind === 'X' && cashReport.session_id === session.id;
       await loadSession();
       if (refreshOpenReport) await handleViewReport(session.id);
-    } catch (e) {
-      setError(String(e));
+      return `Movimiento registrado: ${formatMoney(amountCents)}`;
     }
   }
 
-  async function handleCloseSession(e: React.FormEvent) {
-    e.preventDefault();
+  async function handleCloseSession(): Promise<string | void> {
     if (!session) return;
     setError(null);
     const countedCents = parseMoneyInput(countedAmount);
-    if (countedCents === null) {
-      setError('Ingresa un monto contado válido');
-      return;
-    }
-    try {
+    if (countedCents === null) throw new Error('Ingresa un monto contado válido');
+    {
       const operatorName = operator.trim();
       const closed = await closeCashSession(session.id, {
         counted_amount: countedCents,
@@ -147,10 +136,13 @@ export default function Cash() {
       setClosingNotes('');
       await loadSession();
       await handleViewReport(closed.id);
-    } catch (e) {
-      setError(String(e));
+      return 'Caja cerrada';
     }
   }
+
+  const openForm = useSubmitAction(handleOpenSession);
+  const addMovementForm = useSubmitAction(handleAddMovement);
+  const closeForm = useSubmitAction(handleCloseSession);
 
   async function handleViewReport(sessionId: number) {
     setReportLoading(true);
@@ -198,7 +190,7 @@ export default function Cash() {
       {!session ? (
         <div className="cash-card">
           <h2>No hay un turno abierto</h2>
-          <form onSubmit={handleOpenSession} className="cash-form">
+          <form onSubmit={openForm.onSubmit} className="cash-form">
             <div className="form-field">
               <label>Monto inicial ({MONEY_DEFAULTS.currency})</label>
               <input
@@ -221,9 +213,7 @@ export default function Cash() {
                 onChange={(e) => setOpeningNotes(e.target.value)}
               />
             </div>
-            <button type="submit" className="btn btn-primary">
-              Abrir turno
-            </button>
+            <SubmitActionButton form={openForm} className="btn btn-primary" label="Abrir turno" pendingLabel="Abriendo turno…" />
           </form>
         </div>
       ) : (
@@ -272,7 +262,7 @@ export default function Cash() {
           {showCloseForm && (
             <div className="cash-card">
               <h2>Arqueo de cierre</h2>
-              <form onSubmit={handleCloseSession} className="cash-form">
+              <form onSubmit={closeForm.onSubmit} className="cash-form">
                 <div className="form-field">
                   <label>Monto contado ({MONEY_DEFAULTS.currency})</label>
                   <input
@@ -295,16 +285,14 @@ export default function Cash() {
                     onChange={(e) => setClosingNotes(e.target.value)}
                   />
                 </div>
-                <button type="submit" className="btn btn-primary">
-                  Confirmar cierre
-                </button>
+                <SubmitActionButton form={closeForm} className="btn btn-primary" label="Confirmar cierre" pendingLabel="Cerrando caja…" />
               </form>
             </div>
           )}
 
           <div className="cash-card">
             <h2>Registrar movimiento manual</h2>
-            <form onSubmit={handleAddMovement} className="cash-form cash-form-row">
+            <form onSubmit={addMovementForm.onSubmit} className="cash-form cash-form-row">
               <div className="form-field">
                 <label>Tipo</label>
                 <select
@@ -338,9 +326,7 @@ export default function Cash() {
                   onChange={(e) => setMovementNotes(e.target.value)}
                 />
               </div>
-              <button type="submit" className="btn btn-primary">
-                Agregar
-              </button>
+              <SubmitActionButton form={addMovementForm} className="btn btn-primary" label="Agregar" pendingLabel="Agregando…" />
             </form>
           </div>
 
