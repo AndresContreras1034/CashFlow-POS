@@ -169,6 +169,11 @@ impl RelayTransport {
             if item.get("kind").and_then(Value::as_str) != Some("workday") {
                 continue;
             }
+            // Contrato 1.3: un mensaje reemplazado (`ack_reason:"replaced"`) ya no tiene cuerpo ni dueño
+            // pendiente; no se ofrece a la importación.
+            if item.get("ack_reason").and_then(Value::as_str) == Some("replaced") {
+                continue;
+            }
             let (Some(id), Some(export_id), Some(device)) = (
                 item.get("id").and_then(Value::as_str),
                 item.get("export_id").and_then(Value::as_str),
