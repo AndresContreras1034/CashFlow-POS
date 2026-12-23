@@ -81,6 +81,18 @@ describe('contrato con los comandos de Tauri', () => {
       'list_linkable_variant_ids',
       { supplierId: 4, filter: { category_id: 7 } },
     ],
+    [
+      'previewSupplierImport',
+      () => service.previewSupplierImport({ text: 'Norte,,A1' }),
+      'preview_supplier_import',
+      { dto: { text: 'Norte,,A1' } },
+    ],
+    [
+      'applySupplierImport',
+      () => service.applySupplierImport({ text: 'Norte,,A1', updated_by: 'Ana' }),
+      'apply_supplier_import',
+      { dto: { text: 'Norte,,A1', updated_by: 'Ana' } },
+    ],
     ['listVariantSuppliers', () => service.listVariantSuppliers(9), 'list_variant_suppliers', { variantId: 9 }],
     ['getRestockOverview', () => service.getRestockOverview({ supplier_id: 4 }), 'get_restock_overview', { filter: { supplier_id: 4 } }],
     [

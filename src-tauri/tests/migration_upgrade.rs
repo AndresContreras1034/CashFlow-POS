@@ -750,3 +750,147 @@ async fn migrations_078_and_079_run_on_an_empty_077_database(pool: PgPool) {
     exec(&pool, M078).await;
     exec(&pool, M079).await;
 }
+
+// ───────────────────────── 081 (proveedor ↔ producto) ─────────────────────────
+
+/// Estado justo antes de la 081: la 080 ya está aplicada.
+const BEFORE_081: i64 = 80;
+const M081: &str = include_str!("../migrations/081_proveedor_productos.sql");
+
+/// Dos proveedores con historial: uno con compras confirmadas (una en bonificación y una
+/// anulada de otro producto) y otro solo con una compra anulada. Un vínculo previo con datos.
+async fn seed_supplier_history(pool: &PgPool) {
+    exec(
+        pool,
+        "INSERT INTO suppliers (name) VALUES ('Dulces del Norte'), ('Solo anulada');
+         INSERT INTO products (category_id, name)
+             SELECT id, 'Chocolates' FROM categories WHERE name = 'Dulces';
+         INSERT INTO products (category_id, name)
+             SELECT id, 'Galletas' FROM categories WHERE name = 'Dulces';
+         INSERT INTO product_variants (product_id, attributes, barcode, price, cost, stock)
+             SELECT id, '{}', '7700000000100', 3000, 1000, 5 FROM products WHERE name = 'Chocolates';
+         INSERT INTO product_variants (product_id, attributes, barcode, price, cost, stock)
+             SELECT id, '{}', '7700000000111', 2000, 800, 5 FROM products WHERE name = 'Galletas';
+         -- compra confirmada vieja y compra confirmada nueva de las gomitas, más bonificación
+         INSERT INTO supplier_purchases
+             (supplier_id, purchased_on, payment_status, total, idempotency_key, status)
+             SELECT id, '2026-10-01', 'paid', 120000, gen_random_uuid(), 'confirmed'
+             FROM suppliers WHERE name = 'Dulces del Norte';
+         INSERT INTO supplier_purchases
+             (supplier_id, purchased_on, payment_status, total, idempotency_key, status)
+             SELECT id, '2026-11-01', 'paid', 150000, gen_random_uuid(), 'confirmed'
+             FROM suppliers WHERE name = 'Dulces del Norte';
+         INSERT INTO supplier_purchases
+             (supplier_id, purchased_on, payment_status, total, idempotency_key, status,
+              voided_at, void_reason)
+             SELECT id, '2026-11-02', 'paid', 50000, gen_random_uuid(), 'voided', NOW(), 'error'
+             FROM suppliers WHERE name = 'Solo anulada';
+         INSERT INTO supplier_purchase_items
+             (purchase_id, variant_id, product_name, quantity, unit_cost, line_total,
+              cost_before, cost_after)
+             SELECT p.id, v.id, 'Gomitas', 40, 3000, 120000, 3000, 3000
+             FROM supplier_purchases p, product_variants v
+             WHERE p.purchased_on = '2026-10-01' AND v.barcode = '7700000000012';
+         INSERT INTO supplier_purchase_items
+             (purchase_id, variant_id, product_name, quantity, unit_cost, line_total,
+              cost_before, cost_after)
+             SELECT p.id, v.id, 'Gomitas', 30, 5000, 150000, 3000, 3600
+             FROM supplier_purchases p, product_variants v
+             WHERE p.purchased_on = '2026-11-01' AND v.barcode = '7700000000012';
+         INSERT INTO supplier_purchase_items
+             (purchase_id, variant_id, product_name, quantity, unit_cost, line_total,
+              cost_before, cost_after)
+             SELECT p.id, v.id, 'Chocolates', 10, 0, 0, 1000, 1000
+             FROM supplier_purchases p, product_variants v
+             WHERE p.purchased_on = '2026-11-01' AND v.barcode = '7700000000100';
+         INSERT INTO supplier_purchase_items
+             (purchase_id, variant_id, product_name, quantity, unit_cost, line_total,
+              cost_before, cost_after)
+             SELECT p.id, v.id, 'Galletas', 10, 800, 8000, 800, 800
+             FROM supplier_purchases p, product_variants v
+             WHERE p.status = 'voided' AND v.barcode = '7700000000111';
+         -- vínculo que ya existía, con datos propios: NO se debe tocar
+         INSERT INTO supplier_variants (supplier_id, variant_id, supplier_sku, last_cost, is_preferred)
+             SELECT s.id, v.id, 'REF-9', 777, TRUE
+             FROM suppliers s, product_variants v
+             WHERE s.name = 'Dulces del Norte' AND v.barcode = '7700000000012';",
+    )
+    .await;
+}
+
+async fn links(pool: &PgPool) -> Vec<(String, String, Option<i64>, Option<String>, bool)> {
+    sqlx::query_as(
+        "SELECT s.name, v.barcode, sv.last_cost, sv.supplier_sku, sv.is_preferred
+         FROM supplier_variants sv
+         JOIN suppliers s ON s.id = sv.supplier_id
+         JOIN product_variants v ON v.id = sv.variant_id
+         ORDER BY s.name, v.barcode",
+    )
+    .fetch_all(pool)
+    .await
+    .unwrap()
+}
+
+#[sqlx::test(migrations = false)]
+async fn migration_081_links_only_what_confirmed_purchases_bought_and_changes_no_purchase(pool: PgPool) {
+    migrate_to(&pool, BEFORE_081).await;
+    seed(&pool).await;
+    seed_supplier_history(&pool).await;
+    let purchases_before = (
+        rows(&pool, "supplier_purchases").await,
+        rows(&pool, "supplier_purchase_items").await,
+        rows(&pool, "inventory_movements").await,
+        rows(&pool, "product_variants").await,
+    );
+    let before = snapshot(&pool).await;
+    assert_eq!(links(&pool).await.len(), 1);
+
+    ALL.run(&pool).await.unwrap();
+
+    assert_preserved(&pool, &before).await;
+    assert_eq!(applied(&pool).await, ALL.iter().count() as i64);
+    // Compras, líneas, movimientos y productos: idénticos (081 no toca el historial).
+    assert_eq!(rows(&pool, "supplier_purchases").await, purchases_before.0);
+    assert_eq!(rows(&pool, "supplier_purchase_items").await, purchases_before.1);
+    assert_eq!(rows(&pool, "inventory_movements").await, purchases_before.2);
+    assert_eq!(rows(&pool, "product_variants").await, purchases_before.3);
+
+    assert_eq!(
+        links(&pool).await,
+        vec![
+            // el vínculo previo conserva su costo, su referencia y su «preferido»
+            ("Dulces del Norte".into(), "7700000000012".into(), Some(777), Some("REF-9".into()), true),
+            // la bonificación vincula, pero sin costo habitual
+            ("Dulces del Norte".into(), "7700000000100".into(), None, None, false),
+        ],
+        "la compra anulada no vincula y el vínculo previo no se pisa"
+    );
+
+    // Re-ejecutar la 081 no duplica ni cambia nada.
+    exec(&pool, M081).await;
+    assert_eq!(links(&pool).await.len(), 2);
+}
+
+#[sqlx::test(migrations = false)]
+async fn migration_081_takes_the_cost_of_the_latest_confirmed_purchase_for_new_links(pool: PgPool) {
+    migrate_to(&pool, BEFORE_081).await;
+    seed(&pool).await;
+    seed_supplier_history(&pool).await;
+    exec(&pool, "DELETE FROM supplier_variants;").await;
+    exec(&pool, M081).await;
+    let linked = links(&pool).await;
+    let gomitas = linked.iter().find(|row| row.1 == "7700000000012").unwrap();
+    assert_eq!(gomitas.2, Some(5000), "costo por unidad de la última compra confirmada");
+    assert!(!gomitas.4);
+}
+
+#[sqlx::test(migrations = false)]
+async fn migration_081_runs_on_a_database_without_purchases_or_suppliers(pool: PgPool) {
+    migrate_to(&pool, BEFORE_081).await;
+    seed(&pool).await;
+    let before = snapshot(&pool).await;
+    ALL.run(&pool).await.unwrap();
+    assert_preserved(&pool, &before).await;
+    assert!(links(&pool).await.is_empty());
+    assert_eq!(applied(&pool).await, ALL.iter().count() as i64);
+}

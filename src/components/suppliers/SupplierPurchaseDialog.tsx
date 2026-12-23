@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { listSuppliers } from '../../services/suppliers.service';
 import {
   createSupplierPurchase,
@@ -22,6 +22,8 @@ import {
   nextFreePresentation,
   optionToRow,
   proposedCost,
+  removeDraftRow,
+  restoreDraftRow,
   summaryText,
   validateDraft,
   type DraftLine,
@@ -29,6 +31,7 @@ import {
 import { ActionButton } from '../ui/ActionButton';
 import { Modal } from '../ui/Modal';
 import { PurchaseLinesTable } from './PurchaseLinesTable';
+import { SupplierLinkPicker } from './SupplierLinkPicker';
 import './SuppliersBase.css';
 import './SupplierPurchaseDialog.css';
 
@@ -39,6 +42,11 @@ interface Props {
   currencyDecimals: number;
   /** Proveedor preseleccionado (por ejemplo, el filtro de la pantalla de historial). */
   initialSupplierId?: number;
+  /**
+   * El proveedor llega decidido por quien abre el formulario (p. ej. Inventario → «Entrada por
+   * proveedor» con el proveedor ya elegido) y no se puede cambiar. Con `initialSupplierId`.
+   */
+  lockSupplier?: boolean;
   onClose: () => void;
   onCreated: (detail: SupplierPurchaseDetail) => void;
 }
@@ -48,6 +56,7 @@ export const SupplierPurchaseDialog: React.FC<Props> = ({
   today,
   currencyDecimals,
   initialSupplierId,
+  lockSupplier = false,
   onClose,
   onCreated,
 }) => {
@@ -68,6 +77,9 @@ export const SupplierPurchaseDialog: React.FC<Props> = ({
   const [dueOn, setDueOn] = useState('');
   const [notes, setNotes] = useState('');
   const [rows, setRows] = useState<DraftLine[]>([]);
+  const [removedNote, setRemovedNote] = useState<{ row: DraftLine; index: number } | null>(null);
+  const [linkPicker, setLinkPicker] = useState(false);
+  const [linkNotice, setLinkNotice] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
   const [catalogLoading, setCatalogLoading] = useState(false);
@@ -121,19 +133,20 @@ export const SupplierPurchaseDialog: React.FC<Props> = ({
 
   useEffect(() => {
     const text = debouncedSearch.trim();
-    if (text === '') {
+    if (text === '' || supplierId === '') {
       setResults([]);
       setSearchError(null);
       return;
     }
     let cancelled = false;
     setSearching(true);
-    searchPurchaseVariants(text)
+    // U-02: solo productos vinculados a ESTE proveedor.
+    searchPurchaseVariants(text, 15, supplierId)
       .then(found => { if (!cancelled) { setResults(found); setSearchError(null); } })
       .catch(cause => { if (!cancelled) setSearchError(errorMessage(cause)); })
       .finally(() => { if (!cancelled) setSearching(false); });
     return () => { cancelled = true; };
-  }, [debouncedSearch]);
+  }, [debouncedSearch, supplierId]);
 
   const validation = useMemo(
     () => validateDraft(rows, currencyDecimals, { skipEmpty: inventory }),
@@ -166,7 +179,54 @@ export const SupplierPurchaseDialog: React.FC<Props> = ({
     setRows(current => current.map(row => row.key === key ? { ...row, ...patch } : row));
   };
 
-  const removeRow = (key: string) => setRows(current => current.filter(row => row.key !== key));
+  /** F-02: quita la fila solo en pantalla (no toca stock ni deudas hasta confirmar) y deja deshacer. */
+  const removeRow = (key: string) => {
+    const result = removeDraftRow(rows, key);
+    if (!result.removed) return;
+    setRows(result.rows);
+    setRemovedNote({ row: result.removed, index: result.index });
+  };
+
+  const undoRemove = () => {
+    if (!removedNote) return;
+    setRows(current => restoreDraftRow(current, removedNote.row, removedNote.index));
+    setRemovedNote(null);
+  };
+
+  // El aviso «quitado · Deshacer» se va solo.
+  useEffect(() => {
+    if (!removedNote) return;
+    const timer = setTimeout(() => setRemovedNote(null), 8000);
+    return () => clearTimeout(timer);
+  }, [removedNote]);
+
+  const changeSupplier = (value: number | '') => {
+    setSupplierId(value);
+    setRemovedNote(null);
+    setSearch('');
+    setResults([]);
+    // En la factura normal las filas son del proveedor anterior: no se arrastran.
+    if (!inventory) setRows([]);
+  };
+
+  /** Recién vinculados desde el selector: se traen con su stock, costo y cajas y se agregan. */
+  const addLinked = useCallback(async (linkedIds: number[]) => {
+    if (typeof supplierId !== 'number' || linkedIds.length === 0) return;
+    const wanted = new Set(linkedIds);
+    const entries = await listSupplierPurchaseCatalog(supplierId);
+    setRows(current => {
+      const present = new Set(current.map(row => row.variantId));
+      const fresh = entries
+        .filter(entry => wanted.has(entry.variant_id) && !present.has(entry.variant_id))
+        .map(entry => {
+          const row = catalogToRow(
+            entry, nextKey(), formatAttributes(entry.attributes), currencyDecimals,
+          );
+          return inventory ? row : { ...row, quantity: '1', origin: 'added' as const };
+        });
+      return [...current, ...fresh];
+    });
+  }, [supplierId, currencyDecimals, inventory]);
 
   /** «+ otra presentación de este producto»: otra fila del mismo producto (cajas y sueltas). */
   const addPresentation = (key: string) => {
@@ -258,8 +318,9 @@ export const SupplierPurchaseDialog: React.FC<Props> = ({
             <select
               className="suppliers-input"
               value={supplierId}
-              disabled={saving || suppliers === null || (inventory && hasQuantities)}
-              onChange={event => setSupplierId(event.target.value === '' ? '' : Number(event.target.value))}
+              disabled={saving || suppliers === null || lockSupplier
+                || (inventory && hasQuantities) || (!inventory && rows.length > 0)}
+              onChange={event => changeSupplier(event.target.value === '' ? '' : Number(event.target.value))}
             >
               <option value="">{suppliers === null && !suppliersError ? 'Cargando…' : 'Elige un proveedor'}</option>
               {suppliers?.map(item => (
@@ -270,8 +331,11 @@ export const SupplierPurchaseDialog: React.FC<Props> = ({
             {suppliers !== null && suppliers.length === 0 && (
               <span className="supplier-purchase-hint">No hay proveedores activos. Crea uno primero.</span>
             )}
-            {inventory && hasQuantities && (
+            {inventory && hasQuantities && !lockSupplier && (
               <span className="supplier-purchase-hint">Para cambiar de proveedor, vacía primero las cantidades.</span>
+            )}
+            {!inventory && rows.length > 0 && !lockSupplier && (
+              <span className="supplier-purchase-hint">Para cambiar de proveedor, quita primero los productos.</span>
             )}
           </label>
           <label className="supplier-purchase-field">
@@ -351,25 +415,42 @@ export const SupplierPurchaseDialog: React.FC<Props> = ({
           <label className="supplier-purchase-field">
             <span>
               {inventory
-                ? 'Agregar otro producto que este proveedor aún no tiene (nombre, SKU o código)'
-                : 'Agregar producto (nombre, SKU o código de barras)'}
+                ? 'Agregar otro producto de este proveedor (nombre, SKU o código)'
+                : 'Agregar producto de este proveedor (nombre, SKU o código de barras)'}
             </span>
             <input
               className="suppliers-input"
               type="search"
               value={search}
-              placeholder="Escribe para buscar…"
-              disabled={saving}
+              placeholder={supplierId === '' ? 'Elige primero un proveedor' : 'Escribe para buscar…'}
+              disabled={saving || supplierId === ''}
               onChange={event => setSearch(event.target.value)}
             />
           </label>
+          {supplierId !== '' && (
+            <div className="supplier-purchase-search-actions">
+              <button
+                type="button"
+                className="suppliers-btn"
+                disabled={saving}
+                onClick={() => { setLinkNotice(null); setLinkPicker(true); }}
+              >
+                Vincular un producto a este proveedor
+              </button>
+              <span className="supplier-purchase-hint">
+                Solo se compran productos vinculados al proveedor.
+              </span>
+            </div>
+          )}
+          {linkNotice && <span className="supplier-purchase-hint" role="status">✓ {linkNotice}</span>}
           {searchError && <span className="supplier-purchase-field-error" role="alert">{searchError}</span>}
-          {search.trim() !== '' && (
+          {search.trim() !== '' && supplierId !== '' && (
             <ul className="supplier-purchase-results" aria-label="Resultados de la búsqueda">
               {searching && results.length === 0 && <li className="supplier-purchase-hint">Buscando…</li>}
               {!searching && !searchError && results.length === 0 && debouncedSearch.trim() === search.trim() && (
                 <li className="supplier-purchase-hint">
-                  No hay productos activos con ese dato. Crea el producto en Inventario y vuelve.
+                  Este proveedor no tiene un producto con ese dato. Si es suyo, usa
+                  «Vincular un producto a este proveedor».
                 </li>
               )}
               {results.map(option => (
@@ -396,6 +477,13 @@ export const SupplierPurchaseDialog: React.FC<Props> = ({
           )}
         </div>
 
+        {removedNote && (
+          <div className="supplier-purchase-removed" role="status">
+            <span>✕ «{removedNote.row.name}» quitado de la compra (aún no se registró nada).</span>
+            <button type="button" className="suppliers-btn" onClick={undoRemove}>Deshacer</button>
+          </div>
+        )}
+
         {inventory && catalogLoading && (
           <div className="supplier-purchase-empty" role="status">Cargando los productos del proveedor…</div>
         )}
@@ -412,7 +500,7 @@ export const SupplierPurchaseDialog: React.FC<Props> = ({
             Aún no le has comprado nada a este proveedor: busca un producto para agregarlo.
           </div>
         )}
-        {!inventory && rows.length === 0 && (
+        {!inventory && rows.length === 0 && supplierId !== '' && (
           <div className="supplier-purchase-empty" role="status">
             Aún no hay productos en esta compra. Búscalos arriba para agregarlos.
           </div>
@@ -485,6 +573,17 @@ export const SupplierPurchaseDialog: React.FC<Props> = ({
           >Confirmar compra</ActionButton>
         </div>
       </div>
+      {linkPicker && typeof supplierId === 'number' && (
+        <SupplierLinkPicker
+          supplierId={supplierId}
+          onClose={() => setLinkPicker(false)}
+          onNotify={(message, type) => { if (type !== 'error') setLinkNotice(message); }}
+          onSaved={ids => {
+            setLinkPicker(false);
+            addLinked(ids).catch(cause => setCatalogError(errorMessage(cause)));
+          }}
+        />
+      )}
     </Modal>
   );
 };

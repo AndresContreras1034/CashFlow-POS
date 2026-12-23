@@ -19,6 +19,9 @@ import type {
   Supplier,
   SupplierCategory,
   SupplierFilterDto,
+  SupplierImportDto,
+  SupplierImportPreview,
+  SupplierImportResult,
   SupplierOverview,
   SupplierPayables,
   SupplierVariantFilterDto,
@@ -122,3 +125,11 @@ export const getShortages = (
 export const registerShortageOrder = (
   dto: RegisterShortageOrderDto,
 ): Promise<RegisteredOrder> => invoke('register_shortage_order', { dto });
+
+/** Vista previa de la importación (no escribe nada). */
+export const previewSupplierImport = (dto: SupplierImportDto): Promise<SupplierImportPreview> =>
+  invoke('preview_supplier_import', { dto });
+
+/** Aplica la importación: todo o nada, repetirla no duplica. */
+export const applySupplierImport = (dto: SupplierImportDto): Promise<SupplierImportResult> =>
+  invoke('apply_supplier_import', { dto });

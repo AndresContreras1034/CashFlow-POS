@@ -1,0 +1,40 @@
+.supplier-import { display: flex; flex-direction: column; gap: 0.875rem; color: var(--text-primary); }
+.supplier-import-intro { margin: 0; color: var(--text-secondary); font-size: 0.8125rem; line-height: 1.5; }
+.supplier-import-intro code { font-size: 0.78125rem; }
+.supplier-import-tools { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+.supplier-import-file { position: relative; cursor: pointer; }
+.supplier-import-file input { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; }
+.supplier-import-text { font-family: ui-monospace, Consolas, monospace; font-size: 0.8125rem; resize: vertical; }
+.supplier-import-actions { display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; }
+.supplier-import-hint { color: var(--text-muted); font-size: 0.75rem; }
+.supplier-import-error {
+  padding: 0.5625rem 0.6875rem;
+  border: 1px solid var(--danger);
+  border-radius: var(--radius-sm);
+  background: var(--danger-dim);
+  color: var(--danger);
+  font-size: 0.78125rem;
+}
+.supplier-import-preview { display: flex; flex-direction: column; gap: 0.5rem; }
+.supplier-import-summary { margin: 0; font-size: 0.8125rem; }
+.supplier-import-errors {
+  margin: 0;
+  padding: 0.5rem 0.75rem 0.5rem 1.5rem;
+  border: 1px solid var(--danger);
+  border-radius: var(--radius-sm);
+  background: var(--danger-dim);
+  color: var(--danger);
+  font-size: 0.78125rem;
+}
+.supplier-import-table-wrap { max-height: 16rem; overflow: auto; border: 1px solid var(--border); border-radius: var(--radius-sm); }
+.supplier-import-table { width: 100%; border-collapse: collapse; font-size: 0.78125rem; }
+.supplier-import-table th, .supplier-import-table td { padding: 0.375rem 0.5rem; text-align: left; border-bottom: 1px solid var(--border); vertical-align: top; }
+.supplier-import-row-error td { background: var(--danger-dim); }
+.supplier-import-bad { color: var(--danger); }
+.supplier-import-result {
+  padding: 0.625rem 0.75rem;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-sm);
+  font-size: 0.8125rem;
+}
+.supplier-import-footer { display: flex; justify-content: flex-end; gap: 0.5rem; align-items: center; }

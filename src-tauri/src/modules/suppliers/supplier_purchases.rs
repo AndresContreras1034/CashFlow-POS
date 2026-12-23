@@ -150,6 +150,10 @@ pub struct SupplierPurchaseDetail {
 pub struct PurchaseVariantSearchDto {
     pub query: String,
     pub limit: Option<i64>,
+    /// Con proveedor, la búsqueda ofrece SOLO los productos vinculados a él (U-02). Sin
+    /// proveedor (compatibilidad con la interfaz anterior) busca en todo el inventario.
+    #[serde(default)]
+    pub supplier_id: Option<i32>,
 }
 
 #[derive(Debug, Clone, Serialize, sqlx::FromRow)]
@@ -480,6 +484,9 @@ pub async fn search_purchase_variants(
                 v.stock, v.cost
          FROM product_variants v JOIN products p ON p.id = v.product_id
          WHERE v.is_active AND p.is_active
+           AND ($4::INT IS NULL OR EXISTS (
+                SELECT 1 FROM supplier_variants sv
+                WHERE sv.variant_id = v.id AND sv.supplier_id = $4))
            AND (p.name ILIKE $1 OR v.sku ILIKE $1 OR v.barcode = $2 OR v.barcode ILIKE $1)
          ORDER BY (v.barcode = $2) DESC NULLS LAST, p.name, v.id
          LIMIT $3",
@@ -487,6 +494,7 @@ pub async fn search_purchase_variants(
     .bind(&pattern)
     .bind(text)
     .bind(limit)
+    .bind(dto.supplier_id)
     .fetch_all(pool)
     .await
     .map_err(AppError::from)?;
@@ -607,6 +615,98 @@ async fn existing_by_key(
     }
 }
 
+/// Rechaza la compra si alguna línea usa un producto que NO está vinculado al proveedor.
+/// El mensaje nombra los productos y dice cómo arreglarlo. Productos inexistentes se dejan
+/// pasar: los reporta la validación posterior con su propio mensaje.
+async fn ensure_lines_linked(
+    conn: &mut sqlx::PgConnection,
+    supplier_id: i32,
+    supplier_name: &str,
+    lines: &[PurchaseLineDto],
+) -> Result<(), AppError> {
+    let mut wanted: Vec<i32> = lines.iter().map(|line| line.variant_id).collect();
+    wanted.sort_unstable();
+    wanted.dedup();
+    if wanted.is_empty() {
+        return Ok(());
+    }
+    let linked: Vec<i32> = sqlx::query_scalar(
+        "SELECT variant_id FROM supplier_variants
+         WHERE supplier_id = $1 AND variant_id = ANY($2)
+         ORDER BY variant_id
+         FOR KEY SHARE",
+    )
+    .bind(supplier_id)
+    .bind(&wanted)
+    .fetch_all(&mut *conn)
+    .await
+    .map_err(AppError::from)?;
+    let linked: HashSet<i32> = linked.into_iter().collect();
+    let missing: Vec<i32> = wanted
+        .into_iter()
+        .filter(|id| !linked.contains(id))
+        .collect();
+    if missing.is_empty() {
+        return Ok(());
+    }
+    let names: Vec<(String, JsonValue)> = sqlx::query_as(
+        "SELECT p.name, v.attributes
+         FROM product_variants v JOIN products p ON p.id = v.product_id
+         WHERE v.id = ANY($1)
+         ORDER BY p.name, v.id",
+    )
+    .bind(&missing)
+    .fetch_all(&mut *conn)
+    .await
+    .map_err(AppError::from)?;
+    if names.is_empty() {
+        return Ok(());
+    }
+    Err(AppError::validation(&unlinked_message(supplier_name, &names)))
+}
+
+/// Texto claro del rechazo: hasta 5 productos y «y N más».
+fn unlinked_message(supplier_name: &str, products: &[(String, JsonValue)]) -> String {
+    let shown: Vec<String> = products
+        .iter()
+        .take(5)
+        .map(|(name, attributes)| {
+            let detail = attribute_text(attributes);
+            if detail.is_empty() {
+                format!("«{name}»")
+            } else {
+                format!("«{name} ({detail})»")
+            }
+        })
+        .collect();
+    let extra = products.len().saturating_sub(5);
+    let mut list = shown.join(", ");
+    if extra > 0 {
+        list.push_str(&format!(" y {extra} más"));
+    }
+    let (verb, noun) = if products.len() == 1 {
+        ("no está vinculado", "este producto")
+    } else {
+        ("no están vinculados", "estos productos")
+    };
+    format!(
+        "{list} {verb} al proveedor «{supplier_name}». Solo se pueden comprar productos de ese \
+         proveedor: vincula {noun} desde Proveedores → Productos → Asignar productos, o quítalo \
+         de la compra"
+    )
+}
+
+fn attribute_text(attributes: &JsonValue) -> String {
+    match attributes.as_object() {
+        Some(map) => map
+            .values()
+            .filter_map(|value| value.as_str().map(str::to_owned))
+            .collect::<Vec<_>>()
+            .join(" · "),
+        None => String::new(),
+    }
+}
+
 pub async fn create_supplier_purchase(
     pool: &PgPool,
     dto: CreateSupplierPurchaseDto,
@@ -663,6 +763,11 @@ pub async fn create_supplier_purchase(
             "El proveedor está inactivo: actívalo para registrar compras",
         ));
     }
+
+    // U-02: SOLO se compran productos vinculados a este proveedor. La regla vive aquí (no solo
+    // en la pantalla). `FOR KEY SHARE` impide que otro proceso desvincule el producto mientras
+    // se registra la compra, sin chocar con la actualización del costo habitual (más abajo).
+    ensure_lines_linked(&mut tx, dto.supplier_id, &supplier_name, &dto.lines).await?;
 
     let due_on = if pending {
         let due = dto
@@ -1187,6 +1292,21 @@ mod tests {
             presentation_id: Some(presentation_id),
             ..line(variant_id, quantity, unit_cost)
         }
+    }
+
+    #[test]
+    fn unlinked_message_names_products_and_caps_the_list() {
+        let one = vec![("Gomitas".to_string(), json!({}))];
+        let text = unlinked_message("Dulces del Norte", &one);
+        assert!(text.contains("«Gomitas» no está vinculado al proveedor «Dulces del Norte»"));
+        assert!(text.contains("Asignar productos"));
+        let many: Vec<(String, JsonValue)> = (1..=7)
+            .map(|n| (format!("P{n}"), json!({"talla": "M"})))
+            .collect();
+        let text = unlinked_message("X", &many);
+        assert!(text.contains("«P1 (M)»") && text.contains("«P5 (M)»"));
+        assert!(!text.contains("P6") && text.contains("y 2 más"));
+        assert!(text.contains("no están vinculados"));
     }
 
     #[test]

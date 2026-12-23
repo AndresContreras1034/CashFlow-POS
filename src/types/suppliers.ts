@@ -349,3 +349,43 @@ export interface RegisteredOrder {
   list_id: number;
   items: number;
 }
+
+// ── Importación de proveedores (U-03) ─────────────────────────────────────────
+
+export type ImportSupplierStatus = 'new' | 'existing' | 'inactive' | 'invalid';
+export type ImportLinkStatus = 'none' | 'new' | 'existing' | 'duplicate' | 'invalid';
+
+export interface SupplierImportRow {
+  line: number;
+  supplier: string;
+  phone: string | null;
+  product_code: string | null;
+  product_name: string | null;
+  supplier_status: ImportSupplierStatus;
+  link_status: ImportLinkStatus;
+  error: string | null;
+}
+
+export interface SupplierImportPreview {
+  rows: SupplierImportRow[];
+  new_suppliers: number;
+  existing_suppliers: number;
+  new_links: number;
+  existing_links: number;
+  error_rows: number;
+  can_apply: boolean;
+}
+
+export interface SupplierImportResult {
+  applied: boolean;
+  suppliers_created: number;
+  suppliers_skipped: number;
+  links_created: number;
+  links_skipped: number;
+  preview: SupplierImportPreview;
+}
+
+export interface SupplierImportDto {
+  text: string;
+  updated_by?: string | null;
+}
