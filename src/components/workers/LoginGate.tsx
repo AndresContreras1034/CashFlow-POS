@@ -2,6 +2,8 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import brandLogo from '../../assets/mundo-de-sabores-logo.jpg';
 import { canAskPinReset, consumePinReset } from '../../services/driveSync.service';
 import { errorMessage } from '../../utils/audit';
+import { ActionButton } from '../ui/ActionButton';
+import { playFeedback } from '../../utils/actionFeedback';
 import { isMobileApp } from '../../utils/mobileMode';
 import { PIN_LENGTH, clearPin, hasPin, pinLockRemaining, savePin, verifyPin } from '../../utils/pin';
 import { getWorkerProfile } from '../../utils/workerProfile';
@@ -115,8 +117,10 @@ function PinScreen({ onUnlock }: { onUnlock: () => void }) {
       const setup = parseWorkerSetup(file.size === 0 ? '' : await file.text());
       if (setup.worker.id !== profile.id) throw new Error('Esa configuración es de otro vendedor.');
       restart();
+      playFeedback('success');
     } catch (cause) {
       setError(errorMessage(cause));
+      playFeedback('error');
     }
   };
 
@@ -128,16 +132,28 @@ function PinScreen({ onUnlock }: { onUnlock: () => void }) {
     setError(null);
   };
 
-  const askAdmin = async () => {
+  const askAdmin = async (): Promise<string | { message: string; failed: boolean }> => {
     setBusy(true);
     setError(null);
+    let outcome: string | { message: string; failed: boolean };
     try {
-      if (await consumePinReset()) restart();
-      else setError('El administrador todavía no lo ha autorizado.');
+      if (await consumePinReset()) {
+        restart();
+        // El botón desaparece al reiniciar: el sonido se da aquí.
+        playFeedback('success');
+        outcome = 'El administrador lo autorizó: crea tu nuevo PIN.';
+      } else {
+        const message = 'El administrador todavía no lo ha autorizado.';
+        setError(message);
+        outcome = { message, failed: true };
+      }
     } catch (cause) {
-      setError(errorMessage(cause));
+      const message = errorMessage(cause);
+      setError(message);
+      outcome = { message, failed: true };
     }
     setBusy(false);
+    return outcome;
   };
 
   const title = !creating ? `Hola, ${profile.name}` : first === null ? 'Crea tu PIN' : 'Repite tu PIN';
@@ -163,9 +179,14 @@ function PinScreen({ onUnlock }: { onUnlock: () => void }) {
         ))}
       </div>
       {!creating && canAskPinReset() && (
-        <button type="button" className="login-gate__forgot" disabled={busy} onClick={() => void askAdmin()}>
-          Olvidé mi PIN: ya lo autorizó el administrador
-        </button>
+        <ActionButton
+          className="login-gate__forgot"
+          disabled={busy}
+          inlineMessage={false}
+          label="Olvidé mi PIN: ya lo autorizó el administrador"
+          pendingLabel="Preguntando al administrador…"
+          onAction={askAdmin}
+        />
       )}
       {!creating && (
         <label className="login-gate__forgot">

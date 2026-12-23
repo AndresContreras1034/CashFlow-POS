@@ -3,6 +3,7 @@ import React, { useEffect, useState, useCallback, useMemo, useRef } from 'react'
 import { save } from '@tauri-apps/plugin-dialog';
 import type { Sale, SaleDetail, SaleFilterDto, SaleStatus, VoidSaleDto } from '../../types';
 import { listSales, getSale, voidSale, assignSaleCustomer, listSaleReturns, listSaleEdits } from '../../services/sales.service';
+import { ActionButton } from '../../components/ui/ActionButton';
 import { CustomerPicker, type CustomerRef } from '../../components/customers/CustomerPicker';
 import { getCustomer, getCustomerNames } from '../../services/customers.service';
 import { printSaleTicket } from '../../services/billing.service';
@@ -106,6 +107,7 @@ export default function SalesHistory() {
   const [assignOpen, setAssignOpen] = useState(false);
   const [assignValue, setAssignValue] = useState<CustomerRef | null>(null);
   const [assigning, setAssigning] = useState(false);
+  const [assignNotice, setAssignNotice] = useState<string | null>(null);
   const storeName = (storeId: string | null | undefined) =>
     stores.find(store => store.id === storeId)?.name ?? 'Sin tienda';
 
@@ -271,22 +273,26 @@ export default function SalesHistory() {
     setSelected(null);
     setEditing(false);
     setAssignOpen(false);
+    setAssignNotice(null);
     setPrintError(null);
     setPrintSuccess(false);
     setPdfError(null);
     setPdfSuccess(false);
   }
 
-  async function handlePrint() {
-    if (!selected) return;
+  async function handlePrint(): Promise<string | { message: string; failed: boolean } | undefined> {
+    if (!selected) return undefined;
     setPrinting(true);
     setPrintError(null);
     setPrintSuccess(false);
     try {
       await printSaleTicket(selected.id, true);
       setPrintSuccess(true);
+      return `Copia de la venta #${selected.id} enviada a la impresora`;
     } catch (e) {
-      setPrintError(errorMessage(e));
+      const message = errorMessage(e);
+      setPrintError(message);
+      return { message, failed: true };
     } finally {
       setPrinting(false);
     }
@@ -363,10 +369,11 @@ export default function SalesHistory() {
     }
   }
 
-  async function handleAssign() {
-    if (!selected || assigning) return;
+  async function handleAssign(): Promise<string | { message: string; failed: boolean } | undefined> {
+    if (!selected || assigning) return undefined;
     setAssigning(true);
     setError(null);
+    setAssignNotice(null);
     try {
       const updated = await assignSaleCustomer(selected.id, {
         customer_id: assignValue?.id ?? null,
@@ -376,8 +383,15 @@ export default function SalesHistory() {
       void ensureNames([updated.customer_id]);
       setAssignOpen(false);
       await load();
+      // El botón desaparece al guardar (se cierra el editor): el resultado y el sonido se dan aquí.
+      const message = assignValue ? `Cliente asignado: ${assignValue.name}` : 'Venta dejada como consumidor final';
+      setAssignNotice(message);
+      playFeedback('success');
+      return message;
     } catch (e) {
-      setError(errorMessage(e));
+      const message = errorMessage(e);
+      setError(message);
+      return { message, failed: true };
     } finally {
       setAssigning(false);
     }
@@ -644,14 +658,14 @@ export default function SalesHistory() {
                     >
                       {pdfSaving ? 'Generando…' : 'Descargar factura PDF'}
                     </button>
-                    {!workerView && <button
+                    {!workerView && <ActionButton
                       className="btn"
-                      type="button"
-                      onClick={handlePrint}
+                      onAction={handlePrint}
                       disabled={printing}
-                    >
-                      {printing ? 'Imprimiendo…' : 'Reimprimir (COPIA)'}
-                    </button>}
+                      inlineMessage={false}
+                      label="Reimprimir (COPIA)"
+                      pendingLabel="Imprimiendo…"
+                    />}
                     {isMobileApp() && selected.status === 'completed' && blockedReason(selected) === null && !editBlock && (
                       <button className="btn" type="button" onClick={() => setEditing(true)}>Editar venta</button>
                     )}
@@ -714,6 +728,9 @@ export default function SalesHistory() {
                       </button>
                     )}
                   </div>
+                  {!workerView && !assignOpen && assignNotice && (
+                    <p className="sales-history-meta" role="status"><span aria-hidden="true">✓ </span>{assignNotice}</p>
+                  )}
                   {!workerView && assignOpen && (
                     <div className="sales-history-customer-edit">
                       <CustomerPicker
@@ -727,21 +744,17 @@ export default function SalesHistory() {
                           ' Sin elegir cliente, la venta quedará como consumidor final.'}
                       </p>
                       <div className="sales-history-modal-actions">
-                        <button
+                        <ActionButton
                           className="btn btn-primary"
-                          type="button"
-                          onClick={() => void handleAssign()}
+                          onAction={handleAssign}
                           disabled={
                             assigning ||
                             (assignValue === null && selected.customer_id === null)
                           }
-                        >
-                          {assigning
-                            ? 'Guardando…'
-                            : assignValue
-                              ? 'Guardar cliente'
-                              : 'Dejar sin cliente'}
-                        </button>
+                          inlineMessage={false}
+                          label={assignValue ? 'Guardar cliente' : 'Dejar sin cliente'}
+                          pendingLabel="Guardando…"
+                        />
                         <button
                           className="btn"
                           type="button"
