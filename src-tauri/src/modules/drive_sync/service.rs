@@ -675,7 +675,7 @@ pub async fn ack(pool: &PgPool, acks: Vec<DriveAck>) -> Result<Vec<AckResult>, A
             error: outcome.err().map(|e| e.to_string()),
         });
     }
-    if may_have_imported {
+    if may_have_imported && super::publish::background_publish_enabled() {
         // Las existencias cambiaron: se publica solo si el contenido es otro.
         let pool = pool.clone();
         tauri::async_runtime::spawn(async move { super::publish::publish_after_import(&pool).await });

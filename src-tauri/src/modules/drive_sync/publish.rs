@@ -587,6 +587,12 @@ pub fn publish_reason(daily_enabled: bool, daily_is_due: bool, pending: bool) ->
     }
 }
 
+/// ¿Está la app corriendo (`spawn`)? Las publicaciones en segundo plano solo se programan entonces; en las
+/// pruebas aterrizaban en mitad de otra y dejaban archivos de más (carrera intermitente).
+pub fn background_publish_enabled() -> bool {
+    BACKGROUND_PUBLISH.load(Ordering::SeqCst)
+}
+
 /// Tras confirmar un import: publica solo si el catálogo cambió.
 pub async fn publish_after_import(pool: &PgPool) {
     if drive_configured(pool).await.is_ok() {
