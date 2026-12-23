@@ -5,6 +5,7 @@
 use pos_lib::modules::sales::workday_import::{import_workday_sales, WorkdaySalesImportReport};
 use serde_json::{json, Value};
 use sqlx::PgPool;
+use std::sync::atomic::{AtomicI32, Ordering};
 
 const PRICE: i64 = 1_000;
 
@@ -21,15 +22,19 @@ async fn product(pool: &PgPool) -> i32 {
         .unwrap()
 }
 
+/// Cada variante lleva atributos distintos: la base exige `(product_id, attributes)` único.
+static VARIANT_SEQ: AtomicI32 = AtomicI32::new(1);
+
 async fn variant(pool: &PgPool, product_id: i32, barcode: Option<&str>, sku: Option<&str>) -> i32 {
     sqlx::query_scalar(
         "INSERT INTO product_variants (product_id, attributes, barcode, sku, price, stock)
-         VALUES ($1, '{}'::jsonb, $2, $3, $4, 100) RETURNING id",
+         VALUES ($1, jsonb_build_object('n', $5::int), $2, $3, $4, 100) RETURNING id",
     )
     .bind(product_id)
     .bind(barcode)
     .bind(sku)
     .bind(PRICE)
+    .bind(VARIANT_SEQ.fetch_add(1, Ordering::Relaxed))
     .fetch_one(pool)
     .await
     .unwrap()
