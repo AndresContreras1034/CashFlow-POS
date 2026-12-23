@@ -13,6 +13,11 @@ export interface PcCapabilities {
   returnAttribution: boolean;
   /** El PC acepta informes con motivo `regret` (arrepentimiento). */
   regret: boolean;
+  /**
+   * El PC entiende `quantity_milli` en las líneas de venta (venta fraccionada, U-05). F-5: solo se LEE y se guarda;
+   * ninguna función de venta la usa todavía (F-10) y no entra en `CAPABILITY_NAMES` (no cambia el resumen de sync).
+   */
+  fractionalSales: boolean;
 }
 
 export type CapabilityName = keyof PcCapabilities;
@@ -20,12 +25,12 @@ export const CAPABILITY_NAMES: readonly CapabilityName[] = ['fiados', 'saleEdits
 
 /** PC viejo (o sin noticias): todo apagado. */
 export const NO_CAPABILITIES: Readonly<PcCapabilities> = Object.freeze({
-  fiados: false, saleEdits: false, returnAttribution: false, regret: false,
+  fiados: false, saleEdits: false, returnAttribution: false, regret: false, fractionalSales: false,
 });
 
-/** Todo encendido (pruebas y PC al día). */
+/** Todo lo que el PC de hoy declara encendido (`fractionalSales` queda apagada hasta F-13; las pruebas de F-10 la encienden aparte). */
 export const ALL_CAPABILITIES: Readonly<PcCapabilities> = Object.freeze({
-  fiados: true, saleEdits: true, returnAttribution: true, regret: true,
+  fiados: true, saleEdits: true, returnAttribution: true, regret: true, fractionalSales: false,
 });
 
 /** Solo el número 1 (o `true`) enciende una capacidad; cualquier otra cosa la deja apagada. */
@@ -37,7 +42,8 @@ export function parseCapabilities(raw: unknown): PcCapabilities {
   const record = raw as Record<string, unknown>;
   // Solo claves propias: nada heredado del prototipo enciende una capacidad.
   const flag = (name: CapabilityName) => Object.prototype.hasOwnProperty.call(record, name) && isOn(record[name]);
-  return { fiados: flag('fiados'), saleEdits: flag('saleEdits'), returnAttribution: flag('returnAttribution'), regret: flag('regret') };
+  return { fiados: flag('fiados'), saleEdits: flag('saleEdits'), returnAttribution: flag('returnAttribution'), regret: flag('regret'),
+    fractionalSales: flag('fractionalSales') };
 }
 
 /** Lo guardado en el celular: las capacidades y la `updatedAt` de la agenda que las trajo. */

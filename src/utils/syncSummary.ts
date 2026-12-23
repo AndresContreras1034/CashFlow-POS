@@ -65,7 +65,7 @@ export interface SyncSummary {
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 export const CAPABILITY_LABELS: Record<keyof PcCapabilities, string> = {
-  fiados: 'fiados', saleEdits: 'editar ventas ya enviadas', returnAttribution: 'devoluciones atribuidas a una venta', regret: 'arrepentimiento',
+  fiados: 'fiados', saleEdits: 'editar ventas ya enviadas', returnAttribution: 'devoluciones atribuidas a una venta', regret: 'arrepentimiento', fractionalSales: 'ventas fraccionadas',
 };
 
 const inventoryItem = (input: SummaryInput): SummaryItem => {

@@ -387,6 +387,10 @@ export interface CatalogEntry {
   base_barcode?: string;
   /** Unidades base que trae la presentación (entero 2–100000). */
   units?: number;
+  /** Variante «Caja» (admite fracciones): solo el entero 1; ausente = no fraccionable. Una presentación nunca lo lleva. */
+  fractional?: 1;
+  /** Stock exacto en milésimas (solo con `fractional`); `stock` sigue siendo su parte entera hacia abajo. */
+  stock_milli?: number;
 }
 
 export interface StockImpactRow {
