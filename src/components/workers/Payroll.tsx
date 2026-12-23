@@ -13,11 +13,14 @@ import { errorMessage } from '../../utils/audit';
 import { askConfirm } from '../../utils/confirm';
 import { formatMoney, parseMoneyInput } from '../../utils/format';
 import {
-  bpsToPercentText, dayAfter, dayBefore, lineState, parsePercentToBps, payrollCsv, payrollCsvReport, payrollNotices,
+  bpsToPercentText, closeWarnings, dayAfter, dayBefore, lineState, parsePercentToBps, payrollCsv, payrollCsvReport, payrollNotices,
   payrollPeriodLabel, PERIOD_LABELS, PRORATION_METHOD_LABELS, settlementsCsv, type PayrollPreview, type PayrollProfile,
   type PayrollSettings, type PeriodKind, type ProrationMethod, type ProrationPreview, type Settlement,
 } from '../../utils/payroll';
 import type { FieldWorker } from '../../services/fieldTeam.service';
+import { countOpenSaleEdits } from '../../services/saleEdits.service';
+import { countPendingSellerReturnReports } from '../../services/sellerReports.service';
+import { listWorkdayCash } from '../../services/workdayImport.service';
 import { daysBetween } from '../../utils/weeklyClose';
 import { buildCoverage } from '../../utils/workdaySync';
 import type { WorkdayExport } from '../../types/workforce';
@@ -207,7 +210,21 @@ export function PayrollTab({ workers, refreshKey }: Props) {
   const confirmClose = async () => {
     if (!preview || !kind || closable.length === 0) return false;
     const partial = notices.length > 0 ? '\n\nHay avisos de datos parciales; quedarán anotados en la liquidación.' : '';
-    return await askConfirm(`Se guardará la liquidación del ${payrollPeriodLabel(preview.period_start, preview.period_end)} para ${closable.length} ${closable.length === 1 ? 'persona' : 'personas'} con el porcentaje y sueldo de hoy. Después no se puede cambiar.${partial}`);
+    // Antes de cerrar se mira lo que todavía puede mover la cifra. No bloquea: el dueño decide.
+    const [edits, reports, cash] = await Promise.allSettled([
+      countOpenSaleEdits(),
+      countPendingSellerReturnReports(),
+      listWorkdayCash(preview.period_start, preview.period_end),
+    ]);
+    const warnings = closeWarnings({
+      openEdits: edits.status === 'fulfilled' ? edits.value : null,
+      pendingReturnReports: reports.status === 'fulfilled' ? reports.value : null,
+      cash: cash.status === 'fulfilled' ? cash.value : null,
+    });
+    const checks = warnings.length > 0
+      ? `\n\nAntes de cerrar, revisa:\n- ${warnings.join('\n- ')}\n\n¿Cerrar de todas formas?`
+      : '';
+    return await askConfirm(`Se guardará la liquidación del ${payrollPeriodLabel(preview.period_start, preview.period_end)} para ${closable.length} ${closable.length === 1 ? 'persona' : 'personas'} con el porcentaje y sueldo de hoy. Después no se puede cambiar.${partial}${checks}`);
   };
 
   const closePeriod = async () => {

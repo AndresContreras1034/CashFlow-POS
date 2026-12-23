@@ -1,6 +1,7 @@
 import { formatCsvAmount, toCsv, type CsvCell } from './csv';
 import { formatMoney } from './format';
 import { addDays } from './workdaySync';
+import { cashNotice, type WorkdayCashRow } from './workdayCash';
 
 export type PeriodKind = 'weekly' | 'biweekly' | 'monthly';
 export type ProrationMethod = 'commercial' | 'calendar';
@@ -221,6 +222,39 @@ export function payrollNotices(preview: PayrollPreview, missing: Record<string, 
     notices.push(`${preview.unattributed_count} ${preview.unattributed_count === 1 ? 'venta' : 'ventas'} del período por ${money} no tienen trabajador asignado (hechas en esta computadora, entregas o personas fuera del equipo): no entran en ninguna comisión.`);
   }
   return notices;
+}
+
+/** Lo que se comprueba justo antes de cerrar: `null` = no se pudo consultar (no se da por bueno). */
+export interface CloseChecks {
+  /** Ediciones de ventas todavía abiertas (en revisión o sin venta). */
+  openEdits: number | null;
+  /** Informes de devolución del vendedor por validar. */
+  pendingReturnReports: number | null;
+  /** Caja de los turnos del período; `null` si no se pudo leer. */
+  cash: WorkdayCashRow[] | null;
+}
+
+/**
+ * Avisos antes de «Cerrar liquidación». NO bloquean: el dueño decide con la confirmación.
+ * Vacío = no hay nada que advertir.
+ */
+export function closeWarnings(checks: CloseChecks): string[] {
+  const warnings: string[] = [];
+  const { openEdits, pendingReturnReports, cash } = checks;
+  if (openEdits === null) warnings.push('No se pudo comprobar si hay ediciones de ventas abiertas.');
+  else if (openEdits > 0) {
+    warnings.push(`Hay ${openEdits} ${openEdits === 1 ? 'edición de venta abierta' : 'ediciones de ventas abiertas'}: pueden cambiar la comisión.`);
+  }
+  if (pendingReturnReports === null) warnings.push('No se pudo comprobar si hay informes de devolución por validar.');
+  else if (pendingReturnReports > 0) {
+    warnings.push(`Hay ${pendingReturnReports} ${pendingReturnReports === 1 ? 'informe de devolución' : 'informes de devolución'} por validar: pueden cambiar las ventas del período.`);
+  }
+  if (cash === null) warnings.push('No se pudo comprobar la caja del período.');
+  else {
+    const notice = cashNotice(cash);
+    if (notice) warnings.push(`${notice} Revísalo antes de pagar.`);
+  }
+  return warnings;
 }
 
 export const PAYROLL_HEADERS = [
