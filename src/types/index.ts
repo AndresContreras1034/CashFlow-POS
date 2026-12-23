@@ -480,6 +480,19 @@ export interface Sale {
   voided_at: string | null;
   void_reason: string | null;
   voided_by: string | null;
+  /** Cobro simplificado (esquema 6). Ausente en ventas anteriores. */
+  payment_mode?: 'paid' | 'credit' | 'mixed';
+  /** Parte pagada ahora; ausente = todo lo de `payments`. */
+  paid_amount?: number;
+  /** Parte fiada, con id estable (se reutiliza en las ediciones). */
+  credit?: { id: string; amount: number; due_date?: string | null; note?: string | null } | null;
+  /** Ediciones: 0 o ausente = nunca editada. */
+  revision?: number;
+  /** Estado de la revisión 0. */
+  original?: import('./workforce').SaleStateSnapshot;
+  edited_at?: string;
+  /** Edición aún sin enviar de una venta tampoco enviada (camino 1). */
+  edit?: import('./workforce').SaleEditBlock;
 }
 
 export interface SaleItem {
@@ -499,6 +512,8 @@ export interface SalePayment {
   sale_id: number;
   method: PaymentMethod;
   amount: number;
+  /** `false` = método no elegido por el vendedor (cobro «Pagado»). */
+  declared?: boolean;
 }
 
 export interface SaleDetail extends Sale {

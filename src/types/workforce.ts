@@ -73,10 +73,111 @@ export interface WorkdaySaleItem {
 export interface WorkdaySalePayment {
   method: PaymentMethod;
   amount: number;
+  /**
+   * `false` = el vendedor no eligió el método (cobro simplificado «Pagado»). Aditivo y opcional;
+   * ausente = método elegido por quien vendió, como siempre.
+   */
+  declared?: boolean;
+}
+
+export type SaleEditReason = 'error' | 'discount' | 'payment' | 'other';
+
+/** La venta tal como estaba antes de una edición (revisión anterior). Importes en centésimas. */
+export interface SaleStateSnapshot {
+  total: number;
+  discount: number;
+  notes: string | null;
+  /** Parte pagada ahora. */
+  paid: number;
+  /** Parte fiada. */
+  credit: number;
+  items: { barcode: string; name: string; quantity: number; unit_price: number; discount: number }[];
+}
+
+/** Bloque `edit` de una venta editada antes de enviarse (camino 1). */
+export interface SaleEditBlock {
+  id: string;
+  revision: number;
+  edited_at: string;
+  reason: SaleEditReason;
+  note?: string | null;
+  previous: SaleStateSnapshot;
+}
+
+/** Fiado de una venta en el archivo de la jornada (`creditSales[]`). */
+export interface CreditSaleExport {
+  id: string;
+  saleId: string;
+  storeId: string;
+  storeName: string;
+  date: string;
+  dueDate?: string;
+  amount: number;
+  note?: string;
+}
+
+/** Edición de una venta ya enviada (`saleEdits[]`, camino 2). */
+export interface SaleEditExport {
+  id: string;
+  localId: number;
+  baseRevision: number;
+  revision: number;
+  editedAt: string;
+  reason: SaleEditReason;
+  note?: string;
+  /** La venta como el PC la conoce, para comprobar que es la misma. */
+  saleCreatedAt?: string;
+  saleTotal?: number;
+  previous: SaleStateSnapshot;
+  sale: {
+    observations: string | null;
+    subtotal: number;
+    discount: number;
+    tax: number;
+    total: number;
+    items: WorkdaySaleItem[];
+    payments: WorkdaySalePayment[];
+  };
+  credit: { id: string; amount: number; dueDate?: string; note?: string } | null;
+}
+
+/** Lo que decidió el PC sobre una edición (`agenda.json.saleEditDecisions[]`). */
+export interface SaleEditDecision {
+  editId: string;
+  saleLocalId: number;
+  revision: number;
+  status: 'applied' | 'en_revision' | 'rejected' | 'orphan' | 'superseded';
+  note?: string;
+  at: string;
+}
+
+/** Una edición guardada en el celular (tabla `sale_edits`). */
+export interface SaleEditRecord {
+  id: string;
+  saleId: number;
+  workerId: string;
+  revision: number;
+  editedAt: string;
+  reason: SaleEditReason;
+  note?: string;
+  previous: SaleStateSnapshot;
+  /** Venta completa nueva y fiado, ya con la forma del archivo. */
+  current: { sale: SaleEditExport['sale']; credit: SaleEditExport['credit'] };
+  /** `variant_id` → diferencia de unidades. */
+  stockDelta: Record<string, number>;
+  /** Fecha y total originales de la venta, para la comprobación del PC. */
+  saleCreatedAt?: string;
+  saleTotal?: number;
+  sentExportId: string | null;
+  decision?: SaleEditDecision['status'];
+  decisionNote?: string;
+  decidedAt?: string;
 }
 
 export interface WorkdaySale {
   id: string;
+  /** Número local de la venta en el celular: identidad estable para devoluciones y ediciones. Opcional. */
+  local_id?: number;
   invoice: string;
   visit_id: string | null;
   customer_key: string | null;
@@ -90,6 +191,8 @@ export interface WorkdaySale {
   total: number;
   items: WorkdaySaleItem[];
   payments: WorkdaySalePayment[];
+  /** Venta editada antes de enviarse: cómo era la primera vez. Opcional. */
+  edit?: SaleEditBlock;
 }
 
 export interface WorkdayCash {
@@ -99,7 +202,11 @@ export interface WorkdayCash {
   notes: string | null;
 }
 
-export type ReturnReason = 'damaged' | 'expired' | 'order_error' | 'store_closed' | 'other';
+export type ReturnReason = 'damaged' | 'expired' | 'order_error' | 'store_closed' | 'other' | 'regret';
+/** Devolución o arrepentimiento. Ausente = 'return'. */
+export type ReturnKind = 'return' | 'regret';
+export type ReturnValidationStatus = 'accepted' | 'rejected' | 'adjusted';
+export type ReturnSaleLink = 'none' | 'pending' | 'linked' | 'mismatch';
 
 /** Informe de devolución del vendedor (campo opcional `returnReports` de la jornada; no mueve inventario). */
 export interface ReturnReportExport {
@@ -112,6 +219,12 @@ export interface ReturnReportExport {
   reason: ReturnReason;
   note?: string;
   items: { productId?: string; name: string; quantity: number }[];
+  /** Aditivos y opcionales (atribución a una venta); ausentes = «Sin venta registrada». */
+  kind?: ReturnKind;
+  saleLocalId?: number;
+  saleInvoice?: string;
+  saleCreatedAt?: string;
+  saleTotal?: number;
 }
 
 export interface WorkdayExport {
@@ -141,6 +254,10 @@ export interface WorkdayExport {
   returnReports?: ReturnReportExport[];
   /** Resultados de entrega del trabajador (rol entregador). Aditivo y opcional; dentro de lo firmado. */
   deliveryResults?: import('../utils/deliveryResults').DeliveryResultExport[];
+  /** Fiados de las ventas de la jornada. Aditivo y opcional; dentro de lo firmado. */
+  creditSales?: CreditSaleExport[];
+  /** Ediciones de ventas ya enviadas. Aditivo y opcional; dentro de lo firmado. */
+  saleEdits?: SaleEditExport[];
 }
 
 export interface WorkerProfile {
