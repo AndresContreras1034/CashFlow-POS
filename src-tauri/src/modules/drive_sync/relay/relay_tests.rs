@@ -18,10 +18,9 @@ use super::wire::{b64, unb64_array};
 use super::{envelope, secrets::Keys};
 use crate::modules::drive_sync::publish;
 use crate::modules::drive_sync::service::{self, DriveAck, DriveFile};
-use crate::modules::drive_sync::testing::fake_script;
+use crate::modules::drive_sync::testing::{fake_script, SCAN_GATE as GATE};
 use crate::modules::sales::workday_import::import_workday_sales;
 
-static GATE: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 const BOOT: &str = "codigo-de-arranque-de-prueba-123456";
 const BARCODE: &str = "7700000000043";
 const PRICE: i64 = 420_000;
