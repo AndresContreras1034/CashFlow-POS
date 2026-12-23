@@ -51,7 +51,7 @@ pub async fn fetch_units_28d(
            {ALLOCATED_ITEMS_CTES}
            SELECT
                a.variant_id::BIGINT AS variant_id,
-               COALESCE(SUM(a.quantity), 0)::BIGINT AS units
+               COALESCE(SUM(a.quantity_milli), 0)::BIGINT / 1000 AS units
            FROM allocated_items a
            WHERE a.variant_id::BIGINT = ANY($4)
            GROUP BY a.variant_id"#
