@@ -1114,3 +1114,65 @@
 .sales-collect-summary { display: flex; flex-direction: column; gap: 2px; margin: 6px 0 10px; font-size: 14px; }
 .sales-collect-due { display: flex; gap: 6px; margin-top: 6px; }
 .saved-on-phone { margin: 0.375rem 0 0; font-size: 0.9375rem; font-weight: 500; }
+
+/* ============================================================
+   VENTA EN EL CELULAR: carrito siempre al alcance (VENTA-01/02/03)
+   Sin `position: fixed/absolute` ni consultas de contenedor: el contenedor de
+   desplazamiento (`.mobile-layout__main`) crea el bloque contenedor y el carrito
+   «absoluto» quedaba al inicio del contenido, fuera de la vista; en WebView
+   antiguas ni se aplicaban las reglas. Aquí todo es flujo normal + `sticky`.
+   ============================================================ */
+.mobile-layout .sales-page.sales-page--cart { padding-bottom: 12px; }
+.mobile-layout .sales-page .sales-mobile-cart {
+  position: static;
+  display: none;
+  overflow: visible;
+  padding: 0;
+  background: transparent;
+}
+.mobile-layout .sales-page.sales-page--cart-open .sales-mobile-cart { display: flex; flex-direction: column; }
+.mobile-layout .sales-page.sales-page--cart-open .sales-page-heading,
+.mobile-layout .sales-page.sales-page--cart-open .sales-browse { display: none; }
+
+/* Barra inferior: total + «Ver carrito», pegada al borde de la pantalla aunque la lista tenga 2.000 productos. */
+.mobile-layout .sales-page .sales-mobile-cart-trigger {
+  position: sticky;
+  z-index: 5;
+  bottom: 8px;
+  left: auto;
+  right: auto;
+  display: flex;
+  box-sizing: border-box;
+  width: 100%;
+  margin-top: auto;
+}
+
+.sales-result {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+}
+.sales-result-info { display: grid; gap: 3px; min-width: 0; overflow-wrap: anywhere; font-size: var(--fs-sm); }
+.sales-result-info small { color: var(--text-muted); font-size: var(--fs-xs); }
+.sales-result-add { min-width: 96px; min-height: 48px; }
+.sales-more { width: 100%; min-height: 48px; margin-top: 10px; }
+.sales-search-results li button.sales-result-add {
+  display: inline-flex;
+  width: auto;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 96px;
+  min-height: 48px;
+  padding: 0 14px;
+  border-radius: 11px;
+  background: var(--accent);
+  color: #fff;
+  font-weight: 700;
+  text-align: center;
+}
+.sales-search-results li button.sales-result-add > span:first-child,
+.sales-search-results li button.sales-result-add > span:last-child { display: inline; color: inherit; font-size: inherit; font-weight: inherit; }
+.sales-search-results li button.sales-result-add:disabled { opacity: .75; }

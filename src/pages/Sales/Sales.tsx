@@ -54,6 +54,7 @@ import { StoreDebtPanel } from '../../components/sales/StoreDebt';
 import { RepeatLastOrder } from '../../components/sales/RepeatLastOrder';
 import { useStoreDebts } from '../../hooks/useStoreDebts';
 import { ActionButton } from '../../components/ui/ActionButton';
+import { ErrorBoundary } from '../../components/ui/ErrorBoundary';
 import { useCapabilities } from '../../hooks/useCapabilities';
 import { NO_FIADO_NOTICE } from '../../utils/pcCapabilities';
 import './Sales.css';
@@ -63,6 +64,9 @@ function attributesLabel(attrs: Record<string, string>) {
   if (entries.length === 0) return '';
   return entries.map(([k, v]) => `${k}: ${v}`).join(', ');
 }
+
+const CATALOG_PAGE = 60;
+const RESULTS_PAGE = 40;
 
 function dueInDays(days: number): string {
   const date = new Date();
@@ -147,6 +151,10 @@ export default function Sales() {
   const [printError, setPrintError] = useState<string | null>(null);
   const [clearPending, setClearPending] = useState(false);
   const [mobileCartOpen, setMobileCartOpen] = useState(false);
+  // Listas largas: se dibujan por tandas (2.000 filas juntas hacen lenta la pantalla).
+  const [catalogLimit, setCatalogLimit] = useState(CATALOG_PAGE);
+  const [resultsLimit, setResultsLimit] = useState(RESULTS_PAGE);
+  const pageRef = useRef<HTMLDivElement>(null);
 
   const [payments, setPayments] = useState<CreateSalePaymentDto[]>([
     { method: 'cash', amount: 0 },
@@ -274,7 +282,12 @@ export default function Sales() {
     if (cashNet === 0 || courtesyMode) setCashReceivedInput('');
   }, [cashNet, courtesyMode]);
 
-  function addToCart(v: VariantWithProduct) {
+  function scrollToTop() {
+    const scroller = pageRef.current?.closest('.mobile-layout__main');
+    if (scroller && typeof scroller.scrollTo === 'function') scroller.scrollTo(0, 0);
+  }
+
+  function addToCart(v: VariantWithProduct, keepSearch = false) {
     if (resumingHeldRef.current) {
       setNotice('Espera a que termine la validación de la venta en espera.');
       return;
@@ -299,10 +312,13 @@ export default function Sales() {
       ...(v.stock_milli !== undefined && v.fractional ? { stock_milli: v.stock_milli } : {}),
       ...(v.fractional && pcDecimals !== 0 ? { decimals: pcDecimals } : {}),
     }, 1000));
-    setSearchResults([]);
-    setSearchedQuery('');
-    setSearchLoading(false);
-    setScanValue('');
+    // Con el botón «Agregar» de un resultado, la lista se queda para ver la confirmación y seguir agregando.
+    if (!keepSearch) {
+      setSearchResults([]);
+      setSearchedQuery('');
+      setSearchLoading(false);
+      setScanValue('');
+    }
     // En el celular, enfocar abriría el teclado después de cada producto.
     if (!phone) scanInputRef.current?.focus();
   }
@@ -796,7 +812,7 @@ export default function Sales() {
   }
 
   return (
-    <div className={`sales-page${cart.length > 0 ? ' sales-page--cart' : ''}`}>
+    <div ref={pageRef} className={`sales-page${cart.length > 0 ? ' sales-page--cart' : ''}${mobileCartOpen ? ' sales-page--cart-open' : ''}`}>
       <header className="sales-page-heading">
         {!phone && <span className="sales-page-eyebrow">VENTA EN RUTA</span>}
         <h1>Ventas</h1>
@@ -856,7 +872,7 @@ export default function Sales() {
       )}
 
       {/* Las clases --cart y --catalog repiten lo que harían con :has() las WebView nuevas. */}
-      <div className={`sales-card${phone && scanValue.trim() === '' ? ' sales-card--catalog' : ''}`}>
+      <div className={`sales-card sales-browse${phone && scanValue.trim() === '' ? ' sales-card--catalog' : ''}`}>
         {phone && (
           <div className="sales-store-picker">
             <span>Vendiendo en</span>
@@ -900,6 +916,7 @@ export default function Sales() {
             placeholder={phone ? 'Buscar producto…' : 'Nombre, SKU o código (3+ caracteres)'}
             value={scanValue}
             onChange={(e) => {
+              setResultsLimit(RESULTS_PAGE);
               setScanValue(e.target.value);
               setSearchResults([]);
               setSearchedQuery('');
@@ -918,26 +935,50 @@ export default function Sales() {
         )}
         {searchLoading && <p className="sales-search-hint" role="status">Buscando productos…</p>}
         {searchResults.length > 0 && (
-          <ul className="sales-search-results" aria-label="Opciones de productos">
-            {searchResults.map((v) => (
-              <li key={v.id}>
-                <button type="button" onClick={() => addToCart(v)}>
-                  <span>
-                    <strong>{v.product_name}</strong>
-                    {attributesLabel(v.attributes) && (
-                      <small>{attributesLabel(v.attributes)}</small>
-                    )}
-                    {(v.sku || v.barcode) && (
-                      <small>{[v.sku && `SKU ${v.sku}`, v.barcode && `Código ${v.barcode}`]
-                        .filter(Boolean)
-                        .join(' · ')}</small>
-                    )}
-                  </span>
-                  <span>{formatMoney(v.price)} · stock {v.stock}</span>
-                </button>
-              </li>
-            ))}
-          </ul>
+          <ErrorBoundary label="los resultados de la búsqueda" resetKey={scanValue}>
+            <ul className="sales-search-results" aria-label="Opciones de productos">
+              {searchResults.slice(0, resultsLimit).map((v) => {
+                const inCart = cartLabels.get(v.id);
+                const name = v.product_name ?? 'Producto sin nombre';
+                return (
+                  <li key={v.id}>
+                    <div className="sales-result">
+                      <span className="sales-result-info">
+                        <strong>{name}</strong>
+                        {attributesLabel(v.attributes) && (
+                          <small>{attributesLabel(v.attributes)}</small>
+                        )}
+                        {(v.sku || v.barcode) && (
+                          <small>{[v.sku && `SKU ${v.sku}`, v.barcode && `Código ${v.barcode}`]
+                            .filter(Boolean)
+                            .join(' · ')}</small>
+                        )}
+                        <small>{formatMoney(v.price)} · stock {v.stock}{inCart ? ` · en el carrito: ${inCart}` : ''}</small>
+                      </span>
+                      {/* Un toque suma 1; el botón queda ocupado un instante, así un doble toque no suma dos veces. */}
+                      <ActionButton
+                        className="btn btn-primary sales-result-add"
+                        label="Agregar"
+                        pendingLabel="Agregando…"
+                        aria-label={`Agregar ${name}`}
+                        inlineMessage={false}
+                        feedbackOptions={{ minMs: 250, successMs: 1500 }}
+                        onAction={() => {
+                          addToCart(v, true);
+                          return `${name} agregado`;
+                        }}
+                      />
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+            {searchResults.length > resultsLimit && (
+              <button type="button" className="btn sales-more" onClick={() => setResultsLimit(limit => limit + RESULTS_PAGE)}>
+                Mostrar más ({searchResults.length - resultsLimit} restantes)
+              </button>
+            )}
+          </ErrorBoundary>
         )}
         {searchedQuery.length >= 3
           && searchedQuery === scanValue.trim()
@@ -947,8 +988,9 @@ export default function Sales() {
           <p className="sales-search-hint" role="status">No se encontraron productos con ese texto.</p>
         )}
         {phone && scanValue.trim() === '' && (
+          <ErrorBoundary label="la lista de productos">
           <ul className="sales-catalog" aria-label="Productos">
-            {catalog.map(variant => {
+            {catalog.slice(0, catalogLimit).map(variant => {
               const inCart = cartQuantities.get(variant.id) ?? 0;
               return (
                 <li key={variant.id}>
@@ -959,10 +1001,10 @@ export default function Sales() {
                     disabled={!phone && variant.stock <= 0}
                   >
                     <span className="m-avatar" data-tone={variant.id % 5} aria-hidden="true">
-                      {variant.product_name.charAt(0).toLocaleUpperCase()}
+                      {(variant.product_name ?? '').charAt(0).toLocaleUpperCase() || '?'}
                     </span>
                     <span className="sales-catalog-info">
-                      <strong>{variant.product_name}</strong>
+                      <strong>{variant.product_name ?? 'Producto sin nombre'}</strong>
                       <small>{variant.stock > 0 || (fractionalOn && variant.fractional && (variant.stock_milli ?? 0) > 0)
                         ? `${fractionalOn && variant.fractional && variant.stock_milli !== undefined ? formatQty(variant.stock_milli, { glyph: true }) : variant.stock} disponibles`
                         : 'Agotado'}</small>
@@ -976,6 +1018,12 @@ export default function Sales() {
               );
             })}
           </ul>
+          {catalog.length > catalogLimit && (
+            <button type="button" className="btn sales-more" onClick={() => setCatalogLimit(limit => limit + CATALOG_PAGE)}>
+              Mostrar más productos ({catalog.length - catalogLimit} restantes) · o escribe arriba para buscar
+            </button>
+          )}
+          </ErrorBoundary>
         )}
       </div>
 
@@ -983,7 +1031,7 @@ export default function Sales() {
         <button
           className="sales-mobile-cart-trigger"
           type="button"
-          onClick={() => setMobileCartOpen(true)}
+          onClick={() => { setMobileCartOpen(true); scrollToTop(); }}
         >
           <span>Ver carrito · {cart.length}</span>
           <strong>{formatMoney(total)}</strong>
@@ -1031,6 +1079,7 @@ export default function Sales() {
       </div>}
 
       <div className={`sales-mobile-cart${mobileCartOpen ? ' is-open' : ''}`}>
+        <ErrorBoundary label="el carrito" resetKey={cart.length}>
         <div className="sales-mobile-cart-header">
           <strong>{cart.length} producto{cart.length === 1 ? '' : 's'} · {formatMoney(total)}</strong>
           <button type="button" className="btn" onClick={() => setMobileCartOpen(false)}>
@@ -1412,6 +1461,7 @@ export default function Sales() {
           </button>
         </div>
       )}
+      </ErrorBoundary>
       </div>
     </div>
   );
