@@ -169,7 +169,9 @@ def main():
         minimo = max(0, int(numero(fila[C_REORDEN])))
         # VALIDAR EN INVENTARIO = 0 en el origen: se vende aunque no haya stock.
         permitir_negativo = "No" if str(fila[C_VALIDAR]).strip() == "1" else "Sí"
-        salida_filas.append([nombre, "", categoria, "", codigo, "", precio, costo, stock, minimo, "", permitir_negativo])
+        # El inventario del celular solo incluye productos con código de barras:
+        # se usa el código del origen también como código de barras.
+        salida_filas.append([nombre, "", categoria, "", codigo, codigo, precio, costo, stock, minimo, "", permitir_negativo])
 
     wb = openpyxl.Workbook()
     ws = wb.active
