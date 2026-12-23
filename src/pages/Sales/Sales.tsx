@@ -38,6 +38,7 @@ import {
 } from '../../utils/heldSales';
 import { StorePicker } from '../../components/sales/StorePicker';
 import { StoreDebtPanel } from '../../components/sales/StoreDebt';
+import { RepeatLastOrder } from '../../components/sales/RepeatLastOrder';
 import { useStoreDebts } from '../../hooks/useStoreDebts';
 import { ActionButton } from '../../components/ui/ActionButton';
 import { useCapabilities } from '../../hooks/useCapabilities';
@@ -811,6 +812,7 @@ export default function Sales() {
             </button>
             {selectedNote && <small className="store-note">{selectedNote}</small>}
             <StoreDebtPanel debt={storeDebts.get(selectedStoreId)} />
+            <RepeatLastOrder storeId={selectedStoreId} catalog={catalog} cartEmpty={cart.length === 0} refreshKey={lastSaleId} onApply={setCart} />
           </div>
         )}
         {!phone && (
