@@ -25,6 +25,10 @@ pub const WARM_FOR: Duration = Duration::from_secs(10 * 60);
 pub const TIMEOUT_COLD: Duration = Duration::from_secs(90);
 pub const TIMEOUT_WARM: Duration = Duration::from_secs(30);
 const BODY_CACHE_MAX: usize = 24;
+/// H-03: un mensaje que no se pudo abrir se vuelve a pedir al relé cada tanto (no en cada escaneo:
+/// cada lectura cuenta contra el tope diario de peticiones).
+pub const UNREADABLE_RETRY: Duration = Duration::from_secs(15 * 60);
+const UNREADABLE_MAX: usize = 200;
 const SENDERS_MAX: usize = 1000;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -114,6 +118,10 @@ pub struct Runtime {
     pub poll_gap_override: Option<Duration>,
     pub devices_gap_override: Option<Duration>,
     bodies: VecDeque<(String, Vec<u8>)>,
+    /// Mensajes ilegibles: (id, no reintentar antes de, aviso que se entrega al escáner).
+    unreadable: VecDeque<(String, Instant, Vec<u8>)>,
+    /// Solo pruebas: cambia la espera entre reintentos de un mensaje ilegible.
+    pub unreadable_gap_override: Option<Duration>,
     /// Quién envió cada mensaje reciente (id del mensaje → id del dispositivo).
     senders: VecDeque<(String, String)>,
     /// Hay invitaciones vigentes: la lista de celulares se refresca más seguido para vincularlos pronto.
@@ -271,6 +279,21 @@ impl Runtime {
 
     pub fn forget_body(&mut self, id: &str) {
         self.bodies.retain(|(known, _)| known != id);
+        self.unreadable.retain(|(known, _, _)| known != id);
+    }
+
+    /// El aviso de «ilegible» de un mensaje, mientras no toque reintentarlo.
+    pub fn unreadable_cached(&self, id: &str, now: Instant) -> Option<Vec<u8>> {
+        self.unreadable.iter().find(|(known, until, _)| known == id && *until > now).map(|(_, _, b)| b.clone())
+    }
+
+    pub fn remember_unreadable(&mut self, id: &str, now: Instant, notice: Vec<u8>) {
+        self.unreadable.retain(|(known, _, _)| known != id);
+        let gap = self.unreadable_gap_override.unwrap_or(UNREADABLE_RETRY);
+        self.unreadable.push_back((id.to_string(), now + gap, notice));
+        while self.unreadable.len() > UNREADABLE_MAX {
+            self.unreadable.pop_front();
+        }
     }
 
     pub fn remember_sender(&mut self, message_id: &str, device_id: &str) {

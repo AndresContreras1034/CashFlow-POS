@@ -110,8 +110,34 @@ fn content_hash(value: &Value) -> String {
     let mut copy = value.clone();
     if let Some(map) = copy.as_object_mut() {
         map.remove("generated_on");
+        // H-08: la marca propia del contenido cambia en cada publicación; no cuenta como cambio.
+        map.remove("generated_at");
+        map.remove("snapshot_seq");
     }
     sha256_hex(copy.to_string().as_bytes())
+}
+
+/// Marca monotónica del contenido del inventario (H-08). Nunca baja, ni siquiera si el reloj del PC
+/// retrocede: es el mayor entre «la anterior + 1» y «ahora en milisegundos».
+pub async fn next_snapshot_seq(pool: &PgPool) -> Result<i64, AppError> {
+    Ok(sqlx::query_scalar(
+        "UPDATE drive_sync_settings
+            SET snapshot_seq = GREATEST(snapshot_seq + 1, (EXTRACT(EPOCH FROM clock_timestamp()) * 1000)::BIGINT)
+          WHERE id = 1
+          RETURNING snapshot_seq",
+    )
+    .fetch_one(pool)
+    .await?)
+}
+
+/// Añade al inventario su identidad propia: `snapshot_seq` (orden) y `generated_at` (UTC, ms). El celular
+/// debe comparar estas marcas —no el nombre del archivo de Drive ni el `export_id` del relé— para no
+/// aplicar un inventario más viejo sobre uno más nuevo cuando llegan por los dos medios.
+pub fn stamp_snapshot(value: &mut Value, seq: i64, at: chrono::DateTime<chrono::Utc>) {
+    if let Some(map) = value.as_object_mut() {
+        map.insert("snapshot_seq".into(), Value::from(seq));
+        map.insert("generated_at".into(), Value::from(at.to_rfc3339_opts(chrono::SecondsFormat::Millis, true)));
+    }
 }
 
 fn pretty(value: &Value) -> Vec<u8> {
@@ -387,7 +413,8 @@ pub async fn publish_all(pool: &PgPool, reason: &str) -> Result<PublishReport, A
     let result = async {
         drive_configured(pool).await?;
         let snapshot = crate::modules::sales::workday_import::inventory_snapshot(pool).await?;
-        let value = serde_json::to_value(&snapshot).map_err(|e| AppError::Internal(e.to_string()))?;
+        let mut value = serde_json::to_value(&snapshot).map_err(|e| AppError::Internal(e.to_string()))?;
+        stamp_snapshot(&mut value, next_snapshot_seq(pool).await?, chrono::Utc::now());
         let workers = load_workers(pool).await?;
         let now = Local::now().naive_local();
         let mut outputs = build_outputs(&value, &workers, &load_business(pool).await?, now);
@@ -469,6 +496,65 @@ pub fn publish_soon(pool: &PgPool, reason: &'static str) {
     });
 }
 
+/// H-07: espera antes de publicar un cambio de EXISTENCIAS. Más larga que la del catálogo: una caja
+/// que vende cada pocos segundos no debe provocar una publicación por venta; todo lo que ocurra en
+/// esta ventana sale en una sola (y la huella del contenido evita reescribir lo que no cambió).
+const STOCK_PUBLISH_DELAY: std::time::Duration = std::time::Duration::from_secs(15);
+static STOCK_SCHEDULED: AtomicBool = AtomicBool::new(false);
+/// La publicación en segundo plano solo se activa con la app corriendo (`spawn`): en las pruebas
+/// no queda ninguna tarea durmiendo con el pool y solo se anota el pedido.
+static BACKGROUND_PUBLISH: AtomicBool = AtomicBool::new(false);
+
+type StockRequests = std::collections::HashMap<String, Vec<&'static str>>;
+
+fn stock_requests_log() -> &'static std::sync::Mutex<StockRequests> {
+    static LOG: OnceLock<std::sync::Mutex<StockRequests>> = OnceLock::new();
+    LOG.get_or_init(Default::default)
+}
+
+fn database_of(pool: &PgPool) -> String {
+    pool.connect_options().get_database().unwrap_or_default().to_string()
+}
+
+/// Motivos con los que se pidió publicar por un cambio de existencias en esta base (los últimos 64).
+/// Sirve a las pruebas y al diagnóstico: cada camino que mueve stock debe dejar su pedido.
+pub fn stock_requests(pool: &PgPool) -> Vec<&'static str> {
+    stock_requests_log().lock().unwrap_or_else(|p| p.into_inner()).get(&database_of(pool)).cloned().unwrap_or_default()
+}
+
+/// Las existencias del PC cambiaron (venta, devolución, conteo, importación de jornadas, anulación…):
+/// los celulares deben enterarse sin esperar la hora diaria. Se junta con lo que llegue en los
+/// próximos segundos y sale en UNA publicación; no espera a Drive ni al relé. Sin sincronización
+/// configurada no hace nada. Llamar solo cuando el cambio ya se confirmó.
+pub fn stock_changed(pool: &PgPool, reason: &'static str) {
+    {
+        let mut log = stock_requests_log().lock().unwrap_or_else(|p| p.into_inner());
+        let list = log.entry(database_of(pool)).or_default();
+        list.push(reason);
+        if list.len() > 64 {
+            list.remove(0);
+        }
+    }
+    if !BACKGROUND_PUBLISH.load(Ordering::SeqCst) || !claim_publish_slot(&STOCK_SCHEDULED) {
+        return;
+    }
+    let pool = pool.clone();
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(STOCK_PUBLISH_DELAY).await;
+        // Un cambio que llegue durante la publicación programa otra.
+        STOCK_SCHEDULED.store(false, Ordering::SeqCst);
+        request_publish(&pool, reason).await;
+    });
+}
+
+/// Deja pasar el resultado y, si salió bien, avisa que cambiaron las existencias (H-07).
+pub fn after_stock_change<T, E>(pool: &PgPool, reason: &'static str, result: Result<T, E>) -> Result<T, E> {
+    if result.is_ok() {
+        stock_changed(pool, reason);
+    }
+    result
+}
+
 /// Qué publicación toca ahora, si alguna: la diaria o la de cambios pendientes.
 pub fn publish_reason(daily_enabled: bool, daily_is_due: bool, pending: bool) -> Option<&'static str> {
     if daily_enabled && daily_is_due {
@@ -519,6 +605,7 @@ fn published_ok(result: &Result<PublishReport, AppError>) -> bool {
 
 /// Tarea de fondo: revisa cada minuto si toca la publicación diaria.
 pub fn spawn(pool: PgPool) {
+    BACKGROUND_PUBLISH.store(true, Ordering::SeqCst);
     tauri::async_runtime::spawn(async move {
         tokio::time::sleep(std::time::Duration::from_secs(45)).await;
         let mut retry_after: Option<std::time::Instant> = None;
@@ -568,6 +655,32 @@ mod tests {
         assert!(!super::claim_publish_slot(&flag));
         flag.store(false, super::Ordering::SeqCst);
         assert!(super::claim_publish_slot(&flag));
+    }
+
+    #[test]
+    fn la_marca_del_inventario_no_cuenta_como_cambio_de_contenido() {
+        let base = serde_json::json!({"type": "inventory_snapshot", "products": [{"barcode": "1", "stock": 3}]});
+        let mut a = base.clone();
+        let mut b = base.clone();
+        super::stamp_snapshot(&mut a, 10, chrono::DateTime::from_timestamp_millis(1_766_400_000_000).unwrap());
+        super::stamp_snapshot(&mut b, 11, chrono::DateTime::from_timestamp_millis(1_766_400_900_000).unwrap());
+        assert_eq!(a["snapshot_seq"], 10);
+        assert_eq!(a["generated_at"], "2025-12-22T10:40:00.000Z");
+        assert_eq!(super::content_hash(&a), super::content_hash(&b), "solo cambió la marca: no se republica");
+        assert_eq!(super::content_hash(&a), super::content_hash(&base));
+        // Otro stock sí es otro contenido.
+        let mut c = base.clone();
+        c["products"][0]["stock"] = serde_json::json!(2);
+        super::stamp_snapshot(&mut c, 12, chrono::Utc::now());
+        assert_ne!(super::content_hash(&a), super::content_hash(&c));
+    }
+
+    #[test]
+    fn una_rafaga_de_cambios_de_existencias_programa_una_sola_publicacion() {
+        let flag = super::AtomicBool::new(false);
+        let programadas = (0..500).filter(|_| super::claim_publish_slot(&flag)).count();
+        assert_eq!(programadas, 1, "500 ventas seguidas = una publicación");
+        assert!(super::STOCK_PUBLISH_DELAY >= std::time::Duration::from_secs(10));
     }
 
     use super::*;

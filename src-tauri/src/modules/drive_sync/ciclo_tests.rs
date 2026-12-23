@@ -216,3 +216,45 @@ async fn una_jornada_viaja_del_celular_al_pc_y_el_inventario_vuelve(pool: PgPool
     assert!(!keys_under(&files, "configuracion/w1/").is_empty());
     assert!(publish::publish_all(&pool, "prueba").await.unwrap().published.is_empty());
 }
+
+/// H-08: el inventario lleva su propia marca monotónica (`snapshot_seq`, `generated_at`) que el celular
+/// compara en lugar del nombre del archivo; la marca no provoca republicaciones por sí sola.
+#[sqlx::test(migrations = "./migrations")]
+async fn el_inventario_lleva_su_marca_monotonica_y_la_marca_no_cuenta_como_cambio(pool: PgPool) {
+    let (url, files) = fake_script();
+    seed(&pool, &url).await;
+    let read = |target: &'static str| {
+        let files = files.clone();
+        let pool = pool.clone();
+        async move {
+            let relative: String = sqlx::query_scalar("SELECT relative_path FROM drive_publish_targets WHERE target = $1")
+                .bind(target).fetch_one(&pool).await.unwrap();
+            let text = files.lock().unwrap().get(&relative).cloned().unwrap_or_else(|| panic!("falta {relative}"));
+            serde_json::from_str::<Value>(&text).unwrap()
+        }
+    };
+    assert!(publish::publish_all(&pool, "prueba").await.unwrap().errors.is_empty());
+    let first = read("vendor:w1").await;
+    let seq1 = first["snapshot_seq"].as_i64().expect("snapshot_seq");
+    let at1 = chrono::DateTime::parse_from_rfc3339(first["generated_at"].as_str().expect("generated_at")).unwrap();
+    assert!(seq1 > 1_700_000_000_000, "arranca en milisegundos del reloj: {seq1}");
+    assert_eq!(read("general").await["snapshot_seq"], first["snapshot_seq"]);
+
+    // Sin cambios de contenido no se republica (la marca nueva no cuenta como cambio) y el archivo sigue igual.
+    assert!(publish::publish_all(&pool, "prueba").await.unwrap().published.is_empty());
+    assert_eq!(read("vendor:w1").await["snapshot_seq"].as_i64(), Some(seq1));
+
+    // Cambia el stock: sale un inventario con una marca MAYOR.
+    sqlx::query("UPDATE product_variants SET stock = 3 WHERE barcode = $1").bind(BARCODE).execute(&pool).await.unwrap();
+    assert!(!publish::publish_all(&pool, "prueba").await.unwrap().published.is_empty());
+    let second = read("vendor:w1").await;
+    let seq2 = second["snapshot_seq"].as_i64().unwrap();
+    assert!(seq2 > seq1, "{seq2} debe ser mayor que {seq1}");
+    assert!(chrono::DateTime::parse_from_rfc3339(second["generated_at"].as_str().unwrap()).unwrap() >= at1);
+
+    // Aunque el reloj del PC retroceda (marca guardada en el futuro), la marca nunca baja.
+    sqlx::query("UPDATE drive_sync_settings SET snapshot_seq = $1 WHERE id = 1").bind(seq2 + 10_000_000_000_i64).execute(&pool).await.unwrap();
+    sqlx::query("UPDATE product_variants SET stock = 2 WHERE barcode = $1").bind(BARCODE).execute(&pool).await.unwrap();
+    assert!(!publish::publish_all(&pool, "prueba").await.unwrap().published.is_empty());
+    assert_eq!(read("vendor:w1").await["snapshot_seq"].as_i64(), Some(seq2 + 10_000_000_000_i64 + 1));
+}

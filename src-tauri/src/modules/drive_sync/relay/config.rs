@@ -227,6 +227,8 @@ pub struct AlertExtras {
     pub waiting_workdays: i64,
     /// De esas, las que fallaron al importar.
     pub failed_workdays: i64,
+    /// H-03: mensajes del relé que este PC no pudo abrir (no se confirmaron).
+    pub unreadable_messages: i64,
     /// Celulares que entraron por invitación y aún no se «entendieron».
     pub joined_phones: Vec<String>,
     /// Invitaciones sin usar que caducan pronto: (trabajador, segundos que faltan).
@@ -326,6 +328,14 @@ pub fn compute_alerts(row: &Row, extras: &AlertExtras, now: DateTime<Utc>) -> Ve
             format!("{} jornada(s) de celulares llegaron por el relé pero NO se pudieron importar. Qué hacer: abre Trabajadores → Recepción de jornadas y mira el motivo de cada una.", extras.failed_workdays),
         ));
     }
+    if extras.unreadable_messages > 0 {
+        alerts.push(alert(
+            "messages_unreadable",
+            "critical",
+            "Mensajes que este PC no puede abrir",
+            format!("{} mensaje(s) cifrados con una clave que este PC no tiene (o dañados) siguen en el relé SIN confirmarse: no se perdieron, el celular no los dará por entregados y se reintentan solos. Qué hacer: si reinstalaste el PC, restaura el respaldo de claves (respaldar-claves.mjs); si no, abre el celular para que renueve la clave del PC y reenvíe.", extras.unreadable_messages),
+        ));
+    }
     if extras.waiting_workdays > 0 {
         alerts.push(alert(
             "workdays_waiting",
@@ -375,6 +385,12 @@ pub async fn alert_extras(pool: &PgPool) -> AlertExtras {
             extras.waiting_workdays = count;
         }
     }
+    extras.unreadable_messages = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM drive_sync_files WHERE state = 'unreadable' AND relative_path LIKE '%/relay\\_%'",
+    )
+    .fetch_one(pool)
+    .await
+    .unwrap_or(0);
     extras.joined_phones = sqlx::query_scalar("SELECT name FROM relay_invited_devices WHERE NOT notice_dismissed ORDER BY joined_at LIMIT 5")
         .fetch_all(pool)
         .await

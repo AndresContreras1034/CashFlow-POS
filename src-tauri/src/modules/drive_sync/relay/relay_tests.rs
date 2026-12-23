@@ -202,14 +202,14 @@ async fn una_jornada_del_rele_se_importa_se_confirma_y_no_vuelve(pool: PgPool) {
 }
 
 #[sqlx::test(migrations = "./migrations")]
-async fn una_jornada_cifrada_llega_en_claro_y_una_ilegible_se_rechaza_sin_bucle(pool: PgPool) {
+async fn una_jornada_cifrada_llega_en_claro_y_una_ilegible_no_se_confirma_y_deja_rastro(pool: PgPool) {
     let _gate = fresh().await;
     seed_catalog(&pool).await;
     let relay = setup(&pool, Mode::Relay).await;
     let phone = relay.add_phone("Andrés", Some("w1"), None);
     let plain = serde_json::to_string(&workday("exp-w1-1", 1)).unwrap();
     let sealed = envelope::seal(plain.as_bytes(), &office_public(&relay), "workday", "exp-w1-1").unwrap();
-    let ok = relay.phone_sends(&phone, "workday", "exp-w1-1", &sealed, true);
+    let _ok = relay.phone_sends(&phone, "workday", "exp-w1-1", &sealed, true);
     // Sobre cifrado para OTRA clave (p. ej. el celular cifró con una office-key vieja) y texto corrupto.
     let wrong_key = envelope::seal(plain.as_bytes(), &envelope::public_of(&[3u8; 32]), "workday", "exp-w1-2").unwrap();
     let unreadable = relay.phone_sends(&phone, "workday", "exp-w1-2", &wrong_key, true);
@@ -218,23 +218,70 @@ async fn una_jornada_cifrada_llega_en_claro_y_una_ilegible_se_rechaza_sin_bucle(
     let tampered = sealed.replacen("\"ct\":\"", "\"ct\":\"AA", 1);
     let altered = relay.phone_sends(&phone, "workday", "exp-w1-4", &tampered, true);
 
+    // H-03: solo la legible llega a la importación; las otras tres quedan `unreadable`.
     let status = service::scan_once(None, &pool).await.unwrap();
-    assert_eq!(status.ready, 4);
+    assert_eq!((status.ready, status.unreadable), (1, 3));
     let files = service::fetch_new(&pool).await.unwrap();
-    let by_id = |id: &str| files.iter().find(|f| f.relative_path.contains(id)).unwrap();
-    assert_eq!(by_id(&ok).raw, plain, "el PC descifra con su clave");
+    assert_eq!(files.len(), 1, "lo ilegible no se ofrece a la importación");
+    assert_eq!(files[0].raw, plain, "el PC descifra con su clave");
+    // Aviso visible en el panel de sincronización (con el motivo y qué hacer).
+    let alerts = config::status(&pool).await.unwrap().alerts;
+    let alert = alerts.iter().find(|a| a.code == "messages_unreadable").expect("alerta de mensajes ilegibles");
+    assert!(alert.message.contains("3 mensaje(s)") && alert.message.contains("Qué hacer"), "{}", alert.message);
+    // NUNCA se confirman en el relé: siguen pendientes y el reenvío del celular no sería «duplicado».
     for bad in [&unreadable, &garbage, &altered] {
-        let raw: Value = serde_json::from_str(&by_id(bad).raw).unwrap();
-        assert!(raw.get("relay_error").is_some(), "{raw}");
-        // El front la marca inválida y se rechaza: se confirma en el relé con su motivo.
-        ack(&pool, by_id(bad), "rejected").await;
-        assert_eq!(relay.status_of(bad).as_deref(), Some("acked"));
+        assert_ne!(relay.status_of(bad).as_deref(), Some("acked"), "{bad}");
     }
-    // Sin bucle: lo rechazado no vuelve a ofrecerse ni se vuelve a sondear indefinidamente.
+    // Aunque algo (el front, una versión vieja) intente rechazarlo, el ack no llega al relé.
+    let bad_path: String = sqlx::query_scalar("SELECT relative_path FROM drive_sync_files WHERE state = 'unreadable' ORDER BY relative_path LIMIT 1")
+        .fetch_one(&pool).await.unwrap();
+    let bad_sha: String = sqlx::query_scalar("SELECT sha256 FROM drive_sync_files WHERE relative_path = $1").bind(&bad_path).fetch_one(&pool).await.unwrap();
+    let forced = service::ack(&pool, vec![DriveAck { relative_path: bad_path.clone(), sha256: bad_sha, outcome: "rejected".into(), reason: Some("x".into()), export_ids: None }]).await.unwrap();
+    assert!(forced.iter().all(|r| r.ok), "{forced:?}");
+    for bad in [&unreadable, &garbage, &altered] {
+        assert_ne!(relay.status_of(bad).as_deref(), Some("acked"), "{bad}");
+    }
+    // Sin bucle de pedidos: el reintento espera (el segundo escaneo no vuelve a bajar el mensaje).
+    let gets = |relay: &FakeRelay| [&unreadable, &garbage, &altered].iter().map(|m| relay.count(&format!("GET /v1/messages/{m}"))).sum::<usize>();
+    let before = gets(&relay);
     service::scan_once(None, &pool).await.unwrap();
+    assert_eq!(gets(&relay), before, "no se pide de nuevo antes de tiempo");
     assert_eq!(service::fetch_new(&pool).await.unwrap().len(), 1);
     let rejected: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM drive_sync_files WHERE state = 'rejected'").fetch_one(&pool).await.unwrap();
-    assert_eq!(rejected, 3);
+    assert_eq!(rejected, 0);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn lo_ilegible_se_reintenta_y_se_importa_cuando_el_pc_recupera_la_clave(pool: PgPool) {
+    let _gate = fresh().await;
+    seed_catalog(&pool).await;
+    let relay = setup(&pool, Mode::Relay).await;
+    let phone = relay.add_phone("Andrés", Some("w1"), None);
+    rt(|r| r.unreadable_gap_override = Some(Duration::ZERO));
+    // El celular cifró con una clave de oficina que este PC ya no tiene (PC reinstalado).
+    let lost_secret = [7u8; 32];
+    let plain = serde_json::to_string(&workday("exp-w1-9", 1)).unwrap();
+    let sealed = envelope::seal(plain.as_bytes(), &envelope::public_of(&lost_secret), "workday", "exp-w1-9").unwrap();
+    let message = relay.phone_sends(&phone, "workday", "exp-w1-9", &sealed, true);
+
+    let status = service::scan_once(None, &pool).await.unwrap();
+    assert_eq!((status.ready, status.unreadable), (0, 1));
+    assert_ne!(relay.status_of(&message).as_deref(), Some("acked"));
+    assert_eq!(sales(&pool).await, 0);
+    // Otro ciclo: sigue igual (un solo aviso, sin duplicar filas).
+    service::scan_once(None, &pool).await.unwrap();
+    assert_eq!(rows(&pool).await, 1);
+
+    // El administrador restaura el respaldo de claves: el siguiente ciclo lo abre y lo ofrece.
+    let mut keys = Keys::load(&*secret_store()).unwrap().unwrap();
+    keys.x.push(lost_secret);
+    keys.save(&*secret_store()).unwrap();
+    let status = service::scan_once(None, &pool).await.unwrap();
+    assert_eq!((status.ready, status.unreadable), (1, 0), "el aviso desaparece al poder abrirlo");
+    let files = service::fetch_new(&pool).await.unwrap();
+    assert_eq!(files[0].raw, plain);
+    ack(&pool, &files[0], "processed").await;
+    assert_eq!(relay.status_of(&message).as_deref(), Some("acked"));
 }
 
 #[sqlx::test(migrations = "./migrations")]

@@ -2,6 +2,7 @@ use chrono::{Local, NaiveDate};
 use tauri::State;
 
 use super::plan::AgendaItemInput;
+use super::rejections::{self, DeliveryResultRejection};
 use super::service::{self, AgendaOverview, AgendaView, DeliveryResultView};
 use crate::db::DbPool;
 use crate::modules::drive_sync::publish::publish_soon;
@@ -60,6 +61,27 @@ pub async fn link_agenda_driver(
     service::link_driver(&pool, driver_id, worker_id).await.map_err(|e| e.to_string())?;
     publish_soon(&pool, "agenda");
     Ok(())
+}
+
+/// «Resultados por resolver» (H-05): entregas que el celular marcó y el PC no pudo guardar.
+#[tauri::command]
+pub async fn list_delivery_result_rejections(
+    pool: State<'_, DbPool>,
+    include_resolved: Option<bool>,
+) -> Result<Vec<DeliveryResultRejection>, String> {
+    rejections::list(&pool, include_resolved.unwrap_or(false)).await.map_err(|e| e.to_string())
+}
+
+/// Da por resuelto un resultado rechazado (nota obligatoria). El celular lo verá en su próxima agenda.
+#[tauri::command]
+pub async fn resolve_delivery_result_rejection(
+    pool: State<'_, DbPool>,
+    id: i64,
+    note: String,
+) -> Result<DeliveryResultRejection, String> {
+    let resolved = rejections::resolve(&pool, id, &note).await.map_err(|e| e.to_string())?;
+    publish_soon(&pool, "resultado de entrega resuelto");
+    Ok(resolved)
 }
 
 #[tauri::command]

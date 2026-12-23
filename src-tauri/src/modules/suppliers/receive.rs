@@ -336,6 +336,7 @@ pub async fn receive_purchase_list(
     .map_err(AppError::from)?;
 
     tx.commit().await.map_err(AppError::from)?;
+    crate::modules::drive_sync::publish::stock_changed(pool, "recepción de compra");
     Ok(ReceiveResult {
         list: after,
         received_lines: received,
