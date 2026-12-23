@@ -13,7 +13,11 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { validateWorkday } from '../utils/workday';
 import { validateReturnDraft } from '../utils/returnReports';
+import { lineAmount, returnValue, QTY_SCALE } from '../utils/quantity';
 import { runScenario, signTest, TEST_PUBLIC_KEY_HEX, useDeterministicIds, type Scenario } from './crossScenario';
+import {
+  CHO_STOCK, QUESO, QUESO_PRICE, QUESO_STOCK_MILLI, runScenarioFraccion, type ScenarioFraccion,
+} from './crossScenarioFraccion';
 
 declare const process: { env: Record<string, string | undefined> };
 
@@ -117,6 +121,100 @@ describe('contrato cruzado: jornadas firmadas del celular', () => {
         } else if (dir === targets[0]) {
           expect(existsSync(path), `falta ${path}: genera con CROSS_FIXTURES_WRITE=1`).toBe(true);
           // Windows puede bajar el archivo con CRLF (core.autocrlf): el contenido es el mismo.
+          expect(readFileSync(path, 'utf8').replace(/\r\n/g, '\n'), step.file).toBe(text);
+        }
+      }
+    }
+  });
+});
+
+// ---- F-12: escenario FRACCIONARIO (capacidad `fractionalSales` encendida solo en el contexto de la prueba) ----
+const HERE_FRACCION = new URL('./cross-fixtures/movil-a-pc-fraccion/', import.meta.url);
+
+describe('contrato cruzado F-12: jornadas fraccionarias firmadas del celular', () => {
+  let fr: ScenarioFraccion;
+  beforeAll(async () => {
+    vi.restoreAllMocks();
+    useDeterministicIds();
+    fr = await runScenarioFraccion();
+  });
+
+  it('(a) F1: 0,75 de «Caja» con descuento de línea + línea entera + descuento global; importes con lineAmount del celular', () => {
+    expect(fr.steps.map(step => step.file)).toEqual(['13-fraccion-ventas', '14-fraccion-devolucion', '15-fraccion-edicion']);
+    for (const step of fr.steps) {
+      for (const workday of step.workdays) expect(() => validateWorkday(JSON.parse(JSON.stringify(workday))), step.file).not.toThrow();
+    }
+    const [day] = fr.steps[0].workdays;
+    const gross075 = lineAmount(QUESO_PRICE, 750, 0)!; // 333300 × 0,75 = 249975 → $2.500
+    expect(gross075).toBe(250_000);
+    const f1 = day.sales.find(entry => entry.local_id === fr.sales.F1.id)!;
+    expect(f1.items).toEqual([
+      expect.objectContaining({ barcode: QUESO, quantity: 0, quantity_milli: 750, unit_price: QUESO_PRICE, discount: 16_700, subtotal: gross075 - 16_700 }),
+      expect.objectContaining({ barcode: '7700000000050', quantity: 2, unit_price: 100_000, subtotal: 200_000 }),
+    ]);
+    expect(f1.items[1]).not.toHaveProperty('quantity_milli');
+    expect(f1.subtotal).toBe(gross075 + 200_000);
+    expect(f1.discount).toBe(16_700 + 10_000);
+    expect(f1.total).toBe(gross075 + 200_000 - 26_700);
+    expect(f1.total).toBe(423_300);
+    expect(f1.payments).toEqual([{ method: 'cash', amount: 423_300, declared: false }]);
+  });
+
+  it('(b) F2: 0,5 pagada en parte con fiado (pagado + fiado = total)', () => {
+    const [day] = fr.steps[0].workdays;
+    const f2 = day.sales.find(entry => entry.local_id === fr.sales.F2.id)!;
+    const gross05 = lineAmount(QUESO_PRICE, 500, 0)!; // 333300 × 0,5 = 166650 → $1.667 (mitad hacia afuera de cero)
+    expect(gross05).toBe(166_700);
+    expect(f2.items).toEqual([expect.objectContaining({ quantity: 0, quantity_milli: 500, subtotal: gross05 })]);
+    expect(f2.total).toBe(gross05);
+    expect(f2.payments).toEqual([{ method: 'cash', amount: 66_700, declared: false }]);
+    expect(day.creditSales!.map(credit => [credit.saleId, credit.amount])).toEqual([[f2.id, 100_000]]);
+    expect(66_700 + 100_000).toBe(f2.total);
+  });
+
+  it('(c) devolución de 0,25 de F1: quantity:0 + quantity_milli:250; valor exacto con returnValue', () => {
+    const [day] = fr.steps[1].workdays;
+    expect(day.returnReports).toHaveLength(1);
+    const report = day.returnReports![0];
+    expect(report.id).toBe(fr.returnReportId);
+    expect(report.items).toEqual([expect.objectContaining({ quantity: 0, quantity_milli: 250 })]);
+    expect(report.saleLocalId).toBe(fr.sales.F1.id);
+    // Neto de la línea (0,75 → $2.500 − $167 = $2.333) × 0,25 / 0,75 = $777,67 → $778.
+    const net = lineAmount(QUESO_PRICE, 750, 0)! - 16_700;
+    expect(net).toBe(233_300);
+    expect(returnValue(net, 750, 0, 250, 0)).toEqual({ amount: 77_800 });
+  });
+
+  it('(d) edición de F3 (ya enviada): 0,5 → 0,75 con quantity:0 + quantity_milli:750 y Δ de importe', () => {
+    const [day] = fr.steps[2].workdays;
+    expect(day.saleEdits).toHaveLength(1);
+    const edit = day.saleEdits![0];
+    expect(edit.sale.items).toEqual([expect.objectContaining({ barcode: QUESO, quantity: 0, quantity_milli: 750, subtotal: 250_000 })]);
+    expect(edit.sale.total).toBe(250_000);
+    expect(fr.f3Edited.total - fr.sales.F3.total).toBe(83_300); // +$833
+  });
+
+  it('stock restante: 10 − (0,75 + 0,5 + 0,75) = 8,0 de «Caja» (la devolución la repone el PC al validar); chocolatinas 198', async () => {
+    const products = await fr.db.listProducts();
+    const queso = products.find(product => product.barcode === QUESO)!;
+    expect(queso.stock_milli).toBe(QUESO_STOCK_MILLI - 750 - 500 - 750);
+    expect(queso.stock_milli).toBe(8_000);
+    expect(products.find(product => product.barcode === '7700000000050')!.stock).toBe(CHO_STOCK - 2);
+    expect(QTY_SCALE).toBe(1000);
+  });
+
+  it('coincide con la copia guardada (o la reescribe con CROSS_FIXTURES_WRITE=1)', () => {
+    const targets = [dirPath(HERE_FRACCION)];
+    if (process.env.CROSS_FIXTURES_PC_DIR_FRACCION) targets.push(process.env.CROSS_FIXTURES_PC_DIR_FRACCION);
+    for (const step of fr.steps) {
+      const text = `${JSON.stringify(fileOf(step), null, 1)}\n`;
+      for (const dir of targets) {
+        const path = `${dir.replace(/[\\/]$/, '')}/${step.file}.json`;
+        if (WRITE) {
+          mkdirSync(dir, { recursive: true });
+          writeFileSync(path, text);
+        } else if (dir === targets[0]) {
+          expect(existsSync(path), `falta ${path}: genera con CROSS_FIXTURES_WRITE=1`).toBe(true);
           expect(readFileSync(path, 'utf8').replace(/\r\n/g, '\n'), step.file).toBe(text);
         }
       }
