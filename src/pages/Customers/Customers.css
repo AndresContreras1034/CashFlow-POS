@@ -109,8 +109,8 @@
   border-radius: var(--radius);
   background: var(--bg-surface);
 }
-.customers-field { display: flex; flex-direction: column; gap: 6px; min-width: 160px; }
-.customers-field-grow { flex: 1; min-width: 220px; }
+.customers-field { display: flex; flex-direction: column; gap: 6px; min-width: 10rem; }
+.customers-field-grow { flex: 1; min-width: 13.75rem; }
 .customers-field label { font-size: 0.8125rem; font-weight: 600; color: var(--text-secondary); }
 .customers-results-meta {
   display: flex;
@@ -138,7 +138,7 @@
 .customers-map-heading h2 { margin: 0; font-size: 0.875rem; font-weight: 650; }
 .customers-map-heading p { margin: 5px 0 0; color: var(--text-muted); font-size: 0.75rem; }
 .customers-map {
-  height: 320px;
+  height: 20rem;
   border-radius: var(--radius-sm);
   background: var(--bg-hover);
   z-index: 0;
@@ -159,7 +159,7 @@
 .customers-city-client {
   display: grid;
   width: 100%;
-  grid-template-columns: minmax(0, 1fr) auto minmax(110px, auto) 18px;
+  grid-template-columns: minmax(0, 1fr) auto minmax(6.875rem, auto) 18px;
   align-items: center;
   gap: 12px;
   padding: 11px 8px;
@@ -263,7 +263,7 @@
   .customers-page { padding: 18px 14px; }
   .customers-pagination { justify-content: space-between; }
   .customers-results-meta { align-items: flex-start; flex-direction: column; gap: 3px; }
-  .customers-map { height: 260px; }
+  .customers-map { height: 16.25rem; }
   .customers-map-heading { flex-direction: column; }
   .customers-city-heading { flex-direction: column; }
   .customers-city-total { text-align: left; }

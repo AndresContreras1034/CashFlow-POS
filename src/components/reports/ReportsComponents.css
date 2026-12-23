@@ -51,9 +51,9 @@
 
 .reports-heatmap {
   display: grid;
-  grid-template-columns: 32px repeat(24, minmax(18px, 1fr));
+  grid-template-columns: 2rem repeat(24, minmax(18px, 1fr));
   gap: 4px;
-  min-width: 620px;
+  min-width: 38.75rem;
 }
 
 .reports-heatmap-corner {

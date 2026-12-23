@@ -1,6 +1,6 @@
 .restock-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-start; }
 .restock-actions .reports-export { margin: 0; }
-.restock-summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin: 0 0 14px; }
+.restock-summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(9.375rem, 1fr)); gap: 10px; margin: 0 0 14px; }
 .restock-summary > div { padding: 10px 12px; border: 1px solid var(--border-subtle); border-radius: 10px; background: var(--bg-hover); }
 .restock-summary dt { color: var(--text-muted); font-size: 0.6875rem; }
 .restock-summary dd { margin: 2px 0 0; color: var(--text-primary); font-size: 1.125rem; font-weight: 700; }

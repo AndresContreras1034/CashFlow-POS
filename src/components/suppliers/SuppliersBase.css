@@ -61,7 +61,7 @@
 .suppliers-search {
   position: relative;
   flex: 1 1 280px;
-  max-width: 460px;
+  max-width: 28.75rem;
 }
 .suppliers-search-icon {
   position: absolute;

@@ -25,7 +25,7 @@
 .deliveries-hint { margin: 0; color: var(--text-muted); font-size: 0.75rem; }
 .deliveries-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .deliveries-form {
-  display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; padding: 14px;
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(12.5rem, 1fr)); gap: 12px; padding: 14px;
   border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg-surface);
 }
 .deliveries-form label { display: grid; gap: 4px; color: var(--text-secondary); font-size: 0.75rem; }
@@ -50,7 +50,7 @@
 .deliveries-editor { display: grid; gap: 8px; }
 .deliveries-editor .deliveries-stops li { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .deliveries-candidates { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
-.deliveries-week { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
+.deliveries-week { display: grid; grid-template-columns: repeat(auto-fill, minmax(16.25rem, 1fr)); gap: 12px; }
 .deliveries-daycard {
   display: grid; align-content: start; gap: 8px; padding: 12px;
   border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg-surface);

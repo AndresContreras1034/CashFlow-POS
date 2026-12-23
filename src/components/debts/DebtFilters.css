@@ -9,7 +9,7 @@
 }
 .debts-filters-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(180px, 100%), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(11.25rem, 100%), 1fr));
   gap: 12px;
 }
 .debts-field { display: flex; min-width: 0; flex-direction: column; gap: 4px; }
@@ -17,7 +17,7 @@
 .debts-input {
   width: 100%;
   min-width: 0;
-  height: 34px;
+  height: 2.125rem;
   padding: 0 10px;
   background: var(--bg-surface);
   color: var(--text-primary);

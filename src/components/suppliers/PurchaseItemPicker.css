@@ -6,7 +6,7 @@
 
 .purchase-picker-controls {
   display: grid;
-  grid-template-columns: minmax(180px, 1fr) minmax(160px, 0.7fr);
+  grid-template-columns: minmax(11.25rem, 1fr) minmax(10rem, 0.7fr);
   gap: 10px;
 }
 
@@ -125,7 +125,7 @@
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  max-width: 220px;
+  max-width: 13.75rem;
   padding: 4px 8px;
   border: 1px solid var(--border);
   border-radius: 999px;
@@ -189,6 +189,6 @@
   }
 
   .purchase-picker-table {
-    min-width: 720px;
+    min-width: 45rem;
   }
 }

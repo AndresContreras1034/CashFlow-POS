@@ -33,7 +33,7 @@
 }
 .audit-filters-main {
   display: grid;
-  grid-template-columns: minmax(220px, 2fr) minmax(160px, 1fr) auto;
+  grid-template-columns: minmax(13.75rem, 2fr) minmax(10rem, 1fr) auto;
   gap: 12px;
   align-items: end;
 }
@@ -43,10 +43,10 @@
   align-items: flex-end;
   gap: 12px;
 }
-.audit-field--date { width: 150px; }
+.audit-field--date { width: 9.375rem; }
 .audit-filters-advanced {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(180px, 100%), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(11.25rem, 100%), 1fr));
   gap: 12px;
   padding-top: 12px;
   border-top: 1px dashed var(--border-subtle);
@@ -58,7 +58,7 @@
 /* Control segmentado (Resultado / Periodo) */
 .audit-segmented {
   display: inline-flex;
-  height: 34px;
+  height: 2.125rem;
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   overflow: hidden;
@@ -87,7 +87,7 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  height: 34px;
+  height: 2.125rem;
   margin-left: auto;
   padding: 0 10px;
   border: none;
@@ -120,7 +120,7 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  max-width: 280px;
+  max-width: 17.5rem;
   padding: 3px 6px 3px 10px;
   border: 1px solid var(--border);
   border-radius: 999px;
@@ -189,7 +189,7 @@
 .audit-input {
   width: 100%;
   min-width: 0;
-  height: 34px;
+  height: 2.125rem;
   padding: 0 10px;
   background: var(--bg-surface);
   color: var(--text-primary);
@@ -230,7 +230,7 @@
   background: var(--bg-surface);
 }
 .audit-empty-title { font-size: 0.9375rem; font-weight: 600; color: var(--text-primary); }
-.audit-empty-text { max-width: 420px; font-size: 0.8125rem; color: var(--text-secondary); }
+.audit-empty-text { max-width: 26.25rem; font-size: 0.8125rem; color: var(--text-secondary); }
 .audit-empty .btn { margin-top: 8px; }
 
 /* Carga inicial */
@@ -294,9 +294,9 @@
   border-bottom: 1px solid var(--border);
 }
 .audit-day-count { margin-left: 8px; font-weight: 400; color: var(--text-muted); }
-.audit-col-time { width: 84px; font-family: var(--font-mono); font-size: 0.75rem; color: var(--text-secondary); }
+.audit-col-time { width: 5.25rem; font-family: var(--font-mono); font-size: 0.75rem; color: var(--text-secondary); }
 .audit-col-outcome { width: 1%; }
-.audit-col-event { min-width: 170px; }
+.audit-col-event { min-width: 10.625rem; }
 .audit-event-action { display: block; font-weight: 500; }
 .audit-module-tag {
   display: inline-block;
@@ -317,10 +317,10 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  max-width: 420px;
+  max-width: 26.25rem;
 }
 .audit-nowrap { white-space: nowrap; }
-.audit-summary { min-width: 220px; }
+.audit-summary { min-width: 13.75rem; }
 .audit-link {
   background: none;
   border: none;
@@ -459,7 +459,7 @@
 .audit-corr-item {
   width: 100%;
   display: grid;
-  grid-template-columns: 170px minmax(0, 1fr) auto;
+  grid-template-columns: 10.625rem minmax(0, 1fr) auto;
   gap: 4px 10px;
   align-items: center;
   text-align: left;

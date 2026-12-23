@@ -14,7 +14,7 @@
 
 .reports-products-filters label {
   display: flex;
-  min-width: 150px;
+  min-width: 9.375rem;
   flex-direction: column;
   gap: 6px;
   color: var(--text-secondary);
@@ -78,7 +78,7 @@
 
 .reports-product-name {
   display: inline-flex;
-  min-width: 150px;
+  min-width: 9.375rem;
   flex-direction: column;
   gap: 3px;
   color: var(--text-primary);
@@ -130,7 +130,7 @@
 
 .reports-share {
   display: flex;
-  min-width: 112px;
+  min-width: 7rem;
   flex-direction: column;
   gap: 5px;
   font-variant-numeric: tabular-nums;
@@ -206,7 +206,7 @@
   }
 
   .reports-data-table {
-    min-width: 720px;
+    min-width: 45rem;
   }
 
   .reports-data-table th,
