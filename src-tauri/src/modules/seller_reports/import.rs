@@ -124,7 +124,7 @@ pub async fn store_reports(
         for item in &report.items {
             // A qué producto del PC corresponde (si no se halla, la validación lo pedirá).
             let resolved =
-                resolve_variant(&mut **tx, item.product_id.as_deref(), &item.name).await?;
+                resolve_variant(tx, item.product_id.as_deref(), &item.name).await?;
             sqlx::query(
                 "INSERT INTO seller_return_report_items
                      (report_pk, product_id, name, quantity, variant_id, units_per)

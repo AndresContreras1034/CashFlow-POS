@@ -97,6 +97,9 @@ pub async fn outputs(pool: &PgPool, now: NaiveDateTime) -> Result<Vec<Output>, A
 
 /// Cuántos días y cuántas decisiones se publican: el archivo no crece sin límite
 /// (el celular ya recibió las anteriores).
+/// (id, report_id, validation_status, validation_note, validated_at)
+type ValidatedReportRow = (i64, String, String, Option<String>, chrono::DateTime<Utc>);
+
 const VALIDATION_DAYS: i64 = 60;
 const MAX_VALIDATIONS: i64 = 200;
 
@@ -106,7 +109,7 @@ pub async fn return_validations(
     worker_id: &str,
     now: chrono::DateTime<Utc>,
 ) -> Result<Vec<ReturnValidation>, AppError> {
-    let reports: Vec<(i64, String, String, Option<String>, chrono::DateTime<Utc>)> = sqlx::query_as(
+    let reports: Vec<ValidatedReportRow> = sqlx::query_as(
         "SELECT id, report_id::text, validation_status, validation_note, validated_at
            FROM seller_return_reports
           WHERE worker_id = $1 AND validation_status IN ('accepted', 'rejected', 'adjusted')

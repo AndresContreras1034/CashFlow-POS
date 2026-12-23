@@ -87,6 +87,9 @@ fn clean_note(note: Option<String>) -> Result<Option<String>, AppError> {
     Ok(Some(note))
 }
 
+/// (id, product_id, name, quantity, variant_id, units_per) de una línea del informe.
+type ReturnLineRow = (i64, Option<String>, String, i32, Option<i32>, i32);
+
 pub async fn validate(pool: &PgPool, id: i64, dto: ValidateDto) -> Result<SellerReport, AppError> {
     if !matches!(dto.decision.as_str(), "accepted" | "adjusted" | "rejected") {
         return Err(AppError::validation("La decisión debe ser aceptar, ajustar o rechazar"));
@@ -119,7 +122,7 @@ pub async fn validate(pool: &PgPool, id: i64, dto: ValidateDto) -> Result<Seller
         return Err(AppError::conflict("Este informe ya fue validado o atendido"));
     }
 
-    let lines: Vec<(i64, Option<String>, String, i32, Option<i32>, i32)> = sqlx::query_as(
+    let lines: Vec<ReturnLineRow> = sqlx::query_as(
         "SELECT id, product_id, name, quantity, variant_id, units_per
            FROM seller_return_report_items WHERE report_pk = $1 ORDER BY id FOR UPDATE",
     )

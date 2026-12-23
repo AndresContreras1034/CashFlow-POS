@@ -252,10 +252,13 @@ async fn invalid_credit_items_are_rejected_without_blocking_the_workday(pool: Pg
 
 #[sqlx::test(migrations = "./migrations")]
 async fn a_sale_split_between_paid_and_credit_imports_and_its_fiado_reaches_the_pc(pool: PgPool) {
-    sqlx::query("INSERT INTO categories (name) VALUES ('c')").execute(&pool).await.unwrap();
-    sqlx::query("INSERT INTO products (category_id, name) VALUES (1, 'Gomitas')").execute(&pool).await.unwrap();
-    sqlx::query("INSERT INTO product_variants (product_id, attributes, barcode, price, stock) VALUES (1, '{}'::jsonb, '7700001', 15000000, 10)")
-        .execute(&pool).await.unwrap();
+    // Los ids no se suponen: la secuencia puede venir avanzada por las migraciones.
+    let category: i32 = sqlx::query_scalar("INSERT INTO categories (name) VALUES ('c') RETURNING id")
+        .fetch_one(&pool).await.unwrap();
+    let product: i32 = sqlx::query_scalar("INSERT INTO products (category_id, name) VALUES ($1, 'Gomitas') RETURNING id")
+        .bind(category).fetch_one(&pool).await.unwrap();
+    sqlx::query("INSERT INTO product_variants (product_id, attributes, barcode, price, stock) VALUES ($1, '{}'::jsonb, '7700001', 15000000, 10)")
+        .bind(product).execute(&pool).await.unwrap();
     let sale = |id: &str, payments: Value| json!({
         "id": id, "invoice": format!("F-{id}"), "created_at": "2026-12-22T10:00:00-05:00",
         "customer_key": null, "observations": null, "status": "completed",
