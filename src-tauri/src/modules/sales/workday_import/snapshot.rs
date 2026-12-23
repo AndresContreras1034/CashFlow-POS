@@ -21,6 +21,10 @@ pub struct InventorySnapshot {
     /// Las ventas que quedaron fuera; el celular las sigue restando.
     pub unapplied_sale_ids: Vec<String>,
     pub products: Vec<SnapshotProduct>,
+    /// Informativo: cuántas de las filas de `products` son presentaciones (cajas).
+    /// Sin presentaciones no se emite, así el archivo queda igual que antes.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub presentations: Option<i64>,
     pub skipped_without_barcode: i64,
     /// Tiendas asignadas a cada vendedor; cada celular toma las suyas.
     pub route_stores: Vec<SnapshotStore>,
@@ -45,6 +49,12 @@ pub struct SnapshotProduct {
     pub name: String,
     pub stock: i32,
     pub price: i64,
+    /// Solo en presentaciones: código del producto base que viaja en el mismo archivo.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub base_barcode: Option<String>,
+    /// Solo en presentaciones: unidades que trae (2..100000).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub units: Option<i32>,
 }
 
 /// Guarda los precios enviados. Un mismo catálogo conserva el mismo id, así
@@ -112,12 +122,13 @@ pub async fn inventory_snapshot(pool: &PgPool) -> Result<InventorySnapshot, sqlx
     // con su propio código y precio; el stock es lo que cabe en cajas enteras.
     // Sin presentaciones esta consulta devuelve exactamente lo mismo que antes.
     let products: Vec<SnapshotProduct> = sqlx::query_as(
-        "SELECT barcode, name, stock, price FROM (
+        "SELECT barcode, name, stock, price, base_barcode, units FROM (
              SELECT COALESCE(NULLIF(btrim(v.barcode), ''), NULLIF(btrim(v.sku), ''), v.id::TEXT) AS barcode,
                     concat_ws(' · ', p.name, NULLIF(
                         (SELECT string_agg(value, ' ' ORDER BY key) FROM jsonb_each_text(v.attributes)),
                         '')) AS name,
-                    v.stock, v.price
+                    v.stock, v.price,
+                    NULL::TEXT AS base_barcode, NULL::INT AS units
              FROM product_variants v
              JOIN products p ON p.id = v.product_id
              WHERE v.is_active AND p.is_active
@@ -126,11 +137,13 @@ pub async fn inventory_snapshot(pool: &PgPool) -> Result<InventorySnapshot, sqlx
                     concat_ws(' · ', p.name, NULLIF(
                         (SELECT string_agg(value, ' ' ORDER BY key) FROM jsonb_each_text(v.attributes)),
                         ''), pr.name) AS name,
-                    FLOOR(v.stock::NUMERIC / pr.units)::INT AS stock, pr.price
+                    FLOOR(v.stock::NUMERIC / pr.units)::INT AS stock, pr.price,
+                    COALESCE(NULLIF(btrim(v.barcode), ''), NULLIF(btrim(v.sku), ''), v.id::TEXT) AS base_barcode,
+                    pr.units AS units
              FROM product_presentations pr
              JOIN product_variants v ON v.id = pr.variant_id
              JOIN products p ON p.id = v.product_id
-             WHERE pr.is_active AND v.is_active AND p.is_active
+             WHERE pr.is_active AND pr.for_sale AND v.is_active AND p.is_active
                AND NULLIF(btrim(pr.barcode), '') IS NOT NULL
                AND NOT EXISTS (SELECT 1 FROM product_variants x
                                WHERE x.barcode = pr.barcode OR x.sku = pr.barcode
@@ -158,6 +171,8 @@ pub async fn inventory_snapshot(pool: &PgPool) -> Result<InventorySnapshot, sqlx
     )
     .fetch_all(&mut *tx)
     .await?;
+    let presentation_rows = products.iter().filter(|p| p.units.is_some()).count() as i64;
+    let presentations = (presentation_rows > 0).then_some(presentation_rows);
     let snapshot_id = record_snapshot_prices(&mut tx, &products).await?;
     tx.commit().await?;
     Ok(InventorySnapshot {
@@ -169,6 +184,7 @@ pub async fn inventory_snapshot(pool: &PgPool) -> Result<InventorySnapshot, sqlx
         partial_shift_ids,
         unapplied_sale_ids,
         products,
+        presentations,
         skipped_without_barcode,
         route_stores,
     })
