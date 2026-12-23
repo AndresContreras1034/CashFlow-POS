@@ -11,6 +11,12 @@ export interface ReturnValidation {
   note?: string;
   at: string;
   link?: ReturnSaleLink;
+  /** Venta (número local de ESTE celular) a la que el PC atribuyó el informe; solo con `link = 'linked'`. */
+  saleLocalId?: number;
+  /** El PC ya devolvió el dinero de este informe. */
+  moneyReturned?: true;
+  /** `import`: no lo decidió el administrador; el PC rechazó el informe al recibir la jornada y NO lo guardó (H-10). */
+  origin?: 'import';
 }
 
 const STATUSES: readonly ReturnValidationStatus[] = ['accepted', 'rejected', 'adjusted'];
@@ -31,10 +37,16 @@ export function parseReturnValidations(raw: unknown): ReturnValidation[] {
     if (seen.has(row.reportId)) continue;
     seen.add(row.reportId);
     const link = LINKS.find(value => value === row.link);
+    const saleLocalId = Number.isSafeInteger(row.saleLocalId) && (row.saleLocalId as number) >= 1
+      ? (row.saleLocalId as number) : undefined;
+    const origin = row.origin === 'import' ? 'import' as const : undefined;
     const note = typeof row.note === 'string' ? row.note.replace(/\s+/g, ' ').trim().slice(0, 300) : '';
     result.push({
       reportId: row.reportId, status, acceptedQty: row.acceptedQty as number, at: row.at,
       ...(note ? { note } : {}), ...(link ? { link } : {}),
+      ...(saleLocalId !== undefined ? { saleLocalId } : {}),
+      ...(row.moneyReturned === true ? { moneyReturned: true as const } : {}),
+      ...(origin && status === 'rejected' ? { origin } : {}),
     });
   }
   return result;

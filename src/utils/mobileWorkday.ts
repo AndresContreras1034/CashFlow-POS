@@ -9,6 +9,7 @@ import type { VisitTiming } from './visitLog';
 import { kindOfReason, toExportReport, type ReturnReportRecord } from './returnReports';
 import { toExportDelivery, type DeliveryResultRecord } from './deliveryResults';
 import { NO_CAPABILITIES, type PcCapabilities } from './pcCapabilities';
+import { safeOptional, safeText } from './exportText';
 import { MAX_CREDIT_PAYMENTS_PER_WORKDAY, toExportCreditPayment, type CreditPaymentRecord } from './credits';
 
 export interface MobileSale {
@@ -112,7 +113,7 @@ function toWorkdaySale({ sale, barcodes }: MobileSale, shiftId: string, visitId:
     visit_id: visitId,
     customer_key: sale.store_id ? customerKey(sale.store_id) : null,
     created_at: bogotaIso(sale.created_at),
-    observations: sale.notes?.trim() || sale.courtesy_reason?.trim() || null,
+    observations: safeOptional(sale.notes?.trim() || sale.courtesy_reason?.trim() || null),
     status: sale.status,
     subtotal,
     discount: subtotal - sale.total,
@@ -136,11 +137,11 @@ function toCreditSale(sale: SaleDetail, saleId: string, stores: RouteStore[]): C
     id: credit.id,
     saleId,
     storeId: customerKey(sale.store_id),
-    storeName: stores.find(store => store.id === sale.store_id)?.name ?? 'Tienda',
+    storeName: safeText(stores.find(store => store.id === sale.store_id)?.name ?? 'Tienda'),
     date: bogotaDate(sale.created_at),
     ...(dueDate ? { dueDate } : {}),
     amount: credit.amount,
-    ...(note ? { note } : {}),
+    ...(note ? { note: safeText(note) } : {}),
   };
 }
 
@@ -154,7 +155,7 @@ export function toExportSaleEdit(edit: SaleEditRecord): SaleEditExport {
     revision: edit.revision,
     editedAt: bogotaIso(edit.editedAt),
     reason: edit.reason,
-    ...(note ? { note } : {}),
+    ...(note ? { note: safeText(note) } : {}),
     ...(edit.saleCreatedAt ? { saleCreatedAt: bogotaIso(edit.saleCreatedAt) } : {}),
     ...(edit.saleTotal !== undefined ? { saleTotal: edit.saleTotal } : {}),
     previous: edit.previous,
@@ -344,7 +345,14 @@ export function buildMobileWorkdays(
       // El PC revisa los precios contra esa lista y no contra la de hoy.
       ...(catalogSnapshotId ? { catalog_snapshot_id: catalogSnapshotId } : {}),
       // Campo aditivo y opcional: solo aparece si hay informes. Va dentro de lo que se firma.
-      ...(dayReturns.length > 0 ? { returnReports: dayReturns.map(report => toExportReport(report, { attribution: capabilities.returnAttribution })) } : {}),
+      ...(dayReturns.length > 0 ? {
+        // `storeId` viaja como la llave de cliente de las ventas (`TDA:12`, `local:store-…`): así el PC comprueba que la
+        // tienda del informe es la de la venta y deduce el cliente (M5, D-05). Antes viajaba el id pelado.
+        returnReports: dayReturns.map(report => toExportReport(
+          { ...report, ...(report.storeId ? { storeId: customerKey(report.storeId) } : {}) },
+          { attribution: capabilities.returnAttribution },
+        )),
+      } : {}),
       ...(dayDeliveries.length > 0 ? { deliveryResults: dayDeliveries.map(toExportDelivery) } : {}),
       // Aditivos y opcionales, dentro de lo que se firma: solo aparecen si hay fiados o ediciones.
       ...(creditSales.length > 0 ? { creditSales } : {}),

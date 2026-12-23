@@ -20,6 +20,7 @@ import type { BackupHeader, BackupRow, BackupSource } from '../utils/backupFile'
 import type { CreateSaleDto, SaleDetail, VoidSaleDto } from '../types';
 import type { SaleEditDecision, SaleEditRecord, WorkdayExport, WorkerProfile } from '../types/workforce';
 import type { RouteStore } from '../utils/routeStores';
+import { creditDueError } from '../utils/credits';
 import { bogotaDate, buildMobileWorkdays, parseInventorySnapshot, type SnapshotStore } from '../utils/mobileWorkday';
 import {
   INLINE_EDIT, MAX_EDITS_PER_WORKDAY, blockedReason, buildEditedSale, exportBody, exportCredit, snapshotOf,
@@ -397,8 +398,19 @@ const SCHEMA_V9 = [
      WHERE json_extract(p.value, '$.method') IS NOT NULL`,
 ];
 
+/**
+ * 10: lo que el PC agrega a `returnValidations` (M5): `origin:"import"` (el PC rechazó el informe al recibir la
+ * jornada y no lo guardó), `moneyReturned` y la venta a la que quedó atribuido (`saleLocalId`). Solo agrega
+ * columnas con NULL por defecto: ningún dato de V9 cambia y los respaldos de V9 se restauran igual.
+ */
+const SCHEMA_V10 = [
+  'ALTER TABLE return_reports ADD COLUMN validation_origin TEXT',
+  'ALTER TABLE return_reports ADD COLUMN money_returned INTEGER',
+  'ALTER TABLE return_reports ADD COLUMN linked_sale_local_id INTEGER',
+];
+
 export const MIGRATIONS: readonly (readonly string[])[] = [
-  SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5, SCHEMA_V6, SCHEMA_V7, SCHEMA_V8, SCHEMA_V9,
+  SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5, SCHEMA_V6, SCHEMA_V7, SCHEMA_V8, SCHEMA_V9, SCHEMA_V10,
 ];
 
 interface DeliveryRow {
@@ -425,6 +437,7 @@ interface ReturnRow {
   kind?: string | null; sale_local_id?: number | null; sale_invoice?: string | null; sale_created_at?: string | null;
   sale_total?: number | null; validation_status?: string | null; accepted_qty?: number | null;
   validation_note?: string | null; validated_at?: string | null; link?: string | null;
+  validation_origin?: string | null; money_returned?: number | null; linked_sale_local_id?: number | null;
 }
 
 const toReturnReport = (row: ReturnRow): ReturnReportRecord => ({
@@ -448,6 +461,9 @@ const toReturnReport = (row: ReturnRow): ReturnReportRecord => ({
   ...(row.validation_note ? { validationNote: row.validation_note } : {}),
   ...(row.validated_at ? { validatedAt: row.validated_at } : {}),
   ...(row.link ? { link: row.link as ReturnReportRecord['link'] } : {}),
+  ...(row.validation_origin === 'import' ? { validationOrigin: 'import' as const } : {}),
+  ...(row.money_returned ? { moneyReturned: true as const } : {}),
+  ...(row.linked_sale_local_id != null ? { linkedSaleLocalId: row.linked_sale_local_id } : {}),
 });
 
 /** Ventas sin enviar. Con el índice no hace falta leer las demás ventas. */
@@ -830,6 +846,8 @@ export async function openMobileDb(db: SqlDb, peers: () => Advance[] = loadPeers
     const cashPaid = payments
       .filter(payment => payment.method === 'cash')
       .reduce((sum, payment) => sum + payment.amount, 0);
+    const dueError = creditDueError(dto.credit?.due_date, bogotaDate(new Date()));
+    if (creditAmount > 0 && dueError) throw new Error(dueError);
     const dueDate = dto.credit?.due_date?.trim() || null;
     const creditNote = dto.credit?.note?.trim() || null;
 
@@ -1228,16 +1246,24 @@ export async function openMobileDb(db: SqlDb, peers: () => Advance[] = loadPeers
   const applyReturnValidations = (list: ReturnValidation[]) => writable(async () => {
     let changed = 0;
     for (const item of list) {
-      const [row] = await db.select<{ validated_at: string | null; validation_status: string | null; link: string | null }[]>(
-        'SELECT validated_at, validation_status, link FROM return_reports WHERE id = $1', [item.reportId],
+      const [row] = await db.select<{
+        validated_at: string | null; validation_status: string | null; link: string | null;
+        validation_origin: string | null; money_returned: number | null; linked_sale_local_id: number | null;
+      }[]>(
+        `SELECT validated_at, validation_status, link, validation_origin, money_returned, linked_sale_local_id
+         FROM return_reports WHERE id = $1`, [item.reportId],
       );
       if (!row) continue;
       if (row.validated_at && Date.parse(row.validated_at) > Date.parse(item.at)) continue;
-      if (row.validation_status === item.status && row.validated_at === item.at && (row.link ?? null) === (item.link ?? null)) continue;
+      if (row.validation_status === item.status && row.validated_at === item.at && (row.link ?? null) === (item.link ?? null)
+        && (row.validation_origin ?? null) === (item.origin ?? null) && Boolean(row.money_returned) === Boolean(item.moneyReturned)
+        && (row.linked_sale_local_id ?? null) === (item.saleLocalId ?? null)) continue;
       await db.execute(
-        `UPDATE return_reports SET validation_status = $1, accepted_qty = $2, validation_note = $3, validated_at = $4, link = $5
-         WHERE id = $6`,
-        [item.status, item.acceptedQty, item.note ?? null, item.at, item.link ?? null, item.reportId],
+        `UPDATE return_reports SET validation_status = $1, accepted_qty = $2, validation_note = $3, validated_at = $4, link = $5,
+           validation_origin = $6, money_returned = $7, linked_sale_local_id = $8
+         WHERE id = $9`,
+        [item.status, item.acceptedQty, item.note ?? null, item.at, item.link ?? null,
+          item.origin ?? null, item.moneyReturned ? 1 : null, item.saleLocalId ?? null, item.reportId],
       );
       changed += 1;
     }
