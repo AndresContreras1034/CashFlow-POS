@@ -1,6 +1,7 @@
 import { CUENTAS_PAGE_NAME, CUENTAS_PATH } from './cuentas';
 
 export const NAVIGATION_SHORTCUTS = [
+  { path: '/por-hacer', label: 'Por hacer' },
   { path: '/inventory', label: 'Inventario' },
   { path: '/sales-history', label: 'Historial ventas' },
   { path: '/returns', label: 'Devoluciones' },

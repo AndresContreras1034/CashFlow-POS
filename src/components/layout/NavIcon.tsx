@@ -4,6 +4,7 @@ import type { NavigationPath } from '../../utils/shortcuts';
 /** Trazos de 24×24, dibujados con el color del texto. */
 const ICONS: Record<NavigationPath | '/training', string> = {
   '/training': 'M2 9l10-5 10 5-10 5zM6 11.5V16c0 1.5 2.7 3 6 3s6-1.5 6-3v-4.5M22 9v6',
+  '/por-hacer': 'M9 11l3 3 8-8M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h9',
   '/inventory': 'M21 8l-9-5-9 5v8l9 5 9-5zM3 8l9 5 9-5M12 13v8',
   '/sales-history': 'M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5M12 7v5l4 2',
   '/returns': 'M9 14L4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3',
