@@ -1,0 +1,218 @@
+import { useCallback, useEffect, useState } from 'react';
+import { decideSaleEdit, listSaleEdits } from '../../services/saleEdits.service';
+import type { SaleEdit, SaleEditFilterStatus } from '../../types/saleEdits';
+import { errorMessage } from '../../utils/audit';
+import { formatMoney } from '../../utils/format';
+import { actorField } from '../../utils/preferences';
+import { decidedLabel, isOpen, lineChangeText, REASON_LABELS, STATUS_LABELS } from '../../utils/saleEdits';
+import { EmptyState } from '../ui/EmptyState';
+import { ActionButton } from '../ui/ActionButton';
+import { Skeleton } from '../ui/Skeleton';
+import './SaleEditsPanel.css';
+
+const FILTERS: { value: SaleEditFilterStatus; label: string }[] = [
+  { value: 'open', label: 'En revisión' },
+  { value: 'rejected', label: 'Rechazadas' },
+  { value: 'applied', label: 'Aplicadas' },
+  { value: 'all', label: 'Todas' },
+];
+
+const MONEY_FIELDS: [keyof NonNullable<SaleEdit['changes_json']>['fields'], string][] = [
+  ['total', 'Total'], ['discount', 'Descuento'], ['paid', 'Pagado'], ['credit', 'Fiado'],
+];
+
+const when = (iso: string) => new Intl.DateTimeFormat('es-CO', {
+  dateStyle: 'short', timeStyle: 'short', timeZone: 'America/Bogota',
+}).format(new Date(iso));
+
+/** Una edición: qué cambió (antes → ahora), por qué, y quién decidió. */
+export function SaleEditCard({ edit, onDecide }: {
+  edit: SaleEdit;
+  onDecide?: (edit: SaleEdit, decision: 'apply' | 'reject', note: string) => Promise<string>;
+}) {
+  const [note, setNote] = useState('');
+  const changes = edit.changes_json;
+  const open = isOpen(edit);
+  return (
+    <li className={`sale-edit sale-edit--${edit.status}`} data-status={edit.status}>
+      <header className="sale-edit__head">
+        <div>
+          <strong>
+            {edit.sale_invoice ?? `Venta #${edit.source_local_id}`}
+            {edit.store_name ? ` · ${edit.store_name}` : ''}
+          </strong>
+          <small>
+            {edit.worker_name ?? edit.worker_id ?? 'Vendedor'} · revisión {edit.revision} · {when(edit.edited_at)}
+          </small>
+        </div>
+        <span className={`sale-edit__badge sale-edit__badge--${edit.status}`}>
+          {edit.folded ? 'Editada' : STATUS_LABELS[edit.status]}
+        </span>
+      </header>
+
+      <p className="sale-edit__reason">
+        <strong>{REASON_LABELS[edit.reason_code]}</strong>
+        {edit.note ? ` — «${edit.note}»` : ''}
+      </p>
+      {edit.status_note && <p className="sale-edit__status-note">{edit.status_note}</p>}
+      {edit.period_closed && (
+        <p className="sale-edit__status-note sale-edit__status-note--warn">
+          El período del vendedor ya estaba liquidado: la liquidación no cambia; la diferencia queda anotada.
+        </p>
+      )}
+
+      {changes && changes.items.length > 0 && (
+        <table className="sale-edit__table">
+          <caption>Antes → ahora</caption>
+          <thead><tr><th>Producto</th><th>Antes</th><th>Ahora</th><th>Cambio</th></tr></thead>
+          <tbody>
+            {changes.items.map(item => (
+              <tr key={`${item.barcode}-${item.kind}`}>
+                <td>{item.name || item.barcode}</td>
+                <td>{item.before ? `${item.before.quantity} uds` : '—'}</td>
+                <td>{item.after ? `${item.after.quantity} uds` : '—'}</td>
+                <td>{lineChangeText(item)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      {changes && (
+        <dl className="sale-edit__fields">
+          {MONEY_FIELDS.map(([key, label]) => {
+            const change = changes.fields[key];
+            return change ? (
+              <div key={key}>
+                <dt>{label}</dt>
+                <dd>{formatMoney(Number(change.before))} → <strong>{formatMoney(Number(change.after))}</strong></dd>
+              </div>
+            ) : null;
+          })}
+          {changes.fields.notes && (
+            <div><dt>Notas</dt><dd>{String(changes.fields.notes.before ?? '—')} → <strong>{String(changes.fields.notes.after ?? '—')}</strong></dd></div>
+          )}
+        </dl>
+      )}
+      {edit.stock_delta && edit.stock_delta.length > 0 && (
+        <p className="sale-edit__meta">
+          Stock: {edit.stock_delta.map(item => `${item.name || item.barcode} ${item.delta > 0 ? '−' : '+'}${Math.abs(item.delta)}`).join(', ')}
+        </p>
+      )}
+      {!edit.folded && (
+        <p className="sale-edit__meta">
+          Diferencia de venta: <strong>{formatMoney(edit.base_delta)}</strong>
+          {edit.estimated_commission_delta !== 0 && <> · comisión estimada {formatMoney(edit.estimated_commission_delta)}</>}
+        </p>
+      )}
+      <p className="sale-edit__meta">
+        {decidedLabel(edit)}{edit.decided_at ? ` · ${when(edit.decided_at)}` : ''}
+      </p>
+
+      {open && onDecide && (
+        <div className="sale-edit__actions">
+          <label>
+            <span>Motivo (obligatorio para rechazar)</span>
+            <textarea
+              value={note}
+              maxLength={300}
+              rows={2}
+              onChange={event => setNote(event.target.value)}
+            />
+          </label>
+          <div className="sale-edit__buttons">
+            <ActionButton
+              className="workers-button workers-button--primary"
+              action={() => onDecide(edit, 'apply', note)}
+              pendingLabel="Aplicando…"
+              errorPrefix="No se pudo aplicar"
+              disabled={edit.status === 'orphan'}
+              title={edit.status === 'orphan' ? 'La venta aún no llega al PC' : undefined}
+            >
+              Aplicar
+            </ActionButton>
+            <ActionButton
+              className="workers-button"
+              action={() => onDecide(edit, 'reject', note)}
+              pendingLabel="Rechazando…"
+              errorPrefix="No se pudo rechazar"
+              disabled={note.trim().length === 0}
+            >
+              Rechazar
+            </ActionButton>
+          </div>
+        </div>
+      )}
+    </li>
+  );
+}
+
+/** Lista pura (sin carga) para poder probarla. */
+export function SaleEditsView({ edits, filter, onFilter, onDecide }: {
+  edits: SaleEdit[];
+  filter: SaleEditFilterStatus;
+  onFilter: (filter: SaleEditFilterStatus) => void;
+  onDecide?: (edit: SaleEdit, decision: 'apply' | 'reject', note: string) => Promise<string>;
+}) {
+  return (
+    <section className="sale-edits" aria-label="Ediciones de ventas">
+      <header className="sale-edits__head">
+        <div>
+          <h2>Ediciones de ventas</h2>
+          <p>Cambios que los vendedores hicieron a ventas ya enviadas. Lo que no se aplica solo espera aquí tu decisión.</p>
+        </div>
+        <div className="sale-edits__filters" role="group" aria-label="Filtrar ediciones">
+          {FILTERS.map(item => (
+            <button
+              key={item.value}
+              type="button"
+              className={filter === item.value ? 'workers-section-tab workers-section-tab--active' : 'workers-section-tab'}
+              aria-pressed={filter === item.value}
+              onClick={() => onFilter(item.value)}
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
+      </header>
+      {edits.length === 0 ? (
+        <EmptyState
+          title={filter === 'open' ? 'Nada esperando decisión' : 'Sin ediciones'}
+          text="Cuando un vendedor edite una venta ya enviada y no se pueda aplicar sola (por ejemplo, el período ya está liquidado), aparecerá aquí."
+        />
+      ) : (
+        <ul className="sale-edits__list">
+          {edits.map(edit => <SaleEditCard key={edit.id} edit={edit} onDecide={onDecide} />)}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+export function SaleEditsPanel({ onOpenChange }: { onOpenChange?: (open: number) => void }) {
+  const [filter, setFilter] = useState<SaleEditFilterStatus>('open');
+  const [edits, setEdits] = useState<SaleEdit[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const load = useCallback(async (status: SaleEditFilterStatus) => {
+    try {
+      setEdits(await listSaleEdits({ status }));
+      setError(null);
+      if (status === 'open') onOpenChange?.((await listSaleEdits({ status: 'open' })).length);
+    } catch (cause) {
+      setError(errorMessage(cause));
+    }
+  }, [onOpenChange]);
+  useEffect(() => { void load(filter); }, [filter, load]);
+
+  const decide = async (edit: SaleEdit, decision: 'apply' | 'reject', note: string): Promise<string> => {
+    const done = await decideSaleEdit(edit.id, { decision, note: note.trim() || undefined, ...actorField('performed_by') });
+    await load(filter);
+    return done.status === 'applied'
+      ? 'Edición aplicada'
+      : done.status === 'rejected' ? 'Edición rechazada' : `Quedó ${STATUS_LABELS[done.status].toLowerCase()}`;
+  };
+
+  if (error) return <p className="workers-form-error" role="alert">{error}</p>;
+  if (!edits) return <Skeleton />;
+  return <SaleEditsView edits={edits} filter={filter} onFilter={setFilter} onDecide={decide} />;
+}

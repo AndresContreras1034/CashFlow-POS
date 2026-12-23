@@ -31,6 +31,7 @@ use modules::reports::router::*;
 use modules::presentations::router::*;
 use modules::returns::router::*;
 use modules::sales::router::*;
+use modules::sales::sale_edits::handlers::*;
 use modules::fiados::handlers::*;
 use modules::seller_reports::handlers::*;
 use modules::settings::router::*;
@@ -678,6 +679,10 @@ pub fn run() {
             void_fiado,
             list_rejected_fiado_imports,
             seller_returns_summary,
+            list_sale_edits,
+            count_open_sale_edits,
+            sale_edit_counts_by_export,
+            decide_sale_edit,
             // =================================================
             // Billing / Printer
             // =================================================
