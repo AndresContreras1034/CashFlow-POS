@@ -1,0 +1,967 @@
+{
+ "version": 1,
+ "escala": 1000,
+ "max_milli": 100000000,
+ "nota": "Contrato ejecutable de venta fraccionada (DISENO-VENTA-FRACCIONADA §9). Importes en centesimas. Rust y TS prueban este mismo archivo.",
+ "casos": [
+  {
+   "id": "A",
+   "descripcion": "$1.000 x 0,5",
+   "subcasos": [
+    {
+     "tipo": "linea",
+     "precio_centimas": 100000,
+     "decimals": 0,
+     "texto_cantidad": "0,5",
+     "caja": true,
+     "qty_milli": 500,
+     "importe_centimas": 50000
+    }
+   ]
+  },
+  {
+   "id": "B",
+   "descripcion": "$3.333 x 0,125 = 416,625",
+   "subcasos": [
+    {
+     "tipo": "linea",
+     "precio_centimas": 333300,
+     "decimals": 0,
+     "texto_cantidad": "0,125",
+     "caja": true,
+     "qty_milli": 125,
+     "importe_centimas": 41700
+    }
+   ]
+  },
+  {
+   "id": "C",
+   "descripcion": "$3.333 x 0,5 = 1.666,5 (mitad hacia afuera)",
+   "subcasos": [
+    {
+     "tipo": "linea",
+     "precio_centimas": 333300,
+     "decimals": 0,
+     "texto_cantidad": "0,5",
+     "caja": true,
+     "qty_milli": 500,
+     "importe_centimas": 166700
+    }
+   ]
+  },
+  {
+   "id": "D",
+   "descripcion": "$3.333 x 0,25 = 833,25",
+   "subcasos": [
+    {
+     "tipo": "linea",
+     "precio_centimas": 333300,
+     "decimals": 0,
+     "texto_cantidad": "0,25",
+     "caja": true,
+     "qty_milli": 250,
+     "importe_centimas": 83300
+    }
+   ]
+  },
+  {
+   "id": "E",
+   "descripcion": "$3.333 x 0,375 = 1.249,875",
+   "subcasos": [
+    {
+     "tipo": "linea",
+     "precio_centimas": 333300,
+     "decimals": 0,
+     "texto_cantidad": "0,375",
+     "caja": true,
+     "qty_milli": 375,
+     "importe_centimas": 125000
+    }
+   ]
+  },
+  {
+   "id": "F",
+   "descripcion": "$333 x 0,001 = 0,333 -> $0: rechazo",
+   "subcasos": [
+    {
+     "tipo": "linea",
+     "precio_centimas": 33300,
+     "decimals": 0,
+     "texto_cantidad": "0,001",
+     "caja": true,
+     "qty_milli": 1,
+     "importe_bruto_centimas": 0,
+     "error": "importe_cero"
+    }
+   ]
+  },
+  {
+   "id": "G",
+   "descripcion": "$999 x 0,001 = 0,999 -> $1",
+   "subcasos": [
+    {
+     "tipo": "linea",
+     "precio_centimas": 99900,
+     "decimals": 0,
+     "texto_cantidad": "0,001",
+     "caja": true,
+     "qty_milli": 1,
+     "importe_centimas": 100
+    }
+   ]
+  },
+  {
+   "id": "H",
+   "descripcion": "$10 x 0,05 = 0,5 (mitad) -> $1",
+   "subcasos": [
+    {
+     "tipo": "linea",
+     "precio_centimas": 1000,
+     "decimals": 0,
+     "texto_cantidad": "0,05",
+     "caja": true,
+     "qty_milli": 50,
+     "importe_centimas": 100
+    }
+   ]
+  },
+  {
+   "id": "I",
+   "descripcion": "Enteros sin redondeo: $2.500 x 2 y 333 centesimas x 2",
+   "subcasos": [
+    {
+     "tipo": "linea",
+     "precio_centimas": 250000,
+     "decimals": 0,
+     "texto_cantidad": "2",
+     "caja": true,
+     "qty_milli": 2000,
+     "importe_centimas": 500000
+    },
+    {
+     "tipo": "linea",
+     "precio_centimas": 333,
+     "decimals": 0,
+     "texto_cantidad": "2",
+     "caja": true,
+     "qty_milli": 2000,
+     "importe_centimas": 666
+    },
+    {
+     "tipo": "linea",
+     "precio_centimas": 12345,
+     "decimals": 0,
+     "texto_cantidad": "3",
+     "caja": true,
+     "qty_milli": 3000,
+     "importe_centimas": 37035
+    },
+    {
+     "tipo": "linea",
+     "precio_centimas": 12345,
+     "decimals": 0,
+     "texto_cantidad": "3,000",
+     "caja": true,
+     "qty_milli": 3000,
+     "importe_centimas": 37035
+    }
+   ]
+  },
+  {
+   "id": "J",
+   "descripcion": "Texto 0,0001: mas de 3 decimales",
+   "subcasos": [
+    {
+     "tipo": "parse",
+     "texto": "0,0001",
+     "caja": true,
+     "error": "mas_de_3_decimales"
+    },
+    {
+     "tipo": "parse",
+     "texto": "0,0625",
+     "caja": true,
+     "error": "mas_de_3_decimales"
+    },
+    {
+     "tipo": "parse",
+     "texto": "0,001",
+     "caja": true,
+     "qty_milli": 1,
+     "formato": "0,001"
+    },
+    {
+     "tipo": "parse",
+     "texto": "0,0010",
+     "caja": true,
+     "qty_milli": 1,
+     "formato": "0,001"
+    }
+   ]
+  },
+  {
+   "id": "K",
+   "descripcion": "Cuatro escrituras de 0,125",
+   "subcasos": [
+    {
+     "tipo": "parse",
+     "texto": "0.125",
+     "caja": true,
+     "qty_milli": 125,
+     "formato": "0,125"
+    },
+    {
+     "tipo": "parse",
+     "texto": "0,125",
+     "caja": true,
+     "qty_milli": 125,
+     "formato": "0,125"
+    },
+    {
+     "tipo": "parse",
+     "texto": ".125",
+     "caja": true,
+     "qty_milli": 125,
+     "formato": "0,125"
+    },
+    {
+     "tipo": "parse",
+     "texto": "0,1250",
+     "caja": true,
+     "qty_milli": 125,
+     "formato": "0,125"
+    },
+    {
+     "tipo": "parse",
+     "texto": "5.",
+     "caja": true,
+     "qty_milli": 5000,
+     "formato": "5"
+    },
+    {
+     "tipo": "parse",
+     "texto": ".5",
+     "caja": true,
+     "qty_milli": 500,
+     "formato": "0,5"
+    },
+    {
+     "tipo": "parse",
+     "texto": "0,500",
+     "caja": true,
+     "qty_milli": 500,
+     "formato": "0,5"
+    },
+    {
+     "tipo": "parse",
+     "texto": " 0,5 ",
+     "caja": true,
+     "qty_milli": 500,
+     "formato": "0,5"
+    },
+    {
+     "tipo": "parse",
+     "texto": "2,5",
+     "caja": true,
+     "qty_milli": 2500,
+     "formato": "2,5"
+    },
+    {
+     "tipo": "parse",
+     "texto": "007",
+     "caja": true,
+     "qty_milli": 7000,
+     "formato": "7"
+    }
+   ]
+  },
+  {
+   "id": "L",
+   "descripcion": "Textos invalidos y 1.000 = 1 unidad",
+   "subcasos": [
+    {
+     "tipo": "parse",
+     "texto": "1.000",
+     "caja": true,
+     "qty_milli": 1000,
+     "formato": "1"
+    },
+    {
+     "tipo": "parse",
+     "texto": "1,5,2",
+     "caja": true,
+     "error": "dos_separadores"
+    },
+    {
+     "tipo": "parse",
+     "texto": "1.000,5",
+     "caja": true,
+     "error": "dos_separadores"
+    },
+    {
+     "tipo": "parse",
+     "texto": "1,000.5",
+     "caja": true,
+     "error": "dos_separadores"
+    },
+    {
+     "tipo": "parse",
+     "texto": "1e2",
+     "caja": true,
+     "error": "caracter_invalido"
+    },
+    {
+     "tipo": "parse",
+     "texto": "-1",
+     "caja": true,
+     "error": "caracter_invalido"
+    },
+    {
+     "tipo": "parse",
+     "texto": "+1",
+     "caja": true,
+     "error": "caracter_invalido"
+    },
+    {
+     "tipo": "parse",
+     "texto": "0",
+     "caja": true,
+     "error": "cantidad_cero"
+    },
+    {
+     "tipo": "parse",
+     "texto": "0,000",
+     "caja": true,
+     "error": "cantidad_cero"
+    },
+    {
+     "tipo": "parse",
+     "texto": "",
+     "caja": true,
+     "error": "vacio"
+    },
+    {
+     "tipo": "parse",
+     "texto": "   ",
+     "caja": true,
+     "error": "vacio"
+    },
+    {
+     "tipo": "parse",
+     "texto": "1/2",
+     "caja": true,
+     "error": "caracter_invalido"
+    },
+    {
+     "tipo": "parse",
+     "texto": "1 2",
+     "caja": true,
+     "error": "caracter_invalido"
+    },
+    {
+     "tipo": "parse",
+     "texto": ".",
+     "caja": true,
+     "error": "caracter_invalido"
+    },
+    {
+     "tipo": "parse",
+     "texto": ",",
+     "caja": true,
+     "error": "caracter_invalido"
+    },
+    {
+     "tipo": "parse",
+     "texto": "abc",
+     "caja": true,
+     "error": "caracter_invalido"
+    },
+    {
+     "tipo": "parse",
+     "texto": "０,５",
+     "caja": true,
+     "error": "caracter_invalido"
+    },
+    {
+     "tipo": "parse",
+     "texto": "٥",
+     "caja": true,
+     "error": "caracter_invalido"
+    }
+   ]
+  },
+  {
+   "id": "M",
+   "descripcion": "Limites 100 000 y 100 000,001",
+   "subcasos": [
+    {
+     "tipo": "parse",
+     "texto": "100000",
+     "caja": true,
+     "qty_milli": 100000000,
+     "formato": "100000"
+    },
+    {
+     "tipo": "parse",
+     "texto": "100000,000",
+     "caja": true,
+     "qty_milli": 100000000,
+     "formato": "100000"
+    },
+    {
+     "tipo": "parse",
+     "texto": "99999,999",
+     "caja": true,
+     "qty_milli": 99999999,
+     "formato": "99999,999"
+    },
+    {
+     "tipo": "parse",
+     "texto": "100000,001",
+     "caja": true,
+     "error": "fuera_de_rango"
+    },
+    {
+     "tipo": "parse",
+     "texto": "100001",
+     "caja": true,
+     "error": "fuera_de_rango"
+    },
+    {
+     "tipo": "parse",
+     "texto": "99999999999999999999999",
+     "caja": true,
+     "error": "fuera_de_rango"
+    },
+    {
+     "tipo": "parse",
+     "texto": "0,5000000000000000000000000000000",
+     "caja": true,
+     "qty_milli": 500,
+     "formato": "0,5"
+    },
+    {
+     "tipo": "linea",
+     "precio_centimas": 1000000000,
+     "decimals": 0,
+     "texto_cantidad": "100000",
+     "caja": true,
+     "qty_milli": 100000000,
+     "importe_centimas": 100000000000000
+    },
+    {
+     "tipo": "linea",
+     "precio_centimas": 999999999,
+     "decimals": 0,
+     "texto_cantidad": "99999,999",
+     "caja": true,
+     "qty_milli": 99999999,
+     "importe_centimas": 99999998900000
+    }
+   ]
+  },
+  {
+   "id": "N",
+   "descripcion": "Variante sin Caja: solo enteros",
+   "subcasos": [
+    {
+     "tipo": "parse",
+     "texto": "0,5",
+     "caja": false,
+     "error": "solo_enteros"
+    },
+    {
+     "tipo": "parse",
+     "texto": "2",
+     "caja": false,
+     "qty_milli": 2000,
+     "formato": "2"
+    },
+    {
+     "tipo": "parse",
+     "texto": "2,0",
+     "caja": false,
+     "qty_milli": 2000,
+     "formato": "2"
+    },
+    {
+     "tipo": "parse",
+     "texto": "2,001",
+     "caja": false,
+     "error": "solo_enteros"
+    },
+    {
+     "tipo": "parse",
+     "texto": "0,0001",
+     "caja": false,
+     "error": "mas_de_3_decimales"
+    },
+    {
+     "tipo": "parse",
+     "texto": "0",
+     "caja": false,
+     "error": "cantidad_cero"
+    }
+   ]
+  },
+  {
+   "id": "O",
+   "descripcion": "Venta con IVA 19 % incluido: 0,5 x $3.333 + 2 x $1.000 = $3.667",
+   "subcasos": [
+    {
+     "tipo": "suma_lineas",
+     "decimals": 0,
+     "lineas": [
+      {
+       "precio_centimas": 333300,
+       "texto_cantidad": "0,5"
+      },
+      {
+       "precio_centimas": 100000,
+       "texto_cantidad": "2"
+      }
+     ],
+     "importes_centimas": [
+      166700,
+      200000
+     ],
+     "total_centimas": 366700,
+     "solo_pc": {
+      "iva_bps": 1900,
+      "iva_centimas": 58500,
+      "reparto_iva_centimas": [
+       26600,
+       31900
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "P",
+   "descripcion": "Fiado parcial de O: 2.000 efectivo + 1.667 fiado",
+   "subcasos": [
+    {
+     "tipo": "pagos",
+     "total_centimas": 366700,
+     "pagos_centimas": [
+      200000,
+      166700
+     ],
+     "cuadra": true
+    },
+    {
+     "tipo": "pagos",
+     "total_centimas": 366700,
+     "pagos_centimas": [
+      200000,
+      100000
+     ],
+     "cuadra": false
+    }
+   ]
+  },
+  {
+   "id": "Q",
+   "descripcion": "Descuento de linea sobre 0,5 x $3.333 = $1.667",
+   "subcasos": [
+    {
+     "tipo": "descuento",
+     "precio_centimas": 333300,
+     "decimals": 0,
+     "texto_cantidad": "0,5",
+     "descuento_centimas": 16700,
+     "neto_centimas": 150000
+    },
+    {
+     "tipo": "descuento",
+     "precio_centimas": 333300,
+     "decimals": 0,
+     "texto_cantidad": "0,5",
+     "descuento_centimas": 166700,
+     "neto_centimas": 0
+    },
+    {
+     "tipo": "descuento",
+     "precio_centimas": 333300,
+     "decimals": 0,
+     "texto_cantidad": "0,5",
+     "descuento_centimas": 166701,
+     "error": "descuento_excede"
+    }
+   ]
+  },
+  {
+   "id": "R",
+   "descripcion": "Descuento global $100 sobre O: reparto proporcional en centesimas",
+   "subcasos": [
+    {
+     "tipo": "suma_lineas",
+     "decimals": 0,
+     "lineas": [
+      {
+       "precio_centimas": 333300,
+       "texto_cantidad": "0,5"
+      },
+      {
+       "precio_centimas": 100000,
+       "texto_cantidad": "2"
+      }
+     ],
+     "importes_centimas": [
+      166700,
+      200000
+     ],
+     "total_centimas": 366700,
+     "solo_pc": {
+      "descuento_global_centimas": 10000,
+      "reparto_descuento_centimas": [
+       4546,
+       5454
+      ],
+      "total_neto_centimas": 356700
+     }
+    }
+   ]
+  },
+  {
+   "id": "S",
+   "descripcion": "Edicion 0,5 -> 0,75 de $3.333",
+   "subcasos": [
+    {
+     "tipo": "edicion",
+     "precio_centimas": 333300,
+     "decimals": 0,
+     "antes": "0,5",
+     "despues": "0,75",
+     "importe_antes_centimas": 166700,
+     "importe_despues_centimas": 250000,
+     "delta_importe_centimas": 83300,
+     "delta_stock_milli": -250
+    }
+   ]
+  },
+  {
+   "id": "T",
+   "descripcion": "Edicion 0,5 -> 0,25",
+   "subcasos": [
+    {
+     "tipo": "edicion",
+     "precio_centimas": 333300,
+     "decimals": 0,
+     "antes": "0,5",
+     "despues": "0,25",
+     "importe_antes_centimas": 166700,
+     "importe_despues_centimas": 83300,
+     "delta_importe_centimas": -83400,
+     "delta_stock_milli": 250
+    }
+   ]
+  },
+  {
+   "id": "U",
+   "descripcion": "Devolucion acumulada: 0,25 + 0,25 de una venta de 0,5 (neto $1.667)",
+   "subcasos": [
+    {
+     "tipo": "devolucion",
+     "decimals": 0,
+     "neto_centimas": 166700,
+     "vendido_milli": 500,
+     "devoluciones_milli": [
+      250,
+      250
+     ],
+     "valores_centimas": [
+      83400,
+      83300
+     ],
+     "suma_centimas": 166700
+    }
+   ]
+  },
+  {
+   "id": "V",
+   "descripcion": "Devolver 0,3 tras 0,25 de 0,5: supera lo vendido (quedan 0,25)",
+   "subcasos": [
+    {
+     "tipo": "devolucion",
+     "decimals": 0,
+     "neto_centimas": 166700,
+     "vendido_milli": 500,
+     "devoluciones_milli": [
+      250,
+      300
+     ],
+     "valores_centimas": [
+      83400
+     ],
+     "error": "supera_lo_vendido",
+     "quedan_milli": 250
+    }
+   ]
+  },
+  {
+   "id": "W",
+   "descripcion": "IVA devuelto proporcional: IVA $266, devolver 0,25 de 0,5",
+   "subcasos": [
+    {
+     "tipo": "prorrata",
+     "decimals": 0,
+     "total_centimas": 26600,
+     "parte_milli": 250,
+     "todo_milli": 500,
+     "esperado_centimas": 13300
+    }
+   ]
+  },
+  {
+   "id": "X",
+   "descripcion": "Stock: 1 -> vende 0,5 -> 0,5 -> 0 -> vende 0,001 -> -0,001",
+   "subcasos": [
+    {
+     "tipo": "stock",
+     "inicial": "1",
+     "ops": [
+      {
+       "op": "venta",
+       "texto": "0,5"
+      },
+      {
+       "op": "venta",
+       "texto": "0,5"
+      },
+      {
+       "op": "venta",
+       "texto": "0,001"
+      }
+     ],
+     "saldos_milli": [
+      500,
+      0,
+      -1
+     ],
+     "saldos_formato": [
+      "0,5",
+      "0",
+      "-0,001"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "Y",
+   "descripcion": "Anular venta de 0,5: stock +0,5",
+   "subcasos": [
+    {
+     "tipo": "stock",
+     "inicial": "1,5",
+     "ops": [
+      {
+       "op": "venta",
+       "texto": "0,5"
+      },
+      {
+       "op": "entrada",
+       "texto": "0,5"
+      }
+     ],
+     "saldos_milli": [
+      1000,
+      1500
+     ],
+     "saldos_formato": [
+      "1",
+      "1,5"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "Z",
+   "descripcion": "Carrito: 0,5 + 0,5 de $3.333 se fusiona antes de redondear",
+   "subcasos": [
+    {
+     "tipo": "fusion",
+     "decimals": 0,
+     "precio_centimas": 333300,
+     "textos": [
+      "0,5",
+      "0,5"
+     ],
+     "fusionado_milli": 1000,
+     "fusionado_importe_centimas": 333300,
+     "sin_fusionar_total_centimas": 333400
+    }
+   ]
+  },
+  {
+   "id": "AA",
+   "descripcion": "Presentacion: 2 x caja de 6 sobre variante Caja con stock 14,5",
+   "subcasos": [
+    {
+     "tipo": "presentacion",
+     "stock_inicial": "14,5",
+     "cantidad": "2",
+     "unidades": 6,
+     "consumido_milli": 12000,
+     "stock_final_milli": 2500,
+     "cajas_visibles": 0
+    }
+   ]
+  },
+  {
+   "id": "AB",
+   "descripcion": "Valor inventario: 2,5 x $1.200 y 3 x $1.200",
+   "subcasos": [
+    {
+     "tipo": "linea",
+     "precio_centimas": 120000,
+     "decimals": 0,
+     "texto_cantidad": "2,5",
+     "caja": true,
+     "qty_milli": 2500,
+     "importe_centimas": 300000
+    },
+    {
+     "tipo": "linea",
+     "precio_centimas": 120000,
+     "decimals": 0,
+     "texto_cantidad": "3",
+     "caja": true,
+     "qty_milli": 3000,
+     "importe_centimas": 360000
+    }
+   ]
+  },
+  {
+   "id": "AC",
+   "descripcion": "Margen: 0,5 x $3.333 con costo $2.000",
+   "subcasos": [
+    {
+     "tipo": "margen",
+     "decimals": 0,
+     "precio_centimas": 333300,
+     "costo_centimas": 200000,
+     "texto_cantidad": "0,5",
+     "venta_centimas": 166700,
+     "costo_total_centimas": 100000,
+     "margen_centimas": 66700
+    }
+   ]
+  },
+  {
+   "id": "AD",
+   "descripcion": "Comision: total de O igual al de una venta entera de $3.667",
+   "subcasos": [
+    {
+     "tipo": "suma_lineas",
+     "decimals": 0,
+     "lineas": [
+      {
+       "precio_centimas": 333300,
+       "texto_cantidad": "0,5"
+      },
+      {
+       "precio_centimas": 100000,
+       "texto_cantidad": "2"
+      }
+     ],
+     "importes_centimas": [
+      166700,
+      200000
+     ],
+     "total_centimas": 366700,
+     "equivalente_entero_centimas": 366700
+    }
+   ]
+  },
+  {
+   "id": "AE",
+   "descripcion": "Jornada vieja (solo enteros): identica, sin redondeo",
+   "subcasos": [
+    {
+     "tipo": "linea",
+     "precio_centimas": 12345,
+     "decimals": 0,
+     "texto_cantidad": "3",
+     "caja": true,
+     "qty_milli": 3000,
+     "importe_centimas": 37035
+    },
+    {
+     "tipo": "linea",
+     "precio_centimas": 1,
+     "decimals": 0,
+     "texto_cantidad": "100000",
+     "caja": true,
+     "qty_milli": 100000000,
+     "importe_centimas": 100000
+    },
+    {
+     "tipo": "linea",
+     "precio_centimas": 250000,
+     "decimals": 0,
+     "texto_cantidad": "1",
+     "caja": true,
+     "qty_milli": 1000,
+     "importe_centimas": 250000
+    }
+   ]
+  },
+  {
+   "id": "AF",
+   "descripcion": "Fraccion con capacidad 0 (celular): no se emite; con venta ya hecha queda pendiente",
+   "subcasos": [
+    {
+     "tipo": "contrato",
+     "paso": "F-10",
+     "nota": "No es numerico: se valida al conectar la capacidad fractionalSales"
+    }
+   ]
+  },
+  {
+   "id": "AG",
+   "descripcion": "Reimportar la misma jornada fraccionaria: 0 ventas, 0 movimientos nuevos",
+   "subcasos": [
+    {
+     "tipo": "contrato",
+     "paso": "F-6",
+     "nota": "No es numerico: received_before en milli; se valida en workday_import"
+    }
+   ]
+  },
+  {
+   "id": "AH",
+   "descripcion": "decimals = 2: $3,33 x 0,125 = 41,625 -> 42 centesimas",
+   "subcasos": [
+    {
+     "tipo": "linea",
+     "precio_centimas": 333,
+     "decimals": 2,
+     "texto_cantidad": "0,125",
+     "caja": true,
+     "qty_milli": 125,
+     "importe_centimas": 42
+    },
+    {
+     "tipo": "linea",
+     "precio_centimas": 333,
+     "decimals": 2,
+     "texto_cantidad": "0,5",
+     "caja": true,
+     "qty_milli": 500,
+     "importe_centimas": 167
+    },
+    {
+     "tipo": "linea",
+     "precio_centimas": 333,
+     "decimals": 2,
+     "texto_cantidad": "1",
+     "caja": true,
+     "qty_milli": 1000,
+     "importe_centimas": 333
+    }
+   ]
+  }
+ ]
+}
