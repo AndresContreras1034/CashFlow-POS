@@ -1,5 +1,7 @@
 # T5 · Rendimiento con volumen (E7)
 
+> Estado: corrida a escala 100 % COMPLETA (dos veces: antes y después de la 089). Clippy no se ejecutó (cierre pedido por el coordinador).
+
 Prueba a mano `src-tauri/tests/volumen_rendimiento.rs` (`#[ignore]`, `node scripts/probar-volumen.mjs [escala %]`).
 Base desechable, sembrada con `generate_series`: **3 vendedores × 3 años = 157.584 ventas**, 551.544 ítems, 126.068 pagos,
 1.001.544 movimientos de inventario, 2.814 jornadas importadas con payload ≈ 60 KB, 31.516 fiados (28.365 abonos),
