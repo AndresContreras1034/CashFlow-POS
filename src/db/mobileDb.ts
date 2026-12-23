@@ -587,7 +587,7 @@ const APPLIED_BEFORE = `(SELECT CASE WHEN b GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9
  * H-09: jornadas nuestras anteriores a `applied_before`: el PC ya las aplicó aunque ya no las liste en `applied_shift_ids`
  * (solo publica los últimos 120 días). Sin `applied_before` no devuelve nada.
  */
-const OLD_APPLIED_SHIFTS = `SELECT s.shift_id AS shift_id FROM shifts s
+export const OLD_APPLIED_SHIFTS = `SELECT s.shift_id AS shift_id FROM shifts s
   WHERE ${APPLIED_BEFORE} IS NOT NULL AND ${SENT_DAY('s.shift_id')} < ${APPLIED_BEFORE}`;
 /** Jornadas que el último inventario del PC ya incluye (las de la ventana y las anteriores a `applied_before`). */
 const APPLIED_SHIFTS = `SELECT a.value
@@ -803,7 +803,7 @@ export const reportKey = (report: WorkerStoreReport): string =>
   `${report.report_date}:${report.store_id}:${report.submitted_at}`;
 
 /** Ventas para el avance: las que el PC no ha descontado y las recientes ($1 = desde cuándo). */
-const ADVANCE_SALES = `
+export const ADVANCE_SALES = `
   WITH latest AS MATERIALIZED (SELECT payload FROM snapshots ORDER BY id DESC LIMIT 1),
   -- Escala: solo se abren las ventas que PUEDEN cumplir alguna condición de abajo (sin enviar, de los últimos días, o en una
   -- jornada que el PC no aplicó). Antes se leía el JSON de TODAS las ventas (≈ 450 ms con 52.000). La condición exacta se repite
