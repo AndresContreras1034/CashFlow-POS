@@ -595,6 +595,7 @@ pub fn run() {
             create_sale,
             import_workday_sales,
             list_pending_workday_sales,
+            list_workday_cash,
             retry_workday_import,
             dismiss_workday_sale,
             inspect_workday_file,
@@ -672,6 +673,7 @@ pub fn run() {
             // Fiados (lo que los clientes deben)
             // =================================================
             list_fiados,
+            get_fiado_totals,
             get_fiado,
             create_fiado,
             register_fiado_payment,

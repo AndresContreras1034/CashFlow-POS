@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  bpsToPercentText, parsePercentToBps, payrollCsv, payrollCsvReport, payrollNotices, payrollPeriodLabel, settlementsCsv,
+  bpsToPercentText, closeWarnings, parsePercentToBps, payrollCsv, payrollCsvReport, payrollNotices, payrollPeriodLabel, settlementsCsv,
   type PayrollLine, type PayrollPreview, type Settlement,
 } from './payroll';
 
@@ -151,5 +151,36 @@ describe('exportación', () => {
       { id: 1, sale_id: 1, invoice: null, edit_id: 'e', revision: 1, delta: 5, applied_on: '2026-11-03', counted: true },
     ] });
     expect(payrollNotices(preview([none]), {}).some(text => text.includes('no recibe comisión'))).toBe(true);
+  });
+});
+
+describe('avisos antes de cerrar la liquidación', () => {
+  const cashRow = (difference: number) => ({
+    device_id: 'm1', shift_id: `s${difference}`, worker_id: 'w1', worker_name: 'Ana Pérez', workday: '2026-11-03',
+    opening_amount: 0, closing_expected: 1_000, closing_counted: 1_000 + difference, difference, notes: null,
+  });
+
+  it('sin nada pendiente y con la caja cuadrada no advierte', () => {
+    expect(closeWarnings({ openEdits: 0, pendingReturnReports: 0, cash: [cashRow(0)] })).toEqual([]);
+    expect(closeWarnings({ openEdits: 0, pendingReturnReports: 0, cash: [] })).toEqual([]);
+  });
+
+  it('avisa de ediciones abiertas, informes por validar y faltante de caja, cada uno por separado', () => {
+    const warnings = closeWarnings({ openEdits: 2, pendingReturnReports: 1, cash: [cashRow(-480_000)] });
+    expect(warnings).toHaveLength(3);
+    expect(warnings[0]).toContain('2 ediciones de ventas abiertas');
+    expect(warnings[1]).toContain('1 informe de devolución por validar');
+    expect(warnings[2]).toContain('Caja: 1 turno no cuadra');
+    expect(warnings[2]).toContain('faltan');
+  });
+
+  it('singular y plural de las ediciones', () => {
+    expect(closeWarnings({ openEdits: 1, pendingReturnReports: 0, cash: [] })[0]).toContain('1 edición de venta abierta');
+  });
+
+  it('si no pudo consultar algo, lo dice en vez de darlo por bueno', () => {
+    const warnings = closeWarnings({ openEdits: null, pendingReturnReports: null, cash: null });
+    expect(warnings).toHaveLength(3);
+    expect(warnings.every(text => text.startsWith('No se pudo comprobar'))).toBe(true);
   });
 });

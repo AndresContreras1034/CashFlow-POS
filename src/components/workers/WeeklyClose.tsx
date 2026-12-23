@@ -14,15 +14,20 @@ import {
   bogotaToday, buildWeeklyClose, dayStateLabel, describeChange, mondayOf, shiftWeek, weekdayName, weekLabel,
   weeklyCsvReport, type BoardWorkday, type WeeklyClose,
 } from '../../utils/weeklyClose';
+import { listWorkdayCash } from '../../services/workdayImport.service';
+import type { WorkdayCashRow } from '../../utils/workdayCash';
+import { WorkdayCashCard } from './WorkdayCashCard';
 import './WeeklyClose.css';
 
 interface ViewProps {
   close: WeeklyClose;
   scopeName: string;
+  /** Caja de la semana (ya filtrada al alcance). `undefined`: aún no se leyó o no se pidió. */
+  cash?: WorkdayCashRow[];
 }
 
 /** Tabla del cierre: sin datos propios, para poder probarla sin la base. */
-export function WeeklyCloseView({ close, scopeName }: ViewProps) {
+export function WeeklyCloseView({ close, scopeName, cash }: ViewProps) {
   const { current, comparison } = close;
   const t = current.totals;
   const trend = comparison.difference > 0 ? 'up' : comparison.difference < 0 ? 'down' : 'flat';
@@ -48,6 +53,8 @@ export function WeeklyCloseView({ close, scopeName }: ViewProps) {
                   <th scope="col">Día</th>
                   <th scope="col">Ventas</th>
                   <th scope="col">Total</th>
+                  <th scope="col">Cobrado</th>
+                  <th scope="col">Fiado</th>
                   <th scope="col">Visitas</th>
                   <th scope="col">Tiendas visitadas</th>
                   <th scope="col">Con compra</th>
@@ -63,6 +70,8 @@ export function WeeklyCloseView({ close, scopeName }: ViewProps) {
                     <th scope="row">{weekdayName(day.date)} <small>{day.date.slice(8, 10)}/{day.date.slice(5, 7)}</small></th>
                     <td>{day.salesCount}</td>
                     <td>{formatMoney(day.total)}</td>
+                    <td>{formatMoney(day.total - day.credit)}</td>
+                    <td>{formatMoney(day.credit)}</td>
                     <td>{day.visits}</td>
                     <td>{day.storesVisited}</td>
                     <td>{day.storesBought}</td>
@@ -78,6 +87,8 @@ export function WeeklyCloseView({ close, scopeName }: ViewProps) {
                   <th scope="row">Total semana</th>
                   <td>{t.salesCount}</td>
                   <td>{formatMoney(t.total)}</td>
+                  <td>{formatMoney(t.total - t.credit)}</td>
+                  <td>{formatMoney(t.credit)}</td>
                   <td>{t.visits}</td>
                   <td>{t.storesVisited}</td>
                   <td>{t.storesBought}</td>
@@ -90,6 +101,8 @@ export function WeeklyCloseView({ close, scopeName }: ViewProps) {
                   <th scope="row">Semana anterior</th>
                   <td>{comparison.previous.totals.salesCount}</td>
                   <td>{formatMoney(comparison.previous.totals.total)}</td>
+                  <td>{formatMoney(comparison.previous.totals.total - comparison.previous.totals.credit)}</td>
+                  <td>{formatMoney(comparison.previous.totals.credit)}</td>
                   <td>{comparison.previous.totals.visits}</td>
                   <td>{comparison.previous.totals.storesVisited}</td>
                   <td>{comparison.previous.totals.storesBought}</td>
@@ -112,12 +125,13 @@ export function WeeklyCloseView({ close, scopeName }: ViewProps) {
                   <li key={item.worker.id}>
                     <span>{item.worker.name}</span>
                     <b>{formatMoney(item.total)}</b>
-                    <small>{item.salesCount} ventas · {item.visits} visitas · {item.workdays} jornadas</small>
+                    <small>{item.salesCount} ventas · cobrado {formatMoney(item.total - item.credit)} · fiado {formatMoney(item.credit)} · {item.visits} visitas · {item.workdays} jornadas</small>
                   </li>
                 ))}
               </ul>
             </section>
           )}
+          {cash && <WorkdayCashCard title="Caja de la semana" rows={cash} perWorker />}
           {current.storesWithoutVisit.length > 0 && (
             <p className="weekly-unvisited">
               <b>{current.storesWithoutVisit.length} {current.storesWithoutVisit.length === 1 ? 'tienda asignada sin visita' : 'tiendas asignadas sin visita'}</b> esta semana:{' '}
@@ -155,9 +169,26 @@ export function WeeklyCloseTab({ workers, stores, refreshKey }: Props) {
     return () => { current = false; };
   }, [weekStart, refreshKey]);
 
+  // Caja de la semana: si falla, el cierre sigue y se avisa; nunca se inventa «todo cuadra».
+  const [cashWeek, setCashWeek] = useState<{ weekStart: string; rows: WorkdayCashRow[] } | null>(null);
+  const [cashError, setCashError] = useState<string | null>(null);
+  useEffect(() => {
+    let current = true;
+    setCashError(null);
+    listWorkdayCash(weekStart, shiftWeek(weekStart, 1)).then(
+      rows => { if (current) setCashWeek({ weekStart, rows: rows.filter(row => row.workday < shiftWeek(weekStart, 1)) }); },
+      cause => { if (current) setCashError(`No se pudo leer la caja de la semana: ${errorMessage(cause)}`); },
+    );
+    return () => { current = false; };
+  }, [weekStart, refreshKey]);
+
   const worker = workers.find(item => item.id === workerId) ?? null;
   const scope = useMemo(() => worker ? [worker] : workers, [worker, workers]);
   const scopeName = worker?.name ?? 'Todo el equipo';
+  const cash = useMemo(
+    () => cashWeek?.weekStart === weekStart ? cashWeek.rows.filter(row => scope.some(person => person.id === row.worker_id)) : undefined,
+    [cashWeek, weekStart, scope],
+  );
   const close = useMemo(() => board
     ? buildWeeklyClose({ workers: scope, workdays: board.workdays, absences: board.absences, today, weekStart, stores })
     : null, [board, scope, today, weekStart, stores]);
@@ -207,7 +238,8 @@ export function WeeklyCloseTab({ workers, stores, refreshKey }: Props) {
       </div>
       {error && <p className="workers-form-error" role="alert">{error}</p>}
       {!close && !error && <p className="weekly-loading" role="status">Leyendo la semana…</p>}
-      {close && <WeeklyCloseView close={close} scopeName={scopeName} />}
+      {cashError && <p className="workers-form-error" role="alert">{cashError}</p>}
+      {close && <WeeklyCloseView close={close} scopeName={scopeName} cash={cash} />}
     </section>
   );
 }

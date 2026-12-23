@@ -385,6 +385,15 @@ function checkConsistency(w: WorkdayExport, errors: string[], warnings: string[]
   }
 }
 
+/**
+ * Fiado de una jornada: lo que los clientes quedaron debiendo en sus ventas COMPLETADAS.
+ * Una venta anulada no deja fiado. Así Vendido = Cobrado + Fiado.
+ */
+export function creditTotalOf(workday: Pick<WorkdayExport, 'sales' | 'creditSales'>): number {
+  const completed = new Set(workday.sales.filter(sale => sale.status === 'completed').map(sale => sale.id));
+  return sum((workday.creditSales ?? []).filter(credit => completed.has(credit.saleId)).map(credit => credit.amount));
+}
+
 const emptyOutcomes = (): Record<VisitOutcome, number> => ({
   invoiced: 0, closed: 0, no_sale: 0, not_found: 0, rescheduled: 0,
 });
@@ -491,6 +500,7 @@ export function computeWorkdayStats(w: WorkdayExport): WorkdayStats {
     avgSpeedKmh: travelMs > 0 && distanceKm > 0 ? Math.round((distanceKm / (travelMs / HOUR_MS)) * 10) / 10 : null,
     salesCount: completed.length,
     salesTotal,
+    creditTotal: creditTotalOf(w),
     avgTicket: completed.length > 0 ? Math.round(salesTotal / completed.length) : 0,
     salesPerFieldHour: fieldHours > 0 ? Math.round(salesTotal / fieldHours) : 0,
     byMethod,
@@ -564,11 +574,14 @@ export function mergeByWorker(workdays: WorkdayExport[]): WorkdayExport[] {
     const sales = joined.flatMap(item => item.sales).sort((a, b) => a.created_at.localeCompare(b.created_at));
     const customers = new Map(ordered.flatMap(item => item.customers_registered).map(item => [item.key, item]));
     const completed = sales.filter(sale => sale.status === 'completed');
+    // Los fiados de TODAS las jornadas del día (`...ordered[0]` solo traería los de la primera).
+    const credits = ordered.flatMap(item => item.creditSales ?? []);
     return {
       ...ordered[0],
       shift: { ...ordered[0].shift, closed_at: ordered.map(item => item.shift.closed_at).sort().reverse()[0] },
       visits,
       sales,
+      ...(ordered.some(item => item.creditSales !== undefined) ? { creditSales: credits } : {}),
       customers_registered: [...customers.values()],
       summary: {
         visits_count: visits.length,
@@ -612,6 +625,7 @@ export function consolidate(workdays: WorkdayExport[]): ConsolidatedStats {
     const salesTotal = sum(own.map(item => item.salesTotal));
     const planned = sum(own.map(item => item.plan.planned));
     return {
+      creditTotal: sum(own.map(item => item.creditTotal)),
       workerId: id,
       name: own[0].workerName,
       workdays: own.length,
@@ -640,6 +654,7 @@ export function consolidate(workdays: WorkdayExport[]): ConsolidatedStats {
     conversion: visits > 0 ? invoicedVisits / visits : 0,
     salesCount,
     salesTotal,
+    creditTotal: sum(stats.map(item => item.creditTotal)),
     avgTicket: salesCount > 0 ? Math.round(salesTotal / salesCount) : 0,
     byMethod,
     undeclared,

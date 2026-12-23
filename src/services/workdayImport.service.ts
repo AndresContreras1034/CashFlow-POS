@@ -1,5 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
 import type { CatalogEntry, WorkdayExport } from '../types/workforce';
+import type { WorkdayCashRow } from '../utils/workdayCash';
 
 export interface WorkdayImportReport {
   export_id: string;
@@ -47,7 +48,11 @@ export interface PendingSale {
 
 export const listPendingSales = (): Promise<PendingSale[]> => invoke('list_pending_workday_sales');
 
-export const retryWorkdayImport = (deviceId: string, exportId: string): Promise<WorkdayImportReport> =>
+/** Cuadre de caja por turno entre dos días (`AAAA-MM-DD`, ambos incluidos; máximo 400 días). */
+export const listWorkdayCash = (from: string, to: string): Promise<WorkdayCashRow[]> =>
+  invoke('list_workday_cash', { from, to });
+
+export const retryWorkdayImport =(deviceId: string, exportId: string): Promise<WorkdayImportReport> =>
   invoke('retry_workday_import', { deviceId, exportId });
 
 export const dismissWorkdaySale = (

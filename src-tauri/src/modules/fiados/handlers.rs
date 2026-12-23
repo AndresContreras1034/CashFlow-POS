@@ -15,6 +15,14 @@ pub async fn list_fiados(pool: State<'_, DbPool>, filter: FiadoFilter) -> Result
 }
 
 #[tauri::command]
+pub async fn get_fiado_totals(
+    pool: State<'_, DbPool>,
+    today: NaiveDate,
+) -> Result<service::FiadoTotals, String> {
+    service::totals(&pool, today).await.map_err(|e| e.to_string())
+}
+
+#[tauri::command]
 pub async fn get_fiado(
     pool: State<'_, DbPool>,
     id: i64,

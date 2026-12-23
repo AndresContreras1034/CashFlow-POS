@@ -18,6 +18,7 @@ use crate::{
     types::money::tax_included_in,
 };
 
+mod cash;
 mod dismissed;
 mod edit_support;
 mod error;
@@ -28,6 +29,7 @@ mod snapshot;
 use crate::modules::seller_reports::import::{
     import_from_payload, ReportSource, ReturnReportsOutcome,
 };
+pub use cash::{list_workday_cash, WorkdayCashRow};
 pub(crate) use edit_support::{plan_edit, EditPlan, PlanError, PlannedLine};
 pub use error::WorkdayImportError;
 pub use pending::{dismiss_sale, list_pending_sales, retry_import, retry_import_with, PendingSale};
@@ -748,6 +750,24 @@ async fn process_workday(
     .bind(&new_sale_ids)
     .fetch_all(&mut *tx)
     .await?;
+
+    // ADM-01: el cuadre de caja del turno se guarda aparte (idempotente por celular y turno).
+    // Una jornada sin `cash` (celulares viejos o null) no tiene fila y no cambia nada.
+    if let Some(cash) = &envelope.cash {
+        cash::store(
+            &mut tx,
+            &cash::CashSource {
+                device_id: &device_id,
+                export_id: &export_id,
+                shift_id: &envelope.shift.id,
+                worker_id: &worker_id,
+                opened_at: &envelope.shift.opened_at,
+                exported_at: &envelope.exported_at,
+            },
+            cash,
+        )
+        .await?;
+    }
 
     let serialized_report = serde_json::to_value(&report).map_err(|error| {
         WorkdayImportError::Internal(format!("Reporte no serializable: {error}"))
