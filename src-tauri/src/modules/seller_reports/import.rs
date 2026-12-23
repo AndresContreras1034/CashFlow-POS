@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sqlx::{Postgres, Transaction};
 
+use super::validation::resolve_variant;
 use super::validate::{extract_reports, validate_report, MAX_REPORTS_PER_WORKDAY};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -121,14 +122,20 @@ pub async fn store_reports(
             continue;
         };
         for item in &report.items {
+            // A qué producto del PC corresponde (si no se halla, la validación lo pedirá).
+            let resolved =
+                resolve_variant(tx, item.product_id.as_deref(), &item.name).await?;
             sqlx::query(
-                "INSERT INTO seller_return_report_items (report_pk, product_id, name, quantity)
-                 VALUES ($1, $2, $3, $4)",
+                "INSERT INTO seller_return_report_items
+                     (report_pk, product_id, name, quantity, variant_id, units_per)
+                 VALUES ($1, $2, $3, $4, $5, $6)",
             )
             .bind(report_pk)
             .bind(&item.product_id)
             .bind(&item.name)
             .bind(item.quantity)
+            .bind(resolved.map(|r| r.0))
+            .bind(resolved.map_or(1, |r| r.1))
             .execute(&mut **tx)
             .await?;
         }

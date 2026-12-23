@@ -1,0 +1,480 @@
+//! Listado, alta, abonos y anulaciones de fiados (solo administrador).
+
+use chrono::{DateTime, NaiveDate, Utc};
+use serde::{Deserialize, Serialize};
+use serde_json::json;
+use sqlx::{PgPool, Postgres, Transaction};
+
+use crate::errors::app_error::AppError;
+use crate::modules::audit::{
+    dto::NewAuditEvent,
+    models::{AuditCategory, AuditModule, AuditOutcome},
+    repository as audit_repository,
+};
+use crate::modules::auth::session;
+
+pub const MAX_ROWS: i64 = 2000;
+/// Tope por importe (centésimas): evita desbordes y errores de digitación absurdos.
+pub const MAX_AMOUNT: i64 = 1_000_000_000_000;
+const METHODS: [&str; 3] = ["cash", "transfer", "card"];
+const STATUSES: [&str; 5] = ["open", "overdue", "paid", "voided", "pending"];
+
+#[derive(Debug, Deserialize)]
+pub struct FiadoFilter {
+    /// Hoy en la zona horaria del negocio (de ahí salen vencimiento y antigüedad).
+    pub today: NaiveDate,
+    /// `pending` = con saldo (abiertos y vencidos), `open`, `overdue`, `paid`, `voided`. Vacío = todos.
+    pub status: Option<String>,
+    pub search: Option<String>,
+    pub worker_id: Option<String>,
+    pub customer_id: Option<i32>,
+}
+
+#[derive(Debug, Serialize, sqlx::FromRow)]
+pub struct FiadoRow {
+    pub id: i64,
+    pub origin: String,
+    pub customer_id: Option<i32>,
+    pub customer_name: Option<String>,
+    pub customer_address: Option<String>,
+    pub store_name: String,
+    pub worker_id: Option<String>,
+    pub worker_name: Option<String>,
+    pub credit_date: NaiveDate,
+    pub due_date: Option<NaiveDate>,
+    pub total: i64,
+    pub paid: i64,
+    pub balance: i64,
+    pub last_payment_at: Option<DateTime<Utc>>,
+    pub payments_count: i64,
+    /// `open`, `overdue`, `paid` o `voided`.
+    pub status: String,
+    pub days_old: i32,
+    pub days_overdue: i32,
+    pub note: Option<String>,
+}
+
+#[derive(Debug, Serialize, sqlx::FromRow)]
+pub struct FiadoPayment {
+    pub id: i64,
+    pub fiado_id: i64,
+    pub origin: String,
+    pub amount: i64,
+    pub method: String,
+    pub paid_at: DateTime<Utc>,
+    pub received_by: Option<String>,
+    pub note: Option<String>,
+    pub status: String,
+    pub voided_at: Option<DateTime<Utc>>,
+    pub void_reason: Option<String>,
+    pub created_by: String,
+}
+
+#[derive(Debug, Serialize)]
+pub struct FiadoDetail {
+    #[serde(flatten)]
+    pub fiado: FiadoRow,
+    pub payments: Vec<FiadoPayment>,
+    pub void_reason: Option<String>,
+}
+
+#[derive(Debug, Serialize, sqlx::FromRow)]
+pub struct FiadoWorker {
+    pub id: String,
+    pub name: String,
+}
+
+#[derive(Debug, Serialize)]
+pub struct FiadoList {
+    pub data: Vec<FiadoRow>,
+    pub workers: Vec<FiadoWorker>,
+    /// Hay más filas que `MAX_ROWS`: se muestran las primeras.
+    pub truncated: bool,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct CreateFiadoDto {
+    pub customer_id: i32,
+    pub amount: i64,
+    pub credit_date: NaiveDate,
+    pub due_date: Option<NaiveDate>,
+    pub worker_id: Option<String>,
+    pub note: Option<String>,
+    pub performed_by: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct PaymentDto {
+    pub amount: i64,
+    pub method: Option<String>,
+    pub note: Option<String>,
+    pub performed_by: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct VoidDto {
+    pub reason: String,
+    pub performed_by: Option<String>,
+}
+
+#[derive(Debug, Serialize, sqlx::FromRow)]
+pub struct RejectedImport {
+    pub id: i64,
+    pub kind: String,
+    pub item_id: String,
+    pub worker_name: Option<String>,
+    pub reason: String,
+    pub received_at: DateTime<Utc>,
+}
+
+fn actor(declared: Option<String>) -> String {
+    session::current_actor()
+        .or_else(|| declared.map(|a| a.trim().chars().take(100).collect()))
+        .filter(|a: &String| !a.is_empty())
+        .unwrap_or_else(|| "administrador".to_string())
+}
+
+fn clean_text(value: Option<String>, label: &str, max: usize) -> Result<Option<String>, AppError> {
+    let Some(value) = value.map(|v| v.trim().to_string()).filter(|v| !v.is_empty()) else {
+        return Ok(None);
+    };
+    if value.chars().count() > max {
+        return Err(AppError::validation(&format!("{label} admite hasta {max} caracteres")));
+    }
+    if value.contains(['<', '>']) {
+        return Err(AppError::validation(&format!("{label} no puede llevar etiquetas HTML")));
+    }
+    Ok(Some(value))
+}
+
+fn check_amount(amount: i64) -> Result<(), AppError> {
+    if amount <= 0 {
+        return Err(AppError::validation("El importe debe ser mayor que cero"));
+    }
+    if amount > MAX_AMOUNT {
+        return Err(AppError::validation("El importe es demasiado grande"));
+    }
+    Ok(())
+}
+
+const ROW_SQL: &str = "SELECT f.id, f.origin, f.customer_id, c.name AS customer_name,
+        c.address AS customer_address, f.store_name, f.worker_id, f.worker_name,
+        f.credit_date, f.due_date, f.total,
+        COALESCE(p.paid, 0)::bigint AS paid,
+        (f.total - COALESCE(p.paid, 0))::bigint AS balance,
+        p.last_at AS last_payment_at, COALESCE(p.n, 0)::bigint AS payments_count,
+        CASE WHEN f.status = 'voided' THEN 'voided'
+             WHEN f.total - COALESCE(p.paid, 0) <= 0 THEN 'paid'
+             WHEN f.due_date IS NOT NULL AND f.due_date < $1 THEN 'overdue'
+             ELSE 'open' END AS status,
+        ($1::date - f.credit_date)::int AS days_old,
+        CASE WHEN f.due_date IS NOT NULL AND f.due_date < $1 THEN ($1::date - f.due_date)::int ELSE 0 END AS days_overdue,
+        f.note
+   FROM fiados f
+   LEFT JOIN customers c ON c.id = f.customer_id
+   LEFT JOIN LATERAL (SELECT SUM(amount) AS paid, MAX(paid_at) AS last_at, COUNT(*) AS n
+                        FROM fiado_payments WHERE fiado_id = f.id AND status = 'active') p ON TRUE";
+
+pub async fn list(pool: &PgPool, filter: FiadoFilter) -> Result<FiadoList, AppError> {
+    let status = filter.status.filter(|s| !s.is_empty());
+    if let Some(status) = &status {
+        if !STATUSES.contains(&status.as_str()) {
+            return Err(AppError::validation("Estado de fiado no válido"));
+        }
+    }
+    let search = filter.search.map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
+    let worker = filter.worker_id.filter(|s| !s.is_empty());
+    let mut data: Vec<FiadoRow> = sqlx::query_as(&format!(
+        "SELECT * FROM ({ROW_SQL}) x
+          WHERE ($2::text IS NULL OR x.status = $2 OR ($2 = 'pending' AND x.status IN ('open', 'overdue')))
+            AND ($3::text IS NULL OR COALESCE(x.customer_name, x.store_name) ILIKE
+                 '%' || replace(replace(replace($3, '\\', '\\\\'), '%', '\\%'), '_', '\\_') || '%')
+            AND ($4::text IS NULL OR x.worker_id = $4)
+            AND ($5::int IS NULL OR x.customer_id = $5)
+          ORDER BY (x.status IN ('paid', 'voided')), COALESCE(x.due_date, x.credit_date), x.id
+          LIMIT $6"
+    ))
+    .bind(filter.today)
+    .bind(&status)
+    .bind(&search)
+    .bind(&worker)
+    .bind(filter.customer_id)
+    .bind(MAX_ROWS + 1)
+    .fetch_all(pool)
+    .await?;
+    let truncated = data.len() as i64 > MAX_ROWS;
+    data.truncate(MAX_ROWS as usize);
+    let workers = sqlx::query_as(
+        "SELECT worker_id AS id, MAX(worker_name) AS name FROM fiados
+          WHERE worker_id IS NOT NULL GROUP BY worker_id ORDER BY MAX(worker_name)",
+    )
+    .fetch_all(pool)
+    .await?;
+    Ok(FiadoList { data, workers, truncated })
+}
+
+pub async fn get(pool: &PgPool, id: i64, today: NaiveDate) -> Result<FiadoDetail, AppError> {
+    let fiado: FiadoRow = sqlx::query_as(&format!("{ROW_SQL} WHERE f.id = $2"))
+        .bind(today)
+        .bind(id)
+        .fetch_optional(pool)
+        .await?
+        .ok_or_else(|| AppError::not_found("El fiado no existe"))?;
+    let payments = sqlx::query_as(
+        "SELECT id, fiado_id, origin, amount, method, paid_at, received_by, note, status,
+                voided_at, void_reason, created_by
+           FROM fiado_payments WHERE fiado_id = $1 ORDER BY paid_at, id",
+    )
+    .bind(id)
+    .fetch_all(pool)
+    .await?;
+    let void_reason = sqlx::query_scalar("SELECT void_reason FROM fiados WHERE id = $1")
+        .bind(id)
+        .fetch_one(pool)
+        .await?;
+    Ok(FiadoDetail { fiado, payments, void_reason })
+}
+
+pub async fn list_rejected(pool: &PgPool) -> Result<Vec<RejectedImport>, AppError> {
+    Ok(sqlx::query_as(
+        "SELECT id, kind, item_id, worker_name, reason, received_at
+           FROM fiado_import_rejections ORDER BY id DESC LIMIT 50",
+    )
+    .fetch_all(pool)
+    .await?)
+}
+
+async fn audit(
+    tx: &mut Transaction<'_, Postgres>,
+    actor: &str,
+    action: &str,
+    entity: (&str, i64),
+    summary: String,
+    metadata: serde_json::Value,
+) -> Result<(), AppError> {
+    audit_repository::insert_event(
+        tx,
+        NewAuditEvent {
+            correlation_id: None,
+            category: AuditCategory::Business,
+            module: AuditModule::Debts,
+            action: action.to_string(),
+            outcome: AuditOutcome::Success,
+            actor: Some(actor.to_string()),
+            entity_type: Some(entity.0.to_string()),
+            entity_id: Some(entity.1.to_string()),
+            summary,
+            changes: None,
+            metadata: Some(metadata),
+            error_message: None,
+        },
+    )
+    .await?;
+    Ok(())
+}
+
+pub async fn create(pool: &PgPool, dto: CreateFiadoDto, today: NaiveDate) -> Result<i64, AppError> {
+    check_amount(dto.amount)?;
+    if let Some(due) = dto.due_date {
+        if due < dto.credit_date {
+            return Err(AppError::validation("El vencimiento no puede ser anterior al fiado"));
+        }
+    }
+    if dto.credit_date > today {
+        return Err(AppError::validation("La fecha del fiado no puede ser futura"));
+    }
+    let note = clean_text(dto.note, "La nota", 500)?;
+    let actor = actor(dto.performed_by);
+    let mut tx = pool.begin().await?;
+    let customer: Option<(String, bool)> =
+        sqlx::query_as("SELECT name, is_active FROM customers WHERE id = $1")
+            .bind(dto.customer_id)
+            .fetch_optional(&mut *tx)
+            .await?;
+    let Some((customer_name, active)) = customer else {
+        return Err(AppError::validation("El cliente no existe"));
+    };
+    if !active {
+        return Err(AppError::validation("El cliente está inactivo"));
+    }
+    // Trabajador: el elegido o, si no, quien atiende esa tienda en la ruta.
+    let worker_id = match dto.worker_id.filter(|w| !w.is_empty()) {
+        Some(worker) => Some(worker),
+        None => sqlx::query_scalar("SELECT worker_id FROM route_assignments WHERE customer_id = $1")
+            .bind(dto.customer_id)
+            .fetch_optional(&mut *tx)
+            .await?,
+    };
+    let worker_name: Option<String> = match &worker_id {
+        Some(worker) => Some(
+            sqlx::query_scalar("SELECT name FROM field_workers WHERE id = $1")
+                .bind(worker)
+                .fetch_optional(&mut *tx)
+                .await?
+                .ok_or_else(|| AppError::validation("El trabajador no existe"))?,
+        ),
+        None => None,
+    };
+    let id: i64 = sqlx::query_scalar(
+        "INSERT INTO fiados (origin, worker_id, worker_name, customer_id, store_name,
+                             credit_date, due_date, total, note, created_by)
+         VALUES ('pc', $1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id",
+    )
+    .bind(&worker_id)
+    .bind(&worker_name)
+    .bind(dto.customer_id)
+    .bind(&customer_name)
+    .bind(dto.credit_date)
+    .bind(dto.due_date)
+    .bind(dto.amount)
+    .bind(&note)
+    .bind(&actor)
+    .fetch_one(&mut *tx)
+    .await?;
+    audit(
+        &mut tx,
+        &actor,
+        "fiado.create",
+        ("fiado", id),
+        format!("Fiado #{id} a {customer_name}"),
+        json!({ "amount": dto.amount, "due_date": dto.due_date, "customer_id": dto.customer_id }),
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(id)
+}
+
+pub async fn register_payment(pool: &PgPool, fiado_id: i64, dto: PaymentDto) -> Result<i64, AppError> {
+    check_amount(dto.amount)?;
+    let method = dto.method.unwrap_or_else(|| "cash".to_string());
+    if !METHODS.contains(&method.as_str()) {
+        return Err(AppError::validation("Método de pago no válido"));
+    }
+    let note = clean_text(dto.note, "La nota", 300)?;
+    let actor = actor(dto.performed_by);
+    let mut tx = pool.begin().await?;
+    let head: Option<(i64, String, String, i64)> = sqlx::query_as(
+        "SELECT total, status, store_name,
+                COALESCE((SELECT SUM(amount) FROM fiado_payments WHERE fiado_id = fiados.id AND status = 'active'), 0)::bigint
+           FROM fiados WHERE id = $1 FOR UPDATE",
+    )
+    .bind(fiado_id)
+    .fetch_optional(&mut *tx)
+    .await?;
+    let Some((total, status, store, paid)) = head else {
+        return Err(AppError::not_found("El fiado no existe"));
+    };
+    if status != "active" {
+        return Err(AppError::conflict("El fiado está anulado"));
+    }
+    if dto.amount > total - paid {
+        return Err(AppError::validation("El abono supera el saldo del fiado"));
+    }
+    let id: i64 = sqlx::query_scalar(
+        "INSERT INTO fiado_payments (fiado_id, origin, amount, method, paid_at, received_by, note, created_by)
+         VALUES ($1, 'pc', $2, $3, NOW(), $4, $5, $4) RETURNING id",
+    )
+    .bind(fiado_id)
+    .bind(dto.amount)
+    .bind(&method)
+    .bind(&actor)
+    .bind(&note)
+    .fetch_one(&mut *tx)
+    .await?;
+    audit(
+        &mut tx,
+        &actor,
+        "fiado.payment",
+        ("fiado", fiado_id),
+        format!("Abono al fiado #{fiado_id} de {store}"),
+        json!({ "payment_id": id, "amount": dto.amount, "method": method, "balance_after": total - paid - dto.amount }),
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(id)
+}
+
+pub async fn void_payment(pool: &PgPool, payment_id: i64, dto: VoidDto) -> Result<i64, AppError> {
+    let reason = clean_text(Some(dto.reason), "El motivo", 200)?
+        .ok_or_else(|| AppError::validation("Escribe el motivo de la anulación"))?;
+    let actor = actor(dto.performed_by);
+    let mut tx = pool.begin().await?;
+    let row: Option<(i64, String, i64)> = sqlx::query_as(
+        "SELECT fiado_id, status, amount FROM fiado_payments WHERE id = $1 FOR UPDATE",
+    )
+    .bind(payment_id)
+    .fetch_optional(&mut *tx)
+    .await?;
+    let Some((fiado_id, status, amount)) = row else {
+        return Err(AppError::not_found("El abono no existe"));
+    };
+    if status != "active" {
+        return Err(AppError::conflict("El abono ya estaba anulado"));
+    }
+    sqlx::query(
+        "UPDATE fiado_payments SET status = 'voided', voided_at = NOW(), void_reason = $2, voided_by = $3
+          WHERE id = $1",
+    )
+    .bind(payment_id)
+    .bind(&reason)
+    .bind(&actor)
+    .execute(&mut *tx)
+    .await?;
+    audit(
+        &mut tx,
+        &actor,
+        "fiado.payment_void",
+        ("fiado", fiado_id),
+        format!("Abono #{payment_id} anulado en el fiado #{fiado_id}"),
+        json!({ "payment_id": payment_id, "amount": amount, "reason": reason }),
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(fiado_id)
+}
+
+pub async fn void(pool: &PgPool, fiado_id: i64, dto: VoidDto) -> Result<(), AppError> {
+    let reason = clean_text(Some(dto.reason), "El motivo", 200)?
+        .ok_or_else(|| AppError::validation("Escribe el motivo de la anulación"))?;
+    let actor = actor(dto.performed_by);
+    let mut tx = pool.begin().await?;
+    let row: Option<(String, String)> =
+        sqlx::query_as("SELECT status, store_name FROM fiados WHERE id = $1 FOR UPDATE")
+            .bind(fiado_id)
+            .fetch_optional(&mut *tx)
+            .await?;
+    let Some((status, store)) = row else {
+        return Err(AppError::not_found("El fiado no existe"));
+    };
+    if status != "active" {
+        return Err(AppError::conflict("El fiado ya estaba anulado"));
+    }
+    let active: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM fiado_payments WHERE fiado_id = $1 AND status = 'active'",
+    )
+    .bind(fiado_id)
+    .fetch_one(&mut *tx)
+    .await?;
+    if active > 0 {
+        return Err(AppError::conflict("Anula primero los abonos de este fiado"));
+    }
+    sqlx::query(
+        "UPDATE fiados SET status = 'voided', voided_at = NOW(), void_reason = $2, voided_by = $3 WHERE id = $1",
+    )
+    .bind(fiado_id)
+    .bind(&reason)
+    .bind(&actor)
+    .execute(&mut *tx)
+    .await?;
+    audit(
+        &mut tx,
+        &actor,
+        "fiado.void",
+        ("fiado", fiado_id),
+        format!("Fiado #{fiado_id} de {store} anulado"),
+        json!({ "reason": reason }),
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(())
+}
