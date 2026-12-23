@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { Modal } from '../../components/ui/Modal';
 import { Skeleton } from '../../components/ui/Skeleton';
@@ -30,7 +30,9 @@ import {
   SALE_LINK_LABELS,
   VALIDATION_LABELS,
   acceptedUnits,
+  batchAcceptBlock,
   buildSuggestion,
+  isAwaitingValidation,
   canReturnMoney,
   needsSaleConfirmation,
   saleLabel,
@@ -39,6 +41,8 @@ import {
 import { formatMoney } from '../../utils/format';
 import { actorField } from '../../utils/preferences';
 import { NewReturnModal } from './NewReturnModal';
+import { BatchBar, type BatchDecision } from '../../components/ui/BatchBar';
+import { pruneSelection, toggleSelection } from '../../utils/batch';
 import './SellerReports.css';
 
 const PAGE_SIZE = 20;
@@ -89,6 +93,7 @@ export function SellerReportsPanel({ onPendingChange, onReturnCreated }: Props) 
   const [openId, setOpenId] = useState<number | null>(null);
   const [creatingFor, setCreatingFor] = useState<SellerReport | null>(null);
   const request = useRef(0);
+  const [selected, setSelected] = useState<ReadonlySet<number>>(new Set());
 
   useEffect(() => {
     const id = ++request.current;
@@ -109,6 +114,30 @@ export function SellerReportsPanel({ onPendingChange, onReturnCreated }: Props) 
   const rangeInvalid = !!draft.dateFrom && !!draft.dateTo && draft.dateFrom > draft.dateTo;
   const hasFilters = JSON.stringify(applied) !== JSON.stringify(EMPTY);
   const opened = result?.data.find(row => row.id === openId) ?? null;
+  // Lote: las de esta página que esperan validación (en la bandeja «Por validar»).
+  const batchRows = useMemo(
+    () => (applied.validation === 'por_validar' ? (result?.data ?? []).filter(isAwaitingValidation) : []),
+    [result, applied.validation],
+  );
+  useEffect(() => {
+    setSelected(current => pruneSelection(current, batchRows.map(row => row.id)));
+  }, [batchRows]);
+  const chosen = batchRows.filter(row => selected.has(row.id));
+  const performBatch = async (row: SellerReport, decision: BatchDecision, reason: string) => {
+    if (decision === 'approve') {
+      const block = batchAcceptBlock(row);
+      if (block) return { error: block };
+      await validateSellerReturnReport(row.id, { decision: 'accepted', ...actorField('performed_by') });
+      return undefined;
+    }
+    await validateSellerReturnReport(row.id, { decision: 'rejected', note: reason, ...actorField('performed_by') });
+    return undefined;
+  };
+  const changeWorker = (workerId: string) => {
+    setDraft(current => ({ ...current, workerId }));
+    setApplied(current => ({ ...current, workerId }));
+    setPage(1);
+  };
 
   const apply = (event: React.FormEvent) => {
     event.preventDefault();
@@ -208,6 +237,30 @@ export function SellerReportsPanel({ onPendingChange, onReturnCreated }: Props) 
         )}
       </form>
 
+      {batchRows.length > 0 && (
+        <BatchBar
+          words={{
+            one: 'devolución', many: 'devoluciones',
+            approvedOne: 'devolución aceptada', approvedMany: 'devoluciones aceptadas',
+            rejectedOne: 'devolución rechazada', rejectedMany: 'devoluciones rechazadas',
+          }}
+          approveLabel="Aprobar seleccionadas"
+          rejectLabel="Rechazar seleccionadas"
+          rejectNeedsReason
+          confirmNote="Aprobar acepta las unidades tal como las declaró el vendedor y repone el inventario. Las que necesitan revisión (venta sin vincular, producto inexistente o que exceden lo vendido) no se aceptan en lote: quedarán como fallidas y las revisas una por una."
+          visible={batchRows.length}
+          workers={result?.workers ?? []}
+          workerId={applied.workerId}
+          onWorker={changeWorker}
+          onSelectAll={() => setSelected(new Set(batchRows.map(row => row.id)))}
+          onClear={() => setSelected(new Set())}
+          items={chosen}
+          labelOf={row => `${row.worker_name} · ${row.store_name} · ${row.report_date}`}
+          perform={performBatch}
+          onFinished={() => refresh()}
+        />
+      )}
+
       <div className="returns-card">
         {loading && !result ? (
           <Skeleton rows={5} label="Cargando informes de vendedores…" />
@@ -225,6 +278,7 @@ export function SellerReportsPanel({ onPendingChange, onReturnCreated }: Props) 
               <table className="returns-table returns-list">
                 <thead>
                   <tr>
+                    {batchRows.length > 0 && <th><span className="batch-select">Lote</span></th>}
                     <th>Fecha</th><th>Vendedor</th><th>Tienda</th><th>Tipo</th><th>Motivo</th><th>Venta</th>
                     <th className="num">Declaradas</th><th className="num">Aceptadas</th><th>Validación</th>
                   </tr>
@@ -233,7 +287,19 @@ export function SellerReportsPanel({ onPendingChange, onReturnCreated }: Props) 
                   {result.data.map(row => (
                     <tr key={row.id} className="returns-row" tabIndex={0}
                       onClick={() => setOpenId(row.id)}
-                      onKeyDown={e => { if (e.key === 'Enter') setOpenId(row.id); }}>
+                      onKeyDown={e => { if (e.key === 'Enter' && e.target === e.currentTarget) setOpenId(row.id); }}>
+                      {batchRows.length > 0 && (
+                        <td onClick={e => e.stopPropagation()}>
+                          {isAwaitingValidation(row) && (
+                            <input
+                              type="checkbox"
+                              aria-label={`Elegir para el lote: ${row.worker_name}, ${row.store_name}`}
+                              checked={selected.has(row.id)}
+                              onChange={() => setSelected(current => toggleSelection(current, row.id))}
+                            />
+                          )}
+                        </td>
+                      )}
                       <td>{row.report_date}</td>
                       <td>{row.worker_name}</td>
                       <td>{row.store_name}</td>

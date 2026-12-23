@@ -52,3 +52,20 @@ describe('bandeja «Ediciones de ventas»', () => {
     expect(html).toContain('Nada esperando decisión');
   });
 });
+
+describe('ediciones: selección para el lote', () => {
+  it('solo las «en revisión» traen casilla; las huérfanas y las decididas no', () => {
+    const html = renderToString(
+      <SaleEditsView
+        edits={[edit({ id: 1 }), edit({ id: 2, status: 'orphan' }), edit({ id: 3, status: 'applied' })]}
+        filter="open" onFilter={() => undefined} onToggle={() => undefined} selectedIds={new Set([1])}
+      />,
+    );
+    expect(html.match(/Elegir para el lote/g)).toHaveLength(1);
+    expect(html).toContain('checked');
+  });
+  it('sin onToggle no hay casillas (vistas que no son de lote)', () => {
+    const html = renderToString(<SaleEditsView edits={[edit()]} filter="all" onFilter={() => undefined} />);
+    expect(html).not.toContain('Elegir para el lote');
+  });
+});
