@@ -78,4 +78,12 @@ pub struct SaleDetail {
     pub items: Vec<SaleItem>,
     pub payments: Vec<SalePayment>,
     pub item_names: Vec<SaleItemName>,
+    /// Fiado activo de la venta (venta del celular, `fiados.source_sale_id`), en centésimas.
+    /// 0 si no hubo fiado. «Pagado» = total − `credit_total` en una venta del celular.
+    #[serde(default)]
+    pub credit_total: i64,
+    /// Ids de `payments` cobrados sin método declarado (`method_source = 'default'`):
+    /// el PC los rotula «Pagado (sin método)» en vez de «Efectivo».
+    #[serde(default)]
+    pub undeclared_payment_ids: Vec<i32>,
 }

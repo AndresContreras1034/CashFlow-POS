@@ -483,7 +483,27 @@ pub async fn create_sale(pool: &PgPool, dto: CreateSaleDto) -> Result<SaleDetail
         items,
         payments,
         item_names: Vec::new(),
+        credit_total: 0,
+        undeclared_payment_ids: Vec::new(),
     })
+}
+
+/// Fiado activo (no anulado) de una venta del celular, en centésimas; 0 si no tiene.
+/// El enlace es `fiados.source_sale_id` = `imported_workday_sales.source_sale_id` (mismo aparato).
+pub async fn active_credit_for_sale<'e, E>(executor: E, sale_id: i32) -> Result<i64, sqlx::Error>
+where
+    E: sqlx::PgExecutor<'e>,
+{
+    sqlx::query_scalar(
+        "SELECT COALESCE(SUM(f.total), 0)::BIGINT
+         FROM fiados f
+         JOIN imported_workday_sales iw
+           ON iw.device_id = f.device_id AND iw.source_sale_id = f.source_sale_id
+         WHERE iw.sale_id = $1 AND f.status = 'active'",
+    )
+    .bind(sale_id)
+    .fetch_one(executor)
+    .await
 }
 
 pub async fn get_sale_by_id(pool: &PgPool, id: i32) -> Result<Option<SaleDetail>, sqlx::Error> {
@@ -528,11 +548,21 @@ pub async fn get_sale_by_id(pool: &PgPool, id: i32) -> Result<Option<SaleDetail>
     .fetch_all(pool)
     .await?;
 
+    let credit_total = active_credit_for_sale(pool, id).await?;
+    let undeclared_payment_ids: Vec<i32> = sqlx::query_scalar(
+        "SELECT id FROM sale_payments WHERE sale_id = $1 AND method_source = 'default' ORDER BY id",
+    )
+    .bind(id)
+    .fetch_all(pool)
+    .await?;
+
     Ok(Some(SaleDetail {
         sale,
         items,
         payments,
         item_names,
+        credit_total,
+        undeclared_payment_ids,
     }))
 }
 

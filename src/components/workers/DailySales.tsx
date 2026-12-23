@@ -10,6 +10,7 @@ import { errorMessage } from '../../utils/audit';
 import { dailyTotals } from '../../utils/dailySales';
 import { withCustomerData } from '../../utils/invoiceCustomers';
 import { formatMoney } from '../../utils/format';
+import { UNSPECIFIED_PAYMENT_LABEL } from '../../utils/salePayments';
 import { getWorkerRouteColor } from '../../utils/routes';
 import { clockTime, mergeByWorker, consolidate, formatDuration, formatPercent } from '../../utils/workday';
 import {
@@ -106,8 +107,12 @@ export function DailySales({ workers, workdays, state, view, onViewChange, onGoT
   const summary = useMemo(() => selected ? summarizeShift(selected, stores) : null, [selected, stores]);
   const topProducts = totals.topProducts.slice(0, 5);
   const reasons = Object.entries(totals.noSaleReasons).sort((a, b) => b[1] - a[1]);
-  const paid = METHODS.filter(method => totals.byMethod[method.id] > 0);
-  const paidTotal = paid.reduce((sum, method) => sum + totals.byMethod[method.id], 0);
+  // «Pagado (sin método)» va como categoría propia: no es efectivo y no entra al cuadre de efectivo.
+  const paid: { id: string; label: string; color: string; amount: number }[] = [
+    ...METHODS.map(method => ({ ...method, amount: totals.byMethod[method.id] })),
+    { id: 'undeclared', label: UNSPECIFIED_PAYMENT_LABEL, color: '#98a2b3', amount: totals.undeclared },
+  ].filter(method => method.amount > 0);
+  const paidTotal = paid.reduce((sum, method) => sum + method.amount, 0);
 
   const select = (next: Partial<SalesView>) => {
     setShowAllInvoices(false);
@@ -268,11 +273,11 @@ export function DailySales({ workers, workdays, state, view, onViewChange, onGoT
               <section className="sales-card">
                 <header><div><h3>Cómo pagaron</h3></div></header>
                 <div className="sales-split" aria-hidden="true">
-                  {paid.map(method => <span key={method.id} style={{ flexGrow: totals.byMethod[method.id], backgroundColor: method.color }} />)}
+                  {paid.map(method => <span key={method.id} style={{ flexGrow: method.amount, backgroundColor: method.color }} />)}
                 </div>
                 <ul className="sales-legend">
                   {paid.map(method => (
-                    <li key={method.id}><i style={{ backgroundColor: method.color }} /><span>{method.label}</span><b>{formatMoney(totals.byMethod[method.id])}</b><small>{Math.round((totals.byMethod[method.id] / paidTotal) * 100)}%</small></li>
+                    <li key={method.id}><i style={{ backgroundColor: method.color }} /><span>{method.label}</span><b>{formatMoney(method.amount)}</b><small>{Math.round((method.amount / paidTotal) * 100)}%</small></li>
                   ))}
                 </ul>
               </section>

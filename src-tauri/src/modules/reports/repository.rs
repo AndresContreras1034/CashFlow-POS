@@ -254,6 +254,8 @@ struct SalesSeriesRow {
 #[derive(sqlx::FromRow)]
 struct PaymentMethodRow {
     method: PaymentMethod,
+    /// `true` = `sale_payments.method_source = 'default'` («Pagado» sin método declarado).
+    unspecified: bool,
     tickets: i64,
     amount: i64,
     total_amount: i64,
@@ -512,46 +514,59 @@ pub async fn fetch_sales_by_payment_method(
     range: &DateRange,
     timezone: &str,
 ) -> Result<Vec<PaymentMethodStat>, sqlx::Error> {
-    let rows = sqlx::query_as!(
-        PaymentMethodRow,
+    // Se agrupa por (método, origen del método): lo cobrado sin método declarado (`default`)
+    // es una categoría propia y no se mezcla con el efectivo que el vendedor eligió.
+    // Consulta en tiempo de ejecución (no `query_as!`) para no regenerar la caché offline.
+    let rows = sqlx::query_as::<_, PaymentMethodRow>(
         r#"SELECT
-               sp.method AS "method: PaymentMethod",
-               COUNT(DISTINCT sp.sale_id)::BIGINT AS "tickets!",
-               COALESCE(SUM(sp.amount), 0)::BIGINT AS "amount!",
-               SUM(SUM(sp.amount)) OVER ()::BIGINT AS "total_amount!"
+               sp.method AS method,
+               (sp.method_source = 'default') AS unspecified,
+               COUNT(DISTINCT sp.sale_id)::BIGINT AS tickets,
+               COALESCE(SUM(sp.amount), 0)::BIGINT AS amount,
+               SUM(SUM(sp.amount)) OVER ()::BIGINT AS total_amount
            FROM sale_payments sp
            JOIN sales s ON s.id = sp.sale_id
            WHERE s.status = 'completed'
              AND s.courtesy_reason IS NULL
              AND s.created_at >= ($1::DATE::TIMESTAMP AT TIME ZONE $3)
              AND s.created_at < (($2::DATE + 1)::TIMESTAMP AT TIME ZONE $3)
-           GROUP BY sp.method"#,
-        range.from,
-        range.to,
-        timezone
+           GROUP BY sp.method, (sp.method_source = 'default')"#,
     )
+    .bind(range.from)
+    .bind(range.to)
+    .bind(timezone)
     .fetch_all(pool)
     .await?;
 
     // Ticket counts are non-additive: a mixed-payment sale is counted for each method it uses.
     let total_amount = rows.first().map_or(0, |row| row.total_amount);
-    Ok([
+    let stat = |method: PaymentMethod, unspecified: bool| {
+        let row = rows
+            .iter()
+            .find(|row| row.method == method && row.unspecified == unspecified);
+        let amount = row.map_or(0, |row| row.amount);
+        PaymentMethodStat {
+            method,
+            unspecified,
+            tickets: row.map_or(0, |row| row.tickets),
+            amount,
+            share_bps: super::range::share_bps(amount, total_amount),
+        }
+    };
+    let mut stats: Vec<PaymentMethodStat> = [
         PaymentMethod::Cash,
         PaymentMethod::Card,
         PaymentMethod::Transfer,
     ]
     .into_iter()
-    .map(|method| {
-        let row = rows.iter().find(|row| row.method == method);
-        let amount = row.map_or(0, |row| row.amount);
-        PaymentMethodStat {
-            method,
-            tickets: row.map_or(0, |row| row.tickets),
-            amount,
-            share_bps: super::range::share_bps(amount, total_amount),
-        }
-    })
-    .collect())
+    .map(|method| stat(method, false))
+    .collect();
+    // «Pagado (sin método)» solo aparece si hubo cobros así: los informes viejos quedan idénticos.
+    let unspecified = stat(PaymentMethod::Cash, true);
+    if unspecified.amount > 0 {
+        stats.push(unspecified);
+    }
+    Ok(stats)
 }
 
 pub async fn fetch_sales_heatmap(
