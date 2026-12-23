@@ -1385,18 +1385,26 @@ export async function openMobileDb(db: SqlDb, peers: () => Advance[] = loadPeers
     if (rows.length === 0) return [];
     const barcodes = new Map((await db.select<{ id: number; barcode: string }[]>('SELECT id, barcode FROM products'))
       .map(product => [product.id, product.barcode]));
+    // Variantes «Caja» del último inventario del PC: admiten devolución en fracciones aunque se vendieran enteras.
+    const cajas = new Set((await db.select<{ barcode: string }[]>('SELECT barcode FROM snapshot_products WHERE fractional = 1'))
+      .map(row => row.barcode));
     return rows.map(row => {
       const sale = toSale(row);
       return {
         saleLocalId: row.id,
         createdAt: sale.created_at,
         total: sale.total,
-        lines: sale.items.map(item => ({
-          productId: barcodes.get(item.variant_id) ?? `SIN-CODIGO-${item.variant_id}`,
-          name: sale.item_names.find(name => name.item_id === item.id)?.product_name ?? 'Producto',
-          quantity: item.quantity,
-          ...(item.qty_milli !== undefined ? { quantity_milli: item.qty_milli } : {}),
-        })),
+        lines: sale.items.map(item => {
+          const productId = barcodes.get(item.variant_id) ?? `SIN-CODIGO-${item.variant_id}`;
+          return {
+            productId,
+            name: sale.item_names.find(name => name.item_id === item.id)?.product_name ?? 'Producto',
+            quantity: item.quantity,
+            ...(item.qty_milli !== undefined ? { quantity_milli: item.qty_milli } : {}),
+            unitPrice: item.unit_price,
+            ...(item.qty_milli !== undefined || cajas.has(productId) ? { fractional: true as const } : {}),
+          };
+        }),
       };
     });
   }

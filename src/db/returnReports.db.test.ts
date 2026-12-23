@@ -209,7 +209,7 @@ describe('M3: devolución atribuida (SQLite real)', () => {
     const options = await db.listSalesForReturn(MOCK_STORES[0].id);
     expect(options).toEqual([expect.objectContaining({
       saleLocalId: sale.id, total: sale.total,
-      lines: [{ productId: '7700000000043', name: 'Gomitas Trululu 80 g', quantity: 5 }],
+      lines: [{ productId: '7700000000043', name: 'Gomitas Trululu 80 g', quantity: 5, unitPrice: 420000 }],
     })]);
     expect(await db.listSalesForReturn('otra-tienda')).toEqual([]);
   });
