@@ -7,9 +7,7 @@ import { save } from '@tauri-apps/plugin-dialog';
 import { Modal } from '../../components/ui/Modal';
 import { ToastContainer, ToastData } from '../../components/ui/Toast';
 import { ProductForm } from '../../components/inventory/ProductForm';
-import { SupplierPurchaseDialog } from '../../components/suppliers/SupplierPurchaseDialog';
-import { SupplierPurchaseDetailDialog } from '../../components/suppliers/SupplierPurchaseDetailDialog';
-import type { SupplierPurchaseDetail } from '../../types/supplierPurchases';
+import { SupplierEntryFlow } from '../../components/suppliers/SupplierEntryFlow';
 import { todayInTimeZone } from '../../utils/debts';
 import { formatMoney } from '../../utils/format';
 import { ImportInventoryModal } from '../../components/inventory/ImportInventoryModal';
@@ -99,8 +97,6 @@ export const Inventory: React.FC = () => {
   const [editProduct, setEditProduct] = useState<ProductWithCategory | null>(null);
   const [saving, setSaving] = useState(false);
   const [exporting, setExporting] = useState(false);
-  const [showSupplierEntry, setShowSupplierEntry] = useState(false);
-  const [viewPurchaseId, setViewPurchaseId] = useState<number | null>(null);
 
   const addToast = useCallback((message: string, type: ToastData['type']) => {
     setToasts(t => [...t, { id: Math.random().toString(36).slice(2), message, type }]);
@@ -109,20 +105,6 @@ export const Inventory: React.FC = () => {
   const dismissToast = useCallback((id: string) => {
     setToasts(t => t.filter(x => x.id !== id));
   }, []);
-
-  const handleSupplierEntryCreated = (detail: SupplierPurchaseDetail) => {
-    setShowSupplierEntry(false);
-    const { purchase } = detail;
-    const units = detail.items.reduce((sum, item) => sum + item.quantity, 0);
-    addToast(
-      detail.already_registered
-        ? `La compra #${purchase.id} ya estaba registrada; no se sumó stock otra vez`
-        : `Compra #${purchase.id}: ${units} unidades.${purchase.debt_id !== null ? ` Deuda de ${formatMoney(purchase.total)} con ${purchase.supplier_name}.` : ''}`,
-      'success',
-    );
-    setViewPurchaseId(purchase.id);
-    void loadAll();
-  };
 
   // Debounce simple: espera 300ms de silencio antes de buscar en el backend.
   useEffect(() => {
@@ -325,13 +307,12 @@ export const Inventory: React.FC = () => {
           <button className="btn btn-ghost" onClick={() => setShowImport(true)}>
             Importar desde Excel
           </button>
-          <button
-            className="btn btn-ghost"
-            title="Registra lo que llegó como una factura de compra: sube el stock y, si queda pendiente, crea la deuda."
-            onClick={() => setShowSupplierEntry(true)}
-          >
-            Entrada por proveedor
-          </button>
+          <SupplierEntryFlow
+            today={todayInTimeZone(settings.timezone)}
+            currencyDecimals={settings.currency_decimals}
+            notify={addToast}
+            onStockChanged={() => void loadAll()}
+          />
           <button className="btn btn-primary" onClick={() => setShowCreate(true)}>
             + Nuevo producto
           </button>
@@ -609,27 +590,6 @@ export const Inventory: React.FC = () => {
           onClose={() => setShowImport(false)}
           onImported={loadAll}
           addToast={addToast}
-        />
-      )}
-
-      {showSupplierEntry && (
-        <SupplierPurchaseDialog
-          mode="inventory"
-          today={todayInTimeZone(settings.timezone)}
-          currencyDecimals={settings.currency_decimals}
-          onClose={() => setShowSupplierEntry(false)}
-          onCreated={handleSupplierEntryCreated}
-        />
-      )}
-      {viewPurchaseId !== null && (
-        <SupplierPurchaseDetailDialog
-          purchaseId={viewPurchaseId}
-          onClose={() => setViewPurchaseId(null)}
-          onVoided={detail => {
-            setViewPurchaseId(null);
-            addToast(`Compra #${detail.purchase.id} anulada`, 'success');
-            void loadAll();
-          }}
         />
       )}
 

@@ -18,7 +18,7 @@ import type {
 import { errorMessage } from '../../utils/audit';
 import { todayInTimeZone } from '../../utils/debts';
 import { formatDateShort, formatMoney } from '../../utils/format';
-import { paymentLabel } from '../../utils/supplierPurchase';
+import { paymentLabel, purchaseCreatedNotice } from '../../utils/supplierPurchase';
 import '../../components/suppliers/SuppliersBase.css';
 import '../Suppliers/Suppliers.css';
 
@@ -80,11 +80,7 @@ export default function SupplierPurchases() {
   const handleCreated = (detail: SupplierPurchaseDetail) => {
     setCreating(false);
     refresh();
-    notify(
-      detail.already_registered
-        ? `La compra #${detail.purchase.id} ya estaba registrada; no se sumó stock otra vez`
-        : `Compra #${detail.purchase.id} registrada: el inventario ya se actualizó`,
-    );
+    notify(purchaseCreatedNotice(detail, formatMoney));
   };
 
   const handleVoided = (detail: SupplierPurchaseDetail) => {

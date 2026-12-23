@@ -1,4 +1,4 @@
-import type { CatalogRow, PackOption, PurchaseLineDto, PurchaseVariantOption, SupplierPurchaseItem } from '../types/supplierPurchases';
+import type { CatalogRow, PackOption, PurchaseLineDto, PurchaseVariantOption, SupplierPurchaseDetail, SupplierPurchaseItem } from '../types/supplierPurchases';
 import { parseMoneyInput } from './format';
 import { presentationNoun } from './presentations';
 
@@ -331,6 +331,25 @@ export const describePurchasedItem = (item: SupplierPurchaseItem): string => {
 export const summaryText = (productCount: number, units: number, packCount: number): string => {
   const base = `${productCount} ${productCount === 1 ? 'producto' : 'productos'} · ${units} ${unitWord(units)}`;
   return packCount > 0 ? `${base} (${packCount} ${packCount === 1 ? 'caja/paquete' : 'cajas/paquetes'})` : base;
+};
+
+/**
+ * Aviso tras registrar una compra. Es el MISMO para las dos entradas (Proveedores → «Nueva
+ * compra» e Inventario → «Entrada por proveedor»): una sola redacción, un solo comportamiento.
+ */
+export const purchaseCreatedNotice = (
+  detail: Pick<SupplierPurchaseDetail, 'already_registered' | 'purchase' | 'items'>,
+  money: (minor: number) => string,
+): string => {
+  const { purchase } = detail;
+  if (detail.already_registered) {
+    return `La compra #${purchase.id} ya estaba registrada; no se sumó stock otra vez`;
+  }
+  const units = detail.items.reduce((sum, item) => sum + item.quantity, 0);
+  const debt = purchase.debt_id !== null
+    ? ` Deuda de ${money(purchase.total)} con ${purchase.supplier_name}.`
+    : '';
+  return `Compra #${purchase.id} registrada: ${units} ${unitWord(units)} sumadas al inventario.${debt}`;
 };
 
 /** Suma `days` a una fecha `YYYY-MM-DD` sin depender de la zona horaria del equipo. */
