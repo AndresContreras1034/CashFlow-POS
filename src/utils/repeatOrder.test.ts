@@ -62,3 +62,43 @@ describe('repetir último pedido: búsqueda de la última venta', () => {
     expect(calls).toBe(REPEAT_MAX_PAGES);
   });
 });
+
+describe('repetir último pedido: cantidades fraccionarias (F-11)', () => {
+  const fracItem = (id: number, variantId: number, milli: number, unitPrice: number) =>
+    ({ ...item(id, variantId, Math.ceil(milli / 1000), unitPrice), qty_milli: milli });
+  const caja = (id: number, price: number, stockMilli: number, extra: Partial<VariantWithProduct> = {}) =>
+    variant(id, price, Math.floor(stockMilli / 1000), { fractional: true, stock_milli: stockMilli, ...extra });
+
+  it('con la capacidad del PC y una variante «Caja» repite 0,5 como fracción exacta', () => {
+    const { lines, notes } = buildRepeatLines(sale([fracItem(1, 10, 500, 333300)]), [caja(10, 333300, 2500)], { fractionalOn: true });
+    expect(notes).toEqual([]);
+    expect(lines).toEqual([expect.objectContaining({ variant_id: 10, quantity: 1, qty_milli: 500, fractional: true, stock_milli: 2500 })]);
+  });
+  it('sin la capacidad omite la fracción con aviso (nunca la redondea) y lo entero sigue igual', () => {
+    const result = buildRepeatLines(sale([fracItem(1, 10, 500, 333300), item(2, 20, 2, 500)]), [caja(10, 333300, 2500), variant(20, 500, 9)]);
+    expect(result.lines.map(l => l.variant_id)).toEqual([20]);
+    expect(result.notes).toEqual(['Producto 10: la cantidad anterior era 0,5 y el PC aún no admite fracciones; agrégalo a mano.']);
+  });
+  it('si la variante ya no es «Caja» lo avisa y no la agrega', () => {
+    const result = buildRepeatLines(sale([fracItem(1, 10, 250, 1000)]), [variant(10, 1000, 5)], { fractionalOn: true });
+    expect(result.lines).toEqual([]);
+    expect(result.notes[0]).toContain('la cantidad anterior era 0,25 y ahora se vende por unidades enteras');
+  });
+  it('baja a lo que hay en milésimas y avisa con decimales', () => {
+    const { lines, notes } = buildRepeatLines(sale([fracItem(1, 10, 3000, 1000)]), [caja(10, 1000, 2500)], { fractionalOn: true });
+    expect(lines[0]).toMatchObject({ quantity: 3, qty_milli: 2500 });
+    expect(notes).toEqual(['Producto 10: pediste 3 y solo hay 2,5; se agregó 2,5.']);
+  });
+  it('una línea entera de una «Caja» se repite entera; con la capacidad apagada no lleva marcas de fracción', () => {
+    const on = buildRepeatLines(sale([item(1, 10, 2, 1000)]), [caja(10, 1000, 2500)], { fractionalOn: true });
+    expect(on.lines[0]).toMatchObject({ quantity: 2, fractional: true });
+    expect(on.lines[0].qty_milli).toBeUndefined();
+    const off = buildRepeatLines(sale([item(1, 10, 2, 1000)]), [caja(10, 1000, 2500)]);
+    expect(off.lines[0]).toEqual({ variant_id: 10, product_name: 'Producto 10', attributes: {}, unit_price: 1000, quantity: 2, discount: 0, stock: 2 });
+  });
+  it('dos renglones fraccionarios del mismo producto se suman en milésimas (0,5 + 0,5 = 1)', () => {
+    const { lines } = buildRepeatLines(sale([fracItem(1, 10, 500, 333300), fracItem(2, 10, 500, 333300)]), [caja(10, 333300, 5000)], { fractionalOn: true });
+    expect(lines[0].quantity).toBe(1);
+    expect(lines[0].qty_milli).toBeUndefined();
+  });
+});

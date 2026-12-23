@@ -47,7 +47,11 @@ function isCartLine(value: unknown): value is CartLine {
     value.unit_price >= 0 &&
     isInteger(value.discount) &&
     value.discount >= 0 &&
-    isInteger(value.stock)
+    isInteger(value.stock) &&
+    // Venta fraccionada (aditivo): `qty_milli` solo si es un entero válido; lo demás se descarta junto con la línea.
+    (value.qty_milli === undefined ||
+      (isInteger(value.qty_milli) && value.qty_milli >= 1 && value.qty_milli <= 100_000_000)) &&
+    (value.stock_milli === undefined || isInteger(value.stock_milli))
   );
 }
 

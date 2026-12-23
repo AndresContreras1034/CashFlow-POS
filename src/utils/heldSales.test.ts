@@ -197,3 +197,22 @@ describe('held sales with customer', () => {
     expect(loadHeld(storage)).toEqual([valid]);
   });
 });
+
+describe('ventas en espera con cantidades fraccionarias (F-11)', () => {
+  const store = (lines: unknown[]) => {
+    const data: Record<string, string> = {
+      [HELD_SALES_KEY]: JSON.stringify([{
+        id: 'h1', saved_at: '2026-12-23T10:00:00.000Z', is_courtesy: false, courtesy_reason: '', lines,
+      }]),
+    };
+    return { getItem: (k: string) => data[k] ?? null, setItem: (k: string, v: string) => { data[k] = v; } };
+  };
+  const base = { variant_id: 1, product_name: 'Queso', attributes: {}, unit_price: 333300, quantity: 1, discount: 0, stock: 2 };
+  it('conserva qty_milli válido y descarta lo mal formado', () => {
+    expect(loadHeld(store([{ ...base, qty_milli: 500 }]))).toHaveLength(1);
+    expect(loadHeld(store([{ ...base, qty_milli: 0.5 }]))).toHaveLength(0);
+    expect(loadHeld(store([{ ...base, qty_milli: 0 }]))).toHaveLength(0);
+    expect(loadHeld(store([{ ...base, qty_milli: 100_000_001 }]))).toHaveLength(0);
+    expect(loadHeld(store([base]))).toHaveLength(1);
+  });
+});
