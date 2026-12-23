@@ -86,7 +86,9 @@ El inventario (Drive y relé) trae dos campos propios del contenido, **aditivos*
 ```
 
 `snapshot_seq` es monotónico (mayor entre «el anterior + 1» y «ahora en milisegundos»; no baja aunque el reloj del PC
-retroceda; se guarda en `drive_sync_settings.snapshot_seq`). Ninguno de los dos entra en la huella de contenido, así que no
+retroceda; se guarda en `drive_sync_settings.snapshot_seq`). **Tampoco baja al restaurar un respaldo** (M6): al
+construir la base restaurada se conserva el mayor entre el valor de este equipo y el del respaldo
+(`restore::carry_over_snapshot_seq`, `GREATEST`). Ninguno de los dos entra en la huella de contenido, así que no
 provocan republicaciones por sí mismos.
 
 **Qué debe hacer el celular:** guardar el mayor `snapshot_seq` aplicado y **no aplicar** un inventario con `snapshot_seq`
@@ -112,8 +114,8 @@ El formato de la jornada **no cambia** (el celular ya manda los ids). En el inve
 - Si quedaron jornadas aplicadas fuera de la ventana, el inventario trae `"applied_before": "AAAA-MM-DD"` (hora de
   Bogotá): *toda jornada recibida antes de esa fecha ya está aplicada en estas existencias*. Sin jornadas viejas el
   campo **no aparece** y el archivo queda idéntico al de antes.
-- **Qué debe hacer el celular (pendiente de su lado):** tratar como aplicada toda jornada propia anterior a
-  `applied_before`. Un celular que no lo entienda solo falla si cierra una jornada de más de 120 días que el PC ya
+- **Qué hace el celular (hecho en M6):** trata como aplicada toda jornada propia enviada antes de `applied_before` (por el
+  sello de 14 dígitos de su id, con o sin sufijo `-pN`; una parcial sigue restando lo no aplicado); un valor mal formado se ignora. Un celular que no lo entienda solo falla si cierra una jornada de más de 120 días que el PC ya
   recibió; con el celular al día no ocurre.
 - **Alerta al 70 %:** al publicar por el relé, si un archivo pesa ≥ 70 % del tope de 512 kB se agrega un aviso en
   `PublishReport.warnings` (y `tracing::warn`) en vez de esperar al error del 100 %. No bloquea la publicación.
