@@ -134,9 +134,11 @@ type Row = Record<string, unknown>;
 const oracleProducts = async (sql: SqlDb) =>
   (await sql.select<(Row & { in_snapshot: number })[]>(ORACLE_SQL))
     .filter(product => product.in_snapshot)
-    .map(({ in_snapshot: _, ...product }) => product);
+    // V11: la consulta nueva suma `stock_milli` y `fractional`; con datos enteros valen `stock × 1000` y falso.
+    .map(({ in_snapshot: _, ...product }) => ({ ...product, stock_milli: (product.stock as number) * 1000, fractional: false }));
 
-const flat = (sql: SqlDb) => sql.select<Row[]>('SELECT * FROM snapshot_products ORDER BY barcode');
+/** Las columnas de la V7 (las nuevas de la V11 se prueban en schemaV11.db.test.ts). */
+const flat = (sql: SqlDb) => sql.select<Row[]>('SELECT barcode, stock, base_barcode, units FROM snapshot_products ORDER BY barcode');
 
 /** Generador pseudoaleatorio con semilla: los escenarios se repiten igual en cada corrida. */
 function rng(seed: number) {
@@ -368,7 +370,7 @@ describe('migración 7', () => {
 
     const db = await openMobileDb(sql, () => []);
     expect((await sql.select<{ user_version: number }[]>('PRAGMA user_version'))[0].user_version).toBe(MIGRATIONS.length);
-    expect(MIGRATIONS.length).toBe(10);
+    expect(MIGRATIONS.length).toBe(11);
     expect(await flat(sql)).toEqual([
       { barcode: 'A', stock: 10, base_barcode: null, units: null },
       { barcode: 'B', stock: 3, base_barcode: 'A', units: 6 },
