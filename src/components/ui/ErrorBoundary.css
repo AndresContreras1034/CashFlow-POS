@@ -9,7 +9,7 @@
 }
 
 .error-boundary--app {
-  margin-top: calc(15vh / var(--ui-zoom, 1));
+  margin-top: 15vh;
 }
 
 .error-boundary h2 {

@@ -56,7 +56,7 @@
 .reports-payables-kpi strong {
   overflow-wrap: anywhere;
   color: var(--text-primary);
-  font-size: clamp(1.05rem, calc(1.5vw / var(--ui-zoom, 1)), 1.4rem);
+  font-size: clamp(1.05rem, 1.5vw, 1.4rem);
   font-variant-numeric: tabular-nums;
 }
 
