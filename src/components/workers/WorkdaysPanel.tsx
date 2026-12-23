@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { save } from '@tauri-apps/plugin-dialog';
+import { ActionButton } from '../ui/ActionButton';
+import { playFeedback } from '../../utils/actionFeedback';
 import type { PaymentMethodStat } from '../../types/reports';
 import { PaymentMethodChart } from '../reports/PaymentMethodChart';
 import { WorkerPerformanceChart, type WorkerTrendPoint } from '../reports/WorkerPerformanceChart';
@@ -108,6 +110,7 @@ export function WorkdaysPanel({ workers, selectedWorker, onSelectWorker }: Workd
   const [invoiceOrientation, setInvoiceOrientation] = useState<InvoiceOrientation>('portrait');
   const [pdfError, setPdfError] = useState<string | null>(null);
   const [isSavingPdf, setIsSavingPdf] = useState(false);
+  const [pdfNotice, setPdfNotice] = useState<string | null>(null);
 
   const profileWorkdays = useMemo(
     () => selectedWorker
@@ -162,8 +165,8 @@ export function WorkdaysPanel({ workers, selectedWorker, onSelectWorker }: Workd
   };
 
   /** Registra las ventas en la base de datos (descuenta inventario y deja auditoría). */
-  const confirmImport = async () => {
-    if (!preview || preview.accepted.length === 0 || isImporting) return;
+  const confirmImport = async (): Promise<string | undefined> => {
+    if (!preview || preview.accepted.length === 0 || isImporting) return undefined;
     setIsImporting(true);
     try {
       const outcomes = await importWorkdays(preview.accepted);
@@ -176,15 +179,20 @@ export function WorkdaysPanel({ workers, selectedWorker, onSelectWorker }: Workd
       setWorkdays(current => [...current, ...preview.accepted.filter(workday => saved.has(workday.export_id))]);
       setImportOutcomes(outcomes);
       setPreview(null);
+      // El botón desaparece al importar (queda el panel de resultado): el sonido se da aquí.
+      const summary = summarizeImport(outcomes);
+      playFeedback(summary.failed > 0 || summary.rejected > 0 ? 'error' : 'success');
+      return `${summary.imported} venta(s) registradas`;
     } finally {
       setIsImporting(false);
     }
   };
 
-  const downloadInvoices = async (documents: WorkdayInvoice[], fileName: string) => {
-    if (documents.length === 0 || isSavingPdf) return;
+  const downloadInvoices = async (documents: WorkdayInvoice[], fileName: string): Promise<string | { message: string; failed: boolean } | undefined> => {
+    if (documents.length === 0 || isSavingPdf) return undefined;
     setIsSavingPdf(true);
     setPdfError(null);
+    setPdfNotice(null);
     try {
       const pdf = createWorkdayInvoicesPdf(documents, invoiceOrientation, await getSettings());
       const bytes = new Uint8Array(pdf.output('arraybuffer'));
@@ -195,11 +203,20 @@ export function WorkdaysPanel({ workers, selectedWorker, onSelectWorker }: Workd
         defaultPath: `${invoiceFileName(fileName)}.pdf`,
         filters: [{ name: 'PDF', extensions: ['pdf'] }],
       });
-      if (!path) return;
+      if (!path) {
+        const cancelled = 'Guardado cancelado: no se creó ningún archivo.';
+        setPdfNotice(cancelled);
+        return cancelled;
+      }
       const pdfPath = /\.pdf$/i.test(path) ? path : `${path}.pdf`;
       await savePurchasePdf(pdfPath, Array.from(bytes));
+      const done = `${documents.length === 1 ? '1 factura guardada' : `${documents.length} facturas guardadas`} en un PDF.`;
+      setPdfNotice(done);
+      return done;
     } catch (cause) {
-      setPdfError(`No se pudo guardar el PDF: ${errorMessage(cause)}`);
+      const message = `No se pudo guardar el PDF: ${errorMessage(cause)}`;
+      setPdfError(message);
+      return { message, failed: true };
     } finally {
       setIsSavingPdf(false);
     }
@@ -344,9 +361,13 @@ export function WorkdaysPanel({ workers, selectedWorker, onSelectWorker }: Workd
             Al importar, las ventas se registran en el sistema y descuentan el inventario real. Si una jornada ya se importó, no se duplica.
           </p>
           <div className="workers-import-actions">
-            <button type="button" className="workers-button workers-button--primary" onClick={() => void confirmImport()} disabled={preview.accepted.length === 0 || isImporting}>
-              {isImporting ? 'Importando…' : `Importar ${preview.accepted.length} jornada(s)`}
-            </button>
+            <ActionButton
+              className="workers-button workers-button--primary"
+              onAction={confirmImport}
+              disabled={preview.accepted.length === 0 || isImporting}
+              label={`Importar ${preview.accepted.length} jornada(s)`}
+              pendingLabel="Importando…"
+            />
             <button type="button" className="workers-button" onClick={() => setPreview(null)}>Cancelar</button>
           </div>
         </div>
@@ -561,20 +582,21 @@ export function WorkdaysPanel({ workers, selectedWorker, onSelectWorker }: Workd
                 <option value="landscape">Horizontal · A4</option>
               </select>
             </label>
-            <button
-              type="button"
+            <ActionButton
               className="workers-button workers-button--primary"
               disabled={isSavingPdf || dayInvoices.length === 0}
-              onClick={() => void downloadInvoices(
+              inlineMessage={false}
+              pendingLabel="Guardando PDF…"
+              label={consolidationMode === 'person' ? 'Crear PDF de esta persona' : 'Fusionar facturas del día'}
+              onAction={() => downloadInvoices(
                 dayInvoices,
                 `${consolidationMode === 'person' && selectedWorker ? `facturas-${selectedWorker.id}` : 'facturas-todos-los-trabajadores'}${reportDate ? `-${reportDate}` : ''}`,
               )}
-            >
-              {isSavingPdf ? 'Guardando PDF…' : consolidationMode === 'person' ? 'Crear PDF de esta persona' : 'Fusionar facturas del día'}
-            </button>
+            />
           </div>
         </div>
         {pdfError && <p className="workers-form-error" role="alert">{pdfError}</p>}
+        {pdfNotice && !pdfError && <p className="workers-demo-note" role="status"><span aria-hidden="true">✓ </span>{pdfNotice}</p>}
         {dayInvoices.length === 0 ? (
           <div className="workers-empty">{reportDate ? `No hay facturas completadas para el ${dateLabel(reportDate)}.` : 'Selecciona un día para consultar las facturas.'}</div>
         ) : (
@@ -587,14 +609,14 @@ export function WorkdaysPanel({ workers, selectedWorker, onSelectWorker }: Workd
                   <div className="workers-invoice-group-heading">
                     <div><strong>{worker.name}</strong><small>ID · {worker.id} · {documents.length} factura(s)</small></div>
                     {consolidationMode === 'person' && selectedWorker && (
-                      <button
-                        type="button"
+                      <ActionButton
                         className="workers-link-button"
                         disabled={isSavingPdf}
-                        onClick={() => void downloadInvoices(documents, `facturas-${worker.id}`)}
-                      >
-                        Descargar facturas
-                      </button>
+                        inlineMessage={false}
+                        label="Descargar facturas"
+                        pendingLabel="Guardando PDF…"
+                        onAction={() => downloadInvoices(documents, `facturas-${worker.id}`)}
+                      />
                     )}
                   </div>
                   <div className="workers-table-wrap">
@@ -612,14 +634,14 @@ export function WorkdaysPanel({ workers, selectedWorker, onSelectWorker }: Workd
                           <td>{workday.worker.name}</td>
                           <td className="workers-number">{formatMoney(sale.total)}</td>
                           <td>
-                            <button
-                              type="button"
+                            <ActionButton
                               className="workers-link-button"
                               disabled={isSavingPdf}
-                              onClick={() => void downloadInvoices([{ workday, sale }], `factura-${sale.invoice}-${workday.worker.id}`)}
-                            >
-                              Crear PDF
-                            </button>
+                              inlineMessage={false}
+                              label="Crear PDF"
+                              pendingLabel="Guardando…"
+                              onAction={() => downloadInvoices([{ workday, sale }], `factura-${sale.invoice}-${workday.worker.id}`)}
+                            />
                           </td>
                         </tr>
                       ))}</tbody>

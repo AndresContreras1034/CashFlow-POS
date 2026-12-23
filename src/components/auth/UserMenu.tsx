@@ -4,6 +4,7 @@ import { PinInput } from './PinInput';
 import { useAuth } from '../../context/AuthContext';
 import { changeOwnPin } from '../../services/auth.service';
 import { hasRole, ROLE_LABELS } from '../../types/auth';
+import { ActionButton } from '../ui/ActionButton';
 import { DiagnosticsButton } from '../connection/DiagnosticsButton';
 import './Auth.css';
 
@@ -15,6 +16,7 @@ export const UserMenu: React.FC = () => {
   const { user, logout } = useAuth();
   const [changing, setChanging] = useState(false);
   const [diagnostics, setDiagnostics] = useState<{ text: string; ok: boolean } | null>(null);
+  const [logoutError, setLogoutError] = useState<string | null>(null);
   if (!user) return null;
 
   return (
@@ -30,10 +32,25 @@ export const UserMenu: React.FC = () => {
         {hasRole(user.role, 'supervisor') && (
           <DiagnosticsButton className="auth-link" onDone={(text, ok) => setDiagnostics({ text, ok })} />
         )}
-        <button type="button" className="auth-link" onClick={() => void logout()}>
-          Cerrar sesión
-        </button>
+        <ActionButton
+          className="auth-link"
+          label="Cerrar sesión"
+          pendingLabel="Cerrando sesión…"
+          inlineMessage={false}
+          onAction={async () => {
+            try {
+              await logout();
+              setLogoutError(null);
+              return 'Sesión cerrada';
+            } catch (cause) {
+              const message = `No se pudo cerrar la sesión: ${errorText(cause)}`;
+              setLogoutError(message);
+              return { message, failed: true };
+            }
+          }}
+        />
       </div>
+      {logoutError && <p className="auth-error" role="alert">{logoutError}</p>}
       {diagnostics && (
         <p className={diagnostics.ok ? 'auth-user-menu-role' : 'auth-error'} role={diagnostics.ok ? 'status' : 'alert'}>
           {diagnostics.text}

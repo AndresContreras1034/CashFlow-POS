@@ -37,6 +37,7 @@ import {
   type HeldSale,
 } from '../../utils/heldSales';
 import { StorePicker } from '../../components/sales/StorePicker';
+import { ActionButton } from '../../components/ui/ActionButton';
 import { useCapabilities } from '../../hooks/useCapabilities';
 import { NO_FIADO_NOTICE } from '../../utils/pcCapabilities';
 import './Sales.css';
@@ -398,11 +399,11 @@ export default function Sales() {
     }
   }
 
-  async function resumeHeldSale(entry: HeldSale) {
-    if (resumingHeldRef.current) return;
+  async function resumeHeldSale(entry: HeldSale): Promise<string | { message: string; failed: boolean }> {
+    if (resumingHeldRef.current) return { message: 'Ya se está retomando otra venta.', failed: true };
     if (cart.length > 0) {
       setNotice('Vacía el carrito antes de retomar una venta en espera');
-      return;
+      return { message: 'Vacía el carrito antes de retomar una venta en espera', failed: true };
     }
 
     resumingHeldRef.current = true;
@@ -499,6 +500,9 @@ export default function Sales() {
           `No se pudo quitar la venta en espera del almacenamiento: ${String(storageError)}. El carrito ya está cargado.`
         );
       }
+      // El botón desaparece al retomar (sale de la lista): el sonido se da aquí.
+      playFeedback('success');
+      return `Venta en espera cargada: ${entry.lines.length} producto(s)`;
     } finally {
       resumingHeldRef.current = false;
     }
@@ -769,19 +773,23 @@ export default function Sales() {
         <div className="sales-success">
           Venta #{lastSaleId} registrada correctamente{lastSaleStoreName ? ` en ${lastSaleStoreName}` : ''}.
           {printError && <div className="sales-print-error">{printError}</div>}
-          {!isMobileApp() && <button
+          {!isMobileApp() && <ActionButton
             className="btn"
-            onClick={async () => {
+            label="Imprimir ticket"
+            pendingLabel="Imprimiendo…"
+            inlineMessage={false}
+            onAction={async () => {
               try {
                 setPrintError(null);
                 await printSaleTicket(lastSaleId);
+                return `Ticket de la venta #${lastSaleId} enviado a la impresora`;
               } catch (e) {
-                setPrintError(`Venta #${lastSaleId} registrada, pero no se pudo imprimir: ${errorMessage(e)}`);
+                const message = `Venta #${lastSaleId} registrada, pero no se pudo imprimir: ${errorMessage(e)}`;
+                setPrintError(message);
+                return { message, failed: true };
               }
             }}
-          >
-            Imprimir ticket
-          </button>}
+          />}
           <button className="btn" onClick={resetSale}>
             Nueva venta
           </button>
@@ -924,13 +932,13 @@ export default function Sales() {
                   <span>{formatMoney(heldTotal(entry))}</span>
                 </div>
                 <div className="sales-held-actions">
-                  <button
+                  <ActionButton
                     className="btn"
-                    type="button"
-                    onClick={() => void resumeHeldSale(entry)}
-                  >
-                    Retomar
-                  </button>
+                    label="Retomar"
+                    pendingLabel="Retomando…"
+                    inlineMessage={false}
+                    onAction={() => resumeHeldSale(entry)}
+                  />
                   <button
                     className="btn btn-danger"
                     type="button"

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import {
   lastSeenAt, listNotifications, markSeen, NOTIFICATIONS_CHANGED, testNotification, type PhoneNotification,
 } from '../../utils/notifications';
+import { ActionButton } from '../ui/ActionButton';
 import './PhoneNotifications.css';
 
 /** Un clic/toque cuenta como «fuera» si no cae dentro de ninguna de las zonas (panel, campana). */
@@ -14,7 +15,6 @@ export function PhoneNotifications() {
   const [items, setItems] = useState<PhoneNotification[]>(() => listNotifications());
   const [seen, setSeen] = useState(lastSeenAt);
   const [open, setOpen] = useState(false);
-  const [tested, setTested] = useState<string | null>(null);
 
   useEffect(() => {
     const load = () => setItems(listNotifications());
@@ -70,8 +70,14 @@ export function PhoneNotifications() {
             <strong>Notificaciones</strong>
             <button type="button" onClick={close}>Cerrar</button>
           </header>
-          <button type="button" onClick={() => void testNotification().then(setTested)}>Probar aviso del celular</button>
-          {tested && <p role="status">{tested}</p>}
+          <ActionButton
+            label="Probar aviso del celular"
+            pendingLabel="Enviando aviso…"
+            onAction={async () => {
+              const message = await testNotification();
+              return { message, failed: !message.startsWith('Enviado') };
+            }}
+          />
           {items.length === 0 ? <p>Aquí verás tus ventas y los avisos de sincronización.</p> : (
             <ul>
               {items.map((item, index) => (
