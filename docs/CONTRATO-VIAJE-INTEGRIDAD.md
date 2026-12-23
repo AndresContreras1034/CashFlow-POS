@@ -119,3 +119,11 @@ El formato de la jornada **no cambia** (el celular ya manda los ids). En el inve
   recibió; con el celular al día no ocurre.
 - **Alerta al 70 %:** al publicar por el relé, si un archivo pesa ≥ 70 % del tope de 512 kB se agrega un aviso en
   `PublishReport.warnings` (y `tracing::warn`) en vez de esperar al error del 100 %. No bloquea la publicación.
+
+## Nota · Código de presentación automático (23-12)
+
+El código con el que una presentación (caja, media caja…) viaja al celular ya no se escribe a mano: al marcar «Se vende», el PC le asigna `PR{id}` (el id de la presentación nunca se repite). Si ese texto ya lo usa un producto, una variante u otra presentación, usa `PR{id}-2`, `PR{id}-3`… Un código escrito antes a mano se respeta.
+
+- **Un código ya publicado no cambia.** Si la presentación ya se vendió o se envió a un celular, el PC rechaza cambiar su código (y sus unidades o su tipo): un APK con el inventario viejo seguiría vendiendo con el código anterior. Se crea otra presentación y se desactiva la vieja.
+- **El contrato JSON no cambia:** el snapshot sigue ofreciendo solo presentaciones con `for_sale` y con código, y un celular anterior que no conozca el campo no se ve afectado. Sin migración.
+- Código: `src-tauri/src/modules/presentations/service.rs` (`automatic_code`), commit `7f8e0fa`.

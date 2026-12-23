@@ -78,7 +78,8 @@ Tabla: Secciones del menú lateral
 | Inventario | Productos, categorías y existencias |
 | Historial ventas | Ventas recibidas: consultar, anular y reimprimir |
 | Clientes | Directorio de clientes y tiendas, y mapa por zonas |
-| Deudas | Cuentas por pagar del negocio |
+| Por hacer | Todo lo que espera una decisión tuya, en un solo lugar |
+| Cuentas | Lo que te deben los clientes (Fiados) y lo que debe el negocio (Deudas), en dos pestañas |
 | Proveedores | Directorio, reposición y listas de compras |
 | Trabajadores | Jornadas del celular, equipo, tiendas y ventas por día |
 | Reportes | Informes del negocio |
@@ -100,6 +101,22 @@ Tabla: Indicadores de recepción
 | Al día | Porcentaje de jornadas recibidas sobre las esperadas |
 | Pendientes | Días sin archivo |
 | Llegaron tarde | Jornadas recibidas después del día siguiente a la venta |
+
+### Estado de sincronización
+
+Arriba de **Recepción de jornadas** hay una tarjeta que responde: *¿está viajando todo?* Muestra un semáforo y una frase («Todo al día» o «N cosas por revisar»):
+
+Tabla: Colores del semáforo
+| Color | Significa |
+|---|---|
+| Verde | Bien |
+| Ámbar | Hay algo por revisar |
+| Rojo | Requiere tu atención |
+| Gris | No se usa o todavía no hay datos |
+
+La tarjeta tiene filas para **Canales** (Google Drive y relé), **Inventario** (cuándo se publicó por última vez y cuántos productos quedan sin código de barras) y **Por vendedor** (última jornada recibida, ventas por reintentar, ediciones por decidir). Una fila con algo pendiente trae un botón que te lleva a la pantalla donde se resuelve. **Revisar ahora** vuelve a consultar. Más abajo, **Qué funciones admite este PC** indica cuáles de las funciones nuevas del celular (fiados, ediciones, devoluciones atribuidas, arrepentimientos) acepta esta versión.
+
+Algunos datos todavía no llegan a esta tarjeta (por ejemplo el almacenamiento del relé o el número de versión del inventario publicado); la propia tarjeta lo avisa y esas filas dicen «no disponible».
 
 ### Cargar los archivos
 
@@ -225,6 +242,50 @@ En **Pendientes** puedes pedir el archivo o pulsar **No trabajó**. Para deshace
 
 Los productos sin código de barras **no se incluyen**; la aplicación indica cuántos quedaron fuera.
 
+## Por hacer
+
+**Por hacer** (en el menú lateral) junta en una sola pantalla lo que espera una decisión tuya. Cada fila muestra cuántas cosas hay, qué significan y un botón **Resolver** que te lleva a la pantalla donde se arreglan. La lista se actualiza sola cada 30 segundos y tiene un botón **Actualizar**. Si no hay nada, dice **Todo al día**.
+
+Las filas que mueven dinero o datos van primero. Pueden aparecer:
+
+- Ediciones de ventas por decidir.
+- Ventas por resolver.
+- Resultados de entrega por resolver.
+- Informes de devolución por validar, y los rechazados al importar.
+- Fiados vencidos, y fiados o abonos rechazados al importar.
+- Jornadas por importar, y jornadas rechazadas o con error.
+- Productos faltantes.
+
+Si una consulta falla, la pantalla lo dice («No se pudo consultar…») para que no tomes lo que ves por completo. Cuando una lista tiene tope (por ejemplo 2.000 fiados), el número aparece como «2.000 o más».
+
+El menú lateral muestra **insignias** con el número de pendientes junto a **Por hacer** (el total) y junto a Trabajadores, Devoluciones, Cuentas e Inventario (lo que corresponde a cada una). Pasan de 99 se ven como «99+».
+
+### Acciones en lote
+
+En **Ediciones de ventas**, **Ventas por resolver** y los **Informes de vendedores** de Devoluciones hay una barra de lote:
+
+1. Filtra por **Vendedor** si quieres.
+2. Marca las tarjetas una a una o pulsa **Seleccionar las N de la lista**. **Quitar selección** las desmarca.
+3. Pulsa el botón de la barra: **Aprobar seleccionadas** o **Rechazar seleccionadas** (en Ventas por resolver son **Reintentar seleccionadas** y **Descartar seleccionadas**).
+4. Lee la confirmación. Rechazar o descartar en lote pide **un motivo común** obligatorio.
+5. El sistema procesa una por una, con las mismas reglas que si lo hicieras en cada tarjeta. Si alguna falla, las demás siguen y al final te dice cuáles fallaron y por qué.
+
+En los informes de devolución, **Aprobar** en lote acepta lo que el vendedor declaró con el mismo mecanismo de siempre; los que necesitan revisión individual los rechaza el servidor y salen en la lista de fallidas. Revísalos uno por uno.
+
+### Atajos de teclado en las bandejas
+
+En **Ediciones de ventas** y **Ventas por resolver** puedes trabajar sin ratón:
+
+Tabla: Atajos de las bandejas
+| Tecla | Qué hace |
+|---|---|
+| J | Pasa a la tarjeta siguiente |
+| K | Vuelve a la tarjeta anterior |
+| A | Aplica la edición o reintenta la venta de la tarjeta elegida |
+| R | Rechaza la edición o descarta la venta de la tarjeta elegida |
+
+**A** y **R** solo actúan sobre una tarjeta que elegiste con J o K: una tecla suelta nunca decide dinero. No funcionan mientras escribes en un campo ni con una ventana abierta, y no se combinan con Ctrl, Alt ni Mayúsculas.
+
 ## Equipo, tiendas y ventas por día
 
 ### Equipo
@@ -337,6 +398,24 @@ Tabla: Campos de una variante
 
 Cada variante de un mismo producto necesita al menos un atributo que la distinga. Si el costo es mayor que el precio, la aplicación advierte que se vendería con pérdida.
 
+### Presentaciones (cajas)
+
+Una presentación es otra forma de comprar o vender una variante: caja, media caja, paquete… El stock siempre se guarda en **unidades**; una presentación solo dice cuántas unidades trae.
+
+Se administran al **editar** una variante (sección de presentaciones de la ficha):
+
+1. Pulsa para crear una presentación y escribe el **Nombre** (por ejemplo, *Caja*) y **Trae (unidades)**, de 2 a 100.000.
+2. Marca lo que corresponda: **Se compra por esta presentación** y/o **Se vende**. En **Avanzado (precio, tipo)** puedes definir cómo se calcula el precio y ver una vista previa antes de guardar.
+3. Pulsa **Guardar presentación**.
+
+**El código para el celular es automático.** Ya no hay que escribirlo ni decidir nada: al marcar **Se vende**, el sistema le pone un código propio con la forma `PR` y un número (`PR15`, `PR16`…) que sube solo. Si ese texto ya lo usaba otro producto, variante o presentación, usa `PR15-2`, `PR15-3`… sin molestarte. Verás el resultado en la fila («código PR15») o «no se vende» si no la marcaste.
+
+Un código ya puesto a mano se respeta. Y **un código ya publicado no cambia**: si la presentación ya se vendió o se envió a un celular, no se puede cambiar su código ni, si ya tiene ventas, sus unidades ni su tipo. En ese caso crea una presentación nueva y desactiva la anterior.
+
+### Entrada por proveedor
+
+En **Inventario**, el botón **Entrada por proveedor** abre el mismo formulario que **Proveedores → Compras → + Nueva compra**: es la misma compra con dos puertas de entrada. Se detalla en *Proveedores → Compras a proveedores*.
+
 ### Entrada, salida y ajuste
 
 Tabla: Tipos de movimiento
@@ -436,7 +515,30 @@ En **Directorio** puedes buscar por nombre, documento, teléfono o email y filtr
 
 La pestaña **Mapa y zonas** muestra los clientes con ubicación (puntos naranja) y las rutas de los vendedores; el color identifica al vendedor asignado. Ya no hay municipios fijos. Toca un cliente para abrir su ficha. Debajo del mapa se listan los clientes **sin ubicación**, con su nota, para completarlos.
 
-## Deudas
+## Cuentas
+
+**Cuentas** reúne en una sola pantalla dos cosas de sentido contrario. Arriba, dos tarjetas con totales que nunca se mezclan: **Me deben** (lo que los clientes deben al negocio) y **Debo** (lo que el negocio debe pagar). Cada tarjeta muestra su parte vencida en rojo y abre su pestaña. Debajo, dos pestañas:
+
+Tabla: Pestañas de Cuentas
+| Pestaña | Para qué sirve |
+|---|---|
+| **Por cobrar · Fiados** (la que se abre la primera vez) | Lo que te deben los clientes |
+| **Por pagar · Deudas** | Lo que debe el negocio |
+
+Cada pestaña muestra una insignia roja con el número de vencidos, y la pantalla recuerda la última pestaña que usaste. Los enlaces antiguos a Deudas o Fiados siguen funcionando.
+
+### Por cobrar · Fiados
+
+Un fiado nace cuando un vendedor vende «a fiado» (total o una parte de la venta) desde el celular; también puedes registrar uno a mano con **Nuevo fiado** (cliente, importe, fecha, vencimiento y nota).
+
+- Tarjetas: **Saldo por cobrar**, **Vencido**, **Clientes con saldo** y **Abonado**, más la antigüedad del saldo por tramos.
+- Filtros: **Cliente**, **Trabajador**, **Municipio** y **Estado** (*Con saldo*, *Vencidos*, *Saldados*, *Anulados* o *Todos*). **Por fiado** lista cada fiado; **Por cliente** los agrupa por cliente. **Exportar CSV** guarda lo que ves.
+- Abre un fiado para ver sus abonos y registrar uno nuevo: **Importe del abono**, **Método** y **Nota**, y **Registrar abono**. Para corregir, **Anular** un abono o **Anular fiado** escribiendo el **motivo**.
+- Si hay más de 2.000 fiados, la lista muestra los primeros y avisa: afina los filtros.
+
+**Abonos que llegan antes que su fiado.** Con varias jornadas o con una jornada partida en lotes, el abono de un cliente puede llegar antes que el fiado al que pertenece. El abono no se pierde: queda guardado como pendiente y, cuando llega ese fiado, se aplica solo.
+
+### Por pagar · Deudas
 
 Aquí se registran las **cuentas por pagar** del negocio.
 
@@ -517,7 +619,32 @@ La cantidad sugerida busca cubrir el tiempo de entrega más los días elegidos, 
 
 Los productos sin proveedor enlazado aparecen como *Sin proveedor asignado*.
 
-### Compras
+### Compras a proveedores: solo lo que ese proveedor vende
+
+Para registrar mercancía que llegó con factura usa **Proveedores → Facturas de compra → + Nueva compra** o, desde **Inventario**, **Entrada por proveedor**. Es el mismo formulario.
+
+- **Solo se pueden comprar productos vinculados al proveedor.** El selector «Agregar otro producto de este proveedor» ofrece únicamente los que ese proveedor ya tiene asignados. Si intentas registrar una compra con un producto que no es suyo, el sistema la rechaza **entera** y te dice cuáles productos sobran y cómo arreglarlo; no se guarda nada.
+- Si falta un producto en la lista, pulsa **Vincular un producto a este proveedor**: eliges el producto, queda asignado al proveedor y se agrega a la compra.
+- Cada fila tiene **✕ Quitar**. Quitar solo saca la fila de la pantalla: no toca stock ni deudas hasta que registres la compra. Si la fila ya tenía cantidad o costo, pide una confirmación breve en la misma fila (se cierra sola a los 6 segundos); si estaba en 0, la quita directo. Aparece un aviso con **Deshacer** durante unos segundos, y el producto quitado puede agregarse de nuevo. Lo quitado no cuenta en el total ni se envía.
+- Las compras ya hechas no cambian, y anular una compra antigua sigue funcionando aunque después hayas desvinculado el producto.
+- Un producto puede tener varios proveedores, y un proveedor varios productos.
+
+### Asignar productos a un proveedor
+
+En la ficha del proveedor, pestaña **Productos**, pulsa **+ Asignar productos**: busca por nombre, marca, SKU o código, marca varios y confírmalos.
+
+### Importar proveedores desde una lista o CSV
+
+Sirve para cargar proveedores y sus productos la primera vez. En **Proveedores** pulsa **Importar proveedores**.
+
+1. Pega el texto o elige un archivo CSV/TXT. **Ver un ejemplo** pone uno de muestra.
+2. El formato es una línea por proveedor: `proveedor,telefono,producto_codigo`. La primera línea puede ser un encabezado. Puedes separar con coma, punto y coma o tabulador, y poner varios códigos de producto en una celda separados con `|`. `producto_codigo` es el SKU o el código de barras **exacto** de la variante. Tope: 2.000 filas.
+3. Pulsa **Vista previa**. No guarda nada: muestra por fila si el proveedor es nuevo o ya existe, si el producto queda vinculado o ya lo estaba, y los errores con su número de línea.
+4. Si todo está bien, pulsa **Aplicar**. Es **todo o nada**: si una sola fila tiene error, no se guarda nada y se te muestran los errores para corregirlos.
+
+Repetir la misma importación no duplica nada. Un proveedor que ya existe **no se modifica** (ni su teléfono): solo recibe los vínculos nuevos. Uno desactivado da error: reactívalo antes. Al terminar ves cuántos proveedores y vínculos se crearon y cuántos se omitieron.
+
+### Compras (listas de pedido)
 
 En **Compras** se arman listas de pedido.
 
@@ -533,6 +660,24 @@ Cuando llegue la mercancía:
 3. Pulsa **Revisar** y luego **Confirmar recepción**.
 
 Esto **suma al inventario y actualiza los costos, y no se puede deshacer**.
+
+## Pago al personal
+
+Está en **Trabajadores → Pago al personal**. Calcula, por período (semanal, quincenal o mensual), el sueldo base más la comisión de cada persona sobre lo que **vendió** (no sobre lo cobrado), descontando las devoluciones confirmadas de sus ventas. Con **Cerrar liquidación** guardas el período: una liquidación cerrada **no cambia** aunque después modifiques porcentajes o condiciones, y queda en el historial de pagos (también se exporta a PDF y CSV).
+
+**Fiado pendiente.** Junto a cada persona puede aparecer «de lo cual fiado pendiente: $X». Es solo informativo: no cambia ningún cálculo.
+
+### Ajuste por edición de una venta ya liquidada
+
+Si un vendedor edita una venta que ya entró en una liquidación cerrada y tú aplicas esa edición, la liquidación vieja **no se reescribe**. La diferencia (el total nuevo menos el que tenía la venta) se suma, con su signo, a la base de comisión del **primer período de esa persona que se cierre después**. Lo ves en la columna **Ajustes por edición**, con la venta y la edición de referencia, ya desde la vista previa, y queda guardado en la liquidación.
+
+Cosas que conviene saber:
+
+- Solo nace un ajuste cuando la edición se **aplica** (por ejemplo, desde *En revisión* en Ediciones de ventas) y el período ya estaba cerrado. Una edición pendiente, rechazada o de un período abierto no genera ajuste.
+- Si la misma venta se vuelve a editar antes de liquidar el ajuste, la edición nueva **reemplaza** al ajuste pendiente (no se cuenta dos veces).
+- La comisión nunca es negativa: si un ajuste negativo es mayor que la base del período, la parte que sobra no se descuenta ni se arrastra, y la pantalla lo avisa.
+- Si la venta se anula después, el ajuste deja de contar (se marca «venta anulada, no cuenta»). Si la persona no tiene comisión, el ajuste queda pendiente y se avisa.
+- Anular una venta de un período ya liquidado no devuelve comisión.
 
 ## Reportes
 
