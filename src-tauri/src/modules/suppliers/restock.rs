@@ -351,7 +351,7 @@ pub async fn get_restock_overview(
     qb.push(ASSIGNED_SUPPLIERS_CTE);
     qb.push(
         ", sales_window AS (\
-            SELECT si.variant_id, COALESCE(SUM(si.quantity), 0)::BIGINT AS units_sold \
+            SELECT si.variant_id, CEIL(COALESCE(SUM(si.quantity_milli), 0)::NUMERIC / 1000)::BIGINT AS units_sold \
             FROM sale_items si \
             JOIN sales s ON s.id = si.sale_id \
             WHERE s.status = 'completed' AND s.created_at >= NOW() - (",

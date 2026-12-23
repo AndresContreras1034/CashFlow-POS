@@ -1447,3 +1447,111 @@ async fn mensajes_con_ack_reason_y_respuestas_con_replaced_no_rompen_ni_se_impor
     let report = publish::publish_all(&pool, "prueba").await.unwrap();
     assert!(report.errors.is_empty() && report.published.len() == 1, "{report:?}");
 }
+
+// ───────── Relé automático (alta sola del PC + invitación por trabajador en la agenda) ─────────
+
+use super::auto::{self, AutoEnroll};
+
+fn boot_text(url: &str) -> String {
+    format!("# archivo del dueño\nRELAY_BOOTSTRAP_CODE={BOOT}\nRELAY_URL={url}\n")
+}
+
+async fn agenda_of(pool: &PgPool, worker: &str, relay_auto_link: bool) -> Value {
+    let outputs = crate::modules::agenda::publish::outputs_with(pool, Local::now().naive_local(), relay_auto_link).await.unwrap();
+    let target = format!("agenda:{worker}");
+    let output = outputs.iter().find(|o| o.target == target).unwrap_or_else(|| panic!("sin agenda de {worker}"));
+    serde_json::from_slice(&output.bytes).unwrap()
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn rele_auto_sin_codigo_no_cambia_nada(pool: PgPool) {
+    let _gate = fresh().await;
+    let _relay = FakeRelay::start(BOOT);
+    assert_eq!(auto::auto_enroll(&pool, secret_store(), None).await, AutoEnroll::NoCode);
+    assert_eq!(auto::auto_enroll(&pool, secret_store(), Some("OTRA=1\nRELAY_BOOTSTRAP_CODE=\n")).await, AutoEnroll::NoCode);
+    let status = config::status(&pool).await.unwrap();
+    assert!(!status.enrolled && status.mode == "drive", "todo sigue por Drive como hoy: {status:?}");
+    assert!(secret_store().get().unwrap().is_none(), "ni siquiera se generan claves");
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn rele_auto_da_de_alta_una_sola_vez_y_el_codigo_no_queda_en_ningun_lado(pool: PgPool) {
+    let _gate = fresh().await;
+    let relay = FakeRelay::start(BOOT);
+    let text = boot_text(&relay.url);
+    assert_eq!(auto::auto_enroll(&pool, secret_store(), Some(&text)).await, AutoEnroll::Enrolled);
+    let first = config::status(&pool).await.unwrap();
+    assert!(first.enrolled);
+    let keys_before = secret_store().get().unwrap();
+    // Segundo arranque: el código se ignora, no hay otra alta ni otras claves.
+    assert_eq!(auto::auto_enroll(&pool, secret_store(), Some(&text)).await, AutoEnroll::AlreadyEnrolled);
+    let second = config::status(&pool).await.unwrap();
+    assert_eq!(first.device_id, second.device_id);
+    assert_eq!(keys_before, secret_store().get().unwrap());
+    // Código equivocado en un PC sin alta: falla sin tocar nada y sin repetir el código.
+    let dump: String = sqlx::query_scalar("SELECT row_to_json(s)::text FROM drive_sync_settings s").fetch_one(&pool).await.unwrap();
+    assert!(!dump.contains(BOOT));
+    assert!(!audit_actions(&pool).await.contains(BOOT));
+    assert!(!format!("{:?}", auto::parse_env(&text).unwrap()).contains(BOOT));
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn rele_auto_con_codigo_malo_falla_sin_alta(pool: PgPool) {
+    let _gate = fresh().await;
+    let relay = FakeRelay::start(BOOT);
+    let text = format!("RELAY_BOOTSTRAP_CODE=otro-codigo-cualquiera-123\nRELAY_URL={}\n", relay.url);
+    assert_eq!(auto::auto_enroll(&pool, secret_store(), Some(&text)).await, AutoEnroll::Failed);
+    assert!(!config::status(&pool).await.unwrap().enrolled);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn rele_auto_publica_la_invitacion_en_la_agenda_y_se_retira_al_vincularse(pool: PgPool) {
+    let _gate = fresh().await;
+    seed_catalog(&pool).await;
+    let relay = setup(&pool, Mode::Relay).await;
+    let now = chrono::Utc::now().timestamp();
+    // Apagada (capacidad en 0): la agenda no trae `relay` aunque haya invitación.
+    assert_eq!(auto::ensure_links(&pool, secret_store(), now).await.unwrap(), 1);
+    assert!(agenda_of(&pool, "w1", false).await.get("relay").is_none());
+    assert!(agenda_of(&pool, "w1", false).await["capabilities"].get("relayAutoLink").is_none());
+    // Encendida: `relay: { url, link_code }`, con el código canjeable.
+    let agenda = agenda_of(&pool, "w1", true).await;
+    assert_eq!(agenda["relay"]["url"], relay.url.as_str());
+    let link = agenda["relay"]["link_code"].as_str().unwrap().to_string();
+    let (url, code, worker) = invitations::parse_link_code(&link).unwrap();
+    assert_eq!((url.as_str(), worker.as_str()), (relay.url.as_str(), "Andrés Rojas"));
+    // No se repite: otra preparación no crea otra invitación y la agenda trae el MISMO código.
+    assert_eq!(auto::ensure_links(&pool, secret_store(), now).await.unwrap(), 0);
+    assert_eq!(agenda_of(&pool, "w1", true).await["relay"]["link_code"].as_str().unwrap(), link);
+    // El código nunca está en la auditoría ni en el registro de invitaciones.
+    let dump: String = sqlx::query_scalar("SELECT COALESCE(string_agg(row_to_json(i)::text, ' '), '') FROM relay_invitations i").fetch_one(&pool).await.unwrap();
+    assert!(!dump.contains(&code) && !audit_actions(&pool).await.contains(&code));
+
+    // El celular canjea el código y el PC lo reconoce: la agenda deja de traer `relay` y no se invita otra vez.
+    let (phone, key) = new_phone(&relay.url, 41);
+    phone_joins(&phone, &key, &code, "Celular de Andrés", None).await.unwrap();
+    service::scan_once(None, &pool).await.unwrap();
+    assert!(agenda_of(&pool, "w1", true).await.get("relay").is_none());
+    assert_eq!(auto::ensure_links(&pool, secret_store(), now).await.unwrap(), 0);
+    let left: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM relay_auto_links").fetch_one(&pool).await.unwrap();
+    assert_eq!(left, 0, "la invitación usada se descarta sin ruido");
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn rele_auto_una_invitacion_caducada_se_renueva_y_con_drive_solo_no_hace_nada(pool: PgPool) {
+    let _gate = fresh().await;
+    seed_catalog(&pool).await;
+    let _relay = setup(&pool, Mode::Relay).await;
+    let now = chrono::Utc::now().timestamp();
+    assert_eq!(auto::ensure_links(&pool, secret_store(), now).await.unwrap(), 1);
+    // Caduca: ya no se publica y la siguiente preparación crea una nueva.
+    sqlx::query("UPDATE relay_auto_links SET expires_at = $1").bind(now - 5).execute(&pool).await.unwrap();
+    assert!(agenda_of(&pool, "w1", true).await.get("relay").is_none());
+    assert_eq!(auto::ensure_links(&pool, secret_store(), now).await.unwrap(), 1);
+    assert!(agenda_of(&pool, "w1", true).await.get("relay").is_some());
+    // Solo Drive: no se crea nada ni se publica `relay`.
+    sqlx::query("DELETE FROM relay_auto_links").execute(&pool).await.unwrap();
+    config::set_mode(&pool, Mode::Drive).await.unwrap();
+    assert_eq!(auto::ensure_links(&pool, secret_store(), now).await.unwrap(), 0);
+    assert!(agenda_of(&pool, "w1", true).await.get("relay").is_none());
+}

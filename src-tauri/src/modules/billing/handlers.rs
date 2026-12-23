@@ -162,13 +162,26 @@ async fn fetch_ticket_data(pool: &PgPool, sale_id: i32) -> Result<TicketData, St
         })?;
     let local_created_at = local_sale_time(pool, sale.created_at, &settings.timezone).await?;
 
+    // Cantidades exactas (milésimas) en el mismo orden que las líneas de arriba.
+    let milli_rows: Vec<i64> = sqlx::query_scalar(
+        "SELECT quantity_milli FROM sale_items WHERE sale_id = $1 ORDER BY id ASC",
+    )
+    .bind(sale_id)
+    .fetch_all(pool)
+    .await
+    .map_err(|e| format!("Error consultando las cantidades de la venta: {e}"))?;
     let lines: Vec<TicketLine> = item_rows
         .into_iter()
-        .map(|r| TicketLine {
+        .enumerate()
+        .map(|(index, r)| TicketLine {
             product_name: r.product_name,
             attributes: format_attributes(&r.attributes),
             sku: r.sku,
             quantity: r.quantity,
+            quantity_milli: milli_rows
+                .get(index)
+                .copied()
+                .unwrap_or_else(|| i64::from(r.quantity) * crate::types::quantity::QTY_SCALE),
             unit_price: r.unit_price,
             discount: r.discount,
             subtotal: r.subtotal,

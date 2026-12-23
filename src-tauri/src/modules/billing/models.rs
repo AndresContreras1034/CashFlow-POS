@@ -11,6 +11,8 @@ pub struct TicketLine {
     pub attributes: String, // "Talla: M, Color: Azul" ya formateado para imprimir
     pub sku: Option<String>,
     pub quantity: i32,
+    /// Cantidad exacta en milésimas (`quantity × 1000` en líneas enteras).
+    pub quantity_milli: i64,
     pub unit_price: i64,
     pub discount: i64,
     pub subtotal: i64,

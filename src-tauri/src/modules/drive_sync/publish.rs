@@ -433,6 +433,12 @@ pub async fn publish_all(pool: &PgPool, reason: &str) -> Result<PublishReport, A
         let workers = load_workers(pool).await?;
         let now = Local::now().naive_local();
         let mut outputs = build_outputs(&value, &workers, &load_business(pool).await?, now);
+        // Relé automático (apagado hasta encender la capacidad): prepara la invitación de cada trabajador.
+        if crate::modules::agenda::capabilities::relay_auto_link_enabled() {
+            if let Err(e) = super::relay::auto::ensure_links(pool, super::relay::sync::secret_store(), chrono::Utc::now().timestamp()).await {
+                tracing::warn!(error = %e, "relé automático: invitaciones sin preparar");
+            }
+        }
         // Un fallo de la agenda no frena el inventario ni la configuración.
         outputs.extend(crate::modules::agenda::publish::outputs(pool, now).await.inspect_err(|e| tracing::warn!(error = %e, "agenda sin publicar")).unwrap_or_default());
         let drive_on = super::relay::config::drive_active(pool).await?;
