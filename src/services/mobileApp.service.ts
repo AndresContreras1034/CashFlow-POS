@@ -18,6 +18,7 @@ import { parseWorkerStoreReports, type WorkerStoreReport } from '../utils/worker
 import type { ReturnReportRecord } from '../utils/returnReports';
 import type { EditSaleInput } from '../utils/saleEdit';
 import type { Agenda } from '../utils/agenda';
+import { NO_CAPABILITIES, NO_EDIT_SENT_NOTICE, type PcCapabilities } from '../utils/pcCapabilities';
 import type { DeliveryResultRecord } from '../utils/deliveryResults';
 import { depart, markDeparturesSent, pendingDepartures, readVisits } from '../utils/visitLog';
 
@@ -361,12 +362,31 @@ export async function searchCatalog(query: string, limit = 20): Promise<{ barcod
 /** Llegó una agenda nueva del PC: las pantallas la vuelven a leer. */
 export const AGENDA_CHANGED = 'cashflow:agenda';
 
+/** Cambiaron las capacidades que declara el PC: las pantallas las vuelven a leer. */
+export const CAPABILITIES_CHANGED = 'cashflow:capabilities';
+
+/** Lo que el PC declaró entender; sin noticias = todo apagado. */
+export async function getCapabilities(): Promise<PcCapabilities> {
+  return (await (await db()).getCapabilities()).capabilities;
+}
+
+/** Por qué una venta ya enviada no se puede editar todavía (el PC no declara `saleEdits`), o null. */
+export async function sentEditBlock(saleId: number): Promise<string | null> {
+  const database = await db();
+  if ((await database.getCapabilities()).capabilities.saleEdits) return null;
+  return (await database.wasSaleSent(saleId)) ? NO_EDIT_SENT_NOTICE : null;
+}
+
 export const getAgenda = async (workerId: string) => (await db()).getAgenda(workerId);
 
 /** Guarda la agenda ya validada. Devuelve true si es nueva (una más vieja o igual no cambia nada). */
 export async function saveAgenda(agenda: Agenda, today: string): Promise<boolean> {
   // Las decisiones sobre devoluciones viajan en la agenda pero se aplican siempre (aunque la agenda no cambie).
-  const { returnValidations, saleEditDecisions, ...plain } = agenda;
+  const { returnValidations, saleEditDecisions, capabilities, ...plain } = agenda;
+  // Lo que el PC dice entender se guarda siempre (aunque la agenda no cambie); sin el campo = PC viejo = todo apagado.
+  if (await (await db()).saveCapabilities(capabilities ?? { ...NO_CAPABILITIES }, agenda.updatedAt)) {
+    globalThis.dispatchEvent?.(new Event(CAPABILITIES_CHANGED));
+  }
   if (returnValidations && returnValidations.length > 0) {
     if (await (await db()).applyReturnValidations(returnValidations) > 0) {
       globalThis.dispatchEvent?.(new Event(ACTIVITY_EVENT));

@@ -7,6 +7,7 @@
 import { addDays, weekStart } from './weekReport';
 import { parseReturnValidations, type ReturnValidation } from './returnValidations';
 import { parseSaleEditDecisions } from './saleEdit';
+import { parseCapabilities, type PcCapabilities } from './pcCapabilities';
 import type { SaleEditDecision } from '../types/workforce';
 
 export type AgendaRole = 'seller' | 'deliverer';
@@ -36,6 +37,8 @@ export interface Agenda {
   returnValidations?: ReturnValidation[];
   /** Decisiones del PC sobre las ediciones de ventas; se aplican a `sale_edits` y no se guardan con la agenda. */
   saleEditDecisions?: SaleEditDecision[];
+  /** Lo que el PC dice entender (`docs/CONTRATO-CAPACIDADES.md`); ausente = PC viejo = todo apagado. Se guarda aparte. */
+  capabilities?: PcCapabilities;
 }
 
 export const AGENDA_FILE = 'agenda.json';
@@ -134,7 +137,8 @@ export function parseAgenda(content: string, expectedWorkerId?: string): ParsedA
   const saleEditDecisions = parseSaleEditDecisions(raw.saleEditDecisions);
   return {
     agenda: { version: 1, workerId, role: raw.role, updatedAt, weeks, ...(returnValidations.length > 0 ? { returnValidations } : {}),
-      ...(saleEditDecisions.length > 0 ? { saleEditDecisions } : {}) },
+      ...(saleEditDecisions.length > 0 ? { saleEditDecisions } : {}),
+      ...(raw.capabilities !== undefined ? { capabilities: parseCapabilities(raw.capabilities) } : {}) },
     skipped,
   };
 }

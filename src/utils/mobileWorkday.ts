@@ -6,8 +6,9 @@ import type {
 import type { RouteStore } from './routeStores';
 import type { WorkerStoreReport } from './workerStoreReports';
 import type { VisitTiming } from './visitLog';
-import { toExportReport, type ReturnReportRecord } from './returnReports';
+import { kindOfReason, toExportReport, type ReturnReportRecord } from './returnReports';
 import { toExportDelivery, type DeliveryResultRecord } from './deliveryResults';
+import { NO_CAPABILITIES, type PcCapabilities } from './pcCapabilities';
 
 export interface MobileSale {
   sale: SaleDetail;
@@ -33,7 +34,34 @@ export interface WorkdayInput {
   deliveryResults?: DeliveryResultRecord[];
   /** Ediciones de ventas ya enviadas que todavía no viajan en ninguna jornada. */
   saleEdits?: SaleEditRecord[];
+  /**
+   * Lo que el PC declaró entender. Lo que no declara NO se emite (se queda pendiente en el celular,
+   * sin perderse): ventas con fiado sin `fiados`, ediciones sin `saleEdits`, informes `regret` sin `regret`
+   * y la atribución a venta de los informes sin `returnAttribution`. Ausente = PC viejo = todo apagado.
+   */
+  capabilities?: PcCapabilities;
 }
+
+/** Hash de 64 bits (dos FNV-1a de 32) en 16 caracteres hex; solo para ids estables, no es criptográfico. */
+export function stableHash(text: string): string {
+  let a = 0x811c9dc5;
+  let b = 0x01000193 ^ 0xdeadbeef;
+  for (let i = 0; i < text.length; i += 1) {
+    const code = text.charCodeAt(i);
+    a = Math.imul(a ^ code, 0x01000193) >>> 0;
+    b = Math.imul(b ^ code, 0x85ebca6b) >>> 0;
+    b = (b ^ (b >>> 13)) >>> 0;
+  }
+  return a.toString(16).padStart(8, '0') + b.toString(16).padStart(8, '0');
+}
+
+/**
+ * Id de la visita: depende del trabajador, el día, la tienda y la hora de llegada, NO de la jornada
+ * (cuyo id lleva el sello de cierre). Así la misma llegada reenviada en otra jornada del mismo día
+ * conserva su id y el PC no la duplica (H-06). Las visitas ya enviadas conservan el id con que viajaron.
+ */
+export const stableVisitId = (workerId: string, date: string, storeId: string, arrivedAt: string): string =>
+  `visit-${stableHash(`${workerId}|${date}|${storeId}|${arrivedAt}`)}`;
 
 /** Las tiendas que crea el trabajador llevan este prefijo. */
 const NEW_STORE_PREFIX = 'store-';
@@ -154,8 +182,15 @@ function storeLocation(store: RouteStore | undefined) {
  * en el formato que lee "Recepción de jornadas" del administrador.
  */
 export function buildMobileWorkdays(
-  { worker, sales, reports, stores, now, catalogSnapshotId, timings = [], returnReports = [], deliveryResults = [], saleEdits = [] }: WorkdayInput,
+  {
+    worker, sales: allSales, reports, stores, now, catalogSnapshotId, timings = [], returnReports: allReturns = [],
+    deliveryResults = [], saleEdits: allEdits = [], capabilities = NO_CAPABILITIES,
+  }: WorkdayInput,
 ): WorkdayExport[] {
+  // Lo que el PC no declara entender no viaja: se queda pendiente en el celular (nada se pierde).
+  const sales = capabilities.fiados ? allSales : allSales.filter(item => !(item.sale.status === 'completed' && (item.sale.credit?.amount ?? 0) > 0));
+  const saleEdits = capabilities.saleEdits ? allEdits : [];
+  const returnReports = capabilities.regret ? allReturns : allReturns.filter(report => kindOfReason(report.reason) !== 'regret' && report.kind !== 'regret');
   const stamp = bogotaIso(now).slice(0, 19).replace(/\D/g, '');
   // Se agrupa por día en una sola pasada: con ventas atrasadas, filtrar todas
   // las ventas una vez por día volvía lento el cierre.
@@ -212,7 +247,7 @@ export function buildMobileWorkdays(
       // Si hubo venta, ese es el resultado, aunque el informe dijera otra cosa.
       const outcome = sold ? 'invoiced' : report?.outcome ?? timing?.outcome ?? 'no_sale';
       return {
-        id: `visit-${shiftId}-${index + 1}`,
+        id: stableVisitId(worker.id, date, storeId, arrivedAt),
         sequence: index + 1,
         planned_stop: null,
         customer_key: customerKey(storeId),
@@ -289,7 +324,7 @@ export function buildMobileWorkdays(
       // El PC revisa los precios contra esa lista y no contra la de hoy.
       ...(catalogSnapshotId ? { catalog_snapshot_id: catalogSnapshotId } : {}),
       // Campo aditivo y opcional: solo aparece si hay informes. Va dentro de lo que se firma.
-      ...(dayReturns.length > 0 ? { returnReports: dayReturns.map(toExportReport) } : {}),
+      ...(dayReturns.length > 0 ? { returnReports: dayReturns.map(report => toExportReport(report, { attribution: capabilities.returnAttribution })) } : {}),
       ...(dayDeliveries.length > 0 ? { deliveryResults: dayDeliveries.map(toExportDelivery) } : {}),
       // Aditivos y opcionales, dentro de lo que se firma: solo aparecen si hay fiados o ediciones.
       ...(creditSales.length > 0 ? { creditSales } : {}),
