@@ -1,6 +1,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import type { PaginatedResponse } from '../types';
 import type {
+  CatalogRow,
   CreateSupplierPurchaseDto,
   PurchaseVariantOption,
   SupplierPurchase,
@@ -21,6 +22,10 @@ export const searchPurchaseVariants = (
   limit = 15,
 ): Promise<PurchaseVariantOption[]> =>
   invoke('search_purchase_variants', { dto: { query, limit } });
+
+/** Productos vinculados al proveedor con stock, mínimo, último costo y cajas (máx. 500). */
+export const listSupplierPurchaseCatalog = (supplierId: number): Promise<CatalogRow[]> =>
+  invoke('list_supplier_purchase_catalog', { supplierId });
 
 export const createSupplierPurchase = (
   dto: CreateSupplierPurchaseDto,
