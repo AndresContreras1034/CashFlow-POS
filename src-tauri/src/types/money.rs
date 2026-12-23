@@ -11,7 +11,7 @@ fn clamp_i128(value: i128) -> i64 {
     value.clamp(i64::MIN as i128, i64::MAX as i128) as i64
 }
 
-fn round_ratio_to_currency(numerator: i128, denominator: i128, decimals: u8) -> i64 {
+pub(crate) fn round_ratio_to_currency(numerator: i128, denominator: i128, decimals: u8) -> i64 {
     let unit = step(decimals);
     let scaled_denominator = denominator * unit;
     let magnitude = numerator.abs();
