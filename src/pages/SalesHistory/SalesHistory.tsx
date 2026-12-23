@@ -27,6 +27,7 @@ import { collectionLabel, paymentLines } from '../../utils/saleCollection';
 import { RETURN_REASON_LABEL, longDate, validationLabel, type ReturnReportRecord } from '../../utils/returnReports';
 import { Skeleton } from '../../components/ui/Skeleton';
 import { EmptyState } from '../../components/ui/EmptyState';
+import { ShareInvoiceWhatsapp } from '../../components/sales/ShareInvoiceWhatsapp';
 import './SalesHistory.css';
 
 const statusLabel: Record<SaleStatus, string> = {
@@ -622,6 +623,7 @@ export default function SalesHistory() {
                 {pdfSuccess && (
                   <div className="sales-history-print-success">Factura PDF guardada.</div>
                 )}
+                {isMobileApp() && <ShareInvoiceWhatsapp sale={selected} />}
 
                 <p className="sales-history-meta">
                   {new Date(selected.created_at).toLocaleString('es-CO')} — {statusLabel[selected.status]}
