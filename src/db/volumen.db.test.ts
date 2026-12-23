@@ -16,6 +16,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { debtByStore } from '../utils/storeDebt';
+import { buildCreditRows } from '../utils/credits';
+import { bogotaDate } from '../utils/mobileWorkday';
+import type { SaleDetail } from '../types';
 import { findLastSaleIdOfStore } from '../utils/repeatOrder';
 import { buildMyDay } from '../utils/myDay';
 import { ALL_CAPABILITIES } from '../utils/pcCapabilities';
@@ -288,7 +291,14 @@ async function snapshotResults(s: Seeded) {
     pageStoreNone: strip(await db.listSalesPage({ storeIds: [], page: 1, pageSize: 20 })),
     pageStoreCombo: strip(await db.listSalesPage({ storeIds: [s.stores[5]], status: 'completed', createdBy: worker.name, dateFrom: dayMinus(200), page: 1, pageSize: 20 })),
     pageReturn: strip(await db.listSalesPage({ withReturn: true, page: 1, pageSize: 20 })),
-    credits: credits.map(row => ({ id: row.creditId, balance: row.balance, status: row.status, store: row.storeId, payments: row.payments.length })),
+    credits,
+    // La lista de fiados como se armaba antes (la venta entera): debe dar exactamente las mismas filas.
+    creditsOld: buildCreditRows(
+      (await s.handle.sql.select<{ id: number; data: string }[]>(
+        `SELECT id, data FROM sales WHERE json_extract(data, '$.status') = 'completed' AND json_extract(data, '$.credit.amount') > 0 ORDER BY id DESC`,
+      )).map(row => ({ ...(JSON.parse(row.data) as SaleDetail), id: row.id })),
+      await db.listCreditPayments(), bogotaDate(new Date(`${TODAY}T15:00:00Z`)),
+      new Set((await s.handle.sql.select<{ sale_id: number }[]>('SELECT sale_id FROM sent_sales')).map(row => row.sale_id))),
     debts: [...debtByStore(credits).values()].map(debt => ({ id: debt.storeId, balance: debt.balance, open: debt.openCount })).sort((a, b) => (a.id < b.id ? -1 : 1)),
     returnsFor: (await db.listReturnsForSales(ids20)).map(item => item.id),
     editsFor: (await db.listSaleEdits(ids20)).map(item => item.id),
@@ -343,6 +353,8 @@ describe('equivalencia de la migración 12 (solo índices)', () => {
       const withIndexes = await snapshotResults(s);
       // advanceSales: la consulta nueva devuelve exactamente lo mismo que la anterior (y no está vacía ni es «todo»).
       expect(withIndexes.advanceRows).toEqual(withIndexes.advanceOld);
+      expect(withIndexes.credits).toEqual(withIndexes.creditsOld);
+      expect(withIndexes.credits.length).toBeGreaterThan(10);
       expect(withIndexes.advanceRows.length).toBeGreaterThan(40);
       expect(withIndexes.advanceRows.length).toBeLessThan(1500);
       const counts = JSON.stringify(s.summary);
