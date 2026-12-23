@@ -7,6 +7,7 @@ import { MOCK_STORES } from '../test/fixtures';
 import type { SaleEditRecord, WorkdayExport } from '../types/workforce';
 import { encodeBackup, openBackupFile, writeParts } from '../utils/backupFile';
 import { buildMobileWorkdays } from '../utils/mobileWorkday';
+import { ALL_CAPABILITIES } from '../utils/pcCapabilities';
 import type { ReturnReportRecord } from '../utils/returnReports';
 import { validateWorkday } from '../utils/workday';
 import { MIGRATIONS, migrate, openMobileDb, parseMobileBackup, type SqlDb } from './mobileDb';
@@ -115,6 +116,7 @@ describe('migración 6 desde la versión 5 con datos', () => {
 
   it('un informe nuevo con venta y «se arrepintió» se guarda, se lee y viaja', async () => {
     const db = await openMobileDb(memoryDb());
+    await db.saveCapabilities(ALL_CAPABILITIES, '2026-12-01T00:00:00Z');
     const record: ReturnReportRecord = {
       id: UUID_A, workerId: 'w1', createdAt: '2026-12-22T16:00:00.000Z', reportDate: '2026-12-22',
       storeId: MOCK_STORES[0].id, storeName: MOCK_STORES[0].name, reason: 'regret', kind: 'regret',
@@ -245,7 +247,7 @@ describe('jornada: campos nuevos del contrato', () => {
     sale: { ...JSON.parse(oldSaleData('2026-12-22T15:00:00.000Z')), id, ...patch },
     barcodes: { 1: '7700000000043' },
   });
-  const base = { worker, reports: [], stores: MOCK_STORES, now: NOW };
+  const base = { worker, reports: [], stores: MOCK_STORES, now: NOW, capabilities: ALL_CAPABILITIES };
 
   it('jornada vieja sin campos nuevos: solo se agrega local_id a las ventas', () => {
     const [day] = buildMobileWorkdays({ ...base, sales: [sale(7) as never] });

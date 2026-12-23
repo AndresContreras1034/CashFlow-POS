@@ -9,6 +9,7 @@ import type { WorkdayExport } from '../types/workforce';
 import { validateWorkday } from '../utils/workday';
 import { buildMobileWorkdays } from '../utils/mobileWorkday';
 import type { ReturnReportRecord } from '../utils/returnReports';
+import { ALL_CAPABILITIES } from '../utils/pcCapabilities';
 import { MIGRATIONS, migrate, openMobileDb, type SqlDb } from './mobileDb';
 
 function memoryDb(): SqlDb {
@@ -61,6 +62,7 @@ describe('informes de devolución en la base', () => {
   beforeEach(async () => {
     sql = memoryDb();
     db = await openMobileDb(sql);
+    await db.saveCapabilities(ALL_CAPABILITIES, '2026-12-01T00:00:00Z');
     await db.applyInventory(inventory);
   });
 
@@ -175,6 +177,7 @@ describe('huso horario', () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     try {
       const db = await openMobileDb(memoryDb());
+      await db.saveCapabilities(ALL_CAPABILITIES, '2026-12-01T00:00:00Z');
       await db.applyInventory(inventory);
       vi.setSystemTime(new Date('2026-12-28T04:30:00Z')); // domingo 27, 23:30 en Bogotá
       const [product] = await db.listProducts();
@@ -191,6 +194,7 @@ describe('huso horario', () => {
 describe('M3: devolución atribuida (SQLite real)', () => {
   async function setup() {
     const db = await openMobileDb(memoryDb());
+    await db.saveCapabilities(ALL_CAPABILITIES, '2026-12-01T00:00:00Z');
     await db.applyInventory(inventory);
     const [product] = await db.listProducts();
     const sale = await db.createSale({

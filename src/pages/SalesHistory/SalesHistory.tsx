@@ -28,6 +28,8 @@ import { RETURN_REASON_LABEL, longDate, validationLabel, type ReturnReportRecord
 import type { SaleEditRecord } from '../../types/workforce';
 import { blockedReason, editStatusLabel } from '../../utils/saleEdit';
 import SaleEditor from './SaleEditor';
+import { sentEditBlock } from '../../services/mobileApp.service';
+import { useCapabilities } from '../../hooks/useCapabilities';
 import { Skeleton } from '../../components/ui/Skeleton';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { ShareInvoiceWhatsapp } from '../../components/sales/ShareInvoiceWhatsapp';
@@ -77,6 +79,16 @@ export default function SalesHistory() {
   const [error, setError] = useState<string | null>(null);
 
   const [selected, setSelected] = useState<SaleDetail | null>(null);
+  // Venta ya enviada y PC sin `saleEdits`: no se edita (el PC la ignoraría y el stock divergiría).
+  const [editBlock, setEditBlock] = useState<string | null>(null);
+  const selectedId = selected?.id;
+  const capsVersion = useCapabilities();
+  useEffect(() => {
+    if (!isMobileApp() || selectedId === undefined) { setEditBlock(null); return undefined; }
+    let live = true;
+    sentEditBlock(selectedId).then(reason => { if (live) setEditBlock(reason); }).catch(() => { if (live) setEditBlock(null); });
+    return () => { live = false; };
+  }, [selectedId, capsVersion]);
   const [detailLoading, setDetailLoading] = useState(false);
 
   const [printing, setPrinting] = useState(false);
@@ -633,7 +645,7 @@ export default function SalesHistory() {
                     >
                       {printing ? 'Imprimiendo…' : 'Reimprimir (COPIA)'}
                     </button>}
-                    {isMobileApp() && selected.status === 'completed' && blockedReason(selected) === null && (
+                    {isMobileApp() && selected.status === 'completed' && blockedReason(selected) === null && !editBlock && (
                       <button className="btn" type="button" onClick={() => setEditing(true)}>Editar venta</button>
                     )}
                     <button className="btn sales-history-close" aria-label="Cerrar" onClick={closeDetail}>✕</button>
@@ -649,6 +661,9 @@ export default function SalesHistory() {
                   <div className="sales-history-print-success">Factura PDF guardada.</div>
                 )}
                 {isMobileApp() && <ShareInvoiceWhatsapp sale={selected} />}
+                {isMobileApp() && editBlock && selected.status === 'completed' && (
+                  <p className="sales-history-meta" role="status" data-testid="edit-blocked">{editBlock}</p>
+                )}
 
                 <p className="sales-history-meta">
                   {new Date(selected.created_at).toLocaleString('es-CO')} — {statusLabel[selected.status]}

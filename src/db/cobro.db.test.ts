@@ -4,6 +4,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { describe, expect, it } from 'vitest';
 import { MOCK_STORES } from '../test/fixtures';
 import { buildMobileWorkdays } from '../utils/mobileWorkday';
+import { ALL_CAPABILITIES } from '../utils/pcCapabilities';
 import { openMobileDb, type SqlDb } from './mobileDb';
 
 function memoryDb(): SqlDb {
@@ -26,6 +27,7 @@ const TOTAL = 15_000_000; // 50 × 300000
 
 async function setup() {
   const db = await openMobileDb(memoryDb());
+  await db.saveCapabilities(ALL_CAPABILITIES, '2026-12-01T00:00:00Z');
   await db.applyInventory(inventory);
   const [product] = await db.listProducts();
   const sell = (extra: object, key: string, storeId: string | null = store) => db.createSale({
@@ -64,6 +66,7 @@ describe('createSale con cobro simplificado', () => {
     const [day] = buildMobileWorkdays({
       worker, reports: [], stores: MOCK_STORES, now: new Date('2026-12-22T20:00:00Z'),
       sales: [{ sale: sale as never, barcodes: { [sale.items[0].variant_id]: '7700000000043' } }],
+      capabilities: ALL_CAPABILITIES,
     });
     expect(day.sales[0].payments).toEqual([{ method: 'cash', amount: 10_000_000, declared: false }]);
     expect(day.creditSales).toEqual([expect.objectContaining({ id: sale.credit!.id, amount: 5_000_000, saleId: day.sales[0].id })]);

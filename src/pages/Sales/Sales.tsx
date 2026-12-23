@@ -36,6 +36,8 @@ import {
   type HeldSale,
 } from '../../utils/heldSales';
 import { StorePicker } from '../../components/sales/StorePicker';
+import { useCapabilities } from '../../hooks/useCapabilities';
+import { NO_FIADO_NOTICE } from '../../utils/pcCapabilities';
 import './Sales.css';
 
 function attributesLabel(attrs: Record<string, string>) {
@@ -54,6 +56,8 @@ function dueInDays(days: number): string {
 export default function Sales() {
   const workerMobile = useMobileLayout();
   const phone = isMobileApp();
+  // Sin `fiados` en el PC, el cobro solo ofrece «Pagado»: un fiado haría rechazar la jornada entera.
+  const canCredit = useCapabilities().fiados;
   const { assignments, stores } = useStoreAssignments();
   const assignedStores = useMemo(
     () => getAssignedStores(stores, assignments, getWorkerProfile().id),
@@ -99,6 +103,7 @@ export default function Sales() {
   // Celular: «Pagado» (por defecto) o «Fiado»; en Fiado, cuánto pagó ahora (mixto).
   const [collectMode, setCollectMode] = useState<CollectMode>('paid');
   const [paidNowInput, setPaidNowInput] = useState('');
+  useEffect(() => { if (!canCredit && collectMode === 'credit') setCollectMode('paid'); }, [canCredit, collectMode]);
   const [creditDueDate, setCreditDueDate] = useState('');
   const [autoPrint, setAutoPrint] = useState(() => {
     if (isMobileApp()) return false;
@@ -1110,10 +1115,13 @@ export default function Sales() {
                 <button type="button" aria-pressed={collectMode === 'paid'} onClick={() => setCollectMode('paid')}>
                   Pagado
                 </button>
-                <button type="button" aria-pressed={collectMode === 'credit'} onClick={() => setCollectMode('credit')}>
-                  Fiado
-                </button>
+                {canCredit && (
+                  <button type="button" aria-pressed={collectMode === 'credit'} onClick={() => setCollectMode('credit')}>
+                    Fiado
+                  </button>
+                )}
               </div>
+              {!canCredit && <p className="sales-meta" role="status" data-testid="no-fiado-notice">{NO_FIADO_NOTICE}</p>}
               {collectMode === 'credit' && (
                 <>
                   <div className="form-field">

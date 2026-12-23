@@ -140,7 +140,7 @@ describe('decisiones del PC y etiquetas', () => {
     expect(editStatusLabel(undefined)).toBe('');
     expect(editStatusLabel({ sentExportId: null })).toBe('Pendiente de envío');
     expect(editStatusLabel({ sentExportId: 'inline' })).toBe('Pendiente de envío');
-    expect(editStatusLabel({ sentExportId: 'exp-1' })).toBe('Enviada');
+    expect(editStatusLabel({ sentExportId: 'exp-1' })).toBe('Edición sin respuesta del PC');
     expect(editStatusLabel({ sentExportId: 'exp-1', decision: 'rejected' })).toBe('Rechazada');
     expect(editStatusLabel({ sentExportId: 'exp-1', decision: 'en_revision' })).toBe('En revisión');
     expect(editStatusLabel({ sentExportId: 'exp-1', decision: 'applied' })).toBe('Aplicada');

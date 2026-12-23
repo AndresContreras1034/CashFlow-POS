@@ -357,6 +357,6 @@ export function editStatusLabel(edit: { decision?: string; sentExportId: string 
     case 'rejected': return 'Rechazada';
     case 'orphan': return 'Pendiente en la oficina';
     case 'superseded': return 'Reemplazada';
-    default: return edit.sentExportId && edit.sentExportId !== INLINE_EDIT ? 'Enviada' : 'Pendiente de envío';
+    default: return edit.sentExportId && edit.sentExportId !== INLINE_EDIT ? 'Edición sin respuesta del PC' : 'Pendiente de envío';
   }
 }

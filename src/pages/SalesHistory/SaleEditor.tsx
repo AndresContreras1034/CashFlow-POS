@@ -7,6 +7,8 @@ import { askConfirm } from '../../utils/askConfirm';
 import { errorMessage } from '../../utils/audit';
 import { formatMoney, minorToInput, moneyStep, parseMoneyInput } from '../../utils/format';
 import { EDIT_REASONS, MAX_REVISIONS, diffSnapshots, snapshotOf } from '../../utils/saleEdit';
+import { useCapabilities } from '../../hooks/useCapabilities';
+import { NO_FIADO_NOTICE } from '../../utils/pcCapabilities';
 import './SaleEditor.css';
 
 interface Line { variant_id: number; name: string; unit_price: number; quantity: number; discount: number }
@@ -19,6 +21,7 @@ interface Props {
 
 /** Pantalla de edición de una venta propia (solo celular). Cliente, fecha y precios no se tocan. */
 export default function SaleEditor({ sale, onClose, onSaved }: Props) {
+  const canCredit = useCapabilities().fiados;
   const [lines, setLines] = useState<Line[]>(() => sale.items.map(item => ({
     variant_id: item.variant_id,
     name: sale.item_names.find(name => name.item_id === item.id)?.product_name ?? 'Producto',
@@ -84,6 +87,8 @@ export default function SaleEditor({ sale, onClose, onSaved }: Props) {
     if (lines.length === 0) { setError('La venta debe quedar con al menos un producto; para quitarla, anúlala.'); return; }
     if (generalMinor === null) { setError('El descuento no es válido.'); return; }
     if (paidMinor === null || credit === null || paidMinor < 0 || credit < 0) { setError('Pagado y fiado deben sumar el total.'); return; }
+    // Sin `fiados` en el PC no se puede aumentar el fiado (la jornada entera sería rechazada).
+    if (!canCredit && credit > oldCredit) { setError(NO_FIADO_NOTICE); return; }
     setSaving(true);
     setError(null);
     const input = {
@@ -178,6 +183,7 @@ export default function SaleEditor({ sale, onClose, onSaved }: Props) {
               value={paidText ?? minorToInput(autoPaid)} onChange={event => setPaidText(event.target.value)} disabled={saving} />
           </div>
           <span>Fiado: {credit === null ? '—' : formatMoney(credit)}</span>
+          {!canCredit && <small role="status" data-testid="no-fiado-notice">{NO_FIADO_NOTICE}</small>}
           {credit !== null && credit > 0 && (
             <div className="form-field">
               <label htmlFor="sale-edit-due">Vence (opcional)</label>

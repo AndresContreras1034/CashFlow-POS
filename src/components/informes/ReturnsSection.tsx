@@ -12,11 +12,13 @@ import {
 } from '../../services/mobileApp.service';
 import {
   ITEM_NAME_MAX, MAX_QUANTITY, NOTE_MAX, RETURN_REASONS, RETURN_REASON_LABEL, kindOfReason, longDate, mergeItems,
-  newReturnId, returnReportText, returnableByProduct, toExportReport, totalUnits, validateReturnDraft, validationLabel,
+  newReturnId, reportBadge, returnReportText, returnableByProduct, toExportReport, totalUnits, validateReturnDraft, validationLabel,
   type ReturnDraft, type ReturnReportRecord, type SaleOption,
 } from '../../utils/returnReports';
 import { formatMoney } from '../../utils/format';
 import { shareText } from '../../utils/shareText';
+import { useCapabilities } from '../../hooks/useCapabilities';
+import { NO_REGRET_NOTICE } from '../../utils/pcCapabilities';
 
 const emptyDraft = (today: string): ReturnDraft => ({
   reportDate: today, storeId: '', storeName: '', reason: '', note: '', items: [],
@@ -25,6 +27,7 @@ const emptyDraft = (today: string): ReturnDraft => ({
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 export function ReturnsSection({ worker, stores }: { worker: { id: string; name: string }; stores: RouteStore[] }) {
+  const canRegret = useCapabilities().regret;
   const [records, setRecords] = useState<ReturnReportRecord[] | null>(null);
   const [view, setView] = useState<'list' | 'form' | 'detail'>('list');
   const [selected, setSelected] = useState<ReturnReportRecord | null>(null);
@@ -77,6 +80,8 @@ export function ReturnsSection({ worker, stores }: { worker: { id: string; name:
     const chosen = sales.find(sale => sale.saleLocalId === draft.saleLocalId);
     const problem = validateReturnDraft(draft, today, chosen ? returnableByProduct(chosen, records ?? [], draft.id) : undefined);
     if (problem) { setError(problem); return; }
+    // Un PC sin `regret` rechazaría el informe y el celular lo daría por enviado: no se registra.
+    if (draft.reason === 'regret' && !canRegret) { setError(NO_REGRET_NOTICE); return; }
     setBusy(true);
     try {
       const previous = draft.id ? records?.find(item => item.id === draft.id) : undefined;
@@ -137,7 +142,7 @@ export function ReturnsSection({ worker, stores }: { worker: { id: string; name:
   if (view === 'form') {
     return (
       <ReturnForm
-        draft={draft} setDraft={setDraft} stores={stores} records={records} today={today} error={error} busy={busy}
+        draft={draft} setDraft={setDraft} stores={stores} records={records} today={today} error={error} busy={busy} canRegret={canRegret}
         onSave={() => void save()}
         onCancel={() => { setError(null); setView(selected && draft.id ? 'detail' : 'list'); }}
       />
@@ -151,7 +156,7 @@ export function ReturnsSection({ worker, stores }: { worker: { id: string; name:
         <button type="button" className="informes-back" onClick={() => { setView('list'); setNotice(null); }}>‹ Volver a la lista</button>
         <div className="informes-detail-head">
           <h2>{record.storeName}</h2>
-          <StatusBadge sent={Boolean(record.sentExportId)} />
+          <StatusBadge state={reportBadge(record)} />
         </div>
         <dl className="informes-facts">
           <div><dt>Fecha</dt><dd>{longDate(record.reportDate)}</dd></div>
@@ -207,8 +212,11 @@ export function ReturnsSection({ worker, stores }: { worker: { id: string; name:
                   <strong>{record.storeName}</strong>
                   <small>{longDate(record.reportDate)} · {RETURN_REASON_LABEL[record.reason]} · {validationLabel(record)}</small>
                   <small className="informes-num">{plural(totalUnits(record), 'unidad', 'unidades')} · {plural(record.items.length, 'producto', 'productos')}</small>
+                  {record.validationStatus === 'rejected' && (
+                    <small data-testid="rejection-reason">Rechazado: {record.validationNote || 'la oficina no indicó el motivo'}</small>
+                  )}
                 </span>
-                <StatusBadge sent={Boolean(record.sentExportId)} />
+                <StatusBadge state={reportBadge(record)} />
               </button>
             </li>
           ))}
@@ -218,15 +226,17 @@ export function ReturnsSection({ worker, stores }: { worker: { id: string; name:
   );
 }
 
-function StatusBadge({ sent }: { sent: boolean }) {
+function StatusBadge({ state }: { state: 'rejected' | 'sent' | 'local' }) {
+  const label = state === 'rejected' ? 'Rechazado por la oficina' : state === 'sent' ? 'Enviado a la oficina' : 'Guardado en el celular';
   return (
-    <span className={`informes-badge ${sent ? 'informes-badge--sent' : 'informes-badge--local'}`}>
-      {sent ? 'Enviado a la oficina' : 'Guardado en el celular'}
+    <span className={`informes-badge ${state === 'local' ? 'informes-badge--local' : 'informes-badge--sent'}`} data-testid="report-badge" data-state={state}>
+      {label}
     </span>
   );
 }
 
-function ReturnForm({ draft, setDraft, stores, records, today, error, busy, onSave, onCancel }: {
+function ReturnForm({ draft, setDraft, stores, records, today, error, busy, canRegret, onSave, onCancel }: {
+  canRegret: boolean;
   draft: ReturnDraft; setDraft: (update: (current: ReturnDraft) => ReturnDraft) => void; stores: RouteStore[]; records: ReturnReportRecord[];
   today: string; error: string | null; busy: boolean; onSave: () => void; onCancel: () => void;
 }) {
@@ -339,8 +349,10 @@ function ReturnForm({ draft, setDraft, stores, records, today, error, busy, onSa
         <span>Motivo</span>
         <select value={draft.reason} onChange={event => setDraft(current => ({ ...current, reason: event.target.value as ReturnReason | '' }))}>
           <option value="">Elige el motivo</option>
-          {RETURN_REASONS.map(reason => <option key={reason} value={reason}>{RETURN_REASON_LABEL[reason]}</option>)}
+          {RETURN_REASONS.filter(reason => reason !== 'regret' || canRegret || draft.reason === 'regret')
+            .map(reason => <option key={reason} value={reason}>{RETURN_REASON_LABEL[reason]}</option>)}
         </select>
+        {!canRegret && <small role="status" data-testid="no-regret-notice">{NO_REGRET_NOTICE}</small>}
       </label>
 
       {chosenSale && returnable && (
