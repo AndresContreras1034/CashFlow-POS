@@ -1,3 +1,5 @@
+import { ActionSpinner } from '../../components/ui/ActionButton';
+import { playSound } from '../../utils/sound';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Modal } from '../../components/ui/Modal';
 import { CustomerPicker, type CustomerRef } from '../../components/customers/CustomerPicker';
@@ -194,8 +196,10 @@ export function NewReturnModal({ onClose, onCreated, suggestion }: Props) {
         items: selection.items,
         ...actorField('created_by'),
       });
+      playSound('success');
       onCreated(created);
     } catch (cause) {
+      playSound('error');
       setError(errorMessage(cause));
     } finally {
       setSaving(false);
@@ -402,9 +406,10 @@ export function NewReturnModal({ onClose, onCreated, suggestion }: Props) {
         <div className="returns-actions">
           <button type="button" className="btn" onClick={onClose} disabled={saving}>Cancelar</button>
           {sale && (
-            <button type="button" className="btn btn-primary" disabled={!canSave}
+            <button type="button" className="btn btn-primary action-btn" disabled={!canSave} aria-busy={saving}
               onClick={() => void save()}>
-              {saving ? 'Guardando…' : 'Confirmar devolución'}
+              {saving && <ActionSpinner />}
+              <span>{saving ? 'Guardando…' : 'Confirmar devolución'}</span>
             </button>
           )}
         </div>

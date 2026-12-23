@@ -1,3 +1,5 @@
+import { ActionSpinner } from '../ui/ActionButton';
+import { playSound } from '../../utils/sound';
 import React, { useEffect, useState } from 'react';
 import {
   checkForUpdate,
@@ -43,7 +45,9 @@ export const UpdatePanel: React.FC<UpdatePanelProps> = ({ initial = null, compac
     try {
       setUpdate(await checkForUpdate());
       setChecked(true);
+      playSound('success');
     } catch (cause) {
+      playSound('error');
       setError(`No se pudo buscar actualizaciones: ${errorText(cause)}`);
     } finally {
       setChecking(false);
@@ -63,6 +67,7 @@ export const UpdatePanel: React.FC<UpdatePanelProps> = ({ initial = null, compac
         },
       });
     } catch (cause) {
+      playSound('error');
       setStep(null);
       setError(
         reached === null || reached === 'backup'
@@ -113,8 +118,9 @@ export const UpdatePanel: React.FC<UpdatePanelProps> = ({ initial = null, compac
       ) : (
         <>
           {checked && !error && <p role="status">Tienes la última versión.</p>}
-          <button type="button" className="btn btn-ghost" onClick={() => void search()} disabled={checking}>
-            {checking ? 'Buscando…' : 'Buscar actualizaciones'}
+          <button type="button" className="btn btn-ghost action-btn" onClick={() => void search()} disabled={checking} aria-busy={checking}>
+            {checking && <ActionSpinner />}
+            <span>{checking ? 'Buscando…' : 'Buscar actualizaciones'}</span>
           </button>
         </>
       )}

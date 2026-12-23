@@ -1,3 +1,5 @@
+import { ActionSpinner } from '../ui/ActionButton';
+import { playSound } from '../../utils/sound';
 import React, { useState } from 'react';
 import { open as openDialog } from '@tauri-apps/plugin-dialog';
 import { notifyBackupChanged, setBackupPolling } from '../../hooks/useBackupStatus';
@@ -67,7 +69,9 @@ export const RestoreModal: React.FC<Props> = ({ onClose }) => {
     setBackupPolling(false);
     try {
       setOutcome(await restoreBackup(path, password || null, getOperatorOrNull()));
+      playSound('success');
     } catch (cause) {
+      playSound('error');
       setBackupPolling(true);
       notifyBackupChanged();
       setError(errorText(cause, 'La restauración falló'));
@@ -228,11 +232,13 @@ export const RestoreModal: React.FC<Props> = ({ onClose }) => {
                   </button>
                   <button
                     type="button"
-                    className="btn btn-primary"
+                    className="btn btn-primary action-btn"
                     disabled={confirm.trim().toUpperCase() !== CONFIRM_WORD || busy !== null}
+                    aria-busy={busy === 'restore'}
                     onClick={() => void run()}
                   >
-                    {busy === 'restore' ? 'Restaurando… no cierres la aplicación' : 'Restaurar'}
+                    {busy === 'restore' && <ActionSpinner />}
+                    <span>{busy === 'restore' ? 'Restaurando… no cierres la aplicación' : 'Restaurar'}</span>
                   </button>
                 </div>
               </>

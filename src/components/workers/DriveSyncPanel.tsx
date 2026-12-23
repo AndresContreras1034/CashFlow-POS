@@ -2,32 +2,29 @@ import { useEffect, useState } from 'react';
 import {
   cleanDriveNow, clearDriveRemote, describePublish, describeRemoteTest, getDriveStatus, isDriveActive, isValidPublishTime,
   pendingDriveFiles, publishDriveNow, setDrivePublishSchedule, setDriveRemote, testDriveRemote,
-  type DriveStatus,
+  type DriveScanOutcome, type DriveStatus,
 } from '../../services/driveSync.service';
+import { ActionButton, ActionStatus } from '../ui/ActionButton';
+import { useAction } from '../../hooks/useAction';
 import { getWorkdaySyncPolicy, setWorkdaySyncPolicy, type WorkdaySyncPolicy } from '../../services/workdayImport.service';
 
 interface Props {
   status: DriveStatus | null;
   busy: boolean;
   onChange: (status: DriveStatus | null) => void;
-  onScan: () => Promise<void>;
-  onLoad: () => void;
+  onScan: () => Promise<DriveScanOutcome | void>;
+  onLoad: () => Promise<string | void>;
 }
 
 const when = (iso: string) => new Date(iso).toLocaleString('es-CO', { dateStyle: 'short', timeStyle: 'short' });
-const text = (cause: unknown) => (cause instanceof Error ? cause.message : String(cause));
 
 /** Conexión directa con Google Drive: configuración, estado y «Traer de Drive». */
 export function DriveSyncPanel({ status, busy, onChange, onScan, onLoad }: Props) {
-  const [problem, setProblem] = useState<string | null>(null);
-  const [publishing, setPublishing] = useState(false);
-  const [publishNotice, setPublishNotice] = useState<string | null>(null);
   const [policy, setPolicy] = useState<WorkdaySyncPolicy | null>(null);
   const active = isDriveActive(status);
   const remoteActive = status?.remoteUrl != null;
   const [url, setUrl] = useState('');
   const [key, setKey] = useState('');
-  const [connecting, setConnecting] = useState(false);
   const pending = pendingDriveFiles(status);
 
   useEffect(() => {
@@ -35,83 +32,59 @@ export function DriveSyncPanel({ status, busy, onChange, onScan, onLoad }: Props
     void getWorkdaySyncPolicy().then(setPolicy).catch(() => undefined);
   }, [active]);
 
+  const schedule = useAction({ errorPrefix: 'No se pudo guardar el horario' });
+
   const testConnection = async () => {
-    setProblem(null);
-    setPublishNotice(null);
-    setConnecting(true);
-    try {
-      setPublishNotice(describeRemoteTest(await testDriveRemote(url.trim() || status?.remoteUrl || '', key)));
-    } catch (cause) {
-      setProblem(text(cause));
-    } finally {
-      setConnecting(false);
-    }
+    return describeRemoteTest(await testDriveRemote(url.trim() || status?.remoteUrl || '', key));
   };
 
   const saveConnection = async () => {
-    setProblem(null);
-    setConnecting(true);
-    try {
-      onChange(await setDriveRemote(url.trim() || status?.remoteUrl || '', key));
-      setKey('');
-      setUrl('');
-    } catch (cause) {
-      setProblem(text(cause));
-    } finally {
-      setConnecting(false);
-    }
+    onChange(await setDriveRemote(url.trim() || status?.remoteUrl || '', key));
+    setKey('');
+    setUrl('');
+    return 'Conexión guardada';
   };
 
   const disable = async () => {
-    try {
-      onChange(await clearDriveRemote());
-    } catch (cause) {
-      setProblem(text(cause));
-    }
+    onChange(await clearDriveRemote());
+    return 'Conexión quitada';
   };
 
   const requireSignature = async () => {
-    try {
-      setPolicy(await setWorkdaySyncPolicy(true));
-    } catch (cause) {
-      setProblem(text(cause));
-    }
+    setPolicy(await setWorkdaySyncPolicy(true));
+    return 'Ahora se exige firma en todas las jornadas';
+  };
+
+  /** Revisa Drive/relé y dice cuántas jornadas nuevas hay (o «Sin novedades»). */
+  const scanNow = async () => {
+    const outcome = await onScan();
+    if (outcome?.error) throw new Error(outcome.error);
+    const waiting = outcome ? pendingDriveFiles(outcome.status) : 0;
+    return waiting > 0 ? `${waiting} jornada(s) nueva(s) para traer` : 'Sin novedades';
   };
 
   /** Publica el inventario para los celulares y revisa de una vez las jornadas que mandaron. */
   const syncNow = async () => {
-    setProblem(null);
-    setPublishNotice(null);
-    setPublishing(true);
-    try {
-      const report = await publishDriveNow();
-      await onScan();
-      setPublishNotice(`${describePublish(report)} Se revisaron también las jornadas nuevas de los celulares.`);
-      onChange(await getDriveStatus());
-    } catch (cause) {
-      setProblem(text(cause));
-    } finally {
-      setPublishing(false);
-    }
+    const report = await publishDriveNow();
+    const outcome = await onScan();
+    onChange(await getDriveStatus());
+    const waiting = outcome ? pendingDriveFiles(outcome.status) : 0;
+    return `${describePublish(report)} ${waiting > 0 ? `Hay ${waiting} jornada(s) nueva(s) de los celulares.` : 'Sin jornadas nuevas de los celulares.'}`;
   };
 
   const cleanNow = async () => {
-    setProblem(null);
-    try {
-      await cleanDriveNow();
-      onChange(await getDriveStatus());
-    } catch (cause) {
-      setProblem(text(cause));
-    }
+    await cleanDriveNow();
+    const next = await getDriveStatus();
+    onChange(next);
+    return next.lastCleanupSummary ? `Limpieza hecha: ${next.lastCleanupSummary}` : 'Limpieza hecha';
   };
 
-  const saveSchedule = async (daily: boolean, time: string) => {
+  const saveSchedule = (daily: boolean, time: string) => {
     if (!isValidPublishTime(time)) return;
-    try {
+    void schedule.run(async () => {
       onChange(await setDrivePublishSchedule(daily, time));
-    } catch (cause) {
-      setProblem(text(cause));
-    }
+      return daily ? `Se publicará cada día a las ${time}` : 'Publicación diaria desactivada';
+    });
   };
 
   return (
@@ -145,8 +118,8 @@ export function DriveSyncPanel({ status, busy, onChange, onScan, onLoad }: Props
                 onChange={event => setKey(event.target.value)}
               />
               <div className="sync-actions">
-                <button type="button" className="workers-button" disabled={connecting} onClick={() => void testConnection()}>Probar conexión</button>
-                <button type="button" className="workers-button workers-button--primary" disabled={connecting} onClick={() => void saveConnection()}>Guardar</button>
+                <ActionButton className="workers-button" action={testConnection} pendingLabel="Probando…" errorPrefix="No se pudo probar la conexión">Probar conexión</ActionButton>
+                <ActionButton className="workers-button workers-button--primary" action={saveConnection} pendingLabel="Guardando…" errorPrefix="No se pudo guardar la conexión">Guardar</ActionButton>
               </div>
             </div>
       ) : (
@@ -158,18 +131,17 @@ export function DriveSyncPanel({ status, busy, onChange, onScan, onLoad }: Props
           </p>
           {status?.lastError && <p className="sync-warning">{status.lastError}</p>}
           {status?.lastPublishError && <p className="sync-warning">{status.lastPublishError}</p>}
-          {publishNotice && <p className="sync-notice" role="status">{publishNotice}</p>}
           {policy && !policy.require_signature && (
             <p className="sync-impact">
               Recomendado: exigir firma. Con Drive, cualquiera con acceso a la carpeta compartida podría dejar un archivo.{' '}
-              <button type="button" className="workers-link-button" onClick={() => void requireSignature()}>Exigir firma</button>
+              <ActionButton className="workers-link-button" action={requireSignature} pendingLabel="Guardando…" errorPrefix="No se pudo exigir la firma">Exigir firma</ActionButton>
             </p>
           )}
           <div className="sync-actions">
-            <button type="button" className="workers-button workers-button--primary" disabled={busy || pending === 0} onClick={onLoad}>
+            <ActionButton className="workers-button workers-button--primary" disabled={busy || pending === 0} action={onLoad} pendingLabel="Trayendo…" errorPrefix="No se pudo traer las jornadas">
               {status?.transportMode === 'relay' ? 'Traer jornadas' : 'Traer de Drive'} ({pending} nueva{pending === 1 ? '' : 's'})
-            </button>
-            <button type="button" className="workers-button" disabled={busy} onClick={() => void onScan()}>Revisar ahora</button>
+            </ActionButton>
+            <ActionButton className="workers-button" disabled={busy} action={scanNow} pendingLabel="Revisando…" errorPrefix="No se pudo revisar">Revisar ahora</ActionButton>
           </div>
           <details className="sync-more">
             <summary>Ajustes de Drive</summary>
@@ -193,16 +165,17 @@ export function DriveSyncPanel({ status, busy, onChange, onScan, onLoad }: Props
                 <input
                   type="checkbox"
                   checked={status?.publishDaily ?? true}
-                  onChange={event => void saveSchedule(event.target.checked, status?.publishTime ?? '06:00')}
+                  onChange={event => saveSchedule(event.target.checked, status?.publishTime ?? '06:00')}
                 />{' '}
                 Publicar cada día a las{' '}
                 <input
                   type="time"
                   value={status?.publishTime ?? '06:00'}
                   aria-label="Hora diaria de publicación"
-                  onChange={event => void saveSchedule(status?.publishDaily ?? true, event.target.value)}
+                  onChange={event => saveSchedule(status?.publishDaily ?? true, event.target.value)}
                 />
               </label>
+              <ActionStatus state={schedule.state} message={schedule.message} />
             </div></li>
           </ul>
           <ul className="sync-list">
@@ -215,11 +188,9 @@ export function DriveSyncPanel({ status, busy, onChange, onScan, onLoad }: Props
             </div></li>
           </ul>
             <div className="sync-actions">
-            <button type="button" className="workers-button" disabled={publishing} onClick={() => void syncNow()}>
-              {publishing ? 'Sincronizando…' : 'Sincronizar ahora'}
-            </button>
-            <button type="button" className="workers-button" onClick={() => void cleanNow()}>Limpiar ahora</button>
-            <button type="button" className="workers-button" onClick={() => void disable()}>Quitar conexión</button>
+            <ActionButton className="workers-button" action={syncNow} pendingLabel="Sincronizando…" errorPrefix="No se pudo sincronizar">Sincronizar ahora</ActionButton>
+            <ActionButton className="workers-button" action={cleanNow} pendingLabel="Limpiando…" errorPrefix="No se pudo limpiar">Limpiar ahora</ActionButton>
+            <ActionButton className="workers-button" action={disable} pendingLabel="Quitando…" errorPrefix="No se pudo quitar la conexión">Quitar conexión</ActionButton>
             </div>
             <div className="sync-connection">
                   <input
@@ -238,8 +209,8 @@ export function DriveSyncPanel({ status, busy, onChange, onScan, onLoad }: Props
                     onChange={event => setKey(event.target.value)}
                   />
                   <div className="sync-actions">
-                    <button type="button" className="workers-button" disabled={connecting} onClick={() => void testConnection()}>Probar conexión</button>
-                    <button type="button" className="workers-button workers-button--primary" disabled={connecting} onClick={() => void saveConnection()}>Guardar</button>
+                    <ActionButton className="workers-button" action={testConnection} pendingLabel="Probando…" errorPrefix="No se pudo probar la conexión">Probar conexión</ActionButton>
+                    <ActionButton className="workers-button workers-button--primary" action={saveConnection} pendingLabel="Guardando…" errorPrefix="No se pudo guardar la conexión">Guardar</ActionButton>
                   </div>
                 </div>
           </details>
@@ -250,7 +221,6 @@ export function DriveSyncPanel({ status, busy, onChange, onScan, onLoad }: Props
           {status?.remoteKeySaved ? 'Clave guardada' : 'Falta la clave de la conexión directa con Drive'}
         </small>
       )}
-      {problem && <p className="sync-error" role="alert">{problem}</p>}
     </section>
   );
 }

@@ -19,6 +19,9 @@ import {
 } from '../../utils/shortcuts';
 import { filterSections } from '../../utils/settingsSearch';
 import { TypographySettings } from '../../components/settings/TypographySettings';
+import { ActionSpinner } from '../../components/ui/ActionButton';
+import { playSound } from '../../utils/sound';
+import { SoundSettings } from '../../components/settings/SoundSettings';
 import { APP_THEMES, applyTheme, loadSavedTheme, type AppTheme } from '../../utils/theme';
 import { applyDeveloperMode, readDeveloperMode } from '../../utils/developerMode';
 import { BackupSettingsForm } from '../../components/backup/BackupSettingsForm';
@@ -593,8 +596,10 @@ export const Settings: React.FC = () => {
       } else {
         addToast('Ajustes guardados correctamente', 'success');
       }
+      playSound('success');
     } catch (error) {
       pendingToast = null;
+      playSound('error');
       addToast(
         typeof error === 'string'
           ? error
@@ -1007,6 +1012,7 @@ export const Settings: React.FC = () => {
               ))}
             </div>
             <TypographySettings />
+            <SoundSettings />
           </section>
         )}
 
@@ -1175,8 +1181,9 @@ export const Settings: React.FC = () => {
             >
               Descartar cambios
             </button>
-            <button type="submit" className="btn btn-primary" disabled={saving || !dirty}>
-              {saving ? 'Guardando…' : 'Guardar ajustes'}
+            <button type="submit" className="btn btn-primary action-btn" disabled={saving || !dirty} aria-busy={saving}>
+              {saving && <ActionSpinner />}
+              <span>{saving ? 'Guardando…' : 'Guardar ajustes'}</span>
             </button>
           </div>
         )}
