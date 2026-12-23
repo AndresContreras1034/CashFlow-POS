@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sqlx::{Postgres, Transaction};
 
+use super::link::{self, Claim};
 use super::validation::resolve_variant;
 use super::validate::{extract_reports, validate_report, MAX_REPORTS_PER_WORKDAY};
 
@@ -148,6 +149,22 @@ pub async fn store_reports(
             .bind(resolved.map_or(1, |r| r.1))
             .execute(&mut **tx)
             .await?;
+        }
+        // Con venta declarada: si ya está en el PC se vincula ya; si no, queda «pending» y se
+        // resuelve al final de la importación y en cada importación posterior.
+        if let Some(local) = report.sale_local_id {
+            let found = link::resolve(
+                tx,
+                &Claim {
+                    device_id: source.device_id,
+                    store_id: report.store_id.as_deref(),
+                    sale_local_id: local,
+                    sale_created_at: report.sale_created_at,
+                    sale_total: report.sale_total,
+                },
+            )
+            .await?;
+            link::apply(tx, report_pk, found).await?;
         }
         outcome.stored += 1;
     }

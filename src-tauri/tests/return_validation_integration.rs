@@ -71,7 +71,7 @@ async fn first_id(pool: &PgPool, report_id: &str) -> i64 {
 }
 
 fn dto(decision: &str, items: Vec<ItemQty>, note: Option<&str>) -> ValidateDto {
-    ValidateDto { decision: decision.into(), items, note: note.map(str::to_string), performed_by: Some("andres".into()) }
+    ValidateDto { decision: decision.into(), items, note: note.map(str::to_string), performed_by: Some("andres".into()), ..Default::default() }
 }
 
 #[sqlx::test(migrations = "./migrations")]
