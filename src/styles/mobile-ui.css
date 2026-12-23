@@ -52,7 +52,7 @@ html.is-mobile-app .toast {
   animation: ui-enter var(--ui-motion) var(--ui-ease);
 }
 html.is-mobile-app .toast-msg { font-size: var(--fs-md); font-weight: 600; }
-html.is-mobile-app .toast-dismiss { min-width: var(--tap-min); min-height: var(--tap-min); font-size: 22px; }
+html.is-mobile-app .toast-dismiss { min-width: var(--tap-min); min-height: var(--tap-min); font-size: 1.375rem; }
 
 /* Esqueletos y estados vacíos compartidos (componentes Skeleton y EmptyState). */
 .ui-skeleton { display: grid; gap: var(--space-2); padding: var(--space-3); }
@@ -73,7 +73,7 @@ html.is-mobile-app .toast-dismiss { min-width: var(--tap-min); min-height: var(-
   text-align: center;
   color: var(--text-secondary);
 }
-.ui-empty__icon { font-size: 36px; line-height: 1; opacity: 0.6; }
+.ui-empty__icon { font-size: 2.25rem; line-height: 1; opacity: 0.6; }
 .ui-empty__title { color: var(--text-primary); font-size: var(--fs-md); font-weight: 700; }
 .ui-empty__hint { font-size: var(--fs-sm); max-width: 32ch; }
 

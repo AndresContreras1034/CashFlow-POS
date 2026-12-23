@@ -43,7 +43,7 @@
   min-height: 56px; /* >= 44 px táctiles */
   padding: 4px 2px;
   gap: 2px;
-  font-size: 10px;
+  font-size: 0.75rem;
 }
 
 .mobile-layout--side .mobile-layout__tabs .mobile-layout__tab-icon { width: 40px; height: 28px; border-radius: 14px; }
@@ -74,7 +74,7 @@
 /* Pantalla pequeña (320 px): riel más angosto. */
 @media (max-width: 360px) {
   .mobile-layout.mobile-layout--side { --mobile-rail-width: 58px; }
-  .mobile-layout--side .mobile-layout__tabs .mobile-layout__tab { font-size: 9px; }
+  .mobile-layout--side .mobile-layout__tabs .mobile-layout__tab { font-size: 0.75rem; }
   .mobile-layout--side .mobile-layout__tabs .mobile-layout__tab-icon { width: 36px; }
 }
 

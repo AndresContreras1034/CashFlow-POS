@@ -40,6 +40,7 @@ import { MobileBackupCard } from './MobileBackupCard';
 import { NavModeSetting } from '../layout/NavModeSetting';
 import { playFeedback, primeFeedback } from '../../utils/actionFeedback';
 import { FeedbackSoundSetting } from '../layout/FeedbackSoundSetting';
+import { AccessibilitySettings } from '../layout/AccessibilitySettings';
 import { exportName, unusedName } from '../../utils/exportName';
 import { EmptyState } from '../ui/EmptyState';
 import { InformesTabs, parseInformesSection } from '../informes/InformesTabs';
@@ -830,6 +831,7 @@ export default function WorkerMobilePortal() {
           {isMobileApp() && <MobileBackupCard pendingSales={pending?.sales ?? 0} />}
           <NavModeSetting />
           <FeedbackSoundSetting />
+          <AccessibilitySettings />
           <section className="worker-portal-card worker-portal-transfer">
             <div className="worker-portal-section-heading">
               <h2>Copia de mis informes</h2>

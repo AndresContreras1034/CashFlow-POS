@@ -9,7 +9,7 @@
 
 .worker-portal-heading h1 {
   margin: 0 0 5px;
-  font-size: 22px;
+  font-size: 1.375rem;
 }
 
 .worker-portal-heading p {
@@ -86,7 +86,7 @@
 }
 
 .worker-portal-stats strong {
-  font-size: 23px;
+  font-size: 1.4375rem;
 }
 
 .worker-portal-stores-link {
@@ -110,7 +110,7 @@
 
 .worker-portal-stores-arrow {
   color: var(--accent);
-  font-size: 22px;
+  font-size: 1.375rem;
 }
 
 .worker-portal-stores-link:focus-visible {
@@ -127,7 +127,7 @@
 }
 
 .worker-portal-stores-heading h1 {
-  font-size: 25px;
+  font-size: 1.5625rem;
   letter-spacing: -.03em;
 }
 
@@ -273,7 +273,7 @@
   border-radius: 999px;
   background: var(--stock-ok-dim);
   color: var(--stock-ok);
-  font-size: 10px;
+  font-size: 0.75rem;
   font-weight: 650;
 }
 
@@ -387,7 +387,7 @@
 
 .worker-portal-eyebrow {
   color: var(--accent);
-  font-size: 10px;
+  font-size: 0.75rem;
   font-weight: 750;
   letter-spacing: .14em;
 }
@@ -430,7 +430,7 @@
   border: 3px solid rgba(255, 255, 255, .3);
   background: var(--bg-surface);
   box-shadow: 0 4px 12px rgba(0, 0, 0, .14);
-  font-size: 17px;
+  font-size: 1.0625rem;
 }
 
 .worker-portal-profile-info {
@@ -458,7 +458,7 @@
   border-radius: 999px;
   background: rgba(255, 255, 255, .1);
   color: rgba(255, 255, 255, .78);
-  font-size: 10px;
+  font-size: 0.75rem;
 }
 
 .worker-portal-id strong {
@@ -494,7 +494,7 @@
   border-radius: 12px;
   background: var(--accent-dim);
   color: var(--accent);
-  font-size: 22px;
+  font-size: 1.375rem;
   font-weight: 700;
 }
 
@@ -507,14 +507,14 @@
 .worker-portal-stats .worker-portal-stat-label {
   grid-column: 2;
   color: var(--text-secondary);
-  font-size: 10px;
+  font-size: 0.75rem;
   font-weight: 650;
   line-height: 1.2;
 }
 
 .worker-portal-stats strong {
   grid-column: 2;
-  font-size: 22px;
+  font-size: 1.375rem;
   line-height: 1.15;
   font-variant-numeric: tabular-nums;
 }
@@ -522,7 +522,7 @@
 .worker-portal-stats article small {
   grid-column: 2;
   color: var(--text-muted);
-  font-size: 9px;
+  font-size: 0.75rem;
   line-height: 1.2;
 }
 
@@ -598,14 +598,14 @@
 .worker-portal-quick-action small {
   overflow: hidden;
   color: var(--text-muted);
-  font-size: 9px;
+  font-size: 0.75rem;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .worker-portal-quick-arrow {
   color: var(--accent);
-  font-size: 17px;
+  font-size: 1.0625rem;
 }
 
 .worker-portal-stores-link {
@@ -648,7 +648,7 @@
   border-radius: 12px;
   background: var(--warning-dim);
   color: var(--warning);
-  font-size: 23px;
+  font-size: 1.4375rem;
 }
 
 .worker-portal-stores-arrow {
@@ -658,7 +658,7 @@
   place-items: center;
   border-radius: 50%;
   background: var(--accent-dim);
-  font-size: 23px;
+  font-size: 1.4375rem;
   line-height: 1;
 }
 
@@ -683,15 +683,15 @@
     width: 32px;
     height: 32px;
     border-radius: 10px;
-    font-size: 19px;
+    font-size: 1.1875rem;
   }
 
   .worker-portal-stats .worker-portal-stat-label {
-    font-size: 9px;
+    font-size: 0.75rem;
   }
 
   .worker-portal-stats article small {
-    font-size: 8px;
+    font-size: 0.75rem;
   }
 
   .worker-portal-quick-actions {
@@ -708,7 +708,7 @@
     width: 32px;
     height: 32px;
     border-radius: 10px;
-    font-size: 17px;
+    font-size: 1.0625rem;
   }
 }
 
@@ -740,7 +740,7 @@
 
 .worker-portal-store-overview-copy span {
   color: var(--text-muted);
-  font-size: 10px;
+  font-size: 0.75rem;
   text-align: left;
 }
 
@@ -817,7 +817,7 @@
 .worker-portal-route-stages summary > strong {
   flex: 0 0 auto;
   color: var(--accent);
-  font-size: 10px;
+  font-size: 0.75rem;
 }
 
 .worker-portal-route-stages[open] summary {
@@ -853,7 +853,7 @@
 
 .worker-portal-route-stages li strong {
   color: var(--accent);
-  font-size: 10px;
+  font-size: 0.75rem;
 }
 
 .worker-portal-route-stages li span {
@@ -866,7 +866,7 @@
 
 .worker-portal-route-stages li small {
   color: var(--text-muted);
-  font-size: 10px;
+  font-size: 0.75rem;
 }
 
 .worker-portal-route-stages li a {
@@ -887,7 +887,7 @@
   padding: 10px 14px;
   background: var(--bg-base);
   color: var(--text-muted);
-  font-size: 10px;
+  font-size: 0.75rem;
   line-height: 1.45;
 }
 
@@ -1221,8 +1221,8 @@
 
   .mobile-layout .worker-portal-page { gap: 12px; padding-top: 12px; padding-bottom: 16px; }
   .mobile-layout .worker-portal-page .m-hero { padding: 14px 16px; }
-  .mobile-layout .worker-portal-page .m-hero h1 { margin-bottom: 6px; font-size: 19px; }
-  .mobile-layout .worker-portal-page .m-hero-total { font-size: 28px; }
+  .mobile-layout .worker-portal-page .m-hero h1 { margin-bottom: 6px; font-size: 1.1875rem; }
+  .mobile-layout .worker-portal-page .m-hero-total { font-size: 1.75rem; }
   .mobile-layout .worker-portal-page .m-hero-actions { margin-top: 10px; }
   .mobile-layout .worker-portal-page .m-hero-actions a { min-height: 44px; }
 }
