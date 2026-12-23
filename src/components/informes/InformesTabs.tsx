@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom';
 
 export const INFORMES_SECTIONS = [
+  { key: 'resumen', label: 'Resumen' },
   { key: 'agenda', label: 'Agenda' },
   { key: 'hoy', label: 'Hoy' },
   { key: 'semana', label: 'Mi semana' },
@@ -18,7 +19,7 @@ export const sectionsForRole = (role?: 'seller' | 'deliverer') =>
 export const parseInformesSection = (value: string | null, role?: 'seller' | 'deliverer'): InformesSection => {
   const found = sectionsForRole(role).find(section => section.key === value)?.key;
   if (found) return found;
-  return role === 'deliverer' ? 'agenda' : 'hoy';
+  return role === 'deliverer' ? 'agenda' : 'resumen';
 };
 
 /** Secciones de «Informes»: pestañas subrayadas (no son la barra inferior). */
