@@ -8,3 +8,4 @@
 .fiados-badge--al_dia { background: var(--success-dim); color: var(--success); }
 .fiados-badge--vencido { background: var(--danger-dim); color: var(--danger); }
 .fiados-badge--pagado { background: var(--bg-hover); color: var(--text-secondary); }
+.fiados-search { width: 100%; min-height: 2.875rem; }

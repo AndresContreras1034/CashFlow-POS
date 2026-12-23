@@ -6,6 +6,7 @@ import { useSearchParams } from 'react-router-dom';
 import { errorMessage } from '../../utils/audit';
 import type { CreateSalePaymentDto, PaymentMethod, VariantWithProduct } from '../../types';
 import { findByBarcode, searchVariants, getVariant } from '../../services/inventory.service';
+import { SavedOnPhone } from '../../components/workers/SavedOnPhone';
 import { PRODUCTS_CHANGED, getPcDecimals } from '../../services/mobileApp.service';
 import { createSale } from '../../services/sales.service';
 import { printSaleTicket } from '../../services/billing.service';
@@ -779,6 +780,7 @@ export default function Sales() {
         {lastSaleId && (
           <div className="sales-success">
             Venta #{lastSaleId} registrada{lastSaleStoreName ? ` en ${lastSaleStoreName}` : ''}.
+            <SavedOnPhone />
           </div>
         )}
         <h1>¿A qué lugar vas a hacer la venta?</h1>
@@ -824,6 +826,7 @@ export default function Sales() {
       {lastSaleId && (
         <div className="sales-success">
           Venta #{lastSaleId} registrada correctamente{lastSaleStoreName ? ` en ${lastSaleStoreName}` : ''}.
+          {phone && <SavedOnPhone />}
           {printError && <div className="sales-print-error">{printError}</div>}
           {!isMobileApp() && <ActionButton
             className="btn"

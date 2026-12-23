@@ -1,0 +1,14 @@
+.inventory-notice {
+  margin: 0.5rem 0.75rem 0;
+  padding: 0.75rem 0.875rem;
+  border-radius: 0.75rem;
+  border: 1px solid #86efac;
+  background: #f0fdf4;
+  color: #14532d;
+  font-size: 0.9375rem;
+}
+.inventory-notice__title { margin: 0; font-weight: 700; }
+.inventory-notice__line { margin: 0.25rem 0 0; }
+.inventory-notice__list { margin: 0.5rem 0 0; padding-left: 1.125rem; max-height: 40vh; overflow-y: auto; }
+.inventory-notice__actions { display: flex; gap: 0.5rem; margin-top: 0.625rem; flex-wrap: wrap; }
+.inventory-notice__btn { min-height: 2.75rem; padding: 0 1rem; }

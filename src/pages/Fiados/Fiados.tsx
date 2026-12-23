@@ -15,6 +15,7 @@ import { formatMoney, minorToInput, parseMoneyInput } from '../../utils/format';
 import { colombiaDay } from '../../utils/liveDay';
 import { isMobileApp } from '../../utils/mobileMode';
 import { NO_FIADO_NOTICE } from '../../utils/pcCapabilities';
+import { matchesQuery } from '../../utils/storePicker';
 import { getWorkerProfile } from '../../utils/workerProfile';
 import '../../components/informes/informes.css';
 import './Fiados.css';
@@ -118,7 +119,9 @@ export function FiadosView({ rows, storeName, canPay, today, filter, onFilter, o
     balance: rows.reduce((sum, row) => sum + row.balance, 0),
     overdue: rows.filter(row => row.status === 'vencido').reduce((sum, row) => sum + row.balance, 0),
   }), [rows]);
-  const groups: StoreCredits[] = useMemo(() => groupCreditsByStore(filterCredits(rows, filter)), [rows, filter]);
+  const [search, setSearch] = useState('');
+  const allGroups: StoreCredits[] = useMemo(() => groupCreditsByStore(filterCredits(rows, filter)), [rows, filter]);
+  const groups = useMemo(() => allGroups.filter(group => matchesQuery(storeName(group.storeId), search)), [allGroups, search, storeName]);
   return (
     <div className="informes-stack fiados-page">
       <h1 className="fiados-title">Fiados</h1>
@@ -136,7 +139,23 @@ export function FiadosView({ rows, storeName, canPay, today, filter, onFilter, o
           >{item.label}</button>
         ))}
       </div>
-      {groups.length === 0 && (
+      {rows.length > 0 && (
+        <input
+          type="search"
+          className="form-input fiados-search"
+          placeholder="Buscar tienda"
+          aria-label="Buscar tienda"
+          value={search}
+          onChange={event => setSearch(event.target.value)}
+        />
+      )}
+      {search.trim() !== '' && allGroups.length > 0 && (
+        <p className="informes-hint" aria-live="polite">{groups.length} de {allGroups.length} tiendas</p>
+      )}
+      {groups.length === 0 && search.trim() !== '' && allGroups.length > 0 && (
+        <EmptyState icon="🔍" title="Ninguna tienda con esa búsqueda" hint="Revisa el nombre o borra la búsqueda." role="status" />
+      )}
+      {groups.length === 0 && (search.trim() === '' || allGroups.length === 0) && (
         <EmptyState icon="🧾" title="No hay fiados aquí" hint={rows.length === 0 ? 'Cuando vendas fiado, aparecerá en esta lista.' : 'Prueba con otro filtro.'} role="status" />
       )}
       {groups.map(group => (

@@ -92,7 +92,7 @@ export function relayAlerts(input: AlertInput): SyncAlert[] {
   }
   if (hasUnsent && !stopped && alerts.every(alert => alert.id === 'oversized')) {
     if (!online) {
-      alerts.push({ id: 'offline', tone: 'warn', action: null, text: `Sin internet. ${salesText(unsent)}; se enviarán solas cuando vuelva la señal.` });
+      alerts.push({ id: 'offline', tone: 'warn', action: null, text: `Sin internet. ${salesText(unsent)} en tu celular, aunque se apague; se enviarán solas cuando vuelva la señal.` });
     } else if (relay.transport !== 'drive' && (relay.lastError || relay.lastOkAt === null || now - relay.lastOkAt > 15 * 60_000)) {
       alerts.push({ id: 'pending', tone: 'warn', action: 'sync', text: `${salesText(unsent)} por enviar. Toca «Enviar ahora».` });
     }
