@@ -177,3 +177,28 @@ describe('capabilityRows', () => {
     expect(rows.find(r => r.key === 'returnAttribution')?.state).toBe('off');
   });
 });
+
+describe('ADM-11 · publicationInfo', () => {
+  const local = (iso: string) => {
+    const d = new Date(iso);
+    const p = (n: number) => String(n).padStart(2, '0');
+    return `${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+  };
+  it('«Publicado HH:MM:SS · seq N» con la hora local y deja «aplicado por» sin dato', () => {
+    const iso = '2026-12-23T16:00:15.000Z';
+    const info = buildSyncOverview(base({
+      drive: drive({ lastPublishAt: iso }),
+      inventory: { products: 3, generatedOn: null, skippedWithoutBarcode: 0, snapshotSeq: 42 },
+    })).publication;
+    expect(info.line).toBe(`Publicado ${local(iso)} · seq 42`);
+    expect(info.applied).toContain('sin dato');
+    expect(info.applied).not.toMatch(/\d\/\d/);
+  });
+  it('sin seq usa «—»; sin hora o con hora inválida no hay línea', () => {
+    const iso = '2026-12-23T16:00:15.000Z';
+    expect(buildSyncOverview(base({ drive: drive({ lastPublishAt: iso }) })).publication.line).toMatch(/ · seq —$/);
+    expect(buildSyncOverview(base({ drive: drive({ lastPublishAt: null }) })).publication.line).toBeNull();
+    expect(buildSyncOverview(base({ drive: drive({ lastPublishAt: 'no-es-fecha' }) })).publication.line).toBeNull();
+    expect(buildSyncOverview(base({ drive: null })).publication.line).toBeNull();
+  });
+});
