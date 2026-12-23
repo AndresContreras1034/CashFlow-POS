@@ -488,8 +488,28 @@ const SCHEMA_V11 = [
    END`,
 ];
 
+/**
+ * 12: escala (3 años ≈ 52.000 ventas por celular, ver AUDITORIA-ESCALA-CELULAR). SOLO índices: ningún dato ni columna cambia y
+ * los respaldos de V11 se restauran igual. `CREATE INDEX IF NOT EXISTS` es idempotente (una migración cortada se repite sin daño).
+ *  - `sales_store`: tienda + estado + fecha + total. Sirve al filtro por tiendas del Historial (cuenta y suma sin abrir el JSON),
+ *    a «devolución de una venta» (ventas de una tienda en 60 días) y a la deuda por tienda.
+ *  - `sales_credit`: índice PARCIAL con solo las ventas con fiado (≈ 10 %): la lista de fiados dejó de leer todas las ventas.
+ *    La consulta usa exactamente la misma expresión (`json_extract(data, '$.credit.amount') > 0`) para que SQLite lo elija.
+ */
+const SCHEMA_V12 = [
+  `CREATE INDEX IF NOT EXISTS sales_store ON sales (
+     json_extract(data, '$.store_id'),
+     json_extract(data, '$.status'),
+     json_extract(data, '$.created_at'),
+     json_extract(data, '$.total')
+   )`,
+  `CREATE INDEX IF NOT EXISTS sales_credit ON sales (
+     json_extract(data, '$.credit.amount')
+   ) WHERE json_extract(data, '$.credit.amount') > 0`,
+];
+
 export const MIGRATIONS: readonly (readonly string[])[] = [
-  SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5, SCHEMA_V6, SCHEMA_V7, SCHEMA_V8, SCHEMA_V9, SCHEMA_V10, SCHEMA_V11,
+  SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5, SCHEMA_V6, SCHEMA_V7, SCHEMA_V8, SCHEMA_V9, SCHEMA_V10, SCHEMA_V11, SCHEMA_V12,
 ];
 
 interface DeliveryRow {

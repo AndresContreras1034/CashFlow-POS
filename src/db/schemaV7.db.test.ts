@@ -370,7 +370,7 @@ describe('migración 7', () => {
 
     const db = await openMobileDb(sql, () => []);
     expect((await sql.select<{ user_version: number }[]>('PRAGMA user_version'))[0].user_version).toBe(MIGRATIONS.length);
-    expect(MIGRATIONS.length).toBe(11);
+    expect(MIGRATIONS.length).toBe(12);
     expect(await flat(sql)).toEqual([
       { barcode: 'A', stock: 10, base_barcode: null, units: null },
       { barcode: 'B', stock: 3, base_barcode: 'A', units: 6 },
