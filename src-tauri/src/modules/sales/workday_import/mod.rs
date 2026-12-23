@@ -1586,15 +1586,28 @@ async fn resolve_target(
     tx: &mut Transaction<'_, Postgres>,
     barcode: &str,
 ) -> Result<Target, ImportSaleError> {
-    let matches: Vec<i32> = sqlx::query_scalar(
-        "SELECT id
-         FROM product_variants
-         WHERE barcode = $1 OR sku = $1 OR id::TEXT = $1
-         ORDER BY id",
+    // INV-06: prioridad barcode, luego sku y, solo si ninguno coincide, el id de la
+    // variante. Un código numérico corto que casualmente es el id de OTRA variante
+    // ya no vuelve ambigua la venta. Dos variantes con el mismo barcode (o sku)
+    // siguen siendo ambiguas.
+    let mut matches: Vec<i32> = sqlx::query_scalar(
+        "SELECT id FROM product_variants WHERE barcode = $1 ORDER BY id",
     )
     .bind(barcode)
     .fetch_all(&mut **tx)
     .await?;
+    if matches.is_empty() {
+        matches = sqlx::query_scalar("SELECT id FROM product_variants WHERE sku = $1 ORDER BY id")
+            .bind(barcode)
+            .fetch_all(&mut **tx)
+            .await?;
+    }
+    if matches.is_empty() {
+        matches = sqlx::query_scalar("SELECT id FROM product_variants WHERE id::TEXT = $1 ORDER BY id")
+            .bind(barcode)
+            .fetch_all(&mut **tx)
+            .await?;
+    }
     match matches.as_slice() {
         [variant_id] => Ok(Target {
             variant_id: *variant_id,
