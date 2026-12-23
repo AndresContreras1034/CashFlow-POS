@@ -8,6 +8,8 @@ import type { RouteStore } from '../../utils/routeStores';
 import { pickStores } from '../../utils/storePicker';
 import { ActionButton } from '../ui/ActionButton';
 import { playFeedback } from '../../utils/actionFeedback';
+import { useStoreDebts } from '../../hooks/useStoreDebts';
+import { StoreDebtChip } from './StoreDebt';
 
 /** Con pocas tiendas se ven todas de un vistazo y el buscador sobra. */
 const SEARCH_FROM = 6;
@@ -21,6 +23,7 @@ interface Props {
 export function StorePicker({ stores, workerId, onSelect }: Props) {
   const [query, setQuery] = useState('');
   const [municipality, setMunicipality] = useState('');
+  const debts = useStoreDebts();
   const [visited, setVisited] = useState<ReadonlySet<string>>(new Set());
 
   useEffect(() => {
@@ -119,6 +122,7 @@ export function StorePicker({ stores, workerId, onSelect }: Props) {
             <button type="button" onClick={() => select(store.id)}>
               <strong>{store.name}</strong>
               {visited.has(store.id) && <em>Atendida</em>}
+              {debts.get(store.id) && <StoreDebtChip debt={debts.get(store.id)!} />}
               <span>{[store.address, store.municipality].filter(Boolean).join(' · ')}</span>
             </button>
           </li>
