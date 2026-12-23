@@ -3,6 +3,8 @@ import { TeamCards } from '../../components/workers/TeamCards';
 import { WORKDAYS_IMPORTED } from '../../services/autoImport';
 import { WorkdaySync } from '../../components/workers/WorkdaySync';
 import { PendingSales } from '../../components/workers/PendingSales';
+import { SaleEditsPanel } from '../../components/workers/SaleEditsPanel';
+import { countOpenSaleEdits } from '../../services/saleEdits.service';
 import { listPendingSales, type PendingSale } from '../../services/workdayImport.service';
 import { DailySales, type SalesView } from '../../components/workers/DailySales';
 import { WeeklyCloseTab } from '../../components/workers/WeeklyClose';
@@ -20,7 +22,7 @@ import { dayKey, EMPTY_SYNC_STATE, type SyncState } from '../../utils/workdaySyn
 import './Workers.css';
 
 const EMPTY_FORM = { id: '', name: '', role: '', is_active: true };
-type WorkersSection = 'sync' | 'pending' | 'team' | 'stores' | 'consolidated' | 'weekly' | 'payroll';
+type WorkersSection = 'sync' | 'pending' | 'saleEdits' | 'team' | 'stores' | 'consolidated' | 'weekly' | 'payroll';
 
 export default function Workers() {
   const [team, setTeam] = useState<FieldWorker[]>([]);
@@ -50,6 +52,9 @@ export default function Workers() {
     return () => unlisten?.();
   }, [scanDrive]);
   const [activeSection, setActiveSection] = useState<WorkersSection>('sync');
+  // Ediciones de ventas que esperan decisión del administrador (contador de la pestaña).
+  const [openEdits, setOpenEdits] = useState(0);
+  useEffect(() => { void countOpenSaleEdits().then(setOpenEdits).catch(() => undefined); }, [activeSection]);
   const [salesView, setSalesView] = useState<SalesView>({ date: null, workerId: null });
   const [storeFilter, setStoreFilter] = useState<StoreFilter>('all');
   const [form, setForm] = useState(EMPTY_FORM);
@@ -180,6 +185,14 @@ export default function Workers() {
         </button>
         <button
           type="button"
+          className={activeSection === 'saleEdits' ? 'workers-section-tab workers-section-tab--active' : 'workers-section-tab'}
+          aria-pressed={activeSection === 'saleEdits'}
+          onClick={() => setActiveSection('saleEdits')}
+        >
+          Ediciones de ventas{openEdits > 0 ? ` (${openEdits})` : ''}
+        </button>
+        <button
+          type="button"
           className={activeSection === 'team' ? 'workers-section-tab workers-section-tab--active' : 'workers-section-tab'}
           aria-pressed={activeSection === 'team'}
           onClick={() => setActiveSection('team')}
@@ -246,6 +259,8 @@ export default function Workers() {
       )}
 
       {activeSection === 'pending' && <PendingSales sales={pending} onReload={reload} />}
+
+      {activeSection === 'saleEdits' && <SaleEditsPanel onOpenChange={setOpenEdits} />}
 
       {activeSection === 'team' && (
         <section className="workers-team-section" aria-label="Directorio del equipo">

@@ -165,6 +165,10 @@ pub struct AgendaFile {
     /// Campo aditivo: sin decisiones no se escribe y el archivo queda igual que antes.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub return_validations: Vec<ReturnValidation>,
+    /// Qué pasó con las ediciones de ventas que envió este trabajador (paso P3).
+    /// Campo aditivo: sin ediciones no se escribe y el archivo queda igual que antes.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub sale_edit_decisions: Vec<SaleEditDecision>,
     /// Qué entiende este PC (`fiados`, `saleEdits`, …). Siempre se publica, también
     /// a trabajadores sin tareas: sin él, el celular lo da todo por apagado.
     pub capabilities: super::capabilities::Capabilities,
@@ -200,6 +204,22 @@ pub struct ReturnValidation {
     /// `import` = el PC rechazó el informe al recibir la jornada (H-10), `note` trae el motivo.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub origin: Option<String>,
+}
+
+/// Decisión del PC sobre una edición de venta (`saleEdits[].id` del celular).
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct SaleEditDecision {
+    pub edit_id: String,
+    /// `sales[].local_id` de la venta editada (la de ese mismo celular).
+    pub sale_local_id: i64,
+    pub revision: i32,
+    /// `applied` | `en_revision` | `orphan` | `rejected` | `superseded`.
+    pub status: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
+    /// Cuándo se decidió (o se recibió, si aún está pendiente); RFC 3339, UTC.
+    pub at: String,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -275,6 +295,7 @@ pub fn build_file(
         updated_at: updated_at.to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
         weeks,
         return_validations: Vec::new(),
+        sale_edit_decisions: Vec::new(),
         capabilities: super::capabilities::current(),
     }
 }

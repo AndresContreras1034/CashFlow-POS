@@ -13,8 +13,11 @@ use serde::Serialize;
 /// idempotente por `(device_id, creditSales.id)`. Verificado con
 /// `fiados_integration` y `workday_import_integration`.
 pub const CAP_FIADOS: u8 = 1;
-/// `saleEdits[]` + `saleEditDecisions[]` (paso P3). Apagada hasta entonces.
-pub const CAP_SALE_EDITS: u8 = 0;
+/// `saleEdits[]` + `saleEditDecisions[]` (paso P3): el PC importa las ediciones de ventas ya
+/// enviadas (idempotente por `(device_id, id)`, Δ de stock/fiado/pagos exacto, período liquidado →
+/// «en revisión», rechazo con motivo) y publica una decisión por edición en la agenda.
+/// Verificado con `sale_edit_integration`.
+pub const CAP_SALE_EDITS: u8 = 1;
 /// Atribución de devoluciones a una venta (paso P2): el PC enlaza el informe con la venta
 /// (`saleLocalId` → `imported_workday_sales`), aplica el tope por venta al validar, permite
 /// vincular a mano y publica `returnValidations` con `saleLocalId`/`link`/`moneyReturned`.
@@ -53,7 +56,7 @@ mod tests {
         let json = serde_json::to_string(&current()).unwrap();
         assert_eq!(
             json,
-            r#"{"fiados":1,"saleEdits":0,"returnAttribution":1,"regret":1}"#
+            r#"{"fiados":1,"saleEdits":1,"returnAttribution":1,"regret":1}"#
         );
     }
 }

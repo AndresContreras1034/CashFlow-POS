@@ -25,8 +25,12 @@ import {
 } from '../../utils/workdaySync';
 import type { WorkdayExport } from '../../types/workforce';
 import { RestockPanel } from './RestockPanel';
+import { saleEditCountsByExport } from '../../services/saleEdits.service';
+import type { ExportEditCounts } from '../../types/saleEdits';
+import { needsAttention } from '../../utils/saleEdits';
 import { buildRestockRows, summarizeRestock, type RestockRow, type RestockSummary } from '../../utils/restockOrder';
 import './WorkdaySync.css';
+import './SaleEditsPanel.css';
 
 const STATUS: Record<DayStatus, { label: string; mark: string }> = {
   on_time: { label: 'Recibida', mark: '✓' },
@@ -41,6 +45,24 @@ const PREVIEW_LABEL = { ready: 'Lista', duplicate: 'Ya estaba', invalid: 'Con er
 const shortDate = (date: string) => `${date.slice(8, 10)}/${date.slice(5, 7)}`;
 const weekday = (date: string) => new Intl.DateTimeFormat('es-CO', { weekday: 'short', timeZone: 'UTC' })
   .format(new Date(`${date}T12:00:00Z`));
+
+/** Marca de ediciones de ventas en una jornada recibida: aplicadas, en revisión, rechazadas. */
+function EditChips({ counts }: { counts?: ExportEditCounts }) {
+  if (!counts) return null;
+  const chips: { key: string; text: string; tone: string }[] = [];
+  if (counts.folded > 0) chips.push({ key: 'folded', text: `${counts.folded} editada${counts.folded === 1 ? '' : 's'} antes de enviar`, tone: '' });
+  if (counts.applied > 0) chips.push({ key: 'applied', text: `${counts.applied} edición${counts.applied === 1 ? '' : 'es'} aplicada${counts.applied === 1 ? '' : 's'}`, tone: 'ok' });
+  if (counts.en_revision + counts.orphan > 0) chips.push({ key: 'open', text: `${counts.en_revision + counts.orphan} en revisión`, tone: 'warn' });
+  if (counts.rejected > 0) chips.push({ key: 'rejected', text: `${counts.rejected} rechazada${counts.rejected === 1 ? '' : 's'}`, tone: 'bad' });
+  if (chips.length === 0) return null;
+  return (
+    <span className="sync-edits" title={needsAttention(counts) > 0 ? 'Hay ediciones que revisar en «Ediciones de ventas»' : undefined}>
+      {chips.map(chip => (
+        <span key={chip.key} className={`sync-edits__chip${chip.tone ? ` sync-edits__chip--${chip.tone}` : ''}`}>{chip.text}</span>
+      ))}
+    </span>
+  );
+}
 
 interface Props {
   workers: WorkerProfile[];
@@ -76,6 +98,13 @@ export function WorkdaySync({ workers, registeredIds, workdays, state, onReload,
   const [devicesVersion, setDevicesVersion] = useState(0);
   const [driveFiles, setDriveFiles] = useState<DriveFile[]>([]);
   const [inventory, setInventory] = useState<InventorySnapshot | null>(null);
+  // Ediciones de ventas por jornada: qué se editó, qué quedó en revisión o rechazado.
+  const [editCounts, setEditCounts] = useState<Map<string, ExportEditCounts>>(new Map());
+  useEffect(() => {
+    void saleEditCountsByExport()
+      .then(list => setEditCounts(new Map(list.map(item => [`${item.device_id}|${item.export_id}`, item]))))
+      .catch(() => undefined);
+  }, [workdays]);
   const loadInventory = useCallback(async () => {
     try {
       setInventory(await getInventorySnapshot());
@@ -479,7 +508,11 @@ export function WorkdaySync({ workers, registeredIds, workdays, state, onReload,
             {log.map(({ workday, receipt }) => (
               <li key={workday.shift.id}>
                 <span className="sync-pill sync-pill--ready">{shortDate(workdayDate(workday))}</span>
-                <div><strong>{workday.worker.name}</strong><small>Recibida el {receipt ? shortDate(receipt.receivedOn) : '—'}</small></div>
+                <div>
+                  <strong>{workday.worker.name}</strong>
+                  <small>Recibida el {receipt ? shortDate(receipt.receivedOn) : '—'}</small>
+                  <EditChips counts={editCounts.get(`${workday.source.device_id}|${workday.export_id}`)} />
+                </div>
                 <button type="button" className="workers-link-button" onClick={() => onOpenDay(workday.worker.id, workdayDate(workday))}>Ver día</button>
               </li>
             ))}

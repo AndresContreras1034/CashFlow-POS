@@ -22,6 +22,11 @@ export interface WorkdayImportReport {
   units_warnings?: UnitsWarning[];
   /** Productos de este archivo que quedaron con existencias negativas. */
   negative_stock: { barcode: string; name: string; stock: number }[];
+  /** Ediciones de ventas que traía la jornada. Ausente si no trajo ninguna. */
+  sale_edits?: {
+    received: number; applied: number; en_revision: number; rejected: number; orphan: number;
+    superseded: number; duplicates: number; folded: number; errors: [string, string][];
+  };
 }
 
 export interface PendingSale {
