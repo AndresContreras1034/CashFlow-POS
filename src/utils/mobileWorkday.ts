@@ -419,6 +419,11 @@ export interface InventorySnapshot {
   generated_at?: string;
   generated_on: string;
   applied_shift_ids: string[];
+  /**
+   * H-09: AAAA-MM-DD (Bogotá). El PC solo lista las jornadas de los últimos 120 días en `applied_shift_ids`; toda jornada
+   * recibida ANTES de esta fecha ya está aplicada. Falta en los PC anteriores (y si no es una fecha válida se ignora).
+   */
+  applied_before?: string;
   /** Jornadas recibidas con ventas fuera, y cuáles son. Los PC anteriores no lo envían. */
   partial_shift_ids?: string[];
   unapplied_sale_ids?: string[];
@@ -460,5 +465,9 @@ export function parseInventorySnapshot(value: unknown): InventorySnapshot {
       && typeof units === 'number' && Number.isInteger(units) && units >= 2 && units <= 100000;
     return valid ? { ...rest, base_barcode: base, units } : rest;
   });
-  return { ...snapshot, products } as InventorySnapshot;
+  // H-09 (aditivo): una marca de agua mal formada se descarta (como si el PC no la enviara) en vez de rechazar el inventario.
+  const { applied_before: appliedBefore, ...rest } = snapshot as InventorySnapshot;
+  const watermark = typeof appliedBefore === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(appliedBefore)
+    && !Number.isNaN(Date.parse(`${appliedBefore}T00:00:00Z`)) ? { applied_before: appliedBefore } : {};
+  return { ...rest, ...watermark, products } as InventorySnapshot;
 }
