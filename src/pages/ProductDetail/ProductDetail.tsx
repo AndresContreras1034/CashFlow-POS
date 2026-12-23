@@ -7,7 +7,10 @@ import { KardexTable } from '../../components/inventory/KardexTable';
 import { VariantForm } from '../../components/inventory/VariantForm';
 import { StockMoveForm } from '../../components/inventory/StockMoveForm';
 import { LabelPrintForm } from '../../components/inventory/LabelPrintForm';
-import { PresentationsPanel } from '../../components/inventory/PresentationsPanel';
+import { listPresentationsForVariants, savePresentation } from '../../services/presentations.service';
+import {
+  describeStock, groupByVariant, presentationChip, type PresentationSummary,
+} from '../../utils/presentations';
 import {
   ProductWithCategory,
   ProductVariant,
@@ -55,7 +58,8 @@ export const ProductDetail: React.FC = () => {
   const [kardexPage, setKardexPage] = useState(1);
   const [kardexTotalPages, setKardexTotalPages] = useState(1);
   const [toasts, setToasts] = useState<ToastData[]>([]);
-  const [activeTab, setActiveTab] = useState<'variants' | 'presentations' | 'kardex'>('variants');
+  const [activeTab, setActiveTab] = useState<'variants' | 'kardex'>('variants');
+  const [presentations, setPresentations] = useState<PresentationSummary[]>([]);
   const [showCreateVar, setShowCreateVar] = useState(false);
   const [editVariant, setEditVariant] = useState<ProductVariant | null>(null);
   const [labelVariant, setLabelVariant] = useState<ProductVariant | null>(null);
@@ -126,7 +130,20 @@ export const ProductDetail: React.FC = () => {
     await loadKardex(kardexPage);
   }, [loadKardex, kardexPage]);
 
-  const handleCreateVariant = async (dto: CreateVariantDto | UpdateVariantDto) => {
+  // Presentaciones activas de todas las variantes en UNA consulta (chips y «96 u · 8 cajas»).
+  const variantIdsKey = variants.map(v => v.id).join(',');
+  const loadPresentations = useCallback(async () => {
+    const ids = variantIdsKey ? variantIdsKey.split(',').map(Number) : [];
+    try {
+      setPresentations(await listPresentationsForVariants(ids));
+    } catch (error) {
+      addToast(`No se pudieron cargar las presentaciones: ${errorMessage(error)}`, 'error');
+    }
+  }, [variantIdsKey, addToast]);
+
+  useEffect(() => { void loadPresentations(); }, [loadPresentations]);
+
+  const handleCreateVariant = async (dto: CreateVariantDto | UpdateVariantDto, extras?: { packUnits?: number }) => {
     if (Number.isNaN(productId)) return;
     setSaving(true);
     try {
@@ -134,6 +151,23 @@ export const ProductDetail: React.FC = () => {
       setVariants(prev => [newVar, ...prev]);
       setShowCreateVar(false);
       addToast('Variante creada', 'success');
+      if (extras?.packUnits) {
+        // La variante ya existe: si la caja falla, no se pierde nada; se avisa y se agrega al editar.
+        try {
+          const saved = await savePresentation({
+            variant_id: newVar.id, name: `Caja ×${extras.packUnits}`, kind: 'caja', units: extras.packUnits,
+            price_rule: 'unidad', adjust_bps: 0, rounding_step: 1,
+            for_purchase: true, for_sale: true, ...actorField('performed_by'),
+          });
+          addToast(
+            saved.barcode ? `Caja ×${extras.packUnits} creada (código ${saved.barcode})` : `Caja ×${extras.packUnits} creada`,
+            'success',
+          );
+          await loadPresentations();
+        } catch (error) {
+          addToast(`La variante se creó, pero la caja no: ${errorMessage(error)}. Agrégala al editar la variante.`, 'error');
+        }
+      }
     } catch (error) {
       addToast(`No se pudo crear la variante: ${errorMessage(error)}`, 'error');
     } finally {
@@ -224,6 +258,7 @@ export const ProductDetail: React.FC = () => {
     ? { entry: 'Registrar entrada', out: 'Registrar salida', adjustment: 'Ajustar stock' }[stockModal.mode]
     : '';
 
+  const presentationsByVariant = groupByVariant(presentations);
   const totalStock = variants.reduce((s, v) => s + v.stock, 0);
   const activeVariants = variants.filter(v => v.is_active).length;
 
@@ -282,12 +317,6 @@ export const ProductDetail: React.FC = () => {
           onClick={() => setActiveTab('variants')}
         >
           Variantes <span className="tab-count">{variants.length}</span>
-        </button>
-        <button
-          className={`detail-tab ${activeTab === 'presentations' ? 'detail-tab--active' : ''}`}
-          onClick={() => setActiveTab('presentations')}
-        >
-          Presentaciones
         </button>
         <button
           className={`detail-tab ${activeTab === 'kardex' ? 'detail-tab--active' : ''}`}
@@ -351,6 +380,17 @@ export const ProductDetail: React.FC = () => {
                     </div>
                   </div>
 
+                  <div className="variant-pres">
+                    <span className="variant-pres-stock tabular">
+                      {describeStock(v.stock, presentationsByVariant.get(v.id) ?? []).short}
+                    </span>
+                    {(presentationsByVariant.get(v.id) ?? []).map(p => (
+                      <span key={p.id} className="variant-pres-chip" title={describeStock(v.stock, [p]).equivalents[0]}>
+                        {presentationChip(p)}
+                      </span>
+                    ))}
+                  </div>
+
                   {(v.sku || v.barcode) && (
                     <div className="variant-codes">
                       {v.sku && <span className="code-chip">SKU: {v.sku}</span>}
@@ -370,10 +410,6 @@ export const ProductDetail: React.FC = () => {
             </div>
           )}
         </div>
-      )}
-
-      {activeTab === 'presentations' && (
-        <PresentationsPanel productName={product.name} variants={variants} notify={addToast} />
       )}
 
       {activeTab === 'kardex' && (
@@ -425,6 +461,7 @@ export const ProductDetail: React.FC = () => {
             productId={productId}
             variant={editVariant}
             onSubmit={handleEditVariant}
+            onPresentationsChanged={() => void loadPresentations()}
             onCancel={() => setEditVariant(null)}
             loading={saving}
           />

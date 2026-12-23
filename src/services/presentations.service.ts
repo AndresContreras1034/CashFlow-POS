@@ -1,10 +1,14 @@
 import { invoke } from '@tauri-apps/api/core';
 import type {
-  Presentation, PresentationInput, PresentationPreview, PriceChange,
+  Presentation, PresentationInput, PresentationPreview, PresentationSummary, PriceChange,
 } from '../utils/presentations';
 
 export const listPresentations = (variantId: number): Promise<Presentation[]> =>
   invoke('list_presentations', { variantId });
+
+/** Una sola consulta para muchas variantes (tabla/tarjetas); lista vacía = sin consulta. */
+export const listPresentationsForVariants = (variantIds: number[]): Promise<PresentationSummary[]> =>
+  variantIds.length === 0 ? Promise.resolve([]) : invoke('list_presentations_for_variants', { variantIds });
 
 export const previewPresentation = (input: PresentationInput): Promise<PresentationPreview> =>
   invoke('preview_presentation', { input });
