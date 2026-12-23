@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { buildMobileWorkdays } from './mobileWorkday';
-import { departedStoreIds, type VisitTiming } from './visitLog';
+import { departedStoreIds, readVisits, setNoSaleReason, type VisitTiming } from './visitLog';
 
 const timing = (sent = false): VisitTiming => ({
   storeId: '7', arrivedAt: '2026-12-21T17:00:00.000Z', departedAt: '2026-12-21T17:20:00.000Z',
@@ -25,12 +25,43 @@ describe('salida de una tienda', () => {
   });
 });
 
-describe('departedStoreIds', () => {
-  it('cuenta las salidas de hoy aunque no hubo venta', () => {
+describe('motivo de sin venta tras «Ya salí»', () => {
+  const store = new Map<string, string>();
+  const stubStorage = () => {
+    store.clear();
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => store.get(key) ?? null,
+      setItem: (key: string, value: string) => { store.set(key, value); },
+      removeItem: (key: string) => { store.delete(key); },
+    });
+  };
+  const noSale = (sent = false): VisitTiming => ({
+    storeId: '7', arrivedAt: '2026-12-21T17:00:00.000Z', departedAt: '2026-12-21T17:20:00.000Z',
+    outcome: 'no_sale', noSaleReason: 'other', sent,
+  });
+  const seed = (visits: VisitTiming[]) => store.set('cashflow.mobile.visits', JSON.stringify(visits));
+  const now = new Date('2026-12-21T18:00:00Z');
+
+  it('cambia el motivo de una visita sin venta aún no enviada, y llega a la jornada', () => {
+    stubStorage(); seed([noSale()]);
+    expect(setNoSaleReason('7', '2026-12-21T17:00:00.000Z', 'closed', now)).toBe(true);
+    const [workday] = buildMobileWorkdays({
+      worker: { id: 'V001', name: 'Ana', role: 'Vendedor' }, sales: [], reports: [], stores: [], now, timings: readVisits(),
+    });
+    expect(workday.visits[0]).toMatchObject({ outcome: 'no_sale', no_sale_reason: 'closed' });
+  });
+  it('no toca una visita ya enviada, con venta o de otra llegada', () => {
+    stubStorage(); seed([noSale(true)]);
+    expect(setNoSaleReason('7', '2026-12-21T17:00:00.000Z', 'price', now)).toBe(false);
+    seed([{ ...noSale(), outcome: 'invoiced', noSaleReason: null }]);
+    expect(setNoSaleReason('7', '2026-12-21T17:00:00.000Z', 'price', now)).toBe(false);
+    seed([noSale()]);
+    expect(setNoSaleReason('7', '2026-12-21T09:00:00.000Z', 'price', now)).toBe(false);
+    expect(readVisits()[0].noSaleReason).toBe('other');
+  });
+  it('departedStoreIds cuenta las salidas de hoy aunque no hubo venta', () => {
     const day = (iso: string) => iso.slice(0, 10);
-    const noSale = { ...timing(), outcome: 'no_sale' as const, noSaleReason: 'other' as const };
-    const ids = departedStoreIds('2026-12-21', day, [noSale, { ...noSale, storeId: '8', arrivedAt: '2026-12-20T10:00:00.000Z' },
-      { ...noSale, storeId: '9', departedAt: null }]);
+    const ids = departedStoreIds('2026-12-21', day, [noSale(), { ...noSale(), storeId: '8', arrivedAt: '2026-12-20T10:00:00.000Z' }]);
     expect([...ids]).toEqual(['7']);
   });
 });
