@@ -491,6 +491,13 @@ export async function getPendingSummary(reports: WorkerStoreReport[]) {
   };
 }
 
+/** De estas ventas, las que ya se sellaron en una jornada (`sent_sales`). Una consulta por venta: el historial pagina de 20. */
+export async function sentSaleIds(ids: readonly number[]): Promise<Set<number>> {
+  const database = await db();
+  const flags = await Promise.all(ids.map(async id => [id, await database.wasSaleSent(id)] as const));
+  return new Set(flags.filter(([, sent]) => sent).map(([id]) => id));
+}
+
 export async function listWorkdayExports(query: { from?: string; page: number; pageSize: number }) {
   return (await db()).listExports(query);
 }

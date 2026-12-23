@@ -861,3 +861,14 @@
   padding: 0;
   justify-content: center;
 }
+
+.sales-history-sent {
+  display: inline-block;
+  margin-left: 0.4rem;
+  padding: 0.125rem 0.6rem;
+  border-radius: 999px;
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+.sales-history-sent--ok { background: #e1f4e6; color: #14532d; }
+.sales-history-sent--wait { background: #fff1d6; color: #5a3b00; }
