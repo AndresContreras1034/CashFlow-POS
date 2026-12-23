@@ -98,7 +98,7 @@ Es la tarea de todos los días. Está en **Trabajadores → Recepción de jornad
 Tabla: Indicadores de recepción
 | Indicador | Qué muestra |
 |---|---|
-| Al día | Porcentaje de jornadas recibidas sobre las esperadas |
+| Al día (últimos 10 días) | Porcentaje de jornadas recibidas sobre las esperadas en los últimos 10 días (sin contar hoy, domingos ni días marcados como no trabajados) |
 | Pendientes | Días sin archivo |
 | Llegaron tarde | Jornadas recibidas después del día siguiente a la venta |
 

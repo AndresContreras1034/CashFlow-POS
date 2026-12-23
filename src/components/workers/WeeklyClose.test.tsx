@@ -25,6 +25,12 @@ describe('pestaña Cierre semanal', () => {
     expect(html).toContain('Por vendedor');
   });
 
+  it('explica «Pendientes» y «Sin importar» (ADM-19)', () => {
+    const html = renderToString(<WeeklyCloseView close={close('2026-12-07', '2026-12-08')} scopeName="Todo el equipo" />);
+    expect(html).toContain('Jornadas que ya debían haber llegado y todavía no se importan');
+    expect(html).toContain('jornadas recibidas con ventas por resolver');
+  });
+
   it('muestra la caja de la semana por vendedor y avisa del faltante', () => {
     const cash = [{
       device_id: 'm1', shift_id: 's1', worker_id: 'w1', worker_name: 'Andrés', workday: '2026-12-08',
