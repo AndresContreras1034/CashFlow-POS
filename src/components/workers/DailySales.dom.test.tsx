@@ -10,6 +10,7 @@ vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn() }));
 vi.mock('@tauri-apps/plugin-dialog', () => ({ save: vi.fn() }));
 vi.mock('../../utils/sound', () => ({ playSound: vi.fn() }));
 vi.mock('../../context/AppContext', () => ({ useSettings: () => ({ settings: {} }) }));
+vi.mock('./WorkdayRouteSummary', () => ({ WorkdayRouteSummary: () => null }));
 vi.mock('../../services/purchases.service', () => ({ savePurchasePdf: vi.fn() }));
 vi.mock('../../services/fieldTeam.service', () => ({ listRouteStores: vi.fn().mockResolvedValue([]), loadWorkdayDay: vi.fn() }));
 vi.mock('../../services/workdayImport.service', () => ({ listWorkdayCash: vi.fn().mockResolvedValue([]) }));
@@ -51,5 +52,20 @@ describe('DailySales con el buscador de facturas (ADM-08)', () => {
     expect(hero()).toBe(before.hero);
     expect(screen.getByRole('region', { name: 'Caja del día' }).textContent).toBe(before.cash);
     within(document.querySelector('.sales-kpi--hero') as HTMLElement).getByText(/Fiado/);
+  });
+  it('la distancia aproximada queda tras «Ver detalle técnico» (ADM-20)', async () => {
+    vi.mocked(loadWorkdayDay).mockResolvedValue([day]);
+    render(
+      <DailySales
+        workers={MOCK_WORKER_PROFILES} workdays={[day]} state={{ ...EMPTY_SYNC_STATE, today: FIXTURE_TODAY }}
+        view={{ date: workdayDate(day), workerId: day.worker.id }} onViewChange={vi.fn()} onGoToReception={vi.fn()}
+      />,
+    );
+    await screen.findByText('Facturas');
+    const distance = screen.getByText(/Distancia aprox\./);
+    const details = distance.closest('details')!;
+    expect(details).not.toBeNull();
+    expect(details).not.toHaveAttribute('open');
+    expect(within(details).getByText('Ver detalle técnico')).toBeInTheDocument();
   });
 });

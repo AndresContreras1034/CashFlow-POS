@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { InvoiceBrowser } from './InvoiceBrowser';
+import { TechDetail } from '../ui/TechDetail';
 import { invoiceCustomerName } from '../../utils/invoiceSearch';
 import { fileName } from '../../utils/fileNames';
 import { useAction } from '../../hooks/useAction';
@@ -270,9 +271,11 @@ export function DailySales({ workers, workdays, state, view, onViewChange, onGoT
                     <dt>Entre una tienda y otra</dt><dd>{summary.avgBetweenMs === null ? '—' : formatDuration(summary.avgBetweenMs)}</dd>
                   </div>
                 )}
-                <div><dt>Distancia aprox.</dt><dd>{summary.distanceKm === null ? '—' : `${summary.distanceKm.toLocaleString('es-CO')} km`}</dd></div>
                 <div><dt>Ruta cumplida</dt><dd>{summary.route ? `${summary.route.visited} de ${summary.route.total}` : '—'}</dd></div>
               </dl>
+              <TechDetail>
+                <span>Distancia aprox.: {summary.distanceKm === null ? '—' : `${summary.distanceKm.toLocaleString('es-CO')} km`}</span>
+              </TechDetail>
               <WorkdayRouteSummary key={selected.shift.id} workday={selected} />
             </>
           )}
