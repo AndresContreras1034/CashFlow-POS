@@ -26,7 +26,7 @@
   margin: 0;
   padding-left: 18px;
   color: var(--text-secondary);
-  font-size: 13px;
+  font-size: 0.8125rem;
   line-height: 1.7;
   overflow-wrap: anywhere;
 }
@@ -47,7 +47,7 @@
   border-radius: var(--radius-sm);
   background: var(--danger-dim);
   color: var(--danger);
-  font-size: 13px;
+  font-size: 0.8125rem;
   overflow-wrap: anywhere;
 }
 
