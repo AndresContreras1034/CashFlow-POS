@@ -25,6 +25,10 @@ pub const IMPORT_HEADERS: [&str; 12] = [
     "Permitir stock negativo",
 ];
 
+/// Columna M (opcional al importar): casilla «Caja». Solo se lee si el encabezado de la
+/// columna 13 es exactamente este; un archivo viejo (sin ella) se importa igual.
+pub const CAJA_HEADER: &str = "Caja";
+
 const INFO_HEADERS: [&str; 5] = [
     "Estado del stock",
     "Margen",
@@ -33,9 +37,9 @@ const INFO_HEADERS: [&str; 5] = [
     "ID variante",
 ];
 
-const VARIANT_WIDTHS: [f64; 17] = [
-    30.0, 16.0, 18.0, 30.0, 16.0, 20.0, 12.0, 12.0, 10.0, 14.0, 34.0, 22.0, 16.0, 12.0, 16.0, 22.0,
-    12.0,
+const VARIANT_WIDTHS: [f64; 18] = [
+    30.0, 16.0, 18.0, 30.0, 16.0, 20.0, 12.0, 12.0, 10.0, 14.0, 34.0, 22.0, 8.0, 16.0, 12.0, 16.0,
+    22.0, 12.0,
 ];
 
 fn xl(error: XlsxError) -> AppError {
@@ -63,10 +67,15 @@ pub fn format_attributes(value: &JsonValue) -> String {
     }
 }
 
-fn stock_label(stock: i32, stock_min: i32) -> &'static str {
-    if stock <= 0 {
+/// Existencias en milésimas → número de Excel (hasta 3 decimales).
+fn units(stock_milli: i64) -> f64 {
+    stock_milli as f64 / 1000.0
+}
+
+fn stock_label(stock_milli: i64, stock_min: i32) -> &'static str {
+    if stock_milli <= 0 {
         "Agotado"
-    } else if stock <= stock_min {
+    } else if stock_milli <= i64::from(stock_min) * 1000 {
         "Bajo"
     } else {
         "Normal"
@@ -122,6 +131,7 @@ fn variants_sheet(
 
     let headers: Vec<&str> = IMPORT_HEADERS
         .iter()
+        .chain(std::iter::once(&CAJA_HEADER))
         .chain(INFO_HEADERS.iter())
         .copied()
         .collect();
@@ -138,38 +148,48 @@ fn variants_sheet(
         write_optional(&mut worksheet, row, 5, &variant.barcode)?;
         worksheet.write_number_with_format(row, 6, pesos(variant.price), &formats.money)?;
         worksheet.write_number_with_format(row, 7, pesos(variant.cost), &formats.money)?;
-        worksheet.write_number(row, 8, variant.stock as f64)?;
+        if variant.fractional {
+            worksheet.write_number(row, 8, units(variant.stock_milli))?;
+        } else {
+            worksheet.write_number(row, 8, variant.stock as f64)?;
+        }
         worksheet.write_number(row, 9, variant.stock_min as f64)?;
         worksheet.write_string(row, 10, format_attributes(&variant.attributes))?;
         worksheet.write_string(row, 11, if variant.allow_negative { "Sí" } else { "No" })?;
 
-        worksheet.write_string(row, 12, stock_label(variant.stock, variant.stock_min))?;
+        worksheet.write_string(row, 12, if variant.fractional { "Sí" } else { "No" })?;
+
+        worksheet.write_string(
+            row,
+            13,
+            stock_label(variant.stock_milli, variant.stock_min),
+        )?;
         if variant.price <= 0 {
-            worksheet.write_string(row, 13, "Sin precio")?;
+            worksheet.write_string(row, 14, "Sin precio")?;
         } else if variant.cost <= 0 {
-            worksheet.write_string(row, 13, "Sin costo")?;
+            worksheet.write_string(row, 14, "Sin costo")?;
         } else {
             let margin = (variant.price - variant.cost) as f64 / variant.price as f64;
-            worksheet.write_number_with_format(row, 13, margin, &formats.percent)?;
+            worksheet.write_number_with_format(row, 14, margin, &formats.percent)?;
         }
 
         if variant.cost > 0 {
-            let stock = variant.stock.max(0) as f64;
+            let stock = units(variant.stock_milli.max(0));
             worksheet.write_number_with_format(
                 row,
-                14,
+                15,
                 stock * pesos(variant.cost),
                 &formats.money,
             )?;
             worksheet.write_number_with_format(
                 row,
-                15,
+                16,
                 stock * pesos(variant.price),
                 &formats.money,
             )?;
         }
 
-        worksheet.write_number(row, 16, variant.variant_id as f64)?;
+        worksheet.write_number(row, 17, variant.variant_id as f64)?;
     }
 
     worksheet.set_freeze_panes(1, 0)?;
@@ -203,10 +223,14 @@ fn low_stock_sheet(rows: &[&ExportVariantRow], formats: &Formats) -> Result<Work
         worksheet.write_string(row, 1, format_attributes(&variant.attributes))?;
         write_optional(&mut worksheet, row, 2, &variant.sku)?;
         write_optional(&mut worksheet, row, 3, &variant.barcode)?;
-        worksheet.write_string(row, 4, stock_label(variant.stock, variant.stock_min))?;
-        worksheet.write_number(row, 5, variant.stock as f64)?;
+        worksheet.write_string(row, 4, stock_label(variant.stock_milli, variant.stock_min))?;
+        worksheet.write_number(row, 5, units(variant.stock_milli))?;
         worksheet.write_number(row, 6, variant.stock_min as f64)?;
-        worksheet.write_number(row, 7, (variant.stock_min - variant.stock).max(0) as f64)?;
+        worksheet.write_number(
+            row,
+            7,
+            units((i64::from(variant.stock_min) * 1000 - variant.stock_milli).max(0)),
+        )?;
     }
 
     worksheet.set_freeze_panes(1, 0)?;
@@ -322,11 +346,11 @@ fn build_workbook(
     let mut low_stock: Vec<&ExportVariantRow> = active
         .iter()
         .copied()
-        .filter(|row| row.stock <= row.stock_min)
+        .filter(|row| row.stock_milli <= i64::from(row.stock_min) * 1000)
         .collect();
     low_stock.sort_by(|left, right| {
-        left.stock
-            .cmp(&right.stock)
+        left.stock_milli
+            .cmp(&right.stock_milli)
             .then_with(|| left.product_name.cmp(&right.product_name))
     });
 
@@ -414,6 +438,12 @@ const TEMPLATE_INSTRUCTIONS: [(&str, &str, &str); 12] = [
     ("No", "Sí o No. Vacío equivale a No.", "No"),
 ];
 
+const CAJA_INSTRUCTION: (&str, &str, &str) = (
+    "No",
+    "Sí si la variante se vende en fracciones (½, ¼…): solo entonces el stock admite hasta 3 decimales. Vacío equivale a No. Esta columna es opcional.",
+    "No",
+);
+
 const TEMPLATE_NOTES: [&str; 4] = [
     "No agregues filas encima del encabezado de PRODUCTOS ni cambies el orden de las columnas.",
     "Si alguna fila tiene errores, no se importa nada hasta corregirlos.",
@@ -429,10 +459,13 @@ fn build_template(path: &str) -> Result<(), AppError> {
     let mut products = Worksheet::new();
     products.set_name("PRODUCTOS").map_err(xl)?;
     write_headers(&mut products, &IMPORT_HEADERS, &formats.header).map_err(xl)?;
+    products
+        .write_string_with_format(0, IMPORT_HEADERS.len() as u16, CAJA_HEADER, &formats.header)
+        .map_err(xl)?;
     products.set_column_format(4, &text).map_err(xl)?;
     products.set_column_format(5, &text).map_err(xl)?;
     products.set_freeze_panes(1, 0).map_err(xl)?;
-    for (column, width) in VARIANT_WIDTHS.iter().take(IMPORT_HEADERS.len()).enumerate() {
+    for (column, width) in VARIANT_WIDTHS.iter().take(IMPORT_HEADERS.len() + 1).enumerate() {
         products
             .set_column_width(column as u16, *width)
             .map_err(xl)?;
@@ -463,7 +496,21 @@ fn build_template(path: &str) -> Result<(), AppError> {
         instructions.write_string(row, 3, *example).map_err(xl)?;
     }
 
-    let notes_start = (IMPORT_HEADERS.len() + 3) as u32;
+    let caja_row = (IMPORT_HEADERS.len() + 1) as u32;
+    instructions
+        .write_string(caja_row, 0, CAJA_HEADER)
+        .map_err(xl)?;
+    instructions
+        .write_string(caja_row, 1, CAJA_INSTRUCTION.0)
+        .map_err(xl)?;
+    instructions
+        .write_string(caja_row, 2, CAJA_INSTRUCTION.1)
+        .map_err(xl)?;
+    instructions
+        .write_string(caja_row, 3, CAJA_INSTRUCTION.2)
+        .map_err(xl)?;
+
+    let notes_start = (IMPORT_HEADERS.len() + 4) as u32;
     instructions
         .write_string_with_format(notes_start - 1, 0, "Notas", &formats.header)
         .map_err(xl)?;
