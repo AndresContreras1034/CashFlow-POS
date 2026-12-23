@@ -188,6 +188,10 @@ pub struct ReturnValidation {
     /// Unidades aceptadas en total (rechazada = 0).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub accepted_qty: Option<i64>,
+    /// Aceptado exacto en milésimas; solo si alguna línea tiene fracción (aditivo: el campo
+    /// entero de arriba queda como piso).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub accepted_qty_milli: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub note: Option<String>,
     /// Cuándo decidió el administrador (RFC 3339, UTC).
@@ -250,6 +254,11 @@ pub struct ReturnValidationItem {
     pub name: String,
     pub quantity: i32,
     pub accepted_qty: i32,
+    /// Solo en líneas con fracción (declarado / aceptado exactos, en milésimas).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub quantity_milli: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub accepted_qty_milli: Option<i64>,
 }
 
 /// Id estable de una entrega: la misma venta en el mismo día da siempre el mismo UUID
