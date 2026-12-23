@@ -34,6 +34,7 @@ const Workers = React.lazy(() => import('../pages/Workers/Workers'));
 const Settings = React.lazy(() =>
   import('../pages/Settings/Settings').then(module => ({ default: module.Settings })),
 );
+const Fiados = React.lazy(() => import('../pages/Fiados/Fiados'));
 const Cash = React.lazy(() => import('../pages/Cash/Cash'));
 const Sales = React.lazy(() => import('../pages/Sales/Sales'));
 const SalesHistory = React.lazy(() => import('../pages/SalesHistory/SalesHistory'));
@@ -96,6 +97,9 @@ export const AppRouter: React.FC = () => (
 
             {/* Deudas */}
             <Route path="/debts" element={<RequireRole role={ROUTE_ROLES['/debts']}><Debts /></RequireRole>} />
+
+            {/* Fiados del celular (separado de Deudas) */}
+            <Route path="/fiados" element={<Fiados />} />
 
             {/* Proveedores */}
             <Route path="/suppliers" element={<RequireRole role={ROUTE_ROLES['/suppliers']}><Suppliers /></RequireRole>} />
