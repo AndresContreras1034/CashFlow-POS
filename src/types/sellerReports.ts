@@ -1,6 +1,11 @@
-import type { ReturnReason } from './returns';
+import type { ReturnReason, SellerReportReason } from './returns';
 
 export type SellerReportStatus = 'pendiente' | 'atendido' | 'descartado';
+
+export type SellerReportKind = 'return' | 'regret';
+
+/** Enlace del informe con una venta del PC: sin venta, esperándola, vinculada o que no cuadra. */
+export type SaleLink = 'none' | 'pending' | 'linked' | 'mismatch';
 
 export type ValidationStatus = 'por_validar' | 'accepted' | 'rejected' | 'adjusted' | 'legacy';
 
@@ -15,6 +20,8 @@ export interface SellerReportItem {
   variant_id?: number | null;
   variant_name?: string | null;
   units_per?: number | null;
+  /** Unidades vendidas de este producto en la venta vinculada; `null` = sin venta vinculada. */
+  sold_qty?: number | null;
 }
 
 export interface SellerReport {
@@ -28,7 +35,7 @@ export interface SellerReport {
   customer_id: number | null;
   report_date: string;
   reported_at: string;
-  reason_code: ReturnReason;
+  reason_code: SellerReportReason;
   note: string | null;
   status: SellerReportStatus;
   sale_return_id: number | null;
@@ -41,6 +48,21 @@ export interface SellerReport {
   validation_note: string | null;
   /** El stock ya volvió al inventario del PC por esta validación. */
   stock_applied: boolean;
+  kind: SellerReportKind;
+  /** Venta del PC a la que está atribuido (solo vale con `sale_link = 'linked'`). */
+  sale_id: number | null;
+  /** Factura de esa venta en el PC. */
+  sale_number: string | null;
+  /** Lo que declaró el celular: número local, factura, hora y total de la venta de origen. */
+  sale_local_id: number | null;
+  sale_invoice: string | null;
+  sale_created_at: string | null;
+  sale_total: number | null;
+  sale_link: SaleLink;
+  linked_by: string | null;
+  linked_at: string | null;
+  /** Ya existe la devolución de dinero hecha desde este informe. */
+  money_returned: boolean;
   items: SellerReportItem[];
 }
 
@@ -51,6 +73,10 @@ export interface SellerReportFilter {
   store?: string;
   date_from?: string;
   date_to?: string;
+  kind?: SellerReportKind;
+  sale_link?: SaleLink;
+  sale_id?: number;
+  product?: string;
   page?: number;
   page_size?: number;
 }
@@ -96,6 +122,20 @@ export interface ValidateSellerReportInput {
   items?: { item_id: number; accepted_qty: number }[];
   note?: string;
   performed_by?: string;
+  /** «Aceptar sin venta»: exige nota; no levanta el tope por venta. */
+  accept_without_sale?: boolean;
+}
+
+/** Venta que se puede vincular a un informe. */
+export interface CandidateSale {
+  id: number;
+  invoice: string | null;
+  local_id: number | null;
+  created_at: string;
+  total: number;
+  customer_id: number | null;
+  customer_name: string | null;
+  same_customer: boolean;
 }
 
 export interface ReturnsSummaryRow {

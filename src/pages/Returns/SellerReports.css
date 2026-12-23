@@ -36,3 +36,10 @@
 .returns-summary-bar { display: flex; height: 8px; border-radius: 4px; overflow: hidden; background: var(--border); min-width: 90px; }
 .returns-summary-bar span:nth-child(1) { background: var(--success-fg); }
 .returns-summary-bar span:nth-child(2) { background: var(--warning-fg, #c90); }
+
+.seller-reports-link { font-size: var(--text-xs); font-weight: 700; }
+.seller-reports-link--linked { color: var(--success-fg); }
+.seller-reports-link--pending { color: var(--text-secondary); }
+.seller-reports-link--mismatch { color: var(--danger-fg); }
+.seller-reports-link--none { color: var(--text-secondary); }
+.seller-reports-confirm { display: block; font-size: var(--text-md); }

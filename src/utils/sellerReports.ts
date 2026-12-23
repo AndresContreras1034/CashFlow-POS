@@ -1,5 +1,6 @@
 import type {
   ReturnSuggestion,
+  SaleLink,
   ReturnsSummaryRow,
   SellerReport,
   SellerReportStatus,
@@ -52,11 +53,51 @@ export function buildSuggestion(report: SellerReport): ReturnSuggestion {
     workerName: report.worker_name,
     storeName: report.store_name,
     customer: report.customer_id ? { id: report.customer_id, name: report.store_name } : null,
-    reason: report.reason_code,
-    note: report.note ?? '',
+    // `regret` no es un motivo de devolución de dinero: se registra como «otro» con su nota.
+    reason: report.reason_code === 'regret' ? 'other' : report.reason_code,
+    note: report.reason_code === 'regret'
+      ? `Se arrepintió${report.note ? `: ${report.note}` : ''}`
+      : report.note ?? '',
     items: report.items.map(item => ({ name: item.name, quantity: item.quantity })),
   };
 }
+
+export const SALE_LINK_LABELS: Record<SaleLink, string> = {
+  none: 'Sin venta',
+  pending: 'Venta pendiente',
+  linked: 'Vinculada',
+  mismatch: 'No coincide',
+};
+
+export const KIND_LABELS = { return: 'Devolución', regret: 'Arrepentimiento' } as const;
+
+/** La venta atribuida, para mostrarla en listados: factura del PC, o la que declaró el celular. */
+export function saleLabel(
+  report: Pick<SellerReport, 'sale_link' | 'sale_id' | 'sale_number' | 'sale_invoice' | 'sale_local_id'>,
+): string {
+  if (report.sale_link === 'linked' && report.sale_id != null) {
+    return report.sale_number ?? `Venta #${report.sale_id}`;
+  }
+  if (report.sale_invoice) return report.sale_invoice;
+  return report.sale_local_id != null ? `Venta local ${report.sale_local_id}` : '—';
+}
+
+/**
+ * El vendedor declaró una venta y esa venta no está vinculada: para aceptar mercancía hay que
+ * vincularla o confirmar «Aceptar sin venta» con una nota.
+ */
+export const needsSaleConfirmation = (
+  report: Pick<SellerReport, 'sale_local_id' | 'sale_link'>,
+): boolean => report.sale_local_id != null && report.sale_link !== 'linked';
+
+/** Se puede registrar la devolución de dinero: validada, con venta vinculada y sin otra hecha. */
+export const canReturnMoney = (
+  report: Pick<SellerReport, 'validation_status' | 'sale_link' | 'money_returned' | 'items'>,
+): boolean =>
+  (report.validation_status === 'accepted' || report.validation_status === 'adjusted') &&
+  report.sale_link === 'linked' &&
+  !report.money_returned &&
+  report.items.some(item => (item.accepted_qty ?? 0) > 0);
 
 export const VALIDATION_LABELS: Record<ValidationStatus, string> = {
   por_validar: 'Por validar',

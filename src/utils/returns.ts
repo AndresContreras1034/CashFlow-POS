@@ -1,4 +1,10 @@
-import type { ReturnDestination, ReturnReason, ReturnStatus, SaleReturn } from '../types/returns';
+import type {
+  ReturnDestination,
+  ReturnReason,
+  ReturnStatus,
+  SaleReturn,
+  SellerReportReason,
+} from '../types/returns';
 import { toCsv, formatCsvAmount, type CsvCell } from './csv';
 
 export const REASON_LABELS: Record<ReturnReason, string> = {
@@ -8,6 +14,16 @@ export const REASON_LABELS: Record<ReturnReason, string> = {
   store_closed: 'Tienda cerrada',
   other: 'Otro',
 };
+
+/** Motivos de los informes del vendedor: los de una devolución más el arrepentimiento. */
+export const SELLER_REASON_LABELS: Record<SellerReportReason, string> = {
+  ...REASON_LABELS,
+  regret: 'Se arrepintió',
+};
+
+/** Etiqueta de un motivo de informe (tolera códigos que este PC aún no conoce). */
+export const sellerReasonLabel = (code: string): string =>
+  (SELLER_REASON_LABELS as Record<string, string>)[code] ?? code;
 
 export const REASON_CODES = Object.keys(REASON_LABELS) as ReturnReason[];
 

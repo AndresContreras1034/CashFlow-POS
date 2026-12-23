@@ -1,4 +1,9 @@
 export type ReturnReason = 'damaged' | 'expired' | 'order_error' | 'store_closed' | 'other';
+/**
+ * Motivo de un informe del vendedor: los de una devolución más `regret` («se arrepintió»).
+ * `regret` NO existe como motivo de `sale_returns` (la devolución de dinero lo registra como «otro»).
+ */
+export type SellerReportReason = ReturnReason | 'regret';
 export type ReturnDestination = 'restock' | 'waste';
 export type ReturnStatus = 'confirmed' | 'voided';
 

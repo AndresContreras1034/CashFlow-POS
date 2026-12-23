@@ -631,6 +631,9 @@ async fn process_workday(
         }
     }
 
+    // Informes que esperaban su venta (de esta o de una jornada anterior): ya puede enlazarse.
+    crate::modules::seller_reports::link::link_pending(&mut tx, Some(&device_id)).await?;
+
     report.negative_stock = sqlx::query_as(
         "SELECT DISTINCT btrim(COALESCE(v.barcode, '')) AS barcode, p.name, v.stock
          FROM sale_items i

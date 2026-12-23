@@ -13,8 +13,12 @@ use crate::modules::audit::{
 };
 use crate::modules::auth::session;
 
+use super::link;
+
 const STATUSES: [&str; 3] = ["pendiente", "atendido", "descartado"];
 const VALIDATIONS: [&str; 5] = ["por_validar", "accepted", "rejected", "adjusted", "legacy"];
+const KINDS: [&str; 2] = ["return", "regret"];
+const LINKS: [&str; 4] = ["none", "pending", "linked", "mismatch"];
 const MAX_PAGE_SIZE: i64 = 100;
 
 #[derive(Debug, Default, Deserialize)]
@@ -27,6 +31,14 @@ pub struct ReportFilter {
     pub store: Option<String>,
     pub date_from: Option<NaiveDate>,
     pub date_to: Option<NaiveDate>,
+    /// `return` o `regret`.
+    pub kind: Option<String>,
+    /// `none`, `pending`, `linked` o `mismatch`.
+    pub sale_link: Option<String>,
+    /// Solo los informes atribuidos (vinculados) a esta venta del PC.
+    pub sale_id: Option<i32>,
+    /// Texto contenido en el nombre de un producto del informe.
+    pub product: Option<String>,
     pub page: Option<i64>,
     pub page_size: Option<i64>,
 }
@@ -49,6 +61,9 @@ pub struct ReportItem {
     /// Unidades base por cada unidad declarada (presentaciones).
     #[serde(default)]
     pub units_per: Option<i32>,
+    /// Unidades vendidas de este producto en la venta vinculada (`None` = sin venta vinculada).
+    #[serde(default)]
+    pub sold_qty: Option<i32>,
 }
 
 #[derive(Debug, Serialize, sqlx::FromRow)]
@@ -77,6 +92,23 @@ pub struct SellerReport {
     pub validation_note: Option<String>,
     /// El stock ya volvió al inventario del PC por esta validación.
     pub stock_applied: bool,
+    /// `return` (devolución de mercancía) o `regret` (el comprador se arrepintió).
+    pub kind: String,
+    /// Venta del PC a la que está atribuido (informativo salvo con `sale_link = 'linked'`).
+    pub sale_id: Option<i32>,
+    /// Número de factura de esa venta en el PC.
+    pub sale_number: Option<String>,
+    /// Lo que declaró el celular de la venta de origen.
+    pub sale_local_id: Option<i64>,
+    pub sale_invoice: Option<String>,
+    pub sale_created_at: Option<DateTime<Utc>>,
+    pub sale_total: Option<i64>,
+    /// `none` | `pending` | `linked` | `mismatch`.
+    pub sale_link: String,
+    pub linked_by: Option<String>,
+    pub linked_at: Option<DateTime<Utc>>,
+    /// Ya existe una devolución de dinero (`sale_returns`) hecha desde este informe.
+    pub money_returned: bool,
     pub items: Json<Vec<ReportItem>>,
 }
 
@@ -126,9 +158,12 @@ const SELECT: &str = "SELECT r.id, r.report_id::text AS report_id, r.worker_id, 
         r.report_date, r.reported_at, r.reason_code, r.note, r.status, r.sale_return_id,
         r.handled_by, r.handled_at, r.handled_note,
         r.validation_status, r.validated_by, r.validated_at, r.validation_note, r.stock_applied,
+        r.kind, r.sale_id, (SELECT i.source_invoice FROM imported_workday_sales i WHERE i.sale_id = r.sale_id LIMIT 1) AS sale_number,
+        r.sale_local_id, r.sale_invoice, r.sale_created_at, r.sale_total,
+        r.sale_link, r.linked_by, r.linked_at, (r.sale_return_id IS NOT NULL) AS money_returned,
         COALESCE((SELECT jsonb_agg(jsonb_build_object(
                     'id', i.id, 'product_id', i.product_id, 'name', i.name, 'quantity', i.quantity,
-                    'accepted_qty', i.accepted_qty, 'variant_id', i.variant_id, 'units_per', i.units_per,
+                    'accepted_qty', i.accepted_qty, 'variant_id', i.variant_id, 'units_per', i.units_per, 'sold_qty', i.sold_qty,
                     'variant_name', (SELECT p.name FROM product_variants v
                                      JOIN products p ON p.id = v.product_id WHERE v.id = i.variant_id))
                   ORDER BY i.id)
@@ -160,15 +195,40 @@ pub async fn list(pool: &PgPool, filter: ReportFilter) -> Result<ReportList, App
             ));
         }
     }
+    let kind = filter.kind.filter(|s| !s.is_empty());
+    if kind.as_deref().is_some_and(|k| !KINDS.contains(&k)) {
+        return Err(AppError::validation("Tipo de informe no válido"));
+    }
+    let sale_link = filter.sale_link.filter(|s| !s.is_empty());
+    if sale_link.as_deref().is_some_and(|l| !LINKS.contains(&l)) {
+        return Err(AppError::validation("Estado de vinculación no válido"));
+    }
+    let product = filter
+        .product
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty());
     let page_size = filter.page_size.unwrap_or(20).clamp(1, MAX_PAGE_SIZE);
     let page = filter.page.unwrap_or(1).max(1);
+    // Al abrir la bandeja se reintenta enlazar los informes que esperaban su venta.
+    if let Ok(mut conn) = pool.acquire().await {
+        if let Err(error) = link::link_pending(&mut conn, None).await {
+            tracing::warn!(%error, "No se pudo reintentar la vinculación de informes");
+        }
+    }
 
     const WHERE: &str = " WHERE ($1::text IS NULL OR r.status = $1)
           AND ($2::text IS NULL OR r.worker_id = $2)
           AND ($3::text IS NULL OR r.store_name ILIKE '%' || replace(replace(replace($3, '\\', '\\\\'), '%', '\\%'), '_', '\\_') || '%')
           AND ($4::date IS NULL OR r.report_date >= $4)
           AND ($5::date IS NULL OR r.report_date <= $5)
-          AND ($6::text IS NULL OR r.validation_status = $6)";
+          AND ($6::text IS NULL OR r.validation_status = $6)
+          AND ($7::text IS NULL OR r.kind = $7)
+          AND ($8::text IS NULL OR r.sale_link = $8)
+          AND ($9::int IS NULL OR (r.sale_id = $9 AND r.sale_link = 'linked'))
+          AND ($10::text IS NULL OR EXISTS (
+                SELECT 1 FROM seller_return_report_items pi
+                 WHERE pi.report_pk = r.id
+                   AND pi.name ILIKE '%' || replace(replace(replace($10, '\\', '\\\\'), '%', '\\%'), '_', '\\_') || '%'))";
     let total: i64 = sqlx::query_scalar(&format!(
         "SELECT COUNT(*) FROM seller_return_reports r{WHERE}"
     ))
@@ -178,11 +238,15 @@ pub async fn list(pool: &PgPool, filter: ReportFilter) -> Result<ReportList, App
     .bind(filter.date_from)
     .bind(filter.date_to)
     .bind(&validation)
+    .bind(&kind)
+    .bind(&sale_link)
+    .bind(filter.sale_id)
+    .bind(&product)
     .fetch_one(pool)
     .await?;
     let data: Vec<SellerReport> = sqlx::query_as(&format!(
         "{SELECT}{WHERE} ORDER BY (r.validation_status = 'por_validar') DESC, (r.status = 'pendiente') DESC, r.report_date DESC, r.id DESC
-         LIMIT $7 OFFSET $8"
+         LIMIT $11 OFFSET $12"
     ))
     .bind(&status)
     .bind(&worker)
@@ -190,6 +254,10 @@ pub async fn list(pool: &PgPool, filter: ReportFilter) -> Result<ReportList, App
     .bind(filter.date_from)
     .bind(filter.date_to)
     .bind(&validation)
+    .bind(&kind)
+    .bind(&sale_link)
+    .bind(filter.sale_id)
+    .bind(&product)
     .bind(page_size)
     .bind((page - 1) * page_size)
     .fetch_all(pool)
@@ -351,4 +419,14 @@ pub async fn resolve(pool: &PgPool, id: i64, dto: ResolveDto) -> Result<SellerRe
         .fetch_one(pool)
         .await?;
     Ok(report)
+}
+
+/// Informes (de dinero o de stock) atribuidos a una venta del PC: para el detalle de la venta.
+pub async fn list_for_sale(pool: &PgPool, sale_id: i32) -> Result<Vec<SellerReport>, AppError> {
+    Ok(sqlx::query_as(&format!(
+        "{SELECT} WHERE r.sale_id = $1 AND r.sale_link = 'linked' ORDER BY r.report_date DESC, r.id DESC"
+    ))
+    .bind(sale_id)
+    .fetch_all(pool)
+    .await?)
 }

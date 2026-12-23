@@ -4,13 +4,13 @@ Todo es **aditivo**: ningún campo existente cambia ni se vuelve obligatorio. `s
 de la jornada cubre todo el `payload`. Importes en **centésimas** (enteros), sin IVA (el servidor calcula el IVA
 incluido; el `tax` del archivo es informativo). Complementa a `CONTRATO-DEVOLUCIONES-FIADO.md` (no lo edita).
 
-Estado de implementación en el PC (rama `feat/pc-p0`, migraciones **076** y **077**):
+Estado de implementación en el PC (ramas `feat/pc-p0` y `feat/pc-p2`, migraciones **076** y **077**):
 
 | Parte | Estado en el PC | Capacidad |
 |---|---|---|
 | Fiados / venta mixta (`creditSales`) | **Implementado** (072 + importador) | `fiados` = **1** |
 | `local_id`, `payments[].declared`, pago sin método (§1, §2) | **Guardado** (P0) | — (el PC viejo los ignora sin error) |
-| Informes `regret` y atribución a venta (§4) | **Guardado** (P0): se acepta y se almacena; el enlace con la venta, el tope por venta y la bandeja son P2 | `regret` = 0, `returnAttribution` = 0 |
+| Informes `regret` y atribución a venta (§4) | **Implementado** (P0 guarda; P2 vincula, aplica el tope por venta, devuelve `returnValidations` extendido y rechazos de importación, bandeja y «Vincular a venta…») | `regret` = **1**, `returnAttribution` = **1** |
 | Ediciones de ventas (`saleEdits`, §5) | **Solo diseño** (P3); la tabla `mobile_sale_edits` ya existe, vacía | `saleEdits` = 0 |
 
 ## 0. Capacidades: qué entiende el PC (PC → celular)
@@ -25,7 +25,7 @@ tareas ni entregas), junto a `version`, `workerId`, `role`, `updatedAt` y `weeks
   "role": "seller",
   "updatedAt": "2026-12-23T08:00:00Z",
   "weeks": { "1": [], "2": [], "3": [], "4": [], "5": [], "6": [], "7": [] },
-  "capabilities": { "fiados": 1, "saleEdits": 0, "returnAttribution": 0, "regret": 0 }
+  "capabilities": { "fiados": 1, "saleEdits": 0, "returnAttribution": 1, "regret": 1 }
 }
 ```
 
@@ -33,8 +33,8 @@ tareas ni entregas), junto a `version`, `workerId`, `role`, `updatedAt` y `weeks
   claves que no conoce (se pueden añadir capacidades sin romper celulares viejos). Formato completo y comportamiento
   del celular: `docs/CONTRATO-CAPACIDADES.md` del celular.
 - Fuente única en el PC: `src-tauri/src/modules/agenda/capabilities.rs`. **Una constante por capacidad**
-  (`CAP_FIADOS`, `CAP_SALE_EDITS`, `CAP_RETURN_ATTRIBUTION`, `CAP_REGRET`) y una función `current()`. Quien termine
-  P2 pone `CAP_RETURN_ATTRIBUTION` y `CAP_REGRET` en 1; quien termine P3, `CAP_SALE_EDITS`. **Solo se pone en 1 cuando el
+  (`CAP_FIADOS`, `CAP_SALE_EDITS`, `CAP_RETURN_ATTRIBUTION`, `CAP_REGRET`) y una función `current()`. P2 dejó
+  `CAP_RETURN_ATTRIBUTION` y `CAP_REGRET` en 1; quien termine P3 pone `CAP_SALE_EDITS` en 1. **Solo se pone en 1 cuando el
   PC ya cumple lo que promete** (tabla de la sección anterior y `CONTRATO-CAPACIDADES.md`).
 - La capacidad va solo en la agenda (el medio que el celular ya lee por Drive y por relé); no se duplica en la
   configuración `Configuracion_*.json`.
@@ -134,7 +134,7 @@ Jornada vieja: sin `local_id`, con `{"method":"cash","amount":…}` → se impor
 | móvil→PC | `sales[]` | `edit{…}` | ignorado (P3) |
 | móvil→PC | raíz | `saleEdits[]` | ignorado (P3) |
 | PC→móvil | `agenda.json` | `capabilities` | **publicado** (§0) |
-| PC→móvil | `agenda.json.returnValidations[]` | `saleLocalId`, `link`, `moneyReturned` | pendiente (P2) |
+| PC→móvil | `agenda.json.returnValidations[]` | `saleLocalId`, `link`, `moneyReturned`, `origin` | **publicado** (P2, §4.1) |
 | PC→móvil | `agenda.json` | `saleEditDecisions[]` | pendiente (P3) |
 
 ## 4. Devoluciones atribuidas a una venta y arrepentimiento (celular → PC)
@@ -164,11 +164,69 @@ Jornada vieja: sin `local_id`, con `{"method":"cash","amount":…}` → se impor
   `saleCreatedAt` (RFC 3339), `saleTotal` (≥ 0) son para mostrar y comprobar coherencia. Ausente = «Sin venta registrada».
 - **Tolerante**: cualquiera de esos campos mal formado se ignora; nunca rechaza el informe ni la jornada.
 - Qué guarda el PC (077): `seller_return_reports.kind`, `sale_local_id`, `sale_invoice`, `sale_created_at`, `sale_total`
-  y `sale_link` = `pending` si trae `saleLocalId`, `none` si no. `sale_id` y `linked_*` quedan vacíos hasta P2, que
-  resuelve `pending` → `linked | mismatch`, aplica el tope por venta y devuelve `returnValidations` extendido.
-- Un informe viejo (sin esos campos) se guarda como antes: `kind='return'`, `sale_link='none'`.
+  y `sale_link` = `pending` si trae `saleLocalId`, `none` si no.
+- Un informe viejo (sin esos campos) se guarda como antes: `kind='return'`, `sale_link='none'`. Se valida igual que
+  antes: sin venta no hay tope ni confirmación.
 - **Mientras `returnAttribution`/`regret` valgan 0** el celular no debe emitir estos campos: un PC con P0 los guarda,
   pero sin enlace ni validación por venta.
+
+### 4.0 Vinculación y validación en el PC (P2)
+
+- **Vinculación** (`seller_reports/link.rs`): se busca `imported_workday_sales(device_id, source_local_id = saleLocalId)`.
+  - No hay venta → `pending`. Se reintenta al final de **cada** importación de jornada de ese celular y al abrir la
+    bandeja. Un informe `pending` de más de **30 días** pasa a `none` («venta no encontrada»).
+  - Hay venta y cuadra → `linked` (`sale_id`, `sold_qty` por línea). Cuadra = venta no anulada, misma tienda cuando
+    ambos lados la conocen, `saleCreatedAt` ±2 s y `saleTotal` iguales cuando el celular los mandó.
+  - Hay venta pero no cuadra (p. ej. celular reinstalado: números reiniciados) → `mismatch`: guarda la venta hallada
+    solo como dato, **no** suma a lo devuelto.
+  - Vinculación manual (bandeja → «Vincular a venta…» / «Dejar sin venta»): solo mientras el informe esté por
+    validar; queda en la auditoría (`seller_return_report.linked` / `.unlinked`, `linked_by`).
+- **Tope por venta** (solo con `linked`): por producto, lo aceptado ≤ vendido − lo ya aceptado en otros informes
+  vinculados a esa venta − lo devuelto en dinero que no nace de un informe (en unidades base). Excederlo da el error
+  «supera lo vendido de esa venta (quedan N)» y no cambia nada. Un producto que no figura en la venta solo se acepta con
+  «Aceptar sin venta» + nota; ese permiso **no** levanta el tope.
+- **Venta declarada sin vincular** (`pending`/`mismatch`): aceptar o ajustar unidades exige confirmar «Aceptar sin venta»
+  (`accept_without_sale` + nota); rechazar siempre se puede. Quedan marcadas en la auditoría
+  (`accepted_without_sale`). Informes sin `saleLocalId` no piden nada (como antes).
+- **Stock vs. dinero**: validar sube el stock. «Registrar devolución de dinero» (`return_money_for_seller_report`)
+  crea la `sale_returns` con lo aceptado, fecha de **hoy en Bogotá**, `source_report_id` y
+  `stock_from_report = true`: **no** vuelve a subir stock (si el informe nunca repuso stock, sí lo hace). Es
+  idempotente por informe; anular esa devolución no baja stock y libera el informe para otra. El motivo `regret` se
+  registra como «otro» con la nota.
+
+### 4.1 `returnValidations` extendido (PC → celular, en `agenda.json`) — aditivo
+
+Los campos de siempre no cambian (`reportId`, `status`, `acceptedQty`, `note`, `at`, `items`). Se añaden, **solo
+cuando aplican** (un informe viejo se publica byte a byte igual que antes):
+
+```json
+{
+  "reportId": "6f1c0c3e-9d1e-4c0b-8a2f-1b5a7c0d9e11", "status": "adjusted", "acceptedQty": 1,
+  "note": "Una estaba abierta", "at": "2026-12-22T21:30:00Z",
+  "items": [{ "productId": "7700000000043", "name": "Gomitas 80 g", "quantity": 2, "acceptedQty": 1 }],
+  "saleLocalId": 118,
+  "link": "linked",
+  "moneyReturned": true
+}
+```
+
+| Campo | Cuándo aparece | Significado |
+|---|---|---|
+| `saleLocalId` | `link = "linked"` | `sales[].local_id` de la venta a la que quedó atribuida (la de ese mismo celular). |
+| `link` | `pending`, `linked` o `mismatch` (ausente = `none`, sin venta) | Estado del enlace. |
+| `moneyReturned` | solo `true` | Ya existe la devolución de dinero. |
+| `origin` | solo `"import"` | La decisión no la tomó el administrador: el PC **rechazó el informe al recibir la jornada** (H-10). |
+
+`status` ∈ `accepted | adjusted | rejected`. Un `rejected` con `origin:"import"` trae `acceptedQty: 0` y en `note` el
+motivo del rechazo (p. ej. «El motivo «foo» no es válido»); el informe **no** quedó guardado en el PC, así que el
+vendedor debe levantarlo de nuevo. Un `rejected` sin `origin` es el administrador rechazando una devolución ya
+guardada. Solo se publican informes de ese trabajador de los últimos 60 días, máximo 200, del más nuevo al más viejo.
+Un celular viejo ignora los campos nuevos; las entradas `rejected` ya las entendía.
+
+**Qué debe hacer el celular:** con `reportId` conocido, marcar el informe según `status`; si `origin == "import"`,
+mostrarlo como «Rechazado por el PC: <note>» y permitir levantar uno nuevo; guardar `link`, `saleLocalId` y
+`moneyReturned` para el historial de la venta. Cubre H-04 y la parte de informes de H-10; el rechazo de **ventas**
+sueltas (`receipts`) no está en este paso.
 
 ## 5. Ediciones de ventas (referencia; NO implementado en P0)
 
@@ -200,8 +258,6 @@ Solo aditivas y re-ejecutables (`IF NOT EXISTS`); se probaron sobre una base de 
 
 - **P1** (informes «sin método»): agrupar por `(method, method_source)` en `reports/repository.rs`; ya hay datos con
   `method_source='default'`.
-- **P2** (devoluciones atribuidas): `prepare_sale`/`insert_prepared_sale` no cambian; usar `source_local_id` para resolver
-  `sale_link`; `ReportSource`/`store_reports` ya guardan los campos; poner `CAP_RETURN_ATTRIBUTION` y `CAP_REGRET` en 1
-  al terminar.
+- **P2** (devoluciones atribuidas): **hecho** (§4.0, §4.1). Pruebas: `return_attribution_integration`.
 - **P3** (ediciones): reutilizar `prepare_sale` (valida y calcula sin insertar) y `insert_prepared_sale`; la tabla
   `mobile_sale_edits` existe; poner `CAP_SALE_EDITS` en 1 al terminar.
