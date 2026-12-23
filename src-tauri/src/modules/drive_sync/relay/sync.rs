@@ -92,9 +92,42 @@ pub async fn after_scan(pool: &PgPool, clean: bool) {
     .await
     .unwrap_or(false);
     watch_invitations(watching);
+    storage_notice(pool).await;
     if let Err(error) = register_devices(pool).await {
         tracing::warn!(error = %error, "Relé: no se pudieron dar de alta los celulares");
     }
+}
+
+/// Contrato 1.3: deja constancia (auditoría) de que el relé llegó al 70 % o al 90 % de su
+/// almacenamiento, UNA vez por umbral y día. La alerta visible (`config::compute_alerts`) se calcula
+/// aparte y dura mientras siga alto; esto solo evita repetir el aviso en el registro cada sondeo.
+pub async fn storage_notice(pool: &PgPool) {
+    storage_notice_on(pool, chrono::Local::now().date_naive()).await;
+}
+
+/// Igual, para el día local `day` (las pruebas simulan «mañana» sin tocar la auditoría, que es de solo agregar).
+pub async fn storage_notice_on(pool: &PgPool, day: chrono::NaiveDate) {
+    let Some((code, _level, percent)) = config::storage_ratio_now().and_then(config::storage_threshold) else { return };
+    let midnight = day.and_hms_opt(0, 0, 0).and_then(|d| d.and_local_timezone(chrono::Local).earliest());
+    let Some(midnight) = midnight else { return };
+    let already: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM audit_events WHERE action = $1 AND created_at >= $2)")
+        .bind(code)
+        .bind(midnight.with_timezone(&chrono::Utc))
+        .fetch_one(pool)
+        .await
+        .unwrap_or(true);
+    if already {
+        return;
+    }
+    audit(
+        pool,
+        code,
+        AuditOutcome::Failure,
+        None,
+        format!("El relé está al {percent} % de su almacenamiento"),
+        None,
+    )
+    .await;
 }
 
 /// El relé perdió su base o se reinició: alerta visible, cursor a 0 y se vuelve a publicar la
