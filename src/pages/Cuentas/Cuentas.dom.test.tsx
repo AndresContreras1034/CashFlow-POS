@@ -15,13 +15,13 @@ vi.mock('../../services/reports.service', () => ({ saveReportCsv: vi.fn() }));
 vi.mock('../../services/debts.service', () => ({ getDebtSummary: vi.fn() }));
 vi.mock('../../services/fiados.service', () => ({
   listFiados: vi.fn(), listRejectedFiadoImports: vi.fn(), getFiado: vi.fn(), createFiado: vi.fn(),
-  registerFiadoPayment: vi.fn(), voidFiadoPayment: vi.fn(), voidFiado: vi.fn(),
+  registerFiadoPayment: vi.fn(), voidFiadoPayment: vi.fn(), voidFiado: vi.fn(), getFiadoTotals: vi.fn(),
 }));
 // La pantalla «Deudas» tiene sus propias pruebas: aquí solo importa que Cuentas la monte en su pestaña.
 vi.mock('../Debts/Debts', () => ({ Debts: () => <p>Pantalla de deudas</p> }));
 
 import { getDebtSummary } from '../../services/debts.service';
-import { listFiados, listRejectedFiadoImports } from '../../services/fiados.service';
+import { getFiadoTotals, listFiados, listRejectedFiadoImports } from '../../services/fiados.service';
 import Cuentas from './Cuentas';
 
 setupDom();
@@ -43,6 +43,8 @@ beforeEach(() => {
   vi.mocked(listRejectedFiadoImports).mockResolvedValue([]);
   // Importes en centavos (2 decimales): 700000 = $7.000.
   vi.mocked(listFiados).mockResolvedValue({ data: [fiado(1, 'open', 400_000), fiado(2, 'overdue', 300_000)], workers: [], truncated: false });
+  // Totales sumados en la base (ADM-03): mismos 700000 / 300000 que daba la lista.
+  vi.mocked(getFiadoTotals).mockResolvedValue({ balance: 700_000, overdue_balance: 300_000, overdue_count: 1, open_count: 2 });
   vi.mocked(getDebtSummary).mockResolvedValue({ pending_total: 900_000, overdue_total: 250_000, overdue_count: 2 } as never);
 });
 
