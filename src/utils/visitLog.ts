@@ -61,6 +61,10 @@ export function depart(
     : visit), now);
 }
 
+/** Tiendas de las que ya se salió hoy (aunque sin venta): «siguiente negocio» no vuelve a ellas. */
+export const departedStoreIds = (day: string, dayOf: (iso: string) => string, visits = readVisits()): Set<string> =>
+  new Set(visits.filter(visit => visit.departedAt && dayOf(visit.arrivedAt) === day).map(visit => visit.storeId));
+
 export const pendingDepartures = (visits = readVisits()): VisitTiming[] =>
   visits.filter(visit => visit.departedAt && !visit.sent);
 

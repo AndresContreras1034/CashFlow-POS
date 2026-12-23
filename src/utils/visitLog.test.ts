@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { buildMobileWorkdays } from './mobileWorkday';
-import type { VisitTiming } from './visitLog';
+import { departedStoreIds, type VisitTiming } from './visitLog';
 
 const timing = (sent = false): VisitTiming => ({
   storeId: '7', arrivedAt: '2026-12-21T17:00:00.000Z', departedAt: '2026-12-21T17:20:00.000Z',
@@ -22,5 +22,15 @@ describe('salida de una tienda', () => {
   });
   it('no se repite cuando ya se envió', () => {
     expect(build([timing(true)])).toEqual([]);
+  });
+});
+
+describe('departedStoreIds', () => {
+  it('cuenta las salidas de hoy aunque no hubo venta', () => {
+    const day = (iso: string) => iso.slice(0, 10);
+    const noSale = { ...timing(), outcome: 'no_sale' as const, noSaleReason: 'other' as const };
+    const ids = departedStoreIds('2026-12-21', day, [noSale, { ...noSale, storeId: '8', arrivedAt: '2026-12-20T10:00:00.000Z' },
+      { ...noSale, storeId: '9', departedAt: null }]);
+    expect([...ids]).toEqual(['7']);
   });
 });

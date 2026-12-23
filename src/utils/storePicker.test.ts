@@ -20,3 +20,17 @@ describe('pickStores', () => {
     expect(ids('', '', ['1'])).toEqual(['2', '3', '1']);
   });
 });
+
+describe('pickStores con ruta del día', () => {
+  const pick = (routeIds: string[], visited: string[] = []) =>
+    pickStores(stores, { query: '', municipality: '', visited: new Set(visited), routeIds }).map(item => item.id);
+  it('ordena por la ruta y deja el resto después', () => {
+    expect(pick(['3', '1'])).toEqual(['3', '1', '2']);
+  });
+  it('las atendidas siguen al final', () => {
+    expect(pick(['3', '1'], ['3'])).toEqual(['1', '2', '3']);
+  });
+  it('sin ruta no cambia el orden', () => {
+    expect(pick([])).toEqual(['1', '2', '3']);
+  });
+});
