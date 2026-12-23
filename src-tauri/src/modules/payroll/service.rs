@@ -6,6 +6,7 @@ use serde_json::{json, Value};
 use sqlx::{PgConnection, PgPool};
 
 use super::calc::{self, LineInput, PeriodKind, ProrationConfig, ProrationMethod};
+use super::edit_adjustments::{self, EditAdjustmentItem};
 use crate::errors::app_error::AppError;
 use crate::modules::audit::{
     dto::NewAuditEvent,
@@ -356,6 +357,11 @@ pub struct Settlement {
     pub closed_at: String,
     pub paid_on: Option<NaiveDate>,
     pub paid_note: Option<String>,
+    /// Ajustes por ediciones de ventas de períodos ya liquidados que entraron a la base (con signo;
+    /// ya incluidos en `commission_base`). Foto: no cambia después de cerrar.
+    pub edit_adjustments_total: i64,
+    /// Detalle: `[{sale_id, invoice, edit_id, revision, delta, applied_on, …}]`.
+    pub edit_adjustments: Value,
 }
 
 const SETTLEMENT_COLUMNS: &str = "id, worker_id, worker_name, period_kind, period_start, period_end,
@@ -364,7 +370,7 @@ const SETTLEMENT_COLUMNS: &str = "id, worker_id, worker_name, period_kind, perio
             receives_commission, commission_basis, commission_bps, commission_amount,
             total_pay, formula, warnings, proration_method, proration_config, closed_by,
             to_char(closed_at AT TIME ZONE 'America/Bogota', 'YYYY-MM-DD HH24:MI') AS closed_at,
-            paid_on, paid_note";
+            paid_on, paid_note, edit_adjustments_total, edit_adjustments";
 
 fn settlement_select() -> String {
     format!("SELECT {SETTLEMENT_COLUMNS} FROM payroll_settlements")
@@ -402,6 +408,15 @@ pub struct PayrollLine {
     pub total_pay: i64,
     /// Jornadas del período con ventas por resolver (cifra de ventas incompleta).
     pub pending_workdays: i64,
+    /// Suma (con signo) de los ajustes por ediciones de ventas de períodos ya liquidados que entran
+    /// en la base de esta liquidación (P4b). Con liquidación cerrada, la cifra guardada.
+    pub edit_adjustments_total: i64,
+    /// Cada ajuste con su venta y edición de referencia (los que no cuentan, p. ej. venta anulada,
+    /// llevan `counted = false`).
+    pub edit_adjustments: Vec<EditAdjustmentItem>,
+    /// Informativo, no cambia el cálculo: fiado que sigue pendiente de las ventas del período
+    /// (la comisión se paga sobre lo vendido, incluye lo fiado). Cifra de hoy, no de la foto.
+    pub credit_pending: i64,
     pub formula: String,
     pub settlement: Option<Settlement>,
 }
@@ -471,6 +486,37 @@ async fn sales_by_worker(
         .into_iter()
         .map(|r| (r.worker_id, (r.sales_count, r.sales_total)))
         .collect())
+}
+
+/// Fiado todavía por cobrar de las ventas completadas de cada persona en el período
+/// (total del fiado activo − abonos vigentes). Solo informativo: no entra en ningún cálculo.
+async fn credit_pending_by_worker(
+    conn: &mut PgConnection,
+    from: NaiveDate,
+    to: NaiveDate,
+) -> Result<HashMap<String, i64>, AppError> {
+    let rows: Vec<(String, i64)> = sqlx::query_as(
+        "SELECT a.worker_id,
+                COALESCE(SUM(GREATEST(f.total - COALESCE(p.paid, 0), 0)), 0)::BIGINT
+         FROM (SELECT DISTINCT i.sale_id, i.device_id, i.source_sale_id, x.worker_id
+               FROM imported_workday_sales i
+               JOIN workday_sales_imports x
+                 ON x.device_id = i.device_id AND x.export_id = i.source_export_id) a
+         JOIN sales s ON s.id = a.sale_id
+         JOIN fiados f ON f.device_id = a.device_id AND f.source_sale_id = a.source_sale_id
+                      AND f.status = 'active'
+         LEFT JOIN LATERAL (SELECT SUM(fp.amount) AS paid FROM fiado_payments fp
+                             WHERE fp.fiado_id = f.id AND fp.status = 'active') p ON TRUE
+         CROSS JOIN (SELECT timezone FROM app_settings WHERE id = 1) cfg
+         WHERE s.status = 'completed'
+           AND (s.created_at AT TIME ZONE cfg.timezone)::DATE BETWEEN $1 AND $2
+         GROUP BY a.worker_id",
+    )
+    .bind(from)
+    .bind(to)
+    .fetch_all(&mut *conn)
+    .await?;
+    Ok(rows.into_iter().collect())
 }
 
 /// Ventas completadas del período que no se atribuyen a nadie del equipo.
@@ -558,6 +604,7 @@ async fn build_lines(
     let proration = settings.proration_config()?;
     let sales = sales_by_worker(conn, start, end).await?;
     let pending = pending_by_worker(conn, start, end).await?;
+    let credit_pending = credit_pending_by_worker(conn, start, end).await?;
     let closed: Vec<Settlement> = sqlx::query_as(&format!(
         "{} WHERE period_start = $1 AND period_end = $2",
         settlement_select()
@@ -586,6 +633,25 @@ async fn build_lines(
             continue;
         }
         let returns_total = devoluciones_del_periodo(conn, &p.worker_id, start, end).await?;
+        // Ajustes por ediciones de ventas de períodos ya liquidados (P4b). Con liquidación cerrada
+        // manda lo guardado en ella; si no, lo pendiente registrado hasta el fin del período. Sin
+        // comisión no se consumen: siguen pendientes.
+        let (adjustment_items, adjustments_total) = match &snapshot {
+            Some(s) => (
+                edit_adjustments::of_settlement(conn, s.id).await?,
+                s.edit_adjustments_total,
+            ),
+            None => {
+                let items = edit_adjustments::pending_for_worker(conn, &p.worker_id, end).await?;
+                let total = if p.receives_commission {
+                    edit_adjustments::counted_total(&items)
+                } else {
+                    0
+                };
+                (items, total)
+            }
+        };
+        let credit_pending_amount = credit_pending.get(&p.worker_id).copied().unwrap_or(0);
         let bps = p.commission_bps.unwrap_or(settings.default_commission_bps);
         let input = LineInput {
             base_salary: p.base_salary,
@@ -596,6 +662,7 @@ async fn build_lines(
             proration,
             sales_total,
             returns_total,
+            edit_adjustments: adjustments_total,
             receives_commission: p.receives_commission,
             commission_bps: bps,
             decimals,
@@ -624,6 +691,9 @@ async fn build_lines(
             commission_amount: result.commission_amount,
             total_pay: result.total_pay,
             pending_workdays,
+            edit_adjustments_total: adjustments_total,
+            edit_adjustments: adjustment_items,
+            credit_pending: credit_pending_amount,
             formula,
             settlement: None,
         };
@@ -644,6 +714,7 @@ async fn build_lines(
             line.commission_bps = s.commission_bps;
             line.commission_amount = s.commission_amount;
             line.total_pay = s.total_pay;
+            line.edit_adjustments_total = s.edit_adjustments_total;
             line.formula = s.formula.clone();
             line.settlement = Some(s);
         }
@@ -726,6 +797,8 @@ pub async fn close_period(
     sqlx::query("LOCK TABLE payroll_settlements IN SHARE ROW EXCLUSIVE MODE")
         .execute(&mut *tx)
         .await?;
+    // Los ajustes pendientes no cambian mientras se calcula el cierre.
+    edit_adjustments::lock_pending(&mut tx).await?;
     let env = env(&mut tx).await?;
     if env.today <= end {
         return Err(AppError::validation(
@@ -789,14 +862,22 @@ pub async fn close_period(
                 if line.pending_workdays == 1 { "jornada" } else { "jornadas" }
             ));
         }
+        // Solo lo que cuenta (venta completada) y solo si cobra comisión se consume.
+        let counted_items: Vec<&EditAdjustmentItem> = if line.receives_commission {
+            line.edit_adjustments.iter().filter(|i| i.counted).collect()
+        } else {
+            Vec::new()
+        };
+        let settled_ids: Vec<i64> = counted_items.iter().map(|i| i.id).collect();
         let saved: Settlement = sqlx::query_as(&format!(
             "INSERT INTO payroll_settlements
                 (worker_id, worker_name, period_kind, period_start, period_end, currency_decimals,
                  base_salary, salary_period, proration_num, proration_den, base_amount,
                  sales_count, sales_total, returns_total, commission_base, receives_commission,
                  commission_basis, commission_bps, commission_amount, total_pay, formula,
-                 warnings, closed_by, proration_method, proration_config)
-             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,'total',$17,$18,$19,$20,$21,$22,$23,$24)
+                 warnings, closed_by, proration_method, proration_config,
+                 edit_adjustments_total, edit_adjustments)
+             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,'total',$17,$18,$19,$20,$21,$22,$23,$24,$25,$26)
              RETURNING {SETTLEMENT_COLUMNS}"
         ))
         .bind(&line.worker_id)
@@ -823,8 +904,11 @@ pub async fn close_period(
         .bind(session::current_actor())
         .bind(proration.method.as_str())
         .bind(json!(proration))
+        .bind(line.edit_adjustments_total)
+        .bind(json!(counted_items))
         .fetch_one(&mut *tx)
         .await?;
+        edit_adjustments::settle(&mut tx, &settled_ids, saved.id).await?;
         audit_repository::insert_event(
             &mut tx,
             payroll_event(
@@ -836,6 +920,8 @@ pub async fn close_period(
                     "worker_id": line.worker_id, "period_start": start, "period_end": end,
                     "total_pay": line.total_pay, "commission_bps": line.commission_bps,
                     "formula": line.formula,
+                    "edit_adjustments_total": line.edit_adjustments_total,
+                    "edit_adjustments": counted_items,
                 }),
             ),
         )

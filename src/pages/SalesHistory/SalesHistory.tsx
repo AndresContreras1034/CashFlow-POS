@@ -5,7 +5,7 @@ import { useImportTick } from '../../hooks/useImportTick';
 import { todayInTimeZone } from '../../utils/debts';
 import { fileName } from '../../utils/fileNames';
 import { save } from '@tauri-apps/plugin-dialog';
-import type { Sale, SaleDetail, SaleFilterDto, SaleStatus, VoidSaleDto } from '../../types';
+import type { Sale, SaleDetail, SaleFilterDto, SaleMarkFilter, SaleMarks, SaleStatus, VoidSaleDto } from '../../types';
 import { listSales, getSale, voidSale, assignSaleCustomer } from '../../services/sales.service';
 import { CustomerPicker, type CustomerRef } from '../../components/customers/CustomerPicker';
 import { getCustomer, getCustomerNames } from '../../services/customers.service';
@@ -19,6 +19,9 @@ import type { InvoiceOrientation } from '../../utils/workdayInvoices';
 import { useSettings } from '../../context/AppContext';
 import { createSalesHistoryInvoice } from '../../utils/salesHistoryInvoice';
 import { UNSPECIFIED_PAYMENT_LABEL, paidAndCreditSummary } from '../../utils/salePayments';
+import { MARK_FILTER_OPTIONS, marksBySale, saleBadges } from '../../utils/saleMarks';
+import { SaleChangesCard } from '../../components/sales/SaleChangesCard';
+import { SaleReturnsSection } from '../../components/sales/SaleReturnsSection';
 import './SalesHistory.css';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { Skeleton } from '../../components/ui/Skeleton';
@@ -38,6 +41,7 @@ const paymentMethodLabel: Record<string, string> = {
 export default function SalesHistory() {
   const { settings } = useSettings();
   const [sales, setSales] = useState<Sale[]>([]);
+  const [marks, setMarks] = useState<Map<number, SaleMarks>>(new Map());
   const [total, setTotal] = useState(0);
   const [totalAmount, setTotalAmount] = useState(0);
   const [page, setPage] = useState(1);
@@ -48,10 +52,12 @@ export default function SalesHistory() {
   const [dateTo, setDateTo] = useState('');
   const [saleNumber, setSaleNumber] = useState('');
   const [paymentMethod, setPaymentMethod] = useState('');
+  const [mark, setMark] = useState<'' | SaleMarkFilter>('');
   const [filterCustomer, setFilterCustomer] = useState<CustomerRef | null>(null);
   const [applied, setApplied] = useState({
     status: '', dateFrom: '', dateTo: '', saleId: null as number | null,
     paymentMethod: '',
+    mark: '' as '' | SaleMarkFilter,
     customerId: null as number | null,
   });
   const reqRef = useRef(0);
@@ -105,6 +111,7 @@ export default function SalesHistory() {
         date_to: applied.dateTo || null,
         sale_id: applied.saleId,
         payment_method: applied.paymentMethod || null,
+        mark: applied.mark || null,
         customer_id: applied.customerId,
         page,
         page_size: pageSize,
@@ -112,6 +119,7 @@ export default function SalesHistory() {
       const res = await listSales(filter);
       if (id !== reqRef.current) return;
       setSales(res.data);
+      setMarks(marksBySale(res.marks));
       setTotal(res.total);
       setTotalAmount(res.total_amount);
       void ensureNames(res.data.map(sale => sale.customer_id));
@@ -148,6 +156,7 @@ export default function SalesHistory() {
       dateTo,
       saleId,
       paymentMethod,
+      mark,
       customerId: filterCustomer?.id ?? null,
     });
     setPage(1);
@@ -159,6 +168,7 @@ export default function SalesHistory() {
     setDateTo('');
     setSaleNumber('');
     setPaymentMethod('');
+    setMark('');
     setFilterCustomer(null);
     setApplied({
       status: '',
@@ -166,6 +176,7 @@ export default function SalesHistory() {
       dateTo: '',
       saleId: null,
       paymentMethod: '',
+      mark: '',
       customerId: null,
     });
     setPage(1);
@@ -360,6 +371,12 @@ export default function SalesHistory() {
           </select>
         </div>
         <div className="form-field">
+          <label>Etiqueta</label>
+          <select className="form-input" value={mark} onChange={(e) => setMark(e.target.value as '' | SaleMarkFilter)}>
+            {MARK_FILTER_OPTIONS.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
+          </select>
+        </div>
+        <div className="form-field">
           <label>Cliente</label>
           <CustomerPicker value={filterCustomer} onChange={setFilterCustomer} />
         </div>
@@ -393,7 +410,14 @@ export default function SalesHistory() {
               <tbody>
                 {sales.map((s) => (
                   <tr key={s.id} onClick={() => openDetail(s.id)} className="sales-history-row">
-                    <td>#{s.id}</td>
+                    <td>
+                      #{s.id}
+                      {saleBadges(marks.get(s.id)).map(badge => (
+                        <span key={badge.key} className={`sales-history-badge sales-history-badge--${badge.tone}`} title={badge.title}>
+                          {badge.label}
+                        </span>
+                      ))}
+                    </td>
                     <td>{new Date(s.created_at).toLocaleString('es-CO')}</td>
                     <td>
                       <span className={`sales-history-status status-${s.status}`}>
@@ -720,6 +744,9 @@ export default function SalesHistory() {
                 {selected.notes && (
                   <p className="sales-history-notes">Notas: {selected.notes}</p>
                 )}
+
+                <SaleChangesCard saleId={selected.id} />
+                <SaleReturnsSection saleId={selected.id} />
               </>
             )}
           </div>

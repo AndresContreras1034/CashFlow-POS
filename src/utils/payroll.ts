@@ -52,6 +52,22 @@ export interface PayrollProfile {
   commission_bps: number | null;
 }
 
+/** Ajuste por la edición de una venta de un período ya liquidado (P4b). Importes en centésimas, con signo. */
+export interface EditAdjustment {
+  id: number;
+  sale_id: number;
+  /** Factura/número de la venta del celular, para referenciarla. */
+  invoice: string | null;
+  /** Última edición que compone el ajuste (id del celular) y su revisión. */
+  edit_id: string;
+  revision: number;
+  delta: number;
+  /** Día en que se registró el ajuste. */
+  applied_on: string;
+  /** `false`: la venta ya no está completada (anulada); no suma ni resta. */
+  counted: boolean;
+}
+
 export interface Settlement {
   id: number;
   worker_id: string;
@@ -82,6 +98,9 @@ export interface Settlement {
   closed_at: string;
   paid_on: string | null;
   paid_note: string | null;
+  /** Ajustes por ediciones de ventas de períodos cerrados incluidos en la base (ya sumados a `commission_base`). */
+  edit_adjustments_total: number;
+  edit_adjustments: Partial<EditAdjustment>[];
 }
 
 export interface PayrollLine {
@@ -106,6 +125,11 @@ export interface PayrollLine {
   commission_amount: number;
   total_pay: number;
   pending_workdays: number;
+  /** Suma con signo de los ajustes por ediciones de períodos ya liquidados que entran en la base (P4b). */
+  edit_adjustments_total: number;
+  edit_adjustments: EditAdjustment[];
+  /** Informativo: fiado todavía por cobrar de las ventas del período (la comisión incluye lo fiado). */
+  credit_pending: number;
   formula: string;
   settlement: Settlement | null;
 }
@@ -179,6 +203,19 @@ export function payrollNotices(preview: PayrollPreview, missing: Record<string, 
       notices.push(`${line.name}: faltan ${days.length} ${days.length === 1 ? 'jornada' : 'jornadas'} por importar (${list}${days.length > 6 ? '…' : ''}). La cifra es parcial.`);
     }
   }
+  for (const line of preview.lines) {
+    if (line.settlement) continue;
+    const skipped = line.edit_adjustments.filter(item => !item.counted);
+    if (skipped.length > 0) {
+      notices.push(`${line.name}: ${skipped.length} ${skipped.length === 1 ? 'ajuste por edición no cuenta' : 'ajustes por edición no cuentan'} porque la venta fue anulada.`);
+    }
+    if (!line.receives_commission && line.edit_adjustments.length > 0) {
+      notices.push(`${line.name}: tiene ajustes por edición pendientes, pero no recibe comisión: no se aplican.`);
+    }
+    if (line.edit_adjustments_total < 0 && line.sales_total - line.returns_total + line.edit_adjustments_total < 0) {
+      notices.push(`${line.name}: los ajustes por edición dejarían la base de comisión por debajo de 0; la base se queda en 0 y la parte que sobra no se descuenta.`);
+    }
+  }
   if (preview.unattributed_count > 0) {
     const money = formatMoney(preview.unattributed_total, undefined, preview.currency_decimals);
     notices.push(`${preview.unattributed_count} ${preview.unattributed_count === 1 ? 'venta' : 'ventas'} del período por ${money} no tienen trabajador asignado (hechas en esta computadora, entregas o personas fuera del equipo): no entran en ninguna comisión.`);
@@ -189,7 +226,16 @@ export function payrollNotices(preview: PayrollPreview, missing: Record<string, 
 export const PAYROLL_HEADERS = [
   'Persona', 'Cargo', 'Sueldo base configurado', 'Período del sueldo', 'Sueldo del período', 'Ventas (cant.)', 'Ventas (total)',
   'Devoluciones', 'Base de comisión', 'Comisión %', 'Comisión', 'Total a pagar', 'Estado',
+  'Ajustes por edición', 'Fiado pendiente (informativo)',
 ];
+
+const signed = (value: number, money: (v: number) => string) => (value > 0 ? `+${money(value)}` : money(value));
+
+/** Texto de un ajuste con su venta y edición de referencia (para el CSV y el PDF). */
+export function adjustmentText(item: EditAdjustment, money: (value: number) => string): string {
+  const sale = item.invoice ? `${item.invoice} (venta #${item.sale_id})` : `venta #${item.sale_id}`;
+  return `Ajuste por edición: ${sale}, edición ${item.edit_id} rev. ${item.revision}, registrada ${item.applied_on}: ${signed(item.delta, money)}${item.counted ? '' : ' (venta anulada: no cuenta)'}`;
+}
 
 export function lineState(line: PayrollLine): string {
   if (line.settlement?.paid_on) return `Pagada ${shortDate(line.settlement.paid_on)}`;
@@ -206,16 +252,21 @@ export function payrollCsvReport(preview: PayrollPreview, notices: string[]): Pa
     line.name, line.role, money(line.base_salary), PERIOD_LABELS[line.salary_period], money(line.base_amount),
     line.sales_count, money(line.sales_total), money(line.returns_total), money(line.commission_base),
     line.receives_commission ? bpsToPercentText(line.commission_bps) : 'No recibe', money(line.commission_amount),
-    money(line.total_pay), lineState(line),
+    money(line.total_pay), lineState(line), money(line.edit_adjustments_total), money(line.credit_pending),
   ]);
   const sum = (pick: (line: PayrollLine) => number) => preview.lines.reduce((total, line) => total + pick(line), 0);
   rows.push([
     'Total', '', '', '', money(sum(line => line.base_amount)), sum(line => line.sales_count), money(sum(line => line.sales_total)),
     money(sum(line => line.returns_total)), money(sum(line => line.commission_base)), '', money(sum(line => line.commission_amount)),
     money(sum(line => line.total_pay)), notices.length > 0 ? 'Parcial' : 'Final',
+    money(sum(line => line.edit_adjustments_total)), money(sum(line => line.credit_pending)),
   ]);
-  for (const notice of notices) rows.push(['Aviso', notice, '', '', '', '', '', '', '', '', '', '', '']);
-  for (const line of preview.lines) rows.push([`Fórmula: ${line.name}`, line.formula, '', '', '', '', '', '', '', '', '', '', '']);
+  const blank = (label: string, text: string): CsvCell[] => [label, text, '', '', '', '', '', '', '', '', '', '', '', '', ''];
+  for (const notice of notices) rows.push(blank('Aviso', notice));
+  for (const line of preview.lines) rows.push(blank(`Fórmula: ${line.name}`, line.formula));
+  for (const line of preview.lines) {
+    for (const item of line.edit_adjustments) rows.push(blank(`Ajuste: ${line.name}`, adjustmentText(item, money)));
+  }
   return {
     filename: `pago-personal-${preview.period_start}-al-${preview.period_end}.csv`,
     headers: PAYROLL_HEADERS,
@@ -230,7 +281,7 @@ export const payrollCsv = (preview: PayrollPreview, notices: string[]): string =
 
 export const SETTLEMENT_HEADERS = [
   'Persona', 'Desde', 'Hasta', 'Sueldo del período', 'Ventas (cant.)', 'Ventas (total)', 'Devoluciones', 'Comisión %',
-  'Comisión', 'Total a pagar', 'Cerrada', 'Pagada el', 'Nota de pago', 'Fórmula',
+  'Comisión', 'Total a pagar', 'Cerrada', 'Pagada el', 'Nota de pago', 'Fórmula', 'Ajustes por edición',
 ];
 
 export function settlementsCsv(items: Settlement[]): string {
@@ -239,7 +290,7 @@ export function settlementsCsv(items: Settlement[]): string {
     return [
       item.worker_name, item.period_start, item.period_end, money(item.base_amount), item.sales_count, money(item.sales_total),
       money(item.returns_total), item.receives_commission ? bpsToPercentText(item.commission_bps) : 'No recibe',
-      money(item.commission_amount), money(item.total_pay), item.closed_at, item.paid_on ?? '', item.paid_note ?? '', item.formula,
+      money(item.commission_amount), money(item.total_pay), item.closed_at, item.paid_on ?? '', item.paid_note ?? '', item.formula, money(item.edit_adjustments_total ?? 0),
     ];
   });
   return toCsv(SETTLEMENT_HEADERS, rows);

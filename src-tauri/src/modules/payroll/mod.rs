@@ -8,5 +8,6 @@
 //! (`types::money`). Nada de flotantes para dinero.
 
 pub mod calc;
+pub mod edit_adjustments;
 pub mod handlers;
 pub mod service;

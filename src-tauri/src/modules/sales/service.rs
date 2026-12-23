@@ -156,14 +156,26 @@ pub async fn list_sales(
             "El método de pago debe ser cash, card o transfer",
         ));
     }
+    if filter
+        .mark
+        .as_deref()
+        .is_some_and(|mark| !mark.is_empty() && !matches!(mark, "edited" | "returns" | "regret"))
+    {
+        return Err(AppError::validation(
+            "La etiqueta del filtro debe ser edited, returns o regret",
+        ));
+    }
     let page = filter.page.unwrap_or(1).max(1);
     let page_size = filter.page_size.unwrap_or(20).clamp(1, 100);
 
     let (data, total, total_amount) = repository::list_sales(pool, &filter)
         .await
         .map_err(AppError::from)?;
+    let ids: Vec<i32> = data.iter().map(|sale| sale.id).collect();
+    let marks = repository::sale_marks(pool, &ids).await.map_err(AppError::from)?;
     Ok(SaleListResponse::new(
         data,
+        marks,
         total,
         page,
         page_size,

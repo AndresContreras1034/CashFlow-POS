@@ -8,6 +8,7 @@ const line = (over: Partial<PayrollLine> = {}): PayrollLine => ({
   base_salary: 75_000_000, salary_period: 'monthly', proration_num: 15, proration_den: 30, proration_method: 'commercial', base_amount: 75_000_000,
   sales_count: 3, sales_total: 100_000_000, returns_total: 0, commission_base: 100_000_000, receives_commission: true,
   commission_bps: 150, own_commission: false, commission_amount: 1_500_000, total_pay: 76_500_000, pending_workdays: 0,
+  edit_adjustments_total: 0, edit_adjustments: [], credit_pending: 0,
   formula: 'f', settlement: null, ...over,
 });
 const preview = (lines: PayrollLine[]): PayrollPreview => ({
@@ -43,5 +44,24 @@ describe('pestaña Pago al personal', () => {
     const html = renderToString(<PayrollView preview={preview([line({ configured: false, receives_commission: false, base_amount: 0, commission_amount: 0, total_pay: 0 })])} notices={[]} />);
     expect(html).toContain('Sin sueldo ni comisión configurados');
     expect(html).toContain('No recibe');
+  });
+
+  it('muestra el ajuste por edición con su venta y edición de referencia, y el fiado pendiente informativo', () => {
+    const adjusted = line({
+      edit_adjustments_total: -601_998,
+      credit_pending: 500_000,
+      edit_adjustments: [
+        { id: 1, sale_id: 12, invoice: 'F-118', edit_id: 'e5b0c3a1-2222', revision: 2, delta: -601_998, applied_on: '2026-11-03', counted: true },
+        { id: 2, sale_id: 13, invoice: null, edit_id: 'zzz', revision: 1, delta: 100, applied_on: '2026-11-03', counted: false },
+      ],
+    });
+    const html = renderToString(<PayrollView preview={preview([adjusted])} notices={[]} />);
+    expect(html).toContain('Ajustes por edición');
+    expect(html).toContain('F-118');
+    expect(html).toContain('edición e5b0c3a1 rev. 2');
+    expect(html).toContain('venta anulada, no cuenta');
+    expect(html).toContain('de lo cual fiado pendiente');
+    const calm = renderToString(<PayrollView preview={preview([line()])} notices={[]} />);
+    expect(calm).not.toContain('fiado pendiente');
   });
 });
