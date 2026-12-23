@@ -14,6 +14,7 @@ use crate::modules::suppliers::purchase_lists::{
     PurchasablePage, PurchaseList, PurchaseListDetail, PurchaseListFilterDto, PurchaseListSummary,
     SetListStatusDto, UpdateItemDto, UpdatePurchaseListDto,
 };
+use crate::modules::suppliers::import::{self, ImportPreview, ImportResult, SupplierImportDto};
 use crate::modules::suppliers::receive::{self, ReceiveListDto, ReceiveResult};
 use crate::modules::suppliers::shortages;
 use crate::modules::suppliers::{
@@ -552,4 +553,36 @@ pub async fn list_purchasable_variant_ids(
     purchase_lists::list_purchasable_variant_ids(&pool, list_id, filter)
         .await
         .map_err(|error: AppError| error.to_string())
+}
+
+/// Vista previa de la importación de proveedores (no escribe nada).
+#[tauri::command]
+pub async fn preview_supplier_import(
+    pool: State<'_, DbPool>,
+    dto: SupplierImportDto,
+) -> Result<ImportPreview, String> {
+    import::preview_supplier_import(&pool, dto)
+        .await
+        .map_err(|error: AppError| error.to_string())
+}
+
+/// Aplica la importación en una sola transacción (todo o nada, idempotente).
+#[tauri::command]
+pub async fn apply_supplier_import(
+    pool: State<'_, DbPool>,
+    dto: SupplierImportDto,
+) -> Result<ImportResult, String> {
+    let context = FailureContext {
+        module: AuditModule::Suppliers,
+        action: "import_suppliers",
+        entity_type: Some("supplier_import"),
+        entity_id: None,
+        actor: declared_actor(&dto.updated_by),
+    };
+    finish(
+        &pool,
+        context,
+        import::apply_supplier_import(&pool, dto).await,
+    )
+    .await
 }
