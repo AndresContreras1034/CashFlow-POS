@@ -57,7 +57,10 @@ export function DeliveryResultsView({ items, busyId = null, onResolve }: ViewPro
                     className="workers-button action-btn"
                     disabled={busyId !== null || !note.trim()}
                     aria-busy={busyId === item.id}
-                    onClick={() => void Promise.resolve(onResolve?.(item, note.trim())).then(() => { setResolving(null); setNote(''); })}
+                    onClick={() => void Promise.resolve(onResolve?.(item, note.trim()))
+                      // Si falla, el editor y la nota se quedan para reintentar (el error lo muestra el padre).
+                      .then(ok => { if (ok !== false) { setResolving(null); setNote(''); } })
+                      .catch(() => undefined)}
                   >
                     {busyId === item.id && <ActionSpinner />}<span>{busyId === item.id ? 'Guardando…' : 'Dar por resuelto'}</span>
                   </button>

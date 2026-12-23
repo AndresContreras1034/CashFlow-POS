@@ -79,6 +79,7 @@ export const VariantPresentations: React.FC<Props> = ({ variant, onChanged }) =>
   const [preview, setPreview] = useState<PresentationPreview | null>(null);
   const [previewError, setPreviewError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [togglingId, setTogglingId] = useState<number | null>(null);
   const [message, setMessage] = useState<{ text: string; kind: 'ok' | 'error' } | null>(null);
 
   const load = useCallback(async () => {
@@ -189,6 +190,8 @@ export const VariantPresentations: React.FC<Props> = ({ variant, onChanged }) =>
   };
 
   const toggleActive = async (p: Presentation) => {
+    if (togglingId !== null) return;
+    setTogglingId(p.id);
     try {
       await setPresentationActive(p.id, !p.is_active, getOperatorOrNull());
       setMessage({ kind: 'ok', text: p.is_active ? 'Presentación desactivada.' : 'Presentación activada.' });
@@ -196,6 +199,8 @@ export const VariantPresentations: React.FC<Props> = ({ variant, onChanged }) =>
       onChanged?.();
     } catch (error) {
       setMessage({ text: `No se pudo cambiar: ${errorMessage(error)}`, kind: 'error' });
+    } finally {
+      setTogglingId(null);
     }
   };
 
@@ -260,8 +265,9 @@ export const VariantPresentations: React.FC<Props> = ({ variant, onChanged }) =>
                   setForm(formFrom(p)); setAdvanced(p.price_rule !== 'unidad' || p.adjust_bps !== 0);
                   setPreview(null); setMessage(null);
                 }}>Editar</button>
-                <button type="button" className="btn btn-ghost" onClick={() => void toggleActive(p)}>
-                  {p.is_active ? 'Desactivar' : 'Activar'}
+                <button type="button" className="btn btn-ghost" disabled={togglingId !== null}
+                  aria-busy={togglingId === p.id} onClick={() => void toggleActive(p)}>
+                  {togglingId === p.id ? <><ActionSpinner /> Cambiando…</> : p.is_active ? 'Desactivar' : 'Activar'}
                 </button>
               </div>
             </li>
