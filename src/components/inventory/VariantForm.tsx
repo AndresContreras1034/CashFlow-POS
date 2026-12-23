@@ -5,12 +5,17 @@ import {
   calcMargin, formatMargin, parseMoneyInput, minorToInput, moneyStep, MONEY_DEFAULTS,
 } from '../../utils/format';
 import { pesosInWords } from '../../utils/moneyWords';
+import { VariantPresentations } from './VariantPresentations';
+import { parsePackUnits } from '../../utils/presentations';
 import './ProductForm.css';
 
 interface VariantFormProps {
   productId: number;
   variant?: ProductVariant;
-  onSubmit: (dto: CreateVariantDto | UpdateVariantDto) => Promise<void>;
+  /** `extras.packUnits`: solo al crear; el padre crea la presentación «Caja ×N» tras guardar. */
+  onSubmit: (dto: CreateVariantDto | UpdateVariantDto, extras?: { packUnits?: number }) => Promise<void>;
+  /** Tras crear/editar/desactivar una presentación (refresca chips en la ficha). */
+  onPresentationsChanged?: () => void;
   onCancel: () => void;
   loading?: boolean;
 }
@@ -51,6 +56,7 @@ export const VariantForm: React.FC<VariantFormProps> = ({
   variant,
   onSubmit,
   onCancel,
+  onPresentationsChanged,
   loading = false,
 }) => {
   const isEdit = Boolean(variant);
@@ -65,6 +71,7 @@ export const VariantForm: React.FC<VariantFormProps> = ({
     allow_negative: variant?.allow_negative ?? true,
     is_active: variant?.is_active ?? true,
     attributes: formatAttributes(variant?.attributes ?? {}),
+    pack_units: '',
   });
 
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -82,6 +89,7 @@ export const VariantForm: React.FC<VariantFormProps> = ({
         allow_negative: variant.allow_negative,
         is_active: variant.is_active,
         attributes: formatAttributes(variant.attributes),
+        pack_units: '',
       });
     }
   }, [variant]);
@@ -110,6 +118,10 @@ export const VariantForm: React.FC<VariantFormProps> = ({
       errs.attributes = 'Agrega al menos un atributo que distinga esta variante (ej: Talla: M)';
     }
 
+    if (!isEdit && form.pack_units.trim() && parsePackUnits(form.pack_units) === null) {
+      errs.pack_units = 'Escribe de 2 a 100.000 unidades por caja, o deja el campo vacío';
+    }
+
     setErrors(errs);
     return Object.keys(errs).length === 0;
   };
@@ -131,7 +143,8 @@ export const VariantForm: React.FC<VariantFormProps> = ({
       ...(isEdit && { is_active: form.is_active }),
     };
 
-    await onSubmit(dto);
+    const packUnits = !isEdit ? parsePackUnits(form.pack_units) : null;
+    await onSubmit(dto, packUnits !== null ? { packUnits } : undefined);
   };
 
   const handleGenerateBarcode = async () => {
@@ -151,6 +164,7 @@ export const VariantForm: React.FC<VariantFormProps> = ({
   const margin = calcMargin(parseMoneyInput(form.price) ?? 0, parseMoneyInput(form.cost) ?? 0);
 
   return (
+    <>
     <form className="product-form" onSubmit={handleSubmit} noValidate>
       <div className="form-row">
         <div className="form-field">
@@ -282,6 +296,29 @@ export const VariantForm: React.FC<VariantFormProps> = ({
         {errors.attributes && <span className="form-error">{errors.attributes}</span>}
       </div>
 
+      {!isEdit && (
+        <div className="form-field">
+          <label className="form-label" htmlFor="variant-pack-units">¿Viene en caja? Trae (unidades)</label>
+          <input
+            id="variant-pack-units"
+            className={`form-input ${errors.pack_units ? 'form-input--error' : ''}`}
+            type="text"
+            inputMode="numeric"
+            value={form.pack_units}
+            onChange={e => {
+              setForm(prev => ({ ...prev, pack_units: e.target.value.replace(/\D/g, '') }));
+              setErrors(prev => ({ ...prev, pack_units: '' }));
+            }}
+            placeholder="Opcional. Ej: 12"
+          />
+          <span className="form-hint">
+            Al guardar se crea la presentación «Caja ×N». El stock siempre se cuenta en unidades.
+            Media caja y otras se agregan después, al editar la variante.
+          </span>
+          {errors.pack_units && <span className="form-error">{errors.pack_units}</span>}
+        </div>
+      )}
+
       <div className="form-field form-field--inline">
         <label className="form-label">Permitir stock negativo</label>
         <label className="toggle">
@@ -319,5 +356,7 @@ export const VariantForm: React.FC<VariantFormProps> = ({
         </button>
       </div>
     </form>
+    {isEdit && variant && <VariantPresentations variant={variant} onChanged={onPresentationsChanged} />}
+    </>
   );
 };
