@@ -418,6 +418,19 @@ async fn apply_payment(
     let Some((fiado_id, total, status)) = fiado else {
         return Ok(PaymentVerdict::Rejected(FIADO_NOT_RECEIVED));
     };
+    // R-T1-1: otra importación del mismo abono pudo ganar el bloqueo y guardarlo mientras esperábamos.
+    // Con el fiado ya bloqueado se vuelve a mirar (READ COMMITTED ve ya lo confirmado): si existe es un
+    // duplicado, no un «supera el saldo» ni un choque con `uq_fiado_payments_source`.
+    let known: Option<i64> = sqlx::query_scalar(
+        "SELECT id FROM fiado_payments WHERE device_id = $1 AND source_payment_id = $2",
+    )
+    .bind(device_id)
+    .bind(&payment.id)
+    .fetch_optional(&mut **sp)
+    .await?;
+    if known.is_some() {
+        return Ok(PaymentVerdict::Duplicate);
+    }
     if status != "active" {
         return Ok(PaymentVerdict::Rejected("El fiado está anulado en el PC"));
     }
@@ -431,11 +444,14 @@ async fn apply_payment(
     if payment.amount > total - paid {
         return Ok(PaymentVerdict::Rejected("El abono supera el saldo del fiado"));
     }
-    sqlx::query(
+    // Cinturón y tirantes: si aun así el abono ya existe, no se aborta la jornada entera.
+    let inserted: Option<i64> = sqlx::query_scalar(
         "INSERT INTO fiado_payments
              (fiado_id, origin, device_id, source_payment_id, amount, method, paid_at,
               received_by, note, created_by)
-         VALUES ($1, 'movil', $2, $3, $4, $5, $6, $7, $8, $7)",
+         VALUES ($1, 'movil', $2, $3, $4, $5, $6, $7, $8, $7)
+         ON CONFLICT (device_id, source_payment_id) DO NOTHING
+         RETURNING id",
     )
     .bind(fiado_id)
     .bind(device_id)
@@ -445,9 +461,9 @@ async fn apply_payment(
     .bind(payment.paid_at)
     .bind(worker_name)
     .bind(&payment.note)
-    .execute(&mut **sp)
+    .fetch_optional(&mut **sp)
     .await?;
-    Ok(PaymentVerdict::Stored)
+    Ok(if inserted.is_some() { PaymentVerdict::Stored } else { PaymentVerdict::Duplicate })
 }
 
 /// Un abono que llegó ANTES que su fiado (otro lote o jornada del mismo celular que aún no se recibía) quedó guardado
