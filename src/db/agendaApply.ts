@@ -12,10 +12,13 @@ export type AgendaApplier = Pick<MobileDb, 'saveCapabilities' | 'applyReturnVali
 
 export interface AgendaApplied {
   /** La agenda sin lo que se aplica aparte (lo que se guarda en la tabla `agenda`). */
-  plain: Omit<Agenda, 'returnValidations' | 'saleEditDecisions' | 'capabilities' | 'deliveryResultStates'>;
+  plain: Omit<Agenda, 'returnValidations' | 'saleEditDecisions' | 'capabilities' | 'deliveryResultStates' | 'relay'>;
   /** Lo que el PC cuenta de las entregas que no pudo guardar (H-05); se guarda aparte, no con la agenda. */
   deliveryResultStates: NonNullable<Agenda['deliveryResultStates']>;
   capabilitiesChanged: boolean;
+  /** Código de relé automático: viaja aparte, se canjea y nunca se guarda con la agenda. */
+  relay?: Agenda['relay'];
+  capabilities: Agenda['capabilities'];
   /** Informes de devolución cuyo estado cambió. */
   returnsChanged: number;
   /** Ediciones de ventas cuya decisión cambió. */
@@ -23,11 +26,11 @@ export interface AgendaApplied {
 }
 
 export async function applyAgendaDecisions(database: AgendaApplier, agenda: Agenda): Promise<AgendaApplied> {
-  const { returnValidations, saleEditDecisions, capabilities, deliveryResultStates, ...plain } = agenda;
+  const { returnValidations, saleEditDecisions, capabilities, deliveryResultStates, relay, ...plain } = agenda;
   // Lo que el PC dice entender se guarda siempre (aunque la agenda no cambie); sin el campo = PC viejo = todo apagado.
   const capabilitiesChanged = await database.saveCapabilities(capabilities ?? { ...NO_CAPABILITIES }, agenda.updatedAt);
   // Las decisiones viajan en la agenda pero se aplican siempre (aunque la agenda no cambie).
   const returnsChanged = returnValidations && returnValidations.length > 0 ? await database.applyReturnValidations(returnValidations) : 0;
   const editsChanged = saleEditDecisions && saleEditDecisions.length > 0 ? await database.applySaleEditDecisions(saleEditDecisions) : 0;
-  return { plain, capabilitiesChanged, returnsChanged, editsChanged, deliveryResultStates: deliveryResultStates ?? [] };
+  return { plain, capabilitiesChanged, relay, capabilities, returnsChanged, editsChanged, deliveryResultStates: deliveryResultStates ?? [] };
 }

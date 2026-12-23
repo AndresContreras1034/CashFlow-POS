@@ -42,6 +42,23 @@ export interface Agenda {
   deliveryResultStates?: DeliveryResultState[];
   /** Lo que el PC dice entender (`docs/CONTRATO-CAPACIDADES.md`); ausente = PC viejo = todo apagado. Se guarda aparte. */
   capabilities?: PcCapabilities;
+  /**
+   * Relé automático: el PC trae el código `CFP1.…` para que el celular se vincule solo (capacidad `relayAutoLink`).
+   * Es un secreto de un solo uso: se canjea y NO se guarda (ni con la agenda ni en claro).
+   */
+  relay?: AgendaRelay;
+}
+
+export interface AgendaRelay { url: string; linkCode: string }
+
+const MAX_LINK_CODE = 4096;
+/** `relay: { url, link_code }` del PC; cualquier cosa rara = sin relé (nunca tumba la agenda). */
+function parseRelay(raw: unknown): AgendaRelay | undefined {
+  if (!isRecord(raw)) return undefined;
+  const { url, link_code: code } = raw;
+  if (typeof url !== 'string' || typeof code !== 'string') return undefined;
+  if (url.length > 300 || code.length > MAX_LINK_CODE || !/CFP1\./i.test(code)) return undefined;
+  return { url, linkCode: code };
 }
 
 export const AGENDA_FILE = 'agenda.json';
@@ -156,7 +173,8 @@ export function parseAgenda(content: string, expectedWorkerId?: string): ParsedA
     agenda: { version: 1, workerId, role: raw.role, updatedAt, weeks, ...(returnValidations.length > 0 ? { returnValidations } : {}),
       ...(saleEditDecisions.length > 0 ? { saleEditDecisions } : {}),
       ...(deliveryStates.states.length > 0 ? { deliveryResultStates: deliveryStates.states } : {}),
-      ...(raw.capabilities !== undefined ? { capabilities: parseCapabilities(raw.capabilities) } : {}) },
+      ...(raw.capabilities !== undefined ? { capabilities: parseCapabilities(raw.capabilities) } : {}),
+      ...(parseRelay(raw.relay) ? { relay: parseRelay(raw.relay) } : {}) },
     skipped, trimmed,
   };
 }
