@@ -184,8 +184,23 @@ function storeLocation(store: RouteStore | undefined) {
     : null;
 }
 
+/** Ventas por jornada: un día más grande sale en varios lotes (R-14; el relé acepta ≈ 250 ventas de 6 líneas en 512 kB). */
+export const MAX_SALES_PER_WORKDAY = 150;
+
 /**
- * Arma una jornada por cada día con ventas o visitas pendientes,
+ * Parte las ventas de un día en lotes de ≤ `MAX_SALES_PER_WORKDAY`, de la más vieja a la más nueva. Con un solo lote no
+ * reordena nada (el archivo sale igual que siempre). Siempre devuelve al menos un lote (puede ir vacío: jornada solo con visitas).
+ */
+export function splitSalesInBatches<T extends { sale: { id: number; created_at: string } }>(sales: T[], max = MAX_SALES_PER_WORKDAY): T[][] {
+  if (sales.length <= max) return [sales];
+  const ordered = [...sales].sort((a, b) => a.sale.created_at.localeCompare(b.sale.created_at) || a.sale.id - b.sale.id);
+  const batches: T[][] = [];
+  for (let from = 0; from < ordered.length; from += max) batches.push(ordered.slice(from, from + max));
+  return batches;
+}
+
+/**
+ * Arma una jornada por cada día con ventas o visitas pendientes (y más de una si el día pasa de 150 ventas),
  * en el formato que lee "Recepción de jornadas" del administrador.
  */
 export function buildMobileWorkdays(
@@ -225,140 +240,171 @@ export function buildMobileWorkdays(
     ...salesByDate.keys(), ...reportsByDate.keys(), ...departuresByDate.keys(), ...returnsByDate.keys(),
     ...deliveriesByDate.keys(), ...editsByDate.keys(), ...paymentsByDate.keys(),
   ])].sort();
-
-  return dates.map((date): WorkdayExport => {
-    const shiftId = `shift-${worker.id}-${date.replace(/-/g, '')}-${stamp}`;
-    const daySales = salesByDate.get(date) ?? [];
+  return dates.flatMap((date): WorkdayExport[] => {
+    const baseShiftId = `shift-${worker.id}-${date.replace(/-/g, '')}-${stamp}`;
+    const allDaySales = salesByDate.get(date) ?? [];
+    // Un día grande se parte en lotes (R-14): cada uno es una jornada válida por sí sola. Con ≤ 150 ventas es una sola,
+    // idéntica a la de siempre. Con varios lotes, del más viejo al más nuevo (así el orden de envío sigue al de venta).
+    const chunks = splitSalesInBatches(allDaySales);
     const dayReports = reportsByDate.get(date) ?? [];
     const departures = departuresByDate.get(date) ?? [];
     const dayTimings = timingsByDate.get(date) ?? [];
     const dayReturns = returnsByDate.get(date) ?? [];
-    // Un informe de devolución no es una visita ni una venta: solo ubica el día en la jornada.
-    const returnTimes = dayReturns.map(report =>
-      bogotaDate(report.createdAt) === date ? bogotaIso(report.createdAt) : `${date}T12:00:00-05:00`);
     const dayDeliveries = deliveriesByDate.get(date) ?? [];
-    // Un resultado de entrega tampoco es una visita ni una venta: solo ubica el día.
-    const deliveryTimes = dayDeliveries.map(result => bogotaIso(result.at));
     const dayEdits = editsByDate.get(date) ?? [];
-    // Una edición tampoco es una visita ni una venta: solo ubica el día.
-    const editTimes = dayEdits.map(edit => bogotaIso(edit.editedAt));
-    // Máximo del contrato por jornada; el resto queda pendiente para el próximo envío.
-    const dayPayments = (paymentsByDate.get(date) ?? []).slice(0, MAX_CREDIT_PAYMENTS_PER_WORKDAY);
-    // Un abono tampoco es una visita ni una venta: solo ubica el día.
-    const paymentTimes = dayPayments.map(payment => bogotaIso(payment.paidAt));
+    const dayPaymentsAll = paymentsByDate.get(date) ?? [];
     const events = [
       ...departures.map(timing => ({ storeId: timing.storeId as string | null, at: bogotaIso(timing.arrivedAt) })),
-      ...daySales.map(item => ({ storeId: item.sale.store_id ?? null, at: bogotaIso(item.sale.created_at) })),
+      ...allDaySales.map(item => ({ storeId: item.sale.store_id ?? null, at: bogotaIso(item.sale.created_at) })),
       ...dayReports.map(report => ({ storeId: report.store_id, at: reportTime(report) })),
     ].sort((a, b) => a.at.localeCompare(b.at));
 
+    // Las visitas se arman con TODO el día: la misma llegada lleva el mismo id en cada lote (el PC no la duplica, H-06).
     const firstByStore = new Map<string, string>();
     for (const event of events) {
       if (event.storeId && !firstByStore.has(event.storeId)) firstByStore.set(event.storeId, event.at);
     }
-
-    const visits: WorkdayVisit[] = [...firstByStore].map(([storeId, firstAt], index) => {
+    const dayVisits = [...firstByStore].map(([storeId, firstAt]) => {
       // La misma llegada en cada envío: así el PC sabe que es la misma visita.
       const own = dayTimings.filter(item => item.storeId === storeId);
       const timing = departures.find(item => item.storeId === storeId)
         ?? own.find(item => !item.departedAt) ?? own[own.length - 1];
       const arrivedAt = timing ? bogotaIso(timing.arrivedAt) : firstAt;
       const report = dayReports.find(item => item.store_id === storeId);
-      const sold = daySales.some(item => item.sale.store_id === storeId && item.sale.status === 'completed');
+      const sold = allDaySales.some(item => item.sale.store_id === storeId && item.sale.status === 'completed');
       // Si hubo venta, ese es el resultado, aunque el informe dijera otra cosa.
       const outcome = sold ? 'invoiced' : report?.outcome ?? timing?.outcome ?? 'no_sale';
       return {
-        id: stableVisitId(worker.id, date, storeId, arrivedAt),
-        sequence: index + 1,
-        planned_stop: null,
-        customer_key: customerKey(storeId),
-        customer_name: stores.find(store => store.id === storeId)?.name ?? null,
-        arrived_at: arrivedAt,
-        // Solo la que marcó el vendedor; no se inventa.
-        departed_at: timing?.departedAt ? bogotaIso(timing.departedAt) : null,
-        checkin_method: 'manual',
-        location: storeLocation(stores.find(store => store.id === storeId)),
-        outcome,
-        no_sale_reason: outcome === 'no_sale' ? report?.no_sale_reason ?? timing?.noSaleReason ?? 'other' : null,
-        notes: report?.notes.trim() || null,
+        storeId,
+        visit: {
+          id: stableVisitId(worker.id, date, storeId, arrivedAt),
+          sequence: 0,
+          planned_stop: null,
+          customer_key: customerKey(storeId),
+          customer_name: stores.find(store => store.id === storeId)?.name ?? null,
+          arrived_at: arrivedAt,
+          // Solo la que marcó el vendedor; no se inventa.
+          departed_at: timing?.departedAt ? bogotaIso(timing.departedAt) : null,
+          checkin_method: 'manual',
+          location: storeLocation(stores.find(store => store.id === storeId)),
+          outcome,
+          no_sale_reason: outcome === 'no_sale' ? report?.no_sale_reason ?? timing?.noSaleReason ?? 'other' : null,
+          notes: report?.notes.trim() || null,
+        } as WorkdayVisit,
       };
     });
 
-    const storeOrder = [...firstByStore.keys()];
-    const workdaySales = daySales.map(item => {
-      const index = storeOrder.indexOf(item.sale.store_id ?? '');
-      return toWorkdaySale(item, shiftId, index >= 0 ? visits[index].id : null);
+    // Cada abono viaja en el lote de su fiado (así nunca llega antes que el fiado); si el fiado ya viajó, en el último.
+    const chunkOfCredit = new Map<string, number>();
+    chunks.forEach((chunk, index) => {
+      for (const item of chunk) if (toCreditSale(item.sale, '', stores)) chunkOfCredit.set(item.sale.credit!.id, index);
     });
 
-    const creditSales = daySales.flatMap((item, index) => {
-      const credit = toCreditSale(item.sale, workdaySales[index].id, stores);
-      return credit ? [credit] : [];
+    return chunks.map((daySales, chunkIndex): WorkdayExport => {
+      const last = chunkIndex === chunks.length - 1;
+      const shiftId = chunkIndex === 0 ? baseShiftId : `${baseShiftId}-p${chunkIndex + 1}`;
+      // Todo lo que no es venta (informes, devoluciones, entregas, ediciones) viaja en el último lote: las ventas van antes.
+      const chunkReports = last ? dayReports : [];
+      const chunkDepartures = last ? departures : [];
+      const chunkReturns = last ? dayReturns : [];
+      const chunkDeliveries = last ? dayDeliveries : [];
+      const chunkEdits = last ? dayEdits : [];
+      // Un informe de devolución no es una visita ni una venta: solo ubica el día en la jornada.
+      const returnTimes = chunkReturns.map(report =>
+        bogotaDate(report.createdAt) === date ? bogotaIso(report.createdAt) : `${date}T12:00:00-05:00`);
+      // Un resultado de entrega tampoco es una visita ni una venta: solo ubica el día.
+      const deliveryTimes = chunkDeliveries.map(result => bogotaIso(result.at));
+      // Una edición tampoco es una visita ni una venta: solo ubica el día.
+      const editTimes = chunkEdits.map(edit => bogotaIso(edit.editedAt));
+      // Máximo del contrato por jornada; el resto queda pendiente para el próximo envío.
+      const dayPayments = dayPaymentsAll
+        .filter(payment => (chunkOfCredit.get(payment.creditId) ?? chunks.length - 1) === chunkIndex)
+        .slice(0, MAX_CREDIT_PAYMENTS_PER_WORKDAY);
+      // Un abono tampoco es una visita ni una venta: solo ubica el día.
+      const paymentTimes = dayPayments.map(payment => bogotaIso(payment.paidAt));
+      const chunkEvents = [
+        ...chunkDepartures.map(timing => ({ storeId: timing.storeId as string | null, at: bogotaIso(timing.arrivedAt) })),
+        ...daySales.map(item => ({ storeId: item.sale.store_id ?? null, at: bogotaIso(item.sale.created_at) })),
+        ...chunkReports.map(report => ({ storeId: report.store_id, at: reportTime(report) })),
+      ].sort((a, b) => a.at.localeCompare(b.at));
+      const chunkStores = new Set(chunkEvents.flatMap(event => event.storeId ?? []));
+      const mine = dayVisits.filter(item => chunkStores.has(item.storeId));
+      const visits = mine.map((item, index) => ({ ...item.visit, sequence: index + 1 }));
+      const visitOf = new Map(mine.map((item, index) => [item.storeId, visits[index]]));
+
+      const workdaySales = daySales.map(item =>
+        toWorkdaySale(item, shiftId, visitOf.get(item.sale.store_id ?? '')?.id ?? null));
+
+      const creditSales = daySales.flatMap((item, index) => {
+        const credit = toCreditSale(item.sale, workdaySales[index].id, stores);
+        return credit ? [credit] : [];
+      });
+
+      const customers: WorkdayCustomer[] = stores
+        .filter(store => store.id.startsWith(NEW_STORE_PREFIX) && visitOf.has(store.id))
+        .map(store => ({
+          key: customerKey(store.id),
+          registered_at: firstByStore.get(store.id)!,
+          name: store.name,
+          document_type: null,
+          document_number: null,
+          phone: store.phone ?? null,
+          email: null,
+          address: store.address,
+          city: store.municipality,
+          location: { latitude: store.coordinates[0], longitude: store.coordinates[1] },
+          created_by_worker_id: worker.id,
+        }));
+
+      const completed = workdaySales.filter(sale => sale.status === 'completed');
+      // El cierre debe ser posterior a la apertura, incluso con un solo registro.
+      const ends = [...chunkEvents.map(event => event.at), ...returnTimes, ...deliveryTimes, ...editTimes, ...paymentTimes, ...visits.flatMap(visit => visit.departed_at ?? [])];
+      const closedAt = bogotaIso(new Date(Math.max(...ends.map(end => Date.parse(end))) + 60_000));
+      const openedAt = [...chunkEvents.map(event => event.at), ...returnTimes, ...deliveryTimes, ...editTimes, ...paymentTimes, ...visits.map(visit => visit.arrived_at)].sort()[0];
+
+      return {
+        schema_version: 1,
+        export_id: `exp-${shiftId}`,
+        exported_at: bogotaIso(now),
+        source: { application: 'CashFlow-POS', device_id: `movil-${worker.id}` },
+        worker: { id: worker.id, name: worker.name },
+        route: null,
+        shift: {
+          id: shiftId,
+          opened_at: openedAt,
+          closed_at: closedAt,
+          timezone: 'America/Bogota',
+          start_location: null,
+          end_location: null,
+          breaks: [],
+        },
+        cash: null,
+        customers_registered: customers,
+        visits,
+        sales: workdaySales,
+        summary: {
+          visits_count: visits.length,
+          sales_count: completed.length,
+          sales_total: completed.reduce((total, sale) => total + sale.total, 0),
+        },
+        // El PC revisa los precios contra esa lista y no contra la de hoy.
+        ...(catalogSnapshotId ? { catalog_snapshot_id: catalogSnapshotId } : {}),
+        // Campo aditivo y opcional: solo aparece si hay informes. Va dentro de lo que se firma.
+        ...(chunkReturns.length > 0 ? {
+          // `storeId` viaja como la llave de cliente de las ventas (`TDA:12`, `local:store-…`): así el PC comprueba que la
+          // tienda del informe es la de la venta y deduce el cliente (M5, D-05). Antes viajaba el id pelado.
+          returnReports: chunkReturns.map(report => toExportReport(
+            { ...report, ...(report.storeId ? { storeId: customerKey(report.storeId) } : {}) },
+            { attribution: capabilities.returnAttribution },
+          )),
+        } : {}),
+        ...(chunkDeliveries.length > 0 ? { deliveryResults: chunkDeliveries.map(toExportDelivery) } : {}),
+        // Aditivos y opcionales, dentro de lo que se firma: solo aparecen si hay fiados o ediciones.
+        ...(creditSales.length > 0 ? { creditSales } : {}),
+        ...(dayPayments.length > 0 ? { creditPayments: dayPayments.map(toExportCreditPayment) } : {}),
+        ...(chunkEdits.length > 0 ? { saleEdits: chunkEdits.map(toExportSaleEdit) } : {}),
+      };
     });
-
-    const customers: WorkdayCustomer[] = stores
-      .filter(store => store.id.startsWith(NEW_STORE_PREFIX) && firstByStore.has(store.id))
-      .map(store => ({
-        key: customerKey(store.id),
-        registered_at: firstByStore.get(store.id)!,
-        name: store.name,
-        document_type: null,
-        document_number: null,
-        phone: store.phone ?? null,
-        email: null,
-        address: store.address,
-        city: store.municipality,
-        location: { latitude: store.coordinates[0], longitude: store.coordinates[1] },
-        created_by_worker_id: worker.id,
-      }));
-
-    const completed = workdaySales.filter(sale => sale.status === 'completed');
-    // El cierre debe ser posterior a la apertura, incluso con un solo registro.
-    const ends = [...events.map(event => event.at), ...returnTimes, ...deliveryTimes, ...editTimes, ...paymentTimes, ...visits.flatMap(visit => visit.departed_at ?? [])];
-    const closedAt = bogotaIso(new Date(Math.max(...ends.map(end => Date.parse(end))) + 60_000));
-    const openedAt = [...events.map(event => event.at), ...returnTimes, ...deliveryTimes, ...editTimes, ...paymentTimes, ...visits.map(visit => visit.arrived_at)].sort()[0];
-
-    return {
-      schema_version: 1,
-      export_id: `exp-${shiftId}`,
-      exported_at: bogotaIso(now),
-      source: { application: 'CashFlow-POS', device_id: `movil-${worker.id}` },
-      worker: { id: worker.id, name: worker.name },
-      route: null,
-      shift: {
-        id: shiftId,
-        opened_at: openedAt,
-        closed_at: closedAt,
-        timezone: 'America/Bogota',
-        start_location: null,
-        end_location: null,
-        breaks: [],
-      },
-      cash: null,
-      customers_registered: customers,
-      visits,
-      sales: workdaySales,
-      summary: {
-        visits_count: visits.length,
-        sales_count: completed.length,
-        sales_total: completed.reduce((total, sale) => total + sale.total, 0),
-      },
-      // El PC revisa los precios contra esa lista y no contra la de hoy.
-      ...(catalogSnapshotId ? { catalog_snapshot_id: catalogSnapshotId } : {}),
-      // Campo aditivo y opcional: solo aparece si hay informes. Va dentro de lo que se firma.
-      ...(dayReturns.length > 0 ? {
-        // `storeId` viaja como la llave de cliente de las ventas (`TDA:12`, `local:store-…`): así el PC comprueba que la
-        // tienda del informe es la de la venta y deduce el cliente (M5, D-05). Antes viajaba el id pelado.
-        returnReports: dayReturns.map(report => toExportReport(
-          { ...report, ...(report.storeId ? { storeId: customerKey(report.storeId) } : {}) },
-          { attribution: capabilities.returnAttribution },
-        )),
-      } : {}),
-      ...(dayDeliveries.length > 0 ? { deliveryResults: dayDeliveries.map(toExportDelivery) } : {}),
-      // Aditivos y opcionales, dentro de lo que se firma: solo aparecen si hay fiados o ediciones.
-      ...(creditSales.length > 0 ? { creditSales } : {}),
-      ...(dayPayments.length > 0 ? { creditPayments: dayPayments.map(toExportCreditPayment) } : {}),
-      ...(dayEdits.length > 0 ? { saleEdits: dayEdits.map(toExportSaleEdit) } : {}),
-    };
   });
 }
 
