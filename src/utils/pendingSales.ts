@@ -24,3 +24,20 @@ export function knownSalesNotice(skipped: { reason: string }[]): string {
     dismissed > 0 ? `${dismissed} descartada(s) antes: no se guardaron.` : '',
   ].filter(Boolean).join(' ');
 }
+
+/** Qué pasó con UNA venta al reintentar su jornada (la misma lectura sirve para el botón y para el lote). */
+export function retryOutcome(
+  report: {
+    rejected: { source_sale_id: string; reason: string }[];
+    skipped: { source_sale_id: string; reason: string }[];
+    negative_stock: { name: string; stock: number }[];
+  },
+  sourceSaleId: string,
+): { ok: boolean; text: string } {
+  const still = report.rejected.find(item => item.source_sale_id === sourceSaleId);
+  if (still) return { ok: false, text: `Sigue pendiente: ${still.reason}` };
+  const known = report.skipped.find(item => item.source_sale_id === sourceSaleId);
+  if (known) return { ok: false, text: `No se guardó: ${known.reason}` };
+  const negative = report.negative_stock.map(item => `${item.name} (${item.stock})`).join(', ');
+  return { ok: true, text: `Resuelta.${negative ? ` Quedaron en negativo: ${negative}.` : ''}` };
+}

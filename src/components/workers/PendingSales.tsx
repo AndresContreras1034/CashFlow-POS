@@ -1,7 +1,13 @@
-import { useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useBandejaShortcuts } from '../../hooks/useBandejaShortcuts';
+import { BANDEJA_SHORTCUT_HELP } from '../../utils/bandejaShortcuts';
 import {
   dismissWorkdaySale, retryWorkdayImport, type PendingSale,
 } from '../../services/workdayImport.service';
+import { BatchBar, type BatchDecision } from '../ui/BatchBar';
+import { filterByWorker, pruneSelection, toggleSelection, workerOptions } from '../../utils/batch';
+import { retryOutcome } from '../../utils/pendingSales';
+import type { WorkdayImportReport } from '../../services/workdayImport.service';
 import { ActionSpinner, ActionStatus } from '../ui/ActionButton';
 import { useAction } from '../../hooks/useAction';
 import { formatMoney } from '../../utils/format';
@@ -19,6 +25,31 @@ const keyOf = (sale: PendingSale) => `${sale.device_id}:${sale.export_id}:${sale
 
 export function PendingSales({ sales, onReload }: Props) {
   const act = useAction();
+  const sectionRef = useRef<HTMLElement>(null);
+  useBandejaShortcuts(sectionRef);
+  const [workerName, setWorkerName] = useState('');
+  const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
+  const visible = useMemo(() => filterByWorker(sales, workerName, sale => sale.worker_name), [sales, workerName]);
+  const workers = useMemo(
+    () => workerOptions(sales, sale => sale.worker_name, sale => sale.worker_name),
+    [sales],
+  );
+  useEffect(() => {
+    setSelected(current => pruneSelection(current, visible.map(keyOf)));
+  }, [visible]);
+  const chosen = visible.filter(sale => selected.has(keyOf(sale)));
+  // Un reintento vuelve a probar TODA la jornada: dentro de un lote se pide una vez por jornada.
+  const batchReports = useMemo(() => new Map<string, Promise<WorkdayImportReport>>(), [sales]);
+  const performBatch = async (sale: PendingSale, decision: BatchDecision, why: string) => {
+    if (decision === 'approve') {
+      const exportKey = `${sale.device_id}:${sale.export_id}`;
+      if (!batchReports.has(exportKey)) batchReports.set(exportKey, retryWorkdayImport(sale.device_id, sale.export_id));
+      const outcome = retryOutcome(await batchReports.get(exportKey)!, sale.source_sale_id);
+      return outcome.ok ? undefined : { error: outcome.text };
+    }
+    await dismissWorkdaySale(sale.device_id, sale.export_id, sale.source_sale_id, why);
+    return undefined;
+  };
   const [working, setWorking] = useState<{ key: string; text: string } | null>(null);
   const busy = act.pending;
   const [dismissing, setDismissing] = useState<string | null>(null);
@@ -35,12 +66,7 @@ export function PendingSales({ sales, onReload }: Props) {
 
   const retry = (sale: PendingSale) => run(sale, async () => {
     const report = await retryWorkdayImport(sale.device_id, sale.export_id);
-    const still = report.rejected.find(item => item.source_sale_id === sale.source_sale_id);
-    if (still) return `Sigue pendiente: ${still.reason}`;
-    const known = report.skipped.find(item => item.source_sale_id === sale.source_sale_id);
-    if (known) return `No se guardó: ${known.reason}`;
-    const negative = report.negative_stock.map(item => `${item.name} (${item.stock})`).join(', ');
-    return `Resuelta.${negative ? ` Quedaron en negativo: ${negative}.` : ''}`;
+    return retryOutcome(report, sale.source_sale_id).text;
   }, 'Reintentando…', 'No se pudo reintentar');
 
   const dismiss = (sale: PendingSale) => run(sale, async () => {
@@ -51,7 +77,7 @@ export function PendingSales({ sales, onReload }: Props) {
   }, 'Descartando…', 'No se pudo descartar');
 
   return (
-    <section className="sync-card" aria-label="Ventas por resolver">
+    <section className="sync-card" aria-label="Ventas por resolver" ref={sectionRef}>
       <header>
         <div>
           <h2>Ventas por resolver</h2>
@@ -60,9 +86,43 @@ export function PendingSales({ sales, onReload }: Props) {
       </header>
       <ActionStatus state={act.state} message={act.message} banner />
       {sales.length === 0 && <p>No hay ventas por resolver.</p>}
+      {sales.length > 0 && (
+        <BatchBar
+          words={{
+            one: 'venta', many: 'ventas',
+            approvedOne: 'venta resuelta', approvedMany: 'ventas resueltas',
+            rejectedOne: 'venta descartada', rejectedMany: 'ventas descartadas',
+          }}
+          approveLabel="Reintentar seleccionadas"
+          rejectLabel="Descartar seleccionadas"
+          rejectNeedsReason
+          confirmNote={chosen.some(sale => !sale.retryable)
+            ? `${chosen.filter(sale => !sale.retryable).length} de ellas traen un dato inválido y no se pueden reintentar: si las reintentas, aparecerán como fallidas.`
+            : undefined}
+          visible={visible.length}
+          workers={workers}
+          workerId={workerName}
+          onWorker={setWorkerName}
+          onSelectAll={() => setSelected(new Set(visible.map(keyOf)))}
+          onClear={() => setSelected(new Set())}
+          items={chosen}
+          labelOf={sale => `${sale.worker_name} · ${sale.invoice ?? sale.store_name ?? sale.source_sale_id}`}
+          perform={performBatch}
+          onFinished={() => onReload()}
+        />
+      )}
+      {sales.length > 0 && <p className="sale-edits__shortcuts">{BANDEJA_SHORTCUT_HELP.replace('aplicar/aprobar', 'reintentar').replace('rechazar', 'descartar')}</p>}
       <ul className="sync-list">
-        {sales.map(sale => (
-          <li key={keyOf(sale)}>
+        {visible.map(sale => (
+          <li key={keyOf(sale)} data-bandeja-item>
+            <label className="batch-select">
+              <input
+                type="checkbox"
+                aria-label={`Elegir para el lote: ${sale.worker_name} ${sale.invoice ?? sale.store_name ?? ''}`.trim()}
+                checked={selected.has(keyOf(sale))}
+                onChange={() => setSelected(current => toggleSelection(current, keyOf(sale)))}
+              />
+            </label>
             <div>
               <strong>
                 {sale.worker_name} · {sale.created_at
@@ -95,11 +155,11 @@ export function PendingSales({ sales, onReload }: Props) {
               ) : (
                 <div className="sync-actions">
                   {sale.retryable && (
-                    <button type="button" className="workers-button workers-button--primary action-btn" disabled={busy} aria-busy={busy} onClick={() => void retry(sale)}>
+                    <button type="button" className="workers-button workers-button--primary action-btn" data-bandeja-action="apply" disabled={busy} aria-busy={busy} onClick={() => void retry(sale)}>
                       {busy && working?.key === keyOf(sale) && <ActionSpinner />}<span>{busy && working?.key === keyOf(sale) ? working.text : 'Reintentar'}</span>
                     </button>
                   )}
-                  <button type="button" className="workers-button" disabled={busy} onClick={() => { setDismissing(keyOf(sale)); setReason(''); }}>Descartar…</button>
+                  <button type="button" className="workers-button" data-bandeja-action="reject" disabled={busy} onClick={() => { setDismissing(keyOf(sale)); setReason(''); }}>Descartar…</button>
                 </div>
               )}
             </div>

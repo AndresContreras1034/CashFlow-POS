@@ -1,4 +1,6 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useBandejaShortcuts } from '../../hooks/useBandejaShortcuts';
+import { BANDEJA_SHORTCUT_HELP } from '../../utils/bandejaShortcuts';
 import { decideSaleEdit, listSaleEdits } from '../../services/saleEdits.service';
 import type { SaleEdit, SaleEditFilterStatus } from '../../types/saleEdits';
 import { errorMessage } from '../../utils/audit';
@@ -8,6 +10,10 @@ import { decidedLabel, isOpen, lineChangeText, REASON_LABELS, STATUS_LABELS } fr
 import { EmptyState } from '../ui/EmptyState';
 import { ActionButton } from '../ui/ActionButton';
 import { Skeleton } from '../ui/Skeleton';
+import { BatchBar, type BatchDecision } from '../ui/BatchBar';
+import {
+  filterByWorker, pruneSelection, toggleSelection, workerOptions,
+} from '../../utils/batch';
 import './SaleEditsPanel.css';
 
 const FILTERS: { value: SaleEditFilterStatus; label: string }[] = [
@@ -26,17 +32,26 @@ const when = (iso: string) => new Intl.DateTimeFormat('es-CO', {
 }).format(new Date(iso));
 
 /** Una edición: qué cambió (antes → ahora), por qué, y quién decidió. */
-export function SaleEditCard({ edit, onDecide }: {
+export function SaleEditCard({ edit, onDecide, checked, onToggle }: {
   edit: SaleEdit;
   onDecide?: (edit: SaleEdit, decision: 'apply' | 'reject', note: string) => Promise<string>;
+  /** Selección para el lote: solo las que están «en revisión» se pueden marcar. */
+  checked?: boolean;
+  onToggle?: (edit: SaleEdit) => void;
 }) {
   const [note, setNote] = useState('');
   const changes = edit.changes_json;
   const open = isOpen(edit);
   return (
-    <li className={`sale-edit sale-edit--${edit.status}`} data-status={edit.status}>
+    <li className={`sale-edit sale-edit--${edit.status}`} data-status={edit.status} data-bandeja-item>
       <header className="sale-edit__head">
         <div>
+          {onToggle && edit.status === 'en_revision' && (
+            <label className="batch-select">
+              <input type="checkbox" checked={checked === true} onChange={() => onToggle(edit)} />
+              Elegir para el lote
+            </label>
+          )}
           <strong>
             {edit.sale_invoice ?? `Venta #${edit.source_local_id}`}
             {edit.store_name ? ` · ${edit.store_name}` : ''}
@@ -125,6 +140,7 @@ export function SaleEditCard({ edit, onDecide }: {
             <ActionButton
               className="workers-button workers-button--primary"
               action={() => onDecide(edit, 'apply', note)}
+              data-bandeja-action="apply"
               pendingLabel="Aplicando…"
               errorPrefix="No se pudo aplicar"
               disabled={edit.status === 'orphan'}
@@ -135,6 +151,7 @@ export function SaleEditCard({ edit, onDecide }: {
             <ActionButton
               className="workers-button"
               action={() => onDecide(edit, 'reject', note)}
+              data-bandeja-action="reject"
               pendingLabel="Rechazando…"
               errorPrefix="No se pudo rechazar"
               disabled={note.trim().length === 0}
@@ -149,14 +166,20 @@ export function SaleEditCard({ edit, onDecide }: {
 }
 
 /** Lista pura (sin carga) para poder probarla. */
-export function SaleEditsView({ edits, filter, onFilter, onDecide }: {
+export function SaleEditsView({ edits, filter, onFilter, onDecide, batch, selectedIds, onToggle }: {
   edits: SaleEdit[];
   filter: SaleEditFilterStatus;
   onFilter: (filter: SaleEditFilterStatus) => void;
   onDecide?: (edit: SaleEdit, decision: 'apply' | 'reject', note: string) => Promise<string>;
+  /** Barra de acciones en lote (solo con el filtro «En revisión»). */
+  batch?: ReactNode;
+  selectedIds?: ReadonlySet<number>;
+  onToggle?: (edit: SaleEdit) => void;
 }) {
+  const listRef = useRef<HTMLElement>(null);
+  useBandejaShortcuts(listRef, onDecide !== undefined);
   return (
-    <section className="sale-edits" aria-label="Ediciones de ventas">
+    <section className="sale-edits" aria-label="Ediciones de ventas" ref={listRef}>
       <header className="sale-edits__head">
         <div>
           <h2>Ediciones de ventas</h2>
@@ -176,6 +199,8 @@ export function SaleEditsView({ edits, filter, onFilter, onDecide }: {
           ))}
         </div>
       </header>
+      {batch}
+      {onDecide && edits.some(isOpen) && <p className="sale-edits__shortcuts">{BANDEJA_SHORTCUT_HELP}</p>}
       {edits.length === 0 ? (
         <EmptyState
           title={filter === 'open' ? 'Nada esperando decisión' : 'Sin ediciones'}
@@ -183,7 +208,9 @@ export function SaleEditsView({ edits, filter, onFilter, onDecide }: {
         />
       ) : (
         <ul className="sale-edits__list">
-          {edits.map(edit => <SaleEditCard key={edit.id} edit={edit} onDecide={onDecide} />)}
+          {edits.map(edit => (
+            <SaleEditCard key={edit.id} edit={edit} onDecide={onDecide} onToggle={onToggle} checked={selectedIds?.has(edit.id)} />
+          ))}
         </ul>
       )}
     </section>
@@ -194,6 +221,8 @@ export function SaleEditsPanel({ onOpenChange }: { onOpenChange?: (open: number)
   const [filter, setFilter] = useState<SaleEditFilterStatus>('open');
   const [edits, setEdits] = useState<SaleEdit[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [workerId, setWorkerId] = useState('');
+  const [selected, setSelected] = useState<ReadonlySet<number>>(new Set());
 
   const load = useCallback(async (status: SaleEditFilterStatus) => {
     try {
@@ -214,7 +243,63 @@ export function SaleEditsPanel({ onOpenChange }: { onOpenChange?: (open: number)
       : done.status === 'rejected' ? 'Edición rechazada' : `Quedó ${STATUS_LABELS[done.status].toLowerCase()}`;
   };
 
+  // Lote: solo las «en revisión» (las huérfanas esperan a que llegue su venta y no se pueden aplicar).
+  const visible = useMemo(
+    () => filterByWorker(edits ?? [], workerId, edit => edit.worker_id),
+    [edits, workerId],
+  );
+  const selectable = useMemo(() => visible.filter(edit => edit.status === 'en_revision'), [visible]);
+  const workers = useMemo(
+    () => workerOptions((edits ?? []).filter(edit => edit.status === 'en_revision'), edit => edit.worker_id, edit => edit.worker_name),
+    [edits],
+  );
+  useEffect(() => {
+    setSelected(current => pruneSelection(current, selectable.map(edit => edit.id)));
+  }, [selectable]);
+  const chosen = selectable.filter(edit => selected.has(edit.id));
+  const perform = async (edit: SaleEdit, decision: BatchDecision, reason: string) => {
+    await decideSaleEdit(edit.id, {
+      decision: decision === 'approve' ? 'apply' : 'reject',
+      note: reason || undefined,
+      ...actorField('performed_by'),
+    });
+  };
+
   if (error) return <p className="workers-form-error" role="alert">{error}</p>;
   if (!edits) return <Skeleton />;
-  return <SaleEditsView edits={edits} filter={filter} onFilter={setFilter} onDecide={decide} />;
+  return (
+    <SaleEditsView
+      edits={filter === 'open' ? visible : edits}
+      filter={filter}
+      onFilter={setFilter}
+      onDecide={decide}
+      selectedIds={selected}
+      onToggle={filter === 'open' ? edit => setSelected(current => toggleSelection(current, edit.id)) : undefined}
+      batch={filter === 'open' && selectable.length > 0 ? (
+        <BatchBar
+          words={{
+            one: 'edición', many: 'ediciones',
+            approvedOne: 'edición aplicada', approvedMany: 'ediciones aplicadas',
+            rejectedOne: 'edición rechazada', rejectedMany: 'ediciones rechazadas',
+          }}
+          approveLabel="Aprobar seleccionadas"
+          rejectLabel="Rechazar seleccionadas"
+          rejectNeedsReason
+          confirmNote={chosen.some(edit => edit.period_closed)
+            ? `${chosen.filter(edit => edit.period_closed).length} de ellas son de un período ya liquidado: si las apruebas, esa liquidación no cambia y la diferencia entra como «ajuste por edición» en la próxima que se cierre.`
+            : undefined}
+          visible={selectable.length}
+          workers={workers}
+          workerId={workerId}
+          onWorker={setWorkerId}
+          onSelectAll={() => setSelected(new Set(selectable.map(edit => edit.id)))}
+          onClear={() => setSelected(new Set())}
+          items={chosen}
+          labelOf={edit => `${edit.sale_invoice ?? `Venta #${edit.source_local_id}`} · ${edit.worker_name ?? edit.worker_id ?? 'Vendedor'}`}
+          perform={perform}
+          onFinished={() => load(filter)}
+        />
+      ) : undefined}
+    />
+  );
 }

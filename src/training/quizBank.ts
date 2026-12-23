@@ -53,10 +53,10 @@ export const EXTRA_QUESTIONS: Record<string, QuizQuestion[]> = {
       why: 'Ajuste deja el stock en el valor que escribes; entrada suma y salida resta.',
     },
     {
-      question: 'En Faltantes pulsas «Pedido hecho». ¿Qué pasa con el stock?',
+      question: 'En Faltantes pulsas «Registrar pedido». ¿Qué pasa con el stock?',
       options: ['Sube las unidades pedidas', 'No cambia: solo anota lo pedido', 'Se pone en cero'],
       answer: 1,
-      why: '«Pedido hecho» solo registra el pedido; el stock sube cuando recibes la mercancía.',
+      why: '«Registrar pedido» solo registra el pedido; el stock sube cuando recibes la mercancía.',
     },
     {
       question: '¿Por qué un producto puede tener stock negativo?',

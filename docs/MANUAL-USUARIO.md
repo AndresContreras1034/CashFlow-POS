@@ -297,7 +297,7 @@ Arriba verás cinco tarjetas: productos en negativo, unidades que se deben, cuá
 - **Ya pedido**: unidades de pedidos hechos que aún no llegan, y el número del pedido.
 - **Pedir**: la cantidad recomendada, editable. Es lo que se debe, más lo que se venderá en los días que elijas cubrir (7, 14 o 30), menos lo ya pedido. Nunca sale negativa.
 
-Marca los productos y pulsa **Pedido hecho (N)**. Eso crea un pedido en estado *pedida* en **Proveedores → Compras**. **No sube el stock**: el negativo sigue ahí hasta que recibas la mercancía y la registres en esa misma pantalla; solo entonces sube. Mientras tanto, lo pedido se descuenta de la recomendación, para no pedir dos veces lo mismo.
+Marca los productos y pulsa **Registrar pedido · no suma stock (N)**. Eso crea un pedido en estado *pedida* en **Proveedores → Compras**. **No sube el stock**: el negativo sigue ahí hasta que recibas la mercancía y la registres en esa misma pantalla; solo entonces sube. Mientras tanto, lo pedido se descuenta de la recomendación, para no pedir dos veces lo mismo.
 
 Puedes buscar por nombre, marca, SKU o código de barras; ordenar por nombre, marca, categoría o fecha; filtrar por **Activos**, **Inactivos**, **Todos** y por categoría; y cambiar cuántos productos se muestran por página. **Limpiar filtros** vuelve a la vista completa.
 

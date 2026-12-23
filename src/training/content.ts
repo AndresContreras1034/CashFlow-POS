@@ -190,9 +190,9 @@ const BASE_MODULES: TrainingModule[] = [
         steps: [
           'Abre Inventario y entra en la pestaña «Faltantes».',
           'Elige cuántos días de ventas quieres cubrir además de lo que se debe (7, 14 o 30).',
-          'Marca los productos que vas a pedir y pulsa «Pedido hecho».',
+          'Marca los productos que vas a pedir y pulsa «Registrar pedido».',
         ],
-        tip: '«Pedido hecho» solo anota lo pedido y no sube el stock: el stock sube cuando recibes la mercancía con una entrada o desde Proveedores → Compras.',
+        tip: '«Registrar pedido» solo anota lo pedido y no sube el stock: el stock sube cuando recibes la mercancía con una entrada o desde Proveedores → Compras.',
       },
       {
         title: 'Presentaciones: caja, media caja, un cuarto',
