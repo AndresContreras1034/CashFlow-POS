@@ -259,6 +259,7 @@ export default function Workers() {
           drive={drive}
           onDriveChange={setDrive}
           onDriveScan={scanDrive}
+          onGoTo={setActiveSection}
         />
       )}
 

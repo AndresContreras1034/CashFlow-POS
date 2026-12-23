@@ -12,6 +12,8 @@ import { WorkdayDevices } from './WorkdayDevices';
 import { ActionButton, ActionSpinner, ActionStatus } from '../ui/ActionButton';
 import { useAction } from '../../hooks/useAction';
 import { DriveSyncPanel } from './DriveSyncPanel';
+import { SyncHealthCard } from './SyncHealthCard';
+import type { SyncSection } from '../../utils/syncHealth';
 import {
   ackDriveFiles, buildAcks, fetchDriveFiles, resultOfError, resultOfReport,
   toImportFiles, type DriveFile, type DriveScanOutcome, type DriveStatus, type ExportResult,
@@ -77,9 +79,11 @@ interface Props {
   drive: DriveStatus | null;
   onDriveChange: (status: DriveStatus | null) => void;
   onDriveScan: () => Promise<DriveScanOutcome | void>;
+  /** Cambia de sección en Trabajadores (ventas por resolver, ediciones…). */
+  onGoTo?: (section: SyncSection) => void;
 }
 
-export function WorkdaySync({ workers, registeredIds, workdays, state, onReload, onToggleAbsence, onOpenDay, drive, onDriveChange, onDriveScan }: Props) {
+export function WorkdaySync({ workers, registeredIds, workdays, state, onReload, onToggleAbsence, onOpenDay, drive, onDriveChange, onDriveScan, onGoTo }: Props) {
   const { settings } = useSettings();
   const [preview, setPreview] = useState<ImportPreview | null>(null);
   const [isReading, setIsReading] = useState(false);
@@ -324,6 +328,16 @@ export function WorkdaySync({ workers, registeredIds, workdays, state, onReload,
         <article className={pending.length > 0 ? 'sync-stat--alert' : ''}><span>Pendientes</span><strong>{pending.length}</strong><small>días sin archivo</small></article>
         <article><span>Llegaron tarde</span><strong>{late}</strong><small>recibidas después del día siguiente</small></article>
       </div>
+
+      <SyncHealthCard
+        drive={drive}
+        inventory={inventory}
+        workers={workers}
+        state={state}
+        workdays={workdays}
+        onGoTo={section => onGoTo?.(section)}
+        onScan={onDriveScan}
+      />
 
       <DriveSyncPanel
         status={drive}
