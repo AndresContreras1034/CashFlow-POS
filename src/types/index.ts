@@ -593,6 +593,8 @@ export interface SaleFilterDto {
   cash_session_id?: number | null;
   /** Celular: solo ventas con informe de devolución o arrepentimiento. */
   with_return?: boolean | null;
+  /** Celular: solo ventas de estas tiendas (el buscador del historial las resuelve). */
+  store_ids?: string[];
   page?: number;
   page_size?: number;
 }

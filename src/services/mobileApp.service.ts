@@ -312,6 +312,7 @@ export async function listSales(filter: SaleFilterDto = {}): Promise<SaleListRes
     saleId: filter.sale_id,
     paymentMethod: filter.payment_method,
     withReturn: filter.with_return ?? undefined,
+    storeIds: filter.store_ids,
     page,
     pageSize,
   });
