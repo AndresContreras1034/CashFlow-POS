@@ -1,6 +1,6 @@
 import { jsPDF } from 'jspdf';
 import { formatMoney } from './format';
-import { bpsToPercentText, lineState, payrollPeriodLabel, PERIOD_LABELS, type PayrollPreview } from './payroll';
+import { adjustmentText, bpsToPercentText, lineState, payrollPeriodLabel, PERIOD_LABELS, type PayrollPreview } from './payroll';
 
 // jsPDF pesa ~400 kB: este módulo solo se carga al generar el PDF (import dinámico).
 const INK = [55, 55, 55] as const;
@@ -56,10 +56,11 @@ export function createPayrollPdf(
     { title: 'Ventas', width: 15, align: 'right' },
     { title: 'Total ventas', width: 30, align: 'right' },
     { title: 'Devol.', width: 24, align: 'right' },
+    { title: 'Ajuste edic.', width: 24, align: 'right' },
     { title: '%', width: 14, align: 'right' },
     { title: 'Comisión', width: 26, align: 'right' },
     { title: 'Total a pagar', width: 32, align: 'right' },
-    { title: 'Estado', width: 62, align: 'left' },
+    { title: 'Estado', width: 38, align: 'left' },
   ];
   const drawRow = (cells: string[], bold = false, shaded = false) => {
     ensureRoom(8);
@@ -84,7 +85,7 @@ export function createPayrollPdf(
   drawRow(columns.map(column => column.title), true, true);
   for (const line of preview.lines) {
     drawRow([
-      line.name, money(line.base_amount), String(line.sales_count), money(line.sales_total), money(line.returns_total),
+      line.name, money(line.base_amount), String(line.sales_count), money(line.sales_total), money(line.returns_total), money(line.edit_adjustments_total),
       line.receives_commission ? bpsToPercentText(line.commission_bps) : '-', money(line.commission_amount),
       money(line.total_pay), lineState(line),
     ]);
@@ -92,7 +93,7 @@ export function createPayrollPdf(
   const sum = (pick: (line: PayrollPreview['lines'][number]) => number) => preview.lines.reduce((total, line) => total + pick(line), 0);
   drawRow([
     'Total', money(sum(line => line.base_amount)), String(sum(line => line.sales_count)), money(sum(line => line.sales_total)),
-    money(sum(line => line.returns_total)), '', money(sum(line => line.commission_amount)), money(sum(line => line.total_pay)),
+    money(sum(line => line.returns_total)), money(sum(line => line.edit_adjustments_total)), '', money(sum(line => line.commission_amount)), money(sum(line => line.total_pay)),
     notices.length > 0 ? 'Parcial' : 'Final',
   ], true, true);
   y += 4;
@@ -109,6 +110,24 @@ export function createPayrollPdf(
       ensureRoom(5);
       pdf.text(text, margin + 2, y);
       y += 4;
+    }
+  }
+  const adjustments = preview.lines.flatMap(line => line.edit_adjustments.map(item => `${line.name}: ${adjustmentText(item, money)}`));
+  if (adjustments.length > 0) {
+    y += 2;
+    ensureRoom(10);
+    pdf.setFont('helvetica', 'bold');
+    pdf.setFontSize(9);
+    pdf.text('Ajustes por edición de ventas de períodos ya liquidados', margin, y);
+    y += 4.5;
+    pdf.setFont('helvetica', 'normal');
+    pdf.setFontSize(8.5);
+    for (const entry of adjustments) {
+      for (const text of pdf.splitTextToSize(entry, 273) as string[]) {
+        ensureRoom(5);
+        pdf.text(text, margin + 2, y);
+        y += 4;
+      }
     }
   }
   return pdf;
