@@ -16,6 +16,7 @@ use super::plan::{
 use super::service::{driver_deliveries, publishable_template, to_delivery_entry};
 use crate::errors::app_error::AppError;
 use crate::modules::drive_sync::publish::{Output, DIR_CONFIGURACION};
+use crate::modules::drive_sync::relay::auto::{self as relay_auto, RelayLink};
 use crate::modules::drive_sync::scanner::{sanitize_vendor_id, vendor_folder};
 
 pub const FILE_NAME: &str = "agenda.json";
@@ -68,11 +69,28 @@ pub fn agenda_output_all(
     result_states: Vec<DeliveryResultState>,
     now: chrono::DateTime<Utc>,
 ) -> Option<Output> {
+    agenda_output_relay(worker_id, role, template, deliveries, validations, edit_decisions, result_states, None, now)
+}
+
+/// Igual que [`agenda_output_all`], con la invitación del relé (`relay`) si corresponde.
+#[allow(clippy::too_many_arguments)]
+pub fn agenda_output_relay(
+    worker_id: &str,
+    role: &'static str,
+    template: &[TemplateEntry],
+    deliveries: &[DeliveryEntry],
+    validations: Vec<ReturnValidation>,
+    edit_decisions: Vec<SaleEditDecision>,
+    result_states: Vec<DeliveryResultState>,
+    relay: Option<RelayLink>,
+    now: chrono::DateTime<Utc>,
+) -> Option<Output> {
     let folder = sanitize_vendor_id(&vendor_folder(worker_id))?;
     let mut file = build_file(worker_id, role, now, template, deliveries);
     file.return_validations = validations;
     file.sale_edit_decisions = edit_decisions;
     file.delivery_result_states = result_states;
+    file.relay = relay;
     let (bytes, hash) = render(&file);
     let dir = format!("{DIR_CONFIGURACION}/{folder}");
     Some(Output {
@@ -88,6 +106,11 @@ pub fn agenda_output_all(
 /// Un archivo por cada trabajador activo. Las entregas cubren hoy y los 6 días siguientes
 /// (cada día de la semana aparece una vez) y no incluyen las ya entregadas.
 pub async fn outputs(pool: &PgPool, now: NaiveDateTime) -> Result<Vec<Output>, AppError> {
+    outputs_with(pool, now, super::capabilities::relay_auto_link_enabled()).await
+}
+
+/// Igual que [`outputs`]; `relay_auto_link` decide si se publica la invitación del relé.
+pub async fn outputs_with(pool: &PgPool, now: NaiveDateTime, relay_auto_link: bool) -> Result<Vec<Output>, AppError> {
     let workers: Vec<(String, Option<i32>)> = sqlx::query_as(
         "SELECT w.id, l.driver_id FROM field_workers w
          LEFT JOIN agenda_driver_links l ON l.worker_id = w.id
@@ -117,7 +140,8 @@ pub async fn outputs(pool: &PgPool, now: NaiveDateTime) -> Result<Vec<Output>, A
         let edit_decisions =
             crate::modules::sales::sale_edits::decisions::sale_edit_decisions(pool, &worker_id, stamp).await?;
         let result_states = super::rejections::states_for_worker(pool, &worker_id, stamp).await?;
-        out.extend(agenda_output_all(
+        let relay = if relay_auto_link { relay_auto::link_for(pool, &worker_id, stamp.timestamp()).await? } else { None };
+        out.extend(agenda_output_relay(
             &worker_id,
             if driver.is_some() { "deliverer" } else { "seller" },
             &own,
@@ -125,6 +149,7 @@ pub async fn outputs(pool: &PgPool, now: NaiveDateTime) -> Result<Vec<Output>, A
             validations,
             edit_decisions,
             result_states,
+            relay,
             stamp,
         ));
     }
