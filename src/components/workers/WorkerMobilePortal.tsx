@@ -10,6 +10,8 @@ import type { NoSaleReason, VisitOutcome } from '../../types/workforce';
 import { getWorkerProfile } from '../../utils/workerProfile';
 import { saveJsonFile } from '../../utils/saveFile';
 import { isMobileApp } from '../../utils/mobileMode';
+import { useRouteOrder } from '../../hooks/useRouteOrder';
+import { orderByRoute } from '../../utils/routeOrder';
 import {
   getAssignedStores,
   type RouteStore,
@@ -124,9 +126,11 @@ export default function WorkerMobilePortal() {
     () => buildGoogleMapsRouteSegments(assignedStores.filter(store => store.coordinates[0] !== 0 || store.coordinates[1] !== 0)),
     [assignedStores],
   );
+  const routeIds = useRouteOrder(worker.id);
   const visibleStores = useMemo(() => {
     const query = storeQuery.trim().toLocaleLowerCase('es');
-    return assignedStores.filter(store => {
+    // Con agenda del día, «Mis tiendas» sigue el orden de la ruta; sin agenda, el de siempre.
+    return orderByRoute(assignedStores, routeIds).filter(store => {
       const matchesQuery = !query
         || `${store.name} ${store.address} ${store.municipality}`
           .toLocaleLowerCase('es')
@@ -134,7 +138,7 @@ export default function WorkerMobilePortal() {
       return matchesQuery
         && (municipalityFilter === 'Todas' || store.municipality === municipalityFilter);
     });
-  }, [assignedStores, municipalityFilter, storeQuery]);
+  }, [assignedStores, municipalityFilter, storeQuery, routeIds]);
   const [selectedStoreId, setSelectedStoreId] = useState(assignedStores[0]?.id ?? '');
   const [reportDate, setReportDate] = useState(todayInBogota);
   const [outcome, setOutcome] = useState<Exclude<VisitOutcome, 'invoiced'> | ''>('');
@@ -745,10 +749,13 @@ export default function WorkerMobilePortal() {
                     {selectedStore.address}, {selectedStore.municipality}
                   </p>
                 )}
-                <label>
-                  <span>Fecha de visita</span>
-                  <input type="date" max={todayInBogota()} value={reportDate} onChange={event => setReportDate(event.target.value)} required />
-                </label>
+                <details className="worker-portal-more">
+                  <summary>Fecha de visita: {reportDate === todayInBogota() ? 'hoy' : reportDate} (cambiar)</summary>
+                  <label>
+                    <span>Fecha de visita</span>
+                    <input type="date" max={todayInBogota()} value={reportDate} onChange={event => setReportDate(event.target.value)} required />
+                  </label>
+                </details>
                 <label>
                   <span>Resultado</span>
                   <select value={outcome} onChange={event => {

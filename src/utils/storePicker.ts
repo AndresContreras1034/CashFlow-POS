@@ -1,4 +1,5 @@
 import type { RouteStore } from './routeStores';
+import { orderByRoute } from './routeOrder';
 
 /** Sin tildes ni mayúsculas: en el celular se busca «jose» y no «José». */
 const plain = (text: string) => text.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
@@ -6,10 +7,14 @@ const plain = (text: string) => text.normalize('NFD').replace(/\p{Diacritic}/gu,
 /** Todas las palabras deben aparecer; las tiendas ya atendidas hoy quedan al final. */
 export function pickStores(
   stores: RouteStore[],
-  { query, municipality, visited }: { query: string; municipality: string; visited: ReadonlySet<string> },
+  { query, municipality, visited, routeIds = [] }: {
+    query: string; municipality: string; visited: ReadonlySet<string>;
+    /** Orden de ruta del día (agenda); vacío = el orden de siempre. */
+    routeIds?: readonly string[];
+  },
 ): RouteStore[] {
   const words = plain(query).split(/\s+/).filter(Boolean);
-  return stores
+  return orderByRoute(stores, routeIds)
     .filter(store => {
       if (municipality && store.municipality !== municipality) return false;
       const text = plain(`${store.name} ${store.address} ${store.municipality}`);
