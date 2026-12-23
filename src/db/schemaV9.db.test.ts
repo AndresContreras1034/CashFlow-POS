@@ -118,7 +118,7 @@ describe('migración 9: índices y medios de pago', () => {
 
     const db = await openMobileDb(sql);
     expect(await version(sql)).toBe(MIGRATIONS.length);
-    expect(MIGRATIONS.length).toBe(9);
+    expect(MIGRATIONS.length).toBe(10);
 
     // Las ventas no se tocan; el stock es idéntico, fila por fila.
     expect(await sql.select<unknown[]>('SELECT * FROM sales ORDER BY id')).toEqual(beforeSales);
@@ -190,8 +190,12 @@ describe('migración 9: índices y medios de pago', () => {
     const before = await snapshot();
     // Como si user_version no hubiera llegado a guardarse.
     await sql.execute('PRAGMA user_version = 8');
+    // La V10 (columnas de `return_reports`) tampoco había llegado: se quitan para repetir desde la V9.
+    for (const column of ['validation_origin', 'money_returned', 'linked_sale_local_id']) {
+      await sql.execute(`ALTER TABLE return_reports DROP COLUMN ${column}`);
+    }
     await migrate(sql);
-    expect(await version(sql)).toBe(9);
+    expect(await version(sql)).toBe(MIGRATIONS.length);
     expect(await snapshot()).toEqual(before);
   });
 
@@ -206,7 +210,7 @@ describe('migración 9: índices y medios de pago', () => {
       const target = memoryDb();
       const tdb = await openMobileDb(target, () => []);
       await tdb.restoreBackup({ ...backup, schema_version: schema });
-      expect(await version(target)).toBe(9);
+      expect(await version(target)).toBe(MIGRATIONS.length);
       expect(await rows(target)).toEqual(await rows(source));
       expect((await rows(target)).length).toBeGreaterThan(40);
       expect(await tdb.listSalesPage({ paymentMethod: 'card', page: 1, pageSize: 1000 }))

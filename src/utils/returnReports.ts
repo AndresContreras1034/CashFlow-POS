@@ -3,6 +3,7 @@
  * inventario del celular; la oficina decide qué hacer en el PC.
  * Contrato de envío: `docs/INFORMES-VENDEDOR.md`.
  */
+import { safeText } from './exportText';
 import type {
   ReturnReason, ReturnReportExport, ReturnSaleLink, ReturnValidationStatus,
 } from '../types/workforce';
@@ -36,6 +37,18 @@ export function reportBadge(
   return report.sentExportId ? 'sent' : 'local';
 }
 
+/** El PC rechazó el informe al recibir la jornada y no lo guardó (`origin:"import"`): hay que levantar uno nuevo. */
+export const wasRejectedOnImport = (report: { validationStatus?: ReturnValidationStatus; validationOrigin?: 'import' }): boolean =>
+  report.validationStatus === 'rejected' && report.validationOrigin === 'import';
+
+/** Texto del rechazo para la lista y el detalle (con el motivo que dio el PC o la oficina). */
+export function rejectionText(report: { validationStatus?: ReturnValidationStatus; validationOrigin?: 'import'; validationNote?: string }): string {
+  const reason = report.validationNote || 'no indicó el motivo';
+  return wasRejectedOnImport(report)
+    ? `Rechazado por el PC al recibirlo: ${reason}. No quedó guardado en la oficina: levanta uno nuevo.`
+    : `Rechazado: ${report.validationNote || 'la oficina no indicó el motivo'}`;
+}
+
 export const NO_SALE_NOTE_MIN = 5;
 
 export const RETURN_REASON_LABEL: Record<ReturnReason, string> = {
@@ -50,7 +63,8 @@ export const RETURN_REASON_LABEL: Record<ReturnReason, string> = {
 export const NOTE_MAX = 300;
 export const ITEM_NAME_MAX = 120;
 export const MAX_ITEMS = 60;
-export const MAX_QUANTITY = 100_000;
+/** Igual al tope del PC (`seller_reports/validate.rs`): con más, el PC rechaza el informe entero (M5, D-02). */
+export const MAX_QUANTITY = 10_000;
 
 /** Un informe guardado en el celular. `sentExportId` lo llena el cierre de jornada. */
 export interface ReturnReportRecord extends ReturnReportExport {
@@ -63,6 +77,12 @@ export interface ReturnReportRecord extends ReturnReportExport {
   validationNote?: string;
   validatedAt?: string;
   link?: ReturnSaleLink;
+  /** `import`: el PC lo rechazó al recibir la jornada y NO lo guardó (hay que levantar uno nuevo). */
+  validationOrigin?: 'import';
+  /** El PC ya devolvió el dinero de este informe. */
+  moneyReturned?: true;
+  /** Venta (número local) a la que el PC atribuyó el informe; puede ser otra que la declarada. */
+  linkedSaleLocalId?: number;
 }
 
 export interface ReturnDraft {
@@ -189,14 +209,14 @@ export function toExportReport(record: ReturnReportExport, options: { attributio
     createdAt: record.createdAt,
     reportDate: record.reportDate,
     ...(record.storeId ? { storeId: record.storeId } : {}),
-    storeName: record.storeName,
+    storeName: safeText(record.storeName),
     reason: record.reason,
     // Aditivos: solo viajan si el informe los trae (los informes anteriores salen idénticos).
     ...((kindOfReason(record.reason) === 'regret' || (record.kind && record.kind !== 'return')) ? { kind: 'regret' as const } : {}),
-    ...(note ? { note } : {}),
+    ...(note ? { note: safeText(note) } : {}),
     items: record.items.map(item => ({
       ...(item.productId ? { productId: item.productId } : {}),
-      name: item.name,
+      name: safeText(item.name),
       quantity: item.quantity,
     })),
     // Atribución a venta: solo si el PC declara `returnAttribution` (se guarda siempre en el celular).

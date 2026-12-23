@@ -111,7 +111,7 @@ describe('informes de devolución en la base', () => {
     expect(result.errors).toEqual([]);
     expect(result.workday?.returnReports).toEqual(day.returnReports);
     expect(day.returnReports).toEqual([{
-      id: UUID_A, createdAt: '2026-12-21T15:30:00.000Z', reportDate: '2026-12-21', storeId: MOCK_STORES[0].id,
+      id: UUID_A, createdAt: '2026-12-21T15:30:00.000Z', reportDate: '2026-12-21', storeId: `TDA:${MOCK_STORES[0].id}`,
       storeName: MOCK_STORES[0].name, reason: 'damaged', note: 'Caja mojada',
       items: [{ productId: '7700000000043', name: 'Gomitas Trululu 80 g', quantity: 3 }],
     }]);
