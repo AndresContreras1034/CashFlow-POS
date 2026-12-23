@@ -3,6 +3,7 @@ import { ACTIVITY_EVENT, sentSaleIds, unconfirmedWorkdays } from '../services/mo
 import { loadQueue } from '../utils/driveSync';
 import { classifySaleDelivery, type SaleDelivery } from '../utils/saleDelivery';
 import { isMobileApp } from '../utils/mobileMode';
+import { scheduleUiRefresh } from '../utils/accessibility';
 
 const REFRESH_MS = 60_000;
 
@@ -20,9 +21,9 @@ export function useSaleDelivery(saleIds: readonly number[]): ReadonlyMap<number,
       }).catch(() => { if (live) setStates(new Map()); });
     };
     load();
-    const timer = globalThis.setInterval(load, REFRESH_MS);
+    const stopRefresh = scheduleUiRefresh(load, REFRESH_MS);
     globalThis.addEventListener(ACTIVITY_EVENT, load);
-    return () => { live = false; globalThis.clearInterval(timer); globalThis.removeEventListener(ACTIVITY_EVENT, load); };
+    return () => { live = false; stopRefresh(); globalThis.removeEventListener(ACTIVITY_EVENT, load); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
   return states;

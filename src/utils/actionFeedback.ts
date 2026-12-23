@@ -1,4 +1,5 @@
 import { readStored, writeStored } from './mobileStorage';
+import { getBatterySaver } from './accessibility';
 
 /**
  * Sonido y vibración al terminar una acción. Tonos cortos con WebAudio (sin archivos de audio).
@@ -62,6 +63,8 @@ const VIBRATION: Record<FeedbackKind, number[]> = { success: [30], error: [70, 5
 /** Suena y vibra una sola vez. Nunca lanza: sin WebAudio o sin `vibrate` simplemente no hace nada. */
 export function playFeedback(kind: FeedbackKind): void {
   if (!getFeedbackSound()) return;
+  // Ahorro de batería: el aviso de «listo» queda mudo (el visible sigue); los errores sí suenan.
+  if (kind === 'success' && getBatterySaver()) return;
   try {
     if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') navigator.vibrate(VIBRATION[kind]);
   } catch {
