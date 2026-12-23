@@ -83,7 +83,7 @@ const SELECT: &str = "SELECT e.id, e.device_id, e.edit_id, e.export_id, e.worker
 /// Las huérfanas se reintentan al abrir la bandeja (su venta pudo llegar después).
 async fn refresh_orphans(pool: &PgPool) -> Result<(), AppError> {
     let mut tx = pool.begin().await?;
-    retry_orphans(&mut tx, None).await?;
+    retry_orphans(&mut tx, None, crate::modules::agenda::capabilities::fractional_sales_enabled()).await?;
     tx.commit().await?;
     Ok(())
 }
@@ -242,6 +242,7 @@ pub async fn decide(pool: &PgPool, id: i64, dto: DecideDto) -> Result<SaleEdit, 
             export_id: &pending.export_id,
             worker_name: &worker_name,
             payload: &Value::Null,
+            fractional_enabled: crate::modules::agenda::capabilities::fractional_sales_enabled(),
         };
         let verdict = evaluate(&mut tx, &ctx, &edit, Mode::Admin).await?;
         if matches!(verdict.status, "en_revision" | "orphan") {
