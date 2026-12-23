@@ -861,3 +861,191 @@ async fn a_store_created_on_the_phone_joins_the_route_of_its_seller(pool: PgPool
     assert_eq!(kept, "w2");
     assert_eq!(count(&pool, "route_assignments").await, 1);
 }
+
+// ---------------------------------------------------------------------------
+// Presentaciones (cajas) en el snapshot y en la importación
+// ---------------------------------------------------------------------------
+
+async fn add_presentation(
+    pool: &PgPool,
+    variant_id: i32,
+    name: &str,
+    units: i32,
+    barcode: Option<&str>,
+    price: i64,
+) -> i32 {
+    sqlx::query_scalar(
+        "INSERT INTO product_presentations (variant_id, name, kind, units, barcode, price, for_sale)
+         VALUES ($1, $2, 'caja', $3, $4, $5, $4 IS NOT NULL) RETURNING id",
+    )
+    .bind(variant_id)
+    .bind(name)
+    .bind(units)
+    .bind(barcode)
+    .bind(price)
+    .fetch_one(pool)
+    .await
+    .unwrap()
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn presentations_travel_with_base_barcode_and_units(pool: PgPool) {
+    let with_barcode = seed(&pool, 100).await;
+    let product_id: i32 = sqlx::query_scalar("SELECT product_id FROM product_variants WHERE id = $1")
+        .bind(with_barcode)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    let sku_variant: i32 = sqlx::query_scalar(
+        "INSERT INTO product_variants (product_id, attributes, sku, price, stock)
+         VALUES ($1, '{\"t\":\"sku\"}'::jsonb, ' S-1 ', 1000, 50) RETURNING id",
+    )
+    .bind(product_id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let bare_variant: i32 = sqlx::query_scalar(
+        "INSERT INTO product_variants (product_id, attributes, price, stock)
+         VALUES ($1, '{\"t\":\"nada\"}'::jsonb, 2000, 24) RETURNING id",
+    )
+    .bind(product_id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    add_presentation(&pool, with_barcode, "Caja x12", 12, Some("CAJA-A"), 4_500_000).await;
+    add_presentation(&pool, sku_variant, "Caja x10", 10, Some("CAJA-B"), 9_000).await;
+    add_presentation(&pool, bare_variant, "Caja x12", 12, Some("CAJA-C"), 20_000).await;
+
+    let snapshot = inventory_snapshot(&pool).await.unwrap();
+    assert_eq!(snapshot.products.len(), 6);
+    assert_eq!(snapshot.presentations, Some(3));
+    let by = |code: &str| snapshot.products.iter().find(|p| p.barcode == code).unwrap();
+    assert_eq!((by("CAJA-A").base_barcode.as_deref(), by("CAJA-A").units), (Some(BARCODE), Some(12)));
+    assert_eq!(by("CAJA-A").stock, 8);
+    assert_eq!((by("CAJA-B").base_barcode.as_deref(), by("CAJA-B").units), (Some("S-1"), Some(10)));
+    assert_eq!(by("CAJA-B").stock, 5);
+    let bare = bare_variant.to_string();
+    assert_eq!(by("CAJA-C").base_barcode.as_deref(), Some(bare.as_str()));
+    assert_eq!(by("CAJA-C").stock, 2);
+    // Cada base viaja en el mismo archivo con ese código.
+    for caja in ["CAJA-A", "CAJA-B", "CAJA-C"] {
+        let base = by(caja).base_barcode.clone().unwrap();
+        assert!(snapshot.products.iter().any(|p| p.barcode == base && p.units.is_none()));
+    }
+    // JSON: las variantes no llevan los campos nuevos.
+    let json = serde_json::to_value(&snapshot).unwrap();
+    assert_eq!(json["presentations"], 3);
+    assert_eq!(json["schema_version"], 1);
+    for p in json["products"].as_array().unwrap() {
+        let is_box = p["barcode"].as_str().unwrap().starts_with("CAJA-");
+        assert_eq!(p.get("units").is_some(), is_box, "{p}");
+        assert_eq!(p.get("base_barcode").is_some(), is_box, "{p}");
+    }
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn inactive_or_not_for_sale_presentations_do_not_travel(pool: PgPool) {
+    let variant = seed(&pool, 100).await;
+    let off_sale = add_presentation(&pool, variant, "Caja x12", 12, Some("CAJA-OFF"), 4_500_000).await;
+    let inactive = add_presentation(&pool, variant, "Caja x24", 24, Some("CAJA-INACT"), 9_000_000).await;
+    let no_code = add_presentation(&pool, variant, "Caja x6", 6, None, 2_000_000).await;
+    sqlx::query("UPDATE product_presentations SET for_sale = FALSE WHERE id = $1")
+        .bind(off_sale)
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query("UPDATE product_presentations SET is_active = FALSE WHERE id = $1")
+        .bind(inactive)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let _ = no_code;
+
+    let snapshot = inventory_snapshot(&pool).await.unwrap();
+    assert_eq!(snapshot.products.len(), 1);
+    assert_eq!(snapshot.presentations, None);
+
+    // Con la base inactiva tampoco viaja la caja vendible.
+    add_presentation(&pool, variant, "Caja x20", 20, Some("CAJA-OK"), 8_000_000).await;
+    assert_eq!(inventory_snapshot(&pool).await.unwrap().products.len(), 2);
+    sqlx::query("UPDATE product_variants SET is_active = FALSE WHERE id = $1")
+        .bind(variant)
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert!(inventory_snapshot(&pool).await.unwrap().products.is_empty());
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn snapshot_without_presentations_is_identical_to_before(pool: PgPool) {
+    seed(&pool, 8).await;
+    let snapshot = inventory_snapshot(&pool).await.unwrap();
+    let json = serde_json::to_value(&snapshot).unwrap();
+    assert!(json.get("presentations").is_none());
+    assert_eq!(
+        json["products"],
+        json!([{
+            "barcode": BARCODE, "name": "Gomitas Trululu 80 g", "stock": 8, "price": PRICE
+        }])
+    );
+    // Pedir el snapshot dos veces reutiliza el mismo id (huella de precios estable).
+    let before = snapshot.snapshot_id;
+    assert_eq!(inventory_snapshot(&pool).await.unwrap().snapshot_id, before);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn selling_boxes_on_the_phone_discounts_units(pool: PgPool) {
+    let variant = seed(&pool, 100).await;
+    let box_price = 4_500_000_i64;
+    add_presentation(&pool, variant, "Caja x12", 12, Some("CAJA-A"), box_price).await;
+    let mut file = workday();
+    let total = box_price * 3;
+    file["sales"] = json!([{
+        "id": "sale-box", "invoice": "W1-box", "visit_id": null, "customer_key": null,
+        "created_at": "2026-12-09T09:00:00-05:00", "observations": null, "status": "completed",
+        "subtotal": total, "discount": 0, "tax": 0, "total": total,
+        "items": [{
+            "barcode": "CAJA-A", "name": "Caja x12", "quantity": 3,
+            "unit_price": box_price, "discount": 0, "tax": 0, "subtotal": total
+        }],
+        "payments": [{ "method": "cash", "amount": total }]
+    }]);
+    let report = import_workday_sales(&pool, file).await.unwrap();
+    assert_eq!(report.rejected, vec![]);
+    let stock: i32 = sqlx::query_scalar("SELECT stock FROM product_variants WHERE id = $1")
+        .bind(variant)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(stock, 100 - 36);
+    let snapshot = inventory_snapshot(&pool).await.unwrap();
+    let caja = snapshot.products.iter().find(|p| p.barcode == "CAJA-A").unwrap();
+    assert_eq!(caja.stock, 5); // floor(64 / 12)
+
+    // Un celular con inventario viejo aún puede vender una caja ya retirada del snapshot.
+    sqlx::query("UPDATE product_presentations SET for_sale = FALSE WHERE barcode = 'CAJA-A'")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let mut again = workday();
+    again["export_id"] = json!("exp-2");
+    again["shift"]["id"] = json!("shift-w1-20261209-2");
+    again["sales"] = json!([{
+        "id": "sale-box-2", "invoice": "W1-box2", "visit_id": null, "customer_key": null,
+        "created_at": "2026-12-09T09:05:00-05:00", "observations": null, "status": "completed",
+        "subtotal": box_price, "discount": 0, "tax": 0, "total": box_price,
+        "items": [{
+            "barcode": "CAJA-A", "name": "Caja x12", "quantity": 1,
+            "unit_price": box_price, "discount": 0, "tax": 0, "subtotal": box_price
+        }],
+        "payments": [{ "method": "cash", "amount": box_price }]
+    }]);
+    let report = import_workday_sales(&pool, again).await.unwrap();
+    assert_eq!(report.rejected, vec![]);
+    let stock: i32 = sqlx::query_scalar("SELECT stock FROM product_variants WHERE id = $1")
+        .bind(variant)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(stock, 52);
+}
