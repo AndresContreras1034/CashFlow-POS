@@ -4,7 +4,16 @@ use chrono::{DateTime, NaiveDate, Utc};
 use serde_json::Value;
 use uuid::Uuid;
 
-pub const REASONS: [&str; 5] = ["damaged", "expired", "order_error", "store_closed", "other"];
+pub const REASONS: [&str; 6] = [
+    "damaged",
+    "expired",
+    "order_error",
+    "store_closed",
+    "other",
+    "regret",
+];
+/// Tipos de informe: devolución de mercancía o arrepentimiento del comprador.
+pub const KINDS: [&str; 2] = ["return", "regret"];
 /// Informes por jornada y productos por informe: topes para no recibir basura.
 pub const MAX_REPORTS_PER_WORKDAY: usize = 200;
 pub const MAX_ITEMS: usize = 100;
@@ -31,6 +40,14 @@ pub struct ValidReport {
     pub reason: String,
     pub note: Option<String>,
     pub items: Vec<ValidItem>,
+    /// `return` | `regret`. Ausente en el archivo = `return` (`regret` si el motivo lo es).
+    pub kind: String,
+    /// Venta de origen que declaró el celular (todo opcional y tolerante: un dato
+    /// ilegible se ignora, nunca rechaza el informe).
+    pub sale_local_id: Option<i64>,
+    pub sale_invoice: Option<String>,
+    pub sale_created_at: Option<DateTime<Utc>>,
+    pub sale_total: Option<i64>,
 }
 
 /// Fuente de los informes dentro de la jornada. `None` = la jornada no trae el
@@ -174,7 +191,34 @@ pub fn validate_report(raw: &Value) -> Result<ValidReport, String> {
             quantity: quantity as i32,
         });
     }
+    let kind = match pick(raw, &["kind"]).and_then(Value::as_str) {
+        Some(kind) if KINDS.contains(&kind) => kind.to_string(),
+        _ => "return".to_string(),
+    };
+    let kind = if reason == "regret" {
+        "regret".to_string()
+    } else {
+        kind
+    };
+    let sale_local_id = pick(raw, &["saleLocalId", "sale_local_id"])
+        .and_then(Value::as_i64)
+        .filter(|id| *id >= 1);
+    let sale_invoice = pick(raw, &["saleInvoice", "sale_invoice"])
+        .and_then(Value::as_str)
+        .and_then(|text| clean(text, "saleInvoice", MAX_ID, false).ok().flatten());
+    let sale_created_at = pick(raw, &["saleCreatedAt", "sale_created_at"])
+        .and_then(Value::as_str)
+        .and_then(|text| DateTime::parse_from_rfc3339(text).ok())
+        .map(|date| date.with_timezone(&Utc));
+    let sale_total = pick(raw, &["saleTotal", "sale_total"])
+        .and_then(Value::as_i64)
+        .filter(|total| *total >= 0);
     Ok(ValidReport {
+        kind,
+        sale_local_id,
+        sale_invoice,
+        sale_created_at,
+        sale_total,
         report_id,
         created_at,
         report_date,
@@ -245,6 +289,39 @@ mod tests {
             report[field] = value.clone();
             assert!(validate_report(&report).is_err(), "{field}={value}");
         }
+    }
+
+    #[test]
+    fn regret_and_sale_attribution_are_accepted_and_tolerant() {
+        let mut value = good();
+        value["reason"] = json!("regret");
+        value["saleLocalId"] = json!(118);
+        value["saleInvoice"] = json!("ANDRES-20261222-118");
+        value["saleCreatedAt"] = json!("2026-12-22T09:41:07-05:00");
+        value["saleTotal"] = json!(15_000_000);
+        let report = validate_report(&value).unwrap();
+        assert_eq!(report.kind, "regret");
+        assert_eq!(report.sale_local_id, Some(118));
+        assert_eq!(report.sale_total, Some(15_000_000));
+        assert!(report.sale_created_at.is_some());
+
+        // Datos ilegibles se ignoran; el informe no se rechaza.
+        value["saleLocalId"] = json!("118");
+        value["saleCreatedAt"] = json!("ayer");
+        value["saleTotal"] = json!(-5);
+        value["saleInvoice"] = json!("<b>x</b>");
+        value["kind"] = json!("otra");
+        let report = validate_report(&value).unwrap();
+        assert_eq!(report.sale_local_id, None);
+        assert_eq!(report.sale_created_at, None);
+        assert_eq!(report.sale_total, None);
+        assert_eq!(report.sale_invoice, None);
+        assert_eq!(report.kind, "regret");
+
+        // Informe viejo: tipo «return» y sin venta.
+        let report = validate_report(&good()).unwrap();
+        assert_eq!(report.kind, "return");
+        assert_eq!(report.sale_local_id, None);
     }
 
     #[test]

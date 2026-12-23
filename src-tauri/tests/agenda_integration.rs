@@ -260,6 +260,29 @@ async fn the_published_agenda_has_the_exact_schema_and_no_sensitive_data(pool: P
     assert_eq!(doc["weeks"]["2"].as_array().unwrap().len(), 1);
 }
 
+/// Capacidades que el PC declara al celular (contrato de capacidades): van en la agenda de
+/// TODOS los trabajadores, también los que no tienen tareas ni entregas.
+#[sqlx::test(migrations = "./migrations")]
+async fn every_published_agenda_declares_the_pc_capabilities(pool: PgPool) {
+    worker(&pool, "sin_tareas").await;
+    worker(&pool, "con_tareas").await;
+    let store = customer(&pool, "Tienda Uno", Some("con_tareas")).await;
+    service::save_day(&pool, "con_tareas", 1, vec![visit(store)]).await.unwrap();
+
+    let now = day("2026-12-22").and_hms_opt(8, 0, 0).unwrap();
+    let outs = publish::outputs(&pool, now).await.unwrap();
+    assert_eq!(outs.len(), 2);
+    for out in &outs {
+        let doc: Value = serde_json::from_slice(&out.bytes).unwrap();
+        assert_eq!(
+            doc["capabilities"],
+            json!({ "fiados": 1, "saleEdits": 0, "returnAttribution": 0, "regret": 0 }),
+            "{}",
+            out.relative_path
+        );
+    }
+}
+
 // ───────────────────────── Resultados de entrega ─────────────────────────
 
 fn workday(export_id: &str, results: Option<Value>) -> Value {

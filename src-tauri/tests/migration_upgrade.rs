@@ -337,3 +337,165 @@ async fn presentation_checkboxes_migration_runs_on_an_empty_presentations_table(
     assert_preserved(&pool, &before).await;
     assert!(rows(&pool, "product_presentations").await.is_empty());
 }
+
+// ───────────────────────── 076 y 077 (identidad de venta móvil, ediciones, atribución) ─────────────────────────
+
+/// Estado justo antes de la 076 (la 075 pertenece a otra rama y no es requisito).
+const BEFORE_076: i64 = 74;
+
+const M076: &str = include_str!("../migrations/076_ventas_moviles_identidad_edicion_cobro.sql");
+const M077: &str = include_str!("../migrations/077_devoluciones_atribuidas.sql");
+
+/// Una base de la 074 con ventas importadas del celular (ids de varios formatos),
+/// pagos e informes de devolución ya recibidos.
+async fn seed_mobile(pool: &PgPool) {
+    exec(
+        pool,
+        "INSERT INTO workday_sales_imports (device_id, export_id, shift_id, worker_id, source_application, payload_sha256)
+             VALUES ('movil-w1', 'exp-1', 'shift-1', 'w1', 'CashFlow-POS', 'abc');
+         INSERT INTO imported_workday_sales (device_id, source_sale_id, source_export_id, sale_id, source_invoice)
+             SELECT 'movil-w1', ids.source, 'exp-1', s.id, 'F-' || ids.source
+             FROM sales s, (VALUES ('sale-shift-w1-20261209-104500-118'), ('sale-77'),
+                                   ('sale-abc'), ('singuion'), ('sale-x-1234567890123456')) AS ids(source);
+         INSERT INTO seller_return_reports
+             (report_id, device_id, export_id, worker_id, worker_name, store_name, report_date, reported_at, reason_code, note)
+             VALUES (gen_random_uuid(), 'movil-w1', 'exp-1', 'w1', 'Andrés', 'La Esquina', '2026-12-09', NOW(), 'damaged', 'Rotas'),
+                    (gen_random_uuid(), 'movil-w1', 'exp-1', 'w1', 'Andrés', 'La Esquina', '2026-12-09', NOW(), 'expired', NULL);
+         INSERT INTO seller_return_report_items (report_pk, name, quantity)
+             SELECT id, 'Gomitas', 3 FROM seller_return_reports;",
+    )
+    .await;
+}
+
+async fn assert_076_077_effects(pool: &PgPool) {
+    // Relleno: el sufijo numérico de 1 a 15 dígitos; si no hay, queda NULL.
+    let locals: std::collections::BTreeMap<String, (Option<i64>, i32)> = sqlx::query_as::<_, (String, Option<i64>, i32)>(
+        "SELECT source_sale_id, source_local_id, revision FROM imported_workday_sales",
+    )
+    .fetch_all(pool)
+    .await
+    .unwrap()
+    .into_iter()
+    .map(|(id, local, revision)| (id, (local, revision)))
+    .collect();
+    let expected: std::collections::BTreeMap<String, (Option<i64>, i32)> = [
+        ("sale-shift-w1-20261209-104500-118", Some(118)),
+        ("sale-77", Some(77)),
+        ("sale-abc", None),
+        ("singuion", None),
+        ("sale-x-1234567890123456", None),
+    ]
+    .into_iter()
+    .map(|(id, local)| (id.to_string(), (local, 0)))
+    .collect();
+    assert_eq!(locals, expected);
+    // Pagos y informes de antes: método elegido, tipo «return», sin venta.
+    let sources: Vec<String> = sqlx::query_scalar("SELECT DISTINCT method_source FROM sale_payments")
+        .fetch_all(pool)
+        .await
+        .unwrap();
+    assert_eq!(sources, ["explicit"]);
+    let reports: Vec<(String, String, Option<i64>)> =
+        sqlx::query_as("SELECT kind, sale_link, sale_local_id FROM seller_return_reports")
+            .fetch_all(pool)
+            .await
+            .unwrap();
+    assert_eq!(reports.len(), 2);
+    assert!(reports.iter().all(|r| *r == ("return".to_string(), "none".to_string(), None)));
+    let sold: i64 = sqlx::query_scalar("SELECT COUNT(sold_qty) FROM seller_return_report_items")
+        .fetch_one(pool)
+        .await
+        .unwrap();
+    assert_eq!(sold, 0);
+    let edits: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM mobile_sale_edits").fetch_one(pool).await.unwrap();
+    assert_eq!(edits, 0);
+    let money: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM sale_returns WHERE stock_from_report")
+        .fetch_one(pool)
+        .await
+        .unwrap();
+    assert_eq!(money, 0);
+}
+
+#[sqlx::test(migrations = false)]
+async fn migrations_076_and_077_are_additive_over_a_074_database_with_data(pool: PgPool) {
+    migrate_to(&pool, BEFORE_076).await;
+    seed(&pool).await;
+    seed_mobile(&pool).await;
+    let before = snapshot(&pool).await;
+    let reports_before = rows(&pool, "seller_return_reports").await;
+    let imports_before = rows(&pool, "imported_workday_sales").await;
+
+    ALL.run(&pool).await.unwrap();
+    assert_preserved(&pool, &before).await;
+    assert_eq!(applied(&pool).await, ALL.iter().count() as i64);
+    assert!(ALL.iter().any(|m| m.version == 76) && ALL.iter().any(|m| m.version == 77));
+    // Lo que ya había no cambia de valor (solo aparecen columnas).
+    for (table, old_rows) in [("seller_return_reports", &reports_before), ("imported_workday_sales", &imports_before)] {
+        let new_rows = rows(&pool, table).await;
+        assert_eq!(new_rows.len(), old_rows.len(), "filas de {table}");
+        for old in old_rows {
+            let id = old.get("id").or_else(|| old.get("source_sale_id")).unwrap();
+            let new = new_rows
+                .iter()
+                .find(|n| n.get("id").or_else(|| n.get("source_sale_id")) == Some(id))
+                .unwrap();
+            for (column, value) in old.as_object().unwrap() {
+                assert_eq!(new.get(column), Some(value), "{table}.{column}");
+            }
+        }
+    }
+    assert_076_077_effects(&pool).await;
+
+    // Las restricciones nuevas están activas sobre los datos migrados.
+    exec(
+        &pool,
+        "INSERT INTO seller_return_reports
+             (report_id, device_id, export_id, worker_id, worker_name, store_name, report_date, reported_at,
+              reason_code, kind, sale_local_id, sale_link)
+         VALUES (gen_random_uuid(), 'movil-w1', 'exp-2', 'w1', 'Andrés', 'La Esquina', '2026-12-10', NOW(),
+                 'regret', 'regret', 118, 'pending')",
+    )
+    .await;
+    for bad in [
+        "UPDATE seller_return_reports SET kind = 'otro'",
+        "UPDATE seller_return_reports SET sale_link = 'linked' WHERE sale_id IS NULL",
+        "UPDATE seller_return_reports SET reason_code = 'robo'",
+        "UPDATE sale_payments SET method_source = 'raro'",
+    ] {
+        assert!(sqlx::raw_sql(bad).execute(&pool).await.is_err(), "{bad}");
+    }
+    exec(&pool, "UPDATE sale_payments SET method_source = 'default'").await;
+
+    // Reabrir la app no aplica nada más, y ejecutar los dos archivos otra vez no falla ni cambia datos.
+    ALL.run(&pool).await.unwrap();
+    assert_eq!(applied(&pool).await, ALL.iter().count() as i64);
+    let sorted = |mut list: Vec<Value>| {
+        list.sort_by_key(Value::to_string);
+        list
+    };
+    let imports_after = sorted(rows(&pool, "imported_workday_sales").await);
+    exec(&pool, M076).await;
+    exec(&pool, M077).await;
+    assert_eq!(sorted(rows(&pool, "imported_workday_sales").await), imports_after);
+    let regret: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM seller_return_reports WHERE kind = 'regret'")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(regret, 1);
+    let defaults: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM sale_payments WHERE method_source = 'default'")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert!(defaults >= 1, "el reintento no devuelve a 'explicit' lo ya marcado");
+}
+
+#[sqlx::test(migrations = false)]
+async fn migrations_076_and_077_run_on_an_empty_074_database(pool: PgPool) {
+    migrate_to(&pool, BEFORE_076).await;
+    let before = snapshot(&pool).await;
+    ALL.run(&pool).await.unwrap();
+    assert_preserved(&pool, &before).await;
+    assert_eq!(applied(&pool).await, ALL.iter().count() as i64);
+    exec(&pool, M076).await;
+    exec(&pool, M077).await;
+}
