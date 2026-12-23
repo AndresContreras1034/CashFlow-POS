@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   addBackupRecipient,
   deleteBackupRecipient,
@@ -32,6 +32,9 @@ export const BackupRecipients: React.FC<Props> = ({ onToast }) => {
   const [name, setName] = useState('');
   const [busy, setBusy] = useState(false);
   const [testing, setTesting] = useState(false);
+  // Ids que se están quitando: el botón se deshabilita y un segundo toque no repite el borrado (la ref responde antes del re-render).
+  const [removingIds, setRemovingIds] = useState<number[]>([]);
+  const removingRef = useRef(new Set<number>());
 
   const refreshDeliveries = useCallback(async () => {
     try {
@@ -89,12 +92,18 @@ export const BackupRecipients: React.FC<Props> = ({ onToast }) => {
   };
 
   const handleDelete = async (item: BackupRecipient) => {
+    if (removingRef.current.has(item.id)) return;
     if (!window.confirm(`¿Quitar a ${item.email} de la lista?`)) return;
+    removingRef.current.add(item.id);
+    setRemovingIds([...removingRef.current]);
     try {
       await deleteBackupRecipient(item.id);
       await refresh();
     } catch (error) {
       onToast(errorText(error, 'No se pudo quitar el destinatario'), 'error');
+    } finally {
+      removingRef.current.delete(item.id);
+      setRemovingIds([...removingRef.current]);
     }
   };
 
@@ -140,8 +149,8 @@ export const BackupRecipients: React.FC<Props> = ({ onToast }) => {
               />
               Con archivo
             </label>
-            <button type="button" className="btn btn-ghost" onClick={() => void handleDelete(item)}>
-              Quitar
+            <button type="button" className="btn btn-ghost" disabled={removingIds.includes(item.id)} aria-busy={removingIds.includes(item.id)} onClick={() => void handleDelete(item)}>
+              {removingIds.includes(item.id) ? 'Quitando…' : 'Quitar'}
             </button>
           </div>
         ))}

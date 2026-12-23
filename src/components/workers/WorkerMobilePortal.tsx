@@ -1,8 +1,9 @@
 import { StoreSearchSelect } from '../sales/StoreSearchSelect';
 import { SyncDot } from './SyncDot';
 import { ActionButton } from '../ui/ActionButton';
+import { SubmitActionButton, useSubmitAction } from '../ui/SubmitActionButton';
 import { newIdempotencyKey } from '../../utils/debts';
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { errorMessage } from '../../utils/audit';
 import { useStoreAssignments } from '../../context/StoreAssignments';
@@ -272,34 +273,32 @@ export default function WorkerMobilePortal() {
     : visibleStores;
 
   /** En el celular solo se escriben los informes que cambiaron. */
-  const persistReports = async (nextReports: WorkerStoreReport[], changed: WorkerStoreReport[]) => {
+  const persistReportsOrThrow = async (nextReports: WorkerStoreReport[], changed: WorkerStoreReport[]) => {
     try {
       if (isMobileApp()) await saveReports(changed);
       else window.localStorage.setItem(reportsStorageKey(), JSON.stringify(nextReports));
-      setReports(nextReports);
+    } catch (cause) {
+      throw new Error(`No se pudieron guardar los informes: ${errorMessage(cause)}`);
+    }
+    setReports(nextReports);
+  };
+  const persistReports = async (nextReports: WorkerStoreReport[], changed: WorkerStoreReport[]) => {
+    try {
+      await persistReportsOrThrow(nextReports, changed);
       return true;
     } catch (cause) {
-      setError(`No se pudieron guardar los informes: ${errorMessage(cause)}`);
+      setError(errorMessage(cause));
       return false;
     }
   };
 
-  const submitReport = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
+  // Ambos envíos usan useSubmitAction: un solo envío a la vez, «Guardando…» y el resultado/error junto al botón.
+  const submitReport = async (): Promise<string> => {
     setError(null);
     setNotice(null);
-    if (!selectedStore || !assignedStoreIds.has(selectedStore.id)) {
-      setError('Selecciona una tienda que tengas asignada.');
-      return;
-    }
-    if (!outcome) {
-      setError('Selecciona el resultado de la visita.');
-      return;
-    }
-    if (outcome === 'no_sale' && !noSaleReason) {
-      setError('Selecciona el motivo de la visita sin venta.');
-      return;
-    }
+    if (!selectedStore || !assignedStoreIds.has(selectedStore.id)) throw new Error('Selecciona una tienda que tengas asignada.');
+    if (!outcome) throw new Error('Selecciona el resultado de la visita.');
+    if (outcome === 'no_sale' && !noSaleReason) throw new Error('Selecciona el motivo de la visita sin venta.');
 
     const report: WorkerStoreReport = {
       worker_id: worker.id,
@@ -317,30 +316,27 @@ export default function WorkerMobilePortal() {
       ),
       report,
     ];
-    if (!(await persistReports(next, [report]))) return;
-    setNotice(`Informe guardado para ${selectedStore.name}.`);
+    await persistReportsOrThrow(next, [report]);
     setOutcome('');
     setNoSaleReason('');
     setNotes('');
+    return `Informe guardado para ${selectedStore.name}.`;
   };
 
-  const submitNewStore = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
+  /** Un id por formulario abierto: reintentar o tocar dos veces no crea otra tienda (addStore es idempotente por id). */
+  const newStoreIdRef = useRef<string | null>(null);
+
+  const submitNewStore = async (): Promise<string> => {
     setCreateStoreError(null);
     const name = newStoreName.trim();
     const address = newStoreAddress.trim();
     const municipality = municipioFinal(newStoreMunicipality, newStoreMunicipalityOther);
-    if (!name || !address) {
-      setCreateStoreError('Completa el nombre y la dirección.');
-      return;
-    }
-    if (!newStoreLocationMarked) {
-      setCreateStoreError('Marca la ubicación de la tienda en el mapa.');
-      return;
-    }
+    if (!name || !address) throw new Error('Completa el nombre y la dirección.');
+    if (!newStoreLocationMarked) throw new Error('Marca la ubicación de la tienda en el mapa.');
 
+    newStoreIdRef.current ??= `store-${newIdempotencyKey()}`;
     const store: RouteStore = {
-      id: `store-${newIdempotencyKey()}`,
+      id: newStoreIdRef.current,
       name,
       address,
       municipality,
@@ -349,9 +345,9 @@ export default function WorkerMobilePortal() {
     try {
       await addStore(store, worker.id);
     } catch (cause) {
-      setCreateStoreError(`No se pudo guardar la tienda: ${errorMessage(cause)}`);
-      return;
+      throw new Error(`No se pudo guardar la tienda: ${errorMessage(cause)}`);
     }
+    newStoreIdRef.current = null;
     setSelectedStoreId(store.id);
     setCreateStoreOpen(false);
     setNewStoreName('');
@@ -360,8 +356,12 @@ export default function WorkerMobilePortal() {
     setNewStoreMunicipality('');
     setNewStoreMunicipalityOther('');
     setNewStoreLocationMarked(false);
-    setNotice(`${store.name} se creó y quedó asignada a tu ruta.`);
+    const done = `${store.name} se creó y quedó asignada a tu ruta.`;
+    setNotice(done);
+    return done;
   };
+  const reportForm = useSubmitAction(submitReport);
+  const newStoreForm = useSubmitAction(submitNewStore);
 
   const exportReports = async () => {
     try {
@@ -670,7 +670,7 @@ export default function WorkerMobilePortal() {
                 <h2>Nueva tienda</h2>
                 <span>Se asignará a tu ruta.</span>
               </div>
-              <form className="worker-portal-report-form" onSubmit={submitNewStore}>
+              <form className="worker-portal-report-form" onSubmit={newStoreForm.onSubmit}>
                 <label>
                   <span>Nombre</span>
                   <input
@@ -729,9 +729,7 @@ export default function WorkerMobilePortal() {
                     {createStoreError}
                   </p>
                 )}
-                <button className="worker-portal-primary" type="submit">
-                  Crear y asignar a mi ruta
-                </button>
+                <SubmitActionButton form={newStoreForm} className="worker-portal-primary" label="Crear y asignar a mi ruta" pendingLabel="Creando…" />
               </form>
             </section>
           )}
@@ -739,7 +737,7 @@ export default function WorkerMobilePortal() {
             <EmptyState className="worker-portal-empty" icon="🏪" hint="Todavía no tienes tiendas. Crea una con «+ Crear tienda»." />
           ) : (
             <section className="worker-portal-card">
-              <form className="worker-portal-report-form" onSubmit={submitReport}>
+              <form className="worker-portal-report-form" onSubmit={reportForm.onSubmit}>
                 <StoreSearchSelect
                   label="Tienda asignada"
                   stores={assignedStores}
@@ -785,7 +783,7 @@ export default function WorkerMobilePortal() {
                   <span>Observaciones</span>
                   <textarea maxLength={500} value={notes} onChange={event => setNotes(event.target.value)} placeholder="Detalles de la visita (opcional)" />
                 </label>
-                <button className="worker-portal-primary" type="submit">Guardar informe</button>
+                <SubmitActionButton form={reportForm} className="worker-portal-primary" label="Guardar informe" pendingLabel="Guardando…" />
               </form>
             </section>
           )}

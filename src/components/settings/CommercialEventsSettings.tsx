@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   createCommercialEvent,
   deleteCommercialEvent,
@@ -137,7 +137,12 @@ export const CommercialEventsSettings: React.FC<Props> = ({ onToast }) => {
     }
   };
 
+  const removingRef = useRef(false);
+  const [removing, setRemoving] = useState(false);
   const removeEvent = async (id: number) => {
+    if (removingRef.current) return;
+    removingRef.current = true;
+    setRemoving(true);
     try {
       await deleteCommercialEvent(id, getOperatorOrNull());
       setDeletingId(null);
@@ -145,6 +150,9 @@ export const CommercialEventsSettings: React.FC<Props> = ({ onToast }) => {
       await refresh();
     } catch (error) {
       onToast(`No se pudo eliminar el evento: ${errorMessage(error)}`, 'error');
+    } finally {
+      removingRef.current = false;
+      setRemoving(false);
     }
   };
 
@@ -325,7 +333,7 @@ export const CommercialEventsSettings: React.FC<Props> = ({ onToast }) => {
                 {deletingId === event.id ? (
                   <>
                     <span>¿Eliminar?</span>
-                    <button type="button" className="btn btn-danger" onClick={() => void removeEvent(event.id)}>Sí</button>
+                    <button type="button" className="btn btn-danger" disabled={removing} aria-busy={removing} onClick={() => void removeEvent(event.id)}>{removing ? 'Eliminando…' : 'Sí'}</button>
                     <button type="button" className="btn" onClick={() => setDeletingId(null)}>No</button>
                   </>
                 ) : (
