@@ -25,6 +25,7 @@ import { notify } from '../utils/notifications';
 import { NO_EDIT_SENT_NOTICE, type PcCapabilities } from '../utils/pcCapabilities';
 import type { DeliveryResultRecord } from '../utils/deliveryResults';
 import type { CreditPaymentInput } from '../utils/credits';
+import { buildInventoryRows, classifyStock, countStates, matchesFilter, searchRows, sortRows, type InventoryRow, type StockCounts, type StockFilterValue } from '../utils/inventoryView';
 import { depart, markDeparturesSent, pendingDepartures, readVisits } from '../utils/visitLog';
 
 const LOW_STOCK = 5;
@@ -98,7 +99,8 @@ const toVariant = (product: MobileProduct): VariantWithProduct => ({
   category_name: CATEGORY.name,
 });
 
-const stockStatus = (stock: number) => stock <= 0 ? 'out_of_stock' : stock <= LOW_STOCK ? 'low' : 'ok';
+// Una sola regla para «agotado / poco / disponible»: la misma que usan las tarjetas y la lista.
+const stockStatus = (stock: number) => classifyStock(stock, LOW_STOCK);
 
 // ---------- Ajustes ----------
 
@@ -194,7 +196,7 @@ export async function searchVariants(query: string): Promise<VariantWithProduct[
 
 export async function getLowStock(): Promise<LowStockItemDto[]> {
   return (await products())
-    .filter(product => product.stock <= LOW_STOCK)
+    .filter(product => stockStatus(product.stock) !== 'ok')
     .map(product => ({
       variant_id: product.id,
       product_name: product.name,
@@ -202,8 +204,47 @@ export async function getLowStock(): Promise<LowStockItemDto[]> {
       barcode: product.barcode,
       stock: product.stock,
       stock_min: LOW_STOCK,
-      stock_status: product.stock <= 0 ? 'out_of_stock' : 'low',
+      stock_status: stockStatus(product.stock),
     }));
+}
+
+// Filas por producto (vista del vendedor). Se rehacen solo cuando cambia la lista de productos.
+let rowsMemo: { source: MobileProduct[]; rows: InventoryRow[] } | null = null;
+async function inventoryRows(): Promise<InventoryRow[]> {
+  const source = await products();
+  if (rowsMemo?.source !== source) {
+    const packs = new Map((await (await db()).listPresentations()).map(pack => [pack.barcode, pack]));
+    const withPacks = source.map(product => {
+      const pack = packs.get(product.barcode);
+      return pack ? { ...product, units: pack.units, base_barcode: pack.base_barcode } : product;
+    });
+    rowsMemo = { source, rows: buildInventoryRows(withPacks, LOW_STOCK) };
+  }
+  return rowsMemo.rows;
+}
+
+/** Inventario por producto: busca, filtra por estado, ordena y pagina. Sin variantes, costos ni códigos. */
+export async function listInventoryRows(filter: ProductFilterDto): Promise<PaginatedResponse<InventoryRow>> {
+  const stock = (filter.stock_status ?? '') as StockFilterValue;
+  const found = sortRows(
+    searchRows(await inventoryRows(), filter.search ?? '').filter(row => matchesFilter(row, stock)),
+    filter.sort_dir === 'desc' ? 'desc' : 'asc',
+    stock === 'low' || stock === 'out_of_stock',
+  );
+  const page = Math.max(1, filter.page ?? 1);
+  const pageSize = Math.max(1, filter.page_size ?? 20);
+  return {
+    data: found.slice((page - 1) * pageSize, page * pageSize),
+    total: found.length,
+    page,
+    page_size: pageSize,
+    total_pages: Math.ceil(found.length / pageSize),
+  };
+}
+
+/** Lo que dicen las tarjetas «Stock bajo» y «Agotados»: productos, con la misma regla que la lista. */
+export async function getStockCounts(): Promise<StockCounts> {
+  return countStates(await inventoryRows());
 }
 
 /** El vendedor no ve costos; solo el valor de venta. */

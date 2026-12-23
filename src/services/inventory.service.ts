@@ -185,3 +185,10 @@ export const exportInventory = (filePath: string): Promise<ExportSummaryDto> =>
 
 export const exportInventoryTemplate = (filePath: string): Promise<void> =>
   invoke('export_inventory_template', { filePath });
+
+/** Solo celular: inventario por producto (una fila por producto) y conteos de las tarjetas. */
+export const listInventoryRows = async (filter: ProductFilterDto) =>
+  (await import('./mobileApp.service')).listInventoryRows(filter);
+
+export const getStockCounts = async () =>
+  (await import('./mobileApp.service')).getStockCounts();
