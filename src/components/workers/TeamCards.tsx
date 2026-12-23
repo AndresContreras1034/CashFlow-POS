@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import { useAction } from '../../hooks/useAction';
+import { ActionSpinner, ActionStatus } from '../ui/ActionButton';
 import { deleteFieldWorker, type PhoneLink } from '../../services/fieldTeam.service';
 import { ago, phoneStatus, toneOf } from './phoneStatus';
 import { useSettings } from '../../context/AppContext';
@@ -34,24 +36,21 @@ export function TeamCards({ workers, workdays, state, stores, phones, onChanged,
   const [setupNotice, setSetupNotice] = useState<string | null>(null);
   const [removing, setRemoving] = useState<string | null>(null);
   const [transferTo, setTransferTo] = useState('');
-  const [busy, setBusy] = useState(false);
+  const act = useAction({ errorPrefix: 'No se pudo eliminar', successHideMs: 15000 });
+  const busy = act.pending;
 
   const remove = async (worker: WorkerProfile, storeCount: number) => {
-    setBusy(true);
     setSetupNotice(null);
-    try {
-      const result = await deleteFieldWorker(worker.id, storeCount > 0 ? transferTo : null);
-      setSetupNotice(
-        `${worker.name} ${result.deleted ? 'se eliminó' : 'se dio de baja (tenía jornadas recibidas)'}.`
-        + (result.moved_stores ? ` Tiendas traspasadas: ${result.moved_stores}.` : ''),
-      );
-      setRemoving(null);
-    } catch (cause) {
-      setSetupNotice(String(cause));
-    } finally {
-      setBusy(false);
-      await onChanged();
-    }
+    await act.run(async () => {
+      try {
+        const result = await deleteFieldWorker(worker.id, storeCount > 0 ? transferTo : null);
+        setRemoving(null);
+        return `${worker.name} ${result.deleted ? 'se eliminó' : 'se dio de baja (tenía jornadas recibidas)'}.`
+          + (result.moved_stores ? ` Tiendas traspasadas: ${result.moved_stores}.` : '');
+      } finally {
+        await onChanged();
+      }
+    });
   };
 
   const downloadSetup = (worker: { id: string; name: string }) => {
@@ -70,6 +69,7 @@ export function TeamCards({ workers, workdays, state, stores, phones, onChanged,
     return (
       <div className="workers-empty">
         {setupNotice && <p className="sync-notice" role="status">{setupNotice}</p>}
+        <ActionStatus state={act.state} message={act.message} pendingText="Eliminando…" />
         <strong>Todavía no hay trabajadores.</strong>
         <button type="button" className="workers-button workers-button--primary" onClick={onCreate}>Crear el primero</button>
       </div>
@@ -82,6 +82,7 @@ export function TeamCards({ workers, workdays, state, stores, phones, onChanged,
   return (
     <div className="team">
       {setupNotice && <p className="sync-notice" role="status" style={{ gridColumn: '1 / -1' }}>{setupNotice}</p>}
+      <div style={{ gridColumn: '1 / -1' }}><ActionStatus state={act.state} message={act.message} banner pendingText="Eliminando…" /></div>
       <p className="team-summary">{online} de {workers.length} celulares en línea</p>
       {rows.map(({ worker, cells, missing }, index) => {
         const own = workdays.filter(item => item.worker.id === worker.id);
@@ -210,7 +211,7 @@ export function TeamCards({ workers, workdays, state, stores, phones, onChanged,
                   disabled={busy || (storeCount > 0 && !transferTo)}
                   onClick={() => void remove(worker, storeCount)}
                 >
-                  Sí, eliminar a {worker.name}
+                  {busy ? <ActionSpinner /> : null} Sí, eliminar a {worker.name}
                 </button>
                 <button type="button" className="workers-button" onClick={() => setRemoving(null)}>Cancelar</button>
               </div>

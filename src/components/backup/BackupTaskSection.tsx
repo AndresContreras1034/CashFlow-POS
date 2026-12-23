@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
+import { ActionSpinner } from '../ui/ActionButton';
 
 interface BackupTaskStatus {
   supported: boolean;
@@ -76,7 +77,7 @@ export const BackupTaskSection: React.FC<Props> = ({ onToast }) => {
             disabled={busy}
             onClick={() => void run('remove_backup_task', 'Backup con la app cerrada desactivado')}
           >
-            Desactivar
+            {busy ? <><ActionSpinner /> Desactivando…</> : 'Desactivar'}
           </button>
         ) : (
           <button
@@ -85,7 +86,7 @@ export const BackupTaskSection: React.FC<Props> = ({ onToast }) => {
             disabled={busy || status === null}
             onClick={() => void run('register_backup_task', 'Backup con la app cerrada activado')}
           >
-            {busy ? 'Activando…' : 'Activar'}
+            {busy ? <><ActionSpinner /> Activando…</> : 'Activar'}
           </button>
         )}
       </div>

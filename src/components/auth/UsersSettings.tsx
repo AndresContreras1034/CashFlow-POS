@@ -8,6 +8,7 @@ import {
 import { errorText, passwordProblem, usernameProblem } from '../../utils/auth';
 import { useAuth } from './AuthGate';
 import './AuthGate.css';
+import { ActionSpinner } from '../ui/ActionButton';
 
 interface UsersSettingsProps {
   onToast: (message: string, type: ToastData['type']) => void;
@@ -301,7 +302,7 @@ export const UsersSettings: React.FC<UsersSettingsProps> = ({ onToast }) => {
           </div>
           <div className="form-field">
             <button type="button" className="btn btn-primary" onClick={submitCreate} disabled={busy}>
-              Crear usuario
+              {busy ? <><ActionSpinner /> Creando…</> : 'Crear usuario'}
             </button>
           </div>
         </div>
@@ -333,7 +334,7 @@ export const UsersSettings: React.FC<UsersSettingsProps> = ({ onToast }) => {
                 Cancelar
               </button>
               <button type="button" className="btn btn-primary" onClick={submitReset} disabled={busy}>
-                Restablecer
+                {busy ? <><ActionSpinner /> Restableciendo…</> : 'Restablecer'}
               </button>
             </div>
           </div>

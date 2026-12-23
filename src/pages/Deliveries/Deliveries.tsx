@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { Skeleton } from '../../components/ui/Skeleton';
+import { ActionStatus } from '../../components/ui/ActionButton';
+import { useAction } from '../../hooks/useAction';
 import { listRouteStores } from '../../services/fieldTeam.service';
 import {
   deleteDeliveryRoute, getWeeklyDeliveries, listDeliveryDrivers, listDeliveryRoutes,
@@ -74,7 +76,8 @@ function DriversTab() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [form, setForm] = useState<typeof EMPTY_DRIVER | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const act = useAction();
+  const busy = act.pending;
 
   const load = useCallback(async () => {
     try {
@@ -91,8 +94,7 @@ function DriversTab() {
     if (!form) return;
     const invalid = driverFormError(form);
     if (invalid) { setFormError(invalid); return; }
-    setBusy(true);
-    try {
+    void act.run(async () => {
       await saveDeliveryDriver({
         id: form.id,
         name: form.name,
@@ -104,22 +106,17 @@ function DriversTab() {
       setForm(null);
       setFormError(null);
       await load();
-    } catch (error) {
-      setFormError(errorText(error));
-    } finally {
-      setBusy(false);
-    }
+      return form.id ? `Entregador «${form.name}» actualizado` : `Entregador «${form.name}» creado`;
+    }, { errorPrefix: 'No se pudo guardar el entregador' });
   };
 
-  const toggle = async (driver: DeliveryDriver) => {
-    try {
+  const toggle = (driver: DeliveryDriver) =>
+    act.run(async () => {
       await saveDeliveryDriver({ ...driver, phone: driver.phone, is_active: !driver.is_active });
       setLoadError(null);
       await load();
-    } catch (error) {
-      setLoadError(errorText(error));
-    }
-  };
+      return `${driver.name}: ${driver.is_active ? 'desactivado' : 'activado'}`;
+    }, { errorPrefix: 'No se pudo cambiar el estado' });
 
   return (
     <section className="deliveries-section" aria-label="Entregadores">
@@ -130,6 +127,7 @@ function DriversTab() {
         </button>
       </div>
       {loadError && <p className="form-error" role="alert">{loadError}</p>}
+      <ActionStatus state={act.state} message={act.message} banner pendingText="Guardando…" />
       {form && (
         <form className="deliveries-form" onSubmit={event => void submit(event)}>
           <label>Nombre
@@ -182,7 +180,7 @@ function DriversTab() {
                     });
                     setFormError(null);
                   }}>Editar</button>
-                  <button type="button" className="btn" onClick={() => void toggle(driver)}>
+                  <button type="button" className="btn" onClick={() => void toggle(driver)} disabled={busy}>
                     {driver.is_active ? 'Desactivar' : 'Activar'}
                   </button>
                 </td>
@@ -216,15 +214,15 @@ function RoutesTab() {
   }, []);
   useEffect(() => { void load(); }, [load]);
 
-  const run = async (action: () => Promise<unknown>) => {
-    try {
-      await action();
+  const act = useAction();
+  const run = (action: () => Promise<unknown>, okText = 'Ruta guardada') =>
+    act.run(async () => {
+      const result = await action();
       setError(null);
       await load();
-    } catch (e) {
-      setError(errorText(e));
-    }
-  };
+      if (result && typeof result === 'object' && 'silent' in result) return result as { message: string; silent: boolean };
+      return okText;
+    }, { errorPrefix: 'No se pudo guardar la ruta' });
 
   const activeDrivers = drivers.filter(driver => driver.is_active);
   const storeById = useMemo(() => new Map(stores.map(store => [Number(store.id), store])), [stores]);
@@ -238,7 +236,7 @@ function RoutesTab() {
         driver_id: newRoute.driverId ? Number(newRoute.driverId) : null, is_active: true,
       });
       setNewRoute(null);
-    });
+    }, `Ruta «${newRoute.name}» creada`);
   };
 
   return (
@@ -248,6 +246,7 @@ function RoutesTab() {
         <button type="button" className="btn" onClick={() => setNewRoute({ weekday: 1, name: '', driverId: '' })}>＋ Nueva ruta</button>
       </div>
       {error && <p className="form-error" role="alert">{error}</p>}
+      <ActionStatus state={act.state} message={act.message} banner pendingText="Guardando…" />
       {newRoute && (
         <form className="deliveries-form" onSubmit={createRoute}>
           <label>Día
@@ -305,12 +304,13 @@ function RoutesTab() {
                     </button>
                     <button type="button" className="btn" onClick={() => void run(() => saveDeliveryRoute({
                       id: route.id, weekday: route.weekday, name: route.name, driver_id: route.driver_id, is_active: !route.is_active,
-                    }))}>{route.is_active ? 'Desactivar' : 'Activar'}</button>
+                    }), `Ruta «${route.name}» ${route.is_active ? 'desactivada' : 'activada'}`)} disabled={act.pending}>{route.is_active ? 'Desactivar' : 'Activar'}</button>
                     <button type="button" className="btn btn-danger" onClick={() => void run(async () => {
-                      if (await askConfirm(`¿Borrar la ruta «${route.name}»? Si ya tiene ventas asignadas no se borra: desactívala.`)) {
-                        await deleteDeliveryRoute(route.id);
+                      if (!await askConfirm(`¿Borrar la ruta «${route.name}»? Si ya tiene ventas asignadas no se borra: desactívala.`)) {
+                        return { message: 'Borrado cancelado', silent: true };
                       }
-                    })}>Borrar</button>
+                      await deleteDeliveryRoute(route.id);
+                    }, `Ruta «${route.name}» borrada`)} disabled={act.pending}>Borrar</button>
                   </span>
                 </div>
                 {editing?.id === route.id ? (
@@ -322,7 +322,7 @@ function RoutesTab() {
                     onFilter={filter => setEditing({ ...editing, filter })}
                     onChange={ids => setEditing({ ...editing, ids })}
                     onCancel={() => setEditing(null)}
-                    onSave={() => void run(async () => { await setDeliveryRouteStops(route.id, editing.ids); setEditing(null); })}
+                    onSave={() => void run(async () => { await setDeliveryRouteStops(route.id, editing.ids); setEditing(null); }, `Tiendas de «${route.name}» guardadas`)}
                   />
                 ) : route.stops.length === 0 ? (
                   <p className="deliveries-hint">Sin tiendas todavía.</p>
@@ -400,16 +400,15 @@ function WeekTab() {
   }, [monday]);
   useEffect(() => { setPlan(null); void load(); }, [load]);
 
-  const save = async (saleId: number, date: string | null, routeId: number | null) => {
-    try {
+  const act = useAction({ errorPrefix: 'No se pudo programar la entrega' });
+  const save = (saleId: number, date: string | null, routeId: number | null) =>
+    act.run(async () => {
       await setSaleDelivery(saleId, date, routeId);
       setAssign(null);
       setError(null);
       await load();
-    } catch (e) {
-      setError(errorText(e));
-    }
-  };
+      return date ? `Entrega de la venta #${saleId} programada` : `Entrega de la venta #${saleId} quitada`;
+    });
 
   const routesOf = (weekday: number) => routes.filter(route => route.weekday === weekday && route.is_active);
 
@@ -427,6 +426,7 @@ function WeekTab() {
         )}
       </div>
       {error && <p className="form-error" role="alert">{error}</p>}
+      <ActionStatus state={act.state} message={act.message} banner pendingText="Guardando…" />
       {plan === null && !error && <Skeleton label="Cargando entregas…" rows={6} />}
       {plan && plan.sales_count === 0 && (
         <EmptyState title="Ninguna venta tiene entrega esta semana" text="Programa abajo las ventas recientes: elige el día y, si quieres, la ruta." icon="📦" />
@@ -448,7 +448,7 @@ function WeekTab() {
                       <li key={sale.sale_id}>
                         #{sale.sale_id} {sale.customer_name ?? 'Sin cliente'} · {formatMoney(sale.total)}
                         <ResultBadge result={results.get(sale.sale_id)} />
-                        <button type="button" className="btn" onClick={() => void save(sale.sale_id, null, null)}>Quitar entrega</button>
+                        <button type="button" className="btn" disabled={act.pending} onClick={() => void save(sale.sale_id, null, null)}>Quitar entrega</button>
                       </li>
                     ))}
                   </ul>
@@ -485,7 +485,7 @@ function WeekTab() {
                           <option key={route.id} value={route.id}>{route.name}{route.driver_name ? ` · ${route.driver_name}` : ''}</option>
                         ))}
                       </select>
-                      <button type="button" className="btn" onClick={() =>
+                      <button type="button" className="btn" disabled={act.pending} onClick={() =>
                         void save(sale.sale_id, dateInWeek(monday, assign.weekday), assign.routeId ? Number(assign.routeId) : null)}>Guardar</button>
                       <button type="button" className="btn" onClick={() => setAssign(null)}>Cancelar</button>
                     </span>

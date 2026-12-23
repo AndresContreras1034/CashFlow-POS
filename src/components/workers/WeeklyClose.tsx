@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { save } from '@tauri-apps/plugin-dialog';
 import type { WorkerProfile } from '../../types/workforce';
 import { useSettings } from '../../context/AppContext';
+import { ActionButton } from '../ui/ActionButton';
 import { loadWeekBoard } from '../../services/fieldTeam.service';
 import { savePurchasePdf } from '../../services/purchases.service';
 import { saveReportCsv } from '../../services/reports.service';
@@ -143,8 +144,6 @@ export function WeeklyCloseTab({ workers, stores, refreshKey }: Props) {
   const [workerId, setWorkerId] = useState<string | null>(null);
   const [board, setBoard] = useState<{ workdays: BoardWorkday[]; absences: string[] } | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState<'pdf' | 'csv' | null>(null);
-  const [exportError, setExportError] = useState<string | null>(null);
 
   useEffect(() => {
     let current = true;
@@ -165,24 +164,21 @@ export function WeeklyCloseTab({ workers, stores, refreshKey }: Props) {
   const thisWeek = mondayOf(today);
 
   const exportFile = async (kind: 'pdf' | 'csv') => {
-    if (!close || busy) return;
-    setBusy(kind);
-    setExportError(null);
-    try {
+    if (!close) throw new Error('No hay cierre para exportar');
+    {
       if (kind === 'csv') {
         const report = weeklyCsvReport(close, scopeName, settings.currency_decimals);
         const path = await save({ defaultPath: report.filename, filters: [{ name: 'CSV', extensions: ['csv'] }] });
-        if (path) await saveReportCsv(path, toCsv(report.headers, report.rows));
+        if (!path) return { message: 'Guardado cancelado', silent: true };
+        await saveReportCsv(path, toCsv(report.headers, report.rows));
       } else {
         const { createWeeklyClosePdf } = await import('../../utils/weeklyClosePdf');
         const bytes = new Uint8Array(createWeeklyClosePdf(close, scopeName, settings.business_name).output('arraybuffer'));
         const path = await save({ defaultPath: `cierre-semanal-${weekStart}.pdf`, filters: [{ name: 'PDF', extensions: ['pdf'] }] });
-        if (path) await savePurchasePdf(/\.pdf$/i.test(path) ? path : `${path}.pdf`, Array.from(bytes));
+        if (!path) return { message: 'Guardado cancelado', silent: true };
+        await savePurchasePdf(/\.pdf$/i.test(path) ? path : `${path}.pdf`, Array.from(bytes));
       }
-    } catch (cause) {
-      setExportError(`No se pudo guardar el ${kind.toUpperCase()}: ${errorMessage(cause)}`);
-    } finally {
-      setBusy(null);
+      return `${kind.toUpperCase()} guardado`;
     }
   };
 
@@ -205,16 +201,11 @@ export function WeeklyCloseTab({ workers, stores, refreshKey }: Props) {
           </select>
         </label>
         <div className="weekly-export">
-          <button type="button" className="workers-button" disabled={!close || close.empty || busy !== null} onClick={() => void exportFile('pdf')}>
-            {busy === 'pdf' ? 'Generando…' : 'Descargar PDF'}
-          </button>
-          <button type="button" className="workers-button" disabled={!close || close.empty || busy !== null} onClick={() => void exportFile('csv')}>
-            {busy === 'csv' ? 'Guardando…' : 'Exportar CSV'}
-          </button>
+          <ActionButton className="workers-button" disabled={!close || close.empty} action={() => exportFile('pdf')} pendingLabel="Generando…" errorPrefix="No se pudo guardar el PDF">Descargar PDF</ActionButton>
+          <ActionButton className="workers-button" disabled={!close || close.empty} action={() => exportFile('csv')} pendingLabel="Guardando…" errorPrefix="No se pudo guardar el CSV">Exportar CSV</ActionButton>
         </div>
       </div>
       {error && <p className="workers-form-error" role="alert">{error}</p>}
-      {exportError && <p className="workers-form-error" role="alert">{exportError}</p>}
       {!close && !error && <p className="weekly-loading" role="status">Leyendo la semana…</p>}
       {close && <WeeklyCloseView close={close} scopeName={scopeName} />}
     </section>

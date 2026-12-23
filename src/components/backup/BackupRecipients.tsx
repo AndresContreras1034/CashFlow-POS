@@ -11,6 +11,7 @@ import type { BackupDelivery, BackupRecipient } from '../../types/backup';
 import { errorText } from '../../utils/backup';
 import { askConfirm } from '../../utils/confirm';
 import './BackupRecipients.css';
+import { ActionSpinner } from '../ui/ActionButton';
 
 interface Props {
   onToast: (message: string, type: 'success' | 'error' | 'warning' | 'info') => void;
@@ -69,6 +70,7 @@ export const BackupRecipients: React.FC<Props> = ({ onToast }) => {
       setEmail('');
       setName('');
       await refresh();
+      onToast(`Destinatario ${value} añadido`, 'success');
     } catch (error) {
       onToast(errorText(error, 'No se pudo añadir el destinatario'), 'error');
     } finally {
@@ -84,6 +86,7 @@ export const BackupRecipients: React.FC<Props> = ({ onToast }) => {
         send_attachment: change.send_attachment ?? item.send_attachment,
       });
       await refresh();
+      onToast(`Destinatario ${item.email} actualizado`, 'success');
     } catch (error) {
       onToast(errorText(error, 'No se pudo actualizar el destinatario'), 'error');
     }
@@ -94,6 +97,7 @@ export const BackupRecipients: React.FC<Props> = ({ onToast }) => {
     try {
       await deleteBackupRecipient(item.id);
       await refresh();
+      onToast(`${item.email} quitado de la lista`, 'success');
     } catch (error) {
       onToast(errorText(error, 'No se pudo quitar el destinatario'), 'error');
     }
@@ -181,7 +185,7 @@ export const BackupRecipients: React.FC<Props> = ({ onToast }) => {
 
       <div style={{ display: 'flex', gap: 8 }}>
         <button type="button" className="btn btn-primary" onClick={() => void handleAdd()} disabled={busy}>
-          Añadir destinatario
+          {busy ? <><ActionSpinner /> Añadiendo…</> : 'Añadir destinatario'}
         </button>
         <button
           type="button"
@@ -189,7 +193,7 @@ export const BackupRecipients: React.FC<Props> = ({ onToast }) => {
           onClick={() => void handleTest()}
           disabled={testing || items.every(i => !i.active)}
         >
-          {testing ? 'Enviando…' : 'Enviar correo de prueba'}
+          {testing ? <><ActionSpinner /> Enviando…</> : 'Enviar correo de prueba'}
         </button>
       </div>
       <span className="settings-hint">

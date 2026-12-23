@@ -107,4 +107,27 @@ describe('actionRunner', () => {
     expect(buildErrorMessage(new Error('Falló.'))).toBe('Falló. Puedes reintentar.');
     expect(buildErrorMessage({ a: 1 }, 'X')).toBe('X: {"a":1}. Puedes reintentar.');
   });
+
+  it('resultado { silent: true } (cancelado por el usuario): muestra el texto pero no suena', async () => {
+    const { runner } = setup();
+    const p = runner.run(() => ({ message: 'Cancelado', silent: true }));
+    await vi.advanceTimersByTimeAsync(600);
+    expect(await p).toBe(true);
+    expect(runner.snapshot()).toEqual({ state: 'success', message: 'Cancelado' });
+    expect(played).toEqual([]);
+  });
+
+  it('soundOnUnmount: si el diálogo se cerró al terminar, el sonido igual suena; sin la opción, no', async () => {
+    const a = setup();
+    const p1 = a.runner.run(() => { a.runner.dispose(); return 'ok'; }, { soundOnUnmount: true });
+    await vi.advanceTimersByTimeAsync(600);
+    await p1;
+    expect(played).toEqual(['success']);
+    played.length = 0;
+    const b = setup();
+    const p2 = b.runner.run(() => { b.runner.dispose(); return 'ok'; });
+    await vi.advanceTimersByTimeAsync(600);
+    await p2;
+    expect(played).toEqual([]);
+  });
 });

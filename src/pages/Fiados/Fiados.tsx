@@ -4,7 +4,9 @@ import { CustomerPicker, type CustomerRef } from '../../components/customers/Cus
 import { DebtField } from '../../components/debts/DebtField';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { Modal } from '../../components/ui/Modal';
+import { ActionButton, ActionSpinner, ActionStatus } from '../../components/ui/ActionButton';
 import { Skeleton } from '../../components/ui/Skeleton';
+import { useAction } from '../../hooks/useAction';
 import { useSettings } from '../../context/AppContext';
 import {
   createFiado,
@@ -106,17 +108,13 @@ export default function Fiados() {
   const debtors = useMemo(() => groupByDebtor(rows, extras), [rows, extras]);
 
   const exportCsv = async () => {
-    try {
-      const path = await save({
-        defaultPath: fileName('Fiados', today, 'csv'),
-        filters: [{ name: 'CSV', extensions: ['csv'] }],
-      });
-      if (!path) return;
-      await saveReportCsv(path, fiadosToCsv(rows, extras));
-      setNotice('CSV guardado.');
-    } catch (cause) {
-      setError(errorMessage(cause));
-    }
+    const path = await save({
+      defaultPath: fileName('Fiados', today, 'csv'),
+      filters: [{ name: 'CSV', extensions: ['csv'] }],
+    });
+    if (!path) return { message: 'Guardado cancelado', silent: true };
+    await saveReportCsv(path, fiadosToCsv(rows, extras));
+    return 'CSV de fiados guardado';
   };
 
   return (
@@ -127,9 +125,9 @@ export default function Fiados() {
           <p className="debts-subtitle">Lo que los clientes le deben al negocio</p>
         </div>
         <div className="fiados-actions">
-          <button type="button" className="btn" disabled={rows.length === 0} onClick={() => void exportCsv()}>
+          <ActionButton className="btn" disabled={rows.length === 0} action={exportCsv} pendingLabel="Guardando…" errorPrefix="No se pudo guardar el CSV">
             Exportar CSV
-          </button>
+          </ActionButton>
           <button type="button" className="btn btn-primary" onClick={() => setCreating(true)}>
             Nuevo fiado
           </button>
@@ -327,30 +325,22 @@ function FiadoModal({ id, today, decimals, onClose, onChanged }: DetailProps) {
   const [method, setMethod] = useState<'cash' | 'transfer' | 'card'>('cash');
   const [note, setNote] = useState('');
   const [reason, setReason] = useState('');
-  const [busy, setBusy] = useState(false);
-  const busyRef = useRef(false);
+  const act = useAction();
+  const busy = act.pending;
 
   const load = useCallback(() => {
     getFiado(id, today).then(setDetail).catch(cause => setError(errorMessage(cause)));
   }, [id, today]);
   useEffect(load, [load]);
 
-  const run = async (action: () => Promise<unknown>) => {
-    if (busyRef.current) return;
-    busyRef.current = true;
-    setBusy(true);
-    setError(null);
-    try {
+  const run = (action: () => Promise<unknown>, okText: string, errorPrefix: string) =>
+    act.run(async () => {
+      setError(null);
       await action();
       onChanged();
       load();
-    } catch (cause) {
-      setError(errorMessage(cause));
-    } finally {
-      busyRef.current = false;
-      setBusy(false);
-    }
-  };
+      return okText;
+    }, { errorPrefix });
 
   const submitPayment = (event: React.FormEvent) => {
     event.preventDefault();
@@ -362,7 +352,7 @@ function FiadoModal({ id, today, decimals, onClose, onChanged }: DetailProps) {
       await registerFiadoPayment(id, { amount: minor, method, note: note.trim() || undefined, ...actorField('performed_by') });
       setAmount('');
       setNote('');
-    });
+    }, `Abono de ${formatMoney(minor)} registrado`, 'No se pudo registrar el abono');
   };
 
   const needReason = (): string | null => {
@@ -376,6 +366,7 @@ function FiadoModal({ id, today, decimals, onClose, onChanged }: DetailProps) {
   return (
     <Modal title={detail ? `Fiado #${detail.id} · ${debtorName(detail)}` : 'Fiado'} onClose={onClose} width={760}>
       {error && <div className="form-error" role="alert">{error}</div>}
+      <ActionStatus state={act.state} message={act.message} banner pendingText="Guardando…" />
       {!detail ? (
         <Skeleton rows={3} label="Cargando fiado…" />
       ) : (
@@ -408,8 +399,8 @@ function FiadoModal({ id, today, decimals, onClose, onChanged }: DetailProps) {
                     <td>
                       {p.status === 'active' ? (
                         <button type="button" className="btn btn-ghost" disabled={busy}
-                          onClick={() => { const r = needReason(); if (r) void run(() => voidFiadoPayment(p.id, { reason: r, ...actorField('performed_by') })); }}>
-                          Anular
+                          onClick={() => { const r = needReason(); if (r) void run(() => voidFiadoPayment(p.id, { reason: r, ...actorField('performed_by') }), 'Abono anulado', 'No se pudo anular el abono'); }}>
+                          {busy ? <ActionSpinner /> : null} Anular
                         </button>
                       ) : <span title={p.void_reason ?? ''}>Anulado</span>}
                     </td>
@@ -438,7 +429,7 @@ function FiadoModal({ id, today, decimals, onClose, onChanged }: DetailProps) {
               </DebtField>
               <div className="fiados-actions">
                 <button type="button" className="btn btn-ghost" onClick={() => setAmount(minorToInput(detail.balance, decimals))}>Saldo total</button>
-                <button type="submit" className="btn btn-primary" disabled={busy}>Registrar abono</button>
+                <button type="submit" className="btn btn-primary" disabled={busy} aria-busy={busy}>{busy ? <><ActionSpinner /> Registrando…</> : 'Registrar abono'}</button>
               </div>
             </form>
           )}
@@ -451,8 +442,8 @@ function FiadoModal({ id, today, decimals, onClose, onChanged }: DetailProps) {
               <div className="fiados-actions">
                 <button type="button" className="btn" disabled={busy || detail.paid > 0}
                   title={detail.paid > 0 ? 'Anula primero los abonos' : undefined}
-                  onClick={() => { const r = needReason(); if (r) void run(() => voidFiado(id, { reason: r, ...actorField('performed_by') })); }}>
-                  Anular fiado
+                  onClick={() => { const r = needReason(); if (r) void run(() => voidFiado(id, { reason: r, ...actorField('performed_by') }), `Fiado #${id} anulado`, 'No se pudo anular el fiado'); }}>
+                  {busy ? <ActionSpinner /> : null} Anular fiado
                 </button>
               </div>
             </div>
@@ -472,20 +463,18 @@ function NewFiadoModal({ today, decimals, onClose, onCreated }: {
   const [due, setDue] = useState('');
   const [note, setNote] = useState('');
   const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const busyRef = useRef(false);
+  const act = useAction({ soundOnUnmount: true, errorPrefix: 'No se pudo guardar el fiado' });
+  const busy = act.pending;
 
-  const submit = async (event: React.FormEvent) => {
+  const submit = (event: React.FormEvent) => {
     event.preventDefault();
-    if (busyRef.current) return;
+    if (busy) return;
     const minor = parseMoneyInput(amount, decimals);
     if (!customer) return setError('Elige el cliente.');
     if (minor == null || minor <= 0) return setError('Escribe un importe válido.');
     if (due && due < date) return setError('El vencimiento no puede ser anterior al fiado.');
-    busyRef.current = true;
-    setBusy(true);
     setError(null);
-    try {
+    void act.run(async () => {
       const id = await createFiado({
         customer_id: customer.id,
         amount: minor,
@@ -495,17 +484,15 @@ function NewFiadoModal({ today, decimals, onClose, onCreated }: {
         ...actorField('performed_by'),
       }, today);
       onCreated(id);
-    } catch (cause) {
-      setError(errorMessage(cause));
-      busyRef.current = false;
-      setBusy(false);
-    }
+      return `Fiado #${id} guardado`;
+    });
   };
 
   return (
     <Modal title="Nuevo fiado" onClose={onClose} width={560}>
       <form className="debts-form" onSubmit={submit} noValidate>
         {error && <div className="form-error" role="alert">{error}</div>}
+        <ActionStatus state={act.state} message={act.message} banner pendingText="Guardando…" />
         <div className="form-field">
           <label>Cliente *</label>
           <CustomerPicker value={customer} onChange={setCustomer} />
@@ -527,7 +514,7 @@ function NewFiadoModal({ today, decimals, onClose, onCreated }: {
         </div>
         <div className="fiados-actions">
           <button type="button" className="btn btn-ghost" onClick={onClose}>Cancelar</button>
-          <button type="submit" className="btn btn-primary" disabled={busy}>Guardar fiado</button>
+          <button type="submit" className="btn btn-primary" disabled={busy} aria-busy={busy}>{busy ? <><ActionSpinner /> Guardando…</> : 'Guardar fiado'}</button>
         </div>
       </form>
     </Modal>

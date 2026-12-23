@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { runIfConfirmed } from '../../utils/confirm';
+import { ActionSpinner } from '../ui/ActionButton';
 
 interface Props {
   id: string;
@@ -63,7 +64,7 @@ export const SecretField: React.FC<Props> = ({
           disabled={busy || !value}
           onClick={() => void run(value)}
         >
-          Guardar
+          {busy ? <><ActionSpinner /> Guardando…</> : 'Guardar'}
         </button>
         {isSet && canRemove && (
           <button

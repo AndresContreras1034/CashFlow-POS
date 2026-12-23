@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { listCustomers, updateCustomer } from '../../services/customers.service';
 import type { CustomerOverview } from '../../types/customers';
+import { useAction } from '../../hooks/useAction';
+import { ActionSpinner, ActionStatus } from '../ui/ActionButton';
 import { errorMessage } from '../../utils/audit';
 import { cargarExtras, planUnificar, type CambioMunicipio } from '../../utils/municipios';
 import { actorField } from '../../utils/preferences';
@@ -14,7 +16,8 @@ interface Props {
 export function UnifyMunicipalities({ onClose, onDone }: Props) {
   const [customers, setCustomers] = useState<CustomerOverview[] | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [applying, setApplying] = useState(false);
+  const act = useAction({ soundOnUnmount: true });
+  const applying = act.pending;
 
   useEffect(() => {
     let cancelled = false;
@@ -35,10 +38,9 @@ export function UnifyMunicipalities({ onClose, onDone }: Props) {
 
   const apply = async () => {
     if (!customers || applying) return;
-    setApplying(true);
     setError(null);
     let done = 0;
-    try {
+    await act.run(async () => {
       for (const change of changes) {
         const c = customers.find(customer => customer.id === change.id);
         if (!c) continue;
@@ -51,15 +53,16 @@ export function UnifyMunicipalities({ onClose, onDone }: Props) {
         done += 1;
       }
       onDone(done);
-    } catch (cause) {
-      setError(`Se aplicaron ${done} de ${changes.length}. ${errorMessage(cause)}`);
-      setApplying(false);
-    }
+      return `Municipios unificados: ${done} ${done === 1 ? 'cliente' : 'clientes'}`;
+    }).then(ok => {
+      if (!ok) setError(`Se aplicaron ${done} de ${changes.length}; el resto no se cambió. Puedes reintentar.`);
+    });
   };
 
   return (
     <div className="customer-form">
       {error && <div className="customer-form-error" role="alert">{error}</div>}
+      <ActionStatus state={act.state} message={act.message} banner pendingText="Aplicando…" />
       {!customers && !error && <p role="status">Revisando clientes…</p>}
       {customers && changes.length === 0 && (
         <p role="status">Todos los municipios ya están escritos igual. No hay nada que unificar.</p>
@@ -88,7 +91,7 @@ export function UnifyMunicipalities({ onClose, onDone }: Props) {
         </button>
         {changes.length > 0 && (
           <button type="button" className="customers-btn customers-btn-primary" onClick={() => void apply()} disabled={applying}>
-            {applying ? 'Aplicando…' : `Aplicar ${changes.length} cambios`}
+            {applying ? <><ActionSpinner /> Aplicando…</> : `Aplicar ${changes.length} cambios`}
           </button>
         )}
       </div>

@@ -8,6 +8,7 @@ import { pesosInWords } from '../../utils/moneyWords';
 import { VariantPresentations } from './VariantPresentations';
 import { parsePackUnits } from '../../utils/presentations';
 import './ProductForm.css';
+import { ActionSpinner } from '../ui/ActionButton';
 
 interface VariantFormProps {
   productId: number;
@@ -352,7 +353,7 @@ export const VariantForm: React.FC<VariantFormProps> = ({
           Cancelar
         </button>
         <button type="submit" className="btn btn-primary" disabled={loading}>
-          {loading ? 'Guardando…' : isEdit ? 'Guardar variante' : 'Crear variante'}
+          {loading ? <><ActionSpinner /> Guardando…</> : isEdit ? 'Guardar variante' : 'Crear variante'}
         </button>
       </div>
     </form>
