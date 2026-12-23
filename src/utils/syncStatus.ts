@@ -34,7 +34,7 @@ export function syncStatus(
     return { tone: 'bad', text: `Sin sincronizar · última vez: ${last}${queued}` };
   }
   if (state.lastInventoryProducts === 0) return { tone: 'warn', text: 'Inventario vacío: el PC no envió productos' };
-  if (state.rejections.length > 0) return { tone: 'warn', text: 'El PC rechazó una jornada' };
+  if (state.rejections.length > 0) return { tone: 'warn', text: `Rechazada por el PC: ${state.rejections.length === 1 ? 'una jornada' : `${state.rejections.length} jornadas`}` };
   if (pending > 0) return { tone: 'warn', text: `Sincronizado · ${last}${queued}` };
   const generated = state.lastInventoryGeneratedOn;
   // El PC publica al menos una vez al día: dos días sin novedad es raro.

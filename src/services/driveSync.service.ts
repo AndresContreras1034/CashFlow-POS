@@ -41,7 +41,7 @@ export async function connectDrive(code: string): Promise<void> {
 async function useFolder(folderUri: string, folderName: string | null): Promise<void> {
   patchSyncState({
     folderUri, folderName, lastError: null, lastAdvanceError: null,
-    lastInventoryName: null, lastInventoryKey: null, rejections: [], notOnPc: false,
+    lastInventoryName: null, lastInventoryKey: null, rejections: [], rejectionTimes: {}, notOnPc: false,
     // Otra carpeta puede ser de otro PC (otra numeración de inventarios): se empieza de cero.
     lastSnapshotSeq: null, lastSnapshotSeqDrive: null, lastSnapshotSeqRelay: null,
   });
@@ -389,6 +389,11 @@ const enqueueOne = (queue: ReturnType<typeof loadQueue>, workday: WorkdayExport)
 
 let sending: Promise<unknown> = Promise.resolve();
 let resent = false;
+/** Solo para las pruebas: vuelve a hacer el reenvío «de arranque». */
+export const forgetResent = (): void => { resent = false; };
+
+/** Veces que el PC puede rechazar la misma jornada antes de que el celular deje de reenviarla (H-11). */
+export const MAX_PC_REJECTIONS = 3;
 
 /**
  * Sin «cerrar jornada»: lo vendido se empaqueta y se sube solo, pero agrupado (R-04): mientras no pasen
@@ -402,7 +407,11 @@ export function sendPending(options: { immediate?: boolean } = {}): Promise<Flus
     if (!isMobileApp() || !(relayOn() || driveOn()) || !id) return null;
     // Una vez por arranque se repite lo que el PC no ha confirmado (repetir no duplica ventas).
     if (!resent) {
-      saveQueue((await unconfirmedWorkdays()).reduce(enqueueOne, loadQueue()));
+      // H-11: lo que el PC ya rechazó NO se reenvía en cada arranque (cada intento dejaba otra copia en `rechazadas/`):
+      // solo con el botón «Reenviar», y con un límite. Lo demás sin confirmar sí se repite (repetir no duplica).
+      const known = loadSyncState();
+      const rejected = new Set([...known.rejections.map(item => item.exportId), ...Object.keys(known.rejectionTimes ?? {})]);
+      saveQueue((await unconfirmedWorkdays()).filter(workday => !rejected.has(workday.export_id)).reduce(enqueueOne, loadQueue()));
       resent = true;
     }
     const held = !options.immediate && isHeld();
@@ -572,10 +581,18 @@ export async function checkRejections(shared?: SyncFolder): Promise<void> {
   try {
     const folder = shared ?? await openFolder();
     if (!folder) return;
-    const known = new Set(loadSyncState().rejections.map(item => item.exportId));
-    const rejections = await readRejections(folder, await unconfirmedWorkdays());
-    patchSyncState({ rejections });
-    if (rejections.some(item => !known.has(item.exportId))) notify('El PC apartó una jornada. Revísala en Hoy.', 'warn');
+    const before = loadSyncState();
+    const known = new Set(before.rejections.map(item => item.exportId));
+    const open = await unconfirmedWorkdays();
+    const rejections = await readRejections(folder, open);
+    // Cuántas veces el PC rechazó cada jornada (cada rechazo nuevo suma); lo ya confirmado se olvida.
+    const times: Record<string, number> = {};
+    for (const workday of open) {
+      const count = (before.rejectionTimes?.[workday.export_id] ?? 0) + (rejections.some(item => item.exportId === workday.export_id && !known.has(item.exportId)) ? 1 : 0);
+      if (count > 0) times[workday.export_id] = count;
+    }
+    patchSyncState({ rejections, rejectionTimes: times });
+    if (rejections.some(item => !known.has(item.exportId))) notify('El PC rechazó una jornada. Revísala en Hoy.', 'warn');
   } catch {
     // Los fallos de conexión ya se muestran en la subida y la bajada.
   }
@@ -583,8 +600,14 @@ export async function checkRejections(shared?: SyncFolder): Promise<void> {
 
 /** Después de que el administrador vincula el celular: vuelve a subir lo rechazado. */
 export async function resendRejected(): Promise<number> {
-  const ids = new Set(loadSyncState().rejections.map(item => item.exportId));
-  const workdays = (await unconfirmedWorkdays()).filter(workday => ids.has(workday.export_id));
+  const state = loadSyncState();
+  const ids = new Set(state.rejections.map(item => item.exportId));
+  // H-11: tras `MAX_PC_REJECTIONS` rechazos de la misma jornada ya no se reenvía (el PC guardaría otra copia cada vez).
+  const allowed = new Set([...ids].filter(id => (state.rejectionTimes?.[id] ?? 1) < MAX_PC_REJECTIONS));
+  if (ids.size > 0 && allowed.size === 0) {
+    throw new Error(`El PC ya rechazó esta jornada ${MAX_PC_REJECTIONS} veces: no se reenvía más. Muestra el motivo al administrador.`);
+  }
+  const workdays = (await unconfirmedWorkdays()).filter(workday => allowed.has(workday.export_id));
   saveQueue(workdays.reduce(enqueueOne, loadQueue()));
   const result = await uploadPending(true);
   await checkRejections();
