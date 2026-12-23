@@ -1,0 +1,418 @@
+//! Fiados y abonos que llegan del celular dentro de la jornada firmada
+//! (campos opcionales `creditSales` y `creditPayments`; la firma cubre todo el
+//! `payload`). Idempotente por `(device_id, id)`: reimportar no duplica. Un
+//! elemento inválido se rechaza sin frenar la jornada; una jornada sin estos
+//! campos se importa exactamente igual que siempre.
+
+use chrono::{DateTime, NaiveDate, Utc};
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use sqlx::{Acquire, Postgres, Transaction};
+
+use super::service::MAX_AMOUNT;
+
+pub const MAX_PER_WORKDAY: usize = 500;
+const MAX_ID: usize = 100;
+const MAX_NOTE: usize = 500;
+const MAX_STORE_NAME: usize = 150;
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Counts {
+    pub received: usize,
+    pub stored: usize,
+    /// Ya estaban guardados (mismo id): no se duplican.
+    pub duplicates: usize,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CreditOutcome {
+    pub credits: Counts,
+    pub payments: Counts,
+    /// `(tipo: credit|payment|field, id o #posición, motivo)`.
+    pub rejected: Vec<(String, String, String)>,
+}
+
+pub struct Source<'a> {
+    pub device_id: &'a str,
+    pub export_id: &'a str,
+    pub worker_id: &'a str,
+    pub worker_name: &'a str,
+}
+
+fn pick<'a>(object: &'a Value, names: &[&str]) -> Option<&'a Value> {
+    names
+        .iter()
+        .find_map(|name| object.get(*name).filter(|value| !value.is_null()))
+}
+
+fn text(
+    object: &Value,
+    names: &[&str],
+    label: &str,
+    max: usize,
+    required: bool,
+) -> Result<Option<String>, String> {
+    let Some(value) = pick(object, names) else {
+        return if required { Err(format!("{label} falta")) } else { Ok(None) };
+    };
+    let raw = value.as_str().ok_or_else(|| format!("{label} debe ser texto"))?;
+    let raw = raw.trim();
+    if raw.is_empty() {
+        return if required { Err(format!("{label} falta")) } else { Ok(None) };
+    }
+    if raw.chars().count() > max {
+        return Err(format!("{label} admite hasta {max} caracteres"));
+    }
+    if raw.contains(['<', '>']) || raw.chars().any(|c| c.is_control() && c != '\n' && c != '\t') {
+        return Err(format!("{label} trae caracteres no permitidos"));
+    }
+    Ok(Some(raw.to_string()))
+}
+
+fn amount(object: &Value, label: &str) -> Result<i64, String> {
+    pick(object, &["amount"])
+        .and_then(Value::as_i64)
+        .filter(|a| (1..=MAX_AMOUNT).contains(a))
+        .ok_or_else(|| format!("{label} debe ser un entero entre 1 y {MAX_AMOUNT} (centésimas)"))
+}
+
+fn date(object: &Value, names: &[&str], label: &str, required: bool) -> Result<Option<NaiveDate>, String> {
+    let Some(raw) = text(object, names, label, 10, required)? else { return Ok(None) };
+    NaiveDate::parse_from_str(&raw, "%Y-%m-%d")
+        .ok()
+        .filter(|d| d.format("%Y").to_string().as_str() >= "2000")
+        .map(Some)
+        .ok_or_else(|| format!("{label} debe ser una fecha AAAA-MM-DD"))
+}
+
+#[derive(Debug, PartialEq)]
+pub struct ValidCredit {
+    pub id: String,
+    pub sale_id: Option<String>,
+    pub store_key: Option<String>,
+    pub store_name: String,
+    pub date: NaiveDate,
+    pub due: Option<NaiveDate>,
+    pub amount: i64,
+    pub note: Option<String>,
+}
+
+pub fn validate_credit(raw: &Value) -> Result<ValidCredit, String> {
+    if !raw.is_object() {
+        return Err("No es un objeto".into());
+    }
+    let id = text(raw, &["id"], "id", MAX_ID, true)?.unwrap_or_default();
+    let date = date(raw, &["date", "creditDate"], "date", true)?.unwrap_or_default();
+    let due = date_opt(raw)?;
+    if due.is_some_and(|due| due < date) {
+        return Err("dueDate no puede ser anterior a date".into());
+    }
+    Ok(ValidCredit {
+        id,
+        sale_id: text(raw, &["saleId", "sale_id"], "saleId", MAX_ID, false)?,
+        store_key: text(raw, &["storeId", "store_id"], "storeId", MAX_ID, false)?,
+        store_name: text(raw, &["storeName", "store_name"], "storeName", MAX_STORE_NAME, true)?
+            .unwrap_or_default(),
+        date,
+        due,
+        amount: amount(raw, "amount")?,
+        note: text(raw, &["note"], "note", MAX_NOTE, false)?,
+    })
+}
+
+fn date_opt(raw: &Value) -> Result<Option<NaiveDate>, String> {
+    date(raw, &["dueDate", "due_date"], "dueDate", false)
+}
+
+#[derive(Debug, PartialEq)]
+pub struct ValidPayment {
+    pub id: String,
+    pub credit_id: String,
+    pub amount: i64,
+    pub method: String,
+    pub paid_at: DateTime<Utc>,
+    pub note: Option<String>,
+}
+
+pub fn validate_payment(raw: &Value) -> Result<ValidPayment, String> {
+    if !raw.is_object() {
+        return Err("No es un objeto".into());
+    }
+    let method = text(raw, &["method"], "method", 10, false)?.unwrap_or_else(|| "cash".into());
+    if !matches!(method.as_str(), "cash" | "transfer" | "card") {
+        return Err("method debe ser cash, transfer o card".into());
+    }
+    let paid_at = text(raw, &["paidAt", "paid_at"], "paidAt", 40, true)?.unwrap_or_default();
+    let paid_at = DateTime::parse_from_rfc3339(&paid_at)
+        .map_err(|_| "paidAt debe ser una fecha y hora RFC 3339".to_string())?
+        .with_timezone(&Utc);
+    Ok(ValidPayment {
+        id: text(raw, &["id"], "id", MAX_ID, true)?.unwrap_or_default(),
+        credit_id: text(raw, &["creditId", "credit_id", "creditSaleId"], "creditId", MAX_ID, true)?
+            .unwrap_or_default(),
+        amount: amount(raw, "amount")?,
+        method,
+        paid_at,
+        note: text(raw, &["note"], "note", 300, false)?,
+    })
+}
+
+fn list<'a>(payload: &'a Value, names: &[&str], label: &str) -> Result<Option<&'a Vec<Value>>, String> {
+    let Some(field) = pick(payload, names) else { return Ok(None) };
+    field
+        .as_array()
+        .map(Some)
+        .ok_or_else(|| format!("{label} debe ser una lista"))
+}
+
+fn key_of(raw: &Value, index: usize) -> String {
+    raw.get("id")
+        .and_then(Value::as_str)
+        .filter(|id| !id.trim().is_empty() && id.chars().count() <= MAX_ID)
+        .map_or_else(|| format!("#{index}"), |id| id.trim().to_string())
+}
+
+async fn reject(
+    sp: &mut Transaction<'_, Postgres>,
+    source: &Source<'_>,
+    outcome: &mut CreditOutcome,
+    kind: &str,
+    item_id: &str,
+    reason: String,
+    raw: &Value,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "INSERT INTO fiado_import_rejections
+             (device_id, export_id, kind, item_id, worker_name, reason, raw)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)
+         ON CONFLICT (device_id, export_id, kind, item_id) DO NOTHING",
+    )
+    .bind(source.device_id)
+    .bind(source.export_id)
+    .bind(kind)
+    .bind(item_id.chars().take(100).collect::<String>())
+    .bind(source.worker_name)
+    .bind(reason.chars().take(300).collect::<String>())
+    .bind(raw)
+    .execute(&mut **sp)
+    .await?;
+    outcome.rejected.push((kind.to_string(), item_id.to_string(), reason));
+    Ok(())
+}
+
+/// Cliente del PC al que corresponde la tienda del celular (vinculada, o `TDA:<id>`).
+async fn customer_for(
+    sp: &mut Transaction<'_, Postgres>,
+    device_id: &str,
+    key: &str,
+) -> Result<Option<i32>, sqlx::Error> {
+    let linked: Option<i32> = sqlx::query_scalar(
+        "SELECT customer_id FROM workday_customers WHERE device_id = $1 AND customer_key = $2",
+    )
+    .bind(device_id)
+    .bind(key)
+    .fetch_optional(&mut **sp)
+    .await?;
+    if linked.is_some() {
+        return Ok(linked);
+    }
+    let Some(id) = key.strip_prefix("TDA:").and_then(|id| id.parse::<i32>().ok()) else {
+        return Ok(None);
+    };
+    sqlx::query_scalar("SELECT id FROM customers WHERE id = $1")
+        .bind(id)
+        .fetch_optional(&mut **sp)
+        .await
+}
+
+/// Punto de entrada desde la importación de la jornada. Si la base falla de forma
+/// inesperada se deshace solo esta parte (savepoint) y la jornada sigue.
+pub async fn import_from_payload(
+    tx: &mut Transaction<'_, Postgres>,
+    source: &Source<'_>,
+    payload: &Value,
+) -> CreditOutcome {
+    let mut outcome = CreditOutcome::default();
+    let credits = list(payload, &["creditSales", "credit_sales"], "creditSales");
+    let payments = list(payload, &["creditPayments", "credit_payments"], "creditPayments");
+    let (credits, payments) = match (credits, payments) {
+        (Ok(None), Ok(None)) => return outcome,
+        (Ok(c), Ok(p)) => (c, p),
+        (c, p) => {
+            for reason in [c.err(), p.err()].into_iter().flatten() {
+                outcome.rejected.push(("field".into(), "#campo".into(), reason));
+            }
+            return outcome;
+        }
+    };
+    let Ok(mut sp) = tx.begin().await else {
+        outcome.rejected.push(("field".into(), "#campo".into(), "No se pudieron guardar los fiados".into()));
+        return outcome;
+    };
+    match store(&mut sp, source, credits, payments, &mut outcome).await {
+        Ok(()) => {
+            if sp.commit().await.is_err() {
+                outcome = CreditOutcome::default();
+                outcome.rejected.push(("field".into(), "#campo".into(), "No se pudieron guardar los fiados".into()));
+            }
+        }
+        Err(error) => {
+            tracing::warn!(%error, "creditSales/creditPayments sin guardar");
+            let _ = sp.rollback().await;
+            outcome = CreditOutcome::default();
+            outcome.rejected.push(("field".into(), "#campo".into(), "No se pudieron guardar los fiados".into()));
+        }
+    }
+    outcome
+}
+
+async fn store(
+    sp: &mut Transaction<'_, Postgres>,
+    source: &Source<'_>,
+    credits: Option<&Vec<Value>>,
+    payments: Option<&Vec<Value>>,
+    outcome: &mut CreditOutcome,
+) -> Result<(), sqlx::Error> {
+    // Primero los fiados: un abono puede venir en la misma jornada que su fiado.
+    for (index, raw) in credits.map(|l| l.as_slice()).unwrap_or_default().iter().enumerate() {
+        outcome.credits.received += 1;
+        let key = key_of(raw, index);
+        let valid = if index >= MAX_PER_WORKDAY {
+            Err(format!("La jornada admite hasta {MAX_PER_WORKDAY} fiados"))
+        } else {
+            validate_credit(raw)
+        };
+        let credit = match valid {
+            Ok(credit) => credit,
+            Err(reason) => {
+                reject(sp, source, outcome, "credit", &key, reason, raw).await?;
+                continue;
+            }
+        };
+        let customer_id = match &credit.store_key {
+            Some(store) => customer_for(sp, source.device_id, store).await?,
+            None => None,
+        };
+        let inserted: Option<i64> = sqlx::query_scalar(
+            "INSERT INTO fiados
+                 (origin, device_id, source_credit_id, export_id, worker_id, worker_name,
+                  customer_id, store_key, store_name, source_sale_id, credit_date, due_date,
+                  total, note, created_by)
+             VALUES ('movil', $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $5)
+             ON CONFLICT (device_id, source_credit_id) DO NOTHING
+             RETURNING id",
+        )
+        .bind(source.device_id)
+        .bind(&credit.id)
+        .bind(source.export_id)
+        .bind(source.worker_id)
+        .bind(source.worker_name)
+        .bind(customer_id)
+        .bind(&credit.store_key)
+        .bind(&credit.store_name)
+        .bind(&credit.sale_id)
+        .bind(credit.date)
+        .bind(credit.due)
+        .bind(credit.amount)
+        .bind(&credit.note)
+        .fetch_optional(&mut **sp)
+        .await?;
+        if inserted.is_some() {
+            outcome.credits.stored += 1;
+        } else {
+            outcome.credits.duplicates += 1;
+        }
+    }
+
+    for (index, raw) in payments.map(|l| l.as_slice()).unwrap_or_default().iter().enumerate() {
+        outcome.payments.received += 1;
+        let key = key_of(raw, index);
+        let valid = if index >= MAX_PER_WORKDAY {
+            Err(format!("La jornada admite hasta {MAX_PER_WORKDAY} abonos"))
+        } else {
+            validate_payment(raw)
+        };
+        let payment = match valid {
+            Ok(payment) => payment,
+            Err(reason) => {
+                reject(sp, source, outcome, "payment", &key, reason, raw).await?;
+                continue;
+            }
+        };
+        let known: Option<i64> = sqlx::query_scalar(
+            "SELECT id FROM fiado_payments WHERE device_id = $1 AND source_payment_id = $2",
+        )
+        .bind(source.device_id)
+        .bind(&payment.id)
+        .fetch_optional(&mut **sp)
+        .await?;
+        if known.is_some() {
+            outcome.payments.duplicates += 1;
+            continue;
+        }
+        // El fiado se bloquea mientras se suma lo abonado.
+        let fiado: Option<(i64, i64, String)> = sqlx::query_as(
+            "SELECT id, total, status FROM fiados
+              WHERE device_id = $1 AND source_credit_id = $2 FOR UPDATE",
+        )
+        .bind(source.device_id)
+        .bind(&payment.credit_id)
+        .fetch_optional(&mut **sp)
+        .await?;
+        let Some((fiado_id, total, status)) = fiado else {
+            reject(sp, source, outcome, "payment", &key, "El fiado del abono no se ha recibido".into(), raw).await?;
+            continue;
+        };
+        if status != "active" {
+            reject(sp, source, outcome, "payment", &key, "El fiado está anulado en el PC".into(), raw).await?;
+            continue;
+        }
+        let paid: i64 = sqlx::query_scalar(
+            "SELECT COALESCE(SUM(amount), 0)::bigint FROM fiado_payments
+              WHERE fiado_id = $1 AND status = 'active'",
+        )
+        .bind(fiado_id)
+        .fetch_one(&mut **sp)
+        .await?;
+        if payment.amount > total - paid {
+            reject(sp, source, outcome, "payment", &key, "El abono supera el saldo del fiado".into(), raw).await?;
+            continue;
+        }
+        sqlx::query(
+            "INSERT INTO fiado_payments
+                 (fiado_id, origin, device_id, source_payment_id, amount, method, paid_at,
+                  received_by, note, created_by)
+             VALUES ($1, 'movil', $2, $3, $4, $5, $6, $7, $8, $7)",
+        )
+        .bind(fiado_id)
+        .bind(source.device_id)
+        .bind(&payment.id)
+        .bind(payment.amount)
+        .bind(&payment.method)
+        .bind(payment.paid_at)
+        .bind(source.worker_name)
+        .bind(&payment.note)
+        .execute(&mut **sp)
+        .await?;
+        outcome.payments.stored += 1;
+    }
+    Ok(())
+}
+
+/// Parte fiada de cada venta de la jornada: suma de los `creditSales` válidos con ese `saleId`.
+/// Así una venta con pagos + fiado (100 pagados y 50 fiados de 150) cuadra con su total.
+pub fn credit_by_sale(payload: &Value) -> std::collections::HashMap<String, i64> {
+    let mut map = std::collections::HashMap::new();
+    let Ok(Some(list)) = list(payload, &["creditSales", "credit_sales"], "creditSales") else {
+        return map;
+    };
+    let mut seen = std::collections::HashSet::new();
+    for raw in list.iter().take(MAX_PER_WORKDAY) {
+        if let Ok(credit) = validate_credit(raw) {
+            if let (Some(sale), true) = (credit.sale_id, seen.insert(credit.id)) {
+                *map.entry(sale).or_insert(0) += credit.amount;
+            }
+        }
+    }
+    map
+}

@@ -79,6 +79,9 @@ pub struct WorkdaySalesImportReport {
     /// Informes de devolución del vendedor que venían en la jornada (opcional).
     #[serde(default)]
     pub return_reports: ReturnReportsOutcome,
+    /// Fiados y abonos que traía la jornada (`creditSales` / `creditPayments`, opcionales).
+    #[serde(default)]
+    pub credit: crate::modules::fiados::import::CreditOutcome,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -456,6 +459,19 @@ async fn process_workday(
     )
     .await?;
 
+    // Fiados del celular: igual que los informes, uno inválido no frena la jornada.
+    let credit = crate::modules::fiados::import::import_from_payload(
+        &mut tx,
+        &crate::modules::fiados::import::Source {
+            device_id: &device_id,
+            export_id: &export_id,
+            worker_id: &worker_id,
+            worker_name: &worker_name,
+        },
+        &payload,
+    )
+    .await;
+
     let (tax_rate_bps, currency_decimals): (i32, i16) =
         sqlx::query_as("SELECT tax_rate_bps, currency_decimals FROM app_settings WHERE id = 1")
             .fetch_one(&mut *tx)
@@ -475,8 +491,10 @@ async fn process_workday(
         units_warnings: Vec::new(),
         negative_stock: Vec::new(),
         return_reports,
+        credit,
     };
     let dismissed = dismissed::Dismissed::load(&mut tx, &device_id).await?;
+    let credit_by_sale = crate::modules::fiados::import::credit_by_sale(&payload);
     let mut new_sale_ids: Vec<i32> = Vec::new();
     let mut seen_sale_ids = HashSet::new();
 
@@ -556,6 +574,7 @@ async fn process_workday(
             tax_rate_bps,
             currency_decimals as u8,
             &price_reference,
+            credit_by_sale.get(&sale.id).copied().unwrap_or(0),
         )
         .await
         {
@@ -672,6 +691,7 @@ async fn import_one_sale(
     tax_rate_bps: i32,
     currency_decimals: u8,
     price_reference: &PriceReference,
+    credit_amount: i64,
 ) -> Result<(ImportedSale, Vec<PriceWarning>, Vec<UnitsWarning>), ImportSaleError> {
     let mut price_warnings = Vec::new();
     let mut units_warnings = Vec::new();
@@ -870,7 +890,12 @@ async fn import_one_sale(
             .checked_add(payment.amount)
             .ok_or_else(|| ImportSaleError::Rejected("Pagos fuera de rango".into()))?;
     }
-    if sale.payments.is_empty() || payments_total != expected_total {
+    // Parte fiada de la venta (`creditSales[].saleId`): pagado + fiado = total.
+    // Una venta toda fiada no trae pagos.
+    let covered = payments_total
+        .checked_add(credit_amount)
+        .ok_or_else(|| ImportSaleError::Rejected("Pagos fuera de rango".into()))?;
+    if (sale.payments.is_empty() && credit_amount == 0) || covered != expected_total {
         return Err(ImportSaleError::Rejected(
             "Los pagos no suman el total de la venta".to_string(),
         ));

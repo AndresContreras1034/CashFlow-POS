@@ -31,6 +31,7 @@ import {
 import { countPendingSellerReturnReports } from '../../services/sellerReports.service';
 import { NewReturnModal } from './NewReturnModal';
 import { SellerReportsPanel } from './SellerReportsPanel';
+import { ReturnsSummaryPanel } from './ReturnsSummaryPanel';
 import { ReturnDetailModal } from './ReturnDetailModal';
 import './Returns.css';
 
@@ -77,7 +78,7 @@ export default function Returns() {
   const [exporting, setExporting] = useState<'csv' | 'pdf' | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const request = useRef(0);
-  const [tab, setTab] = useState<'devoluciones' | 'informes'>('devoluciones');
+  const [tab, setTab] = useState<'devoluciones' | 'informes' | 'resumen'>('devoluciones');
   const [pendingReports, setPendingReports] = useState(0);
 
   useEffect(() => {
@@ -107,11 +108,13 @@ export default function Returns() {
         onClick={() => setTab('devoluciones')}>Devoluciones</button>
       <button type="button" role="tab" className="returns-tab" aria-selected={tab === 'informes'}
         onClick={() => setTab('informes')}>
-        Informes de vendedores
+        Devoluciones por validar
         {pendingReports > 0 && (
-          <span className="returns-tab-count" aria-label={`${pendingReports} pendientes`}>{pendingReports}</span>
+          <span className="returns-tab-count" aria-label={`${pendingReports} por validar`}>{pendingReports}</span>
         )}
       </button>
+      <button type="button" role="tab" className="returns-tab" aria-selected={tab === 'resumen'}
+        onClick={() => setTab('resumen')}>Informe de vendedores</button>
     </div>
   );
 
@@ -188,6 +191,16 @@ export default function Returns() {
 
   const hasFilters = JSON.stringify(applied) !== JSON.stringify(EMPTY_FILTER);
   const totals = result?.totals;
+
+  if (tab === 'resumen') {
+    return (
+      <div className="returns-page">
+        <header className="returns-header"><h1>Devoluciones</h1></header>
+        {tabsBar}
+        <ReturnsSummaryPanel />
+      </div>
+    );
+  }
 
   if (tab === 'informes') {
     return (
