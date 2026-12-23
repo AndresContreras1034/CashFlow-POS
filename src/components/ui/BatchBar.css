@@ -1,0 +1,11 @@
+.batch-bar { display: grid; gap: 0.625rem; padding: 0.75rem 1rem; border: 1px solid var(--border); border-radius: 0.5rem; background: var(--bg-card, transparent); }
+.batch-bar__row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0.625rem; }
+.batch-bar__field { display: grid; gap: 0.25rem; font-size: 0.75rem; color: var(--text-secondary); }
+.batch-bar__count { margin-left: auto; font-size: 0.8125rem; font-weight: 600; }
+.batch-bar__confirm, .batch-bar__summary { display: grid; gap: 0.5rem; padding: 0.625rem 0.75rem; border-radius: 0.5rem; background: var(--bg-hover, rgba(128, 128, 128, 0.12)); font-size: 0.8125rem; }
+.batch-bar__confirm p, .batch-bar__summary p { margin: 0; }
+.batch-bar__summary--warn { border-left: 0.25rem solid var(--danger); }
+.batch-bar__summary ul { margin: 0; padding-left: 1.125rem; color: var(--danger); }
+.batch-bar__progress { display: flex; flex-wrap: wrap; align-items: center; gap: 0.625rem; font-size: 0.8125rem; }
+.batch-bar__progress progress { flex: 1; min-width: 8rem; }
+.batch-select { display: inline-flex; align-items: center; gap: 0.375rem; font-size: 0.75rem; color: var(--text-secondary); cursor: pointer; }
