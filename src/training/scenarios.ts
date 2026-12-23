@@ -241,7 +241,7 @@ const ALL_SCENARIOS: Challenge[] = [
     title: 'Llegaron ventas sin existencias',
     situation: 'Después de importar la jornada de Luis, un producto quedó en −12. Quieres reponerlo.',
     options: [
-      best('Abrir Inventario → Faltantes, marcar el producto y pulsar «Pedido hecho»; subir el stock cuando llegue la mercancía', 'Faltantes muestra lo que se debe y lo ya pedido; el stock sube al recibir, no al pedir.'),
+      best('Abrir Inventario → Faltantes, marcar el producto y pulsar «Registrar pedido»; subir el stock cuando llegue la mercancía', 'Faltantes muestra lo que se debe y lo ya pedido; el stock sube al recibir, no al pedir.'),
       ok('Hacer un ajuste a cero para que no se vea negativo', 'Tapas el problema: se debían 12 unidades a las tiendas y el sistema ya no lo muestra.'),
       bad('Descartar las ventas de esa jornada', 'Las ventas fueron reales: descartarlas falsea los reportes y no resuelve la falta.'),
     ],

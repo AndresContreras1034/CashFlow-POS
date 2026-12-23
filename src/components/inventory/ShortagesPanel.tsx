@@ -19,7 +19,7 @@ interface Props {
 /**
  * Faltantes: lo que se vendió sin tener. No hay un día fijo de surtido, así que
  * el negativo se ve como una deuda que crece; aquí se decide cuánto pedir.
- * «Pedido hecho» NO sube el stock: este sube al recibir la mercancía.
+ * «Registrar pedido» NO sube el stock: este sube al recibir la mercancía.
  */
 export const ShortagesPanel: React.FC<Props> = ({ addToast, onChanged, pending = [] }) => {
   const [coverDays, setCoverDays] = useState(14);
@@ -170,11 +170,11 @@ export const ShortagesPanel: React.FC<Props> = ({ addToast, onChanged, pending =
           disabled={lines.length === 0 || saving}
           onClick={() => void markOrdered()}
         >
-          {saving ? <><ActionSpinner /> Registrando…</> : `Pedido hecho (${lines.length})`}
+          {saving ? <><ActionSpinner /> Registrando…</> : `Registrar pedido · no suma stock (${lines.length})`}
         </button>
       </div>
       <p className="shortages-note">
-        «Pedido hecho» solo anota lo pedido: <strong>no sube el stock</strong>. Este sube cuando recibes la mercancía
+        «Registrar pedido» solo anota lo que pediste al proveedor: <strong>no sube el stock</strong>. Este sube cuando recibes la mercancía
         en Proveedores → Compras. Lo ya pedido se descuenta de lo recomendado.
       </p>
 
