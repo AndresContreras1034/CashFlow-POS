@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useBandejaShortcuts } from '../../hooks/useBandejaShortcuts';
+import { BandejaHelp } from '../ui/BandejaHelp';
 import { BANDEJA_SHORTCUT_HELP } from '../../utils/bandejaShortcuts';
 import {
   dismissWorkdaySale, retryWorkdayImport, type PendingSale,
@@ -111,7 +112,7 @@ export function PendingSales({ sales, onReload }: Props) {
           onFinished={() => onReload()}
         />
       )}
-      {sales.length > 0 && <p className="sale-edits__shortcuts">{BANDEJA_SHORTCUT_HELP.replace('aplicar/aprobar', 'reintentar').replace('rechazar', 'descartar')}</p>}
+      {sales.length > 0 && <BandejaHelp text={BANDEJA_SHORTCUT_HELP.replace('aplicar/aprobar', 'reintentar').replace('rechazar', 'descartar')} applyLabel="reintenta" rejectLabel="descarta (pide el motivo)" />}
       <ul className="sync-list">
         {visible.map(sale => (
           <li key={keyOf(sale)} data-bandeja-item>
