@@ -568,7 +568,9 @@ export default function SalesHistory() {
                 {group.sales.map((s) => (
                   <tr key={s.id} onClick={() => openDetail(s.id)} className="sales-history-row">
                     <td data-label="#">#{s.id}</td>
-                    <td data-label="Fecha">{new Date(s.created_at).toLocaleString('es-CO')}</td>
+                    <td data-label="Fecha">{isMobileApp()
+                      ? new Date(s.created_at).toLocaleTimeString('es-CO', { hour: '2-digit', minute: '2-digit' })
+                      : new Date(s.created_at).toLocaleString('es-CO')}</td>
                     {isMobileApp() && (
                       <td data-label="Tienda">{storeName(s.store_id)}</td>
                     )}

@@ -793,3 +793,20 @@
 .sales-where-open button { flex: none; min-height: 44px; padding: 0 16px; border: 0; border-radius: 10px; background: var(--accent); color: #fff; font: inherit; font-weight: 700; }
 .sales-store-current { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 46px; padding: 8px 14px; border: 1px solid var(--accent); border-radius: 12px; background: var(--bg-surface); color: var(--text-primary); font: inherit; text-align: left; }
 .sales-store-current em { font-style: normal; font-size: 12px; font-weight: 600; color: var(--accent); }
+
+/* QOE-03/06: «Siguiente negocio» y motivo de «sin venta» a un toque (rem; ≥ 14 px). */
+.sales-where-next { min-height: 3.5rem; padding: 0 1rem; border: 0; border-radius: 0.875rem; background: var(--accent); color: #fff; font: inherit; font-size: 1.0625rem; font-weight: 700; }
+.sales-where-reason { display: grid; gap: 0.5rem; padding: 0.75rem; border: 1px solid var(--border); border-radius: 0.875rem; background: var(--bg-surface); font-size: 1rem; }
+.sales-where-reason-chips { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.sales-where-reason-chip { min-height: 2.75rem; padding: 0 1rem; border: 1px solid var(--border); border-radius: 999px; background: var(--bg-base); color: var(--text-primary); font: inherit; font-size: 0.9375rem; font-weight: 600; }
+
+/* QOE-07: «Seguir en esta tienda» (rem; ≥ 14 px). */
+.sales-stay-toggle { min-height: 2.75rem; padding: 0 0.875rem; border: 1px solid var(--border); border-radius: 0.75rem; background: var(--bg-base); color: var(--text-primary); font: inherit; font-size: 0.9375rem; font-weight: 600; }
+.sales-stay-toggle--on { border-color: var(--accent); background: var(--accent-dim); color: var(--accent); }
+
+/* QOE-14: historial con la tienda grande y la hora; «Más opciones» plegables (rem; ≥ 14 px en lo que se lee). */
+.mobile-layout .sales-history-card .sales-history-table .sales-history-row td[data-label="Tienda"] { font-size: 1.0625rem; font-weight: 700; }
+.mobile-layout .sales-history-card .sales-history-table .sales-history-row td[data-label="Fecha"] { font-size: 0.875rem; }
+.mobile-layout .sales-history-card .sales-history-table .sales-history-row td[data-label="#"] { font-size: 0.75rem; opacity: .7; }
+.fiados-more, .worker-portal-more { display: grid; gap: 0.5rem; }
+.fiados-more > summary, .worker-portal-more > summary { min-height: 2.75rem; display: flex; align-items: center; font-size: 0.9375rem; color: var(--accent); cursor: pointer; }
