@@ -3,6 +3,9 @@
  * Todo es puro (sin base de datos) para poder probarlo; `mobileDb.editSale` lo usa.
  * Diseño: DISENO-DEVOLUCIONES-EDICION-COBRO §3.
  */
+import { creditDueError } from './credits';
+import { safeOptional, safeText } from './exportText';
+import { bogotaDate } from './mobileWorkday';
 import type { SaleDetail, SaleItem, SaleItemName, SalePayment } from '../types';
 import type { SaleEditDecision, SaleEditExport, SaleEditReason, SaleStateSnapshot } from '../types/workforce';
 
@@ -80,7 +83,7 @@ export function exportBody(sale: SaleDetail, barcodes: Record<number, string>): 
   }));
   const subtotal = items.reduce((total, item) => total + item.quantity * item.unit_price, 0);
   return {
-    observations: sale.notes?.trim() || sale.courtesy_reason?.trim() || null,
+    observations: safeOptional(sale.notes?.trim() || sale.courtesy_reason?.trim() || null),
     subtotal,
     discount: subtotal - sale.total,
     tax: sale.tax,
@@ -99,7 +102,7 @@ export function exportCredit(sale: SaleDetail): SaleEditExport['credit'] {
   const note = credit.note?.trim();
   return {
     id: credit.id, amount: credit.amount,
-    ...(dueDate ? { dueDate } : {}), ...(note ? { note } : {}),
+    ...(dueDate ? { dueDate } : {}), ...(note ? { note: safeText(note) } : {}),
   };
 }
 
@@ -223,6 +226,10 @@ export function buildEditedSale(
   const paid = input.paid_amount ?? total - creditAmount;
   if (!Number.isSafeInteger(paid) || paid < 0 || paid + creditAmount !== total) {
     throw new Error('Pagado y fiado deben sumar el total de la venta.');
+  }
+  if (creditAmount > 0 && input.credit?.due_date) {
+    const dueError = creditDueError(input.credit.due_date, bogotaDate(sale.created_at));
+    if (dueError) throw new Error(dueError);
   }
   if (creditAmount > 0 && !sale.store_id) throw new Error('Para fiar escoge el cliente (tienda).');
   if (creditAmount > 0 && sale.courtesy_reason) throw new Error('Una venta de cortesía no se puede fiar.');

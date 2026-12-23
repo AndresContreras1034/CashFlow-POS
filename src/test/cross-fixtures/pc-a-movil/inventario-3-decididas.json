@@ -1,0 +1,36 @@
+{
+  "applied_shift_ids": [
+    "shift-w1-20261221-20261221170000",
+    "shift-w1-20261221-20261221183000",
+    "shift-w1-20261222-20261222082500",
+    "shift-w1-20261222-20261222081500",
+    "shift-w1-20261222-20261222080500",
+    "shift-w1-20261222-20261222093000",
+    "shift-w1-20261221-20261221172000",
+    "shift-w1-20261222-20261222111000",
+    "shift-w1-20261223-20261223090500",
+    "shift-w1-20261223-20261223093500"
+  ],
+  "generated_on": "2026-12-23",
+  "partial_shift_ids": [],
+  "products": [
+    {
+      "barcode": "7700000000050",
+      "name": "Chocolatina",
+      "price": 100000,
+      "stock": 184
+    },
+    {
+      "barcode": "7700000000043",
+      "name": "Gomitas 80 g",
+      "price": 300000,
+      "stock": 150
+    }
+  ],
+  "route_stores": [],
+  "schema_version": 1,
+  "skipped_without_barcode": 0,
+  "snapshot_id": "b1bc9b34-d5b6-4abb-af31-2e041c0e52e7",
+  "type": "inventory_snapshot",
+  "unapplied_sale_ids": []
+}

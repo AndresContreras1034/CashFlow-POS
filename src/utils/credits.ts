@@ -4,6 +4,7 @@
  * y viajan en la jornada como `creditPayments` (contrato: docs/CONTRATO-DEVOLUCIONES-FIADO.md §1).
  * Los importes son los mismos enteros que usa el resto del celular para ventas y fiados.
  */
+import { safeText } from './exportText';
 import type { SaleDetail } from '../types';
 import type { CreditPaymentExport } from '../types/workforce';
 import { bogotaDate, bogotaIso } from './mobileWorkday';
@@ -151,6 +152,18 @@ export interface CreditPaymentInput {
 const VALID_DAY = /^\d{4}-\d{2}-\d{2}$/;
 const isRealDay = (day: string) => VALID_DAY.test(day) && bogotaDate(`${day}T12:00:00-05:00`) === day;
 
+/**
+ * Error del vencimiento de un fiado, o null. El PC rechaza el fiado (y deja la venta sin su deuda) si la fecha
+ * no es AAAA-MM-DD o vence antes de la venta (`fiados/import.rs`); aquí no se deja guardar así (M5, D-03).
+ */
+export function creditDueError(dueDate: string | null | undefined, saleDay: string): string | null {
+  const due = dueDate?.trim();
+  if (!due) return null;
+  if (!isRealDay(due)) return 'La fecha de vencimiento del fiado no es válida.';
+  if (due < saleDay) return 'El fiado no puede vencer antes de la fecha de la venta.';
+  return null;
+}
+
 /** Texto del error de un abono, o null si es válido. `balance` = saldo actual del fiado. */
 export function creditPaymentError(
   input: CreditPaymentInput, row: Pick<CreditRow, 'balance' | 'date'>, today: string,
@@ -181,6 +194,6 @@ export function toExportCreditPayment(payment: CreditPaymentRecord): CreditPayme
     amount: payment.amount,
     method: payment.method,
     paidAt: bogotaIso(payment.paidAt),
-    ...(note ? { note } : {}),
+    ...(note ? { note: safeText(note) } : {}),
   };
 }

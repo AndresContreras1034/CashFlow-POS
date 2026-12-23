@@ -15,7 +15,8 @@ import {
 } from '../../services/mobileApp.service';
 import {
   ITEM_NAME_MAX, MAX_QUANTITY, NOTE_MAX, RETURN_REASONS, RETURN_REASON_LABEL, kindOfReason, longDate, mergeItems,
-  newReturnId, reportBadge, returnReportText, returnableByProduct, toExportReport, totalUnits, validateReturnDraft, validationLabel,
+  newReturnId, rejectionText, reportBadge, returnReportText, returnableByProduct, toExportReport, totalUnits, validateReturnDraft, validationLabel,
+  wasRejectedOnImport,
   type ReturnDraft, type ReturnReportRecord, type SaleOption,
 } from '../../utils/returnReports';
 import { formatMoney } from '../../utils/format';
@@ -72,6 +73,20 @@ export function ReturnsSection({ worker, stores }: { worker: { id: string; name:
         : { noSale: true }),
     });
     setError(null);
+    setView('form');
+  };
+
+  /** Un informe que el PC no guardó: se arma uno nuevo (otro id) con los mismos datos para corregirlo y reenviarlo. */
+  const startRetry = (record: ReturnReportRecord) => {
+    setDraft({
+      reportDate: record.reportDate, storeId: record.storeId ?? '', storeName: record.storeName,
+      reason: record.reason, note: record.note ?? '', items: record.items.map(item => ({ ...item })),
+      ...(record.saleLocalId !== undefined
+        ? { saleLocalId: record.saleLocalId, saleCreatedAt: record.saleCreatedAt, saleTotal: record.saleTotal }
+        : { noSale: true }),
+    });
+    setError(null);
+    setNotice(null);
     setView('form');
   };
 
@@ -169,12 +184,12 @@ export function ReturnsSection({ worker, stores }: { worker: { id: string; name:
         <button type="button" className="informes-back" onClick={() => { setView('list'); setNotice(null); }}>‹ Volver a la lista</button>
         <div className="informes-detail-head">
           <h2>{record.storeName}</h2>
-          <StatusBadge state={reportBadge(record)} />
+          <StatusBadge state={reportBadge(record)} imported={wasRejectedOnImport(record)} />
         </div>
         <dl className="informes-facts">
           <div><dt>Fecha</dt><dd>{longDate(record.reportDate)}</dd></div>
           <div><dt>Motivo</dt><dd>{RETURN_REASON_LABEL[record.reason]}</dd></div>
-          <div><dt>Venta</dt><dd>{record.saleLocalId !== undefined ? `Venta #${record.saleLocalId}` : 'Sin venta registrada'}</dd></div>
+          <div><dt>Venta</dt><dd>{record.saleLocalId !== undefined ? `Venta #${record.saleLocalId}` : 'Sin venta registrada'}{record.link === 'linked' && record.linkedSaleLocalId !== undefined && record.linkedSaleLocalId !== record.saleLocalId ? ` · la oficina la vinculó a la venta #${record.linkedSaleLocalId}` : ''}</dd></div>
           <div>
             <dt>Validación de la oficina</dt>
             <dd data-testid="validation-status">
@@ -190,11 +205,16 @@ export function ReturnsSection({ worker, stores }: { worker: { id: string; name:
         </ul>
         {record.note && <p className="informes-note">Nota: {record.note}</p>}
         {record.validationNote && <p className="informes-note">Nota de la oficina: {record.validationNote}</p>}
+        {record.moneyReturned && <p className="informes-note" data-testid="money-returned">La oficina ya devolvió el dinero de este informe.</p>}
+        {record.validationStatus === 'rejected' && <p className="informes-message informes-message--error" data-testid="rejection-text">{rejectionText(record)}</p>}
         <p className="informes-hint">Este informe solo avisa a la oficina: no cambia el inventario del celular.</p>
         {notice && <p className="informes-message" role="status">{notice}</p>}
         {error && <p className="informes-message informes-message--error" role="alert">{error}</p>}
         <div className="informes-actions">
           <ActionButton className="informes-btn" label="Compartir" pendingLabel="Compartiendo…" inlineMessage={false} onAction={() => share(record)} />
+          {wasRejectedOnImport(record) && (
+            <button type="button" className="informes-btn informes-btn--primary" data-testid="retry-report" onClick={() => startRetry(record)}>Levantar uno nuevo con estos datos</button>
+          )}
           {record.sentExportId ? (
             <p className="informes-hint">Ya llegó a la oficina, por eso no se puede editar ni eliminar.</p>
           ) : (
@@ -233,10 +253,10 @@ export function ReturnsSection({ worker, stores }: { worker: { id: string; name:
                   <small>{longDate(record.reportDate)} · {RETURN_REASON_LABEL[record.reason]} · {validationLabel(record)}</small>
                   <small className="informes-num">{plural(totalUnits(record), 'unidad', 'unidades')} · {plural(record.items.length, 'producto', 'productos')}</small>
                   {record.validationStatus === 'rejected' && (
-                    <small data-testid="rejection-reason">Rechazado: {record.validationNote || 'la oficina no indicó el motivo'}</small>
+                    <small data-testid="rejection-reason">{rejectionText(record)}</small>
                   )}
                 </span>
-                <StatusBadge state={reportBadge(record)} />
+                <StatusBadge state={reportBadge(record)} imported={wasRejectedOnImport(record)} />
               </button>
             </li>
           ))}
@@ -246,8 +266,8 @@ export function ReturnsSection({ worker, stores }: { worker: { id: string; name:
   );
 }
 
-function StatusBadge({ state }: { state: 'rejected' | 'sent' | 'local' }) {
-  const label = state === 'rejected' ? 'Rechazado por la oficina' : state === 'sent' ? 'Enviado a la oficina' : 'Guardado en el celular';
+function StatusBadge({ state, imported = false }: { state: 'rejected' | 'sent' | 'local'; imported?: boolean }) {
+  const label = state === 'rejected' ? (imported ? 'Rechazado por el PC' : 'Rechazado por la oficina') : state === 'sent' ? 'Enviado a la oficina' : 'Guardado en el celular';
   return (
     <span className={`informes-badge ${state === 'local' ? 'informes-badge--local' : 'informes-badge--sent'}`} data-testid="report-badge" data-state={state}>
       {label}

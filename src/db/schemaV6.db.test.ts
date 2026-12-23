@@ -101,7 +101,7 @@ describe('migración 6 desde la versión 5 con datos', () => {
     });
     const [day] = await db.closeWorkday(worker, [], MOCK_STORES, NOW);
     expect(day.returnReports).toEqual([{
-      id: UUID_A, createdAt: '2026-12-22T15:30:00.000Z', reportDate: '2026-12-22', storeId: MOCK_STORES[0].id,
+      id: UUID_A, createdAt: '2026-12-22T15:30:00.000Z', reportDate: '2026-12-22', storeId: `TDA:${MOCK_STORES[0].id}`,
       storeName: MOCK_STORES[0].name, reason: 'damaged', note: 'Caja mojada',
       items: [{ productId: '7700000000043', name: 'Gomitas', quantity: 3 }],
     }]);
@@ -128,7 +128,7 @@ describe('migración 6 desde la versión 5 con datos', () => {
     expect(await db.listReturnReports('w1')).toEqual([record]);
     const [day] = await db.closeWorkday(worker, [], MOCK_STORES, NOW);
     expect(day.returnReports).toEqual([{
-      id: UUID_A, createdAt: '2026-12-22T16:00:00.000Z', reportDate: '2026-12-22', storeId: MOCK_STORES[0].id,
+      id: UUID_A, createdAt: '2026-12-22T16:00:00.000Z', reportDate: '2026-12-22', storeId: `TDA:${MOCK_STORES[0].id}`,
       storeName: MOCK_STORES[0].name, reason: 'regret', kind: 'regret', note: 'Se arrepintió',
       items: [{ productId: '7700000000043', name: 'Gomitas', quantity: 2 }],
       saleLocalId: 118, saleInvoice: 'W1-118', saleCreatedAt: '2026-12-22T14:41:07.000Z', saleTotal: 15000000,
@@ -187,10 +187,10 @@ describe('respaldos de V5 restaurados en V6', () => {
     expect(await dumpSales(target)).toEqual(await dumpSales(source));
   });
 
-  it('un respaldo de una versión más nueva (10) se sigue rechazando', async () => {
+  it('un respaldo de una versión más nueva (11) se sigue rechazando', async () => {
     const db = await openMobileDb(memoryDb());
-    await expect(restore(db, await compress(db, undefined, 10))).rejects.toThrow('más nueva');
-    expect(() => parseMobileBackup({ type: 'mobile_backup', schema_version: 10 })).toThrow('más nueva');
+    await expect(restore(db, await compress(db, undefined, 11))).rejects.toThrow('más nueva');
+    expect(() => parseMobileBackup({ type: 'mobile_backup', schema_version: 11 })).toThrow('más nueva');
   });
 });
 
