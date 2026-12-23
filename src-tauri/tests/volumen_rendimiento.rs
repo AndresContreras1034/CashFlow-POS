@@ -401,7 +401,7 @@ fn filter<T: DeserializeOwned>(value: Value) -> T {
     serde_json::from_value(value).unwrap()
 }
 
-fn workday(run: &str, today: NaiveDate, stores: usize) -> Value {
+fn workday(run: &str, salt: i64, today: NaiveDate, stores: usize) -> Value {
     let worker = "w0";
     let shift = format!("shift-{worker}-{run}");
     let (mut customers, mut visits, mut sales_list) = (Vec::new(), Vec::new(), Vec::new());
@@ -425,7 +425,7 @@ fn workday(run: &str, today: NaiveDate, stores: usize) -> Value {
         let mut total: i64 = 0;
         for line in 0..4usize {
             let id = 1 + (store * 13 + line * 47) % PRODUCTS as usize;
-            let price = 100_000 + (id as i64 % 50) * 10_000;
+            let price = 100_000 + (id as i64 % 50) * 10_000 + salt * 1_000; // la sal evita el choque «ya recibida» por contenido
             let quantity = 1 + ((store + line) % 5) as i64;
             total += price * quantity;
             items.push(json!({
@@ -599,13 +599,13 @@ async fn volumen_rendimiento(pool: PgPool) {
 
     // --- importación de una jornada de 300 ventas sobre la base grande ---
     let stamp = Utc::now().timestamp_millis();
-    let files: Vec<Value> = (0..3).map(|i| workday(&format!("g{stamp}-{i}"), today, BIG_WORKDAY)).collect();
+    let files: Vec<Value> = (0..3).map(|i| workday(&format!("g{stamp}-{i}"), i as i64 + 1, today, BIG_WORKDAY)).collect();
     let mut next = files.iter().cloned();
     probe.measure("importar jornada de 300 ventas (base grande)", 3, || {
         let file = next.next().unwrap();
         async {
             let report = workday_import::import_workday_sales(p, file).await.unwrap();
-            assert_eq!(report.imported.len(), BIG_WORKDAY, "rechazadas: {:?}", report.rejected);
+            assert_eq!(report.imported.len(), BIG_WORKDAY, "rechazadas: {:?} omitidas: {:?}", report.rejected, report.skipped.iter().take(3).collect::<Vec<_>>());
         }
     }).await;
     probe.measure("importar de nuevo un archivo ya recibido", 3, || async {
