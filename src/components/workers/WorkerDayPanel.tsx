@@ -100,7 +100,7 @@ export function WorkerDayPanel({ worker, reports, stores, onSummary }: Props) {
           <span>Se envía solo</span>
         </div>
         <strong>{formatMoney(today.total)} · {today.count} venta(s)</strong>
-        <p className="worker-portal-hint">Cada venta y cada visita le llega al administrador sola; no tienes que cerrar nada.</p>
+        <p className="worker-portal-hint">Tus ventas y visitas le llegan al administrador solas, juntas unos 2 minutos después de la última (o ya mismo con «Enviar ya», o al salir de la app); no tienes que cerrar nada.</p>
         {stale > 0 && <p className="worker-portal-message worker-portal-message--error">{staleWarning(stale)}</p>}
       </section>
       <SyncTransportCard />

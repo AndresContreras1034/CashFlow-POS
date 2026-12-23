@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
-  connectDrive, forgetSyncFolder, linkPcWorker, listPcWorkerNames, resendRejected, syncCycle, pushLive, sendPending } from '../../services/driveSync.service';
+  connectDrive, forgetSyncFolder, linkPcWorker, listPcWorkerNames, resendRejected, syncCycle, pushLive, sendPending, scheduleSend, sendNow, pendingCounts } from '../../services/driveSync.service';
 import { ACTIVITY_EVENT } from '../../services/mobileApp.service';
 import { SYNC_EVERY_MS } from '../../utils/advances';
 import { loadQueue, loadSyncState, SYNC_STATE_CHANGED, uploadStatusText } from '../../utils/driveSync';
 import { builtInDriveCode } from '../../utils/driveLink';
+import { SEND_SCHEDULE_CHANGED, sendWaitText, type PendingCounts } from '../../utils/sendSchedule';
+import { canSend } from '../../utils/transport';
 import { isMobileApp } from '../../utils/mobileMode';
 import { ActionButton } from '../ui/ActionButton';
 import type { ActionResult } from '../../utils/actionRunner';
@@ -22,10 +24,15 @@ export function useDriveSync(): void {
     const run = () => { void syncCycle().catch(() => undefined); };
     run();
     const timer = setInterval(run, SYNC_EVERY_MS);
-    // Una venta o una visita se publica enseguida, sin esperar la vuelta.
-    const now = () => { void pushLive(); void sendPending(); };
+    // Una venta o una visita se publica «en vivo» enseguida; la jornada se junta con las siguientes y sale tras 2 min sin
+    // más actividad (R-04). `sendPending` en espera solo avisa las existencias a los demás celulares y sube lo ya sellado.
+    const now = () => { void pushLive(); scheduleSend(); void sendPending(); };
     globalThis.addEventListener(ACTIVITY_EVENT, now);
-    const onVisible = () => { if (document.visibilityState === 'visible') run(); };
+    // Al pasar a segundo plano sale todo de inmediato: el sistema puede cerrar la app en cualquier momento.
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') run();
+      else void sendNow();
+    };
     globalThis.addEventListener('online', run);
     document.addEventListener('visibilitychange', onVisible);
     return () => {
@@ -43,6 +50,29 @@ export function SyncFolderCard({ version }: { version?: unknown }) {
   const [pending, setPending] = useState(() => loadQueue().length);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  // Reloj para la cuenta regresiva «saldrán en N min»: solo corre mientras haya algo por enviar.
+  const [now, setNow] = useState(() => Date.now());
+  const [toSend, setToSend] = useState<PendingCounts | null>(null);
+  const waiting = toSend ? sendWaitText(toSend, now) : null;
+  const hasWaiting = waiting !== null;
+  useEffect(() => {
+    if (!isMobileApp()) return undefined;
+    let cancelled = false;
+    const load = () => { void pendingCounts().then(counts => { if (!cancelled) setToSend(counts); }).catch(() => undefined); };
+    const tick = () => { setNow(Date.now()); load(); };
+    load();
+    globalThis.addEventListener(SEND_SCHEDULE_CHANGED, tick);
+    globalThis.addEventListener(ACTIVITY_EVENT, load);
+    globalThis.addEventListener(SYNC_STATE_CHANGED, load);
+    const timer = hasWaiting ? setInterval(tick, 15_000) : null;
+    return () => {
+      cancelled = true;
+      globalThis.removeEventListener(SEND_SCHEDULE_CHANGED, tick);
+      globalThis.removeEventListener(ACTIVITY_EVENT, load);
+      globalThis.removeEventListener(SYNC_STATE_CHANGED, load);
+      if (timer) clearInterval(timer);
+    };
+  }, [hasWaiting, version]);
 
   const [code, setCode] = useState(builtInDriveCode);
 
@@ -86,6 +116,25 @@ export function SyncFolderCard({ version }: { version?: unknown }) {
         <span>Drive</span>
       </div>
       {notice && !state.folderUri && <p className="worker-portal-message" role="status">{notice}</p>}
+      {(waiting || canSend()) && (
+        <>
+          {waiting && <p className="worker-portal-message" role="status">{waiting}</p>}
+          <ActionButton
+            className="worker-portal-primary"
+            label="Enviar ya"
+            pendingLabel="Enviando…"
+            disabled={busy || !canSend()}
+            feedbackOptions={track}
+            onAction={act(async () => {
+              const sent = await sendNow();
+              if (sent.offline) return { message: 'Falta conectar con Drive o el relé: tus ventas siguen guardadas aquí y saldrán al conectar.', failed: true };
+              if (sent.error) return { message: `No se pudo enviar todo (${sent.error}). Queda guardado y se reintenta solo.`, failed: true };
+              if (sent.sales === 0 && sent.uploaded === 0) return 'No había nada por enviar.';
+              return `Enviado: ${sent.sales} venta(s) en ${sent.uploaded} archivo(s).${sent.queued > 0 ? ` ${sent.queued} sigue(n) en cola.` : ''}`;
+            })}
+          />
+        </>
+      )}
       {state.notOnPc && (
         <>
           <p className="worker-portal-message worker-portal-message--error" role="alert">
