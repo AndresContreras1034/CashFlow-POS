@@ -7,6 +7,7 @@ import { getWorkerProfile } from '../../utils/workerProfile';
 import { useDriveSync } from '../workers/SyncFolderCard';
 import { PhoneNotifications } from './PhoneNotifications';
 import { SyncAlerts } from '../workers/SyncAlerts';
+import { InventoryNotice } from '../workers/InventoryNotice';
 import brandLogo from '../../assets/mundo-de-sabores-logo.jpg';
 import { MobileNav } from './MobileNav';
 import { allowedPathsFor, mobileTabs } from './mobileTabs';
@@ -71,6 +72,7 @@ export function MobileLayout({ children }: { children: React.ReactNode }) {
         </p>
       )}
       <SyncAlerts />
+      <InventoryNotice />
       <main className="mobile-layout__main">{children}</main>
       <MobileNav tabs={mobileTabs} mode={navMode} />
     </div>
