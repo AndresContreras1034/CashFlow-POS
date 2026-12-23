@@ -1,11 +1,12 @@
-import React, { useRef, useState } from 'react';
+import React, { useState } from 'react';
+import { useAction } from '../../hooks/useAction';
+import { ActionSpinner, ActionStatus } from '../ui/ActionButton';
 import { createCustomer, updateCustomer } from '../../services/customers.service';
 import {
   DOCUMENT_TYPES,
   type Customer,
   type DocumentType,
 } from '../../types/customers';
-import { errorMessage } from '../../utils/audit';
 import {
   OTRO,
   SIN_ELEGIR,
@@ -108,9 +109,8 @@ export const CustomerForm: React.FC<CustomerFormProps> = ({
     };
   });
   const [errors, setErrors] = useState<Errors>({});
-  const [serverError, setServerError] = useState<string | null>(null);
-  const [submitting, setSubmitting] = useState(false);
-  const submittingRef = useRef(false);
+  const act = useAction({ soundOnUnmount: true, errorPrefix: 'No se pudo guardar el cliente' });
+  const submitting = act.pending;
 
   const set = <K extends keyof Values>(key: K, value: Values[K]) => {
     setValues(current => ({ ...current, [key]: value }));
@@ -155,9 +155,9 @@ export const CustomerForm: React.FC<CustomerFormProps> = ({
     }
   };
 
-  const handleSubmit = async (event: React.FormEvent) => {
+  const handleSubmit = (event: React.FormEvent) => {
     event.preventDefault();
-    if (submittingRef.current) return;
+    if (submitting) return;
 
     const found = validate(values);
     const resolved = resolverDireccion(toState(values), extras);
@@ -178,10 +178,7 @@ export const CustomerForm: React.FC<CustomerFormProps> = ({
       notes: blankToNull(values.notes),
     };
 
-    submittingRef.current = true;
-    setSubmitting(true);
-    setServerError(null);
-    try {
+    void act.run(async () => {
       const saved = editing
         ? await updateCustomer(initial.id, { ...fields, ...actorField('updated_by') })
         : await createCustomer({ ...fields, ...actorField('created_by') });
@@ -191,18 +188,15 @@ export const CustomerForm: React.FC<CustomerFormProps> = ({
         if (!editing) recordarMunicipio(nombre);
       }
       onSaved(saved);
-    } catch (cause) {
-      setServerError(errorMessage(cause));
-      submittingRef.current = false;
-      setSubmitting(false);
-    }
+      return editing ? `Cliente «${fields.name}» actualizado` : `Cliente «${fields.name}» registrado`;
+    });
   };
 
   const invalid = (key: keyof Values) => (errors[key] ? true : undefined);
 
   return (
     <form className="customer-form" onSubmit={handleSubmit} noValidate>
-      {serverError && <div className="customer-form-error" role="alert">{serverError}</div>}
+      <ActionStatus state={act.state} message={act.message} banner pendingText="Guardando…" />
 
       <div className="customer-form-grid">
         <div className="customer-field customer-wide">
@@ -393,7 +387,7 @@ export const CustomerForm: React.FC<CustomerFormProps> = ({
           className="customers-btn customers-btn-primary"
           disabled={submitting}
         >
-          {submitting ? 'Guardando…' : editing ? 'Guardar cambios' : 'Registrar cliente'}
+          {submitting ? <><ActionSpinner /> Guardando…</> : editing ? 'Guardar cambios' : 'Registrar cliente'}
         </button>
       </div>
     </form>

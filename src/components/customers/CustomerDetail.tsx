@@ -1,4 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { useAction } from '../../hooks/useAction';
+import { ActionSpinner, ActionStatus } from '../ui/ActionButton';
 import { getCustomer, setCustomerActive } from '../../services/customers.service';
 import { listSales } from '../../services/sales.service';
 import type { Sale, SaleStatus } from '../../types';
@@ -40,7 +42,8 @@ export const CustomerDetail: React.FC<CustomerDetailProps> = ({
   const [salesError, setSalesError] = useState<string | null>(null);
   const [salesLoading, setSalesLoading] = useState(true);
   const [confirmingToggle, setConfirmingToggle] = useState(false);
-  const [toggling, setToggling] = useState(false);
+  const act = useAction({ soundOnUnmount: true });
+  const toggling = act.pending;
   const customerRequest = useRef(0);
   const salesRequest = useRef(0);
 
@@ -91,8 +94,7 @@ export const CustomerDetail: React.FC<CustomerDetailProps> = ({
 
   const toggleActive = async () => {
     if (!customer || toggling) return;
-    setToggling(true);
-    try {
+    await act.run(async () => {
       await setCustomerActive(customer.id, {
         is_active: !customer.is_active,
         ...actorField('updated_by'),
@@ -100,12 +102,10 @@ export const CustomerDetail: React.FC<CustomerDetailProps> = ({
       setConfirmingToggle(false);
       loadCustomer();
       onChanged();
-      onNotify(customer.is_active ? 'Cliente desactivado' : 'Cliente reactivado');
-    } catch (cause) {
-      onNotify(errorMessage(cause), 'error');
-    } finally {
-      setToggling(false);
-    }
+      const text = customer.is_active ? 'Cliente desactivado' : 'Cliente reactivado';
+      onNotify(text);
+      return text;
+    }, { errorPrefix: 'No se pudo cambiar el estado del cliente' });
   };
 
   if (error) return <div className="customer-detail-error" role="alert">{error}</div>;
@@ -180,7 +180,7 @@ export const CustomerDetail: React.FC<CustomerDetailProps> = ({
               onClick={() => void toggleActive()}
               disabled={toggling}
             >
-              {toggling ? 'Procesando…' : 'Confirmar'}
+              {toggling ? <><ActionSpinner /> Procesando…</> : 'Confirmar'}
             </button>
             <button
               type="button"
@@ -193,6 +193,7 @@ export const CustomerDetail: React.FC<CustomerDetailProps> = ({
           </>
         )}
       </div>
+      <ActionStatus state={act.state} message={act.message} pendingText="Procesando…" />
 
       <section className="customer-history">
         <h4>Historial de compras ({salesTotal})</h4>

@@ -1,7 +1,8 @@
 import React, { useRef, useState } from 'react';
 import { createDebt, updateDebt } from '../../services/debts.service';
 import type { DebtDetail, DebtOptions, DebtOverview } from '../../types/debts';
-import { errorMessage } from '../../utils/audit';
+import { useAction } from '../../hooks/useAction';
+import { ActionSpinner, ActionStatus } from '../ui/ActionButton';
 import {
   LIMITS,
   debtToFormValues,
@@ -40,9 +41,8 @@ export const DebtForm: React.FC<DebtFormProps> = ({
     initial ? debtToFormValues(initial, decimals) : emptyDebtForm(today),
   );
   const [errors, setErrors] = useState<DebtFormErrors>({});
-  const [serverError, setServerError] = useState<string | null>(null);
-  const [submitting, setSubmitting] = useState(false);
-  const submittingRef = useRef(false);
+  const act = useAction({ soundOnUnmount: true, errorPrefix: 'No se pudo guardar la deuda' });
+  const submitting = act.pending;
   // Una clave por apertura del formulario: reenviar no crea una segunda deuda.
   const idempotencyKey = useRef(newIdempotencyKey());
 
@@ -55,21 +55,18 @@ export const DebtForm: React.FC<DebtFormProps> = ({
     setErrors(current => (current[key] ? { ...current, [key]: undefined } : current));
   };
 
-  const handleSubmit = async (event: React.FormEvent) => {
+  const handleSubmit = (event: React.FormEvent) => {
     event.preventDefault();
-    if (submittingRef.current) return;
+    if (submitting) return;
 
     const { errors: found, fields } = validateDebtForm(values, { decimals, today });
     setErrors(found);
     if (!fields) {
-      setServerError(null);
+      act.reset();
       return;
     }
 
-    submittingRef.current = true;
-    setSubmitting(true);
-    setServerError(null);
-    try {
+    void act.run(async () => {
       const saved = editing
         ? await updateDebt(initial.id, { ...fields, ...actorField('updated_by') })
         : await createDebt({
@@ -78,18 +75,15 @@ export const DebtForm: React.FC<DebtFormProps> = ({
             ...actorField('created_by'),
           });
       onSaved(saved);
-    } catch (cause) {
-      setServerError(errorMessage(cause));
-      submittingRef.current = false;
-      setSubmitting(false);
-    }
+      return editing ? 'Deuda actualizada' : 'Deuda registrada';
+    });
   };
 
   const invalid = (key: keyof DebtFormValues) => (errors[key] ? true : undefined);
 
   return (
     <form className="debts-form" onSubmit={handleSubmit} noValidate>
-      {serverError && <div className="form-error" role="alert">{serverError}</div>}
+      <ActionStatus state={act.state} message={act.message} banner pendingText="Guardando…" />
 
       <div className="debts-form-grid">
         <DebtField id="debt-creditor" label="Acreedor *" error={errors.creditorName}>
@@ -249,7 +243,7 @@ export const DebtForm: React.FC<DebtFormProps> = ({
           Cancelar
         </button>
         <button type="submit" className="btn btn-primary" disabled={submitting}>
-          {submitting ? 'Guardando…' : editing ? 'Guardar cambios' : 'Registrar deuda'}
+          {submitting ? <><ActionSpinner /> Guardando…</> : editing ? 'Guardar cambios' : 'Registrar deuda'}
         </button>
       </div>
     </form>

@@ -1,4 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { useAction } from '../../hooks/useAction';
+import { ActionSpinner, ActionStatus } from '../ui/ActionButton';
 import {
   getDebt,
   listDebtHistory,
@@ -47,27 +49,22 @@ interface ReasonPanelProps {
 const ReasonPanel: React.FC<ReasonPanelProps> = ({ title, confirmLabel, onConfirm, onCancel }) => {
   const [reason, setReason] = useState('');
   const [error, setError] = useState<string | null>(null);
-  const [submitting, setSubmitting] = useState(false);
-  const submittingRef = useRef(false);
+  const act = useAction({ soundOnUnmount: true, errorPrefix: 'No se pudo anular' });
+  const submitting = act.pending;
 
-  const submit = async (event: React.FormEvent) => {
+  const submit = (event: React.FormEvent) => {
     event.preventDefault();
-    if (submittingRef.current) return;
+    if (submitting) return;
     const problem = validateReason(reason);
     if (problem) {
       setError(problem);
       return;
     }
-    submittingRef.current = true;
-    setSubmitting(true);
     setError(null);
-    try {
+    void act.run(async () => {
       await onConfirm(reason.trim());
-    } catch (cause) {
-      setError(errorMessage(cause));
-      submittingRef.current = false;
-      setSubmitting(false);
-    }
+      return title.toLowerCase().includes('pago') ? 'Pago anulado' : 'Deuda anulada';
+    });
   };
 
   return (
@@ -88,12 +85,13 @@ const ReasonPanel: React.FC<ReasonPanelProps> = ({ title, confirmLabel, onConfir
         />
         {error && <span className="debts-field-error" role="alert">{error}</span>}
       </div>
+      <ActionStatus state={act.state} message={act.message} banner pendingText="Anulando…" />
       <div className="debts-form-actions">
         <button type="button" className="btn btn-ghost" onClick={onCancel} disabled={submitting}>
           Cancelar
         </button>
         <button type="submit" className="btn btn-danger" disabled={submitting}>
-          {submitting ? 'Anulando…' : confirmLabel}
+          {submitting ? <><ActionSpinner /> Anulando…</> : confirmLabel}
         </button>
       </div>
     </form>
