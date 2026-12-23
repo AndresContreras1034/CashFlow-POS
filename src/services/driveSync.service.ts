@@ -1,7 +1,7 @@
 /** Conexión directa con Drive (script de la cuenta del negocio) y orquestación de subida/bajada. */
 import { invoke } from '@tauri-apps/api/core';
 import { uploadPath, resolveUploadPath,
-  safeId, enqueue, newestFile, flushQueue, loadQueue, stripDuplicateSuffix, loadSyncState, patchSyncState, pullFromFolder, saveQueue, signedContent,
+  safeId, enqueue, newestFile, flushQueue, loadQueue, stripDuplicateSuffix, loadSyncState, patchSyncState, pullFromFolder, saveQueue, signedContent, recordSnapshotSeq,
   runOpsOneByOne, type BatchOp, type BatchResult, type FlushResult, type FolderEntry, type PullResult, type SyncFolder,
 } from '../utils/driveSync';
 import { pendingDepartures } from '../utils/visitLog';
@@ -20,6 +20,7 @@ import { parseWorkerSetup, type WorkerSetup } from '../utils/workerSetupFile';
 import type { WorkdayExport } from '../types/workforce';
 import { advanceAlreadyPublished, clearPeers, exchangeAdvances, loadPeers } from '../utils/advances';
 import { runCoalesced } from '../utils/driveBatcher';
+import { SEND_DEBOUNCE_MS, clearActivity, isHeld, noteActivity, sealDueAt, type PendingCounts } from '../utils/sendSchedule';
 import { driveOn, relayOn } from '../utils/transport';
 import { relayFlush, relayPull } from './relaySync.service';
 import {
@@ -40,7 +41,9 @@ export async function connectDrive(code: string): Promise<void> {
 async function useFolder(folderUri: string, folderName: string | null): Promise<void> {
   patchSyncState({
     folderUri, folderName, lastError: null, lastAdvanceError: null,
-    lastInventoryName: null, lastInventoryKey: null, rejections: [], notOnPc: false,
+    lastInventoryName: null, lastInventoryKey: null, rejections: [], rejectionTimes: {}, notOnPc: false,
+    // Otra carpeta puede ser de otro PC (otra numeración de inventarios): se empieza de cero.
+    lastSnapshotSeq: null, lastSnapshotSeqDrive: null, lastSnapshotSeqRelay: null,
   });
   // Lo cerrado antes de conectar (o perdido) también debe subir; repetir es seguro.
   saveQueue((await unconfirmedWorkdays()).reduce(enqueueOne, loadQueue()));
@@ -105,7 +108,8 @@ async function adoptPcWorker(setup: WorkerSetup): Promise<void> {
   saveMobileBusiness({ name: setup.businessName, phone: setup.businessPhone });
   if (setup.adminEmail) saveAdminEmail(setup.adminEmail);
   // El inventario se vuelve a aplicar para traer las tiendas de este vendedor.
-  patchSyncState({ lastInventoryKey: null, lastInventoryName: null, notOnPc: false, rejections: [] });
+  // También se olvida la numeración: el mismo inventario debe volver a aplicarse para traer las tiendas del vendedor nuevo.
+  patchSyncState({ lastInventoryKey: null, lastInventoryName: null, notOnPc: false, rejections: [], lastSnapshotSeq: null, lastSnapshotSeqDrive: null, lastSnapshotSeqRelay: null });
 }
 
 /** Si el ID del celular no existe en el PC, adopta el vendedor del mismo nombre o avisa. */
@@ -385,22 +389,41 @@ const enqueueOne = (queue: ReturnType<typeof loadQueue>, workday: WorkdayExport)
 
 let sending: Promise<unknown> = Promise.resolve();
 let resent = false;
+/** Solo para las pruebas: vuelve a hacer el reenvío «de arranque». */
+export const forgetResent = (): void => { resent = false; };
 
-/** Sin «cerrar jornada»: cada venta o visita se empaqueta y se sube sola. */
-export function sendPending(): Promise<FlushResult | null> {
+/** Veces que el PC puede rechazar la misma jornada antes de que el celular deje de reenviarla (H-11). */
+export const MAX_PC_REJECTIONS = 3;
+
+/**
+ * Sin «cerrar jornada»: lo vendido se empaqueta y se sube solo, pero agrupado (R-04): mientras no pasen
+ * `SEND_DEBOUNCE_MS` desde la última venta o evento NO se sella (ni se encola) una jornada nueva; lo ya sellado sí sigue
+ * su camino y el avance de existencias a los demás celulares sale de inmediato. `immediate` ignora la espera: al pasar a
+ * segundo plano, con «Enviar ya», en una sincronización pedida a mano y al cerrar el día.
+ */
+export function sendPending(options: { immediate?: boolean } = {}): Promise<FlushResult | null> {
   const run = sending.then(async () => {
     const { id, name } = getWorkerProfile();
     if (!isMobileApp() || !(relayOn() || driveOn()) || !id) return null;
     // Una vez por arranque se repite lo que el PC no ha confirmado (repetir no duplica ventas).
     if (!resent) {
-      saveQueue((await unconfirmedWorkdays()).reduce(enqueueOne, loadQueue()));
+      // H-11: lo que el PC ya rechazó NO se reenvía en cada arranque (cada intento dejaba otra copia en `rechazadas/`):
+      // solo con el botón «Reenviar», y con un límite. Lo demás sin confirmar sí se repite (repetir no duplica).
+      const known = loadSyncState();
+      const rejected = new Set([...known.rejections.map(item => item.exportId), ...Object.keys(known.rejectionTimes ?? {})]);
+      saveQueue((await unconfirmedWorkdays()).filter(workday => !rejected.has(workday.export_id)).reduce(enqueueOne, loadQueue()));
       resent = true;
     }
-    const reports = await listReports(id, colombiaDay(Date.now()));
-    const pending = await getPendingSummary(reports);
-    if (pending.sales > 0 || pending.reports > 0 || pending.returnReports > 0 || pending.deliveryResults > 0 || pendingDepartures().length > 0) {
+    const held = !options.immediate && isHeld();
+    // En espera ni se consulta lo pendiente: cada venta nueva ya no cuesta una lectura completa.
+    const reports = held ? [] : await listReports(id, colombiaDay(Date.now()));
+    const pending = held ? null : await getPendingSummary(reports);
+    if (pending && (pending.sales > 0 || pending.reports > 0 || pending.returnReports > 0 || pending.deliveryResults > 0 || pendingDepartures().length > 0)) {
+      const sealing = Date.now();
       const workdays = await closeWorkday({ id, name, role: 'Vendedor de ruta' }, reports, await listStores(id));
       saveQueue(workdays.reduce(enqueueOne, loadQueue()));
+      // Lo anotado hasta aquí ya quedó sellado; una venta posterior sigue esperando su turno.
+      clearActivity(sealing);
       // El ID de cada envío lleva la hora al segundo: dos no pueden caer en el mismo.
       await new Promise(resolve => setTimeout(resolve, 1_100));
     }
@@ -414,6 +437,63 @@ export function sendPending(): Promise<FlushResult | null> {
   });
   sending = run;
   return run;
+}
+
+let sendTimer: ReturnType<typeof setTimeout> | null = null;
+
+/** Hubo una venta o un evento: se reinicia la espera y, al cumplirse sin más actividad, se sella y se envía. */
+export function scheduleSend(): void {
+  noteActivity();
+  if (sendTimer) clearTimeout(sendTimer);
+  // Sin más actividad sale a los 2 min; si el vendedor no para de vender, el tope (`SEND_MAX_HOLD_MS`) lo adelanta.
+  const wait = Math.max(0, (sealDueAt() ?? Date.now() + SEND_DEBOUNCE_MS) - Date.now()) + 250;
+  sendTimer = setTimeout(() => {
+    sendTimer = null;
+    void sendPending();
+  }, wait);
+}
+
+/** Cancela la espera programada (ya se envió todo). */
+export function cancelScheduledSend(): void {
+  if (sendTimer) clearTimeout(sendTimer);
+  sendTimer = null;
+}
+
+export interface SendNowResult {
+  /** Ventas que había por enviar. */
+  sales: number;
+  /** Archivos que salieron en este intento. */
+  uploaded: number;
+  /** Primer error, si algo no salió (queda guardado y se reintenta solo). */
+  error: string | null;
+  /** Falta vincular Drive o el relé: no hay por dónde enviar. */
+  offline: boolean;
+  /** Archivos que siguen en la cola. */
+  queued: number;
+}
+
+/** Lo que hay por enviar (para decirle al vendedor cuántas ventas esperan). */
+export async function pendingCounts(): Promise<PendingCounts> {
+  const { id } = getWorkerProfile();
+  const pending = await getPendingSummary(id ? await listReports(id, colombiaDay(Date.now())) : []);
+  return { sales: pending.sales, reports: pending.reports, returnReports: pending.returnReports, deliveryResults: pending.deliveryResults };
+}
+
+/** «Enviar ya» (y el envío al pasar a segundo plano): sella lo pendiente sin esperar y lo sube. Nunca lanza. */
+export async function sendNow(): Promise<SendNowResult> {
+  cancelScheduledSend();
+  if (!isMobileApp() || !(relayOn() || driveOn())) {
+    return { sales: 0, uploaded: 0, error: null, offline: true, queued: loadQueue().length };
+  }
+  let sales = 0;
+  try {
+    sales = (await pendingCounts()).sales;
+  } catch {
+    // Solo es para el mensaje; el envío sigue.
+  }
+  const result = await sendPending({ immediate: true });
+  const error = result?.failed[0]?.error ?? (result ? null : loadSyncState().lastError);
+  return { sales, uploaded: result?.uploaded.length ?? 0, error, offline: false, queued: loadQueue().length };
 }
 
 let advancing: Promise<unknown> = Promise.resolve();
@@ -450,6 +530,7 @@ export async function downloadUpdates(shared?: SyncFolder): Promise<PullResult |
       workerId: getWorkerProfile().id,
       lastInventoryKey: () => loadSyncState().lastInventoryKey,
       lastInventoryName: () => loadSyncState().lastInventoryName,
+      lastSnapshotSeq: () => loadSyncState().lastSnapshotSeq ?? null,
       currentSnapshotId,
       applyInventory,
       applySetup: text => {
@@ -461,10 +542,10 @@ export async function downloadUpdates(shared?: SyncFolder): Promise<PullResult |
         return true;
       },
       applyAgenda: async text => {
-        const { agenda } = parseAgenda(text);
+        const { agenda, skipped, trimmed } = parseAgenda(text);
         // La agenda de otro trabajador (carpeta compartida) no se aplica a este celular.
         if (agenda.workerId !== getWorkerProfile().id) return false;
-        const changed = await saveAgenda(agenda, colombiaDay(Date.now()));
+        const changed = await saveAgenda(agenda, colombiaDay(Date.now()), { skipped, trimmed });
         return changed ? 'applied' : 'unchanged';
       },
     });
@@ -485,6 +566,7 @@ export async function downloadUpdates(shared?: SyncFolder): Promise<PullResult |
         lastInventoryProducts: result.inventoryProducts ?? null,
       } : {}),
     });
+    if (result.inventory === 'applied' && result.snapshotSeq !== undefined) recordSnapshotSeq('drive', { snapshot_seq: result.snapshotSeq });
     if (result.inventory === 'applied') notify('Llegó inventario nuevo del PC.');
     return result;
   } catch (cause) {
@@ -499,10 +581,18 @@ export async function checkRejections(shared?: SyncFolder): Promise<void> {
   try {
     const folder = shared ?? await openFolder();
     if (!folder) return;
-    const known = new Set(loadSyncState().rejections.map(item => item.exportId));
-    const rejections = await readRejections(folder, await unconfirmedWorkdays());
-    patchSyncState({ rejections });
-    if (rejections.some(item => !known.has(item.exportId))) notify('El PC apartó una jornada. Revísala en Hoy.', 'warn');
+    const before = loadSyncState();
+    const known = new Set(before.rejections.map(item => item.exportId));
+    const open = await unconfirmedWorkdays();
+    const rejections = await readRejections(folder, open);
+    // Cuántas veces el PC rechazó cada jornada (cada rechazo nuevo suma); lo ya confirmado se olvida.
+    const times: Record<string, number> = {};
+    for (const workday of open) {
+      const count = (before.rejectionTimes?.[workday.export_id] ?? 0) + (rejections.some(item => item.exportId === workday.export_id && !known.has(item.exportId)) ? 1 : 0);
+      if (count > 0) times[workday.export_id] = count;
+    }
+    patchSyncState({ rejections, rejectionTimes: times });
+    if (rejections.some(item => !known.has(item.exportId))) notify('El PC rechazó una jornada. Revísala en Hoy.', 'warn');
   } catch {
     // Los fallos de conexión ya se muestran en la subida y la bajada.
   }
@@ -510,8 +600,14 @@ export async function checkRejections(shared?: SyncFolder): Promise<void> {
 
 /** Después de que el administrador vincula el celular: vuelve a subir lo rechazado. */
 export async function resendRejected(): Promise<number> {
-  const ids = new Set(loadSyncState().rejections.map(item => item.exportId));
-  const workdays = (await unconfirmedWorkdays()).filter(workday => ids.has(workday.export_id));
+  const state = loadSyncState();
+  const ids = new Set(state.rejections.map(item => item.exportId));
+  // H-11: tras `MAX_PC_REJECTIONS` rechazos de la misma jornada ya no se reenvía (el PC guardaría otra copia cada vez).
+  const allowed = new Set([...ids].filter(id => (state.rejectionTimes?.[id] ?? 1) < MAX_PC_REJECTIONS));
+  if (ids.size > 0 && allowed.size === 0) {
+    throw new Error(`El PC ya rechazó esta jornada ${MAX_PC_REJECTIONS} veces: no se reenvía más. Muestra el motivo al administrador.`);
+  }
+  const workdays = (await unconfirmedWorkdays()).filter(workday => allowed.has(workday.export_id));
   saveQueue(workdays.reduce(enqueueOne, loadQueue()));
   const result = await uploadPending(true);
   await checkRejections();
@@ -623,7 +719,8 @@ export function syncCycle(force = false): Promise<CycleResult> {
       const viaRelay = relayOn();
       if (viaRelay) await relayPull(force);
       const { download, others } = await pullAndExchange();
-      const packed = await sendPending() ?? await uploadPending(force);
+      // Una vuelta pedida a mano manda todo ya; la automática respeta la espera de lo recién vendido.
+      const packed = await sendPending({ immediate: force }) ?? await uploadPending(force);
       // Una vuelta pedida a mano también confirma lo ya enviado al relé (sin esperar a su siguiente turno).
       const upload = force && viaRelay ? mergeFlush(packed, await relayFlush(true)) : packed;
       // Va al final y sin esperar: el GPS puede tardar y no debe frenar las ventas.

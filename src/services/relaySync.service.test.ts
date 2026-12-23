@@ -475,6 +475,28 @@ describe.skipIf(!RELAY_DIR)('relé real: contrato 1.1', () => {
     expect((await new RelayClient({ baseUrl: relay.url, signer: phoneSigner }).inbox(0, 50)).items).toEqual([]);
   });
 
+  it('H-08: un inventario con snapshot_seq menor o igual al aplicado no se aplica (se confirma igual); sin el campo, como siempre', async () => {
+    const phone = await setup();
+    const inv = (seq: number | undefined, id: string) => JSON.stringify({ snapshot_id: id, products: [{ id: 1 }], ...(seq ? { snapshot_seq: seq, generated_at: '2026-12-23T08:15:23.456Z' } : {}) });
+    await putDown(phone, 'inventory', 'inv-t2', inv(200, 'a'));
+    expect((await relayPull(true))?.applied).toBe(1);
+    expect(loadSyncState()).toMatchObject({ lastSnapshotSeq: 200, lastSnapshotSeqRelay: 200, lastInventoryGeneratedAt: '2026-12-23T08:15:23.456Z' });
+    snapshot = 'a';
+    applyInventory.mockClear();
+    await putDown(phone, 'inventory', 'inv-t1', inv(100, 'b'));
+    await putDown(phone, 'inventory', 'inv-t2-bis', inv(200, 'c'));
+    const outcome = await relayPull(true);
+    expect(outcome?.ignored).toBe(2);
+    expect(applyInventory).not.toHaveBeenCalled();
+    expect(loadSyncState().lastSnapshotSeq).toBe(200);
+    // Uno más nuevo sí; uno de un PC viejo (sin el campo) se aplica como hoy y no mueve la numeración.
+    await putDown(phone, 'inventory', 'inv-t3', inv(300, 'd'));
+    await putDown(phone, 'inventory', 'inv-viejo', inv(undefined, 'e'));
+    expect((await relayPull(true))?.applied).toBe(2);
+    expect(loadSyncState().lastSnapshotSeq).toBe(300);
+    expect((await new RelayClient({ baseUrl: relay.url, signer: phoneSigner }).inbox(0, 50)).items).toEqual([]);
+  });
+
   it('mensajes cifrados hacia el celular: se abren con su clave; uno alterado no se confirma', async () => {
     const phone = await setup();
     const devices = await office.request<{ items: Array<{ device_id: string; enc_public_key: string; kid: string }> }>('GET', '/v1/devices');

@@ -19,8 +19,8 @@ vi.mock('./mobileApp.service', () => ({
   getWorkdayExport: vi.fn(), refreshProducts: () => undefined, unconfirmedWorkdays: () => unconfirmed(),
 }));
 
-import { canAskPinReset, checkPcIdentity, consumePinReset, linkPcWorker, connectDrive, resendRejected, registerWorker, forgetRoster, syncAdvances, syncCycle } from './driveSync.service';
-import { clearReadCache, loadQueue, loadSyncState, patchSyncState } from '../utils/driveSync';
+import { MAX_PC_REJECTIONS, canAskPinReset, checkPcIdentity, checkRejections, consumePinReset, forgetResent, linkPcWorker, connectDrive, resendRejected, registerWorker, forgetRoster, sendPending, syncAdvances, syncCycle } from './driveSync.service';
+import { clearReadCache, loadQueue, loadSyncState, patchSyncState, saveQueue, workdaySyncName } from '../utils/driveSync';
 import { forgetBatchSupport } from '../utils/driveLink';
 import { forgetPublishedAdvance } from '../utils/advances';
 
@@ -224,6 +224,81 @@ describe('vendedor creado en el PC', () => {
     await registerWorker('Marta', CODE);
     await checkPcIdentity();
     expect(loadSyncState().notOnPc).toBe(true);
+  });
+});
+
+describe('H-11: una jornada rechazada no se reenvía en cada arranque', () => {
+  const day = (id: string, date = '2026-12-18') => ({ export_id: id, worker: { id: 'w1' }, shift: { opened_at: `${date}T08:00:00` } });
+  const rejectionFiles = (...days: Array<ReturnType<typeof day>>) => ({
+    jornadas: {}, inventario: {},
+    'rechazadas/w1': Object.fromEntries(days.map(item => [`${workdaySyncName(item as never)}.motivo.txt`, 'Motivo: El celular movil-w1 no está vinculado.'])),
+  });
+  const afterConnect = async (files: Parameters<typeof drive>[0]) => {
+    drive(files);
+    await connectDrive(CODE);
+    saveQueue([]);
+  };
+
+  it('al arrancar NO vuelve a encolar la rechazada, pero sí lo demás sin confirmar', async () => {
+    drive({ jornadas: {}, inventario: {} });
+    await connectDrive(CODE);
+    saveQueue([]);
+    const written = drive({ jornadas: {}, inventario: {} });
+    unconfirmed.mockResolvedValue([day('exp-1'), day('exp-2')]);
+    patchSyncState({ rejections: [{ exportId: 'exp-2', day: '2026-12-18', reason: 'x', advice: 'y' }], rejectionTimes: { 'exp-2': 1 } });
+    forgetResent();
+    await sendPending();
+    // Se intentó subir la que no está rechazada, y la rechazada ni se encoló.
+    expect(written.map(file => file.name).filter(name => name.startsWith('Jornada_'))).toEqual([workdaySyncName(day('exp-1') as never)]);
+    unconfirmed.mockResolvedValue([]);
+  });
+
+  it('aunque la lista visible esté vacía (ya se reenvió una vez), el historial de rechazos sigue frenando el reenvío automático', async () => {
+    drive({ jornadas: {}, inventario: {} });
+    await connectDrive(CODE);
+    saveQueue([]);
+    const written = drive({ jornadas: {}, inventario: {} });
+    unconfirmed.mockResolvedValue([day('exp-2')]);
+    patchSyncState({ rejections: [], rejectionTimes: { 'exp-2': 2 } });
+    forgetResent();
+    await sendPending();
+    expect(written.filter(file => file.name.startsWith('Jornada_'))).toEqual([]);
+    expect(loadQueue()).toEqual([]);
+    unconfirmed.mockResolvedValue([]);
+  });
+
+  it('cada rechazo nuevo suma; el límite deja de permitir «Reenviar» y explica por qué', async () => {
+    const rejected = day('exp-2');
+    unconfirmed.mockResolvedValue([rejected]);
+    await afterConnect(rejectionFiles(rejected));
+    await checkRejections();
+    expect(loadSyncState().rejections.map(item => item.exportId)).toEqual(['exp-2']);
+    expect(loadSyncState().rejectionTimes).toEqual({ 'exp-2': 1 });
+    // Se revisa otra vez sin cambios: no suma.
+    await checkRejections();
+    expect(loadSyncState().rejectionTimes).toEqual({ 'exp-2': 1 });
+    // El PC lo rechaza otra vez tras un reenvío (la lista quedó vacía entre medias): suma.
+    patchSyncState({ rejections: [] });
+    await checkRejections();
+    expect(loadSyncState().rejectionTimes).toEqual({ 'exp-2': 2 });
+    patchSyncState({ rejections: [] });
+    await checkRejections();
+    expect(loadSyncState().rejectionTimes).toEqual({ 'exp-2': MAX_PC_REJECTIONS });
+    await expect(resendRejected()).rejects.toThrow(/ya rechazó esta jornada 3 veces/);
+    expect(loadQueue()).toEqual([]);
+    unconfirmed.mockResolvedValue([]);
+  });
+
+  it('cuando el PC por fin la acepta (ya no está sin confirmar) se olvida su historial', async () => {
+    const rejected = day('exp-2');
+    unconfirmed.mockResolvedValue([rejected]);
+    await afterConnect(rejectionFiles(rejected));
+    await checkRejections();
+    expect(loadSyncState().rejectionTimes).toEqual({ 'exp-2': 1 });
+    unconfirmed.mockResolvedValue([]);
+    await checkRejections();
+    expect(loadSyncState().rejectionTimes).toEqual({});
+    expect(loadSyncState().rejections).toEqual([]);
   });
 });
 
