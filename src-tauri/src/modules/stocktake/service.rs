@@ -373,6 +373,9 @@ pub async fn apply_stocktake(
     .map_err(AppError::from)?;
 
     tx.commit().await.map_err(AppError::from)?;
+    if adjusted > 0 {
+        crate::modules::drive_sync::publish::stock_changed(pool, "conteo físico");
+    }
 
     Ok(StocktakeApplyResultDto {
         adjusted,
