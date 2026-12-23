@@ -2,7 +2,8 @@ import { playFeedback, primeFeedback } from '../../utils/actionFeedback';
 import { newIdempotencyKey } from '../../utils/debts';
 import { askConfirm } from '../../utils/askConfirm';
 import { useState, useRef, useCallback, useEffect, useMemo } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import { UndoSale } from '../../components/sales/UndoSale';
 import { errorMessage } from '../../utils/audit';
 import type { CreateSalePaymentDto, PaymentMethod, VariantWithProduct } from '../../types';
 import { findByBarcode, searchVariants, getVariant } from '../../services/inventory.service';
@@ -90,6 +91,7 @@ export default function Sales() {
   const storeDebts = useStoreDebts();
   // Desde la agenda: `/sales?store=<id>` deja elegida la tienda (una sola vez, cuando ya cargaron las tiendas).
   const [searchParams] = useSearchParams();
+  const navigate = useNavigate();
   const agendaStore = searchParams.get('store');
   const agendaStoreApplied = useRef(false);
   useEffect(() => {
@@ -781,6 +783,7 @@ export default function Sales() {
           <div className="sales-success">
             Venta #{lastSaleId} registrada{lastSaleStoreName ? ` en ${lastSaleStoreName}` : ''}.
             <SavedOnPhone />
+            <UndoSale saleId={lastSaleId} onGuide={() => navigate('/sales-history')} />
           </div>
         )}
         <h1>¿A qué lugar vas a hacer la venta?</h1>
@@ -827,6 +830,7 @@ export default function Sales() {
         <div className="sales-success">
           Venta #{lastSaleId} registrada correctamente{lastSaleStoreName ? ` en ${lastSaleStoreName}` : ''}.
           {phone && <SavedOnPhone />}
+          {phone && <UndoSale saleId={lastSaleId} onGuide={() => navigate('/sales-history')} />}
           {printError && <div className="sales-print-error">{printError}</div>}
           {!isMobileApp() && <ActionButton
             className="btn"
