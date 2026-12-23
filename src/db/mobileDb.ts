@@ -357,8 +357,48 @@ const SCHEMA_V8 = [
   'CREATE INDEX IF NOT EXISTS credit_payments_pending ON credit_payments (sent_export_id)',
 ];
 
+/**
+ * 9: con 50.000 ventas, filtrar el historial por vendedor o medio de pago leía y
+ * abría el JSON de todas (≈2 s). Se agrega un índice por vendedor (con estado y
+ * total, para contar y sumar sin tocar la tabla) y `sale_methods`, una tabla de
+ * apoyo con los medios de pago de cada venta, mantenida por disparadores. Como
+ * `sent_sales`, se puede rehacer desde `sales`: no va en el respaldo y los disparadores la rehacen al restaurar. Es
+ * idempotente: si la migración se corta a medias, al reabrir se repite sin daño.
+ * `method` no lleva tipo a propósito: sin afinidad, la comparación es la misma
+ * que con `json_extract` y el resultado de las consultas no cambia.
+ */
+const SALE_METHODS_OF = (sale: string) => `SELECT DISTINCT json_extract(p.value, '$.method'), ${sale}.id
+     FROM json_each(${sale}.data, '$.payments') p
+     WHERE json_extract(p.value, '$.method') IS NOT NULL`;
+const SCHEMA_V9 = [
+  `CREATE INDEX IF NOT EXISTS sales_creator ON sales (
+     json_extract(data, '$.created_by'),
+     json_extract(data, '$.status'),
+     json_extract(data, '$.total')
+   )`,
+  `CREATE TABLE IF NOT EXISTS sale_methods (
+     method,
+     sale_id INTEGER NOT NULL,
+     PRIMARY KEY (method, sale_id)
+   ) WITHOUT ROWID`,
+  `CREATE TRIGGER IF NOT EXISTS sale_methods_insert AFTER INSERT ON sales BEGIN
+     INSERT OR IGNORE INTO sale_methods ${SALE_METHODS_OF('NEW')};
+   END`,
+  `CREATE TRIGGER IF NOT EXISTS sale_methods_update AFTER UPDATE OF data ON sales BEGIN
+     DELETE FROM sale_methods WHERE sale_id = OLD.id;
+     INSERT OR IGNORE INTO sale_methods ${SALE_METHODS_OF('NEW')};
+   END`,
+  `CREATE TRIGGER IF NOT EXISTS sale_methods_delete AFTER DELETE ON sales BEGIN
+     DELETE FROM sale_methods WHERE sale_id = OLD.id;
+   END`,
+  `INSERT OR IGNORE INTO sale_methods
+     SELECT DISTINCT json_extract(p.value, '$.method'), s.id
+     FROM sales s, json_each(s.data, '$.payments') p
+     WHERE json_extract(p.value, '$.method') IS NOT NULL`,
+];
+
 export const MIGRATIONS: readonly (readonly string[])[] = [
-  SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5, SCHEMA_V6, SCHEMA_V7, SCHEMA_V8,
+  SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5, SCHEMA_V6, SCHEMA_V7, SCHEMA_V8, SCHEMA_V9,
 ];
 
 interface DeliveryRow {
@@ -484,7 +524,7 @@ type BackupTable = (typeof BACKUP_TABLES)[number];
  * El inventario se lee de `snapshot_products` (aplanada, con índice; ver SCHEMA_V7) y el resto de partes
  * se calculan una sola vez (CTE materializado) y luego se cruzan por producto.
  */
-const PRODUCTS_WITH_STOCK = `
+export const PRODUCTS_WITH_STOCK = `
   WITH latest AS MATERIALIZED (
     SELECT payload FROM snapshots ORDER BY id DESC LIMIT 1
   ),
@@ -692,7 +732,7 @@ export async function openMobileDb(db: SqlDb, peers: () => Advance[] = loadPeers
     if (query.dateTo) where.push(`${day} <= ${bind(query.dateTo)}`);
     if (query.saleId != null) where.push(`id = ${bind(query.saleId)}`);
     if (query.paymentMethod) {
-      where.push(`EXISTS (SELECT 1 FROM json_each(data, '$.payments') p WHERE json_extract(p.value, '$.method') = ${bind(query.paymentMethod)})`);
+      where.push(`id IN (SELECT sale_id FROM sale_methods WHERE method = ${bind(query.paymentMethod)})`);
     }
     if (query.withReturn) where.push('EXISTS (SELECT 1 FROM return_reports r WHERE r.sale_local_id = sales.id)');
     const condition = where.length > 0 ? `WHERE ${where.join(' AND ')}` : '';
