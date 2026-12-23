@@ -12,6 +12,7 @@ import type { TimeSeriesPoint } from '../../types/reports';
 import { formatMoney } from '../../utils/format';
 import { formatSalesBucketLabel } from '../../utils/reportFormat';
 import './SalesChart.css';
+import { remScale } from '../../utils/remScale';
 
 interface SalesChartProps {
   data: TimeSeriesPoint[];
@@ -70,7 +71,7 @@ export function SalesChart({
             }
             tickLine={false}
             axisLine={false}
-            width={48}
+            width={remScale(48)}
           />
           <Tooltip
             labelFormatter={label => String(label)}

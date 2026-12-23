@@ -29,6 +29,7 @@ import { buildProductsCsv } from '../../utils/reportExport';
 import { ReportCsvButton } from './ReportCsvButton';
 import { Spinner } from '../ui/Spinner';
 import './ProductsTab.css';
+import { remScale, CHART_TICK_FONT_SIZE } from '../../utils/remScale';
 
 interface ProductsTabProps {
   filter: ReportFilter;
@@ -387,10 +388,10 @@ export function ProductsTab({
                     <YAxis
                       type="category"
                       dataKey="category_name"
-                      width={132}
+                      width={remScale(132)}
                       tickLine={false}
                       axisLine={false}
-                      tick={{ fill: 'var(--text-secondary)', fontSize: 11 }}
+                      tick={{ fill: 'var(--text-secondary)', fontSize: CHART_TICK_FONT_SIZE }}
                     />
                     <Tooltip
                       formatter={value => money(typeof value === 'number' ? value : Number(value ?? 0))}
