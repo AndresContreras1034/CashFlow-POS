@@ -22,6 +22,8 @@ pub struct Source<'a> {
     pub export_id: &'a str,
     pub worker_id: &'a str,
     pub worker_name: &'a str,
+    /// Capacidad `fractionalSales` con la que se valida lo que trae la edición.
+    pub fractional_enabled: bool,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -240,7 +242,7 @@ pub async fn import_from_payload(
     }
 
     // 2. Las que esperaban su venta: puede haber llegado en esta jornada.
-    match retry_orphans(tx, Some(source.device_id)).await {
+    match retry_orphans(tx, Some(source.device_id), source.fractional_enabled).await {
         Ok(retried) => merge(&mut outcome, retried),
         Err(error) => tracing::warn!(%error, "ediciones huérfanas sin reintentar"),
     }
@@ -351,6 +353,7 @@ async fn handle_one(
             export_id: source.export_id,
             worker_name: source.worker_name,
             payload,
+            fractional_enabled: source.fractional_enabled,
         };
         evaluate(sp, &ctx, &parsed, Mode::Auto).await?
     };
@@ -378,6 +381,7 @@ async fn handle_one(
 pub async fn retry_orphans(
     tx: &mut Transaction<'_, Postgres>,
     device_id: Option<&str>,
+    fractional_enabled: bool,
 ) -> Result<SaleEditsOutcome, sqlx::Error> {
     #[derive(sqlx::FromRow)]
     struct Orphan {
@@ -408,6 +412,7 @@ pub async fn retry_orphans(
             export_id: &orphan.export_id,
             worker_id: orphan.worker_id.as_deref().unwrap_or(""),
             worker_name: &worker_name,
+            fractional_enabled,
         };
         let parsed = orphan.payload.as_ref().and_then(|raw| parse_edit(raw).ok());
         let verdict = match (&parsed, orphan.expired) {
@@ -423,6 +428,7 @@ pub async fn retry_orphans(
                     export_id: &orphan.export_id,
                     worker_name: &worker_name,
                     payload: &Value::Null,
+                    fractional_enabled,
                 };
                 match evaluate(&mut sp, &ctx, parsed, Mode::Auto).await {
                     Ok(verdict) if verdict.status == "orphan" => {
@@ -462,7 +468,12 @@ fn snapshot_of_sale(sale: &Value, credit: i64) -> Option<Snapshot> {
             Some(SnapItem {
                 barcode: item.get("barcode")?.as_str()?.to_string(),
                 name: item.get("name").and_then(Value::as_str).unwrap_or("").to_string(),
-                quantity: item.get("quantity")?.as_i64()?,
+                // Línea fraccionaria: `quantity` es el centinela 0 y manda `quantity_milli`.
+                quantity: match item.get("quantity_milli").and_then(Value::as_i64).filter(|m| m % 1000 != 0) {
+                    Some(milli) => (milli + 999) / 1000,
+                    None => item.get("quantity")?.as_i64()?,
+                },
+                quantity_milli: item.get("quantity_milli").and_then(Value::as_i64).filter(|m| m % 1000 != 0),
                 unit_price: item.get("unit_price").and_then(Value::as_i64).unwrap_or(0),
                 discount: item.get("discount").and_then(Value::as_i64).unwrap_or(0),
             })

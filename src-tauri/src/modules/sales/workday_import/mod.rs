@@ -728,6 +728,7 @@ async fn process_workday(
             export_id: &export_id,
             worker_id: &worker_id,
             worker_name: &worker_name,
+            fractional_enabled,
         },
         &payload,
     )
