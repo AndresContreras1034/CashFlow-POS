@@ -17,6 +17,9 @@ import '../auth/AuthGate.css';
 import brandLogo from '../../assets/mundo-de-sabores-logo.png';
 import { Notifications } from './Notifications';
 import { SyncStatusBadge } from './SyncStatusBadge';
+import { useTodoInbox } from '../../hooks/useTodoInbox';
+import { todayInTimeZone } from '../../utils/debts';
+import { badgeForPath, badgeText } from '../../utils/todoInbox';
 import './Sidebar.css';
 
 const SidebarSession: React.FC = () => {
@@ -102,6 +105,7 @@ export const Sidebar: React.FC = () => {
   const [termsOpen, setTermsOpen] = useState(false);
   const { settings } = useSettings();
   const navigate = useNavigate();
+  const todo = useTodoInbox(todayInTimeZone(settings.timezone));
   const [shortcuts, setShortcuts] = useState(() => {
     try {
       return readNavigationShortcuts();
@@ -188,6 +192,14 @@ export const Sidebar: React.FC = () => {
           >
             <NavIcon path={item.path} />
             <span className="sidebar-link-label">{item.label}</span>
+            {badgeForPath(item.path, todo.counts) > 0 && (
+              <span
+                className="sidebar-link-badge"
+                aria-label={`${badgeForPath(item.path, todo.counts)} pendiente${badgeForPath(item.path, todo.counts) === 1 ? '' : 's'}`}
+              >
+                {badgeText(badgeForPath(item.path, todo.counts))}
+              </span>
+            )}
             {shortcuts[item.path] && (
               <kbd className="sidebar-link-key" aria-hidden="true">{shortcuts[item.path]}</kbd>
             )}

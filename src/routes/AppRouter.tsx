@@ -39,6 +39,7 @@ const Settings = React.lazy(() =>
 const SalesHistory = React.lazy(() => import('../pages/SalesHistory/SalesHistory'));
 const Returns = React.lazy(() => import('../pages/Returns/Returns'));
 const Reports = React.lazy(() => import('../pages/Reports/Reports'));
+const PorHacer = React.lazy(() => import('../pages/PorHacer/PorHacer'));
 const TrainingCenter = React.lazy(() => import('../training/TrainingCenter'));
 
 export const AppRouter: React.FC = () => (
@@ -52,6 +53,9 @@ export const AppRouter: React.FC = () => (
           <React.Suspense fallback={<p role="status" aria-live="polite">Cargando página…</p>}>
             <Routes>
             <Route path="/" element={<Navigate to="/inventory" replace />} />
+
+            {/* Bandeja «Por hacer» (ADM-05) */}
+            <Route path="/por-hacer" element={<PorHacer />} />
 
             {/* Inventario */}
             <Route path="/inventory" element={<Inventory />} />

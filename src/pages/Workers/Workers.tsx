@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useLocation } from 'react-router-dom';
+import { workersSectionFromSearch } from '../../utils/todoInbox';
 import { ActionSpinner, ActionStatus } from '../../components/ui/ActionButton';
 import { useAction } from '../../hooks/useAction';
 import { TeamCards } from '../../components/workers/TeamCards';
@@ -54,7 +56,13 @@ export default function Workers() {
       .catch(() => undefined);
     return () => unlisten?.();
   }, [scanDrive]);
-  const [activeSection, setActiveSection] = useState<WorkersSection>('sync');
+  // La bandeja «Por hacer» enlaza con `/workers?seccion=…` para abrir directo la sección que resuelve cada cosa.
+  const location = useLocation();
+  const [activeSection, setActiveSection] = useState<WorkersSection>(() => workersSectionFromSearch(location.search) ?? 'sync');
+  useEffect(() => {
+    const wanted = workersSectionFromSearch(location.search);
+    if (wanted) setActiveSection(wanted);
+  }, [location.search, location.key]);
   // Ediciones de ventas que esperan decisión del administrador (contador de la pestaña).
   const [openEdits, setOpenEdits] = useState(0);
   useEffect(() => { void countOpenSaleEdits().then(setOpenEdits).catch(() => undefined); }, [activeSection]);
