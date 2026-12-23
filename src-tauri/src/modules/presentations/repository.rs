@@ -48,6 +48,17 @@ pub async fn barcode_taken_by_variant(
     .await
 }
 
+/// ¿Otra presentación ya usa este código?
+pub async fn barcode_taken_by_presentation(
+    conn: &mut PgConnection,
+    code: &str,
+) -> Result<bool, sqlx::Error> {
+    sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM product_presentations WHERE barcode = $1)")
+        .bind(code)
+        .fetch_one(&mut *conn)
+        .await
+}
+
 pub async fn get(conn: &mut PgConnection, id: i32) -> Result<Option<Presentation>, sqlx::Error> {
     sqlx::query_as(&format!(
         "SELECT {COLUMNS} FROM product_presentations WHERE id = $1"

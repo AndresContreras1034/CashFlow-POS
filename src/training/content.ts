@@ -201,7 +201,7 @@ const BASE_MODULES: TrainingModule[] = [
           'Abre el producto y entra en la pestaña «Presentaciones».',
           'Pulsa «+ Nueva presentación», elige el tipo y escribe cuántas unidades contiene.',
           'Elige cómo se calcula el precio y revisa la vista previa.',
-          'Si quieres que el celular la venda, escribe un código propio; sin código solo existe en el PC.',
+          'Deja marcada «Se vende» si quieres que el celular la venda: el código se asigna solo.',
         ],
         tip: 'Si cambias el precio de la unidad o de la caja, pulsa «Recalcular precios»: muestra qué cambiaría y solo aplica si confirmas. Los productos sin presentaciones se venden igual que siempre.',
       },
