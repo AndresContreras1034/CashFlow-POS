@@ -83,3 +83,35 @@
 .supplier-purchase-filter-text { flex: 1 1 14rem; }
 .supplier-purchase-check { display: inline-flex; align-items: center; gap: 0.5rem; font-size: 0.8125rem; color: var(--text-secondary); }
 .supplier-purchase-item-packs { display: block; color: var(--text-muted); font-size: 0.75rem; }
+
+/* F-02: quitar una fila de la compra */
+.supplier-purchase-remove { white-space: nowrap; }
+.supplier-purchase-remove:hover:not(:disabled) { color: var(--danger); border-color: var(--stock-out-dim); }
+.supplier-purchase-remove-confirm {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  animation: supplier-purchase-pop 0.18s ease-out;
+}
+.supplier-purchase-removed {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 11px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-hover);
+  color: var(--text-primary);
+  font-size: 0.8125rem;
+  animation: supplier-purchase-pop 0.18s ease-out;
+}
+.supplier-purchase-search-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+@keyframes supplier-purchase-pop {
+  from { opacity: 0; transform: translateY(-0.25rem); }
+  to { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .supplier-purchase-remove-confirm, .supplier-purchase-removed { animation: none; }
+}

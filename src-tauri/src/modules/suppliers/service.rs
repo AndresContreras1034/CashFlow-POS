@@ -66,7 +66,7 @@ fn optional_text(
 }
 
 /// Teléfono / WhatsApp: solo dígitos y separadores comunes, de 7 a 15 dígitos.
-fn optional_phone(value: Option<String>, label: &str) -> Result<Option<String>, AppError> {
+pub(crate) fn optional_phone(value: Option<String>, label: &str) -> Result<Option<String>, AppError> {
     let Some(text) = optional_text(value, label, MAX_PHONE)? else {
         return Ok(None);
     };

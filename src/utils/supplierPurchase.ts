@@ -30,6 +30,8 @@ export interface DraftLine {
   baseCost?: number;
   lastCost?: number | null;
   origin?: 'catalog' | 'added';
+  /** La persona tecleó cantidad o costo en esta fila (lo precargado no cuenta). */
+  edited?: boolean;
 }
 
 export interface DraftLineErrors {
@@ -340,3 +342,44 @@ export const addDays = (isoDate: string, days: number): string => {
 
 export const paymentLabel = (status: 'paid' | 'pending'): string =>
   status === 'paid' ? 'Pagada' : 'Pendiente de pago';
+
+/**
+ * F-02: ¿la fila tiene cantidad o costo ESCRITOS por la persona? Lo precargado (costo propuesto,
+ * cantidad inicial de una fila recién agregada) no cuenta: quitarla es directo. En 0 o vacío,
+ * aunque se haya tocado, también es directo.
+ */
+export const rowHasData = (row: Pick<DraftLine, 'edited' | 'quantity' | 'unitCost'>): boolean => {
+  if (!row.edited) return false;
+  const quantity = Number(row.quantity.trim() === '' ? 0 : row.quantity);
+  const cost = Number(row.unitCost.trim() === '' ? 0 : row.unitCost);
+  return (Number.isFinite(quantity) && quantity > 0) || (Number.isFinite(cost) && cost > 0);
+};
+
+/** `direct`: quita sin preguntar; `confirm`: pide una confirmación breve. */
+export const removeDecision = (
+  row: Pick<DraftLine, 'edited' | 'quantity' | 'unitCost'>,
+): 'direct' | 'confirm' => (rowHasData(row) ? 'confirm' : 'direct');
+
+/** Quita la fila `key` (solo local). Devuelve las filas nuevas y lo quitado para poder deshacer. */
+export const removeDraftRow = (
+  rows: readonly DraftLine[],
+  key: string,
+): { rows: DraftLine[]; removed: DraftLine | null; index: number } => {
+  const index = rows.findIndex(row => row.key === key);
+  if (index < 0) return { rows: [...rows], removed: null, index: -1 };
+  return { rows: rows.filter(row => row.key !== key), removed: rows[index], index };
+};
+
+/** Deshace la última eliminación: reinserta la fila en su posición (o al final) si no volvió ya. */
+export const restoreDraftRow = (
+  rows: readonly DraftLine[],
+  removed: DraftLine,
+  index: number,
+): DraftLine[] => {
+  const taken = rows.some(
+    row => row.variantId === removed.variantId && row.presentationId === removed.presentationId,
+  );
+  if (taken || rows.some(row => row.key === removed.key)) return [...rows];
+  const at = Math.min(Math.max(index, 0), rows.length);
+  return [...rows.slice(0, at), removed, ...rows.slice(at)];
+};

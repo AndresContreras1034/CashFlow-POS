@@ -1,6 +1,7 @@
 pub mod bulk;
 pub mod dto;
 pub mod handlers;
+pub mod import;
 pub mod links;
 pub mod models;
 pub mod payables;
