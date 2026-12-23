@@ -6,7 +6,7 @@ import { playSound } from './sound';
 
 export type ActionState = 'idle' | 'pending' | 'success' | 'error';
 /** Lo que devuelve una acción: el texto del RESULTADO (p. ej. «3 jornadas recibidas»), o nada. */
-export type ActionResult = string | { message?: string } | void | null | undefined;
+export type ActionResult = string | { message?: string; silent?: boolean } | void | null | undefined;
 
 export interface ActionSnapshot {
   state: ActionState;
@@ -24,6 +24,8 @@ export interface ActionRunnerOptions {
   errorPrefix?: string;
   /** Silencia el sonido de esta acción. */
   silent?: boolean;
+  /** Para diálogos que se cierran al terminar bien: el sonido igual suena aunque el componente ya no exista. */
+  soundOnUnmount?: boolean;
 }
 
 export const DEFAULT_MIN_PENDING_MS = 500;
@@ -45,6 +47,10 @@ const resultMessage = (result: ActionResult): string | null => {
   if (result && typeof result === 'object' && typeof result.message === 'string') return result.message.trim() || null;
   return null;
 };
+
+/** `{ message, silent: true }`: acción cancelada por el usuario (sin sonido de éxito). */
+export const resultIsSilent = (result: ActionResult): boolean =>
+  !!result && typeof result === 'object' && result.silent === true;
 
 export const buildErrorMessage = (cause: unknown, prefix?: string): string => {
   const reason = errorText(cause).trim().replace(/[.\s]+$/, '');
@@ -101,10 +107,12 @@ export function createActionRunner(
       set({ state: 'pending', message: null });
       const started = Date.now();
       let ok = false;
+      let quiet = false;
       let outcome: ActionSnapshot;
       try {
         const result = await fn();
         ok = true;
+        quiet = resultIsSilent(result);
         outcome = { state: 'success', message: resultMessage(result) ?? opts.successMessage ?? 'Listo' };
       } catch (cause) {
         outcome = { state: 'error', message: buildErrorMessage(cause, opts.errorPrefix) };
@@ -112,9 +120,12 @@ export function createActionRunner(
       const wait = (opts.minPendingMs ?? DEFAULT_MIN_PENDING_MS) - (Date.now() - started);
       if (wait > 0) await sleep(wait);
       running = false;
-      if (disposed || myGeneration !== generation) return ok;
+      if (disposed || myGeneration !== generation) {
+        if (opts.soundOnUnmount && !opts.silent && !quiet) playSound(ok ? 'success' : 'error');
+        return ok;
+      }
       set(outcome);
-      if (!opts.silent) playSound(ok ? 'success' : 'error');
+      if (!opts.silent && !quiet) playSound(ok ? 'success' : 'error');
       if (ok) {
         hideTimer = setTimeout(() => {
           hideTimer = null;
