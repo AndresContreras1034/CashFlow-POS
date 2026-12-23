@@ -8,13 +8,14 @@ import { isMobileApp } from '../../utils/mobileMode';
 import type { RouteStore } from '../../utils/routeStores';
 import type { ReturnReason } from '../../types/workforce';
 import {
-  deleteReturnReport, listReturnReports, saveReturnReport, searchCatalog, ACTIVITY_EVENT,
+  deleteReturnReport, listReturnReports, listSalesForReturn, saveReturnReport, searchCatalog, ACTIVITY_EVENT,
 } from '../../services/mobileApp.service';
 import {
-  ITEM_NAME_MAX, MAX_QUANTITY, NOTE_MAX, RETURN_REASONS, RETURN_REASON_LABEL, longDate, mergeItems,
-  newReturnId, returnReportText, toExportReport, totalUnits, validateReturnDraft,
-  type ReturnDraft, type ReturnReportRecord,
+  ITEM_NAME_MAX, MAX_QUANTITY, NOTE_MAX, RETURN_REASONS, RETURN_REASON_LABEL, kindOfReason, longDate, mergeItems,
+  newReturnId, returnReportText, returnableByProduct, toExportReport, totalUnits, validateReturnDraft, validationLabel,
+  type ReturnDraft, type ReturnReportRecord, type SaleOption,
 } from '../../utils/returnReports';
+import { formatMoney } from '../../utils/format';
 import { shareText } from '../../utils/shareText';
 
 const emptyDraft = (today: string): ReturnDraft => ({
@@ -60,13 +61,21 @@ export function ReturnsSection({ worker, stores }: { worker: { id: string; name:
     setDraft({
       id: record.id, reportDate: record.reportDate, storeId: record.storeId ?? '', storeName: record.storeName,
       reason: record.reason, note: record.note ?? '', items: record.items.map(item => ({ ...item })),
+      ...(record.saleLocalId !== undefined
+        ? { saleLocalId: record.saleLocalId, saleCreatedAt: record.saleCreatedAt, saleTotal: record.saleTotal }
+        : { noSale: true }),
     });
     setError(null);
     setView('form');
   };
 
   const save = async () => {
-    const problem = validateReturnDraft(draft, today);
+    let sales: SaleOption[] = [];
+    if (draft.saleLocalId !== undefined && draft.storeId) {
+      try { sales = await listSalesForReturn(draft.storeId); } catch { sales = []; }
+    }
+    const chosen = sales.find(sale => sale.saleLocalId === draft.saleLocalId);
+    const problem = validateReturnDraft(draft, today, chosen ? returnableByProduct(chosen, records ?? [], draft.id) : undefined);
     if (problem) { setError(problem); return; }
     setBusy(true);
     try {
@@ -79,6 +88,12 @@ export function ReturnsSection({ worker, stores }: { worker: { id: string; name:
         ...(draft.storeId ? { storeId: draft.storeId } : {}),
         storeName: draft.storeName.trim(),
         reason: draft.reason as ReturnReason,
+        kind: kindOfReason(draft.reason as ReturnReason),
+        ...(draft.saleLocalId !== undefined ? {
+          saleLocalId: draft.saleLocalId,
+          ...(draft.saleCreatedAt ? { saleCreatedAt: draft.saleCreatedAt } : {}),
+          ...(draft.saleTotal !== undefined ? { saleTotal: draft.saleTotal } : {}),
+        } : {}),
         ...(draft.note.trim() ? { note: draft.note.trim() } : {}),
         items: mergeItems(draft.items),
         sentExportId: null,
@@ -122,7 +137,7 @@ export function ReturnsSection({ worker, stores }: { worker: { id: string; name:
   if (view === 'form') {
     return (
       <ReturnForm
-        draft={draft} setDraft={setDraft} stores={stores} today={today} error={error} busy={busy}
+        draft={draft} setDraft={setDraft} stores={stores} records={records} today={today} error={error} busy={busy}
         onSave={() => void save()}
         onCancel={() => { setError(null); setView(selected && draft.id ? 'detail' : 'list'); }}
       />
@@ -141,6 +156,13 @@ export function ReturnsSection({ worker, stores }: { worker: { id: string; name:
         <dl className="informes-facts">
           <div><dt>Fecha</dt><dd>{longDate(record.reportDate)}</dd></div>
           <div><dt>Motivo</dt><dd>{RETURN_REASON_LABEL[record.reason]}</dd></div>
+          <div><dt>Venta</dt><dd>{record.saleLocalId !== undefined ? `Venta #${record.saleLocalId}` : 'Sin venta registrada'}</dd></div>
+          <div>
+            <dt>Validación de la oficina</dt>
+            <dd data-testid="validation-status">
+              {validationLabel(record)}{record.validationStatus && record.acceptedQty !== undefined ? ` · ${plural(record.acceptedQty, 'unidad aceptada', 'unidades aceptadas')}` : ''}
+            </dd>
+          </div>
           <div><dt>Total</dt><dd className="informes-num">{plural(totalUnits(record), 'unidad', 'unidades')}</dd></div>
         </dl>
         <ul className="informes-items">
@@ -149,6 +171,7 @@ export function ReturnsSection({ worker, stores }: { worker: { id: string; name:
           ))}
         </ul>
         {record.note && <p className="informes-note">Nota: {record.note}</p>}
+        {record.validationNote && <p className="informes-note">Nota de la oficina: {record.validationNote}</p>}
         <p className="informes-hint">Este informe solo avisa a la oficina: no cambia el inventario del celular.</p>
         {notice && <p className="informes-message" role="status">{notice}</p>}
         {error && <p className="informes-message informes-message--error" role="alert">{error}</p>}
@@ -182,7 +205,7 @@ export function ReturnsSection({ worker, stores }: { worker: { id: string; name:
               <button type="button" className="informes-row" onClick={() => { setSelected(record); setNotice(null); setError(null); setView('detail'); }}>
                 <span className="informes-row__main">
                   <strong>{record.storeName}</strong>
-                  <small>{longDate(record.reportDate)} · {RETURN_REASON_LABEL[record.reason]}</small>
+                  <small>{longDate(record.reportDate)} · {RETURN_REASON_LABEL[record.reason]} · {validationLabel(record)}</small>
                   <small className="informes-num">{plural(totalUnits(record), 'unidad', 'unidades')} · {plural(record.items.length, 'producto', 'productos')}</small>
                 </span>
                 <StatusBadge sent={Boolean(record.sentExportId)} />
@@ -203,14 +226,42 @@ function StatusBadge({ sent }: { sent: boolean }) {
   );
 }
 
-function ReturnForm({ draft, setDraft, stores, today, error, busy, onSave, onCancel }: {
-  draft: ReturnDraft; setDraft: (update: (current: ReturnDraft) => ReturnDraft) => void; stores: RouteStore[];
+function ReturnForm({ draft, setDraft, stores, records, today, error, busy, onSave, onCancel }: {
+  draft: ReturnDraft; setDraft: (update: (current: ReturnDraft) => ReturnDraft) => void; stores: RouteStore[]; records: ReturnReportRecord[];
   today: string; error: string | null; busy: boolean; onSave: () => void; onCancel: () => void;
 }) {
   const [query, setQuery] = useState('');
   const [found, setFound] = useState<{ barcode: string; name: string }[]>([]);
   const [searching, setSearching] = useState(false);
   const sorted = useMemo(() => [...stores].sort((a, b) => a.name.localeCompare(b.name, 'es')), [stores]);
+  const [sales, setSales] = useState<SaleOption[]>([]);
+
+  useEffect(() => {
+    if (!draft.storeId) { setSales([]); return undefined; }
+    let cancelled = false;
+    void listSalesForReturn(draft.storeId)
+      .then(rows => { if (!cancelled) setSales(rows); })
+      .catch(() => { if (!cancelled) setSales([]); });
+    return () => { cancelled = true; };
+  }, [draft.storeId]);
+
+  const chosenSale = sales.find(sale => sale.saleLocalId === draft.saleLocalId);
+  const returnable = useMemo(
+    () => (chosenSale ? returnableByProduct(chosenSale, records, draft.id) : undefined),
+    [chosenSale, records, draft.id],
+  );
+  const saleChoice = draft.saleLocalId !== undefined ? String(draft.saleLocalId) : draft.noSale ? 'none' : '';
+  const chooseSale = (value: string) => setDraft(current => {
+    const base = { ...current, items: [], saleLocalId: undefined, saleCreatedAt: undefined, saleTotal: undefined, noSale: false };
+    if (value === 'none') return { ...base, noSale: true };
+    const sale = sales.find(option => String(option.saleLocalId) === value);
+    return sale ? { ...base, saleLocalId: sale.saleLocalId, saleCreatedAt: sale.createdAt, saleTotal: sale.total } : base;
+  });
+  const addFromSale = (productId: string) => {
+    const line = chosenSale?.lines.find(item => item.productId === productId);
+    if (!line) return;
+    add({ barcode: line.productId, name: line.name });
+  };
 
   useEffect(() => {
     if (query.trim().length < 2) { setFound([]); return undefined; }
@@ -228,8 +279,9 @@ function ReturnForm({ draft, setDraft, stores, today, error, busy, onSave, onCan
   const add = (product: { barcode: string; name: string }) => {
     setDraft(current => {
       const index = current.items.findIndex(item => item.productId === product.barcode);
+      const cap = returnable?.get(product.barcode)?.max ?? MAX_QUANTITY;
       const items = index >= 0
-        ? current.items.map((item, at) => (at === index ? { ...item, quantity: Math.min(MAX_QUANTITY, item.quantity + 1) } : item))
+        ? current.items.map((item, at) => (at === index ? { ...item, quantity: Math.min(cap, item.quantity + 1) } : item))
         : [...current.items, { productId: product.barcode, name: product.name.slice(0, ITEM_NAME_MAX), quantity: 1 }];
       return { ...current, items };
     });
@@ -241,7 +293,8 @@ function ReturnForm({ draft, setDraft, stores, today, error, busy, onSave, onCan
   const removeItem = (index: number) =>
     setDraft(current => ({ ...current, items: current.items.filter((_, at) => at !== index) }));
 
-  const needsNote = draft.reason === 'other';
+  const needsNote = draft.reason === 'other' || (draft.saleLocalId === undefined && draft.noSale === true);
+  const capOf = (productId?: string) => (productId ? returnable?.get(productId)?.max : undefined) ?? MAX_QUANTITY;
 
   return (
     <form className="informes-card informes-enter" onSubmit={event => { event.preventDefault(); onSave(); }} noValidate>
@@ -253,7 +306,9 @@ function ReturnForm({ draft, setDraft, stores, today, error, busy, onSave, onCan
           value={draft.storeId}
           onChange={event => {
             const store = sorted.find(item => item.id === event.target.value);
-            setDraft(current => ({ ...current, storeId: store?.id ?? '', storeName: store?.name ?? '' }));
+            setDraft(current => (current.storeId === (store?.id ?? '')
+              ? current
+              : { ...current, storeId: store?.id ?? '', storeName: store?.name ?? '', items: [], saleLocalId: undefined, saleCreatedAt: undefined, saleTotal: undefined, noSale: false }));
           }}
         >
           <option value="">Elige la tienda</option>
@@ -266,6 +321,21 @@ function ReturnForm({ draft, setDraft, stores, today, error, busy, onSave, onCan
         <input type="date" max={today} value={draft.reportDate} onChange={event => setDraft(current => ({ ...current, reportDate: event.target.value }))} />
       </label>
       <label className="informes-field">
+        <span>Venta de origen</span>
+        <select value={saleChoice} disabled={!draft.storeId} onChange={event => chooseSale(event.target.value)}>
+          <option value="">{draft.storeId ? 'Elige la venta' : 'Primero elige la tienda'}</option>
+          {draft.saleLocalId !== undefined && !chosenSale && (
+            <option value={String(draft.saleLocalId)}>Venta #{draft.saleLocalId}</option>
+          )}
+          {sales.map(sale => (
+            <option key={sale.saleLocalId} value={String(sale.saleLocalId)}>
+              {`Venta #${sale.saleLocalId} · ${longDate(sale.createdAt.slice(0, 10))} · ${formatMoney(sale.total)}`}
+            </option>
+          ))}
+          <option value="none">Sin venta registrada</option>
+        </select>
+      </label>
+      <label className="informes-field">
         <span>Motivo</span>
         <select value={draft.reason} onChange={event => setDraft(current => ({ ...current, reason: event.target.value as ReturnReason | '' }))}>
           <option value="">Elige el motivo</option>
@@ -273,6 +343,21 @@ function ReturnForm({ draft, setDraft, stores, today, error, busy, onSave, onCan
         </select>
       </label>
 
+      {chosenSale && returnable && (
+        <div className="informes-field">
+          <span>Productos de la venta #{chosenSale.saleLocalId}</span>
+          <ul className="informes-results" aria-label="Productos de la venta">
+            {[...returnable.entries()].map(([productId, line]) => (
+              <li key={productId}>
+                <button type="button" disabled={line.max === 0} onClick={() => addFromSale(productId)}>
+                  <span>{line.name} · se pueden devolver {line.max}</span><b aria-hidden="true">+</b>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {!chosenSale && draft.saleLocalId === undefined && (
       <div className="informes-field">
         <span id="inf-prod-label">Productos devueltos</span>
         <input
@@ -291,6 +376,7 @@ function ReturnForm({ draft, setDraft, stores, today, error, busy, onSave, onCan
         )}
         {!searching && query.trim().length >= 2 && found.length === 0 && <small className="informes-hint">No hay productos con ese nombre en el catálogo del celular.</small>}
       </div>
+      )}
 
       {draft.items.length > 0 && (
         <ul className="informes-items informes-items--edit" aria-label="Productos del informe">
@@ -304,7 +390,7 @@ function ReturnForm({ draft, setDraft, stores, today, error, busy, onSave, onCan
                   value={Number.isFinite(item.quantity) ? item.quantity : ''}
                   onChange={event => setQuantity(index, event.target.value === '' ? Number.NaN : Number(event.target.value))}
                 />
-                <button type="button" aria-label={`Más ${item.name}`} onClick={() => setQuantity(index, Math.min(MAX_QUANTITY, (Number.isFinite(item.quantity) ? item.quantity : 0) + 1))}>+</button>
+                <button type="button" aria-label={`Más ${item.name}`} onClick={() => setQuantity(index, Math.min(capOf(item.productId), (Number.isFinite(item.quantity) ? item.quantity : 0) + 1))}>+</button>
               </div>
               <button type="button" className="informes-remove" aria-label={`Quitar ${item.name}`} onClick={() => removeItem(index)}>✕</button>
             </li>

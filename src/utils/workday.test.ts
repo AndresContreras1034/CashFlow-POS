@@ -170,3 +170,47 @@ describe('previewImport', () => {
     expect(result.accepted).toHaveLength(0);
   });
 });
+
+describe('M3: cuadre con ventas fiadas, mixtas y viejas', () => {
+  const base = () => {
+    const workday = structuredClone(MOCK_INITIAL_WORKDAYS[0]);
+    workday.cash = null;
+    workday.summary = undefined;
+    const sale = workday.sales.find(item => item.status === 'completed')!;
+    return { workday, sale };
+  };
+  const credit = (saleId: string, amount: number) => ({ id: `c-${saleId}`, saleId, storeId: 'TDA:1', storeName: 'T', date: '2026-12-06', amount });
+
+  it('venta fiada: sin pagos y creditSales = total', () => {
+    const { workday, sale } = base();
+    sale.payments = [];
+    workday.creditSales = [credit(sale.id, sale.total)];
+    expect(validateWorkday(workday).errors).toEqual([]);
+  });
+  it('venta mixta: pagado sin método + fiado = total', () => {
+    const { workday, sale } = base();
+    const paid = Math.floor(sale.total / 2);
+    sale.payments = [{ method: 'cash', amount: paid, declared: false }];
+    workday.creditSales = [credit(sale.id, sale.total - paid)];
+    expect(validateWorkday(workday).errors).toEqual([]);
+  });
+  it('pagos sin método (campo ausente) se toleran', () => {
+    const { workday, sale } = base();
+    sale.payments = [{ amount: sale.total } as never];
+    const result = validateWorkday(workday);
+    expect(result.errors).toEqual([]);
+    expect(computeWorkdayStats(result.workday!).byMethod.cash).toBeGreaterThanOrEqual(sale.total);
+  });
+  it('venta vieja con método elegido sigue validando', () => {
+    const { workday } = base();
+    expect(validateWorkday(workday).errors).toEqual([]);
+  });
+  it('si pagado + fiado no suman el total sigue rechazando', () => {
+    const { workday, sale } = base();
+    sale.payments = [{ method: 'cash', amount: 1, declared: false }];
+    workday.creditSales = [credit(sale.id, sale.total - 2)];
+    expect(validateWorkday(workday).errors.some(message => message.includes('los pagos no suman'))).toBe(true);
+    workday.creditSales = [credit('otra-venta', sale.total - 1)];
+    expect(validateWorkday(workday).errors.some(message => message.includes('los pagos no suman'))).toBe(true);
+  });
+});

@@ -299,7 +299,7 @@ describe('jornada: campos nuevos del contrato', () => {
     const [day] = buildMobileWorkdays({
       ...base,
       sales: [sale(5, {
-        payments: [{ id: 1, sale_id: 5, method: 'cash', amount: 840000, declared: false }],
+        payments: [{ id: 1, sale_id: 5, method: 'cash', amount: 839900, declared: false }],
         credit: { id: 'c1', amount: 100, due_date: null, note: ' nota ' },
       }) as never],
       returnReports: [{

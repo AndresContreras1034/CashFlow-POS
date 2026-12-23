@@ -286,7 +286,10 @@ export function validateWorkday(raw: unknown): WorkdayValidation {
           return;
         }
         need(payment, 'amount', isMoney, paymentWhere);
-        if (!METHODS.includes(payment.method as PaymentMethod)) errors.push(`${paymentWhere}.method no es válido`);
+        // Un pago sin método (cobro «Pagado») se tolera: se cuenta como efectivo no declarado.
+        if (payment.method !== undefined && payment.method !== null && !METHODS.includes(payment.method as PaymentMethod)) {
+          errors.push(`${paymentWhere}.method no es válido`);
+        }
       });
     });
   }
@@ -338,6 +341,12 @@ function checkConsistency(w: WorkdayExport, errors: string[], warnings: string[]
   for (const id of uniqueDuplicates(w.visits.map(v => String(v.sequence)))) warnings.push(`Orden de visita repetido: ${id}`);
 
   const salesByVisit = new Map<string, number>();
+  const creditBySale = new Map<string, number>();
+  for (const credit of w.creditSales ?? []) {
+    if (credit && typeof credit.saleId === 'string' && Number.isSafeInteger(credit.amount) && credit.amount > 0) {
+      creditBySale.set(credit.saleId, (creditBySale.get(credit.saleId) ?? 0) + credit.amount);
+    }
+  }
   for (const sale of w.sales) {
     if (sale.visit_id) {
       if (!visitIds.has(sale.visit_id)) errors.push(`Venta ${sale.id}: la visita ${sale.visit_id} no existe`);
@@ -353,7 +362,8 @@ function checkConsistency(w: WorkdayExport, errors: string[], warnings: string[]
     if (sum(sale.items.map(line => line.quantity * line.unit_price)) !== sale.subtotal) errors.push(`Venta ${sale.id}: el subtotal no coincide con sus productos`);
     if (sale.discount < sum(sale.items.map(line => line.discount))) errors.push(`Venta ${sale.id}: el descuento es menor que la suma de descuentos por producto`);
     if (sale.subtotal - sale.discount !== sale.total) errors.push(`Venta ${sale.id}: el total no cuadra (subtotal − descuento)`);
-    if (sale.status === 'completed' && sum(sale.payments.map(payment => payment.amount)) !== sale.total) {
+    // Lo pagado + lo fiado (creditSales por saleId) debe sumar el total.
+    if (sale.status === 'completed' && sum(sale.payments.map(payment => payment.amount)) + (creditBySale.get(sale.id) ?? 0) !== sale.total) {
       errors.push(`Venta ${sale.id}: los pagos no suman el total`);
     }
   }
@@ -365,7 +375,7 @@ function checkConsistency(w: WorkdayExport, errors: string[], warnings: string[]
 
   if (w.cash) {
     const cashSales = sum(w.sales.filter(sale => sale.status === 'completed')
-      .flatMap(sale => sale.payments).filter(payment => payment.method === 'cash').map(payment => payment.amount));
+      .flatMap(sale => sale.payments).filter(payment => (payment.method ?? 'cash') === 'cash').map(payment => payment.amount));
     if (w.cash.opening_amount + cashSales !== w.cash.closing_expected) {
       warnings.push('Caja: el esperado declarado no coincide con apertura + ventas en efectivo');
     }
@@ -444,7 +454,7 @@ export function computeWorkdayStats(w: WorkdayExport): WorkdayStats {
   for (let i = 0; i < points.length - 1; i++) distanceKm += haversineKm(points[i], points[i + 1]);
 
   const byMethod: Record<PaymentMethod, number> = { cash: 0, card: 0, transfer: 0 };
-  for (const sale of completed) for (const payment of sale.payments) byMethod[payment.method] += payment.amount;
+  for (const sale of completed) for (const payment of sale.payments) byMethod[payment.method ?? 'cash'] += payment.amount;
   const salesTotal = sum(completed.map(sale => sale.total));
   const fieldHours = Math.max(0, shiftMs - breakMs) / HOUR_MS;
   const stops = w.route?.stops ?? [];
