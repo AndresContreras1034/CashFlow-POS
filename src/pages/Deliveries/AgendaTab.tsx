@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { Skeleton } from '../../components/ui/Skeleton';
+import { ActionStatus } from '../../components/ui/ActionButton';
+import { useAction } from '../../hooks/useAction';
 import {
   copyAgendaDay, getAgendaOverview, getWorkerAgenda, linkAgendaDriver, saveAgendaDay,
   type AgendaDay, type AgendaOverview, type AgendaView,
@@ -24,7 +26,8 @@ export default function AgendaTab() {
   const [subject, setSubject] = useState<Subject>('');
   const [view, setView] = useState<AgendaView | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const act = useAction({ errorPrefix: 'No se pudo guardar la agenda' });
+  const busy = act.pending;
 
   const loadOverview = useCallback(async () => {
     try {
@@ -50,19 +53,14 @@ export default function AgendaTab() {
   }, [subject]);
   useEffect(() => { setView(null); void loadView(); }, [loadView]);
 
-  const run = async (action: () => Promise<unknown>, after?: () => Promise<void>) => {
-    setBusy(true);
-    try {
+  const run = (action: () => Promise<unknown>, after?: () => Promise<void>, okText = 'Agenda guardada') =>
+    act.run(async () => {
       await action();
       setError(null);
       await loadView();
       await after?.();
-    } catch (e) {
-      setError(errorText(e));
-    } finally {
-      setBusy(false);
-    }
-  };
+      return okText;
+    });
 
   const workerId = view?.worker_id ?? null;
   const saveDay = (day: AgendaDay, items: ReturnType<typeof toInput>[]) =>
@@ -85,6 +83,7 @@ export default function AgendaTab() {
         celular en la siguiente sincronización con Drive.
       </p>
       {error && <p className="form-error" role="alert">{error}</p>}
+      <ActionStatus state={act.state} message={act.message} banner pendingText="Guardando…" />
       {nobody && (
         <EmptyState
           title="Todavía no hay trabajadores ni entregadores"
@@ -158,7 +157,7 @@ export default function AgendaTab() {
               view={view}
               busy={busy}
               onSave={items => void saveDay(day, items)}
-              onCopy={(to, replace) => workerId && void run(() => copyAgendaDay(workerId, day.weekday, to, replace))}
+              onCopy={(to, replace) => workerId && void run(() => copyAgendaDay(workerId, day.weekday, to, replace), undefined, 'Día copiado')}
             />
           ))}
         </div>
