@@ -12,7 +12,7 @@ import { isMobileApp } from '../../utils/mobileMode';
 import type { RouteStore } from '../../utils/routeStores';
 import type { ReturnReason } from '../../types/workforce';
 import {
-  deleteReturnReport, listReturnReports, listSalesForReturn, saveReturnReport, searchCatalog, ACTIVITY_EVENT,
+  deleteReturnReport, getPcDecimals, listReturnReports, listSalesForReturn, saveReturnReport, searchCatalog, ACTIVITY_EVENT,
 } from '../../services/mobileApp.service';
 import {
   ITEM_NAME_MAX, MAX_QUANTITY, NOTE_MAX, RETURN_REASONS, RETURN_REASON_LABEL, kindOfReason, longDate, mergeItems,
@@ -21,6 +21,9 @@ import {
   type ReturnDraft, type ReturnReportRecord, type SaleOption,
 } from '../../utils/returnReports';
 import { formatMoney } from '../../utils/format';
+import { formatQty } from '../../utils/quantity';
+import { addReturnMilli, firstReturnMilli, isDecimalReturn, setItemMilli } from '../../utils/returnFraction';
+import { ReturnQuantityField } from './ReturnQuantityField';
 import { shareText } from '../../utils/shareText';
 import { useCapabilities } from '../../hooks/useCapabilities';
 import { NO_REGRET_NOTICE } from '../../utils/pcCapabilities';
@@ -32,7 +35,8 @@ const emptyDraft = (today: string): ReturnDraft => ({
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 export function ReturnsSection({ worker, stores }: { worker: { id: string; name: string }; stores: RouteStore[] }) {
-  const canRegret = useCapabilities().regret;
+  const capabilities = useCapabilities();
+  const canRegret = capabilities.regret;
   const [records, setRecords] = useState<ReturnReportRecord[] | null>(null);
   const [view, setView] = useState<'list' | 'form' | 'detail'>('list');
   const [selected, setSelected] = useState<ReturnReportRecord | null>(null);
@@ -171,7 +175,7 @@ export function ReturnsSection({ worker, stores }: { worker: { id: string; name:
   if (view === 'form') {
     return (
       <ReturnForm
-        draft={draft} setDraft={setDraft} stores={stores} records={records} today={today} error={error} busy={busy} canRegret={canRegret}
+        draft={draft} setDraft={setDraft} stores={stores} records={records} today={today} error={error} busy={busy} canRegret={canRegret} fractionalSales={capabilities.fractionalSales}
         onSave={() => void save()}
         onCancel={() => { setError(null); setView(selected && draft.id ? 'detail' : 'list'); }}
       />
@@ -201,7 +205,7 @@ export function ReturnsSection({ worker, stores }: { worker: { id: string; name:
         </dl>
         <ul className="informes-items">
           {record.items.map((item, index) => (
-            <li key={`${item.productId ?? item.name}-${index}`}><span>{item.name}</span><b className="informes-num">× {item.quantity}</b></li>
+            <li key={`${item.productId ?? item.name}-${index}`}><span>{item.name}</span><b className="informes-num">× {item.quantity_milli !== undefined ? formatQty(item.quantity_milli) : item.quantity}</b></li>
           ))}
         </ul>
         {record.note && <p className="informes-note">Nota: {record.note}</p>}
@@ -276,8 +280,8 @@ function StatusBadge({ state, imported = false }: { state: 'rejected' | 'sent' |
   );
 }
 
-function ReturnForm({ draft, setDraft, stores, records, today, error, busy, canRegret, onSave, onCancel }: {
-  canRegret: boolean;
+function ReturnForm({ draft, setDraft, stores, records, today, error, busy, canRegret, fractionalSales, onSave, onCancel }: {
+  canRegret: boolean; fractionalSales: boolean;
   draft: ReturnDraft; setDraft: (update: (current: ReturnDraft) => ReturnDraft) => void; stores: RouteStore[]; records: ReturnReportRecord[];
   today: string; error: string | null; busy: boolean; onSave: () => void; onCancel: () => void;
 }) {
@@ -286,6 +290,14 @@ function ReturnForm({ draft, setDraft, stores, records, today, error, busy, canR
   const [searching, setSearching] = useState(false);
   const sorted = useMemo(() => [...stores].sort((a, b) => a.name.localeCompare(b.name, 'es')), [stores]);
   const [sales, setSales] = useState<SaleOption[]>([]);
+  // Decimales de la moneda del PC: solo se leen si hay devolución fraccionaria posible.
+  const [decimals, setDecimals] = useState(0);
+  useEffect(() => {
+    if (!fractionalSales) return undefined;
+    let cancelled = false;
+    void getPcDecimals().then(value => { if (!cancelled) setDecimals(value); }).catch(() => undefined);
+    return () => { cancelled = true; };
+  }, [fractionalSales]);
 
   useEffect(() => {
     if (!draft.storeId) { setSales([]); return undefined; }
@@ -311,7 +323,7 @@ function ReturnForm({ draft, setDraft, stores, records, today, error, busy, canR
   const addFromSale = (productId: string) => {
     const line = chosenSale?.lines.find(item => item.productId === productId);
     if (!line) return;
-    add({ barcode: line.productId, name: line.name });
+    add({ barcode: line.productId, name: line.name }, true);
   };
 
   useEffect(() => {
@@ -327,13 +339,20 @@ function ReturnForm({ draft, setDraft, stores, records, today, error, busy, canR
     return () => { cancelled = true; window.clearTimeout(timer); };
   }, [query]);
 
-  const add = (product: { barcode: string; name: string }) => {
+  const add = (product: { barcode: string; name: string }, fromSale = false) => {
     setDraft(current => {
       const index = current.items.findIndex(item => item.productId === product.barcode);
-      const cap = returnable?.get(product.barcode)?.max ?? MAX_QUANTITY;
+      const limit = returnable?.get(product.barcode);
+      const cap = limit?.max ?? MAX_QUANTITY;
+      // Línea fraccionaria con la capacidad encendida: se suma en milésimas (primero una unidad o lo que quede, p. ej. 0,75).
+      const decimal = fromSale && isDecimalReturn(limit, fractionalSales);
+      const fresh = { productId: product.barcode, name: product.name.slice(0, ITEM_NAME_MAX), quantity: 1 };
       const items = index >= 0
-        ? current.items.map((item, at) => (at === index ? { ...item, quantity: Math.min(cap, item.quantity + 1) } : item))
-        : [...current.items, { productId: product.barcode, name: product.name.slice(0, ITEM_NAME_MAX), quantity: 1 }];
+        ? current.items.map((item, at) => {
+          if (at !== index) return item;
+          return decimal ? addReturnMilli(item, limit) : { ...item, quantity: Math.min(cap, item.quantity + 1) };
+        })
+        : [...current.items, decimal ? setItemMilli(fresh, firstReturnMilli(limit)) : fresh];
       return { ...current, items };
     });
     setQuery('');
@@ -341,6 +360,8 @@ function ReturnForm({ draft, setDraft, stores, records, today, error, busy, canR
   };
   const setQuantity = (index: number, quantity: number) =>
     setDraft(current => ({ ...current, items: current.items.map((item, at) => (at === index ? { ...item, quantity } : item)) }));
+  const setItem = (index: number, next: ReturnDraft['items'][number]) =>
+    setDraft(current => ({ ...current, items: current.items.map((item, at) => (at === index ? next : item)) }));
   const removeItem = (index: number) =>
     setDraft(current => ({ ...current, items: current.items.filter((_, at) => at !== index) }));
 
@@ -397,8 +418,8 @@ function ReturnForm({ draft, setDraft, stores, records, today, error, busy, canR
           <ul className="informes-results" aria-label="Productos de la venta">
             {[...returnable.entries()].map(([productId, line]) => (
               <li key={productId}>
-                <button type="button" disabled={line.max === 0} onClick={() => addFromSale(productId)}>
-                  <span>{line.name} · se pueden devolver {line.max}</span><b aria-hidden="true">+</b>
+                <button type="button" disabled={isDecimalReturn(line, fractionalSales) ? (line.maxMilli ?? line.max * 1000) === 0 : line.max === 0} onClick={() => addFromSale(productId)}>
+                  <span>{line.name} · se pueden devolver {isDecimalReturn(line, fractionalSales) ? formatQty(line.maxMilli ?? line.max * 1000) : line.max}</span><b aria-hidden="true">+</b>
                 </button>
               </li>
             ))}
@@ -431,6 +452,11 @@ function ReturnForm({ draft, setDraft, stores, records, today, error, busy, canR
           {draft.items.map((item, index) => (
             <li key={`${item.productId ?? item.name}-${index}`}>
               <span className="informes-items__name">{item.name}</span>
+              {isDecimalReturn(item.productId ? returnable?.get(item.productId) : undefined, fractionalSales) ? (
+                <ReturnQuantityField item={item} index={index} limit={returnable?.get(item.productId!)} decimals={decimals} onChange={next => setItem(index, next)} />
+              ) : item.quantity_milli !== undefined ? (
+                <b className="informes-num">× {formatQty(item.quantity_milli)}</b>
+              ) : (
               <div className="informes-stepper">
                 <button type="button" aria-label={`Menos ${item.name}`} disabled={item.quantity <= 1} onClick={() => setQuantity(index, Math.max(1, item.quantity - 1))}>−</button>
                 <input
@@ -440,6 +466,7 @@ function ReturnForm({ draft, setDraft, stores, records, today, error, busy, canR
                 />
                 <button type="button" aria-label={`Más ${item.name}`} onClick={() => setQuantity(index, Math.min(capOf(item.productId), (Number.isFinite(item.quantity) ? item.quantity : 0) + 1))}>+</button>
               </div>
+              )}
               <button type="button" className="informes-remove" aria-label={`Quitar ${item.name}`} onClick={() => removeItem(index)}>✕</button>
             </li>
           ))}
