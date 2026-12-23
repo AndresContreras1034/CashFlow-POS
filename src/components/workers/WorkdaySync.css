@@ -85,3 +85,4 @@
 .sync-more[open] > summary { margin-bottom: 4px; }
 .sync-field { display: grid; gap: 4px; margin: 8px 0; font-size: 0.75rem; color: var(--text-muted); }
 .sync-field input { padding: 8px 10px; border: 1px solid var(--border-subtle); border-radius: 8px; background: var(--bg-surface); color: var(--text-primary, inherit); font-size: 0.8125rem; }
+.sync-log-filter { font-size: 0.8125rem; color: var(--text-secondary); }

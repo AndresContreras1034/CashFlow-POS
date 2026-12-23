@@ -1,7 +1,9 @@
 import { knownSalesNotice } from '../../utils/pendingSales';
 import { useSettings } from '../../context/AppContext';
 import { fileMoment, fileName } from '../../utils/fileNames';
-import { useCallback, useEffect, useMemo, useState, type DragEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
+import { useLocation } from 'react-router-dom';
+import { pageLog, RECEPTION_PAGE } from '../../utils/receptionSummary';
 import {
   getInventorySnapshot, importWorkdaySales, inspectWorkdayFile, pairWorkdayDevice,
   type InventorySnapshot, type PriceWarning, type UnitsWarning, type SignatureInspection, type SignedWorkdayFile,
@@ -129,6 +131,15 @@ export function WorkdaySync({ workers, registeredIds, workdays, state, onReload,
   const log = state.imported
     .map(workday => ({ workday, receipt: state.receipts[workday.shift.id] }))
     .reverse();
+  const [logWorker, setLogWorker] = useState('');
+  const [logLimit, setLogLimit] = useState(RECEPTION_PAGE);
+  const logPage = pageLog(log, logWorker || null, logLimit);
+  // «Ver detalle» del resumen de recepción llega con #registro-recepcion: se baja hasta el registro.
+  const logRef = useRef<HTMLElement | null>(null);
+  const { hash } = useLocation();
+  useEffect(() => {
+    if (hash === '#registro-recepcion') logRef.current?.scrollIntoView?.({ block: 'start' });
+  }, [hash, log.length]);
 
   const readFiles = async (files: FileList | null) => {
     if (!files || files.length === 0) return;
@@ -484,8 +495,45 @@ export function WorkdaySync({ workers, registeredIds, workdays, state, onReload,
 
       </div>
 
+      {log.length > 0 && (
+        <section className="sync-card" id="registro-recepcion" ref={logRef}>
+          <header>
+            <div><h2>Registro de recepción</h2><p>Qué jornada llegó, de qué día y cuándo.</p></div>
+            <label className="sync-log-filter">
+              Vendedor{' '}
+              <select value={logWorker} onChange={event => { setLogWorker(event.target.value); setLogLimit(RECEPTION_PAGE); }}>
+                <option value="">Todos</option>
+                {workers.map(worker => <option key={worker.id} value={worker.id}>{worker.name}</option>)}
+              </select>
+            </label>
+          </header>
+          {logPage.rows.length === 0 ? <p className="sync-empty">Este vendedor no tiene jornadas recibidas.</p> : (
+            <ul className="sync-list">
+              {logPage.rows.map(({ workday, receipt }) => (
+                <li key={workday.shift.id}>
+                  <span className="sync-pill sync-pill--ready">{shortDate(workdayDate(workday))}</span>
+                  <div>
+                    <strong>{workday.worker.name}</strong>
+                    <small>Recibida el {receipt ? shortDate(receipt.receivedOn) : '—'}</small>
+                    <EditChips counts={editCounts.get(`${workday.source.device_id}|${workday.export_id}`)} />
+                  </div>
+                  <button type="button" className="workers-link-button" onClick={() => onOpenDay(workday.worker.id, workdayDate(workday))}>Ver día</button>
+                </li>
+              ))}
+            </ul>
+          )}
+          {logPage.total > logPage.rows.length && (
+            <div className="sync-actions">
+              <button type="button" className="workers-button" onClick={() => setLogLimit(limit => limit + RECEPTION_PAGE)}>
+                Mostrar más ({logPage.total - logPage.rows.length} restantes)
+              </button>
+            </div>
+          )}
+        </section>
+      )}
+
       <details className="sync-more sync-card">
-        <summary>Herramientas manuales: archivos a mano, inventario, celulares y registro</summary>
+        <summary>Herramientas manuales: archivos a mano, inventario y celulares</summary>
       <label
         className={`sync-drop ${isDragging ? 'sync-drop--active' : ''}`}
         onDragOver={event => { event.preventDefault(); setIsDragging(true); }}
@@ -514,27 +562,6 @@ export function WorkdaySync({ workers, registeredIds, workdays, state, onReload,
             <ActionButton className="workers-button workers-button--primary" action={downloadInventory} pendingLabel="Generando…" errorPrefix="No se pudo generar el inventario">Descargar inventario (JSON)</ActionButton>
           </div>
         </section>
-      {log.length > 0 && (
-        <section className="sync-card">
-          <header>
-            <div><h2>Registro de recepción</h2><p>Qué jornada llegó, de qué día y cuándo.</p></div>
-          </header>
-          <ul className="sync-list">
-            {log.map(({ workday, receipt }) => (
-              <li key={workday.shift.id}>
-                <span className="sync-pill sync-pill--ready">{shortDate(workdayDate(workday))}</span>
-                <div>
-                  <strong>{workday.worker.name}</strong>
-                  <small>Recibida el {receipt ? shortDate(receipt.receivedOn) : '—'}</small>
-                  <EditChips counts={editCounts.get(`${workday.source.device_id}|${workday.export_id}`)} />
-                </div>
-                <button type="button" className="workers-link-button" onClick={() => onOpenDay(workday.worker.id, workdayDate(workday))}>Ver día</button>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-
       <WorkdayDevices version={devicesVersion} />
       </details>
     </div>
