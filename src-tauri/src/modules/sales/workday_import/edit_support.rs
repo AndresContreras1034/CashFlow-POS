@@ -116,6 +116,7 @@ pub(crate) async fn plan_edit(
         currency_decimals as u8,
         &price_reference,
         credit_amount,
+        crate::modules::agenda::capabilities::fractional_sales_enabled(),
     )
     .await
     .map_err(from_import)?;
