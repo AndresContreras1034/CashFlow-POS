@@ -55,7 +55,7 @@ export const SCENARIOS: Challenge[] = [
     situation: 'Un cliente nuevo quiere comprarte y no aparece entre tus tiendas. Quieres que quede en tu ruta.',
     options: [
       best('Crear la tienda desde Visitas con «+ Crear tienda» y luego venderle', 'Queda guardada en tu celular y aparece en tu ruta.'),
-      ok('Tocar «Vender sin cliente»', 'La venta se registra, pero la tienda no queda en tu ruta.'),
+      ok('Pedirle al administrador que la agregue a tu ruta', 'Funciona, pero tarda; desde Visitas queda al instante.'),
       bad('Venderle como si fuera otra tienda de tu lista', 'La venta quedaría en el cliente equivocado y tu administrador vería datos falsos.'),
     ],
   },

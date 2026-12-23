@@ -91,7 +91,7 @@ const BASE_MODULES: TrainingModule[] = [
     lessons: [
       {
         title: 'Elige la tienda',
-        body: 'Al tocar Vender, la app pregunta «¿A qué lugar vas a hacer la venta?». Toca una de tus tiendas, o «Vender sin cliente» si la venta es de paso. Con seis o más tiendas aparece un buscador y un filtro por municipio, y las que ya atendiste hoy salen marcadas como «Atendida».',
+        body: 'Al tocar Vender, la app pregunta «¿A qué lugar vas a hacer la venta?». Toca una de tus tiendas: toda venta lleva cliente. Con seis o más tiendas aparece un buscador y un filtro por municipio, y las que ya atendiste hoy salen marcadas como «Atendida».',
         tip: 'Para cambiar de tienda, toca «Cambiar» junto a «Vendiendo en».',
       },
       {
@@ -126,9 +126,9 @@ const BASE_MODULES: TrainingModule[] = [
     quiz: [
       {
         question: '¿Qué necesitas elegir antes de confirmar una venta en el celular?',
-        options: ['El cliente por documento', 'La tienda asignada (o «Vender sin cliente»)', 'El turno de caja'],
+        options: ['El cliente por documento', 'La tienda asignada', 'El turno de caja'],
         answer: 1,
-        why: 'Cada venta del celular se registra en una de tus tiendas asignadas, o sin cliente si es de paso.',
+        why: 'Cada venta del celular se registra en una de tus tiendas asignadas: no se puede vender sin cliente.',
       },
     ],
     terms: ['carrito', 'vuelto', 'stock', 'llegada-salida'],

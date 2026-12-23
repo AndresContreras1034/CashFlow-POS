@@ -62,7 +62,6 @@ export default function Sales() {
     }
   }, [agendaStore, assignedStores]);
   /** Venta de paso, sin tienda ni cliente. */
-  const [withoutStore, setWithoutStore] = useState(false);
   const [scanValue, setScanValue] = useState('');
   const [searchResults, setSearchResults] = useState<VariantWithProduct[]>([]);
   const [catalog, setCatalog] = useState<VariantWithProduct[]>([]);
@@ -586,8 +585,8 @@ export default function Sales() {
       setError('Agrega al menos un producto al carrito');
       return;
     }
-    if (phone && !selectedStore && !withoutStore) {
-      setError('Escoge una tienda o «Vender sin cliente».');
+    if (phone && !selectedStore) {
+      setError('Escoge el cliente (tienda) para registrar la venta.');
       return;
     }
     submittingRef.current = true;
@@ -665,7 +664,6 @@ export default function Sales() {
       clearCurrentCart();
       // La siguiente venta vuelve a preguntar el lugar.
       setSelectedStoreId('');
-      setWithoutStore(false);
       if (autoPrint) {
         try {
           await printSaleTicket(sale.id);
@@ -683,7 +681,7 @@ export default function Sales() {
 
   const selectedNote = assignedStores.find(store => store.id === selectedStoreId)?.notes;
 
-  if (phone && !selectedStore && !withoutStore) {
+  if (phone && !selectedStore) {
     return (
       <div className="sales-page sales-where">
         {lastSaleId && (
@@ -692,7 +690,6 @@ export default function Sales() {
           </div>
         )}
         <h1>¿A qué lugar vas a hacer la venta?</h1>
-        <button type="button" onClick={() => setWithoutStore(true)}><strong>Vender sin cliente</strong></button>
         {assignedStores.length > 0 && (
           <StorePicker stores={assignedStores} workerId={getWorkerProfile().id} onSelect={setSelectedStoreId} />
         )}
@@ -761,8 +758,8 @@ export default function Sales() {
           <div className="sales-store-picker">
             <span>Vendiendo en</span>
             <button type="button" className="sales-store-current" disabled={confirming}
-              onClick={() => { setSelectedStoreId(''); setWithoutStore(false); }}>
-              <strong>{selectedStore?.name ?? 'Sin cliente'}</strong>
+              onClick={() => setSelectedStoreId('')}>
+              <strong>{selectedStore?.name}</strong>
               <em>Cambiar</em>
             </button>
             {selectedNote && <small className="store-note">{selectedNote}</small>}
