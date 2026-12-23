@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { ActionButton } from '../ui/ActionButton';
 import { openUrl } from '@tauri-apps/plugin-opener';
 import type { SaleDetail } from '../../types';
 import { getCustomer } from '../../services/customers.service';
@@ -20,13 +20,9 @@ const MAX_PDF_BYTES = 20 * 1024 * 1024;
 /** Botón «Compartir PDF por WhatsApp» del detalle de una venta (solo celular). */
 export function ShareInvoiceWhatsapp({ sale }: { sale: SaleDetail }) {
   const { stores } = useStoreAssignments();
-  const [busy, setBusy] = useState(false);
-  const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
 
   async function handleShare() {
-    if (busy || sale.status !== 'completed') return;
-    setBusy(true);
-    setNotice(null);
+    if (sale.status !== 'completed') return null;
     try {
       const store = stores.find(item => item.id === sale.store_id);
       const customer = sale.customer_id !== null
@@ -48,28 +44,22 @@ export function ShareInvoiceWhatsapp({ sale }: { sale: SaleDetail }) {
         rawPhone: customer?.phone,
         message: buildInvoiceMessage(customer?.name ?? null, sale.id, formatMoney(sale.total), settings.business_name || undefined),
       }, { saveFile, openUrl: url => openUrl(url) });
-      setNotice(whatsappResultMessage(result));
+      const outcome = whatsappResultMessage(result);
+      return outcome ? { message: outcome.text, failed: !outcome.ok } : 'Compartir cancelado: no se envió nada.';
     } catch (cause) {
-      setNotice({ ok: false, text: `No se pudo preparar la factura para WhatsApp: ${errorMessage(cause)}` });
-    } finally {
-      setBusy(false);
+      throw new Error(`No se pudo preparar la factura para WhatsApp: ${errorMessage(cause)}`);
     }
   }
 
   return (
-    <>
-      <button
-        className="btn"
-        type="button"
-        onClick={() => void handleShare()}
-        disabled={busy || sale.status !== 'completed'}
-        title={sale.status !== 'completed' ? 'Solo se pueden compartir facturas de ventas completadas' : undefined}
-      >
-        {busy ? 'Preparando…' : 'Compartir PDF por WhatsApp'}
-      </button>
-      {notice && (
-        <div role="status" className={notice.ok ? 'sales-history-print-success' : 'form-error'}>{notice.text}</div>
-      )}
-    </>
+    <ActionButton
+      className="btn"
+      label="Compartir PDF por WhatsApp"
+      pendingLabel="Preparando PDF…"
+      disabled={sale.status !== 'completed'}
+      title={sale.status !== 'completed' ? 'Solo se pueden compartir facturas de ventas completadas' : undefined}
+      feedbackOptions={{ successMs: 8000 }}
+      onAction={handleShare}
+    />
   );
 }

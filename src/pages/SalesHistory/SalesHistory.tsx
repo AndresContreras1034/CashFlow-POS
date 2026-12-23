@@ -1,3 +1,4 @@
+import { playFeedback, primeFeedback } from '../../utils/actionFeedback';
 import React, { useEffect, useState, useCallback, useMemo, useRef } from 'react';
 import { save } from '@tauri-apps/plugin-dialog';
 import type { Sale, SaleDetail, SaleFilterDto, SaleStatus, VoidSaleDto } from '../../types';
@@ -281,6 +282,7 @@ export default function SalesHistory() {
 
   async function handleDownloadPdf() {
     if (!selected || selected.status !== 'completed' || pdfSaving) return;
+    primeFeedback();
     setPdfSaving(true);
     setPdfError(null);
     setPdfSuccess(false);
@@ -316,8 +318,10 @@ export default function SalesHistory() {
         await savePurchasePdf(pdfPath, Array.from(bytes));
       }
       setPdfSuccess(true);
+      playFeedback('success');
     } catch (cause) {
       setPdfError(`No se pudo guardar la factura PDF: ${errorMessage(cause)}`);
+      playFeedback('error');
     } finally {
       setPdfSaving(false);
     }
@@ -325,6 +329,7 @@ export default function SalesHistory() {
 
   async function handleVoid() {
     if (!selected || voiding || !voidReason.trim()) return;
+    primeFeedback();
     setVoiding(true);
     setError(null);
     try {
@@ -336,9 +341,11 @@ export default function SalesHistory() {
       setSelected(updated);
       setVoidFormOpen(false);
       setVoidReason('');
+      playFeedback('success');
       await load();
     } catch (e) {
       setError(errorMessage(e));
+      playFeedback('error');
     } finally {
       setVoiding(false);
     }

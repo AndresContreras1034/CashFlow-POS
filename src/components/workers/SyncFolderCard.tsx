@@ -3,10 +3,11 @@ import {
   connectDrive, forgetSyncFolder, linkPcWorker, listPcWorkerNames, resendRejected, syncCycle, pushLive, sendPending } from '../../services/driveSync.service';
 import { ACTIVITY_EVENT } from '../../services/mobileApp.service';
 import { SYNC_EVERY_MS } from '../../utils/advances';
-import { errorMessage } from '../../utils/audit';
 import { loadQueue, loadSyncState, SYNC_STATE_CHANGED, uploadStatusText } from '../../utils/driveSync';
 import { builtInDriveCode } from '../../utils/driveLink';
 import { isMobileApp } from '../../utils/mobileMode';
+import { ActionButton } from '../ui/ActionButton';
+import type { ActionResult } from '../../utils/actionRunner';
 
 const when = (iso: string | null) =>
   iso ? new Date(iso).toLocaleString('es-CO', { dateStyle: 'medium', timeStyle: 'short' }) : 'Nunca';
@@ -41,7 +42,6 @@ export function SyncFolderCard({ version }: { version?: unknown }) {
   const [state, setState] = useState(loadSyncState);
   const [pending, setPending] = useState(() => loadQueue().length);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
   const [code, setCode] = useState(builtInDriveCode);
@@ -67,19 +67,15 @@ export function SyncFolderCard({ version }: { version?: unknown }) {
     return () => globalThis.removeEventListener(SYNC_STATE_CHANGED, reload);
   }, [reload]);
 
-  const run = async (action: () => Promise<string | null>) => {
-    setBusy(true);
-    setError(null);
-    setNotice(null);
+  // Cada botón muestra su propio resultado; `busy` solo evita pulsar otro botón de la tarjeta a la vez.
+  const act = (action: () => Promise<ActionResult>) => async () => {
     try {
-      setNotice(await action());
-    } catch (cause) {
-      setError(errorMessage(cause));
+      return await action();
     } finally {
       reload();
-      setBusy(false);
     }
   };
+  const track = { onPendingChange: setBusy };
 
   if (!isMobileApp()) return null;
 
@@ -89,36 +85,35 @@ export function SyncFolderCard({ version }: { version?: unknown }) {
         <h2>Sincronización con Drive</h2>
         <span>Drive</span>
       </div>
-      {error && <p className="worker-portal-message worker-portal-message--error" role="alert">{error}</p>}
-      {notice && <p className="worker-portal-message" role="status">{notice}</p>}
+      {notice && !state.folderUri && <p className="worker-portal-message" role="status">{notice}</p>}
       {state.notOnPc && (
         <>
           <p className="worker-portal-message worker-portal-message--error" role="alert">
             El PC no tiene un vendedor con tu ID, por eso no te llegan tus tiendas. Escribe tu nombre completo, como aparece en el PC.
           </p>
           {pcNames.map(option => (
-            <button
+            <ActionButton
               key={option}
-              type="button"
               className="worker-portal-primary"
+              label={`Soy ${option}`}
+              pendingLabel="Vinculando…"
               disabled={busy}
-              onClick={() => void run(async () => `Listo: ahora eres ${await linkPcWorker(option)}. Abre Tiendas para verlas.`)}
-            >
-              Soy {option}
-            </button>
+              feedbackOptions={track}
+              onAction={act(async () => `Listo: ahora eres ${await linkPcWorker(option)}. Abre Tiendas para verlas.`)}
+            />
           ))}
           <label>
             <span>Nombre en el PC</span>
             <input type="text" autoComplete="name" maxLength={100} value={pcName} onChange={event => setPcName(event.target.value)} />
           </label>
-          <button
-            type="button"
+          <ActionButton
             className="worker-portal-primary"
+            label="Usar este vendedor"
+            pendingLabel="Vinculando…"
             disabled={busy || pcName.trim() === ''}
-            onClick={() => void run(async () => `Listo: ahora eres ${await linkPcWorker(pcName)}. Abre Tiendas para verlas.`)}
-          >
-            Usar este vendedor
-          </button>
+            feedbackOptions={track}
+            onAction={act(async () => `Listo: ahora eres ${await linkPcWorker(pcName)}. Abre Tiendas para verlas.`)}
+          />
         </>
       )}
       {state.rejections.map(item => (
@@ -127,17 +122,19 @@ export function SyncFolderCard({ version }: { version?: unknown }) {
         </p>
       ))}
       {state.rejections.length > 0 && (
-        <button
-          type="button"
+        <ActionButton
           className="worker-portal-primary"
+          label="Reenviar"
+          pendingLabel="Reenviando…"
           disabled={busy}
-          onClick={() => void run(async () => {
+          feedbackOptions={track}
+          onAction={act(async () => {
             const sent = await resendRejected();
-            return sent > 0 ? `${sent} jornada(s) reenviada(s). El PC las volverá a revisar.` : 'No se pudo reenviar todavía. Se reintentará.';
+            return sent > 0
+              ? `${sent} jornada(s) reenviada(s). El PC las volverá a revisar.`
+              : { message: 'No se pudo reenviar todavía. Se reintentará.', failed: true };
           })}
-        >
-          Reenviar
-        </button>
+        />
       )}
       <p>
         {state.folderUri
@@ -173,26 +170,28 @@ export function SyncFolderCard({ version }: { version?: unknown }) {
           <input type="text" autoComplete="off" autoCapitalize="none" spellCheck={false} value={code} onChange={event => setCode(event.target.value)} />
         </label>
       )}
-      <button
-        type="button"
+      <ActionButton
         className="worker-portal-file"
+        label="Conectar con Drive"
+        pendingLabel="Conectando…"
         disabled={busy || code.trim() === ''}
-        onClick={() => void run(async () => {
+        feedbackOptions={track}
+        onAction={act(async () => {
           await connectDrive(code);
           setCode(builtInDriveCode());
           await syncCycle(true);
           return 'Conectado y sincronizado.';
         })}
-      >
-        Conectar con Drive
-      </button>
+      />
       {state.folderUri && (
         <>
-          <button
-            type="button"
+          <ActionButton
             className="worker-portal-file"
+            label="Sincronizar ahora"
+            pendingLabel="Sincronizando…"
             disabled={busy}
-            onClick={() => void run(async () => {
+            feedbackOptions={track}
+            onAction={act(async () => {
               const { upload: up, download: down, others } = await syncCycle(true);
               const sent = up?.uploaded.length ?? 0;
               const inventory = {
@@ -205,17 +204,15 @@ export function SyncFolderCard({ version }: { version?: unknown }) {
               }[down?.inventory ?? 'missing'];
               return `${down?.inventory === 'applied' && down.inventoryProducts === 0 ? 'Sincronizado, pero SIN productos' : 'Sincronizado'}: ${sent} archivo(s) guardado(s) en Drive; llegarán al PC cuando Drive los suba.${inventory}${others ? ` Se restaron las ventas de ${others} vendedor(es) más.` : ''}`;
             })}
-          >
-            Sincronizar ahora
-          </button>
-          <button
-            type="button"
+          />
+          <ActionButton
             className="worker-portal-file"
+            label="Desconectar"
+            pendingLabel="Desconectando…"
             disabled={busy}
-            onClick={() => void run(async () => { await forgetSyncFolder(); return 'Conexión quitada.'; })}
-          >
-            Desconectar
-          </button>
+            feedbackOptions={track}
+            onAction={act(async () => { await forgetSyncFolder(); setNotice('Conexión quitada.'); return 'Conexión quitada.'; })}
+          />
         </>
       )}
     </section>
