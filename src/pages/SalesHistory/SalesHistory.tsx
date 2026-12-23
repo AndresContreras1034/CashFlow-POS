@@ -1,7 +1,7 @@
 import React, { useEffect, useState, useCallback, useMemo, useRef } from 'react';
 import { save } from '@tauri-apps/plugin-dialog';
 import type { Sale, SaleDetail, SaleFilterDto, SaleStatus, VoidSaleDto } from '../../types';
-import { listSales, getSale, voidSale, assignSaleCustomer, listSaleReturns } from '../../services/sales.service';
+import { listSales, getSale, voidSale, assignSaleCustomer, listSaleReturns, listSaleEdits } from '../../services/sales.service';
 import { CustomerPicker, type CustomerRef } from '../../components/customers/CustomerPicker';
 import { getCustomer, getCustomerNames } from '../../services/customers.service';
 import { printSaleTicket } from '../../services/billing.service';
@@ -25,6 +25,9 @@ import { getSettings } from '../../services/settings.service';
 import { useStoreAssignments } from '../../context/StoreAssignments';
 import { collectionLabel, paymentLines } from '../../utils/saleCollection';
 import { RETURN_REASON_LABEL, longDate, validationLabel, type ReturnReportRecord } from '../../utils/returnReports';
+import type { SaleEditRecord } from '../../types/workforce';
+import { blockedReason, editStatusLabel } from '../../utils/saleEdit';
+import SaleEditor from './SaleEditor';
 import { Skeleton } from '../../components/ui/Skeleton';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { ShareInvoiceWhatsapp } from '../../components/sales/ShareInvoiceWhatsapp';
@@ -57,6 +60,9 @@ export default function SalesHistory() {
   const [paymentMethod, setPaymentMethod] = useState('');
   const [withReturn, setWithReturn] = useState(false);
   const [saleReturns, setSaleReturns] = useState<Record<number, ReturnReportRecord[]>>({});
+  /** Celular: ediciones de cada venta de la página (la más nueva primero). */
+  const [saleEdits, setSaleEdits] = useState<Record<number, SaleEditRecord[]>>({});
+  const [editing, setEditing] = useState(false);
   const [cashSessionId, setCashSessionId] = useState('');
   const [filterCustomer, setFilterCustomer] = useState<CustomerRef | null>(null);
   const [applied, setApplied] = useState({
@@ -134,7 +140,11 @@ export default function SalesHistory() {
         for (const report of await listSaleReturns(res.data.map(sale => sale.id))) {
           if (report.saleLocalId !== undefined) (grouped[report.saleLocalId] ??= []).push(report);
         }
-        if (id === reqRef.current) setSaleReturns(grouped);
+        const edits: Record<number, SaleEditRecord[]> = {};
+        for (const edit of await listSaleEdits(res.data.filter(sale => (sale.revision ?? 0) > 0).map(sale => sale.id))) {
+          (edits[edit.saleId] ??= []).push(edit);
+        }
+        if (id === reqRef.current) { setSaleReturns(grouped); setSaleEdits(edits); }
       }
       if (!workerView) void ensureNames(res.data.map(sale => sale.customer_id));
     } catch (e) {
@@ -246,6 +256,7 @@ export default function SalesHistory() {
 
   function closeDetail() {
     setSelected(null);
+    setEditing(false);
     setAssignOpen(false);
     setPrintError(null);
     setPrintSuccess(false);
@@ -535,6 +546,9 @@ export default function SalesHistory() {
                       {s.courtesy_reason && (
                         <span className="sales-history-courtesy">Cortesía</span>
                       )}
+                      {isMobileApp() && (s.revision ?? 0) > 0 && (
+                        <span className="sales-history-courtesy" data-testid="edited-tag">Editada ({s.revision})</span>
+                      )}
                       {(saleReturns[s.id]?.length ?? 0) > 0 && (
                         <span className="sales-history-courtesy" data-testid="return-tag">
                           {saleReturns[s.id].every(report => report.reason === 'regret') ? 'Arrepentimiento' : 'Devolución'}
@@ -570,6 +584,14 @@ export default function SalesHistory() {
           </>
         )}
       </div>
+
+      {editing && selected && (
+        <SaleEditor
+          sale={selected}
+          onClose={() => setEditing(false)}
+          onSaved={saved => { setSelected(saved); setEditing(false); void load(); }}
+        />
+      )}
 
       {(selected || detailLoading) && (
         <div className="sales-history-modal-backdrop" onClick={closeDetail}>
@@ -611,6 +633,9 @@ export default function SalesHistory() {
                     >
                       {printing ? 'Imprimiendo…' : 'Reimprimir (COPIA)'}
                     </button>}
+                    {isMobileApp() && selected.status === 'completed' && blockedReason(selected) === null && (
+                      <button className="btn" type="button" onClick={() => setEditing(true)}>Editar venta</button>
+                    )}
                     <button className="btn sales-history-close" aria-label="Cerrar" onClick={closeDetail}>✕</button>
                   </div>
                 </div>
@@ -630,6 +655,23 @@ export default function SalesHistory() {
                   {!workerView && <> · Vendedor: {selected.created_by}</>}
                   {isMobileApp() && <> · Tienda: {storeName(selected.store_id)}</>}
                 </p>
+                {isMobileApp() && (selected.revision ?? 0) > 0 && (() => {
+                  const last = saleEdits[selected.id]?.[0];
+                  return (
+                    <div className="sales-history-courtesy-reason" data-testid="edited-detail">
+                      <strong>Editada ({selected.revision}){last ? ` · ${editStatusLabel(last)}` : ''}</strong>
+                      {last?.decision === 'rejected' && (
+                        <p>Edición rechazada por el administrador{last.decisionNote ? `: ${last.decisionNote}` : ''}. El cambio sigue en tu celular; corrígelo con otra edición o habla con el administrador.</p>
+                      )}
+                      {last?.decision === 'en_revision' && (
+                        <p>El administrador la está revisando{last.decisionNote ? `: ${last.decisionNote}` : ''}.</p>
+                      )}
+                      {selected.original && selected.original.total !== selected.total && (
+                        <p>Total: {formatMoney(selected.original.total)} → {formatMoney(selected.total)}</p>
+                      )}
+                    </div>
+                  );
+                })()}
                 <div className="sales-history-customer">
                   <div className="sales-history-customer-row">
                     <span>

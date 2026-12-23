@@ -18,9 +18,13 @@ import { loadPeers, peerSold, type Advance, type AdvanceSale } from '../utils/ad
 import { newIdempotencyKey } from '../utils/debts';
 import type { BackupHeader, BackupRow, BackupSource } from '../utils/backupFile';
 import type { CreateSaleDto, SaleDetail, VoidSaleDto } from '../types';
-import type { WorkdayExport, WorkerProfile } from '../types/workforce';
+import type { SaleEditDecision, SaleEditRecord, WorkdayExport, WorkerProfile } from '../types/workforce';
 import type { RouteStore } from '../utils/routeStores';
-import { buildMobileWorkdays, parseInventorySnapshot, type SnapshotStore } from '../utils/mobileWorkday';
+import { bogotaDate, buildMobileWorkdays, parseInventorySnapshot, type SnapshotStore } from '../utils/mobileWorkday';
+import {
+  INLINE_EDIT, MAX_EDITS_PER_WORKDAY, blockedReason, buildEditedSale, exportBody, exportCredit, snapshotOf,
+  type EditSaleInput,
+} from '../utils/saleEdit';
 import type { VisitTiming } from '../utils/visitLog';
 import type { WorkerStoreReport } from '../utils/workerStoreReports';
 import type { ReturnReportRecord, SaleOption } from '../utils/returnReports';
@@ -440,12 +444,33 @@ const PRODUCTS_WITH_STOCK = `
     WHERE shift_id IN (SELECT shift_id FROM partial)
       AND 'sale-' || shift_id || '-' || sale_id IN (SELECT sale_key FROM unapplied)
   ),
+  -- Ediciones de ventas YA enviadas: el PC conoce la última aplicada (de una jornada que ya recibió);
+  -- lo que cambió después (sin enviar, sin recibir, rechazada o en revisión) sigue restando como Δ.
+  known AS MATERIALIZED (
+    SELECT e.sale_id AS sale_id, MAX(e.revision) AS revision
+    FROM sale_edits e
+    WHERE e.sent_export_id IS NOT NULL AND e.sent_export_id <> '${INLINE_EDIT}'
+      AND substr(e.sent_export_id, 5) IN (SELECT shift_id FROM applied)
+      AND COALESCE(e.decision, 'applied') = 'applied'
+    GROUP BY e.sale_id
+  ),
+  edit_adj AS MATERIALIZED (
+    SELECT CAST(d.key AS INTEGER) AS variant_id, d.value AS quantity
+    FROM sale_edits e, json_each(e.stock_delta) d
+    WHERE (e.sent_export_id IS NULL OR e.sent_export_id <> '${INLINE_EDIT}')
+      AND e.sale_id NOT IN (SELECT id FROM uncounted)
+      AND e.revision > COALESCE((SELECT k.revision FROM known k WHERE k.sale_id = e.sale_id), 0)
+  ),
   pending AS MATERIALIZED (
-    SELECT json_extract(i.value, '$.variant_id') AS variant_id,
-           SUM(json_extract(i.value, '$.quantity')) AS quantity
-    FROM sales s, json_each(s.data, '$.items') i
-    WHERE s.id IN (SELECT id FROM uncounted)
-      AND json_extract(s.data, '$.status') = 'completed'
+    SELECT variant_id, SUM(quantity) AS quantity FROM (
+      SELECT json_extract(i.value, '$.variant_id') AS variant_id,
+             json_extract(i.value, '$.quantity') AS quantity
+      FROM sales s, json_each(s.data, '$.items') i
+      WHERE s.id IN (SELECT id FROM uncounted)
+        AND json_extract(s.data, '$.status') = 'completed'
+      UNION ALL
+      SELECT variant_id, quantity FROM edit_adj
+    )
     GROUP BY 1
   ),
   sold AS MATERIALIZED (
@@ -746,6 +771,165 @@ export async function openMobileDb(db: SqlDb, peers: () => Advance[] = loadPeers
     );
     return getSale(row.id);
   }
+
+  // ---------- Ediciones de ventas ----------
+
+  interface EditRow {
+    id: string; sale_id: number; worker_id: string; revision: number; edited_at: string; reason: string;
+    note: string | null; previous: string; current: string; stock_delta: string; sent_export_id: string | null;
+    decision: string | null; decision_note: string | null; decided_at: string | null;
+  }
+
+  /** Una fila de `sale_edits`; `saleCreatedAt`/`saleTotal` se calculan con la venta tal como llegó al PC. */
+  const toEditRecord = (row: EditRow, saleCreatedAt: string | undefined, saleTotal: number | undefined): SaleEditRecord => ({
+    id: row.id,
+    saleId: row.sale_id,
+    workerId: row.worker_id,
+    revision: row.revision,
+    editedAt: row.edited_at,
+    reason: row.reason as SaleEditRecord['reason'],
+    ...(row.note ? { note: row.note } : {}),
+    previous: JSON.parse(row.previous) as SaleEditRecord['previous'],
+    current: JSON.parse(row.current) as SaleEditRecord['current'],
+    stockDelta: JSON.parse(row.stock_delta) as Record<string, number>,
+    ...(saleCreatedAt ? { saleCreatedAt } : {}),
+    ...(saleTotal !== undefined ? { saleTotal } : {}),
+    sentExportId: row.sent_export_id,
+    ...(row.decision ? { decision: row.decision as SaleEditRecord['decision'] } : {}),
+    ...(row.decision_note ? { decisionNote: row.decision_note } : {}),
+    ...(row.decided_at ? { decidedAt: row.decided_at } : {}),
+  });
+
+  /**
+   * Las filas con la fecha y el total de la venta como el PC la conoce: la fecha no cambia nunca y el
+   * total es el de la primera edición posterior al envío (su `previous`), no el de la revisión 0 (la venta
+   * pudo editarse antes de enviarse).
+   */
+  async function withSaleInfo(rows: EditRow[]): Promise<SaleEditRecord[]> {
+    if (rows.length === 0) return [];
+    const ids = [...new Set(rows.map(row => row.sale_id))];
+    const sales = await db.select<{ id: number; created_at: string }[]>(
+      `SELECT id, json_extract(data, '$.created_at') AS created_at FROM sales WHERE id IN (SELECT value FROM json_each($1))`,
+      [JSON.stringify(ids)],
+    );
+    const createdAt = new Map(sales.map(sale => [sale.id, sale.created_at]));
+    const firsts = await db.select<{ sale_id: number; previous: string }[]>(
+      `SELECT e.sale_id, e.previous FROM sale_edits e
+       WHERE e.sale_id IN (SELECT value FROM json_each($1)) AND e.sent_export_id IS NOT '${INLINE_EDIT}'
+         AND e.revision = (SELECT MIN(f.revision) FROM sale_edits f
+                           WHERE f.sale_id = e.sale_id AND f.sent_export_id IS NOT '${INLINE_EDIT}')`,
+      [JSON.stringify(ids)],
+    );
+    const sentTotal = new Map(firsts.map(first => [first.sale_id, (JSON.parse(first.previous) as { total: number }).total]));
+    return rows.map(row => toEditRecord(row, createdAt.get(row.sale_id), sentTotal.get(row.sale_id)));
+  }
+
+  /** Ediciones de ventas ya enviadas que todavía no viajan en ninguna jornada. */
+  async function pendingSaleEdits(): Promise<SaleEditRecord[]> {
+    const rows = await db.select<EditRow[]>(
+      'SELECT * FROM sale_edits WHERE sent_export_id IS NULL ORDER BY edited_at, revision',
+    );
+    return withSaleInfo(rows);
+  }
+
+  /** Ediciones (con su decisión) de esas ventas, de la más nueva a la más vieja. */
+  async function listSaleEdits(saleIds: number[]): Promise<SaleEditRecord[]> {
+    if (saleIds.length === 0) return [];
+    const rows = await db.select<EditRow[]>(
+      'SELECT * FROM sale_edits WHERE sale_id IN (SELECT value FROM json_each($1)) ORDER BY sale_id, revision DESC',
+      [JSON.stringify(saleIds)],
+    );
+    return withSaleInfo(rows);
+  }
+
+  const editSale = (id: number, input: EditSaleInput, workerId: string, now: Date = new Date()) =>
+    writable(() => editSaleNow(id, input, workerId, now));
+
+  /**
+   * Edita una venta propia. Sin enviar: se cambia en el sitio y la edición viaja dentro de la venta (bloque
+   * `edit`, `previous` = revisión 0). Ya enviada: se guarda la venta completa nueva en `sale_edits`, que
+   * viaja en `saleEdits[]` de la jornada del día; el stock se ajusta por Δ (ver `PRODUCTS_WITH_STOCK`).
+   */
+  async function editSaleNow(id: number, input: EditSaleInput, workerId: string, now: Date): Promise<SaleDetail> {
+    const sale = await getSale(id);
+    const blocked = blockedReason(sale);
+    if (blocked) throw new Error(blocked);
+    const sent = await wasSent(id);
+    const editedAt = now.toISOString();
+    if (sent) {
+      const pending = await db.select<{ edited_at: string }[]>('SELECT edited_at FROM sale_edits WHERE sent_export_id IS NULL');
+      const day = bogotaDate(now);
+      if (pending.filter(row => bogotaDate(row.edited_at) === day).length >= MAX_EDITS_PER_WORKDAY) {
+        throw new Error(`Máximo ${MAX_EDITS_PER_WORKDAY} ediciones por jornada; envía la jornada para seguir.`);
+      }
+    }
+
+    const products = await listProducts();
+    const barcodeRows = await db.select<{ id: number; barcode: string }[]>('SELECT id, barcode FROM products');
+    const barcodes: Record<number, string> = Object.fromEntries(barcodeRows.map(row => [row.id, row.barcode]));
+    const variantOf = new Map(barcodeRows.map(row => [row.barcode, row.id]));
+    // Devoluciones declaradas no rechazadas: la venta no puede bajar de lo devuelto.
+    const returned = new Map<number, number>();
+    for (const report of await listReturnsForSales([id])) {
+      if (report.validationStatus === 'rejected') continue;
+      for (const item of report.items) {
+        const variant = item.productId ? variantOf.get(item.productId) : undefined;
+        if (variant !== undefined) returned.set(variant, (returned.get(variant) ?? 0) + item.quantity);
+      }
+    }
+
+    const { next, delta } = buildEditedSale(sale, input, products, { returned, newCreditId: newIdempotencyKey });
+    const before = snapshotOf(sale, barcodes);
+    const after = snapshotOf(next, barcodes);
+    if (JSON.stringify(before) === JSON.stringify(after)) throw new Error('No hay cambios que guardar.');
+
+    const revision = (sale.revision ?? 0) + 1;
+    const editId = newIdempotencyKey();
+    const note = input.note?.trim() || undefined;
+    const original = sale.original ?? before;
+    const saved: SaleDetail = {
+      ...next,
+      revision,
+      original,
+      edited_at: editedAt,
+      // Sin enviar, el PC recibe este bloque con la venta; ya enviada, viaja en `saleEdits`.
+      ...(sent ? {} : { edit: { id: editId, revision, edited_at: editedAt, reason: input.reason, ...(note ? { note } : {}), previous: original } }),
+    };
+    if (sent) delete saved.edit;
+    // Primero la edición y luego la venta: si algo falla en medio, repetir la edición no duplica nada
+    // (la fila lleva un id nuevo, pero la venta aún tiene la revisión anterior y el cálculo se rehace).
+    await db.execute(
+      `INSERT INTO sale_edits (id, sale_id, worker_id, revision, edited_at, reason, note, previous, current, stock_delta, sent_export_id)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+      [editId, id, workerId, revision, editedAt, input.reason, note ?? null, JSON.stringify(before),
+        JSON.stringify({ sale: exportBody(next, barcodes), credit: exportCredit(next) }), JSON.stringify(delta),
+        sent ? null : INLINE_EDIT],
+    );
+    await db.execute('UPDATE sales SET data = $1 WHERE id = $2', [JSON.stringify(saved), id]);
+    return getSale(id);
+  }
+
+  /**
+   * Guarda lo que decidió el PC sobre las ediciones (`saleEditDecisions`). Idempotente: repetir la misma
+   * decisión no cambia nada y una más vieja que la guardada no la pisa. Devuelve cuántas cambiaron.
+   */
+  const applySaleEditDecisions = (list: SaleEditDecision[]) => writable(async () => {
+    let changed = 0;
+    for (const item of list) {
+      const [row] = await db.select<{ decision: string | null; decided_at: string | null }[]>(
+        'SELECT decision, decided_at FROM sale_edits WHERE id = $1', [item.editId],
+      );
+      if (!row) continue;
+      if (row.decided_at && Date.parse(row.decided_at) > Date.parse(item.at)) continue;
+      if (row.decision === item.status && row.decided_at === item.at) continue;
+      await db.execute(
+        'UPDATE sale_edits SET decision = $1, decision_note = $2, decided_at = $3 WHERE id = $4',
+        [item.status, item.note ?? null, item.at, item.editId],
+      );
+      changed += 1;
+    }
+    return changed;
+  });
 
   const voidSale = (id: number, dto: VoidSaleDto) => writable(() => voidSaleNow(id, dto));
 
@@ -1191,6 +1375,7 @@ export async function openMobileDb(db: SqlDb, peers: () => Advance[] = loadPeers
     );
     const returnReports = await pendingReturnReports();
     const deliveryResults = await pendingDeliveryResults();
+    const saleEdits = await pendingSaleEdits();
     const workdays = buildMobileWorkdays({
       worker,
       sales: sales.map(sale => ({ sale, barcodes })),
@@ -1201,8 +1386,12 @@ export async function openMobileDb(db: SqlDb, peers: () => Advance[] = loadPeers
       catalogSnapshotId: await latestSnapshotId(),
       returnReports,
       deliveryResults,
+      saleEdits,
     });
     if (workdays.length === 0) throw new Error('No hay ventas ni visitas nuevas para enviar.');
+    if (workdays.some(workday => (workday.saleEdits?.length ?? 0) > MAX_EDITS_PER_WORKDAY)) {
+      throw new Error(`Hay más de ${MAX_EDITS_PER_WORKDAY} ediciones de ventas en un mismo día.`);
+    }
 
     const sentSales: Record<number, string> = {};
     // El id de cada venta exportada es `sale-<jornada>-<id local>`: se recorre
@@ -1223,6 +1412,15 @@ export async function openMobileDb(db: SqlDb, peers: () => Advance[] = loadPeers
         await db.execute(
           'UPDATE return_reports SET sent_export_id = $1 WHERE id = $2 AND sent_export_id IS NULL',
           [workday.export_id, report.id],
+        );
+      }
+    }
+    // Cada edición de una venta ya enviada queda ligada a la jornada que la lleva.
+    for (const workday of workdays) {
+      for (const edit of workday.saleEdits ?? []) {
+        await db.execute(
+          'UPDATE sale_edits SET sent_export_id = $1 WHERE id = $2 AND sent_export_id IS NULL',
+          [workday.export_id, edit.id],
         );
       }
     }
@@ -1535,6 +1733,7 @@ export async function openMobileDb(db: SqlDb, peers: () => Advance[] = loadPeers
     listStores, saveStore, listReports, countReports, saveReports,
     listReturnReports, pendingReturnReports, saveReturnReport, deleteReturnReport, salesByDayStore,
     listSalesForReturn, listReturnsForSales, applyReturnValidations,
+    editSale, listSaleEdits, pendingSaleEdits, applySaleEditDecisions,
     getAgenda, saveAgenda, listTaskDone, setTaskDone, listDeliveryResults, pendingDeliveryResults, saveDeliveryResult,
   };
 }
