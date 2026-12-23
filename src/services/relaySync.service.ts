@@ -27,7 +27,7 @@ import {
 import {
   clearRelayState, loadRelayState, patchRelayState, relayActive, relayErrorText, type RelayState, type Transport,
 } from '../utils/relayState';
-import { contentKey, loadSyncState, patchSyncState } from '../utils/driveSync';
+import { contentKey, isStaleSnapshot, loadSyncState, patchSyncState, recordSnapshotSeq, snapshotSeqOf } from '../utils/driveSync';
 import { applyInventory, claimWorkerId, currentSnapshotId, getWorkdayExport, saveAgenda, unconfirmedWorkdays, workerSwitchBlocker } from './mobileApp.service';
 
 // ---------- Ajustes de ejecución (las pruebas cambian `fetch` y el reloj) ----------
@@ -323,10 +323,10 @@ async function applyItem(item: { kind: string; export_id: string; body: string; 
   const workerId = getWorkerProfile().id;
   switch (item.kind) {
     case 'agenda': {
-      const { agenda } = parseAgenda(item.body);
+      const { agenda, skipped, trimmed } = parseAgenda(item.body);
       // Una agenda de otro trabajador no se aplica a este celular.
       if (agenda.workerId !== workerId) return 'ignored';
-      await saveAgenda(agenda, colombiaDay(runtime.now()));
+      await saveAgenda(agenda, colombiaDay(runtime.now()), { skipped, trimmed });
       saveAgendaStatus(null);
       return 'applied';
     }
@@ -342,10 +342,14 @@ async function applyItem(item: { kind: string; export_id: string; body: string; 
       const raw: unknown = JSON.parse(item.body);
       const snapshotId = (raw as { snapshot_id?: unknown } | null)?.snapshot_id;
       const key = contentKey(item.export_id, item.body);
+      // H-08: el PC numera los inventarios; uno menor o igual al ya aplicado (por el relé o por Drive) no pisa al nuevo.
+      const seq = snapshotSeqOf(raw);
+      if (isStaleSnapshot(seq, loadSyncState().lastSnapshotSeq) && await currentSnapshotId() !== undefined) return 'ignored';
       const same = key === loadSyncState().lastInventoryKey
         && (typeof snapshotId !== 'string' || snapshotId === await currentSnapshotId());
       if (same) return 'ignored';
       const { generatedOn, received, updated } = await applyInventory(raw);
+      recordSnapshotSeq('relay', raw);
       patchSyncState({
         lastInventoryName: item.export_id, lastInventoryKey: key, lastInventoryAppliedAt: new Date(runtime.now()).toISOString(),
         lastInventoryGeneratedOn: generatedOn ?? null, lastInventoryProducts: received ?? updated ?? null, lastDownloadAt: new Date(runtime.now()).toISOString(), lastDownloadError: null,

@@ -275,10 +275,43 @@ export interface SyncState {
   lastDownloadError: string | null;
   /** Jornadas sin confirmar que el PC apartó, con su motivo. */
   rejections: PcRejection[];
+  /** Cuántas veces el PC rechazó cada jornada sin confirmar (por `export_id`); pasado el límite ya no se reenvía (H-11). */
+  rejectionTimes?: Record<string, number>;
   /** El PC tiene vendedores, pero ninguno con el ID de este celular: no llegan sus tiendas. */
   notOnPc: boolean;
   /** Última revisión de la carpeta sin errores. */
   lastSyncOkAt?: string | null;
+  /** Mayor `snapshot_seq` de inventario aplicado, por cualquier camino (H-08). Un inventario con uno menor o igual no se aplica. */
+  lastSnapshotSeq?: number | null;
+  /** Lo mismo por canal, solo informativo. */
+  lastSnapshotSeqDrive?: number | null;
+  lastSnapshotSeqRelay?: number | null;
+  /** `generated_at` del último inventario aplicado que lo traía. */
+  lastInventoryGeneratedAt?: string | null;
+}
+
+/** `snapshot_seq` del inventario (monotónico, lo pone el PC); null si el PC es viejo o el valor no sirve. */
+export const snapshotSeqOf = (raw: unknown): number | null => {
+  const value = (raw as { snapshot_seq?: unknown } | null)?.snapshot_seq;
+  return typeof value === 'number' && Number.isSafeInteger(value) && value > 0 ? value : null;
+};
+
+/** ¿Este inventario es más viejo (o el mismo) que el último aplicado? Sin el campo (PC viejo) nunca lo es. */
+export const isStaleSnapshot = (seq: number | null, lastApplied: number | null | undefined): boolean =>
+  seq !== null && typeof lastApplied === 'number' && Number.isFinite(lastApplied) && seq <= lastApplied;
+
+/** Recuerda el mayor `snapshot_seq` aplicado (global y del canal). Nunca baja. */
+export function recordSnapshotSeq(channel: 'drive' | 'relay', raw: unknown): void {
+  const seq = snapshotSeqOf(raw);
+  if (seq === null) return;
+  const state = loadSyncState();
+  const channelKey = channel === 'drive' ? 'lastSnapshotSeqDrive' : 'lastSnapshotSeqRelay';
+  const generatedAt = (raw as { generated_at?: unknown } | null)?.generated_at;
+  patchSyncState({
+    lastSnapshotSeq: Math.max(state.lastSnapshotSeq ?? 0, seq),
+    [channelKey]: Math.max(state[channelKey] ?? 0, seq),
+    ...(typeof generatedAt === 'string' ? { lastInventoryGeneratedAt: generatedAt.slice(0, 40) } : {}),
+  });
 }
 
 const EMPTY: SyncState = {
@@ -385,6 +418,8 @@ export interface PullDeps {
   lastInventoryKey?(): string | null;
   /** Nombre del último inventario aplicado: uno anterior no lo pisa. */
   lastInventoryName?(): string | null;
+  /** Mayor `snapshot_seq` ya aplicado (de Drive o del relé): uno menor o igual no se aplica (H-08). */
+  lastSnapshotSeq?(): number | null;
   currentSnapshotId(): Promise<string | undefined>;
   applyInventory(raw: unknown): Promise<{ generatedOn: string; updated: number; received?: number }>;
   /** Recibe el texto de un Configuracion_*.json; lo valida y lo guarda solo si es de este vendedor (devuelve true). */
@@ -402,6 +437,8 @@ export interface PullResult {
   inventoryName?: string;
   inventoryKey?: string;
   generatedOn?: string;
+  /** `snapshot_seq` del inventario aplicado (solo si el PC lo envía). */
+  snapshotSeq?: number;
   /** Productos que traía el inventario aplicado (0 = llegó vacío). */
   inventoryProducts?: number;
   setup: 'applied' | 'missing' | 'error';
@@ -457,11 +494,16 @@ export async function pullFromFolder(folder: SyncFolder, deps: PullDeps): Promis
         const last = inventoryStamp(deps.lastInventoryName?.());
         const older = stamp !== null && last !== null && stamp < last
           && await deps.currentSnapshotId() !== undefined;
-        if (older || (sameFile && sameSnapshot)) {
+        // El PC numera cada inventario (`snapshot_seq`, monotónico): uno menor o igual al ya aplicado, por Drive o por el
+        // relé, no pisa al nuevo. Sin el campo (PC viejo) solo valen los guardias de arriba. Con la base vacía sí se aplica.
+        const seq = snapshotSeqOf(raw);
+        const staleSeq = isStaleSnapshot(seq, deps.lastSnapshotSeq?.()) && await deps.currentSnapshotId() !== undefined;
+        if (older || staleSeq || (sameFile && sameSnapshot)) {
           result.inventory = 'unchanged';
         } else {
           const applied = await deps.applyInventory(raw);
           result.generatedOn = applied.generatedOn;
+          if (seq !== null) result.snapshotSeq = seq;
           result.inventoryProducts = applied.received ?? applied.updated;
           result.inventory = 'applied';
         }

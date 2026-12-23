@@ -14,7 +14,8 @@ import {
   buildAgendaView, countEntries, dayName, itemsOfDay, makeProgress, taskMark, visitMark, weekdayNumber,
   type Agenda, type AgendaItem, type AgendaProgress,
 } from '../../utils/agenda';
-import { loadAgendaStatus } from '../../utils/agendaStatus';
+import { agendaQualityText, loadAgendaQuality, loadAgendaStatus } from '../../utils/agendaStatus';
+import { loadRejectedDeliveries, type DeliveryResultState } from '../../utils/deliveryStates';
 import type { DeliveryResultRecord } from '../../utils/deliveryResults';
 import { addDays, dayNumber, weekDays, weekStart, weekdayLabel } from '../../utils/weekReport';
 import { DeliveryActions } from './DeliveryActions';
@@ -25,6 +26,8 @@ export interface AgendaData {
   firstDay: string;
   progress: AgendaProgress;
   deliveries: DeliveryResultRecord[];
+  /** Entregas que el PC no pudo guardar, por id de resultado (H-05). */
+  pcStates?: Record<string, DeliveryResultState>;
 }
 
 async function loadAgendaData(workerId: string, today: string): Promise<AgendaData | null> {
@@ -45,7 +48,7 @@ async function loadAgendaData(workerId: string, today: string): Promise<AgendaDa
   }
   const taskMarks = new Set(tasks.map(task => taskMark(task.entry_id, task.day)));
   return {
-    agenda: stored.agenda, firstDay: stored.firstDay, deliveries,
+    agenda: stored.agenda, firstDay: stored.firstDay, deliveries, pcStates: loadRejectedDeliveries(),
     progress: makeProgress({ visitMarks, taskMarks, deliveries }),
   };
 }
@@ -58,9 +61,9 @@ function titleOf(item: AgendaItem, stores: RouteStore[]): string {
   return entry.storeName ?? store?.name ?? (entry.kind === 'delivery' ? 'Entrega' : 'Tienda');
 }
 
-function ItemRow({ item, today, stores, role, workerId, deliveries, onTask }: {
+function ItemRow({ item, today, stores, role, workerId, deliveries, pcStates, onTask }: {
   item: AgendaItem; today: string; stores: RouteStore[]; role: Agenda['role']; workerId: string;
-  deliveries: DeliveryResultRecord[]; onTask: (item: AgendaItem) => void;
+  deliveries: DeliveryResultRecord[]; pcStates?: Record<string, DeliveryResultState>; onTask: (item: AgendaItem) => void;
 }) {
   const { entry } = item;
   const store = entry.storeId ? stores.find(candidate => candidate.id === entry.storeId) : undefined;
@@ -75,7 +78,7 @@ function ItemRow({ item, today, stores, role, workerId, deliveries, onTask }: {
         <span className="agenda-item__main"><strong>{title}</strong>{sub && <small>{sub}</small>}</span>
         {entry.amountDue !== undefined && entry.amountDue > 0 && <AmountDue cents={entry.amountDue} />}
         {role === 'deliverer'
-          ? <DeliveryActions item={item} workerId={workerId} results={deliveries} locked={item.day > today} />
+          ? <DeliveryActions item={item} workerId={workerId} results={deliveries} locked={item.day > today} pcStates={pcStates} />
           : <span className={`agenda-badge${item.done ? ' agenda-badge--done' : ''}`}>{item.done ? 'Hecha' : 'Pendiente'}</span>}
       </li>
     );
@@ -129,6 +132,7 @@ export function AgendaSection({ worker, stores }: { worker: { id: string; name: 
   const [error, setError] = useState<string | null>(null);
   const [selected, setSelected] = useState(today);
   const [status] = useState(loadAgendaStatus);
+  const [quality] = useState(loadAgendaQuality);
 
   const load = useCallback(() => {
     void loadAgendaData(worker.id, today)
@@ -156,14 +160,17 @@ export function AgendaSection({ worker, stores }: { worker: { id: string; name: 
     <AgendaBody
       data={data ?? null} today={today} selected={selected} onSelect={setSelected} stores={stores}
       workerId={worker.id} onTask={toggleTask} error={error} statusError={status?.error ?? null}
+      qualityNote={agendaQualityText(quality)}
     />
   );
 }
 
 /** La pantalla ya con sus datos (se puede dibujar sin base de datos). */
-export function AgendaBody({ data, today, selected, onSelect, stores, workerId, onTask, error = null, statusError = null }: {
+export function AgendaBody({ data, today, selected, onSelect, stores, workerId, onTask, error = null, statusError = null, qualityNote = null }: {
   data: AgendaData | null; today: string; selected: string; onSelect: (day: string) => void; stores: RouteStore[];
   workerId: string; onTask: (item: AgendaItem) => void; error?: string | null; statusError?: string | null;
+  /** «N entradas de agenda dañadas omitidas» (H-21). */
+  qualityNote?: string | null;
 }) {
   const view = useMemo(
     () => (data ? buildAgendaView(data.agenda, today, data.progress, data.firstDay) : null),
@@ -175,11 +182,15 @@ export function AgendaBody({ data, today, selected, onSelect, stores, workerId, 
       No se pudo leer la agenda nueva del PC ({status.error}). Se muestra la última que llegó bien.
     </p>
   );
+  const qualityBox = qualityNote && (
+    <p className="informes-note informes-note--warn" role="status">{qualityNote}</p>
+  );
   if (!data || !view) {
     return (
       <div className="informes-stack informes-enter">
         {error && <p className="informes-message informes-message--error" role="alert">{error}</p>}
         {statusNote}
+        {qualityBox}
         <EmptyState className="informes-empty" icon="🗓️" title="Tu oficina aún no te asignó agenda" hint="Cuando la oficina publique tu agenda semanal, aparecerá aquí sola. Mientras tanto, todo lo demás funciona igual." />
       </div>
     );
@@ -189,7 +200,7 @@ export function AgendaBody({ data, today, selected, onSelect, stores, workerId, 
   const days = weekDays(weekStart(today));
   const isToday = selected === today;
   const selectedItems = isToday ? view.today : itemsOfDay(agenda, selected, today, data.progress);
-  const rowProps = { today, stores, role: agenda.role, workerId, deliveries: data.deliveries, onTask };
+  const rowProps = { today, stores, role: agenda.role, workerId, deliveries: data.deliveries, pcStates: data.pcStates, onTask };
   const noun = agenda.role === 'deliverer' ? 'entregas' : 'pendientes';
   const pendingToday = view.today.filter(item => !item.done).length;
   const renderList = (items: AgendaItem[]) => (
@@ -201,7 +212,7 @@ export function AgendaBody({ data, today, selected, onSelect, stores, workerId, 
   return (
     <div className="informes-stack informes-enter">
       {error && <p className="informes-message informes-message--error" role="alert">{error}</p>}
-      {statusNote}
+      {statusNote}{qualityBox}
       <nav className="agenda-days" aria-label="Días de la semana">
         {days.map(day => {
           const count = agenda.weeks[String(weekdayNumber(day))]?.length ?? 0;

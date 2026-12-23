@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { AgendaBody, AgendaSection, type AgendaData } from './AgendaSection';
 import { InformesTabs, parseInformesSection, sectionsForRole } from './InformesTabs';
 import { makeProgress, visitMark, type Agenda } from '../../utils/agenda';
+import { agendaQualityText } from '../../utils/agendaStatus';
 
 const plain = (html: string) => html.replace(/<!-- -->/g, '');
 const store = (id: string, name: string) => ({ id, name, address: 'Calle 1', municipality: 'Cota', coordinates: [4.8, -74.1] as [number, number] });
@@ -33,6 +34,35 @@ const render = (value: AgendaData | null, selected = '2026-12-22') => plain(rend
 ));
 
 describe('Agenda del trabajador', () => {
+  it('H-21: avisa cuántas entradas dañadas se omitieron', () => {
+    const html = plain(renderToString(
+      <MemoryRouter>
+        <AgendaBody data={data('seller')} today="2026-12-22" selected="2026-12-22" onSelect={() => undefined} stores={stores} workerId="w1" onTask={() => undefined} qualityNote={agendaQualityText({ skipped: 3, trimmed: 0 })} />
+      </MemoryRouter>,
+    ));
+    expect(html).toContain('3 entradas de agenda dañadas omitidas');
+    expect(render(data('seller'))).not.toContain('dañadas omitidas');
+  });
+
+  it('H-05: una entrega que el PC rechazó muestra el motivo, no dice «Enviado» y se puede marcar de nuevo', () => {
+    const delivered = {
+      id: 'r-1', workerId: 'w1', saleId: 'sale-1', entryDay: '2026-12-22', status: 'delivered' as const, at: '2026-12-22T15:00:00.000Z', sentExportId: 'exp-1',
+    };
+    const withState = (pcStates?: AgendaData['pcStates']) => plain(renderToString(
+      <MemoryRouter>
+        <AgendaBody data={{ ...data('deliverer'), deliveries: [delivered], pcStates }} today="2026-12-22" selected="2026-12-22" onSelect={() => undefined} stores={stores} workerId="w1" onTask={() => undefined} />
+      </MemoryRouter>,
+    ));
+    const rejected = withState({ 'r-1': { resultId: 'r-1', status: 'rejected', note: 'La venta no existe o está anulada' } });
+    expect(rejected).toContain('El PC no pudo guardar esta entrega: La venta no existe o está anulada');
+    expect(rejected).toContain('Marcar de nuevo');
+    expect(rejected).not.toContain('Enviado a la oficina');
+    // Sin marca (PC viejo o resuelta): igual que hoy.
+    const normal = withState(undefined);
+    expect(normal).toContain('Enviado a la oficina');
+    expect(normal).not.toContain('El PC no pudo');
+  });
+
   it('sin agenda publicada: estado vacío honesto', () => {
     expect(render(null)).toContain('Tu oficina aún no te asignó agenda');
   });
