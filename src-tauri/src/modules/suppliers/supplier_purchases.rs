@@ -5,7 +5,7 @@
 //! usada al recibir listas de compra) y la tabla `debts` (cuentas por pagar).
 //! Todo ocurre en UNA transacción y es idempotente por `idempotency_key`.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use chrono::{DateTime, Duration, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
@@ -28,8 +28,8 @@ use crate::modules::inventory::{
 };
 use crate::modules::suppliers::dto::PaginatedResponse;
 use crate::modules::suppliers::purchase_lists::MAX_QTY;
-use crate::modules::suppliers::receive::weighted_average_cost;
-use crate::types::money::round_to_currency;
+use crate::modules::suppliers::receive::weighted_average_cost_total;
+use crate::types::money::{divide_to_currency, round_to_currency};
 
 const MAX_UNIT_COST: i64 = 100_000_000_000_000;
 const MAX_LINES: usize = 300;
@@ -41,9 +41,16 @@ const MAX_PAGE_SIZE: i64 = 100;
 #[derive(Debug, Clone, Deserialize)]
 pub struct PurchaseLineDto {
     pub variant_id: i32,
+    /// Cantidad EN LA PRESENTACIÓN elegida (3 = tres cajas). Sin `presentation_id`, unidades.
     pub quantity: i32,
-    /// Costo unitario en centésimas; 0 = bonificación (no cambia el costo del producto).
+    /// Costo POR PRESENTACIÓN (el de una caja, si se compra por cajas), en centésimas;
+    /// sin `presentation_id` es el costo por unidad. 0 = bonificación (no cambia el costo
+    /// del producto). El nombre se hereda del contrato anterior.
     pub unit_cost: i64,
+    /// Presentación de compra (caja, media caja…). El servidor lee de la base sus unidades,
+    /// su estado y `for_purchase`: las unidades nunca las manda el cliente.
+    #[serde(default)]
+    pub presentation_id: Option<i32>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -103,11 +110,32 @@ pub struct SupplierPurchaseItem {
     pub variant_id: i32,
     pub product_name: String,
     pub attributes: JsonValue,
+    /// SIEMPRE en unidades (el stock se cuenta en unidades).
     pub quantity: i32,
+    /// Costo por unidad (un solo redondeo de `line_total / quantity`); informativo.
     pub unit_cost: i64,
+    /// Importe exacto de la línea: lo que dice la factura del proveedor.
     pub line_total: i64,
     pub cost_before: i64,
     pub cost_after: i64,
+    /// Aditivo: cómo se compró (vacío en compras por unidad y en las anteriores a 075).
+    #[sqlx(skip)]
+    pub packs: Vec<PurchasePackLine>,
+    /// Aditivo: unidades sueltas de la línea = `quantity − Σ packs × units_each`.
+    #[sqlx(skip)]
+    pub loose_units: i32,
+}
+
+#[derive(Debug, Clone, Serialize, sqlx::FromRow)]
+pub struct PurchasePackLine {
+    #[serde(skip)]
+    pub purchase_item_id: i32,
+    pub presentation_id: i32,
+    pub presentation_name: String,
+    pub packs: i32,
+    pub units_each: i32,
+    pub pack_cost: i64,
+    pub line_total: i64,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -133,7 +161,54 @@ pub struct PurchaseVariantOption {
     pub barcode: Option<String>,
     pub stock: i32,
     pub cost: i64,
+    /// Aditivo: presentaciones activas con `for_purchase` (vacío si no tiene).
+    #[sqlx(skip)]
+    pub packs: Vec<PackOption>,
 }
+
+/// Presentación en la que se puede comprar una variante.
+#[derive(Debug, Clone, Serialize, sqlx::FromRow)]
+pub struct PackOption {
+    #[serde(skip)]
+    pub variant_id: i32,
+    pub presentation_id: i32,
+    pub name: String,
+    pub kind: String,
+    pub units: i32,
+}
+
+/// Presentación en el catálogo de un proveedor, con el último costo de caja que pagó.
+#[derive(Debug, Clone, Serialize)]
+pub struct CatalogPack {
+    pub presentation_id: i32,
+    pub name: String,
+    pub kind: String,
+    pub units: i32,
+    /// Último costo por presentación de ESTE proveedor (compras confirmadas); `None` si
+    /// nunca la compró: la pantalla propone `cost × units`.
+    pub last_pack_cost: Option<i64>,
+}
+
+/// Producto vinculado a un proveedor, listo para la rejilla «Entrada por proveedor».
+#[derive(Debug, Clone, Serialize, sqlx::FromRow)]
+pub struct CatalogRow {
+    pub variant_id: i32,
+    pub product_name: String,
+    pub attributes: JsonValue,
+    pub sku: Option<String>,
+    pub barcode: Option<String>,
+    pub stock: i32,
+    pub stock_min: i32,
+    pub cost: i64,
+    pub last_cost: Option<i64>,
+    pub supplier_sku: Option<String>,
+    pub is_preferred: bool,
+    #[sqlx(skip)]
+    pub packs: Vec<CatalogPack>,
+}
+
+/// Tope de filas del catálogo; más allá se busca por texto.
+const CATALOG_LIMIT: i64 = 500;
 
 const PURCHASE_COLS: &str = "p.id, p.supplier_id, s.name AS supplier_name, p.invoice_number,
     p.purchased_on, p.payment_status, p.due_on, p.total, p.notes, p.status, p.debt_id,
@@ -177,7 +252,10 @@ fn validate_cost(cost: i64, decimals: u8) -> Result<(), AppError> {
     Ok(())
 }
 
-/// Valida las líneas y devuelve el total. Cantidades > 0, costos >= 0, sin productos repetidos.
+/// Valida las líneas y devuelve el total EXACTO (Σ cantidad × costo en la presentación
+/// elegida). Cantidades > 0, costos >= 0 y sin repetidos por (variante, presentación).
+/// Que la suma de unidades de un producto quepa en 1..=MAX_QTY se comprueba al resolver
+/// las presentaciones, porque las unidades se leen de la base.
 pub fn validate_lines(lines: &[PurchaseLineDto], decimals: u8) -> Result<i64, AppError> {
     if lines.is_empty() {
         return Err(AppError::validation(
@@ -192,10 +270,12 @@ pub fn validate_lines(lines: &[PurchaseLineDto], decimals: u8) -> Result<i64, Ap
     let mut seen = HashSet::new();
     let mut total: i64 = 0;
     for line in lines {
-        if !seen.insert(line.variant_id) {
-            return Err(AppError::validation(
-                "Un producto aparece repetido: junta sus cantidades en una sola línea",
-            ));
+        if !seen.insert((line.variant_id, line.presentation_id)) {
+            return Err(AppError::validation(if line.presentation_id.is_some() {
+                "Una presentación aparece repetida: junta sus cantidades en una sola línea"
+            } else {
+                "Un producto aparece repetido: junta sus cantidades en una sola línea"
+            }));
         }
         if !(1..=MAX_QTY).contains(&line.quantity) {
             return Err(AppError::validation(&format!(
@@ -209,6 +289,36 @@ pub fn validate_lines(lines: &[PurchaseLineDto], decimals: u8) -> Result<i64, Ap
             .ok_or_else(overflow)?;
     }
     Ok(total)
+}
+
+/// Línea ya resuelta contra la base: presentación verificada y unidades calculadas.
+#[derive(Debug, Clone)]
+struct ResolvedLine {
+    quantity: i32,
+    unit_cost: i64,
+    /// Unidades que aporta la línea (`quantity × units_each`).
+    units: i64,
+    /// `quantity × unit_cost`, exacto.
+    total: i64,
+    pack: Option<ResolvedPack>,
+}
+
+#[derive(Debug, Clone)]
+struct ResolvedPack {
+    presentation_id: i32,
+    name: String,
+    units_each: i32,
+}
+
+/// Unidades y total de todas las líneas de UNA variante; `None` si se desborda.
+fn group_totals(lines: &[ResolvedLine]) -> Option<(i64, i64)> {
+    let mut units: i64 = 0;
+    let mut total: i64 = 0;
+    for line in lines {
+        units = units.checked_add(line.units)?;
+        total = total.checked_add(line.total)?;
+    }
+    Some((units, total))
 }
 
 fn purchase_event(
@@ -250,7 +360,7 @@ async fn fetch_items(
     pool: &PgPool,
     purchase_id: i32,
 ) -> Result<Vec<SupplierPurchaseItem>, AppError> {
-    sqlx::query_as::<_, SupplierPurchaseItem>(
+    let mut items = sqlx::query_as::<_, SupplierPurchaseItem>(
         "SELECT i.id, i.variant_id, i.product_name, v.attributes, i.quantity, i.unit_cost,
                 i.line_total, i.cost_before, i.cost_after
          FROM supplier_purchase_items i
@@ -260,7 +370,32 @@ async fn fetch_items(
     .bind(purchase_id)
     .fetch_all(pool)
     .await
-    .map_err(AppError::from)
+    .map_err(AppError::from)?;
+    let ids: Vec<i32> = items.iter().map(|item| item.id).collect();
+    let packs = sqlx::query_as::<_, PurchasePackLine>(
+        "SELECT purchase_item_id, presentation_id, presentation_name, packs, units_each,
+                pack_cost, line_total
+         FROM supplier_purchase_item_packs
+         WHERE purchase_item_id = ANY($1) ORDER BY id",
+    )
+    .bind(&ids)
+    .fetch_all(pool)
+    .await
+    .map_err(AppError::from)?;
+    let mut by_item: HashMap<i32, Vec<PurchasePackLine>> = HashMap::new();
+    for pack in packs {
+        by_item.entry(pack.purchase_item_id).or_default().push(pack);
+    }
+    for item in &mut items {
+        item.packs = by_item.remove(&item.id).unwrap_or_default();
+        let in_packs: i64 = item
+            .packs
+            .iter()
+            .map(|pack| i64::from(pack.packs) * i64::from(pack.units_each))
+            .sum();
+        item.loose_units = i32::try_from(i64::from(item.quantity) - in_packs).unwrap_or(0);
+    }
+    Ok(items)
 }
 
 pub async fn get_supplier_purchase(
@@ -340,7 +475,7 @@ pub async fn search_purchase_variants(
         .replace('%', "\\%")
         .replace('_', "\\_");
     let pattern = format!("%{escaped}%");
-    sqlx::query_as::<_, PurchaseVariantOption>(
+    let mut options = sqlx::query_as::<_, PurchaseVariantOption>(
         "SELECT v.id AS variant_id, p.name AS product_name, v.attributes, v.sku, v.barcode,
                 v.stock, v.cost
          FROM product_variants v JOIN products p ON p.id = v.product_id
@@ -354,7 +489,102 @@ pub async fn search_purchase_variants(
     .bind(limit)
     .fetch_all(pool)
     .await
-    .map_err(AppError::from)
+    .map_err(AppError::from)?;
+    let ids: Vec<i32> = options.iter().map(|option| option.variant_id).collect();
+    let mut packs = purchase_packs_for(pool, &ids).await?;
+    for option in &mut options {
+        option.packs = packs.remove(&option.variant_id).unwrap_or_default();
+    }
+    Ok(options)
+}
+
+/// Presentaciones en las que hoy se puede comprar cada variante (activas y `for_purchase`),
+/// en UNA consulta. De menor a mayor cantidad de unidades.
+async fn purchase_packs_for(
+    pool: &PgPool,
+    variant_ids: &[i32],
+) -> Result<HashMap<i32, Vec<PackOption>>, AppError> {
+    let mut map: HashMap<i32, Vec<PackOption>> = HashMap::new();
+    if variant_ids.is_empty() {
+        return Ok(map);
+    }
+    let rows = sqlx::query_as::<_, PackOption>(
+        "SELECT variant_id, id AS presentation_id, name, kind, units
+         FROM product_presentations
+         WHERE variant_id = ANY($1) AND is_active AND for_purchase
+         ORDER BY variant_id, units DESC, id",
+    )
+    .bind(variant_ids)
+    .fetch_all(pool)
+    .await
+    .map_err(AppError::from)?;
+    for row in rows {
+        map.entry(row.variant_id).or_default().push(row);
+    }
+    Ok(map)
+}
+
+/// Catálogo de un proveedor para «Entrada por proveedor»: sus productos vinculados y
+/// activos con stock, costos y presentaciones de compra. Solo lectura, sin N+1.
+pub async fn list_supplier_purchase_catalog(
+    pool: &PgPool,
+    supplier_id: i32,
+) -> Result<Vec<CatalogRow>, AppError> {
+    let exists: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM suppliers WHERE id = $1)")
+        .bind(supplier_id)
+        .fetch_one(pool)
+        .await
+        .map_err(AppError::from)?;
+    if !exists {
+        return Err(AppError::not_found("Proveedor no encontrado"));
+    }
+    let mut rows = sqlx::query_as::<_, CatalogRow>(
+        "SELECT v.id AS variant_id, p.name AS product_name, v.attributes, v.sku, v.barcode,
+                v.stock, v.stock_min, v.cost, sv.last_cost, sv.supplier_sku, sv.is_preferred
+         FROM supplier_variants sv
+         JOIN product_variants v ON v.id = sv.variant_id
+         JOIN products p ON p.id = v.product_id
+         WHERE sv.supplier_id = $1 AND v.is_active AND p.is_active
+         ORDER BY sv.is_preferred DESC, lower(p.name), v.id
+         LIMIT $2",
+    )
+    .bind(supplier_id)
+    .bind(CATALOG_LIMIT)
+    .fetch_all(pool)
+    .await
+    .map_err(AppError::from)?;
+    let ids: Vec<i32> = rows.iter().map(|row| row.variant_id).collect();
+    let mut packs = purchase_packs_for(pool, &ids).await?;
+    // Último costo por presentación que ESTE proveedor facturó (compras confirmadas).
+    let last_costs: Vec<(i32, i64)> = sqlx::query_as(
+        "SELECT DISTINCT ON (k.presentation_id) k.presentation_id, k.pack_cost
+         FROM supplier_purchase_item_packs k
+         JOIN supplier_purchase_items i ON i.id = k.purchase_item_id
+         JOIN supplier_purchases sp ON sp.id = i.purchase_id
+         WHERE sp.supplier_id = $1 AND sp.status = 'confirmed' AND i.variant_id = ANY($2)
+         ORDER BY k.presentation_id, sp.purchased_on DESC, sp.id DESC",
+    )
+    .bind(supplier_id)
+    .bind(&ids)
+    .fetch_all(pool)
+    .await
+    .map_err(AppError::from)?;
+    let last_costs: HashMap<i32, i64> = last_costs.into_iter().collect();
+    for row in &mut rows {
+        row.packs = packs
+            .remove(&row.variant_id)
+            .unwrap_or_default()
+            .into_iter()
+            .map(|pack| CatalogPack {
+                last_pack_cost: last_costs.get(&pack.presentation_id).copied(),
+                presentation_id: pack.presentation_id,
+                name: pack.name,
+                kind: pack.kind,
+                units: pack.units,
+            })
+            .collect();
+    }
+    Ok(rows)
 }
 
 async fn existing_by_key(
@@ -494,22 +724,36 @@ pub async fn create_supplier_purchase(
             .ok_or_else(|| AppError::conflict("La compra ya se está registrando"));
     };
 
+    // Orden fijo de bloqueo (variante, presentación): evita interbloqueos entre compras.
     let mut lines = dto.lines.clone();
-    lines.sort_by_key(|line| line.variant_id); // orden fijo de bloqueo: evita interbloqueos
+    lines.sort_by_key(|line| (line.variant_id, line.presentation_id.unwrap_or(0)));
     let note = match &invoice {
         Some(number) => format!("Compra #{purchase_id} a {supplier_name} (factura {number})"),
         None => format!("Compra #{purchase_id} a {supplier_name}"),
     };
     let mut units: i64 = 0;
+    let mut products = 0usize;
     let mut cost_changes = 0usize;
+    let mut grand_total: i64 = 0;
 
-    for line in &lines {
+    // Una fila de supplier_purchase_items por variante: las líneas de la misma variante
+    // (unidades + cajas + media caja…) se funden en una sola.
+    let mut start = 0;
+    while start < lines.len() {
+        let variant_id = lines[start].variant_id;
+        let mut end = start;
+        while end < lines.len() && lines[end].variant_id == variant_id {
+            end += 1;
+        }
+        let group = &lines[start..end];
+        start = end;
+
         let info: Option<(String, bool, bool)> = sqlx::query_as(
             "SELECT p.name, v.is_active, p.is_active
              FROM product_variants v JOIN products p ON p.id = v.product_id
              WHERE v.id = $1 FOR UPDATE OF v",
         )
-        .bind(line.variant_id)
+        .bind(variant_id)
         .fetch_optional(&mut *tx)
         .await
         .map_err(AppError::from)?;
@@ -524,12 +768,72 @@ pub async fn create_supplier_purchase(
             )));
         }
 
+        // Presentaciones: se leen de la base con la variante ya bloqueada. El cliente
+        // nunca manda unidades; solo cuántas presentaciones y a qué costo cada una.
+        let mut resolved: Vec<ResolvedLine> = Vec::with_capacity(group.len());
+        for line in group {
+            let pack = match line.presentation_id {
+                None => None,
+                Some(presentation_id) => {
+                    let row: Option<(i32, String, i32, bool, bool)> = sqlx::query_as(
+                        "SELECT variant_id, name, units, is_active, for_purchase
+                         FROM product_presentations WHERE id = $1 FOR SHARE",
+                    )
+                    .bind(presentation_id)
+                    .fetch_optional(&mut *tx)
+                    .await
+                    .map_err(AppError::from)?;
+                    let Some((owner, name, units_each, active, for_purchase)) = row else {
+                        return Err(AppError::validation(&format!(
+                            "Una presentación de «{product_name}» ya no existe. Recarga e inténtalo de nuevo"
+                        )));
+                    };
+                    if owner != variant_id {
+                        return Err(AppError::validation(&format!(
+                            "La presentación «{name}» no pertenece a «{product_name}»"
+                        )));
+                    }
+                    if !active || !for_purchase {
+                        return Err(AppError::validation(&format!(
+                            "La presentación «{name}» de «{product_name}» ya no se compra: elige otra o compra por unidad"
+                        )));
+                    }
+                    Some(ResolvedPack {
+                        presentation_id,
+                        name,
+                        units_each,
+                    })
+                }
+            };
+            let units_each = pack.as_ref().map_or(1, |pack| i64::from(pack.units_each));
+            resolved.push(ResolvedLine {
+                quantity: line.quantity,
+                unit_cost: line.unit_cost,
+                units: i64::from(line.quantity)
+                    .checked_mul(units_each)
+                    .ok_or_else(overflow)?,
+                total: i64::from(line.quantity)
+                    .checked_mul(line.unit_cost)
+                    .ok_or_else(overflow)?,
+                pack,
+            });
+        }
+        let (group_units, group_total) = group_totals(&resolved).ok_or_else(overflow)?;
+        if !(1..=i64::from(MAX_QTY)).contains(&group_units) {
+            return Err(AppError::validation(&format!(
+                "«{product_name}» suma {group_units} unidades: la cantidad por producto debe estar entre 1 y {MAX_QTY}"
+            )));
+        }
+        let group_units_i32 = i32::try_from(group_units).map_err(|_| overflow())?;
+        // Costo unitario informativo: UN solo redondeo del total entre las unidades.
+        let unit_cost = divide_to_currency(group_total, group_units, decimals).ok_or_else(overflow)?;
+
         let variant = inventory_repo::apply_stock_entry(
             &mut tx,
             StockEntryDto {
-                variant_id: line.variant_id,
-                quantity: line.quantity,
-                unit_cost: Some(line.unit_cost),
+                variant_id,
+                quantity: group_units_i32,
+                unit_cost: Some(unit_cost),
                 notes: Some(note.clone()),
                 created_by: actor.clone(),
                 idempotency_key: None,
@@ -544,27 +848,27 @@ pub async fn create_supplier_purchase(
             "UPDATE inventory_movements SET purchase_id = $2
              WHERE id = (SELECT MAX(id) FROM inventory_movements WHERE variant_id = $1)",
         )
-        .bind(line.variant_id)
+        .bind(variant_id)
         .bind(purchase_id)
         .execute(&mut *tx)
         .await
         .map_err(AppError::from)?;
 
-        // Regla de costo: promedio ponderado (la misma de recibir una lista de compras).
-        // Costo 0 = bonificación: el stock entra y el costo no cambia.
+        // Regla de costo: promedio ponderado sobre el TOTAL de la línea (un solo redondeo).
+        // Total 0 = bonificación: el stock entra y el costo no cambia.
         let cost_before = variant.cost;
         let mut cost_after = cost_before;
-        if line.unit_cost > 0 {
-            cost_after = weighted_average_cost(
-                variant.stock - line.quantity,
+        if group_total > 0 {
+            cost_after = weighted_average_cost_total(
+                variant.stock - group_units_i32,
                 variant.cost,
-                line.quantity,
-                line.unit_cost,
+                group_units_i32,
+                group_total,
                 decimals,
             )?;
             if cost_after != cost_before {
                 sqlx::query("UPDATE product_variants SET cost = $2 WHERE id = $1")
-                    .bind(line.variant_id)
+                    .bind(variant_id)
                     .bind(cost_after)
                     .execute(&mut *tx)
                     .await
@@ -579,34 +883,60 @@ pub async fn create_supplier_purchase(
                  SET last_cost = EXCLUDED.last_cost, last_purchase_at = NOW()",
             )
             .bind(dto.supplier_id)
-            .bind(line.variant_id)
-            .bind(line.unit_cost)
+            .bind(variant_id)
+            .bind(unit_cost)
             .bind(&created_by)
             .execute(&mut *tx)
             .await
             .map_err(AppError::from)?;
         }
 
-        // El desbordamiento ya se descartó en validate_lines.
-        let line_total = i64::from(line.quantity) * line.unit_cost;
-        sqlx::query(
+        let item_id: i32 = sqlx::query_scalar(
             "INSERT INTO supplier_purchase_items
                  (purchase_id, variant_id, product_name, quantity, unit_cost, line_total,
                   cost_before, cost_after)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+             RETURNING id",
         )
         .bind(purchase_id)
-        .bind(line.variant_id)
+        .bind(variant_id)
         .bind(&product_name)
-        .bind(line.quantity)
-        .bind(line.unit_cost)
-        .bind(line_total)
+        .bind(group_units_i32)
+        .bind(unit_cost)
+        .bind(group_total)
         .bind(cost_before)
         .bind(cost_after)
-        .execute(&mut *tx)
+        .fetch_one(&mut *tx)
         .await
         .map_err(AppError::from)?;
-        units += i64::from(line.quantity);
+        for line in &resolved {
+            let Some(pack) = &line.pack else { continue };
+            sqlx::query(
+                "INSERT INTO supplier_purchase_item_packs
+                     (purchase_item_id, presentation_id, presentation_name, packs, units_each,
+                      pack_cost, line_total)
+                 VALUES ($1, $2, $3, $4, $5, $6, $7)",
+            )
+            .bind(item_id)
+            .bind(pack.presentation_id)
+            .bind(&pack.name)
+            .bind(line.quantity)
+            .bind(pack.units_each)
+            .bind(line.unit_cost)
+            .bind(line.total)
+            .execute(&mut *tx)
+            .await
+            .map_err(AppError::from)?;
+        }
+        units += group_units;
+        products += 1;
+        grand_total = grand_total.checked_add(group_total).ok_or_else(overflow)?;
+    }
+    if grand_total != total {
+        // No debería pasar (misma aritmética); si pasara, nada se escribe.
+        return Err(AppError::validation(
+            "El total de la compra no coincide con sus líneas. Recarga e inténtalo de nuevo",
+        ));
     }
 
     if pending {
@@ -648,8 +978,7 @@ pub async fn create_supplier_purchase(
             "supplier_purchase_create",
             purchase_id,
             format!(
-                "Compra #{purchase_id} a {supplier_name}: {} productos, {units} unidades",
-                lines.len()
+                "Compra #{purchase_id} a {supplier_name}: {products} productos, {units} unidades"
             ),
             None,
             json!({
@@ -658,6 +987,7 @@ pub async fn create_supplier_purchase(
                 "total": total,
                 "payment_status": dto.payment_status,
                 "lines": lines.len(),
+                "products": products,
                 "units": units,
                 "cost_changes": cost_changes,
             }),
@@ -848,7 +1178,53 @@ mod tests {
             variant_id,
             quantity,
             unit_cost,
+            presentation_id: None,
         }
+    }
+
+    fn pack_line(variant_id: i32, quantity: i32, unit_cost: i64, presentation_id: i32) -> PurchaseLineDto {
+        PurchaseLineDto {
+            presentation_id: Some(presentation_id),
+            ..line(variant_id, quantity, unit_cost)
+        }
+    }
+
+    #[test]
+    fn repeated_lines_are_rejected_per_variant_and_presentation() {
+        // Mismo producto en unidades y en cajas: permitido (mezcla).
+        assert!(validate_lines(&[line(1, 2, 100), pack_line(1, 3, 1_000_000, 7)], 0).is_ok());
+        // Dos presentaciones distintas del mismo producto: permitido.
+        assert!(validate_lines(&[pack_line(1, 1, 100, 7), pack_line(1, 1, 100, 8)], 0).is_ok());
+        // Misma presentación dos veces o dos líneas «unidad»: rechazado.
+        assert!(validate_lines(&[pack_line(1, 1, 100, 7), pack_line(1, 2, 100, 7)], 0).is_err());
+        assert!(validate_lines(&[line(1, 1, 100), line(1, 2, 100)], 0).is_err());
+    }
+
+    #[test]
+    fn pack_total_is_exact_packs_times_pack_cost() {
+        // 7 cajas a 100.000,00 cada una = 700.000,00 exactos, sin importar las unidades.
+        let total = validate_lines(&[pack_line(1, 7, 10_000_000, 7)], 0).unwrap();
+        assert_eq!(total, 70_000_000);
+    }
+
+    #[test]
+    fn group_totals_sum_units_and_money_and_detect_overflow() {
+        let resolved = |quantity: i32, unit_cost: i64, units_each: i64| ResolvedLine {
+            quantity,
+            unit_cost,
+            units: i64::from(quantity) * units_each,
+            total: i64::from(quantity) * unit_cost,
+            pack: None,
+        };
+        // 13 cajas ×12 + 1 media caja ×6 + 2 sueltas = 164 unidades.
+        let lines = [
+            resolved(13, 1_000_000, 12),
+            resolved(1, 500_000, 6),
+            resolved(2, 90_000, 1),
+        ];
+        assert_eq!(group_totals(&lines), Some((164, 13_000_000 + 500_000 + 180_000)));
+        let huge = [resolved(1, i64::MAX, 1), resolved(1, 1, 1)];
+        assert_eq!(group_totals(&huge), None);
     }
 
     #[test]

@@ -337,3 +337,154 @@ async fn presentation_checkboxes_migration_runs_on_an_empty_presentations_table(
     assert_preserved(&pool, &before).await;
     assert!(rows(&pool, "product_presentations").await.is_empty());
 }
+
+/// Estado justo antes de la compra por presentación (migración 075): 074 ya aplicada.
+const BEFORE_075: i64 = 74;
+
+/// Tablas que 075 no puede tocar y su número de columnas.
+const UNTOUCHED_BY_075: [&str; 6] = [
+    "product_variants",
+    "sale_items",
+    "inventory_movements",
+    "supplier_purchases",
+    "supplier_purchase_items",
+    "product_presentations",
+];
+
+async fn column_counts(pool: &PgPool, tables: &[&str]) -> Vec<i64> {
+    let mut counts = Vec::new();
+    for table in tables {
+        counts.push(
+            sqlx::query_scalar(
+                "SELECT COUNT(*) FROM information_schema.columns WHERE table_name = $1",
+            )
+            .bind(table)
+            .fetch_one(pool)
+            .await
+            .unwrap(),
+        );
+    }
+    counts
+}
+
+#[sqlx::test(migrations = false)]
+async fn purchase_by_presentation_migration_is_additive_and_keeps_every_row(pool: PgPool) {
+    migrate_to(&pool, BEFORE_075).await;
+    seed(&pool).await;
+    exec(
+        &pool,
+        "INSERT INTO product_presentations (variant_id, name, kind, units, barcode, price)
+             SELECT id, 'Caja x12', 'caja', 12, 'CAJA-12', 66000 FROM product_variants
+             WHERE barcode = '7700000000012';
+         INSERT INTO product_presentations (variant_id, name, kind, units, price, for_sale)
+             SELECT id, 'Paquete x4', 'paquete', 4, 22000, FALSE FROM product_variants
+             WHERE barcode = '7700000000012';
+         INSERT INTO suppliers (name) VALUES ('Dulces del Norte');
+         INSERT INTO supplier_purchases
+             (supplier_id, purchased_on, payment_status, total, idempotency_key, status,
+              voided_at, void_reason)
+             SELECT id, '2026-11-01', 'paid', 120000, gen_random_uuid(), 'confirmed', NULL, NULL
+             FROM suppliers WHERE name = 'Dulces del Norte';
+         INSERT INTO supplier_purchases
+             (supplier_id, purchased_on, payment_status, total, idempotency_key, status,
+              voided_at, void_reason)
+             SELECT id, '2026-11-02', 'paid', 50000, gen_random_uuid(), 'voided', NOW(), 'error'
+             FROM suppliers WHERE name = 'Dulces del Norte';
+         INSERT INTO supplier_purchase_items
+             (purchase_id, variant_id, product_name, quantity, unit_cost, line_total,
+              cost_before, cost_after)
+             SELECT p.id, v.id, 'Gomitas', 40, 3000, 120000, 3000, 3000
+             FROM supplier_purchases p, product_variants v
+             WHERE p.status = 'confirmed' AND v.barcode = '7700000000012';
+         INSERT INTO supplier_purchase_items
+             (purchase_id, variant_id, product_name, quantity, unit_cost, line_total,
+              cost_before, cost_after)
+             SELECT p.id, v.id, 'Gomitas', 10, 5000, 50000, 3000, 3000
+             FROM supplier_purchases p, product_variants v
+             WHERE p.status = 'voided' AND v.barcode = '7700000000012';",
+    )
+    .await;
+    let before = snapshot(&pool).await;
+    let tracked = [
+        "product_presentations",
+        "sale_presentation_lines",
+        "suppliers",
+        "supplier_purchases",
+        "supplier_purchase_items",
+    ];
+    let mut tracked_before = Vec::new();
+    for table in tracked {
+        tracked_before.push(rows(&pool, table).await);
+    }
+    let columns_before = column_counts(&pool, &UNTOUCHED_BY_075).await;
+    assert_eq!(tracked_before[0].len(), 2);
+    assert_eq!(tracked_before[3].len(), 2);
+    assert_eq!(tracked_before[4].len(), 2);
+
+    ALL.run(&pool).await.unwrap();
+
+    // Nada de lo que había cambia: ni filas ni valores ni forma de las tablas existentes.
+    assert_preserved(&pool, &before).await;
+    for (table, old_rows) in tracked.iter().zip(&tracked_before) {
+        let new_rows = rows(&pool, table).await;
+        assert_eq!(new_rows, *old_rows, "{table}");
+    }
+    assert_eq!(column_counts(&pool, &UNTOUCHED_BY_075).await, columns_before);
+    // La tabla nueva existe, está vacía (las compras viejas se ven como hoy) y exige datos válidos.
+    assert!(rows(&pool, "supplier_purchase_item_packs").await.is_empty());
+    let applied_075: bool =
+        sqlx::query_scalar("SELECT success FROM _sqlx_migrations WHERE version = 75")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert!(applied_075);
+    let insert = |packs: i32, units_each: i32, pack_cost: i64, line_total: i64| {
+        format!(
+            "INSERT INTO supplier_purchase_item_packs
+                 (purchase_item_id, presentation_id, presentation_name, packs, units_each,
+                  pack_cost, line_total)
+             SELECT i.id, p.id, p.name, {packs}, {units_each}, {pack_cost}, {line_total}
+             FROM supplier_purchase_items i, product_presentations p
+             WHERE i.quantity = 40 AND p.name = 'Caja x12'"
+        )
+    };
+    for refused in [
+        insert(0, 12, 100, 0),
+        insert(1, 1, 100, 100),
+        insert(1, 12, -1, 0),
+        insert(100_001, 12, 100, 100),
+    ] {
+        assert!(sqlx::raw_sql(&refused).execute(&pool).await.is_err(), "{refused}");
+    }
+    exec(&pool, &insert(3, 12, 1_000_000, 3_000_000)).await;
+    // Una misma presentación no puede repetirse en la línea.
+    assert!(sqlx::raw_sql(&insert(1, 12, 1, 1)).execute(&pool).await.is_err());
+    // Sin ON DELETE CASCADE: no se puede borrar una línea ni una presentación con detalle.
+    assert!(
+        sqlx::raw_sql("DELETE FROM supplier_purchase_items WHERE quantity = 40")
+            .execute(&pool)
+            .await
+            .is_err()
+    );
+    assert!(
+        sqlx::raw_sql("DELETE FROM product_presentations WHERE name = 'Caja x12'")
+            .execute(&pool)
+            .await
+            .is_err()
+    );
+    // Reintentar las migraciones no falla ni cambia nada.
+    let packs_after = rows(&pool, "supplier_purchase_item_packs").await;
+    ALL.run(&pool).await.unwrap();
+    assert_eq!(applied(&pool).await, ALL.iter().count() as i64);
+    assert_eq!(rows(&pool, "supplier_purchase_item_packs").await, packs_after);
+}
+
+#[sqlx::test(migrations = false)]
+async fn purchase_by_presentation_migration_runs_on_a_base_without_purchases(pool: PgPool) {
+    migrate_to(&pool, BEFORE_075).await;
+    seed(&pool).await;
+    let before = snapshot(&pool).await;
+    ALL.run(&pool).await.unwrap();
+    assert_preserved(&pool, &before).await;
+    assert!(rows(&pool, "supplier_purchase_item_packs").await.is_empty());
+}

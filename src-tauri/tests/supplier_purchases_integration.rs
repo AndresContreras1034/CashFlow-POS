@@ -56,7 +56,41 @@ fn line(variant_id: i32, quantity: i32, unit_cost: i64) -> PurchaseLineDto {
         variant_id,
         quantity,
         unit_cost,
+        presentation_id: None,
     }
+}
+
+fn pack_line(variant_id: i32, packs: i32, pack_cost: i64, presentation_id: i32) -> PurchaseLineDto {
+    PurchaseLineDto {
+        presentation_id: Some(presentation_id),
+        ..line(variant_id, packs, pack_cost)
+    }
+}
+
+/// Presentación de compra (no se vende: sin código propio).
+async fn presentation(pool: &PgPool, variant_id: i32, name: &str, units: i32) -> i32 {
+    sqlx::query_scalar(
+        "INSERT INTO product_presentations (variant_id, name, kind, units, price, for_sale)
+         VALUES ($1, $2, 'caja', $3, 1000, FALSE) RETURNING id",
+    )
+    .bind(variant_id)
+    .bind(name)
+    .bind(units)
+    .fetch_one(pool)
+    .await
+    .unwrap()
+}
+
+fn pending(mut request: CreateSupplierPurchaseDto) -> CreateSupplierPurchaseDto {
+    request.payment_status = "pending".to_string();
+    request
+}
+
+async fn count(pool: &PgPool, table: &str) -> i64 {
+    sqlx::query_scalar(&format!("SELECT COUNT(*) FROM {table}"))
+        .fetch_one(pool)
+        .await
+        .unwrap()
 }
 
 fn dto(supplier_id: i32, lines: Vec<PurchaseLineDto>) -> CreateSupplierPurchaseDto {
@@ -528,4 +562,509 @@ async fn migration_062_is_additive_and_keeps_existing_data(pool: PgPool) {
             .await
             .unwrap();
     assert!(applied);
+}
+
+// ---------------------------------------------------------------------------
+// Compra por cajas (migración 075): el stock siempre en unidades, dinero exacto.
+// ---------------------------------------------------------------------------
+
+#[sqlx::test(migrations = "./migrations")]
+async fn three_boxes_of_twelve_add_36_units_with_an_exact_total_and_debt(pool: PgPool) {
+    let sup = supplier(&pool, "Dulces del Norte").await;
+    let gomitas = variant(&pool, "Gomitas", 0, 0).await;
+    let caja = presentation(&pool, gomitas, "Caja x12", 12).await;
+
+    // Caja a 10.000,00 (1.000.000 centésimas): 3 cajas = 30.000,00 exactos.
+    let detail = purchases::create_supplier_purchase(
+        &pool,
+        pending(dto(sup, vec![pack_line(gomitas, 3, 1_000_000, caja)])),
+    )
+    .await
+    .unwrap();
+
+    assert_eq!(detail.purchase.total, 3_000_000);
+    assert_eq!(detail.items.len(), 1);
+    let item = &detail.items[0];
+    assert_eq!(item.quantity, 36, "el stock entra en unidades");
+    assert_eq!(item.line_total, 3_000_000);
+    // 1.000.000 / 12 = 83.333,3 → un solo redondeo a 83.300 (moneda sin decimales).
+    assert_eq!(item.unit_cost, 83_300);
+    assert_eq!(item.loose_units, 0);
+    assert_eq!(item.packs.len(), 1);
+    assert_eq!(item.packs[0].packs, 3);
+    assert_eq!(item.packs[0].units_each, 12);
+    assert_eq!(item.packs[0].pack_cost, 1_000_000);
+    assert_eq!(item.packs[0].line_total, 3_000_000);
+    assert_eq!(item.packs[0].presentation_name, "Caja x12");
+
+    assert_eq!(stock_and_cost(&pool, gomitas).await, (36, 83_300));
+    // Un solo movimiento, de 36 unidades, enlazado a la compra.
+    let moves: Vec<(i32, Option<i32>)> = sqlx::query_as(
+        "SELECT quantity, purchase_id FROM inventory_movements WHERE variant_id = $1",
+    )
+    .bind(gomitas)
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(moves, vec![(36, Some(detail.purchase.id))]);
+    // La deuda con el proveedor es exactamente lo que dice la factura.
+    let debt: (i64, String) = sqlx::query_as(
+        "SELECT original_amount, creditor_name FROM debts WHERE id = $1",
+    )
+    .bind(detail.purchase.debt_id.unwrap())
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(debt, (3_000_000, "Dulces del Norte".to_string()));
+    let sum: i64 = sqlx::query_scalar(
+        "SELECT SUM(line_total)::BIGINT FROM supplier_purchase_items WHERE purchase_id = $1",
+    )
+    .bind(detail.purchase.id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(sum, detail.purchase.total);
+    // El vínculo guarda el costo por unidad, no el de la caja.
+    let last: i64 = sqlx::query_scalar(
+        "SELECT last_cost FROM supplier_variants WHERE supplier_id = $1 AND variant_id = $2",
+    )
+    .bind(sup)
+    .bind(gomitas)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(last, 83_300);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn a_presentation_always_has_units_and_the_client_cannot_send_them(pool: PgPool) {
+    let gomitas = variant(&pool, "Gomitas", 0, 0).await;
+    // Caja sin unidades (0, 1 o negativas) es imposible en la base.
+    for units in [0, 1, -3] {
+        let refused = sqlx::query(
+            "INSERT INTO product_presentations (variant_id, name, kind, units, price, for_sale)
+             VALUES ($1, $2, 'caja', $3, 1000, FALSE)",
+        )
+        .bind(gomitas)
+        .bind(format!("Caja {units}"))
+        .bind(units)
+        .execute(&pool)
+        .await;
+        assert!(refused.is_err(), "units={units} debió rechazarse");
+    }
+    let without = sqlx::query(
+        "INSERT INTO product_presentations (variant_id, name, kind, price, for_sale)
+         VALUES ($1, 'Sin unidades', 'caja', 1000, FALSE)",
+    )
+    .bind(gomitas)
+    .execute(&pool)
+    .await;
+    assert!(without.is_err());
+    // Y el DTO de la línea ni siquiera tiene un campo de unidades: el JSON del cliente con
+    // `units` o `units_each` se ignora y manda lo que dice la base.
+    let sup = supplier(&pool, "Dulces").await;
+    let caja = presentation(&pool, gomitas, "Caja x12", 12).await;
+    let line: PurchaseLineDto = serde_json::from_value(serde_json::json!({
+        "variant_id": gomitas, "quantity": 2, "unit_cost": 1_200_000,
+        "presentation_id": caja, "units": 1, "units_each": 999
+    }))
+    .unwrap();
+    let detail = purchases::create_supplier_purchase(&pool, dto(sup, vec![line]))
+        .await
+        .unwrap();
+    assert_eq!(detail.items[0].quantity, 24);
+    assert_eq!(stock_and_cost(&pool, gomitas).await.0, 24);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn cost_per_box_and_cost_per_unit_give_the_same_stock_cost_and_total(pool: PgPool) {
+    let sup = supplier(&pool, "Dulces").await;
+    let by_box = variant(&pool, "Por caja", 0, 0).await;
+    let by_unit = variant(&pool, "Por unidad", 0, 0).await;
+    let caja = presentation(&pool, by_box, "Caja x12", 12).await;
+
+    // 2 cajas a 12.000,00 la caja  ==  24 unidades a 1.000,00 la unidad.
+    let boxes = purchases::create_supplier_purchase(
+        &pool,
+        dto(sup, vec![pack_line(by_box, 2, 1_200_000, caja)]),
+    )
+    .await
+    .unwrap();
+    let units = purchases::create_supplier_purchase(
+        &pool,
+        dto(sup, vec![line(by_unit, 24, 100_000)]),
+    )
+    .await
+    .unwrap();
+    assert_eq!(boxes.purchase.total, units.purchase.total);
+    assert_eq!(boxes.items[0].quantity, units.items[0].quantity);
+    assert_eq!(boxes.items[0].unit_cost, 100_000);
+    assert_eq!(stock_and_cost(&pool, by_box).await, (24, 100_000));
+    assert_eq!(
+        stock_and_cost(&pool, by_box).await,
+        stock_and_cost(&pool, by_unit).await
+    );
+    assert!(units.items[0].packs.is_empty(), "sin presentación no hay detalle de cajas");
+    assert_eq!(units.items[0].loose_units, 24);
+
+    // Caja en cero = bonificación: entra el stock y el costo no cambia.
+    let free = purchases::create_supplier_purchase(
+        &pool,
+        dto(sup, vec![pack_line(by_box, 1, 0, caja)]),
+    )
+    .await
+    .unwrap();
+    assert_eq!(free.purchase.total, 0);
+    assert_eq!(stock_and_cost(&pool, by_box).await, (36, 100_000));
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn units_boxes_and_half_boxes_of_one_variant_merge_into_one_line(pool: PgPool) {
+    let sup = supplier(&pool, "Dulces").await;
+    let gomitas = variant(&pool, "Gomitas", 0, 0).await;
+    let caja = presentation(&pool, gomitas, "Caja x12", 12).await;
+    let media = presentation(&pool, gomitas, "Media caja x6", 6).await;
+
+    // 13 cajas + 1 media caja + 2 sueltas = 13·12 + 6 + 2 = 164 unidades.
+    let lines = vec![
+        line(gomitas, 2, 90_000),
+        pack_line(gomitas, 13, 1_000_000, caja),
+        pack_line(gomitas, 1, 520_000, media),
+    ];
+    let detail = purchases::create_supplier_purchase(&pool, dto(sup, lines))
+        .await
+        .unwrap();
+    let expected_total = 13 * 1_000_000 + 520_000 + 2 * 90_000;
+    assert_eq!(detail.purchase.total, expected_total);
+    assert_eq!(detail.items.len(), 1, "una fila por variante");
+    let item = &detail.items[0];
+    assert_eq!(item.quantity, 164);
+    assert_eq!(item.line_total, expected_total);
+    assert_eq!(item.packs.len(), 2);
+    assert_eq!(item.loose_units, 2);
+    assert_eq!(stock_and_cost(&pool, gomitas).await.0, 164);
+    assert_eq!(movements(&pool, gomitas).await, 1);
+    // Costo = total / unidades con un solo redondeo: 13.700.000 / 164 = 83.536,6 → 83.500.
+    assert_eq!(stock_and_cost(&pool, gomitas).await.1, 83_500);
+    assert_eq!(count(&pool, "supplier_purchase_item_packs").await, 2);
+    // El detalle persistido se lee igual con get_supplier_purchase.
+    let again = purchases::get_supplier_purchase(&pool, detail.purchase.id)
+        .await
+        .unwrap();
+    assert_eq!(again.items[0].packs.len(), 2);
+    assert_eq!(again.items[0].loose_units, 2);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn rounding_happens_once_and_the_debt_stays_exact(pool: PgPool) {
+    let sup = supplier(&pool, "Dulces").await;
+    let gomitas = variant(&pool, "Gomitas", 10, 5_000_000).await;
+    let caja = presentation(&pool, gomitas, "Caja x3", 3).await;
+
+    // 7 cajas ×3 a 100.000,00 (10.000.000 centésimas): 700.000,00 exactos y 21 unidades.
+    let detail = purchases::create_supplier_purchase(
+        &pool,
+        pending(dto(sup, vec![pack_line(gomitas, 7, 10_000_000, caja)])),
+    )
+    .await
+    .unwrap();
+    assert_eq!(detail.purchase.total, 70_000_000);
+    let debt: i64 = sqlx::query_scalar("SELECT original_amount FROM debts WHERE id = $1")
+        .bind(detail.purchase.debt_id.unwrap())
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(debt, 70_000_000);
+    assert_eq!(detail.items[0].line_total, 70_000_000);
+    // Costo unitario de la línea: 70.000.000 / 21 = 3.333.333,3 → 3.333.300.
+    assert_eq!(detail.items[0].unit_cost, 3_333_300);
+    // Promedio sobre el TOTAL: (10 · 5.000.000 + 70.000.000) / 31 = 3.870.967,7 → 3.871.000.
+    assert_eq!(stock_and_cost(&pool, gomitas).await, (31, 3_871_000));
+    assert_eq!(detail.items[0].cost_before, 5_000_000);
+    assert_eq!(detail.items[0].cost_after, 3_871_000);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn voiding_a_box_purchase_reverts_stock_cost_and_debt_by_units(pool: PgPool) {
+    let sup = supplier(&pool, "Dulces").await;
+    let gomitas = variant(&pool, "Gomitas", 6, 90_000).await;
+    let caja = presentation(&pool, gomitas, "Caja x12", 12).await;
+
+    let detail = purchases::create_supplier_purchase(
+        &pool,
+        pending(dto(sup, vec![pack_line(gomitas, 3, 1_200_000, caja)])),
+    )
+    .await
+    .unwrap();
+    assert_eq!(stock_and_cost(&pool, gomitas).await.0, 42);
+    let cost_after = stock_and_cost(&pool, gomitas).await.1;
+    assert_ne!(cost_after, 90_000);
+
+    // Renombrar y cambiar las unidades DESPUÉS de comprar no afecta la factura ni la anulación.
+    sqlx::query("UPDATE product_presentations SET name = 'Renombrada', units = 6 WHERE id = $1")
+        .bind(caja)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let after_edit = purchases::get_supplier_purchase(&pool, detail.purchase.id)
+        .await
+        .unwrap();
+    assert_eq!(after_edit.items[0].packs[0].presentation_name, "Caja x12");
+    assert_eq!(after_edit.items[0].packs[0].units_each, 12);
+
+    let voided = purchases::void_supplier_purchase(&pool, detail.purchase.id, void_dto("error"))
+        .await
+        .unwrap();
+    assert_eq!(voided.purchase.status, "voided");
+    assert_eq!(stock_and_cost(&pool, gomitas).await, (6, 90_000));
+    let debt_voided: bool =
+        sqlx::query_scalar("SELECT voided_at IS NOT NULL FROM debts WHERE id = $1")
+            .bind(detail.purchase.debt_id.unwrap())
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert!(debt_voided);
+    // El detalle por cajas queda como historial.
+    assert_eq!(count(&pool, "supplier_purchase_item_packs").await, 1);
+    assert_eq!(voided.items[0].packs.len(), 1);
+    // Salió el stock en una sola salida de 36 unidades ligada a la compra.
+    let out: Vec<i32> = sqlx::query_scalar(
+        "SELECT quantity FROM inventory_movements
+         WHERE purchase_id = $1 AND movement_type::text <> 'purchase' ORDER BY id",
+    )
+    .bind(detail.purchase.id)
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(out.iter().map(|q| q.abs()).collect::<Vec<_>>(), vec![36]);
+    // No se anula dos veces.
+    assert!(
+        purchases::void_supplier_purchase(&pool, detail.purchase.id, void_dto("otra"))
+            .await
+            .is_err()
+    );
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn voiding_is_blocked_when_part_of_the_boxes_was_already_sold(pool: PgPool) {
+    let sup = supplier(&pool, "Dulces").await;
+    let gomitas = variant(&pool, "Gomitas", 0, 0).await;
+    let caja = presentation(&pool, gomitas, "Caja x12", 12).await;
+    let detail = purchases::create_supplier_purchase(
+        &pool,
+        dto(sup, vec![pack_line(gomitas, 2, 1_200_000, caja)]),
+    )
+    .await
+    .unwrap();
+    sqlx::query("UPDATE product_variants SET stock = 20 WHERE id = $1")
+        .bind(gomitas)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let error = purchases::void_supplier_purchase(&pool, detail.purchase.id, void_dto("x"))
+        .await
+        .unwrap_err()
+        .to_string();
+    assert!(error.contains("Gomitas"), "{error}");
+    assert_eq!(stock_and_cost(&pool, gomitas).await.0, 20);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn inactive_not_for_purchase_foreign_or_missing_presentations_are_rejected(pool: PgPool) {
+    let sup = supplier(&pool, "Dulces").await;
+    let gomitas = variant(&pool, "Gomitas", 5, 100_000).await;
+    let chocolates = variant(&pool, "Chocolates", 5, 100_000).await;
+    let ok = presentation(&pool, gomitas, "Caja x12", 12).await;
+    let inactive = presentation(&pool, gomitas, "Vieja", 24).await;
+    let only_sale = presentation(&pool, gomitas, "Solo venta", 6).await;
+    let foreign = presentation(&pool, chocolates, "Caja choc", 10).await;
+    sqlx::query("UPDATE product_presentations SET is_active = FALSE WHERE id = $1")
+        .bind(inactive)
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query("UPDATE product_presentations SET for_purchase = FALSE WHERE id = $1")
+        .bind(only_sale)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    for bad in [inactive, only_sale, foreign, 987_654] {
+        let result = purchases::create_supplier_purchase(
+            &pool,
+            // La primera línea es válida: nada puede quedar a medias.
+            dto(
+                sup,
+                vec![line(chocolates, 1, 100_000), pack_line(gomitas, 1, 1_000_000, bad)],
+            ),
+        )
+        .await;
+        assert!(result.is_err(), "presentación {bad} debió rechazarse");
+    }
+    assert_eq!(stock_and_cost(&pool, gomitas).await, (5, 100_000));
+    assert_eq!(stock_and_cost(&pool, chocolates).await, (5, 100_000));
+    assert_eq!(count(&pool, "supplier_purchases").await, 0);
+    assert_eq!(count(&pool, "supplier_purchase_items").await, 0);
+    assert_eq!(count(&pool, "supplier_purchase_item_packs").await, 0);
+    assert_eq!(count(&pool, "debts").await, 0);
+    assert_eq!(movements(&pool, gomitas).await, 0);
+
+    let message = purchases::create_supplier_purchase(
+        &pool,
+        dto(sup, vec![pack_line(gomitas, 1, 1_000_000, foreign)]),
+    )
+    .await
+    .unwrap_err()
+    .to_string();
+    assert!(message.contains("no pertenece"), "{message}");
+    // La válida sí entra.
+    purchases::create_supplier_purchase(
+        &pool,
+        dto(sup, vec![pack_line(gomitas, 1, 1_000_000, ok)]),
+    )
+    .await
+    .unwrap();
+    assert_eq!(stock_and_cost(&pool, gomitas).await.0, 17);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn units_per_product_are_limited_after_converting_packs(pool: PgPool) {
+    let sup = supplier(&pool, "Dulces").await;
+    let gomitas = variant(&pool, "Gomitas", 0, 0).await;
+    let caja = presentation(&pool, gomitas, "Caja x12", 12).await;
+    // 10.000 cajas ×12 = 120.000 unidades > 100.000 por producto.
+    let result = purchases::create_supplier_purchase(
+        &pool,
+        dto(sup, vec![pack_line(gomitas, 10_000, 100, caja)]),
+    )
+    .await;
+    assert!(result.is_err());
+    // Repetir la misma presentación se rechaza como el producto repetido de hoy.
+    let repeated = purchases::create_supplier_purchase(
+        &pool,
+        dto(
+            sup,
+            vec![pack_line(gomitas, 1, 100, caja), pack_line(gomitas, 2, 100, caja)],
+        ),
+    )
+    .await;
+    assert!(repeated.is_err());
+    assert_eq!(count(&pool, "supplier_purchases").await, 0);
+    assert_eq!(stock_and_cost(&pool, gomitas).await.0, 0);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn resending_a_box_purchase_with_the_same_key_changes_nothing(pool: PgPool) {
+    let sup = supplier(&pool, "Dulces").await;
+    let gomitas = variant(&pool, "Gomitas", 0, 0).await;
+    let caja = presentation(&pool, gomitas, "Caja x12", 12).await;
+    let request = pending(dto(sup, vec![pack_line(gomitas, 3, 1_000_000, caja)]));
+
+    let first = purchases::create_supplier_purchase(&pool, request.clone())
+        .await
+        .unwrap();
+    assert!(!first.already_registered);
+    let second = purchases::create_supplier_purchase(&pool, request.clone())
+        .await
+        .unwrap();
+    assert!(second.already_registered);
+    assert_eq!(second.purchase.id, first.purchase.id);
+    assert_eq!(second.items[0].packs.len(), 1);
+    assert_eq!(stock_and_cost(&pool, gomitas).await.0, 36);
+    assert_eq!(movements(&pool, gomitas).await, 1);
+    assert_eq!(count(&pool, "supplier_purchase_item_packs").await, 1);
+    assert_eq!(count(&pool, "debts").await, 1);
+
+    // Incluso si la presentación ya no se compra, el reenvío devuelve lo registrado.
+    sqlx::query("UPDATE product_presentations SET is_active = FALSE WHERE id = $1")
+        .bind(caja)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let third = purchases::create_supplier_purchase(&pool, request).await.unwrap();
+    assert!(third.already_registered);
+    assert_eq!(stock_and_cost(&pool, gomitas).await.0, 36);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn supplier_catalog_lists_linked_active_products_with_last_box_cost(pool: PgPool) {
+    let sup = supplier(&pool, "Dulces del Norte").await;
+    let other = supplier(&pool, "Otro").await;
+    let gomitas = variant(&pool, "Gomitas", 4, 100_000).await;
+    let chocolates = variant(&pool, "Chocolates", 0, 0).await;
+    let inactive = variant(&pool, "Inactivo", 1, 100_000).await;
+    let unlinked = variant(&pool, "Sin vínculo", 1, 100_000).await;
+    let caja = presentation(&pool, gomitas, "Caja x12", 12).await;
+    let media = presentation(&pool, gomitas, "Media x6", 6).await;
+    let hidden = presentation(&pool, gomitas, "Solo venta", 24).await;
+    sqlx::query("UPDATE product_presentations SET for_purchase = FALSE WHERE id = $1")
+        .bind(hidden)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    // La compra vincula sola los productos con costo > 0 (chocolates en bonificación no).
+    purchases::create_supplier_purchase(
+        &pool,
+        dto(sup, vec![pack_line(gomitas, 1, 1_000_000, caja), line(inactive, 1, 100_000)]),
+    )
+    .await
+    .unwrap();
+    // Una compra posterior más cara de la misma caja es la que cuenta como «último costo».
+    let mut later = dto(sup, vec![pack_line(gomitas, 2, 1_100_000, caja)]);
+    later.purchased_on = day("2026-12-05");
+    purchases::create_supplier_purchase(&pool, later).await.unwrap();
+    // Otro proveedor y una compra anulada no cuentan.
+    purchases::create_supplier_purchase(
+        &pool,
+        dto(other, vec![pack_line(gomitas, 1, 900_000, caja)]),
+    )
+    .await
+    .unwrap();
+    let mut cancelled = dto(sup, vec![pack_line(gomitas, 1, 5_000_000, caja)]);
+    cancelled.purchased_on = day("2026-12-10");
+    let cancelled = purchases::create_supplier_purchase(&pool, cancelled).await.unwrap();
+    purchases::void_supplier_purchase(&pool, cancelled.purchase.id, void_dto("x"))
+        .await
+        .unwrap();
+    sqlx::query("UPDATE product_variants SET is_active = FALSE WHERE id = $1")
+        .bind(inactive)
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query(
+        "INSERT INTO supplier_variants (supplier_id, variant_id, last_cost) VALUES ($1, $2, 0)",
+    )
+    .bind(sup)
+    .bind(chocolates)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let _ = unlinked;
+
+    let catalog = purchases::list_supplier_purchase_catalog(&pool, sup).await.unwrap();
+    let ids: Vec<i32> = catalog.iter().map(|row| row.variant_id).collect();
+    assert_eq!(ids.len(), 2, "solo vinculados y activos: {ids:?}");
+    assert!(ids.contains(&gomitas) && ids.contains(&chocolates));
+    let row = catalog.iter().find(|row| row.variant_id == gomitas).unwrap();
+    assert_eq!(row.stock, 4 + 12 + 24 + 12); // la compra anulada ya no cuenta
+    assert_eq!(row.packs.len(), 2, "sin la presentación que no se compra");
+    let by_id = |id: i32| row.packs.iter().find(|pack| pack.presentation_id == id).unwrap();
+    assert_eq!(by_id(caja).last_pack_cost, Some(1_100_000));
+    assert_eq!(by_id(caja).units, 12);
+    assert_eq!(by_id(media).last_pack_cost, None);
+    let empty = catalog.iter().find(|row| row.variant_id == chocolates).unwrap();
+    assert!(empty.packs.is_empty());
+    assert!(purchases::list_supplier_purchase_catalog(&pool, 999_999).await.is_err());
+
+    // La búsqueda de productos también ofrece las presentaciones de compra.
+    let found = purchases::search_purchase_variants(
+        &pool,
+        PurchaseVariantSearchDto { query: "Gomitas".into(), limit: None },
+    )
+    .await
+    .unwrap();
+    assert_eq!(found.len(), 1);
+    assert_eq!(found[0].packs.len(), 2);
+    assert_eq!(found[0].packs[0].units, 12, "de mayor a menor");
 }
