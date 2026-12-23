@@ -7,7 +7,7 @@
 .supplier-purchase-intro { margin: 0; color: var(--text-secondary); font-size: 0.8125rem; line-height: 1.5; }
 .supplier-purchase-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(11.875rem, 1fr));
   gap: 12px;
 }
 .supplier-purchase-field { display: flex; flex-direction: column; gap: 5px; font-size: 0.78125rem; color: var(--text-secondary); }
@@ -59,7 +59,7 @@
   text-align: center;
 }
 .supplier-purchase-table-wrap {
-  max-height: min(calc(40vh / var(--ui-zoom, 1)), 380px);
+  max-height: min(40vh, 380px);
   overflow: auto;
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
@@ -71,8 +71,8 @@
 .supplier-purchase-table th { background: var(--bg-elevated); color: var(--text-secondary); font-weight: 600; font-size: 0.75rem; }
 .supplier-purchase-table .suppliers-num { text-align: right; }
 .supplier-purchase-product { display: block; font-weight: 600; }
-.supplier-purchase-qty { width: 90px; text-align: right; }
-.supplier-purchase-cost { width: 130px; text-align: right; }
+.supplier-purchase-qty { width: 5.625rem; text-align: right; }
+.supplier-purchase-cost { width: 8.125rem; text-align: right; }
 .supplier-purchase-summary { display: flex; flex-direction: column; gap: 4px; }
 .supplier-purchase-actions { display: flex; justify-content: flex-end; gap: 10px; }
 .supplier-purchase-pack { min-width: 9rem; }

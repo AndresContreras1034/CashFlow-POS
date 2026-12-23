@@ -433,7 +433,7 @@ export const Inventory: React.FC = () => {
 
       {products.length === 0 ? (
         <div className="inv-empty">
-          <span style={{ fontSize: 36, opacity: 0.25 }}>📦</span>
+          <span style={{ fontSize: '2.25rem', opacity: 0.25 }}>📦</span>
           <p>No se encontraron productos</p>
           {hasFilters && (
             <button className="btn btn-ghost" onClick={clearFilters}>Limpiar filtros</button>

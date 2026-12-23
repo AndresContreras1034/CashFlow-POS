@@ -18,8 +18,8 @@
   background: var(--bg-elevated);
   border: 1px solid var(--border);
   box-shadow: var(--shadow);
-  min-width: 260px;
-  max-width: 380px;
+  min-width: 16.25rem;
+  max-width: 23.75rem;
   pointer-events: all;
   animation: toastIn 200ms ease;
 }

@@ -28,12 +28,12 @@
 .seller-reports-status--por_validar { background: var(--warning-bg); color: var(--text-primary); }
 .seller-reports-status--accepted, .seller-reports-status--adjusted { background: var(--success-bg); color: var(--success-fg); }
 .seller-reports-status--rejected, .seller-reports-status--legacy { background: var(--border); color: var(--text-secondary); }
-.returns-summary-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: var(--space-3); margin-bottom: var(--space-4); }
+.returns-summary-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(10.625rem, 1fr)); gap: var(--space-3); margin-bottom: var(--space-4); }
 .returns-summary-card { display: grid; gap: 2px; padding: var(--space-3) var(--space-4); border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--bg-surface); }
 .returns-summary-card strong { font-size: var(--text-lg); }
 .returns-summary-card span { font-size: var(--text-xs); color: var(--text-secondary); }
 .returns-summary-card--warn { border-color: var(--warning-fg, var(--border)); }
-.returns-summary-bar { display: flex; height: 8px; border-radius: 4px; overflow: hidden; background: var(--border); min-width: 90px; }
+.returns-summary-bar { display: flex; height: 8px; border-radius: 4px; overflow: hidden; background: var(--border); min-width: 5.625rem; }
 .returns-summary-bar span:nth-child(1) { background: var(--success-fg); }
 .returns-summary-bar span:nth-child(2) { background: var(--warning-fg, #c90); }
 

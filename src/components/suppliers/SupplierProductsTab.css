@@ -17,11 +17,11 @@
   align-items: center;
   gap: 12px;
   flex: 1;
-  min-width: 280px;
+  min-width: 17.5rem;
 }
 
 .supplier-products-search {
-  max-width: 320px;
+  max-width: 20rem;
 }
 
 .supplier-products-preferred-filter {

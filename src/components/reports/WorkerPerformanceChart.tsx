@@ -9,6 +9,7 @@ import {
   YAxis,
 } from 'recharts';
 import { formatMoney } from '../../utils/format';
+import { remScale } from '../../utils/remScale';
 
 const WORKER_COLORS = ['var(--chart-1)', 'var(--chart-2)', 'var(--chart-3)', 'var(--chart-4)', 'var(--chart-5)'];
 
@@ -47,7 +48,7 @@ export function WorkerPerformanceChart({ data }: WorkerPerformanceChartProps) {
             }).format(Number(value) / 100)}
             tickLine={false}
             axisLine={false}
-            width={48}
+            width={remScale(48)}
           />
           <Tooltip
             labelFormatter={label => `Mes: ${String(label)}`}
