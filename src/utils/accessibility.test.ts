@@ -92,4 +92,18 @@ describe('preferencias de accesibilidad', () => {
     expect(run).not.toHaveBeenCalled();
     expect(events.get('cashflow:accessibility')?.size ?? 0).toBe(0);
   });
+
+  it('con ahorro de batería el aviso de éxito no vibra pero el de error sí', async () => {
+    const vibrate = vi.fn();
+    vi.stubGlobal('navigator', { vibrate });
+    const { playFeedback } = await import('./actionFeedback');
+    setBatterySaver(true);
+    playFeedback('success');
+    expect(vibrate).not.toHaveBeenCalled();
+    playFeedback('error');
+    expect(vibrate).toHaveBeenCalledTimes(1);
+    setBatterySaver(false);
+    playFeedback('success');
+    expect(vibrate).toHaveBeenCalledTimes(2);
+  });
 });
