@@ -488,7 +488,9 @@ fn claim_publish_slot(flag: &AtomicBool) -> bool {
 /// pantalla no se queda esperando una subida lenta o sin internet; si falla, queda pendiente y sale
 /// solo (cada minuto). Sin Drive configurado no hace nada.
 pub fn publish_soon(pool: &PgPool, reason: &'static str) {
-    if !claim_publish_slot(&PUBLISH_SCHEDULED) {
+    // Solo con la app corriendo (`spawn`), igual que `stock_changed`: en las pruebas una publicación
+    // diferida aterrizaba en mitad de otra prueba y dejaba archivos de más (carrera intermitente).
+    if !BACKGROUND_PUBLISH.load(Ordering::SeqCst) || !claim_publish_slot(&PUBLISH_SCHEDULED) {
         return;
     }
     let pool = pool.clone();
