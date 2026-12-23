@@ -115,3 +115,31 @@
   .informes-enter { animation: none; }
   .informes-progress i, .informes-day__bar i { transition: none; }
 }
+
+/* Resumen por período: chips en una sola fila, 4 cifras y secciones plegables (cabe en 320 px). */
+.informes-chips { display: flex; gap: 8px; flex-wrap: nowrap; }
+.informes-chip {
+  flex: 1 1 0; min-width: 0; min-height: var(--tap-min); padding: 0 8px; border: 1px solid var(--border); border-radius: 999px;
+  background: var(--bg-elevated); color: var(--text-secondary); font: inherit; font-size: var(--fs-sm); font-weight: 650; cursor: pointer;
+}
+.informes-chip.is-active { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 750; }
+.informes-figures { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.informes-figure { display: grid; gap: 2px; min-width: 0; padding: 10px; border-radius: var(--ui-radius-control); background: var(--bg-hover); }
+.informes-figure--main { grid-column: 1 / -1; }
+.informes-figure span { color: var(--text-secondary); font-size: var(--fs-xs); font-weight: 650; text-transform: uppercase; letter-spacing: .04em; }
+.informes-figure b { font-size: var(--fs-lg); overflow-wrap: anywhere; }
+.informes-figure--main b { font-size: var(--fs-xl); }
+.informes-figure small { color: var(--text-secondary); font-size: var(--fs-xs); }
+.informes-fold { border: 1px solid var(--border); border-radius: var(--ui-radius-card); background: var(--bg-surface); min-width: 0; }
+.informes-fold__head {
+  width: 100%; min-height: var(--tap-min); display: flex; align-items: center; gap: 8px; padding: 0 12px; border: 0; background: none;
+  color: inherit; font: inherit; text-align: left; cursor: pointer;
+}
+.informes-fold__title { flex: 1 1 auto; min-width: 0; font-weight: 700; font-size: var(--fs-md); }
+.informes-fold__summary { color: var(--text-secondary); font-size: var(--fs-xs); text-align: right; }
+.informes-fold__chev { flex: none; color: var(--text-secondary); font-size: 20px; transition: transform 160ms var(--ui-ease); }
+.informes-fold.is-open .informes-fold__chev { transform: rotate(90deg); }
+.informes-fold__body { display: grid; gap: var(--space-2); padding: 0 12px 12px; min-width: 0; }
+.informes-fold__name { min-width: 0; overflow-wrap: anywhere; }
+.informes-fold__name small { color: var(--text-secondary); font-size: var(--fs-xs); }
+@media (prefers-reduced-motion: reduce) { .informes-fold__chev { transition: none; } }
