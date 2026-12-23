@@ -57,16 +57,20 @@ pub struct PublishReport {
     pub unchanged: usize,
     pub archived: usize,
     pub errors: Vec<String>,
+    /// Avisos que no impiden publicar (H-09/R-03: un archivo llegó al 70 % del tope del relé).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub warnings: Vec<String>,
 }
 
 impl PublishReport {
     pub fn summary(&self) -> String {
         format!(
-            "{} publicado(s), {} sin cambios, {} archivado(s){}",
+            "{} publicado(s), {} sin cambios, {} archivado(s){}{}",
             self.published.len(),
             self.unchanged,
             self.archived,
-            if self.errors.is_empty() { String::new() } else { format!(", {} con error", self.errors.len()) }
+            if self.errors.is_empty() { String::new() } else { format!(", {} con error", self.errors.len()) },
+            if self.warnings.is_empty() { String::new() } else { format!(", {} aviso(s)", self.warnings.len()) }
         )
     }
 }

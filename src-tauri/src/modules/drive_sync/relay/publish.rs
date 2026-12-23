@@ -84,6 +84,18 @@ struct Job {
 }
 
 /// Publica lo que cambió. Un error con un celular no frena a los demás.
+/// Aviso al 70 % del tope del relé (H-09/R-03). `None` si todavía hay margen.
+fn size_warning(label: &str, len: usize, max_body: usize) -> Option<String> {
+    (len * 10 >= max_body * 7).then(|| {
+        format!(
+            "{label}: pesa {} kB, el {} % del tope de {} kB del relé; si sigue creciendo dejará de publicarse",
+            len / 1024,
+            len * 100 / max_body.max(1),
+            max_body / 1024
+        )
+    })
+}
+
 pub async fn publish(pool: &PgPool, store: &dyn SecretStore, outputs: &[Output], now_ts: i64) -> Result<PublishReport, AppError> {
     let mut report = PublishReport::default();
     let Some(session) = config::session(pool, store, false).await? else { return Ok(report) };
@@ -115,6 +127,11 @@ pub async fn publish(pool: &PgPool, store: &dyn SecretStore, outputs: &[Output],
             if text.len() > max_body {
                 report.errors.push(format!("{label}: supera el tope de {max_body} bytes del relé"));
                 continue;
+            }
+            // H-09/R-03: avisar ANTES de llegar al tope (al 70 %), no cuando el celular ya se quedó sin inventario.
+            if let Some(warning) = size_warning(&label, text.len(), max_body) {
+                tracing::warn!("{warning}");
+                report.warnings.push(warning);
             }
             let id = export_id(plan.tag, &output.hash, now_ts);
             match body_for(device, plan.kind, &id, &text) {
@@ -236,5 +253,19 @@ mod tests {
         assert_eq!(envelope::open(&sealed, &[seed], "config", "cfg-1").unwrap(), b"{\"a\":1}");
         // Una clave mal formada se trata como «sin clave» (el relé ya la valida al registrar).
         assert!(!body_for(&device(Some("corta".into())), "config", "x", "{}").unwrap().0);
+    }
+}
+
+#[cfg(test)]
+mod size_warning_tests {
+    use super::size_warning;
+
+    #[test]
+    fn warns_from_seventy_percent_of_the_relay_limit() {
+        let max = 512 * 1024;
+        assert!(size_warning("inventario", max * 69 / 100, max).is_none());
+        let warning = size_warning("inventario", max * 71 / 100, max).unwrap();
+        assert!(warning.contains(" % del tope") && warning.contains("512 kB"), "{warning}");
+        assert!(size_warning("inventario", max, max).is_some());
     }
 }
