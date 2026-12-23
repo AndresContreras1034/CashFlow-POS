@@ -296,7 +296,7 @@ async fn returns_cannot_exceed_what_was_sold_minus_what_was_already_returned(poo
     let items = service::get(&pool, second).await.unwrap().items.0;
     let adjusted = ValidateDto {
         decision: "adjusted".into(),
-        items: vec![validation::ItemQty { item_id: items[0].id.unwrap(), accepted_qty: 4 }],
+        items: vec![validation::ItemQty { item_id: items[0].id.unwrap(), accepted_qty: 4, accepted_qty_milli: None }],
         note: Some("Solo quedaban 4".into()),
         ..Default::default()
     };
@@ -487,6 +487,7 @@ async fn money_returns_outside_reports_count_against_the_cap(pool: PgPool) {
             items: vec![pos_lib::modules::returns::dto::ReturnItemDto {
                 sale_item_id: item_id,
                 quantity: 8,
+                quantity_milli: None,
                 destination: pos_lib::modules::returns::models::ReturnDestination::Restock,
             }],
             created_by: Some("andres".into()),

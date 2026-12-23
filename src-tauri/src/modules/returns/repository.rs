@@ -21,7 +21,7 @@ use crate::modules::audit::{
     repository as audit_repo,
 };
 use crate::modules::inventory::{
-    dto::StockOutDto, models::MovementType, repository as inventory_repo,
+    dto::StockOutMilliDto, models::MovementType, repository as inventory_repo,
 };
 
 pub enum ReturnError {
@@ -34,16 +34,16 @@ pub enum ReturnError {
     ItemNotInSale(i32),
     ExceedsAvailable {
         sale_item_id: i32,
-        available: i32,
-        requested: i32,
+        available_milli: i64,
+        requested_milli: i64,
     },
     InconsistentSale,
     ReturnNotFound,
     AlreadyVoided,
     CannotRevertStock {
         variant_id: i32,
-        stock: i32,
-        needed: i32,
+        stock_milli: i64,
+        needed_milli: i64,
     },
 }
 
@@ -53,12 +53,19 @@ impl From<sqlx::Error> for ReturnError {
     }
 }
 
+/// Unidades enteras que cubre una cantidad en milésimas (techo): lo que se muestra y suma en
+/// las columnas enteras heredadas.
+fn ceil_units(milli: i64) -> i32 {
+    ((milli + crate::types::quantity::QTY_SCALE - 1) / crate::types::quantity::QTY_SCALE) as i32
+}
+
 /// Una línea ya calculada.
 struct PlanLine {
     sale_item_id: i32,
     variant_id: i32,
     unit_cost: Option<i64>,
     quantity: i32,
+    quantity_milli: i64,
     destination: ReturnDestination,
     value: i64,
     tax: i64,
@@ -86,7 +93,7 @@ struct SaleHead {
 struct SoldItem {
     id: i32,
     variant_id: i32,
-    quantity: i32,
+    quantity_milli: i64,
     unit_cost: Option<i64>,
     discount: i64,
     tax: i64,
@@ -114,7 +121,7 @@ async fn build_plan(
     if items.is_empty() {
         return Err(ReturnError::EmptyItems);
     }
-    if items.iter().any(|item| item.quantity <= 0) {
+    if items.iter().any(|item| item.milli() <= 0 || item.milli() > crate::types::quantity::QTY_MAX_MILLI) {
         return Err(ReturnError::InvalidQuantity);
     }
     let mut seen = std::collections::HashSet::new();
@@ -148,7 +155,7 @@ async fn build_plan(
     }
 
     let sold = sqlx::query_as::<_, SoldItem>(
-        "SELECT id, variant_id, quantity, unit_cost, discount, tax, subtotal
+        "SELECT id, variant_id, quantity_milli, unit_cost, discount, tax, subtotal
          FROM sale_items WHERE sale_id = $1 ORDER BY id",
     )
     .bind(sale_id)
@@ -168,7 +175,7 @@ async fn build_plan(
     }
 
     let returned: HashMap<i32, i64> = sqlx::query_as::<_, (i32, i64)>(
-        "SELECT i.sale_item_id, SUM(i.quantity)::BIGINT
+        "SELECT i.sale_item_id, SUM(i.quantity_milli)::BIGINT
          FROM sale_return_items i JOIN sale_returns r ON r.id = i.return_id
          WHERE r.sale_id = $1 AND r.status = 'confirmed'
          GROUP BY i.sale_item_id",
@@ -204,30 +211,33 @@ async fn build_plan(
             .ok_or(ReturnError::ItemNotInSale(item.sale_item_id))?;
         let line = &sold[index];
         let already = returned.get(&line.id).copied().unwrap_or(0);
-        let available = i64::from(line.quantity) - already;
-        if i64::from(item.quantity) > available {
+        let asked_milli = item.milli();
+        let available = line.quantity_milli - already;
+        if asked_milli > available {
             return Err(ReturnError::ExceedsAvailable {
                 sale_item_id: line.id,
-                available: available.max(0) as i32,
-                requested: item.quantity,
+                available_milli: available.max(0),
+                requested_milli: asked_milli,
             });
         }
-        let (value, tax) = calc::return_amounts(
+        let (value, tax) = calc::return_amounts_milli(
             nets[index],
             line.tax,
-            line.quantity,
-            already as i32,
-            item.quantity,
+            line.quantity_milli,
+            already,
+            asked_milli,
             decimals,
         );
+        let line_units = ceil_units(asked_milli);
         total_value += value;
         total_tax += tax;
-        total_units += i64::from(item.quantity);
+        total_units += i64::from(line_units);
         lines.push(PlanLine {
             sale_item_id: line.id,
             variant_id: line.variant_id,
             unit_cost: line.unit_cost,
-            quantity: item.quantity,
+            quantity: line_units,
+            quantity_milli: asked_milli,
             destination: item.destination,
             value,
             tax,
@@ -259,6 +269,8 @@ pub async fn preview_return(
             .map(|line| ReturnPreviewLine {
                 sale_item_id: line.sale_item_id,
                 quantity: line.quantity,
+                quantity_milli: (line.quantity_milli % crate::types::quantity::QTY_SCALE != 0)
+                    .then_some(line.quantity_milli),
                 value: line.value,
                 tax: line.tax,
             })
@@ -404,13 +416,14 @@ async fn create_return_with(
     for line in &plan.lines {
         sqlx::query(
             "INSERT INTO sale_return_items
-                 (return_id, sale_item_id, variant_id, quantity, destination, value, tax)
-             VALUES ($1, $2, $3, $4, $5, $6, $7)",
+                 (return_id, sale_item_id, variant_id, quantity, quantity_milli, destination, value, tax)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
         )
         .bind(return_id)
         .bind(line.sale_item_id)
         .bind(line.variant_id)
         .bind(line.quantity)
+        .bind(line.quantity_milli)
         .bind(line.destination.code())
         .bind(line.value)
         .bind(line.tax)
@@ -418,10 +431,10 @@ async fn create_return_with(
         .await?;
 
         if line.destination == ReturnDestination::Restock && !stock_from_report {
-            inventory_repo::apply_stock_return(
+            inventory_repo::apply_stock_return_milli(
                 &mut tx,
                 line.variant_id,
-                line.quantity,
+                line.quantity_milli,
                 line.unit_cost,
                 plan.sale_id,
                 &stock_note,
@@ -521,9 +534,9 @@ async fn check_report_origin(
         return Err(invalid("El informe no está vinculado a esa venta"));
     }
     let accepted: Vec<(i32, i64)> = sqlx::query_as(
-        "SELECT variant_id, SUM(accepted_qty::bigint * units_per)::bigint
+        "SELECT variant_id, SUM(accepted_qty_milli::bigint * units_per)::bigint
            FROM seller_return_report_items
-          WHERE report_pk = $1 AND variant_id IS NOT NULL AND COALESCE(accepted_qty, 0) > 0
+          WHERE report_pk = $1 AND variant_id IS NOT NULL AND COALESCE(accepted_qty_milli, 0) > 0
           GROUP BY variant_id",
     )
     .bind(report_id)
@@ -531,7 +544,7 @@ async fn check_report_origin(
     .await?;
     let mut asked: HashMap<i32, i64> = HashMap::new();
     for line in &plan.lines {
-        *asked.entry(line.variant_id).or_insert(0) += i64::from(line.quantity);
+        *asked.entry(line.variant_id).or_insert(0) += line.quantity_milli;
     }
     for (variant, quantity) in asked {
         let allowed = accepted
@@ -565,8 +578,8 @@ pub async fn void_return(
         return Err(ReturnError::AlreadyVoided);
     }
 
-    let mut items = sqlx::query_as::<_, (i32, i32, String, Option<i64>)>(
-        "SELECT i.variant_id, i.quantity, i.destination, si.unit_cost
+    let mut items = sqlx::query_as::<_, (i32, i64, String, Option<i64>)>(
+        "SELECT i.variant_id, i.quantity_milli, i.destination, si.unit_cost
          FROM sale_return_items i JOIN sale_items si ON si.id = i.sale_item_id
          WHERE i.return_id = $1 ORDER BY i.variant_id, i.id",
     )
@@ -577,15 +590,15 @@ pub async fn void_return(
     items.retain(|(_, _, destination, _)| destination == "restock" && !stock_from_report);
 
     // Primero se comprueba todo el stock: o se revierte completo o nada.
-    let mut needed: HashMap<i32, i32> = HashMap::new();
+    let mut needed: HashMap<i32, i64> = HashMap::new();
     for (variant_id, quantity, _, _) in &items {
         *needed.entry(*variant_id).or_insert(0) += quantity;
     }
     let mut variant_ids: Vec<i32> = needed.keys().copied().collect();
     variant_ids.sort_unstable();
     for variant_id in variant_ids {
-        let (stock, allow_negative): (i32, bool) = sqlx::query_as(
-            "SELECT stock, allow_negative FROM product_variants WHERE id = $1 FOR UPDATE",
+        let (stock, allow_negative): (i64, bool) = sqlx::query_as(
+            "SELECT stock_milli, allow_negative FROM product_variants WHERE id = $1 FOR UPDATE",
         )
         .bind(variant_id)
         .fetch_one(&mut *tx)
@@ -594,8 +607,8 @@ pub async fn void_return(
         if stock < required && !allow_negative {
             return Err(ReturnError::CannotRevertStock {
                 variant_id,
-                stock,
-                needed: required,
+                stock_milli: stock,
+                needed_milli: required,
             });
         }
     }
@@ -604,11 +617,11 @@ pub async fn void_return(
     let performer = actor_or_system(&dto.performed_by);
     let stock_note = format!("Anulación de devolución #{id}");
     for (variant_id, quantity, _, unit_cost) in &items {
-        inventory_repo::apply_stock_out(
+        inventory_repo::apply_stock_out_milli(
             &mut tx,
-            StockOutDto {
+            StockOutMilliDto {
                 variant_id: *variant_id,
-                quantity: *quantity,
+                quantity_milli: *quantity,
                 unit_cost: *unit_cost,
                 reason: None,
                 notes: Some(stock_note.clone()),
@@ -660,7 +673,7 @@ pub async fn void_return(
             metadata: Some(json!({
                 "sale_id": sale_id,
                 "reason": dto.reason.trim(),
-                "units_reverted": items.iter().map(|item| i64::from(item.1)).sum::<i64>(),
+                "units_reverted": items.iter().map(|item| i64::from(ceil_units(item.1))).sum::<i64>(),
             })),
             error_message: None,
         },
@@ -682,7 +695,7 @@ pub async fn get_return(pool: &PgPool, id: i64) -> Result<Option<ReturnDetail>, 
         return Ok(None);
     };
     let items = sqlx::query_as::<_, SaleReturnItem>(
-        "SELECT i.id, i.sale_item_id, i.variant_id, i.quantity, i.destination, i.value, i.tax,
+        "SELECT i.id, i.sale_item_id, i.variant_id, i.quantity, i.quantity_milli, i.destination, i.value, i.tax,
                 p.name AS product_name, v.sku, COALESCE(v.attributes, '{}'::jsonb) AS attributes
          FROM sale_return_items i
          JOIN product_variants v ON v.id = i.variant_id
@@ -795,13 +808,16 @@ pub async fn get_returnable_sale(
         "SELECT si.id AS sale_item_id, si.variant_id, p.name AS product_name, v.sku,
                 COALESCE(v.attributes, '{}'::jsonb) AS attributes,
                 si.quantity AS sold,
-                COALESCE(ret.q, 0)::INT AS returned,
-                (si.quantity - COALESCE(ret.q, 0))::INT AS available
+                CEIL(COALESCE(ret.q, 0) / 1000.0)::INT AS returned,
+                CEIL((si.quantity_milli - COALESCE(ret.q, 0)) / 1000.0)::INT AS available,
+                si.quantity_milli AS sold_milli,
+                COALESCE(ret.q, 0)::BIGINT AS returned_milli,
+                (si.quantity_milli - COALESCE(ret.q, 0))::BIGINT AS available_milli
          FROM sale_items si
          JOIN product_variants v ON v.id = si.variant_id
          JOIN products p ON p.id = v.product_id
          LEFT JOIN (
-             SELECT i.sale_item_id, SUM(i.quantity) AS q
+             SELECT i.sale_item_id, SUM(i.quantity_milli) AS q
              FROM sale_return_items i JOIN sale_returns r ON r.id = i.return_id
              WHERE r.status = 'confirmed' GROUP BY i.sale_item_id
          ) ret ON ret.sale_item_id = si.id
@@ -815,7 +831,7 @@ pub async fn get_returnable_sale(
         Some("La venta está anulada o ya fue devuelta por completo".to_string())
     } else if !gross {
         Some("Esta venta es de una versión anterior y no admite devolución por ítems".to_string())
-    } else if items.iter().all(|item| item.available <= 0) {
+    } else if items.iter().all(|item| item.available_milli <= 0) {
         Some("Todos los productos de esta venta ya fueron devueltos".to_string())
     } else {
         None

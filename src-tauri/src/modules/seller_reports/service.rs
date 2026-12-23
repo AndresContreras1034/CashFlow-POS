@@ -50,9 +50,16 @@ pub struct ReportItem {
     pub product_id: Option<String>,
     pub name: String,
     pub quantity: i32,
+    /// Cantidades exactas en milésimas (iguales a `× 1000` en líneas enteras).
+    #[serde(default)]
+    pub quantity_milli: Option<i64>,
     /// Unidades aceptadas por el administrador (`None` = aún sin validar).
     #[serde(default)]
     pub accepted_qty: Option<i32>,
+    #[serde(default)]
+    pub accepted_qty_milli: Option<i64>,
+    #[serde(default)]
+    pub sold_qty_milli: Option<i64>,
     /// Producto del PC al que corresponde la línea (`None` = sin equivalencia).
     #[serde(default)]
     pub variant_id: Option<i32>,
@@ -162,8 +169,8 @@ const SELECT: &str = "SELECT r.id, r.report_id::text AS report_id, r.worker_id, 
         r.sale_local_id, r.sale_invoice, r.sale_created_at, r.sale_total,
         r.sale_link, r.linked_by, r.linked_at, (r.sale_return_id IS NOT NULL) AS money_returned,
         COALESCE((SELECT jsonb_agg(jsonb_build_object(
-                    'id', i.id, 'product_id', i.product_id, 'name', i.name, 'quantity', i.quantity,
-                    'accepted_qty', i.accepted_qty, 'variant_id', i.variant_id, 'units_per', i.units_per, 'sold_qty', i.sold_qty,
+                    'id', i.id, 'product_id', i.product_id, 'name', i.name, 'quantity', i.quantity, 'quantity_milli', i.quantity_milli,
+                    'accepted_qty', i.accepted_qty, 'accepted_qty_milli', i.accepted_qty_milli, 'sold_qty_milli', i.sold_qty_milli, 'variant_id', i.variant_id, 'units_per', i.units_per, 'sold_qty', i.sold_qty,
                     'variant_name', (SELECT p.name FROM product_variants v
                                      JOIN products p ON p.id = v.product_id WHERE v.id = i.variant_id))
                   ORDER BY i.id)
@@ -384,9 +391,9 @@ pub async fn resolve(pool: &PgPool, id: i64, dto: ResolveDto) -> Result<SellerRe
     // (el stock lo repuso esa devolución, no esta pantalla).
     sqlx::query(
         "UPDATE seller_return_report_items i
-            SET accepted_qty = CASE WHEN r.validation_status = 'rejected' THEN 0 ELSE i.quantity END
+            SET accepted_qty_milli = CASE WHEN r.validation_status = 'rejected' THEN 0 ELSE i.quantity_milli END
            FROM seller_return_reports r
-          WHERE r.id = $1 AND i.report_pk = r.id AND i.accepted_qty IS NULL
+          WHERE r.id = $1 AND i.report_pk = r.id AND i.accepted_qty_milli IS NULL
             AND r.validation_status IN ('accepted', 'rejected')",
     )
     .bind(id)
