@@ -40,6 +40,7 @@ import { EmptyState } from '../ui/EmptyState';
 import { InformesTabs, parseInformesSection } from '../informes/InformesTabs';
 import { ReturnsSection } from '../informes/ReturnsSection';
 import { WeekSection } from '../informes/WeekSection';
+import { SummarySection } from '../informes/SummarySection';
 import { TodaySection } from '../informes/TodaySection';
 import { AgendaSection } from '../informes/AgendaSection';
 import { useAgendaRole } from '../informes/useAgendaRole';
@@ -615,6 +616,7 @@ export default function WorkerMobilePortal() {
             <p>Tu día, tu semana, devoluciones y visitas.</p>
           </header>
           <InformesTabs active={informesSection} role={agendaRole} />
+          {informesSection === 'resumen' && <SummarySection worker={worker} stores={assignedStores} />}
           {informesSection === 'agenda' && <AgendaSection worker={worker} stores={assignedStores} />}
           {informesSection === 'hoy' && (
             <TodaySection stores={assignedStores} status={visitStatus} sold={soldToday} />

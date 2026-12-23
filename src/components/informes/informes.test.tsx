@@ -13,7 +13,7 @@ describe('pestaña Informes', () => {
     const html = renderToString(<MemoryRouter><InformesTabs active="semana" /></MemoryRouter>);
     for (const label of ['Hoy', 'Mi semana', 'Devoluciones', 'Visitas']) expect(html).toContain(label);
     expect(html).toMatch(/is-active[^>]*aria-current="page"[^>]*>Mi semana|aria-current="page"[^>]*>Mi semana/);
-    expect(parseInformesSection('nada')).toBe('hoy');
+    expect(parseInformesSection('nada')).toBe('resumen');
     expect(parseInformesSection('visita')).toBe('visita');
   });
 
