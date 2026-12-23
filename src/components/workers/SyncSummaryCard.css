@@ -1,0 +1,11 @@
+.sync-summary__light { font-size: 0.875rem; font-weight: 700; }
+.sync-summary__light--ok { color: var(--success, #2e9e5b); }
+.sync-summary__light--warn { color: var(--warning, #b7791f); }
+.sync-summary__light--bad { color: var(--danger, #d64545); }
+.sync-summary__list { display: grid; gap: 0.5rem; margin: 0.5rem 0; padding: 0; list-style: none; }
+.sync-summary__item { display: grid; grid-template-columns: 1.5rem 1fr; gap: 0.5rem; align-items: start; font-size: 0.875rem; overflow-wrap: anywhere; }
+.sync-summary__item p { margin: 0.125rem 0 0; }
+.sync-summary__mark { display: inline-grid; place-items: center; width: 1.25rem; height: 1.25rem; border-radius: 50%; font-size: 0.75rem; font-weight: 700; color: #fff; background: var(--text-muted, #888); }
+.sync-summary__item--ok .sync-summary__mark { background: var(--success, #2e9e5b); }
+.sync-summary__item--warn .sync-summary__mark { background: var(--warning, #b7791f); }
+.sync-summary__item--bad .sync-summary__mark { background: var(--danger, #d64545); }
