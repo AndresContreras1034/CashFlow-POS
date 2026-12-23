@@ -129,6 +129,9 @@ export interface InventorySnapshot {
   applied_shift_ids: string[];
   products: (CatalogEntry & { price: number })[];
   skipped_without_barcode: number;
+  /** Solo vienen en el archivo ya publicado (H-08); el inventario en vivo no los trae. */
+  snapshot_seq?: number;
+  generated_at?: string;
   /** Tiendas asignadas; el celular toma las de su vendedor. */
   route_stores?: {
     customer_id: number; worker_id: string; name: string; address: string | null;
