@@ -1,28 +1,49 @@
 import { useCallback, useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import {
+  mergeReception, parseReception, receptionLine, RECEPTION_STORAGE_KEY, totalsOf, type ReceptionEntry,
+} from '../../utils/receptionSummary';
 import { runAutoImport, trustDevice, type BlockedWorkday } from '../../services/autoImport';
 import { ActionSpinner, ActionStatus } from '../ui/ActionButton';
 import { useAction } from '../../hooks/useAction';
 import './AutoImport.css';
 
 const EVERY_MS = 30_000;
+const VISIBLE_LINES = 3;
+export const RECEPTION_DETAIL_PATH = '/workers?seccion=sync#registro-recepcion';
+
+const readSaved = (): ReceptionEntry[] => {
+  try { return parseReception(globalThis.localStorage.getItem(RECEPTION_STORAGE_KEY)); } catch { return []; }
+};
+const writeSaved = (entries: ReceptionEntry[]) => {
+  try {
+    if (entries.length === 0) globalThis.localStorage.removeItem(RECEPTION_STORAGE_KEY);
+    else globalThis.localStorage.setItem(RECEPTION_STORAGE_KEY, JSON.stringify(entries));
+  } catch { /* sin almacenamiento: el resumen vive solo en esta sesión */ }
+};
 
 /** Trae las jornadas de Drive cada 30 segundos y pregunta solo cuando no reconoce un celular. */
 export function AutoImport() {
   const [blocked, setBlocked] = useState<BlockedWorkday[]>([]);
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [received, setReceived] = useState<ReceptionEntry[]>(readSaved);
   const act = useAction();
+  const navigate = useNavigate();
 
   const check = useCallback(async () => {
     try {
       const result = await runAutoImport(false);
       setBlocked(result.blocked);
-      if (result.saved > 0 || result.problems.length > 0) {
-        setMessage(
-          (result.saved > 0 ? `Llegaron ${result.saved} venta(s) del celular y ya están guardadas. ` : '')
-          + result.problems.join(' · '),
-        );
+      if (result.received.length > 0) {
+        // Acumulable: lo que llegó mientras nadie miraba sigue visible hasta que el administrador lo confirme.
+        setReceived(current => {
+          const next = mergeReception(current, result.received);
+          writeSaved(next);
+          return next;
+        });
       }
+      if (result.problems.length > 0) setMessage(result.problems.join(' · '));
     } catch {
       // Sin Drive configurado o sin permiso no hay nada que traer.
     }
@@ -48,8 +69,25 @@ export function AutoImport() {
     }
   };
 
+  const dismissReceived = () => { setReceived([]); writeSaved([]); };
+  const totals = totalsOf(received);
+
   return (
     <>
+      {received.length > 0 && (
+        <div className="auto-import auto-import--received" role="status" aria-label="Resumen de recepción">
+          <div className="auto-import__body">
+            <strong>Llegó del celular: {totals.imported} venta(s)</strong>
+            {totals.unresolved > 0 ? ` · ${totals.unresolved} por resolver` : ' · todo guardado'}
+            <ul className="auto-import__lines">
+              {received.slice(0, VISIBLE_LINES).map(entry => <li key={entry.key}>{receptionLine(entry)}</li>)}
+              {received.length > VISIBLE_LINES && <li>y {received.length - VISIBLE_LINES} jornada(s) más</li>}
+            </ul>
+          </div>
+          <button type="button" onClick={() => navigate(RECEPTION_DETAIL_PATH)}>Ver detalle</button>
+          <button type="button" onClick={dismissReceived}>Entendido</button>
+        </div>
+      )}
       {act.state === 'error' && (
         <div className="auto-import auto-import--ask"><ActionStatus state={act.state} message={act.message} /></div>
       )}

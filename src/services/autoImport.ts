@@ -1,5 +1,6 @@
 /** Las jornadas que llegan a Drive se guardan solas; solo se pregunta por un celular que no se reconoce. */
 import type { WorkdayExport } from '../types/workforce';
+import type { ReceptionEntry } from '../utils/receptionSummary';
 import { previewImport } from '../utils/workday';
 import { unwrapSignedFiles } from '../utils/workdaySignature';
 import { expandBundles, workdayDate } from '../utils/workdaySync';
@@ -24,6 +25,8 @@ export interface BlockedWorkday {
 
 export interface AutoImportResult {
   saved: number;
+  /** Una entrada por jornada recién guardada (no las repetidas): alimenta el resumen persistente. */
+  received: ReceptionEntry[];
   blocked: BlockedWorkday[];
   problems: string[];
 }
@@ -31,7 +34,7 @@ export interface AutoImportResult {
 let running: Promise<AutoImportResult> | null = null;
 
 async function run(scan: boolean): Promise<AutoImportResult> {
-  const result: AutoImportResult = { saved: 0, blocked: [], problems: [] };
+  const result: AutoImportResult = { saved: 0, received: [], blocked: [], problems: [] };
   if (scan) await scanDriveNow();
   const driveFiles = await fetchDriveFiles();
   if (driveFiles.length === 0) return result;
@@ -58,6 +61,12 @@ async function run(scan: boolean): Promise<AutoImportResult> {
       const report = await importWorkdaySales(payload!);
       outcomes.set(workday.export_id, resultOfReport(report));
       result.saved += report.replayed ? 0 : report.imported.length;
+      if (!report.replayed) {
+        result.received.push({
+          key: `${report.device_id}|${report.export_id}`, workerName: workday.worker.name, date: workdayDate(workday),
+          imported: report.imported.length, unresolved: report.rejected.filter(item => item.retryable).length,
+        });
+      }
       result.problems.push(...report.rejected.map(item => `${workday.worker.name}: ${item.reason}`));
     } catch (cause) {
       outcomes.set(workday.export_id, resultOfError(cause));

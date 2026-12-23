@@ -3,3 +3,6 @@
 .auto-import--ask { border-color: var(--warning); }
 .auto-import button { padding: 7px 14px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg-surface); color: var(--text-primary); font: inherit; font-size: 0.75rem; font-weight: 600; cursor: pointer; }
 .auto-import--ask button { border-color: var(--accent); background: var(--accent); color: #fff; }
+.auto-import__lines { margin: 4px 0 0; padding-left: 18px; font-size: 0.75rem; color: var(--text-secondary); }
+.auto-import--received { align-items: flex-start; }
+.auto-import__body { flex: 1 1 280px; }
