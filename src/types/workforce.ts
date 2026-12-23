@@ -71,8 +71,23 @@ export interface WorkdaySaleItem {
 }
 
 export interface WorkdaySalePayment {
-  method: PaymentMethod;
+  /** Ausente o `null` = el vendedor no eligió método (cobro «Pagado»): cuenta como efectivo no declarado. */
+  method?: PaymentMethod | null;
   amount: number;
+  /** `false` = método no declarado (se guarda como efectivo con `method_source = 'default'`). */
+  declared?: boolean;
+}
+
+/** Fiado de una venta (`creditSales[]` de la jornada): la parte que el cliente quedó debiendo. */
+export interface WorkdayCreditSale {
+  id: string;
+  saleId: string;
+  storeId?: string | null;
+  storeName: string;
+  date: string;
+  dueDate?: string | null;
+  amount: number;
+  note?: string | null;
 }
 
 export interface WorkdaySale {
@@ -90,6 +105,8 @@ export interface WorkdaySale {
   total: number;
   items: WorkdaySaleItem[];
   payments: WorkdaySalePayment[];
+  /** Número local de la venta en el celular (estable; enlaza devoluciones y ediciones). */
+  local_id?: number | null;
 }
 
 export interface WorkdayCash {
@@ -119,6 +136,8 @@ export interface WorkdayExport {
   customers_registered: WorkdayCustomer[];
   visits: WorkdayVisit[];
   sales: WorkdaySale[];
+  /** Fiados de las ventas de la jornada (campo opcional; el PC los importa en Fiados). */
+  creditSales?: WorkdayCreditSale[];
   summary?: { visits_count: number; sales_count: number; sales_total: number };
 }
 

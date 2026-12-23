@@ -63,6 +63,101 @@ describe('validateWorkday', () => {
   });
 });
 
+describe('validateWorkday: cobro (pagado + fiado = total, pago sin método)', () => {
+  const first = () => {
+    const workday = structuredClone(MOCK_INITIAL_WORKDAYS[0]);
+    const sale = workday.sales.find(item => item.status === 'completed')!;
+    return { workday, sale };
+  };
+  const credit = (saleId: string, amount: number, id = `c-${saleId}`) => ({
+    id, saleId, storeId: null, storeName: 'Tienda La Esquina', date: '2026-12-04', dueDate: null, amount, note: null,
+  });
+  const noSumErrors = (errors: string[]) => errors.filter(message => message.includes('los pagos no suman'));
+
+  it('keeps rejecting a sale whose payments do not add up when there is no credit', () => {
+    const { workday, sale } = first();
+    sale.payments = [{ method: 'cash', amount: sale.total - 1 }];
+    const result = validateWorkday(workday);
+    expect(result.workday).toBeNull();
+    expect(noSumErrors(result.errors)).toHaveLength(1);
+  });
+
+  it('accepts a mixed sale: paid now + creditSales for that sale = total', () => {
+    const { workday, sale } = first();
+    const paid = Math.floor(sale.total / 3);
+    sale.payments = [{ method: 'cash', amount: paid, declared: false }];
+    workday.creditSales = [credit(sale.id, sale.total - paid)];
+    const result = validateWorkday(workday);
+    expect(result.errors).toEqual([]);
+    expect(result.workday).not.toBeNull();
+    // El fiado viaja con el archivo hasta quien lo importa.
+    expect(result.workday?.creditSales).toHaveLength(1);
+  });
+
+  it('accepts a sale entirely on credit with no payments', () => {
+    const { workday, sale } = first();
+    sale.payments = [];
+    workday.creditSales = [credit(sale.id, sale.total)];
+    expect(validateWorkday(workday).errors).toEqual([]);
+  });
+
+  it('adds up several credits of the same sale', () => {
+    const { workday, sale } = first();
+    sale.payments = [];
+    const half = Math.floor(sale.total / 2);
+    workday.creditSales = [credit(sale.id, half, 'c-a'), credit(sale.id, sale.total - half, 'c-b')];
+    expect(validateWorkday(workday).errors).toEqual([]);
+  });
+
+  it('rejects when paid + credit is not the total, or the credit belongs to another sale', () => {
+    const { workday, sale } = first();
+    sale.payments = [{ method: 'cash', amount: 1000 }];
+    workday.creditSales = [credit(sale.id, sale.total - 999)];
+    expect(noSumErrors(validateWorkday(structuredClone(workday)).errors)).toHaveLength(1);
+
+    workday.creditSales = [credit('otra-venta', sale.total - 1000)];
+    expect(noSumErrors(validateWorkday(structuredClone(workday)).errors)).toHaveLength(1);
+
+    sale.payments = [];
+    workday.creditSales = [];
+    expect(noSumErrors(validateWorkday(structuredClone(workday)).errors)).toHaveLength(1);
+  });
+
+  it('ignores malformed credit entries instead of throwing', () => {
+    const { workday, sale } = first();
+    workday.creditSales = [null, 'x', { saleId: sale.id, amount: -5 }, { saleId: 3, amount: 5 }] as never;
+    expect(() => validateWorkday(structuredClone(workday))).not.toThrow();
+    expect(validateWorkday(structuredClone(workday)).errors).toEqual([]);
+  });
+
+  it('tolerates payments without a method and counts them as cash', () => {
+    const { workday, sale } = first();
+    sale.payments = [{ amount: sale.total } as never];
+    const result = validateWorkday(workday);
+    expect(result.errors).toEqual([]);
+    const withNull = structuredClone(workday);
+    withNull.sales.find(item => item.id === sale.id)!.payments = [{ method: null, amount: sale.total }];
+    expect(validateWorkday(withNull).errors).toEqual([]);
+    const stats = computeWorkdayStats(result.workday!);
+    expect(stats.byMethod.cash).toBeGreaterThanOrEqual(sale.total);
+  });
+
+  it('still rejects an unknown payment method', () => {
+    const { workday, sale } = first();
+    sale.payments = [{ method: 'bitcoin', amount: sale.total } as never];
+    const result = validateWorkday(workday);
+    expect(result.workday).toBeNull();
+    expect(result.errors.some(message => message.includes('method'))).toBe(true);
+  });
+
+  it('accepts the new optional sale and payment fields without effect', () => {
+    const { workday, sale } = first();
+    sale.local_id = 118;
+    sale.payments = [{ method: 'cash', amount: sale.total, declared: false }];
+    expect(validateWorkday(workday).errors).toEqual([]);
+  });
+});
+
 describe('travelGaps', () => {
   it('subtracts overlapping breaks from the time between visits', () => {
     const gaps = travelGaps(

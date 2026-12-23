@@ -680,6 +680,8 @@ async fn register_worker(
     Ok(())
 }
 
+/// Importa una venta de la jornada: comprobaciones previas, preparación y
+/// validación (`prepare_sale`) e inserción (`insert_prepared_sale`).
 #[allow(clippy::too_many_arguments)]
 async fn import_one_sale(
     tx: &mut Transaction<'_, Postgres>,
@@ -693,13 +695,7 @@ async fn import_one_sale(
     price_reference: &PriceReference,
     credit_amount: i64,
 ) -> Result<(ImportedSale, Vec<PriceWarning>, Vec<UnitsWarning>), ImportSaleError> {
-    let mut price_warnings = Vec::new();
-    let mut units_warnings = Vec::new();
-    let created_at = DateTime::parse_from_rfc3339(&sale.created_at)
-        .map_err(|_| {
-            ImportSaleError::Rejected("created_at no es una fecha ISO válida".to_string())
-        })?
-        .with_timezone(&Utc);
+    let created_at = parse_sale_created_at(sale)?;
     if sale.items.is_empty() {
         return Err(ImportSaleError::Rejected(
             "La venta debe tener al menos un producto".to_string(),
@@ -718,6 +714,61 @@ async fn import_one_sale(
             "Esta venta ya fue importada desde el dispositivo".to_string(),
         ));
     }
+    let prepared = prepare_sale(
+        tx,
+        device_id,
+        export_id,
+        customers,
+        sale,
+        created_at,
+        tax_rate_bps,
+        currency_decimals,
+        price_reference,
+        credit_amount,
+    )
+    .await?;
+    insert_prepared_sale(tx, device_id, export_id, worker_name, sale, prepared).await
+}
+
+fn parse_sale_created_at(sale: &WorkdaySale) -> Result<DateTime<Utc>, ImportSaleError> {
+    DateTime::parse_from_rfc3339(&sale.created_at)
+        .map(|date| date.with_timezone(&Utc))
+        .map_err(|_| {
+            ImportSaleError::Rejected("created_at no es una fecha ISO válida".to_string())
+        })
+}
+
+/// Una venta ya validada contra el catálogo y los totales, lista para guardarse.
+/// La reutilizan la importación y (más adelante) la aplicación de ediciones.
+struct PreparedSale<'a> {
+    created_at: DateTime<Utc>,
+    customer_id: Option<i32>,
+    resolved: Vec<(&'a WorkdaySaleItem, i32)>,
+    targets: Vec<Target>,
+    variants: HashMap<i32, VariantRecord>,
+    expected_tax: i64,
+    allocated_taxes: Vec<i64>,
+    price_warnings: Vec<PriceWarning>,
+    units_warnings: Vec<UnitsWarning>,
+}
+
+/// Resuelve cliente y productos, bloquea las variantes y valida importes, descuentos,
+/// total y pagos (pagado + fiado = total). No inserta nada.
+#[allow(clippy::too_many_arguments)]
+async fn prepare_sale<'a>(
+    tx: &mut Transaction<'_, Postgres>,
+    device_id: &str,
+    export_id: &str,
+    customers: &[Value],
+    sale: &'a WorkdaySale,
+    created_at: DateTime<Utc>,
+    tax_rate_bps: i32,
+    currency_decimals: u8,
+    price_reference: &PriceReference,
+    credit_amount: i64,
+) -> Result<PreparedSale<'a>, ImportSaleError> {
+    let mut price_warnings = Vec::new();
+    let mut units_warnings = Vec::new();
     let customer_id =
         resolve_customer_id(tx, device_id, customers, sale.customer_key.as_deref()).await?;
 
@@ -901,6 +952,39 @@ async fn import_one_sale(
         ));
     }
 
+    Ok(PreparedSale {
+        created_at,
+        customer_id,
+        resolved,
+        targets,
+        variants,
+        expected_tax,
+        allocated_taxes,
+        price_warnings,
+        units_warnings,
+    })
+}
+
+/// Guarda la venta, sus líneas, el descuento de stock, los pagos y su registro de importación.
+async fn insert_prepared_sale(
+    tx: &mut Transaction<'_, Postgres>,
+    device_id: &str,
+    export_id: &str,
+    worker_name: &str,
+    sale: &WorkdaySale,
+    prepared: PreparedSale<'_>,
+) -> Result<(ImportedSale, Vec<PriceWarning>, Vec<UnitsWarning>), ImportSaleError> {
+    let PreparedSale {
+        created_at,
+        customer_id,
+        resolved,
+        targets,
+        variants,
+        expected_tax,
+        allocated_taxes,
+        price_warnings,
+        units_warnings,
+    } = prepared;
     let sale_id: i32 = sqlx::query_scalar(
         "INSERT INTO sales
              (customer_id, subtotal, tax, discount, total, status, notes,
@@ -1007,24 +1091,29 @@ async fn import_one_sale(
     }
 
     for payment in &sale.payments {
-        sqlx::query("INSERT INTO sale_payments (sale_id, method, amount) VALUES ($1, $2, $3)")
-            .bind(sale_id)
-            .bind(payment.method)
-            .bind(payment.amount)
-            .execute(&mut **tx)
-            .await?;
+        sqlx::query(
+            "INSERT INTO sale_payments (sale_id, method, amount, method_source)
+             VALUES ($1, $2, $3, $4)",
+        )
+        .bind(sale_id)
+        .bind(payment.stored_method())
+        .bind(payment.amount)
+        .bind(payment.method_source())
+        .execute(&mut **tx)
+        .await?;
     }
 
     sqlx::query(
         "INSERT INTO imported_workday_sales
-             (device_id, source_sale_id, source_export_id, sale_id, source_invoice)
-         VALUES ($1, $2, $3, $4, $5)",
+             (device_id, source_sale_id, source_export_id, sale_id, source_invoice, source_local_id)
+         VALUES ($1, $2, $3, $4, $5, $6)",
     )
     .bind(device_id)
     .bind(&sale.id)
     .bind(export_id)
     .bind(sale_id)
     .bind(&sale.invoice)
+    .bind(sale.source_local_id())
     .execute(&mut **tx)
     .await?;
 

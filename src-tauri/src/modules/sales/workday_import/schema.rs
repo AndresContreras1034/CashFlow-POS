@@ -24,6 +24,10 @@ pub(super) struct WorkdaySale {
     pub(super) total: i64,
     pub(super) items: Vec<WorkdaySaleItem>,
     pub(super) payments: Vec<WorkdaySalePayment>,
+    /// Número local de la venta en el celular (campo opcional, estable). Un valor
+    /// que no sea un entero ≥ 1 se ignora: nunca invalida la venta.
+    #[serde(default, deserialize_with = "lenient_local_id")]
+    pub(super) local_id: Option<i64>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -38,8 +42,65 @@ pub(super) struct WorkdaySaleItem {
 
 #[derive(Debug, Deserialize)]
 pub(super) struct WorkdaySalePayment {
-    pub(super) method: PaymentMethod,
+    /// Ausente o `null` = sin método (cobro «Pagado»): se trata como efectivo no declarado.
+    /// Un texto que no sea un método conocido sí invalida la venta.
+    #[serde(default)]
+    pub(super) method: Option<PaymentMethod>,
     pub(super) amount: i64,
+    /// `false` = el vendedor no eligió método (cobro «Pagado»): se guarda como
+    /// efectivo con `method_source = 'default'`. Ausente o ilegible = método elegido.
+    #[serde(default, deserialize_with = "lenient_bool")]
+    pub(super) declared: Option<bool>,
+}
+
+impl WorkdaySalePayment {
+    /// Método con el que se guarda el pago (efectivo si no traía método).
+    pub(super) fn stored_method(&self) -> PaymentMethod {
+        self.method.unwrap_or(PaymentMethod::Cash)
+    }
+
+    /// Valor de `sale_payments.method_source` para este pago.
+    pub(super) fn method_source(&self) -> &'static str {
+        if self.declared == Some(false) || self.method.is_none() {
+            "default"
+        } else {
+            "explicit"
+        }
+    }
+}
+
+impl WorkdaySale {
+    /// Número local de la venta: el `local_id` del archivo o, en archivos viejos,
+    /// el sufijo numérico del id (`sale-<jornada>-<n>`), igual que el relleno de
+    /// la migración 076. `None` si no hay ninguno de los dos.
+    pub(super) fn source_local_id(&self) -> Option<i64> {
+        self.local_id.or_else(|| local_id_from_sale_id(&self.id))
+    }
+}
+
+/// Sufijo numérico (1–15 dígitos, ≥ 1) de un id de venta del celular.
+pub(super) fn local_id_from_sale_id(sale_id: &str) -> Option<i64> {
+    let (_, tail) = sale_id.rsplit_once('-')?;
+    if tail.is_empty() || tail.len() > 15 || !tail.bytes().all(|byte| byte.is_ascii_digit()) {
+        return None;
+    }
+    tail.parse::<i64>().ok().filter(|number| *number >= 1)
+}
+
+fn lenient_local_id<'de, D>(deserializer: D) -> Result<Option<i64>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let value = Value::deserialize(deserializer)?;
+    Ok(value.as_i64().filter(|number| *number >= 1))
+}
+
+fn lenient_bool<'de, D>(deserializer: D) -> Result<Option<bool>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let value = Value::deserialize(deserializer)?;
+    Ok(value.as_bool())
 }
 
 #[derive(Debug, Deserialize)]

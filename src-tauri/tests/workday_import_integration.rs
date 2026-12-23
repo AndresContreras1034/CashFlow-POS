@@ -861,3 +861,261 @@ async fn a_store_created_on_the_phone_joins_the_route_of_its_seller(pool: PgPool
     assert_eq!(kept, "w2");
     assert_eq!(count(&pool, "route_assignments").await, 1);
 }
+
+// ───────────────────────── Campos nuevos del contrato (paso P0) ─────────────────────────
+// `local_id`, `payments[].declared`, pagos sin método, fiado/mixto e informes `regret`.
+// Una jornada vieja, sin ninguno de esos campos, importa exactamente igual que siempre.
+
+const TOTAL: i64 = PRICE * 2;
+
+/// (método, método_source, importe) de los pagos de una venta importada.
+async fn payment_rows(pool: &PgPool, source_sale_id: &str) -> Vec<(String, String, i64)> {
+    sqlx::query_as(
+        "SELECT p.method::text, p.method_source, p.amount
+         FROM sale_payments p JOIN imported_workday_sales i ON i.sale_id = p.sale_id
+         WHERE i.source_sale_id = $1 ORDER BY p.id",
+    )
+    .bind(source_sale_id)
+    .fetch_all(pool)
+    .await
+    .unwrap()
+}
+
+async fn local_id_of(pool: &PgPool, source_sale_id: &str) -> Option<i64> {
+    sqlx::query_scalar("SELECT source_local_id FROM imported_workday_sales WHERE source_sale_id = $1")
+        .bind(source_sale_id)
+        .fetch_one(pool)
+        .await
+        .unwrap()
+}
+
+fn sale_with_payments(id: &str, payments: Value) -> Value {
+    let mut value = sale(id, None, 2, 0, 0);
+    value["payments"] = payments;
+    value
+}
+
+fn credit_for(sale_id: &str, id: &str, amount: i64) -> Value {
+    json!({ "id": id, "saleId": sale_id, "storeId": "local:99", "storeName": "Tienda La Esquina",
+            "date": "2026-12-09", "dueDate": "2026-12-20", "amount": amount, "note": null })
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn an_old_workday_without_new_fields_imports_as_always(pool: PgPool) {
+    seed(&pool, 10).await;
+    let report = import_workday_sales(&pool, workday()).await.unwrap();
+    assert_eq!(report.rejected, vec![]);
+    assert_eq!(report.imported.len(), 1);
+    // Método elegido por quien vendió: igual que antes de la 076.
+    assert_eq!(
+        payment_rows(&pool, "sale-1").await,
+        vec![("cash".into(), "explicit".into(), TOTAL)]
+    );
+    // Sin `local_id` se deduce del sufijo numérico del id (como el relleno de la 076).
+    assert_eq!(local_id_of(&pool, "sale-1").await, Some(1));
+
+    // Un id sin número final no inventa uno.
+    let mut file = with_sale(workday(), sale("venta-sin-numero", None, 2, 0, 0));
+    file["export_id"] = json!("exp-old-2");
+    import_workday_sales(&pool, file).await.unwrap();
+    assert_eq!(local_id_of(&pool, "venta-sin-numero").await, None);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn local_id_and_undeclared_payment_are_stored(pool: PgPool) {
+    seed(&pool, 10).await;
+    let mut item = sale_with_payments(
+        "sale-shift-w1-20261209-104500-7",
+        json!([{ "method": "cash", "amount": TOTAL, "declared": false }]),
+    );
+    item["local_id"] = json!(118);
+    let report = import_workday_sales(&pool, with_sale(workday(), item)).await.unwrap();
+    assert_eq!(report.rejected, vec![]);
+    let id = "sale-shift-w1-20261209-104500-7";
+    // `local_id` manda sobre el sufijo del id.
+    assert_eq!(local_id_of(&pool, id).await, Some(118));
+    assert_eq!(
+        payment_rows(&pool, id).await,
+        vec![("cash".into(), "default".into(), TOTAL)]
+    );
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn unreadable_new_fields_never_reject_the_sale(pool: PgPool) {
+    seed(&pool, 10).await;
+    let mut item = sale_with_payments(
+        "sale-9",
+        json!([{ "method": "cash", "amount": TOTAL, "declared": "no", "campo_futuro": 1 }]),
+    );
+    item["local_id"] = json!("abc");
+    item["edit"] = json!({ "id": "e1", "revision": 1 });
+    item["campo_futuro"] = json!({ "x": 1 });
+    let report = import_workday_sales(&pool, with_sale(workday(), item)).await.unwrap();
+    assert_eq!(report.rejected, vec![]);
+    assert_eq!(report.imported.len(), 1);
+    assert_eq!(local_id_of(&pool, "sale-9").await, Some(9));
+    assert_eq!(
+        payment_rows(&pool, "sale-9").await,
+        vec![("cash".into(), "explicit".into(), TOTAL)]
+    );
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn a_payment_without_method_is_tolerated_as_undeclared_cash(pool: PgPool) {
+    seed(&pool, 10).await;
+    let mut file = with_sale(workday(), sale_with_payments("sale-1", json!([{ "amount": TOTAL }])));
+    let second = sale_with_payments("sale-2", json!([{ "method": null, "amount": TOTAL }]));
+    file["sales"].as_array_mut().unwrap().push(second);
+    let report = import_workday_sales(&pool, file).await.unwrap();
+    assert_eq!(report.rejected, vec![], "{report:?}");
+    assert_eq!(report.imported.len(), 2);
+    for id in ["sale-1", "sale-2"] {
+        assert_eq!(
+            payment_rows(&pool, id).await,
+            vec![("cash".into(), "default".into(), TOTAL)],
+            "{id}"
+        );
+    }
+
+    // Un texto que no es un método conocido sigue invalidando esa venta.
+    let mut bad = with_sale(
+        workday(),
+        sale_with_payments("sale-3", json!([{ "method": "bitcoin", "amount": TOTAL }])),
+    );
+    bad["export_id"] = json!("exp-bad-method");
+    let report = import_workday_sales(&pool, bad).await.unwrap();
+    assert_eq!(report.imported.len(), 0);
+    assert_eq!(report.rejected.len(), 1);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn credit_and_mixed_sales_import_and_a_wrong_split_is_rejected(pool: PgPool) {
+    seed(&pool, 20).await;
+    // Mixta: 300.000 pagado sin método + 540.000 fiado = 840.000.
+    let mixed = sale_with_payments(
+        "sale-1",
+        json!([{ "method": "cash", "amount": 300_000, "declared": false }]),
+    );
+    // Toda fiada: sin pagos.
+    let credit_only = sale_with_payments("sale-2", json!([]));
+    // Mal repartida: 300.000 + 100.000 ≠ 840.000.
+    let wrong = sale_with_payments("sale-3", json!([{ "method": "cash", "amount": 300_000 }]));
+    // Sin pagos ni fiado.
+    let nothing = sale_with_payments("sale-4", json!([]));
+    let mut file = workday();
+    file["sales"] = json!([mixed, credit_only, wrong, nothing]);
+    file["creditSales"] = json!([
+        credit_for("sale-1", "c-1", 540_000),
+        credit_for("sale-2", "c-2", TOTAL),
+        credit_for("sale-3", "c-3", 100_000),
+    ]);
+
+    let report = import_workday_sales(&pool, file.clone()).await.unwrap();
+    let rejected: Vec<_> = report.rejected.iter().map(|r| r.source_sale_id.as_str()).collect();
+    assert_eq!(rejected, ["sale-3", "sale-4"], "{report:?}");
+    assert!(report.rejected.iter().all(|r| r.reason.contains("Los pagos no suman")));
+    assert_eq!(report.imported.len(), 2);
+    assert_eq!(
+        payment_rows(&pool, "sale-1").await,
+        vec![("cash".into(), "default".into(), 300_000)]
+    );
+    assert!(payment_rows(&pool, "sale-2").await.is_empty());
+    let credited: i64 = sqlx::query_scalar("SELECT COALESCE(SUM(total), 0)::BIGINT FROM fiados")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    // El fiado de una venta rechazada se guarda igual que antes (viaja por su cuenta).
+    assert!(credited >= 540_000 + TOTAL);
+    // La venta mixta y la toda fiada valen su total completo (la comisión no cambia).
+    let total: i64 = sqlx::query_scalar("SELECT SUM(total)::BIGINT FROM sales")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(total, TOTAL * 2);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn importing_the_same_workday_again_changes_nothing(pool: PgPool) {
+    seed(&pool, 20).await;
+    let mut item = sale_with_payments(
+        "sale-shift-w1-20261209-5",
+        json!([{ "method": "cash", "amount": 300_000, "declared": false }]),
+    );
+    item["local_id"] = json!(5);
+    let mut file = with_sale(workday(), item);
+    file["creditSales"] = json!([credit_for("sale-shift-w1-20261209-5", "c-1", 540_000)]);
+    file["returnReports"] = json!([regret_report("6f1c0c3e-8a0e-4c47-9b57-2f3f3f7a1a11", Some(5))]);
+
+    let first = import_workday_sales(&pool, file.clone()).await.unwrap();
+    assert_eq!(first.rejected, vec![]);
+    let tables = ["sales", "sale_items", "sale_payments", "imported_workday_sales", "fiados", "seller_return_reports", "inventory_movements"];
+    let mut before = Vec::new();
+    for table in tables {
+        before.push(count(&pool, table).await);
+    }
+    let again = import_workday_sales(&pool, file).await.unwrap();
+    assert!(again.replayed);
+    for (table, expected) in tables.iter().zip(before) {
+        assert_eq!(count(&pool, table).await, expected, "{table}");
+    }
+    assert_eq!(local_id_of(&pool, "sale-shift-w1-20261209-5").await, Some(5));
+}
+
+fn regret_report(id: &str, sale_local_id: Option<i64>) -> Value {
+    let mut report = json!({
+        "id": id, "reportDate": "2026-12-09", "storeId": "TDA:12", "storeName": "La Esquina",
+        "reason": "regret", "kind": "regret", "note": "Se arrepintió de las gomitas",
+        "items": [{ "productId": BARCODE, "name": "Gomitas Trululu 80 g", "quantity": 2 }],
+        "createdAt": "2026-12-09T16:02:00-05:00"
+    });
+    if let Some(local) = sale_local_id {
+        report["saleLocalId"] = json!(local);
+        report["saleInvoice"] = json!("W1-20261209-5");
+        report["saleCreatedAt"] = json!("2026-12-09T09:00:00-05:00");
+        report["saleTotal"] = json!(TOTAL);
+    }
+    report
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn regret_reports_keep_their_sale_attribution_and_old_reports_still_import(pool: PgPool) {
+    seed(&pool, 10).await;
+    let old_report = json!({
+        "id": "0b1c2d3e-8a0e-4c47-9b57-2f3f3f7a1a22", "reportDate": "2026-12-09",
+        "storeName": "La Esquina", "reason": "damaged", "note": null,
+        "items": [{ "name": "Gomitas Trululu 80 g", "quantity": 1 }],
+        "createdAt": "2026-12-09T16:00:00-05:00"
+    });
+    let mut file = workday();
+    file["returnReports"] = json!([
+        regret_report("6f1c0c3e-8a0e-4c47-9b57-2f3f3f7a1a11", Some(118)),
+        regret_report("7f1c0c3e-8a0e-4c47-9b57-2f3f3f7a1a33", None),
+        old_report
+    ]);
+    let report = import_workday_sales(&pool, file).await.unwrap();
+    assert_eq!(report.return_reports.rejected, vec![]);
+    assert_eq!(report.return_reports.stored, 3);
+
+    #[allow(clippy::type_complexity)]
+    let rows: Vec<(String, String, String, Option<i64>, Option<String>, Option<i64>, String)> =
+        sqlx::query_as(
+            "SELECT report_id::text, kind, reason_code, sale_local_id, sale_invoice, sale_total, sale_link
+             FROM seller_return_reports ORDER BY report_id::text",
+        )
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+    let find = |prefix: &str| rows.iter().find(|r| r.0.starts_with(prefix)).unwrap();
+    let attributed = find("6f1c");
+    assert_eq!(
+        (attributed.1.as_str(), attributed.2.as_str(), attributed.3, attributed.4.as_deref(), attributed.5, attributed.6.as_str()),
+        ("regret", "regret", Some(118), Some("W1-20261209-5"), Some(TOTAL), "pending")
+    );
+    let no_sale = find("7f1c");
+    assert_eq!((no_sale.1.as_str(), no_sale.3, no_sale.6.as_str()), ("regret", None, "none"));
+    let legacy = find("0b1c");
+    assert_eq!(
+        (legacy.1.as_str(), legacy.2.as_str(), legacy.3, legacy.6.as_str()),
+        ("return", "damaged", None, "none")
+    );
+}

@@ -1,0 +1,56 @@
+//! Capacidades que el PC declara al celular (`capabilities` de `agenda.json`).
+//!
+//! El celular solo emite lo que el PC dice entender (contrato en
+//! `docs/CONTRATO-CAPACIDADES.md` del celular y en
+//! `docs/CONTRATO-VENTAS-DEVOLUCIONES-EDICION.md`). Cada capacidad es una
+//! constante: **solo se pone en `1` cuando el PC ya cumple lo que promete**.
+//! Es el único lugar donde se activan.
+
+use serde::Serialize;
+
+/// `creditSales[]`: importa fiados y pagos mixtos sin invalidar el archivo
+/// (frontend `workday.ts` y Rust `mod.rs` aceptan pagos + fiado = total) y es
+/// idempotente por `(device_id, creditSales.id)`. Verificado con
+/// `fiados_integration` y `workday_import_integration`.
+pub const CAP_FIADOS: u8 = 1;
+/// `saleEdits[]` + `saleEditDecisions[]` (paso P3). Apagada hasta entonces.
+pub const CAP_SALE_EDITS: u8 = 0;
+/// Atribución de devoluciones a una venta con vinculación y validación por
+/// venta (paso P2). Apagada hasta entonces.
+pub const CAP_RETURN_ATTRIBUTION: u8 = 0;
+/// Informes `regret` de punta a punta (paso P2). Apagada hasta entonces.
+pub const CAP_REGRET: u8 = 0;
+
+/// Objeto `capabilities` tal como viaja: cada valor es `1` o `0`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Capabilities {
+    pub fiados: u8,
+    pub sale_edits: u8,
+    pub return_attribution: u8,
+    pub regret: u8,
+}
+
+/// Las capacidades vigentes de este PC (función única).
+pub const fn current() -> Capabilities {
+    Capabilities {
+        fiados: CAP_FIADOS,
+        sale_edits: CAP_SALE_EDITS,
+        return_attribution: CAP_RETURN_ATTRIBUTION,
+        regret: CAP_REGRET,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn publishes_the_agreed_object() {
+        let json = serde_json::to_string(&current()).unwrap();
+        assert_eq!(
+            json,
+            r#"{"fiados":1,"saleEdits":0,"returnAttribution":0,"regret":0}"#
+        );
+    }
+}
