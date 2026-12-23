@@ -3,6 +3,7 @@ import { scheduleUiRefresh } from '../../utils/accessibility';
 import { syncCycle } from '../../services/driveSync.service';
 import { loadQueue, loadSyncState, SYNC_STATE_CHANGED } from '../../utils/driveSync';
 import { syncStatus } from '../../utils/syncStatus';
+import { SAVED_LINE_PLURAL } from '../../utils/savedNotice';
 import { loadRelayState, relayStatusLine, RELAY_STATE_CHANGED } from '../../utils/relayState';
 import { driveOn, relayOn } from '../../utils/transport';
 import './SyncDot.css';
@@ -39,9 +40,12 @@ export function SyncDot() {
   };
 
   return (
-    <button type="button" className={`sync-dot sync-dot--${tone}`} disabled={busy} onClick={syncNow} aria-live="polite">
-      <span aria-hidden="true" />
-      {text}
-    </button>
+    <>
+      <button type="button" className={`sync-dot sync-dot--${tone}`} disabled={busy} onClick={syncNow} aria-live="polite">
+        <span aria-hidden="true" />
+        {text}
+      </button>
+      {flags.pending > 0 && <p className="sync-dot__saved">{SAVED_LINE_PLURAL}.</p>}
+    </>
   );
 }

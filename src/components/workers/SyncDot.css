@@ -12,3 +12,4 @@
 .sync-dot--busy span { animation: sync-dot-pulse 1s ease-in-out infinite; }
 @keyframes sync-dot-pulse { 50% { opacity: 0.35; } }
 @media (prefers-reduced-motion: reduce) { .sync-dot--busy span { animation: none; } }
+.sync-dot__saved { margin: 0.25rem 0 0; font-size: 0.875rem; opacity: 0.75; }
