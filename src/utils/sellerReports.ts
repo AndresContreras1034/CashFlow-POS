@@ -136,3 +136,26 @@ export const summaryToCsv = (
   );
   return [head.map(csvCell).join(','), ...lines].join('\n');
 };
+
+/** Está esperando que el administrador la valide. */
+export const isAwaitingValidation = (
+  report: Pick<SellerReport, 'status' | 'validation_status'>,
+): boolean => report.status === 'pendiente' && report.validation_status === 'por_validar';
+
+/**
+ * Por qué un informe NO se puede aceptar en lote tal como lo declaró el vendedor (`null` = sí se puede).
+ * Son los mismos requisitos del botón «Aceptar» de cada informe; el tope por venta lo sigue aplicando el servidor.
+ */
+export const batchAcceptBlock = (
+  report: Pick<SellerReport, 'sale_local_id' | 'sale_link' | 'items' | 'status' | 'validation_status'>,
+): string | null => {
+  if (!isAwaitingValidation(report)) return 'Ya no está por validar.';
+  if (needsSaleConfirmation(report)) {
+    return 'Declara una venta que no está vinculada: ábrela para vincularla o aceptarla «sin venta».';
+  }
+  if (report.items.length === 0 || report.items.every(item => item.quantity <= 0)) return 'No trae unidades que aceptar.';
+  if (report.items.some(item => item.quantity > 0 && item.variant_id == null)) {
+    return 'Trae productos que no existen en el inventario: ábrela para ponerlos en 0 o crearlos.';
+  }
+  return null;
+};

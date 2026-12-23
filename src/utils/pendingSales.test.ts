@@ -24,3 +24,23 @@ describe('aviso de ventas ya conocidas', () => {
     expect(knownSalesNotice([])).toBe('');
   });
 });
+
+import { retryOutcome } from './pendingSales';
+
+describe('retryOutcome (reintento de una venta, botón y lote)', () => {
+  const report = {
+    rejected: [{ source_sale_id: 's2', reason: 'Producto inexistente: 7701' }],
+    skipped: [{ source_sale_id: 's3', reason: 'Ya recibida (factura A-3)' }],
+    negative_stock: [{ name: 'Gomitas', stock: -2 }],
+  };
+  it('sigue pendiente si el PC volvió a rechazarla', () => {
+    expect(retryOutcome(report, 's2')).toEqual({ ok: false, text: 'Sigue pendiente: Producto inexistente: 7701' });
+  });
+  it('no se guardó si ya se conocía', () => {
+    expect(retryOutcome(report, 's3').ok).toBe(false);
+  });
+  it('resuelta, y avisa los productos que quedaron en negativo', () => {
+    expect(retryOutcome(report, 's1')).toEqual({ ok: true, text: 'Resuelta. Quedaron en negativo: Gomitas (-2).' });
+    expect(retryOutcome({ ...report, negative_stock: [] }, 's1').text).toBe('Resuelta.');
+  });
+});

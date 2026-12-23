@@ -108,3 +108,25 @@ describe('atribución a una venta y arrepentimiento', () => {
     expect(canReturnMoney({ ...done, validation_status: 'rejected' })).toBe(false);
   });
 });
+
+import { batchAcceptBlock, isAwaitingValidation } from './sellerReports';
+
+describe('aceptar informes en lote: solo los que no necesitan revisión', () => {
+  const mapped = { ...report, items: report.items.map((item, index) => ({ ...item, id: index + 1, variant_id: 10 + index })) };
+  it('un informe normal y con productos conocidos se puede aceptar', () => {
+    expect(isAwaitingValidation(mapped)).toBe(true);
+    expect(batchAcceptBlock(mapped)).toBeNull();
+  });
+  it('una venta declarada sin vincular exige revisión individual', () => {
+    expect(batchAcceptBlock({ ...mapped, sale_local_id: 12, sale_link: 'mismatch' })).toContain('no está vinculada');
+    expect(batchAcceptBlock({ ...mapped, sale_local_id: 12, sale_link: 'linked' })).toBeNull();
+  });
+  it('un producto que no existe en el inventario exige revisión individual', () => {
+    const unknown = { ...mapped, items: [...mapped.items, { product_id: null, name: 'Raro', quantity: 1, variant_id: null }] };
+    expect(batchAcceptBlock(unknown)).toContain('no existen en el inventario');
+  });
+  it('uno ya validado o sin unidades no entra', () => {
+    expect(batchAcceptBlock({ ...mapped, validation_status: 'accepted' })).toContain('Ya no está por validar');
+    expect(batchAcceptBlock({ ...mapped, items: [] })).toContain('No trae unidades');
+  });
+});
