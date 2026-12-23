@@ -3,6 +3,7 @@ import { TeamCards } from '../../components/workers/TeamCards';
 import { WORKDAYS_IMPORTED } from '../../services/autoImport';
 import { WorkdaySync } from '../../components/workers/WorkdaySync';
 import { PendingSales } from '../../components/workers/PendingSales';
+import { UnresolvedDeliveryResults } from '../../components/workers/UnresolvedDeliveryResults';
 import { SaleEditsPanel } from '../../components/workers/SaleEditsPanel';
 import { countOpenSaleEdits } from '../../services/saleEdits.service';
 import { listPendingSales, type PendingSale } from '../../services/workdayImport.service';
@@ -258,7 +259,12 @@ export default function Workers() {
         />
       )}
 
-      {activeSection === 'pending' && <PendingSales sales={pending} onReload={reload} />}
+      {activeSection === 'pending' && (
+        <>
+          <PendingSales sales={pending} onReload={reload} />
+          <UnresolvedDeliveryResults />
+        </>
+      )}
 
       {activeSection === 'saleEdits' && <SaleEditsPanel onOpenChange={setOpenEdits} />}
 

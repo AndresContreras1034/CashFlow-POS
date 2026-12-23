@@ -3,24 +3,69 @@
 //! Un resultado inválido se descarta sin frenar la jornada; reenviar el mismo
 //! id no duplica.
 
+use std::collections::HashMap;
+
 use chrono::Utc;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sqlx::{Acquire, Postgres, Transaction};
 
 use super::plan::{extract_results, validate_result, MAX_RESULTS_PER_WORKDAY};
+use super::rejections::{self, RejectedResult};
 
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ResultsOutcome {
     pub received: usize,
     pub stored: usize,
     pub duplicates: usize,
-    /// `(id o #posición, motivo)`.
+    /// `(id o #posición, motivo)`. Cada rechazo queda guardado en `delivery_result_rejections` (H-05).
     pub rejected: Vec<(String, String)>,
+}
+
+impl ResultsOutcome {
+    /// Sin nada recibido el reporte de la jornada no lleva este campo (queda igual que antes).
+    pub fn is_empty(&self) -> bool {
+        self.received == 0 && self.rejected.is_empty()
+    }
+}
+
+/// Clave de un resultado: su `id`, o `#posición` si no trae uno utilizable.
+fn result_key(raw: &Value, index: usize) -> String {
+    raw.get("id")
+        .and_then(Value::as_str)
+        .filter(|id| !id.trim().is_empty() && id.chars().count() <= 100)
+        .map_or_else(|| format!("#{index}"), |id| id.trim().to_string())
 }
 
 /// Punto de entrada desde la importación de la jornada. Nunca falla: si la base
 /// rechaza algo inesperado, se deshace solo esta parte (savepoint) y la jornada sigue.
+/// Lo que no se pudo guardar deja rastro en `delivery_result_rejections` (H-05).
 pub async fn import_from_payload(
+    tx: &mut Transaction<'_, Postgres>,
+    device_id: &str,
+    export_id: &str,
+    worker_id: &str,
+    worker_name: &str,
+    payload: &Value,
+) -> ResultsOutcome {
+    let outcome = import_inner(tx, device_id, export_id, worker_id, worker_name, payload).await;
+    if !outcome.rejected.is_empty() {
+        let raws: HashMap<String, Value> = extract_results(payload)
+            .ok()
+            .flatten()
+            .map(|list| list.iter().enumerate().map(|(index, raw)| (result_key(raw, index), raw.clone())).collect())
+            .unwrap_or_default();
+        let rejected: Vec<RejectedResult> = outcome
+            .rejected
+            .iter()
+            .map(|(key, reason)| RejectedResult { key: key.clone(), reason: reason.clone(), raw: raws.get(key).cloned() })
+            .collect();
+        rejections::record(tx, device_id, export_id, worker_id, worker_name, &rejected).await;
+    }
+    outcome
+}
+
+async fn import_inner(
     tx: &mut Transaction<'_, Postgres>,
     device_id: &str,
     export_id: &str,
@@ -43,11 +88,7 @@ pub async fn import_from_payload(
     };
     let now = Utc::now();
     for (index, raw) in list.iter().enumerate() {
-        let key = raw
-            .get("id")
-            .and_then(Value::as_str)
-            .filter(|id| !id.trim().is_empty() && id.chars().count() <= 100)
-            .map_or_else(|| format!("#{index}"), |id| id.trim().to_string());
+        let key = result_key(raw, index);
         if index >= MAX_RESULTS_PER_WORKDAY {
             outcome.rejected.push((key, format!("La jornada admite hasta {MAX_RESULTS_PER_WORKDAY} resultados")));
             continue;
@@ -80,7 +121,11 @@ pub async fn import_from_payload(
         .execute(&mut *sp)
         .await;
         match stored {
-            Ok(done) if done.rows_affected() == 1 => outcome.stored += 1,
+            Ok(done) if done.rows_affected() == 1 => {
+                outcome.stored += 1;
+                // Si antes se había rechazado (p. ej. la venta aún no estaba), ya no está pendiente.
+                rejections::mark_stored_later(&mut sp, device_id, valid.id).await;
+            }
             Ok(_) => {
                 // Sin fila: o ya estaba (mismo id) o la venta no existe / está anulada.
                 let known: Option<i32> = sqlx::query_scalar("SELECT 1 FROM delivery_results WHERE id = $1")

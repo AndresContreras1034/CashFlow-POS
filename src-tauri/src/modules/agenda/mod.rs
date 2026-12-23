@@ -6,5 +6,6 @@ pub mod capabilities;
 pub mod handlers;
 pub mod plan;
 pub mod publish;
+pub mod rejections;
 pub mod results;
 pub mod service;
