@@ -40,6 +40,10 @@
   transition: width var(--transition);
 }
 
+.reports-payment-row--unspecified .reports-payment-track span {
+  background: var(--text-muted, #8a8f98);
+}
+
 .reports-heatmap-scroll {
   overflow-x: auto;
   padding-bottom: 4px;

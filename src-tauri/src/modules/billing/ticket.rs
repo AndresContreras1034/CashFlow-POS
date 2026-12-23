@@ -151,23 +151,51 @@ pub fn build_sale_ticket_with_copy(data: &TicketData, copy: bool) -> Vec<u8> {
     push_line(&mut b, &"-".repeat(CHARS_PER_LINE));
 
     // ---- Forma de pago ----
-    if data.show_payment_method && !data.payments.is_empty() {
+    if data.show_payment_method && (!data.payments.is_empty() || data.credit_total > 0) {
         align_center(&mut b);
         push_line(&mut b, "FORMA DE PAGO");
         align_left(&mut b);
 
-        let cash: i64 = sum_by_method(data, crate::modules::sales::models::PaymentMethod::Cash);
+        // Lo cobrado sin método declarado va en su propia línea: no es efectivo.
+        let undeclared: i64 = data
+            .payments
+            .iter()
+            .filter(|p| p.undeclared)
+            .map(|p| p.amount)
+            .sum();
+        let cash: i64 = sum_by_method(data, crate::modules::sales::models::PaymentMethod::Cash)
+            - undeclared;
         let transfer: i64 =
             sum_by_method(data, crate::modules::sales::models::PaymentMethod::Transfer);
         let card: i64 = sum_by_method(data, crate::modules::sales::models::PaymentMethod::Card);
-        let total_received = cash + transfer + card;
+        let total_received = cash + transfer + card + undeclared;
         let change = (total_received - data.total).max(0);
 
-        push_line(&mut b, &two_col("Efectivo:", &money(cash)));
-        push_line(&mut b, &two_col("Transferencia:", &money(transfer)));
-        push_line(&mut b, &two_col("Tarjeta:", &money(card)));
+        if data.credit_total > 0 || undeclared > 0 {
+            // Venta con cobro simplificado del celular: solo se listan los montos que existen.
+            if cash > 0 {
+                push_line(&mut b, &two_col("Efectivo:", &money(cash)));
+            }
+            if transfer > 0 {
+                push_line(&mut b, &two_col("Transferencia:", &money(transfer)));
+            }
+            if card > 0 {
+                push_line(&mut b, &two_col("Tarjeta:", &money(card)));
+            }
+            if undeclared > 0 {
+                push_line(&mut b, &two_col("Pagado (sin metodo):", &money(undeclared)));
+            }
+        } else {
+            push_line(&mut b, &two_col("Efectivo:", &money(cash)));
+            push_line(&mut b, &two_col("Transferencia:", &money(transfer)));
+            push_line(&mut b, &two_col("Tarjeta:", &money(card)));
+        }
         push_line(&mut b, &"-".repeat(CHARS_PER_LINE));
-        if let Some(cash_received) = data.cash_received {
+        if data.credit_total > 0 {
+            // «Pagado $X · Fiado $Y»: lo fiado no es un cobro ni genera cambio.
+            push_line(&mut b, &two_col("Pagado:", &money(total_received)));
+            push_line(&mut b, &two_col("Fiado:", &money(data.credit_total)));
+        } else if let Some(cash_received) = data.cash_received {
             push_line(
                 &mut b,
                 &two_col("Efectivo recibido:", &money(cash_received)),
@@ -400,6 +428,7 @@ mod tests {
             total: 1090,
             cash_received: None,
             change_given: None,
+            credit_total: 0,
         };
 
         let ticket = String::from_utf8(build_sale_ticket(&data)).unwrap();
@@ -453,6 +482,7 @@ mod tests {
             total: 0,
             cash_received: None,
             change_given: None,
+            credit_total: 0,
         };
 
         let ticket = String::from_utf8(build_sale_ticket(&data)).unwrap();
@@ -495,6 +525,7 @@ mod tests {
             payments: vec![TicketPayment {
                 method: PaymentMethod::Cash,
                 amount: 10_000,
+                undeclared: false,
             }],
             subtotal: 10_000,
             discount: 0,
@@ -502,6 +533,7 @@ mod tests {
             total: 10_000,
             cash_received,
             change_given,
+            credit_total: 0,
         }
     }
 
@@ -600,6 +632,7 @@ mod tests {
             total: 8_000,
             cash_received: None,
             change_given: None,
+            credit_total: 0,
         }
     }
 
@@ -636,6 +669,44 @@ mod tests {
         assert!(ticket.contains("$ 80"));
         assert!(!ticket.contains("Descuento:"));
         assert!(ticket.contains("TOTAL:"));
+    }
+
+    #[test]
+    fn ticket_shows_paid_without_method_and_credit_apart_from_cash() {
+        let mut data = cash_payment_ticket(None, None);
+        data.total = 25_000;
+        data.payments[0].undeclared = true;
+        data.credit_total = 15_000;
+        let ticket = String::from_utf8(build_sale_ticket(&data)).unwrap();
+
+        assert!(ticket.contains("Pagado (sin metodo):"));
+        assert!(!ticket.contains("Efectivo:"), "lo sin método no se imprime como efectivo");
+        assert!(ticket.contains("Pagado:"));
+        assert!(ticket.contains("Fiado:"));
+        assert!(ticket.contains(&format_money(15_000, 0)));
+        assert!(!ticket.contains("Cambio:"));
+    }
+
+    #[test]
+    fn fully_credited_ticket_prints_the_credit_without_payments() {
+        let mut data = cash_payment_ticket(None, None);
+        data.payments.clear();
+        data.credit_total = 10_000;
+        let ticket = String::from_utf8(build_sale_ticket(&data)).unwrap();
+
+        assert!(ticket.contains("FORMA DE PAGO"));
+        assert!(ticket.contains("Fiado:"));
+    }
+
+    #[test]
+    fn ticket_without_credit_or_undeclared_payment_is_unchanged() {
+        let data = cash_payment_ticket(None, None);
+        let ticket = String::from_utf8(build_sale_ticket(&data)).unwrap();
+
+        assert!(ticket.contains("Efectivo:"));
+        assert!(ticket.contains("Transferencia:"));
+        assert!(!ticket.contains("Fiado:"));
+        assert!(!ticket.contains("sin metodo"));
     }
 
     #[test]

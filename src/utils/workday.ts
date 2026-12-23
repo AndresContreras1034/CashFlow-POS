@@ -448,7 +448,15 @@ export function computeWorkdayStats(w: WorkdayExport): WorkdayStats {
   for (let i = 0; i < points.length - 1; i++) distanceKm += haversineKm(points[i], points[i + 1]);
 
   const byMethod: Record<PaymentMethod, number> = { cash: 0, card: 0, transfer: 0 };
-  for (const sale of completed) for (const payment of sale.payments) byMethod[payment.method ?? 'cash'] += payment.amount;
+  // «Pagado» sin método (declared:false o sin método) no se mezcla con el efectivo elegido:
+  // el cuadre de efectivo no lo cuenta y se muestra en una línea aparte.
+  let undeclared = 0;
+  for (const sale of completed) {
+    for (const payment of sale.payments) {
+      if (payment.declared === false || payment.method === undefined || payment.method === null) undeclared += payment.amount;
+      else byMethod[payment.method] += payment.amount;
+    }
+  }
   const salesTotal = sum(completed.map(sale => sale.total));
   const fieldHours = Math.max(0, shiftMs - breakMs) / HOUR_MS;
   const stops = w.route?.stops ?? [];
@@ -486,6 +494,7 @@ export function computeWorkdayStats(w: WorkdayExport): WorkdayStats {
     avgTicket: completed.length > 0 ? Math.round(salesTotal / completed.length) : 0,
     salesPerFieldHour: fieldHours > 0 ? Math.round(salesTotal / fieldHours) : 0,
     byMethod,
+    undeclared,
     newCustomers: w.customers_registered.length,
     plan: {
       planned: stops.length,
@@ -573,11 +582,13 @@ export function mergeByWorker(workdays: WorkdayExport[]): WorkdayExport[] {
 export function consolidate(workdays: WorkdayExport[]): ConsolidatedStats {
   const stats = joinRepeatedVisits(workdays).map(computeWorkdayStats);
   const byMethod: Record<PaymentMethod, number> = { cash: 0, card: 0, transfer: 0 };
+  let undeclared = 0;
   const noSaleReasons: Record<string, number> = {};
   const byHour = Array.from({ length: 24 }, (_, hour) => ({ hour, sales: 0, total: 0 }));
   const products = new Map<string, ProductRow>();
   for (const item of stats) {
     for (const method of METHODS) byMethod[method] += item.byMethod[method];
+    undeclared += item.undeclared;
     for (const [reason, count] of Object.entries(item.noSaleReasons)) noSaleReasons[reason] = (noSaleReasons[reason] ?? 0) + count;
   }
   for (const workday of workdays) {
@@ -631,6 +642,7 @@ export function consolidate(workdays: WorkdayExport[]): ConsolidatedStats {
     salesTotal,
     avgTicket: salesCount > 0 ? Math.round(salesTotal / salesCount) : 0,
     byMethod,
+    undeclared,
     newCustomers: sum(stats.map(item => item.newCustomers)),
     noSaleReasons,
     byHour,

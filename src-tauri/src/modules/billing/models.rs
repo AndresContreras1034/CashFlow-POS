@@ -20,6 +20,9 @@ pub struct TicketLine {
 pub struct TicketPayment {
     pub method: PaymentMethod,
     pub amount: i64,
+    /// Cobrado sin método declarado (`method_source = 'default'`): se imprime como
+    /// «Pagado (sin metodo)», no como efectivo.
+    pub undeclared: bool,
 }
 
 /// Todo lo que necesita ticket.rs para armar el recibo.
@@ -65,4 +68,6 @@ pub struct TicketData {
     pub total: i64,
     pub cash_received: Option<i64>,
     pub change_given: Option<i64>,
+    /// Fiado activo de la venta (centésimas). >0 imprime «Pagado» y «Fiado».
+    pub credit_total: i64,
 }
