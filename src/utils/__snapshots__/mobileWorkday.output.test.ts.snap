@@ -26,6 +26,7 @@ exports[`salida de buildMobileWorkdays > no cambia con varios días desordenados
             "unit_price": 1000,
           },
         ],
+        "local_id": 3,
         "observations": null,
         "payments": [
           {
@@ -56,6 +57,7 @@ exports[`salida de buildMobileWorkdays > no cambia con varios días desordenados
             "unit_price": 1000,
           },
         ],
+        "local_id": 2,
         "observations": null,
         "payments": [
           {
@@ -86,6 +88,7 @@ exports[`salida de buildMobileWorkdays > no cambia con varios días desordenados
             "unit_price": 1000,
           },
         ],
+        "local_id": 1,
         "observations": null,
         "payments": [
           {
@@ -167,6 +170,7 @@ exports[`salida de buildMobileWorkdays > no cambia con varios días desordenados
             "unit_price": 1000,
           },
         ],
+        "local_id": 4,
         "observations": null,
         "payments": [
           {
@@ -265,6 +269,7 @@ exports[`salida de buildMobileWorkdays > no cambia con varios días desordenados
             "unit_price": 1000,
           },
         ],
+        "local_id": 5,
         "observations": null,
         "payments": [
           {

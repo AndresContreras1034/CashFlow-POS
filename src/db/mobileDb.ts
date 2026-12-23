@@ -234,7 +234,48 @@ const SCHEMA_V5 = [
   'CREATE INDEX IF NOT EXISTS delivery_results_pending ON delivery_results (sent_export_id)',
 ];
 
-export const MIGRATIONS: readonly (readonly string[])[] = [SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5];
+/**
+ * 6: devoluciones atribuidas a una venta, validación del PC y ediciones de ventas. Solo agrega
+ * columnas (con valor por defecto o NULL) y una tabla: ningún dato de V5 cambia y los respaldos de V5
+ * se restauran igual. `sale_edits.sent_export_id` queda NULL hasta que una jornada lleva la edición.
+ * Diseño: DISENO-DEVOLUCIONES-EDICION-COBRO §6.3.
+ */
+const SCHEMA_V6 = [
+  "ALTER TABLE return_reports ADD COLUMN kind TEXT NOT NULL DEFAULT 'return'",
+  'ALTER TABLE return_reports ADD COLUMN sale_local_id INTEGER',
+  'ALTER TABLE return_reports ADD COLUMN sale_invoice TEXT',
+  'ALTER TABLE return_reports ADD COLUMN sale_created_at TEXT',
+  'ALTER TABLE return_reports ADD COLUMN sale_total INTEGER',
+  // Lo que decide el PC (returnValidations).
+  'ALTER TABLE return_reports ADD COLUMN validation_status TEXT',
+  'ALTER TABLE return_reports ADD COLUMN accepted_qty INTEGER',
+  'ALTER TABLE return_reports ADD COLUMN validation_note TEXT',
+  'ALTER TABLE return_reports ADD COLUMN validated_at TEXT',
+  'ALTER TABLE return_reports ADD COLUMN link TEXT',
+  'CREATE INDEX IF NOT EXISTS return_reports_sale ON return_reports (sale_local_id)',
+  `CREATE TABLE IF NOT EXISTS sale_edits (
+     id TEXT PRIMARY KEY,
+     sale_id INTEGER NOT NULL,
+     worker_id TEXT NOT NULL,
+     revision INTEGER NOT NULL,
+     edited_at TEXT NOT NULL,
+     reason TEXT NOT NULL,
+     note TEXT,
+     previous TEXT NOT NULL,
+     current TEXT NOT NULL,
+     stock_delta TEXT NOT NULL,
+     sent_export_id TEXT,
+     decision TEXT,
+     decision_note TEXT,
+     decided_at TEXT
+   )`,
+  'CREATE INDEX IF NOT EXISTS sale_edits_sale ON sale_edits (sale_id)',
+  'CREATE INDEX IF NOT EXISTS sale_edits_pending ON sale_edits (sent_export_id)',
+];
+
+export const MIGRATIONS: readonly (readonly string[])[] = [
+  SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5, SCHEMA_V6,
+];
 
 interface DeliveryRow {
   id: string; worker_id: string; sale_id: string; entry_day: string; status: string; reason: string | null;
@@ -257,6 +298,9 @@ const toDeliveryResult = (row: DeliveryRow): DeliveryResultRecord => ({
 interface ReturnRow {
   id: string; worker_id: string; created_at: string; report_date: string; store_id: string | null;
   store_name: string; reason: string; note: string | null; items: string; sent_export_id: string | null;
+  kind?: string | null; sale_local_id?: number | null; sale_invoice?: string | null; sale_created_at?: string | null;
+  sale_total?: number | null; validation_status?: string | null; accepted_qty?: number | null;
+  validation_note?: string | null; validated_at?: string | null; link?: string | null;
 }
 
 const toReturnReport = (row: ReturnRow): ReturnReportRecord => ({
@@ -267,9 +311,19 @@ const toReturnReport = (row: ReturnRow): ReturnReportRecord => ({
   ...(row.store_id ? { storeId: row.store_id } : {}),
   storeName: row.store_name,
   reason: row.reason as ReturnReportRecord['reason'],
+  ...(row.kind && row.kind !== 'return' ? { kind: row.kind as ReturnReportRecord['kind'] } : {}),
   ...(row.note ? { note: row.note } : {}),
   items: JSON.parse(row.items) as ReturnReportRecord['items'],
+  ...(row.sale_local_id != null ? { saleLocalId: row.sale_local_id } : {}),
+  ...(row.sale_invoice ? { saleInvoice: row.sale_invoice } : {}),
+  ...(row.sale_created_at ? { saleCreatedAt: row.sale_created_at } : {}),
+  ...(row.sale_total != null ? { saleTotal: row.sale_total } : {}),
   sentExportId: row.sent_export_id,
+  ...(row.validation_status ? { validationStatus: row.validation_status as ReturnReportRecord['validationStatus'] } : {}),
+  ...(row.accepted_qty != null ? { acceptedQty: row.accepted_qty } : {}),
+  ...(row.validation_note ? { validationNote: row.validation_note } : {}),
+  ...(row.validated_at ? { validatedAt: row.validated_at } : {}),
+  ...(row.link ? { link: row.link as ReturnReportRecord['link'] } : {}),
 });
 
 /** Ventas sin enviar. Con el índice no hace falta leer las demás ventas. */
@@ -329,10 +383,14 @@ export interface MobileBackup {
   exports: { id: number; workdays: string; sent_sales: string; sent_reports: string }[];
   customers: Record<string, unknown>[];
   visits: Record<string, unknown>[];
+  /** Esquema 6. Falta en los respaldos anteriores y en los de formato JSON viejo: se restaura vacío. */
+  sale_edits?: Record<string, unknown>[];
 }
 
 /** Orden de inserción: padres antes que hijos (visits referencia customers). */
-const BACKUP_TABLES = ['products', 'sales', 'snapshots', 'exports', 'customers', 'visits'] as const;
+const BACKUP_TABLES = ['products', 'sales', 'snapshots', 'exports', 'customers', 'visits', 'sale_edits'] as const;
+/** Tablas que un respaldo anterior puede no traer (se restauran vacías). */
+const OPTIONAL_BACKUP_TABLES: readonly string[] = ['sale_edits'];
 type BackupTable = (typeof BACKUP_TABLES)[number];
 
 /**
@@ -794,13 +852,18 @@ export async function openMobileDb(db: SqlDb, peers: () => Advance[] = loadPeers
     );
     if (existing?.sent_export_id) throw new Error('Este informe ya se envió a la oficina y no se puede cambiar.');
     await db.execute(
-      `INSERT INTO return_reports (id, worker_id, created_at, report_date, store_id, store_name, reason, note, items)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+      `INSERT INTO return_reports (id, worker_id, created_at, report_date, store_id, store_name, reason, note, items,
+         kind, sale_local_id, sale_invoice, sale_created_at, sale_total)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
        ON CONFLICT (id) DO UPDATE SET report_date = excluded.report_date, store_id = excluded.store_id,
-         store_name = excluded.store_name, reason = excluded.reason, note = excluded.note, items = excluded.items
+         store_name = excluded.store_name, reason = excluded.reason, note = excluded.note, items = excluded.items,
+         kind = excluded.kind, sale_local_id = excluded.sale_local_id, sale_invoice = excluded.sale_invoice,
+         sale_created_at = excluded.sale_created_at, sale_total = excluded.sale_total
        WHERE return_reports.sent_export_id IS NULL`,
       [report.id, report.workerId, report.createdAt, report.reportDate, report.storeId ?? null,
-        report.storeName, report.reason, report.note ?? null, JSON.stringify(report.items)],
+        report.storeName, report.reason, report.note ?? null, JSON.stringify(report.items),
+        report.kind ?? 'return', report.saleLocalId ?? null, report.saleInvoice ?? null,
+        report.saleCreatedAt ?? null, report.saleTotal ?? null],
     );
   });
 
@@ -1213,8 +1276,8 @@ export async function openMobileDb(db: SqlDb, peers: () => Advance[] = loadPeers
   /** Restaura un respaldo en formato anterior, ya leído. */
   const restoreBackup = async (raw: unknown, workerId?: string) => {
     const backup = parseMobileBackup(raw, schemaVersion);
-    const { products, sales, snapshots, exports, customers, visits, ...header } = backup;
-    const tables = { products, sales, snapshots, exports, customers, visits };
+    const { products, sales, snapshots, exports, customers, visits, sale_edits, ...header } = backup;
+    const tables = { products, sales, snapshots, exports, customers, visits, sale_edits: sale_edits ?? [] };
     return restoreFrom({
       header,
       async *rows() {
@@ -1366,6 +1429,9 @@ export async function openMobileDb(db: SqlDb, peers: () => Advance[] = loadPeers
         json(table, 'sent_reports', row.sent_reports);
         if (!Array.isArray(workdays)) throw damaged('jornada ilegible');
         for (const workday of workdays as WorkdayExport[]) owners.add(workday?.worker?.id);
+      } else if (table === 'sale_edits') {
+        for (const column of ['previous', 'current', 'stock_delta']) json(table, column, row[column]);
+        owners.add(row.worker_id as string);
       } else if (table === 'visits') {
         owners.add(row.worker_id as string);
       } else if (table === 'customers') {
@@ -1396,7 +1462,7 @@ const BATCH_ROWS = 200;
 const BATCH_CHARS = 400_000;
 /** Filas que se leen de una vez al hacer el respaldo. */
 const PAGE_ROWS: Record<BackupTable, number> = {
-  products: 500, sales: 200, snapshots: 5, exports: 20, customers: 500, visits: 1000,
+  products: 500, sales: 200, snapshots: 5, exports: 20, customers: 500, visits: 1000, sale_edits: 500,
 };
 const rowChars = (row: Record<string, unknown>) =>
   Object.values(row).reduce<number>((sum, value) => sum + String(value).length, 0);
@@ -1440,7 +1506,9 @@ export function parseMobileBackup(raw: unknown, currentSchema: number = MIGRATIO
   const value = raw as Partial<MobileBackup> | null;
   checkHeader(value, currentSchema);
   for (const table of BACKUP_TABLES) {
-    if (!Array.isArray(value![table])) throw new Error(`El respaldo está incompleto: falta ${table}.`);
+    const rows = value![table];
+    if (rows === undefined && OPTIONAL_BACKUP_TABLES.includes(table)) continue;
+    if (!Array.isArray(rows)) throw new Error(`El respaldo está incompleto: falta ${table}.`);
   }
   return value as MobileBackup;
 }

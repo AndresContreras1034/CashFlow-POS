@@ -1,6 +1,7 @@
 import type { SaleDetail } from '../types';
 import type {
-  CatalogEntry, WorkdayCustomer, WorkdayExport, WorkdaySale, WorkdayVisit, WorkerProfile,
+  CatalogEntry, CreditSaleExport, SaleEditExport, SaleEditRecord, WorkdayCustomer, WorkdayExport, WorkdaySale,
+  WorkdayVisit, WorkerProfile,
 } from '../types/workforce';
 import type { RouteStore } from './routeStores';
 import type { WorkerStoreReport } from './workerStoreReports';
@@ -30,6 +31,8 @@ export interface WorkdayInput {
   returnReports?: ReturnReportRecord[];
   /** Resultados de entrega que todavía no viajan en ninguna jornada. */
   deliveryResults?: DeliveryResultRecord[];
+  /** Ediciones de ventas ya enviadas que todavía no viajan en ninguna jornada. */
+  saleEdits?: SaleEditRecord[];
 }
 
 /** Las tiendas que crea el trabajador llevan este prefijo. */
@@ -66,8 +69,11 @@ function toWorkdaySale({ sale, barcodes }: MobileSale, shiftId: string, visitId:
   // descuento), descuento = por línea + general, total = subtotal − descuento.
   // El IVA va incluido en el total y lo calcula el administrador.
   const subtotal = items.reduce((total, item) => total + item.quantity * item.unit_price, 0);
+  const edit = sale.edit;
   return {
     id: `sale-${shiftId}-${sale.id}`,
+    // Identidad estable para enlazar devoluciones y ediciones (el `id` lleva la hora del cierre).
+    local_id: sale.id,
     invoice: `${shiftId.replace('shift-', '').toUpperCase()}-${sale.id}`,
     visit_id: visitId,
     customer_key: sale.store_id ? customerKey(sale.store_id) : null,
@@ -79,7 +85,47 @@ function toWorkdaySale({ sale, barcodes }: MobileSale, shiftId: string, visitId:
     tax: sale.tax,
     total: sale.total,
     items,
-    payments: sale.payments.map(({ method, amount }) => ({ method, amount })),
+    // `declared:false` solo cuando el vendedor no eligió el método; si no, el pago sale como siempre.
+    payments: sale.payments.map(({ method, amount, declared }) =>
+      declared === false ? { method, amount, declared: false } : { method, amount }),
+    ...(edit ? { edit } : {}),
+  };
+}
+
+/** El fiado de una venta, con la forma de `creditSales[]`; null si no hay fiado que informar. */
+function toCreditSale(sale: SaleDetail, saleId: string, stores: RouteStore[]): CreditSaleExport | null {
+  const credit = sale.credit;
+  if (!credit || !(credit.amount > 0) || sale.status !== 'completed' || !sale.store_id) return null;
+  const dueDate = credit.due_date?.trim();
+  const note = credit.note?.trim();
+  return {
+    id: credit.id,
+    saleId,
+    storeId: customerKey(sale.store_id),
+    storeName: stores.find(store => store.id === sale.store_id)?.name ?? 'Tienda',
+    date: bogotaDate(sale.created_at),
+    ...(dueDate ? { dueDate } : {}),
+    amount: credit.amount,
+    ...(note ? { note } : {}),
+  };
+}
+
+/** Una edición guardada, con la forma de `saleEdits[]`. */
+export function toExportSaleEdit(edit: SaleEditRecord): SaleEditExport {
+  const note = edit.note?.trim();
+  return {
+    id: edit.id,
+    localId: edit.saleId,
+    baseRevision: edit.revision - 1,
+    revision: edit.revision,
+    editedAt: bogotaIso(edit.editedAt),
+    reason: edit.reason,
+    ...(note ? { note } : {}),
+    ...(edit.saleCreatedAt ? { saleCreatedAt: bogotaIso(edit.saleCreatedAt) } : {}),
+    ...(edit.saleTotal !== undefined ? { saleTotal: edit.saleTotal } : {}),
+    previous: edit.previous,
+    sale: edit.current.sale,
+    credit: edit.current.credit,
   };
 }
 
@@ -108,7 +154,7 @@ function storeLocation(store: RouteStore | undefined) {
  * en el formato que lee "Recepción de jornadas" del administrador.
  */
 export function buildMobileWorkdays(
-  { worker, sales, reports, stores, now, catalogSnapshotId, timings = [], returnReports = [], deliveryResults = [] }: WorkdayInput,
+  { worker, sales, reports, stores, now, catalogSnapshotId, timings = [], returnReports = [], deliveryResults = [], saleEdits = [] }: WorkdayInput,
 ): WorkdayExport[] {
   const stamp = bogotaIso(now).slice(0, 19).replace(/\D/g, '');
   // Se agrupa por día en una sola pasada: con ventas atrasadas, filtrar todas
@@ -122,9 +168,10 @@ export function buildMobileWorkdays(
   );
   const returnsByDate = groupBy(returnReports, report => report.reportDate);
   const deliveriesByDate = groupBy(deliveryResults, result => bogotaDate(result.at));
+  const editsByDate = groupBy(saleEdits, edit => bogotaDate(edit.editedAt));
   const dates = [...new Set([
     ...salesByDate.keys(), ...reportsByDate.keys(), ...departuresByDate.keys(), ...returnsByDate.keys(),
-    ...deliveriesByDate.keys(),
+    ...deliveriesByDate.keys(), ...editsByDate.keys(),
   ])].sort();
 
   return dates.map((date): WorkdayExport => {
@@ -140,6 +187,9 @@ export function buildMobileWorkdays(
     const dayDeliveries = deliveriesByDate.get(date) ?? [];
     // Un resultado de entrega tampoco es una visita ni una venta: solo ubica el día.
     const deliveryTimes = dayDeliveries.map(result => bogotaIso(result.at));
+    const dayEdits = editsByDate.get(date) ?? [];
+    // Una edición tampoco es una visita ni una venta: solo ubica el día.
+    const editTimes = dayEdits.map(edit => bogotaIso(edit.editedAt));
     const events = [
       ...departures.map(timing => ({ storeId: timing.storeId as string | null, at: bogotaIso(timing.arrivedAt) })),
       ...daySales.map(item => ({ storeId: item.sale.store_id ?? null, at: bogotaIso(item.sale.created_at) })),
@@ -184,6 +234,11 @@ export function buildMobileWorkdays(
       return toWorkdaySale(item, shiftId, index >= 0 ? visits[index].id : null);
     });
 
+    const creditSales = daySales.flatMap((item, index) => {
+      const credit = toCreditSale(item.sale, workdaySales[index].id, stores);
+      return credit ? [credit] : [];
+    });
+
     const customers: WorkdayCustomer[] = stores
       .filter(store => store.id.startsWith(NEW_STORE_PREFIX) && firstByStore.has(store.id))
       .map(store => ({
@@ -202,9 +257,9 @@ export function buildMobileWorkdays(
 
     const completed = workdaySales.filter(sale => sale.status === 'completed');
     // El cierre debe ser posterior a la apertura, incluso con un solo registro.
-    const ends = [...events.map(event => event.at), ...returnTimes, ...deliveryTimes, ...visits.flatMap(visit => visit.departed_at ?? [])];
+    const ends = [...events.map(event => event.at), ...returnTimes, ...deliveryTimes, ...editTimes, ...visits.flatMap(visit => visit.departed_at ?? [])];
     const closedAt = bogotaIso(new Date(Math.max(...ends.map(end => Date.parse(end))) + 60_000));
-    const openedAt = [...events.map(event => event.at), ...returnTimes, ...deliveryTimes, ...visits.map(visit => visit.arrived_at)].sort()[0];
+    const openedAt = [...events.map(event => event.at), ...returnTimes, ...deliveryTimes, ...editTimes, ...visits.map(visit => visit.arrived_at)].sort()[0];
 
     return {
       schema_version: 1,
@@ -236,6 +291,9 @@ export function buildMobileWorkdays(
       // Campo aditivo y opcional: solo aparece si hay informes. Va dentro de lo que se firma.
       ...(dayReturns.length > 0 ? { returnReports: dayReturns.map(toExportReport) } : {}),
       ...(dayDeliveries.length > 0 ? { deliveryResults: dayDeliveries.map(toExportDelivery) } : {}),
+      // Aditivos y opcionales, dentro de lo que se firma: solo aparecen si hay fiados o ediciones.
+      ...(creditSales.length > 0 ? { creditSales } : {}),
+      ...(dayEdits.length > 0 ? { saleEdits: dayEdits.map(toExportSaleEdit) } : {}),
     };
   });
 }
