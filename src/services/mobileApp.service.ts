@@ -22,6 +22,7 @@ import type { Agenda } from '../utils/agenda';
 import { saveAgendaQuality } from '../utils/agendaStatus';
 import { applyDeliveryStates } from '../utils/deliveryStates';
 import { notify } from '../utils/notifications';
+import { autoLinkRelay } from './relayAutoLink.service';
 import { NO_EDIT_SENT_NOTICE, type PcCapabilities } from '../utils/pcCapabilities';
 import { UNDO_REASON, undoBlockedText, undoVerdict, type UndoVerdict } from '../utils/undoSale';
 import type { DeliveryResultRecord } from '../utils/deliveryResults';
@@ -491,6 +492,8 @@ export async function saveAgenda(agenda: Agenda, today: string, quality?: { skip
   }
   const changed = await database.saveAgenda(applied.plain, today);
   if (changed) globalThis.dispatchEvent?.(new Event(AGENDA_CHANGED));
+  // Relé automático: sin esperar (el canje puede tardar y no debe frenar la configuración); no lanza nunca.
+  if (applied.relay) void autoLinkRelay(applied.relay, applied.capabilities);
   return changed;
 }
 
