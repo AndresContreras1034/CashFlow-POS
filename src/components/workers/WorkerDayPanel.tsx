@@ -1,3 +1,5 @@
+import { ActionButton } from '../ui/ActionButton';
+import { playFeedback, primeFeedback } from '../../utils/actionFeedback';
 import { useCallback, useEffect, useState } from 'react';
 import { applyInventory, closeWorkday, getPendingSummary } from '../../services/mobileApp.service';
 import type { WorkdayExport, WorkerProfile } from '../../types/workforce';
@@ -50,13 +52,16 @@ export function WorkerDayPanel({ worker, reports, stores, onSummary }: Props) {
   const stale = staleWorkdays(summary?.unconfirmed ?? []).length;
 
   const run = async (action: () => Promise<string>) => {
+    primeFeedback();
     setBusy(true);
     setError(null);
     setNotice(null);
     try {
       setNotice(await action());
+      playFeedback('success');
     } catch (cause) {
       setError(message(cause));
+      playFeedback('error');
     } finally {
       await refresh();
       setBusy(false);
@@ -102,18 +107,22 @@ export function WorkerDayPanel({ worker, reports, stores, onSummary }: Props) {
       <SyncFolderCard version={summary} />
       <details className="worker-portal-card worker-portal-transfer">
         <summary>Sin conexión con Drive</summary>
-        <button
-          type="button"
+        <ActionButton
           className="worker-portal-file"
+          label="Compartir mis ventas por WhatsApp o correo"
+          pendingLabel="Preparando jornada…"
           disabled={busy || (nothingPending && !summary?.unconfirmed.length)}
-          onClick={() => void run(async () => {
-            if (!nothingPending) await closeWorkday(worker, reports, stores);
-            const next = await getPendingSummary(reports);
-            return sendWorkdays(next.unconfirmed);
-          })}
-        >
-          Compartir mis ventas por WhatsApp o correo
-        </button>
+          feedbackOptions={{ onPendingChange: setBusy }}
+          onAction={async () => {
+            try {
+              if (!nothingPending) await closeWorkday(worker, reports, stores);
+              const next = await getPendingSummary(reports);
+              return await sendWorkdays(next.unconfirmed);
+            } finally {
+              await refresh();
+            }
+          }}
+        />
         <label className="worker-portal-file">
           <span>Cargar inventario desde un archivo</span>
           <input

@@ -1,3 +1,4 @@
+import { playFeedback, primeFeedback } from '../../utils/actionFeedback';
 import { newIdempotencyKey } from '../../utils/debts';
 import { askConfirm } from '../../utils/askConfirm';
 import { useState, useRef, useCallback, useEffect, useMemo } from 'react';
@@ -575,6 +576,7 @@ export default function Sales() {
 
   async function handleConfirmSale() {
     if (submittingRef.current) return;
+    primeFeedback();
     setError(null);
 
     if (workerMobile && courtesyMode) {
@@ -684,6 +686,7 @@ export default function Sales() {
       );
       attemptRef.current = null;
       setLastSaleId(sale.id);
+      playFeedback('success');
       if (phone) notify(`Venta registrada: ${formatMoney(sale.total)}${selectedStore ? ` en ${selectedStore.name}` : ''}`);
       setLastSaleStoreName(phone ? selectedStore?.name ?? null : null);
       setMobileCartOpen(false);
@@ -700,6 +703,7 @@ export default function Sales() {
       }
     } catch (e) {
       setError(errorMessage(e));
+      playFeedback('error');
     } finally {
       submittingRef.current = false;
       setConfirming(false);
