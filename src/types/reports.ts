@@ -67,6 +67,8 @@ export interface TimeSeriesPoint {
 
 export interface PaymentMethodStat {
   method: PaymentMethod;
+  /** `true` = «Pagado (sin método)»: cobro del celular sin método declarado; no se mezcla con el efectivo. */
+  unspecified?: boolean;
   /** Non-additive: a mixed-payment sale is counted once for each method it uses. */
   tickets: number;
   amount: number;

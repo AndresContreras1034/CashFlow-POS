@@ -162,7 +162,14 @@ pub async fn driver_deliveries(
     Ok(sqlx::query_as(
         "SELECT s.id AS sale_id, s.delivery_date AS date, s.customer_id AS store_id, c.name AS store_name,
                 COALESCE(iw.source_invoice, '#' || s.id::text) AS sale_ref,
-                GREATEST(s.total - COALESCE((SELECT SUM(p.amount) FROM sale_payments p WHERE p.sale_id = s.id), 0), 0)::BIGINT
+                -- Por cobrar = total − pagado − fiado activo: lo fiado ya está acordado (va a Fiados),
+                -- no se le pide cobrar al entregador. Un fiado anulado vuelve a contar como deuda.
+                GREATEST(s.total
+                    - COALESCE((SELECT SUM(p.amount) FROM sale_payments p WHERE p.sale_id = s.id), 0)
+                    - COALESCE((SELECT SUM(f.total) FROM fiados f
+                                JOIN imported_workday_sales iwf
+                                  ON iwf.device_id = f.device_id AND iwf.source_sale_id = f.source_sale_id
+                                WHERE iwf.sale_id = s.id AND f.status = 'active'), 0), 0)::BIGINT
                     AS amount_due,
                 r.name AS route_name,
                 (SELECT dr.status FROM delivery_results dr WHERE dr.sale_id = s.id

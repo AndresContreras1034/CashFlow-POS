@@ -192,7 +192,10 @@ export interface WorkdayStats {
   salesTotal: number;
   avgTicket: number;
   salesPerFieldHour: number;
+  /** Efectivo/tarjeta/transferencia con método elegido. NO incluye `undeclared`. */
   byMethod: Record<PaymentMethod, number>;
+  /** Cobrado sin método declarado («Pagado» del celular): no entra a «efectivo esperado». */
+  undeclared: number;
   newCustomers: number;
   plan: {
     planned: number;
@@ -235,6 +238,8 @@ export interface ConsolidatedStats {
   salesTotal: number;
   avgTicket: number;
   byMethod: Record<PaymentMethod, number>;
+  /** Cobrado sin método declarado («Pagado (sin método)»), aparte del efectivo. */
+  undeclared: number;
   newCustomers: number;
   noSaleReasons: Record<string, number>;
   byHour: { hour: number; sales: number; total: number }[];

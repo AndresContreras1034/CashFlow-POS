@@ -104,6 +104,10 @@ pub struct TimeSeriesPoint {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PaymentMethodStat {
     pub method: PaymentMethod,
+    /// `true` = «Pagado (sin método)»: cobro del celular sin método declarado
+    /// (`sale_payments.method_source = 'default'`). Se guarda como efectivo pero NO se mezcla con él.
+    #[serde(default)]
+    pub unspecified: bool,
     /// Non-additive: a mixed-payment sale is counted once for each method it uses.
     pub tickets: i64,
     pub amount: i64,

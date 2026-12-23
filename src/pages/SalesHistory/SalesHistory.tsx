@@ -18,6 +18,7 @@ import { errorMessage } from '../../utils/audit';
 import type { InvoiceOrientation } from '../../utils/workdayInvoices';
 import { useSettings } from '../../context/AppContext';
 import { createSalesHistoryInvoice } from '../../utils/salesHistoryInvoice';
+import { UNSPECIFIED_PAYMENT_LABEL, paidAndCreditSummary } from '../../utils/salePayments';
 import './SalesHistory.css';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { Skeleton } from '../../components/ui/Skeleton';
@@ -703,11 +704,18 @@ export default function SalesHistory() {
                   ) : (
                     selected.payments.map((p) => (
                       <li key={p.id}>
-                        {paymentMethodLabel[p.method] ?? p.method} — {formatMoney(p.amount)}
+                        {selected.undeclared_payment_ids?.includes(p.id)
+                          ? UNSPECIFIED_PAYMENT_LABEL
+                          : paymentMethodLabel[p.method] ?? p.method} — {formatMoney(p.amount)}
                       </li>
                     ))
                   )}
                 </ul>
+                {paidAndCreditSummary(selected, formatMoney) && (
+                  <p className="sales-history-credit">
+                    <strong>{paidAndCreditSummary(selected, formatMoney)}</strong>
+                  </p>
+                )}
 
                 {selected.notes && (
                   <p className="sales-history-notes">Notas: {selected.notes}</p>

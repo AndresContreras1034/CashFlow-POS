@@ -40,9 +40,11 @@ struct ItemRow {
     attributes: serde_json::Value,
 }
 
+#[derive(sqlx::FromRow)]
 struct PaymentRow {
     method: PaymentMethod,
     amount: i64,
+    undeclared: bool,
 }
 
 async fn local_sale_time(
@@ -109,19 +111,23 @@ async fn fetch_ticket_data(pool: &PgPool, sale_id: i32) -> Result<TicketData, St
     .await
     .map_err(|e| format!("Error consultando los items de la venta: {e}"))?;
 
-    let payment_rows = sqlx::query_as!(
-        PaymentRow,
+    // Consulta en tiempo de ejecución: lee también `method_source` sin regenerar la caché offline.
+    let payment_rows = sqlx::query_as::<_, PaymentRow>(
         r#"SELECT
-               method as "method: PaymentMethod",
-               amount
+               method,
+               amount,
+               (method_source = 'default') AS undeclared
            FROM sale_payments
            WHERE sale_id = $1
            ORDER BY id ASC"#,
-        sale_id
     )
+    .bind(sale_id)
     .fetch_all(pool)
     .await
     .map_err(|e| format!("Error consultando los pagos de la venta: {e}"))?;
+    let credit_total = crate::modules::sales::repository::active_credit_for_sale(pool, sale_id)
+        .await
+        .map_err(|e| format!("Error consultando el fiado de la venta: {e}"))?;
 
     let customer_name = if let Some(customer_id) = sale.customer_id {
         sqlx::query_scalar::<_, String>(r#"SELECT name FROM customers WHERE id = $1 AND is_active"#)
@@ -174,6 +180,7 @@ async fn fetch_ticket_data(pool: &PgPool, sale_id: i32) -> Result<TicketData, St
         .map(|r| TicketPayment {
             method: r.method,
             amount: r.amount,
+            undeclared: r.undeclared,
         })
         .collect();
 
@@ -213,6 +220,7 @@ async fn fetch_ticket_data(pool: &PgPool, sale_id: i32) -> Result<TicketData, St
         total: sale.total,
         cash_received: sale.cash_received,
         change_given: sale.change_given,
+        credit_total,
     })
 }
 
