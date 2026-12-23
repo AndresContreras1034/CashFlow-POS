@@ -22,7 +22,7 @@ pub async fn create_sale(pool: &PgPool, dto: CreateSaleDto) -> Result<SaleDetail
         ));
     }
 
-    repository::create_sale(pool, dto)
+    crate::modules::drive_sync::publish::after_stock_change(pool, "venta", repository::create_sale(pool, dto)
         .await
         .map_err(|e| match e {
             CreateSaleError::Db(err) => AppError::from(err),
@@ -79,7 +79,7 @@ pub async fn create_sale(pool: &PgPool, dto: CreateSaleDto) -> Result<SaleDetail
                 "Stock insuficiente para la variante {}. Disponible: {}, solicitado: {}",
                 variant_id, available, requested
             )),
-        })
+        }))
 }
 
 pub async fn get_sale(pool: &PgPool, id: i32) -> Result<SaleDetail, AppError> {
@@ -129,7 +129,7 @@ pub async fn void_sale(
         ));
     }
 
-    repository::void_sale(pool, id, dto)
+    crate::modules::drive_sync::publish::after_stock_change(pool, "anulación de venta", repository::void_sale(pool, id, dto)
         .await
         .map_err(|error| match error {
             VoidSaleError::Db(db_error) => AppError::from(db_error),
@@ -140,7 +140,7 @@ pub async fn void_sale(
             VoidSaleError::HasReturns => AppError::validation(
                 "La venta tiene devoluciones confirmadas; anúlalas primero para poder anular la venta",
             ),
-        })
+        }))
 }
 
 pub async fn list_sales(

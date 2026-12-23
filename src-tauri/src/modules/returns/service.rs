@@ -94,9 +94,9 @@ pub async fn create_return(pool: &PgPool, dto: CreateReturnDto) -> Result<Return
             "El nombre del entregador no puede superar 100 caracteres",
         ));
     }
-    repository::create_return(pool, dto)
+    crate::modules::drive_sync::publish::after_stock_change(pool, "devolución", repository::create_return(pool, dto)
         .await
-        .map_err(map_error)
+        .map_err(map_error))
 }
 
 pub async fn void_return(
@@ -110,9 +110,9 @@ pub async fn void_return(
             "El motivo debe tener entre 1 y 200 caracteres",
         ));
     }
-    repository::void_return(pool, id, dto)
+    crate::modules::drive_sync::publish::after_stock_change(pool, "anulación de devolución", repository::void_return(pool, id, dto)
         .await
-        .map_err(map_error)
+        .map_err(map_error))
 }
 
 pub async fn get_return(pool: &PgPool, id: i64) -> Result<ReturnDetail, AppError> {
