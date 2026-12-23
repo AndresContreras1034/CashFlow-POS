@@ -1,10 +1,11 @@
+import { CUENTAS_PAGE_NAME, CUENTAS_PATH } from './cuentas';
+
 export const NAVIGATION_SHORTCUTS = [
   { path: '/inventory', label: 'Inventario' },
   { path: '/sales-history', label: 'Historial ventas' },
   { path: '/returns', label: 'Devoluciones' },
   { path: '/customers', label: 'Clientes' },
-  { path: '/debts', label: 'Deudas' },
-  { path: '/fiados', label: 'Fiados' },
+  { path: CUENTAS_PATH, label: CUENTAS_PAGE_NAME },
   { path: '/suppliers', label: 'Proveedores' },
   { path: '/workers', label: 'Trabajadores' },
   { path: '/deliveries', label: 'Entregas' },
@@ -22,6 +23,37 @@ const UPDATED_EVENT = 'cashflow-pos-shortcuts-updated';
 const VISIBILITY_STORAGE_KEY = 'cashflow-pos-navigation-visibility';
 const VISIBILITY_UPDATED_EVENT = 'cashflow-pos-navigation-visibility-updated';
 
+/**
+ * «Deudas» (/debts) y «Fiados» (/fiados) ahora son una sola entrada («Cuentas»).
+ * Lo que el usuario ya tenía guardado para las dos entradas viejas se traslada a la nueva
+ * mientras no haya nada guardado para ella: el atajo de Fiados (o, si no, el de Deudas) y
+ * «oculta» solo si estaban ocultas las dos.
+ */
+const migrateLegacyShortcut = (
+  raw: Record<string, unknown>,
+  shortcuts: NavigationShortcuts,
+): NavigationShortcuts => {
+  if (shortcuts[CUENTAS_PATH]) return shortcuts;
+  for (const legacy of ['/fiados', '/debts']) {
+    const key = raw[legacy];
+    if (typeof key === 'string' && isSupportedShortcut(key)) {
+      return { ...shortcuts, [CUENTAS_PATH]: key };
+    }
+  }
+  return shortcuts;
+};
+
+const migrateLegacyVisibility = (
+  raw: Record<string, unknown>,
+  visibility: NavigationVisibility,
+): NavigationVisibility => {
+  if (typeof visibility[CUENTAS_PATH] === 'boolean') return visibility;
+  if (raw['/fiados'] === false && raw['/debts'] === false) {
+    return { ...visibility, [CUENTAS_PATH]: false };
+  }
+  return visibility;
+};
+
 export const readNavigationVisibility = (): NavigationVisibility => {
   const saved = localStorage.getItem(VISIBILITY_STORAGE_KEY);
   if (!saved) return {};
@@ -36,7 +68,7 @@ export const readNavigationVisibility = (): NavigationVisibility => {
     const isVisible = (parsed as Record<string, unknown>)[item.path];
     if (typeof isVisible === 'boolean') visibility[item.path] = isVisible;
   }
-  return visibility;
+  return migrateLegacyVisibility(parsed as Record<string, unknown>, visibility);
 };
 
 export const saveNavigationVisibility = (visibility: NavigationVisibility): void => {
@@ -65,7 +97,7 @@ export const readNavigationShortcuts = (): NavigationShortcuts => {
       shortcuts[item.path] = key;
     }
   }
-  return shortcuts;
+  return migrateLegacyShortcut(parsed as Record<string, unknown>, shortcuts);
 };
 
 export const saveNavigationShortcuts = (shortcuts: NavigationShortcuts): void => {

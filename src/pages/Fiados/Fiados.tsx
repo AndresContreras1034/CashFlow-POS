@@ -53,7 +53,12 @@ const Badge: React.FC<{ row: Pick<FiadoRow, 'status' | 'days_overdue'> }> = ({ r
   </span>
 );
 
-export default function Fiados() {
+interface FiadosProps {
+  /** Aviso a la página «Cuentas» de que cambió algún saldo (para refrescar su resumen). */
+  onChanged?: () => void;
+}
+
+export default function Fiados({ onChanged }: FiadosProps = {}) {
   const { settings } = useSettings();
   const today = todayInTimeZone(settings.timezone);
   const decimals = settings.currency_decimals;
@@ -74,7 +79,10 @@ export default function Fiados() {
   const [openId, setOpenId] = useState<number | null>(null);
   const [creating, setCreating] = useState(false);
   const request = useRef(0);
-  const refresh = useCallback(() => setReload(value => value + 1), []);
+  const refresh = useCallback(() => {
+    setReload(value => value + 1);
+    onChanged?.();
+  }, [onChanged]);
 
   useEffect(() => {
     const id = ++request.current;
@@ -121,7 +129,7 @@ export default function Fiados() {
     <div className="debts-page">
       <header className="debts-header">
         <div>
-          <h1 className="debts-title">Fiados</h1>
+          <h2 className="debts-title">Por cobrar · Fiados</h2>
           <p className="debts-subtitle">Lo que los clientes le deben al negocio</p>
         </div>
         <div className="fiados-actions">
