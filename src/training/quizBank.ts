@@ -98,7 +98,13 @@ export const EXTRA_QUESTIONS: Record<string, QuizQuestion[]> = {
       question: '¿Qué filtran las tarjetas «Vencido» y «Próximo a vencer»?',
       options: ['Los clientes', 'Las deudas', 'Los productos'],
       answer: 1,
-      why: 'Filtran la lista de deudas con un clic.',
+      why: 'Filtran la lista de deudas (pestaña «Por pagar · Deudas» de Cuentas) con un clic.',
+    },
+    {
+      question: 'En «Cuentas», ¿qué significa el total «Me deben»?',
+      options: ['Lo que el negocio debe pagar', 'Lo que los clientes le deben al negocio (fiados)', 'Las ventas del día'],
+      answer: 1,
+      why: '«Me deben» son los fiados por cobrar; «Debo» son las deudas del negocio. Nunca se mezclan.',
     },
   ],
   'pc-proveedores': [
@@ -170,7 +176,7 @@ export const EXTRA_QUESTIONS: Record<string, QuizQuestion[]> = {
     },
     {
       question: 'Una venta de una jornada no se pudo guardar. ¿Dónde la encuentras?',
-      options: ['En Ventas por resolver', 'En Deudas', 'En Proveedores'],
+      options: ['En Ventas por resolver', 'En Cuentas', 'En Proveedores'],
       answer: 0,
       why: 'Ahí aparece con su motivo, y puedes reintentarla o descartarla con un motivo.',
     },

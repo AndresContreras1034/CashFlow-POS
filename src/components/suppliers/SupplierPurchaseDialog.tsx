@@ -305,7 +305,7 @@ export const SupplierPurchaseDialog: React.FC<Props> = ({
               onChange={event => setPayment(event.target.value as PurchasePaymentStatus)}
             >
               <option value="paid">Pagada</option>
-              <option value="pending">Pendiente de pago (se registra en Deudas)</option>
+              <option value="pending">Pendiente de pago (se registra en Cuentas · Por pagar)</option>
             </select>
           </label>
           {payment === 'pending' && (
