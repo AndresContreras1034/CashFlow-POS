@@ -1,7 +1,7 @@
 /** Conexión directa con Drive (script de la cuenta del negocio) y orquestación de subida/bajada. */
 import { invoke } from '@tauri-apps/api/core';
 import { uploadPath, resolveUploadPath,
-  safeId, enqueue, newestFile, flushQueue, loadQueue, stripDuplicateSuffix, loadSyncState, patchSyncState, pullFromFolder, saveQueue, signedContent,
+  safeId, enqueue, newestFile, flushQueue, loadQueue, stripDuplicateSuffix, loadSyncState, patchSyncState, pullFromFolder, saveQueue, signedContent, recordSnapshotSeq,
   runOpsOneByOne, type BatchOp, type BatchResult, type FlushResult, type FolderEntry, type PullResult, type SyncFolder,
 } from '../utils/driveSync';
 import { pendingDepartures } from '../utils/visitLog';
@@ -41,6 +41,8 @@ async function useFolder(folderUri: string, folderName: string | null): Promise<
   patchSyncState({
     folderUri, folderName, lastError: null, lastAdvanceError: null,
     lastInventoryName: null, lastInventoryKey: null, rejections: [], notOnPc: false,
+    // Otra carpeta puede ser de otro PC (otra numeración de inventarios): se empieza de cero.
+    lastSnapshotSeq: null, lastSnapshotSeqDrive: null, lastSnapshotSeqRelay: null,
   });
   // Lo cerrado antes de conectar (o perdido) también debe subir; repetir es seguro.
   saveQueue((await unconfirmedWorkdays()).reduce(enqueueOne, loadQueue()));
@@ -105,7 +107,8 @@ async function adoptPcWorker(setup: WorkerSetup): Promise<void> {
   saveMobileBusiness({ name: setup.businessName, phone: setup.businessPhone });
   if (setup.adminEmail) saveAdminEmail(setup.adminEmail);
   // El inventario se vuelve a aplicar para traer las tiendas de este vendedor.
-  patchSyncState({ lastInventoryKey: null, lastInventoryName: null, notOnPc: false, rejections: [] });
+  // También se olvida la numeración: el mismo inventario debe volver a aplicarse para traer las tiendas del vendedor nuevo.
+  patchSyncState({ lastInventoryKey: null, lastInventoryName: null, notOnPc: false, rejections: [], lastSnapshotSeq: null, lastSnapshotSeqDrive: null, lastSnapshotSeqRelay: null });
 }
 
 /** Si el ID del celular no existe en el PC, adopta el vendedor del mismo nombre o avisa. */
@@ -450,6 +453,7 @@ export async function downloadUpdates(shared?: SyncFolder): Promise<PullResult |
       workerId: getWorkerProfile().id,
       lastInventoryKey: () => loadSyncState().lastInventoryKey,
       lastInventoryName: () => loadSyncState().lastInventoryName,
+      lastSnapshotSeq: () => loadSyncState().lastSnapshotSeq ?? null,
       currentSnapshotId,
       applyInventory,
       applySetup: text => {
@@ -485,6 +489,7 @@ export async function downloadUpdates(shared?: SyncFolder): Promise<PullResult |
         lastInventoryProducts: result.inventoryProducts ?? null,
       } : {}),
     });
+    if (result.inventory === 'applied' && result.snapshotSeq !== undefined) recordSnapshotSeq('drive', { snapshot_seq: result.snapshotSeq });
     if (result.inventory === 'applied') notify('Llegó inventario nuevo del PC.');
     return result;
   } catch (cause) {

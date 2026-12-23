@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { WorkdayExport } from '../types/workforce';
 import {
   safeId, backoffMs, configPaths, contentKey, pickExistingDir, resolveUploadPath, stripDuplicateSuffix, uploadStatusText, enqueue, findLatest, flushQueue, inventoryPaths, loadQueue, newestFile, pullFromFolder, clearReadCache, saveQueue,
-  signedContent, syncFileName, uploadPath, workdaySyncName, type FolderEntry, type SyncFolder,
+  signedContent, syncFileName, uploadPath, loadSyncState, recordSnapshotSeq, snapshotSeqOf, workdaySyncName, type FolderEntry, type SyncFolder,
 } from './driveSync';
 
 const memory = new Map<string, string>();
@@ -123,6 +123,66 @@ describe('inventario atrasado', () => {
   it('sí aplica uno posterior, o cualquiera si el celular está vacío', async () => {
     expect((await pull('Inventario_2026-12-16_06-00.json', 's')).result.inventory).toBe('applied');
     expect((await pull('Inventario_2026-12-14_06-00.json', undefined)).result.inventory).toBe('applied');
+  });
+});
+
+describe('H-08: snapshot_seq (el inventario viejo no pisa al nuevo)', () => {
+  beforeEach(() => clearReadCache());
+  const pull = (body: Record<string, unknown>, last: number | null, current: string | null = 's', name = 'Inventario_2026-12-23_06-00.json') => {
+    const applyInventory = vi.fn(async () => ({ generatedOn: '2026-12-23', updated: 1 }));
+    const folder: SyncFolder = {
+      list: async path => path.join('/') === 'inventario' ? [{ name, isDir: false, lastModified: 1, size: 1 }] : [],
+      read: async () => JSON.stringify({ snapshot_id: 'x', ...body }),
+      write: async () => 'created',
+    };
+    return pullFromFolder(folder, {
+      workerId: 'w', applyInventory, applySetup: () => false,
+      currentSnapshotId: async () => current ?? undefined,
+      lastSnapshotSeq: () => last,
+    }).then(result => ({ result, applyInventory }));
+  };
+
+  it('lee el campo solo si es un entero seguro positivo', () => {
+    expect(snapshotSeqOf({ snapshot_seq: 1766400123456 })).toBe(1766400123456);
+    for (const bad of [0, -1, 1.5, '12', null, Number.NaN, 2 ** 60, undefined]) expect(snapshotSeqOf({ snapshot_seq: bad })).toBeNull();
+    expect(snapshotSeqOf(null)).toBeNull();
+    expect(snapshotSeqOf({})).toBeNull();
+  });
+
+  it('menor o igual al aplicado: no se aplica, aunque su nombre de archivo sea otro (más nuevo)', async () => {
+    for (const seq of [100, 199, 200]) {
+      const { result, applyInventory } = await pull({ snapshot_seq: seq }, 200, 's', 'Inventario_2026-12-23_10-00.json');
+      expect(result.inventory).toBe('unchanged');
+      expect(applyInventory).not.toHaveBeenCalled();
+    }
+  });
+
+  it('mayor: se aplica y el resultado trae el número; sin numeración previa también', async () => {
+    const first = await pull({ snapshot_seq: 201 }, 200);
+    expect(first.result).toMatchObject({ inventory: 'applied', snapshotSeq: 201 });
+    expect((await pull({ snapshot_seq: 5 }, null)).result.inventory).toBe('applied');
+  });
+
+  it('PC viejo (sin el campo): se aplica como hoy, también con numeración guardada', async () => {
+    const { result, applyInventory } = await pull({}, 200);
+    expect(result.inventory).toBe('applied');
+    expect(result.snapshotSeq).toBeUndefined();
+    expect(applyInventory).toHaveBeenCalledTimes(1);
+  });
+
+  it('con la base del celular vacía se aplica aunque sea «viejo» (no hay nada que pisar)', async () => {
+    const { result } = await pull({ snapshot_seq: 100 }, 200, null);
+    expect(result.inventory).toBe('applied');
+  });
+
+  it('recordSnapshotSeq guarda el mayor, global y por canal, y nunca baja', () => {
+    recordSnapshotSeq('drive', { snapshot_seq: 300, generated_at: '2026-12-23T08:15:23.456Z' });
+    recordSnapshotSeq('relay', { snapshot_seq: 250 });
+    recordSnapshotSeq('drive', { snapshot_seq: 100 });
+    recordSnapshotSeq('relay', {});
+    expect(loadSyncState()).toMatchObject({ lastSnapshotSeq: 300, lastSnapshotSeqDrive: 300, lastSnapshotSeqRelay: 250, lastInventoryGeneratedAt: '2026-12-23T08:15:23.456Z' });
+    recordSnapshotSeq('relay', { snapshot_seq: 400 });
+    expect(loadSyncState()).toMatchObject({ lastSnapshotSeq: 400, lastSnapshotSeqDrive: 300, lastSnapshotSeqRelay: 400 });
   });
 });
 

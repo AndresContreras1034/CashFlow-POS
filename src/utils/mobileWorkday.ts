@@ -367,6 +367,10 @@ export interface InventorySnapshot {
   schema_version: 1;
   /** Lo envían los PC desde la firma de jornadas; los anteriores no. */
   snapshot_id?: string;
+  /** Número monotónico que pone el PC en cada publicación; los PC anteriores no lo envían (H-08). */
+  snapshot_seq?: number;
+  /** Cuándo lo generó el PC (informativo). */
+  generated_at?: string;
   generated_on: string;
   applied_shift_ids: string[];
   /** Jornadas recibidas con ventas fuera, y cuáles son. Los PC anteriores no lo envían. */
