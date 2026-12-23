@@ -14,7 +14,9 @@ vi.mock('../../components/customers/CustomerPicker', () => ({ CustomerPicker: ()
 vi.mock('../../services/mobileApp.service', async importOriginal => ({
   ...(await importOriginal<typeof import('../../services/mobileApp.service')>()),
   listSales: vi.fn(), listReports: vi.fn(), listCredits: vi.fn(), getCapabilities: vi.fn(),
+  undoSaleVerdict: vi.fn(), undoSale: vi.fn(),
 }));
+vi.mock('../../utils/askConfirm', () => ({ askConfirm: vi.fn(async () => true) }));
 vi.mock('../../hooks/useRouteOrder', () => ({ useRouteOrder: () => [] }));
 vi.mock('../../utils/notifications', () => ({ notify: vi.fn() }));
 vi.mock('../../utils/actionFeedback', async importOriginal => ({
@@ -36,7 +38,8 @@ vi.mock('../../context/StoreAssignments', () => ({ useStoreAssignments: () => as
 
 import { searchVariants, getVariant } from '../../services/inventory.service';
 import { createSale } from '../../services/sales.service';
-import { getCapabilities, listCredits, listReports, listSales } from '../../services/mobileApp.service';
+import { getCapabilities, listCredits, listReports, listSales, undoSale, undoSaleVerdict } from '../../services/mobileApp.service';
+import { askConfirm } from '../../utils/askConfirm';
 import { notify } from '../../utils/notifications';
 import { playFeedback } from '../../utils/actionFeedback';
 import { ALL_CAPABILITIES, NO_CAPABILITIES } from '../../utils/pcCapabilities';
@@ -62,6 +65,9 @@ beforeEach(() => {
   vi.mocked(listReports).mockResolvedValue([]);
   vi.mocked(listCredits).mockResolvedValue([]);
   vi.mocked(createSale).mockResolvedValue(saleOf(5, 1_000_000));
+  vi.mocked(undoSaleVerdict).mockResolvedValue({ kind: 'can', expiresAt: Date.now() + 240_000 });
+  vi.mocked(undoSale).mockResolvedValue({ id: 5, status: 'cancelled' } as unknown as SaleDetail);
+  vi.mocked(askConfirm).mockResolvedValue(true);
 });
 
 /** Abre la pantalla, escoge la tienda y agrega 1 arroz al carrito. */
@@ -222,5 +228,48 @@ describe('«Seguir en esta tienda» (interacción real)', () => {
     const u = await startSale();
     await u.click(screen.getByRole('button', { name: /Tienda Ana\s*Cambiar/ }));
     expect(screen.getByRole('heading', { name: '¿A qué lugar vas a hacer la venta?' })).toBeInTheDocument();
+  });
+});
+
+describe('«Deshacer venta» en la confirmación (interacción real)', () => {
+  it('tras vender aparece «Deshacer venta (quedan N min)»; al confirmar la deshace UNA vez, avisa y suena', async () => {
+    const u = await startSale();
+    await u.click(confirmButton());
+    const undo = await screen.findByRole('button', { name: /Deshacer venta \(quedan \d min\)/ });
+    expect(undoSaleVerdict).toHaveBeenCalledWith(5);
+    await u.click(undo);
+    expect(askConfirm).toHaveBeenCalledWith(expect.stringContaining('#5'), 'Deshacer');
+    await waitFor(() => expect(undoSale).toHaveBeenCalledTimes(1));
+    expect(undoSale).toHaveBeenCalledWith(5);
+    expect(await screen.findByTestId('undo-done')).toHaveTextContent('Venta #5 deshecha: el stock ya volvió');
+    expect(screen.queryByRole('button', { name: /Deshacer venta/ })).not.toBeInTheDocument(); // sin segundo toque posible
+    expect(playFeedback).toHaveBeenCalledWith('success');
+  });
+
+  it('si cancela la pregunta no se deshace nada', async () => {
+    vi.mocked(askConfirm).mockResolvedValue(false);
+    const u = await startSale();
+    await u.click(confirmButton());
+    await u.click(await screen.findByRole('button', { name: /Deshacer venta/ }));
+    expect(undoSale).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: /Deshacer venta/ })).toBeEnabled();
+  });
+
+  it('un error al deshacer se ve (alerta) y suena error; el botón sigue para reintentar', async () => {
+    vi.mocked(undoSale).mockRejectedValue(new Error('Se cayó la base'));
+    const u = await startSale();
+    await u.click(confirmButton());
+    await u.click(await screen.findByRole('button', { name: /Deshacer venta/ }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Se cayó la base');
+    expect(playFeedback).toHaveBeenCalledWith('error');
+  });
+
+  it('si ya pasó el plazo o viajó: sin botón de deshacer, con el texto y un botón al Historial', async () => {
+    vi.mocked(undoSaleVerdict).mockResolvedValue({ kind: 'late' });
+    const u = await startSale();
+    await u.click(confirmButton());
+    expect(await screen.findByTestId('undo-blocked')).toHaveTextContent(/Pasaron más de 5 minutos.*Editar venta.*Arrepentimiento/);
+    expect(screen.queryByRole('button', { name: /Deshacer venta/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Ir al Historial' })).toBeInTheDocument();
   });
 });
