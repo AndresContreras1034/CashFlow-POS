@@ -30,7 +30,67 @@ export interface PayrollSettings {
   days_weekly: number;
   days_biweekly: number;
   days_monthly: number;
+  /** Ciclo de corte (NOM-6). Los campos que no corresponden al modo vienen en `null`. */
+  cycle_mode: CycleMode;
+  cycle_days: number | null;
+  cycle_anchor: string | null;
+  cycle_pay_day: number | null;
 }
+
+export type CycleMode = 'calendar' | 'every_n_days' | 'pay_day';
+
+export const CYCLE_MODE_LABELS: Record<CycleMode, string> = {
+  calendar: 'Calendario (semana, quincena o mes)',
+  every_n_days: 'Cada N días desde una fecha de inicio',
+  pay_day: 'Un día de pago fijo cada mes',
+};
+
+/** Lo que espera `save_payroll_cycle`. */
+export interface PayrollCycleDto {
+  mode: CycleMode;
+  days: number | null;
+  anchor: string | null;
+  pay_day: number | null;
+}
+
+/** Misma validación que `CycleConfig::validate` de Rust (mensajes iguales). La palabra final la tiene el backend. */
+export function buildCycleDto(
+  mode: CycleMode, daysText: string, anchor: string, payDayText: string,
+): { dto: PayrollCycleDto; error: null } | { dto: null; error: string } {
+  if (mode === 'calendar') return { dto: { mode, days: null, anchor: null, pay_day: null }, error: null };
+  if (mode === 'every_n_days') {
+    const days = /^\d{1,2}$/.test(daysText.trim()) ? Number(daysText) : NaN;
+    if (!(days >= 1 && days <= 31)) return { dto: null, error: 'Los días del ciclo deben estar entre 1 y 31' };
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(anchor)) return { dto: null, error: 'Falta la fecha de inicio (ancla) del ciclo cada N días' };
+    const year = Number(anchor.slice(0, 4));
+    if (year < 2000 || year > 2100) return { dto: null, error: 'La fecha de inicio (ancla) del ciclo debe estar entre los años 2000 y 2100' };
+    return { dto: { mode, days, anchor, pay_day: null }, error: null };
+  }
+  const payDay = /^\d{1,2}$/.test(payDayText.trim()) ? Number(payDayText) : NaN;
+  if (!(payDay >= 1 && payDay <= 28)) return { dto: null, error: 'El día de pago debe estar entre 1 y 28 (así existe todos los meses)' };
+  return { dto: { mode, days: null, anchor: null, pay_day: payDay }, error: null };
+}
+
+/** Aviso de pago próximo (`get_payroll_due_notice`). `null` del backend = sin aviso. */
+export interface PayrollDueNotice {
+  pay_date: string;
+  days_left: number;
+  cycle_start: string;
+  cycle_end: string;
+  people_unsettled: number;
+}
+
+export function dueNoticeText(notice: PayrollDueNotice): string {
+  const when = notice.days_left === 0 ? 'Hoy es el día de pago' : notice.days_left === 1 ? 'Mañana es el día de pago' : `Faltan ${notice.days_left} días para el pago`;
+  const people = notice.people_unsettled === 0
+    ? 'todas las liquidaciones del ciclo están cerradas'
+    : `${notice.people_unsettled} ${notice.people_unsettled === 1 ? 'persona sin liquidar' : 'personas sin liquidar'} en el ciclo`;
+  return `${when} (${notice.pay_date}): ${people}.`;
+}
+
+/** Texto fijo de la comisión sobre fiado; el importe ya formateado lo pone quien llama. */
+export const commissionOnCreditText = (formatted: string): string =>
+  `de la comisión, ${formatted} corresponde a fiado pendiente (se paga sobre lo vendido; el negocio absorbe el fiado impago)`;
 
 /** Resultado de probar el prorrateo con un sueldo de ejemplo. */
 export interface ProrationPreview {
@@ -51,6 +111,8 @@ export interface PayrollProfile {
   salary_period: PeriodKind;
   receives_commission: boolean;
   commission_bps: number | null;
+  /** Reserva para anticipos en puntos básicos del total a pagar (0 = sin reserva). */
+  advance_reserve_bps: number;
 }
 
 /** Ajuste por la edición de una venta de un período ya liquidado (P4b). Importes en centésimas, con signo. */
@@ -102,6 +164,11 @@ export interface Settlement {
   /** Ajustes por ediciones de ventas de períodos cerrados incluidos en la base (ya sumados a `commission_base`). */
   edit_adjustments_total: number;
   edit_adjustments: Partial<EditAdjustment>[];
+  cycle_mode: CycleMode;
+  /** Parte de la comisión que corresponde a fiado pendiente (foto; el negocio absorbe el impago). */
+  commission_on_credit: number;
+  advance_reserve_bps: number;
+  advance_reserve: number;
 }
 
 export interface PayrollLine {
@@ -131,6 +198,11 @@ export interface PayrollLine {
   edit_adjustments: EditAdjustment[];
   /** Informativo: fiado todavía por cobrar de las ventas del período (la comisión incluye lo fiado). */
   credit_pending: number;
+  /** Parte de `commission_amount` que corresponde al fiado pendiente (no se descuenta). */
+  commission_on_credit: number;
+  advance_reserve_bps: number;
+  advance_reserve: number;
+  net_to_pay_now: number;
   formula: string;
   settlement: Settlement | null;
 }
@@ -143,6 +215,8 @@ export interface PayrollPreview {
   in_progress: boolean;
   currency_decimals: number;
   default_commission_bps: number;
+  cycle_mode: CycleMode;
+  overlap_warnings: string[];
   proration: ProrationConfig;
   /** Ventas completadas del período que no se atribuyen a nadie del equipo (no entran en ninguna comisión). */
   unattributed_count: number;
