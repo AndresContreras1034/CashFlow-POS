@@ -21,7 +21,10 @@ import { useStoreAssignments } from '../../context/StoreAssignments';
 import { getAssignedStores } from '../../utils/routeStores';
 import { getVariantSearchQuery } from '../../utils/variantSearch';
 import {
+  collectionPayments,
   computeCheckout,
+  computeCollection,
+  type CollectMode,
   retryFingerprint,
   type CartLine,
 } from '../../utils/cart';
@@ -39,6 +42,13 @@ function attributesLabel(attrs: Record<string, string>) {
   const entries = Object.entries(attrs || {});
   if (entries.length === 0) return '';
   return entries.map(([k, v]) => `${k}: ${v}`).join(', ');
+}
+
+function dueInDays(days: number): string {
+  const date = new Date();
+  date.setDate(date.getDate() + days);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 }
 
 export default function Sales() {
@@ -86,6 +96,10 @@ export default function Sales() {
   const [isCourtesy, setIsCourtesy] = useState(false);
   const [courtesyReason, setCourtesyReason] = useState('');
   const [cashReceivedInput, setCashReceivedInput] = useState('');
+  // Celular: «Pagado» (por defecto) o «Fiado»; en Fiado, cuánto pagó ahora (mixto).
+  const [collectMode, setCollectMode] = useState<CollectMode>('paid');
+  const [paidNowInput, setPaidNowInput] = useState('');
+  const [creditDueDate, setCreditDueDate] = useState('');
   const [autoPrint, setAutoPrint] = useState(() => {
     if (isMobileApp()) return false;
     try {
@@ -194,24 +208,16 @@ export default function Sales() {
     cashReceivedInput.trim() === '' ? null : parseMoneyInput(cashReceivedInput);
   const cashReceivedInvalid = cashReceivedInput.trim() !== '' && cashReceived === null;
   const selectedStore = assignedStores.find(store => store.id === selectedStoreId) ?? null;
-  const {
-    subtotal,
-    courtesyMode,
-    total,
-    remaining,
-    cashNet,
-    cashShortage,
-    cashChange,
-    oversold,
-    hasInvalidDiscount,
-  } = computeCheckout({ lines: cart, payments, isCourtesyFlag: isCourtesy, cashReceived });
+  const checkout = computeCheckout({ lines: cart, payments, isCourtesyFlag: isCourtesy, cashReceived });
+  const { subtotal, courtesyMode, total, oversold, hasInvalidDiscount } = checkout;
+  const paidNowParsed = paidNowInput.trim() === '' ? 0 : parseMoneyInput(paidNowInput);
+  const collection = computeCollection(total, collectMode, paidNowParsed);
+  // Celular: no hay pagos por método ni efectivo recibido; el cobro lo decide `collection`.
+  const remaining = phone ? 0 : checkout.remaining;
+  const cashNet = phone ? 0 : checkout.cashNet;
+  const cashShortage = phone ? false : checkout.cashShortage;
+  const cashChange = phone ? null : checkout.cashChange;
   const heldIssuesRemain = cart.some((line) => heldLineIssues[line.variant_id] !== undefined);
-  // En el celular, con una sola forma de pago se cobra el total: no hay que escribirlo.
-  const singlePayment = phone && payments.length === 1;
-  useEffect(() => {
-    if (!singlePayment || courtesyMode) return;
-    setPayments(prev => (prev.length !== 1 || prev[0].amount === total ? prev : [{ ...prev[0], amount: total }]));
-  }, [singlePayment, courtesyMode, total, payments]);
 
   useEffect(() => {
     if (cashNet === 0 || courtesyMode) setCashReceivedInput('');
@@ -339,6 +345,9 @@ export default function Sales() {
     setCustomer(null);
     setPayments([{ method: 'cash', amount: 0 }]);
     setCashReceivedInput('');
+    setCollectMode('paid');
+    setPaidNowInput('');
+    setCreditDueDate('');
     setIsCourtesy(false);
     setCourtesyReason('');
     setHeldReviewPending(false);
@@ -450,6 +459,9 @@ export default function Sales() {
       setCustomer(refreshedCustomer);
       setPayments([{ method: 'cash', amount: 0 }]);
       setCashReceivedInput('');
+      setCollectMode('paid');
+      setPaidNowInput('');
+      setCreditDueDate('');
       setIsCourtesy(entry.is_courtesy);
       setCourtesyReason(entry.courtesy_reason);
       setHeldLineIssues(issues);
@@ -527,7 +539,7 @@ export default function Sales() {
       if (event.key === 'F2') {
         event.preventDefault();
         scanInputRef.current?.focus();
-      } else if (event.key === 'F4' && cashNet > 0 && !courtesyMode) {
+      } else if (event.key === 'F4' && !phone && cashNet > 0 && !courtesyMode) {
         event.preventDefault();
         cashInputRef.current?.focus();
       } else if (event.key === 'F9' && confirmButtonRef.current && !confirmButtonRef.current.disabled) {
@@ -599,6 +611,10 @@ export default function Sales() {
         );
         return;
       }
+      if (phone && !courtesyMode && collection.error) {
+        setError(collection.error);
+        return;
+      }
       if (!courtesyMode && remaining !== 0) {
         setError(
           remaining > 0
@@ -628,8 +644,19 @@ export default function Sales() {
           discount: l.discount || null,
         })),
         discount: courtesyMode ? subtotal : null,
-        payments: courtesyMode ? [] : payments.filter((p) => p.amount > 0),
-        ...(cashReceived === null || courtesyMode ? {} : { cash_received: cashReceived }),
+        payments: courtesyMode
+          ? []
+          : phone ? collectionPayments(collection) : payments.filter((p) => p.amount > 0),
+        ...(phone && !courtesyMode
+          ? {
+              payment_mode: collection.paymentMode,
+              paid_amount: collection.paidAmount,
+              ...(collection.creditAmount > 0
+                ? { credit: { amount: collection.creditAmount, due_date: creditDueDate || null } }
+                : {}),
+            }
+          : {}),
+        ...(phone || cashReceived === null || courtesyMode ? {} : { cash_received: cashReceived }),
         courtesy_reason: courtesyMode ? trimmedCourtesyReason : null,
         customer_id: customer?.id ?? null,
         ...(workerMobile
@@ -705,7 +732,7 @@ export default function Sales() {
         <h1>Ventas</h1>
         <p>Busca los productos y prepara el pedido de tu tienda.</p>
       </header>
-      <p className="sales-shortcuts">Atajos: F2 escáner · F4 efectivo · F9 confirmar · Esc cerrar aviso</p>
+      <p className="sales-shortcuts">Atajos: F2 escáner · F9 confirmar · Esc cerrar aviso</p>
       {error && <div className="form-error">{error}</div>}
       {printError && !lastSaleId && <div className="form-error">{printError}</div>}
       {notice && <div className="sales-meta">{notice}</div>}
@@ -1077,17 +1104,67 @@ export default function Sales() {
             <span className="sales-total-value">{formatMoney(total)}</span>
           </div>
 
-          {!courtesyMode && (
+          {phone && !courtesyMode && (
+            <div className="sales-collect">
+              <div className="sales-collect-modes" role="group" aria-label="Cobro">
+                <button type="button" aria-pressed={collectMode === 'paid'} onClick={() => setCollectMode('paid')}>
+                  Pagado
+                </button>
+                <button type="button" aria-pressed={collectMode === 'credit'} onClick={() => setCollectMode('credit')}>
+                  Fiado
+                </button>
+              </div>
+              {collectMode === 'credit' && (
+                <>
+                  <div className="form-field">
+                    <label htmlFor="paid-now">¿Cuánto pagó ahora?</label>
+                    <input
+                      id="paid-now"
+                      className="form-input"
+                      type="number"
+                      inputMode="decimal"
+                      min={0}
+                      step={moneyStep()}
+                      placeholder="0"
+                      value={paidNowInput}
+                      onChange={(e) => setPaidNowInput(e.target.value)}
+                    />
+                  </div>
+                  {collection.error ? (
+                    <div className="form-error">{collection.error}</div>
+                  ) : (
+                    <div className="sales-collect-summary">
+                      <span>Pagó ahora: {formatMoney(collection.paidAmount)}</span>
+                      <strong>Queda fiado: {formatMoney(collection.creditAmount)}</strong>
+                      {collection.paymentMode === 'paid' && <span>Como pagó todo, se registra como «Pagado».</span>}
+                    </div>
+                  )}
+                  {collection.creditAmount > 0 && (
+                    <div className="form-field">
+                      <label htmlFor="credit-due">Vence (opcional)</label>
+                      <input
+                        id="credit-due"
+                        className="form-input"
+                        type="date"
+                        value={creditDueDate}
+                        onChange={(e) => setCreditDueDate(e.target.value)}
+                      />
+                      <div className="sales-collect-due">
+                        {[7, 15, 30].map((days) => (
+                          <button type="button" className="btn" key={days} onClick={() => setCreditDueDate(dueInDays(days))}>
+                            +{days} días
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
+          )}
+          {!phone && !courtesyMode && (
             <>
-              {singlePayment ? (
-                <div className="sales-methods" role="group" aria-label="Forma de pago">
-                  {([['cash', 'Efectivo'], ['transfer', 'Transferencia'], ['card', 'Tarjeta']] as const).map(([method, label]) => (
-                    <button type="button" key={method} aria-pressed={payments[0].method === method} onClick={() => updatePaymentMethod(0, method)}>
-                      {label}
-                    </button>
-                  ))}
-                </div>
-              ) : payments.map((p, i) => (
+              {payments.map((p, i) => (
                 <div className="sales-payment-row" key={i}>
                   <select
                     className="form-input"
@@ -1117,17 +1194,15 @@ export default function Sales() {
 
               <div className="sales-payment-actions">
                 <button className="btn" onClick={addPaymentLine}>
-                  {phone ? 'Dividir el pago' : '+ Agregar forma de pago'}
+                  + Agregar forma de pago
                 </button>
-                {!singlePayment && (
-                  <button className="btn" onClick={fillRemainingOnFirstPayment}>
-                    Llenar con el total
-                  </button>
-                )}
+                <button className="btn" onClick={fillRemainingOnFirstPayment}>
+                  Llenar con el total
+                </button>
               </div>
             </>
           )}
-          {!courtesyMode && cashNet > 0 && (
+          {!phone && !courtesyMode && cashNet > 0 && (
             <div className="sales-cash-tender">
               <div className="sales-cash-input-row">
                 <label htmlFor="cash-received">Recibido en efectivo</label>
@@ -1213,6 +1288,7 @@ export default function Sales() {
             disabled={
               confirming ||
               remaining !== 0 ||
+              (phone && !courtesyMode && collection.error !== null) ||
               cashShortage ||
               cashReceivedInvalid ||
               hasInvalidDiscount ||
@@ -1222,7 +1298,13 @@ export default function Sales() {
             }
             onClick={handleConfirmSale}
           >
-            {confirming ? 'Registrando...' : phone ? `Cobrar ${formatMoney(total)}` : 'Confirmar venta'}
+            {confirming ? 'Registrando...' : phone
+              ? collection.creditAmount > 0 && !courtesyMode
+                ? collection.paidAmount > 0
+                  ? `Cobrar ${formatMoney(collection.paidAmount)} y fiar ${formatMoney(collection.creditAmount)}`
+                  : `Fiar ${formatMoney(total)}`
+                : `Cobrar ${formatMoney(total)}`
+              : 'Confirmar venta'}
           </button>
         </div>
       )}
