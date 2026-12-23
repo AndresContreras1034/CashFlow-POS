@@ -10,10 +10,11 @@ use crate::modules::audit::{
     repository as audit_repo,
 };
 use crate::modules::inventory::{
-    dto::{PaginatedResponse, StockAdjustmentDto},
+    dto::{PaginatedResponse, StockAdjustmentMilliDto},
     models::MovementReason,
     repository as inventory_repo,
 };
+use crate::types::quantity::QTY_SCALE;
 
 use super::dto::{
     CreateStocktakeDto, StocktakeApplyResultDto, StocktakeCountLineDto, StocktakeLineFilterDto,
@@ -21,6 +22,9 @@ use super::dto::{
 };
 use super::models::{Stocktake, StocktakeStatus};
 use super::repository;
+
+/// Tope de un conteo en milésimas: lo que cabe en la columna entera heredada (`INT`).
+const MAX_COUNT_MILLI: i64 = i32::MAX as i64 * QTY_SCALE;
 
 async fn load(conn: &mut PgConnection, id: i32) -> Result<Stocktake, AppError> {
     repository::query_stocktakes(conn, Some(id))
@@ -204,8 +208,27 @@ pub async fn set_count(
     variant_id: i32,
     counted_stock: Option<i32>,
 ) -> Result<(), AppError> {
-    if counted_stock.is_some_and(|count| count < 0) {
+    set_count_milli(
+        pool,
+        stocktake_id,
+        variant_id,
+        counted_stock.map(|count| i64::from(count) * QTY_SCALE),
+    )
+    .await
+}
+
+/// Conteo en milésimas (1 unidad = 1000). Solo una variante «Caja» admite decimales.
+pub async fn set_count_milli(
+    pool: &PgPool,
+    stocktake_id: i32,
+    variant_id: i32,
+    counted_milli: Option<i64>,
+) -> Result<(), AppError> {
+    if counted_milli.is_some_and(|count| count < 0) {
         return Err(AppError::validation("El conteo no puede ser negativo"));
+    }
+    if counted_milli.is_some_and(|count| count > MAX_COUNT_MILLI) {
+        return Err(AppError::validation("El conteo excede el máximo permitido"));
     }
 
     let mut tx = pool.begin().await.map_err(AppError::from)?;
@@ -219,7 +242,21 @@ pub async fn set_count(
         ));
     }
 
-    let rows = repository::set_count(&mut tx, stocktake_id, variant_id, counted_stock)
+    if let Some(count) = counted_milli {
+        match repository::line_is_fractional(&mut tx, stocktake_id, variant_id)
+            .await
+            .map_err(AppError::from)?
+        {
+            Some(false) if count % QTY_SCALE != 0 => {
+                return Err(AppError::validation(
+                    "Esta variante no es «Caja»: el conteo debe ser un número entero",
+                ));
+            }
+            _ => {}
+        }
+    }
+
+    let rows = repository::set_count(&mut tx, stocktake_id, variant_id, counted_milli)
         .await
         .map_err(AppError::from)?;
     if rows == 0 {
@@ -304,28 +341,31 @@ pub async fn apply_stocktake(
         .unwrap_or("system");
     let mut adjusted = 0;
     let mut unchanged = 0;
-    let mut surplus_units: i64 = 0;
-    let mut shortage_units: i64 = 0;
+    let mut surplus_milli: i64 = 0;
+    let mut shortage_milli: i64 = 0;
 
-    for (variant_id, counted_stock, stock_at_count) in lines {
-        let current_stock = repository::lock_variant_stock(&mut tx, variant_id)
+    for (variant_id, counted_milli, stock_at_count_milli) in lines {
+        let current_milli = repository::lock_variant_stock_milli(&mut tx, variant_id)
             .await
             .map_err(AppError::from)?;
-        let target_stock =
-            i64::from(current_stock) + (i64::from(counted_stock) - i64::from(stock_at_count));
-        let target_stock = i32::try_from(target_stock).map_err(|_| {
-            AppError::validation("El ajuste de conteo excede el límite permitido para el stock")
-        })?;
-        if current_stock == target_stock {
+        // Lo que se vendió o recibió durante el conteo se conserva: solo se corrige la diferencia.
+        let target_milli = current_milli + (counted_milli - stock_at_count_milli);
+        let target_units = target_milli.div_euclid(QTY_SCALE);
+        if i32::try_from(target_units).is_err() {
+            return Err(AppError::validation(
+                "El ajuste de conteo excede el límite permitido para el stock",
+            ));
+        }
+        if current_milli == target_milli {
             unchanged += 1;
             continue;
         }
 
-        inventory_repo::apply_stock_adjustment(
+        inventory_repo::apply_stock_adjustment_milli(
             &mut tx,
-            StockAdjustmentDto {
+            StockAdjustmentMilliDto {
                 variant_id,
-                actual_stock: target_stock,
+                actual_stock_milli: target_milli,
                 reason: Some(MovementReason::CountCorrection),
                 notes: Some(notes.clone()),
                 created_by: Some(created_by.to_string()),
@@ -333,14 +373,16 @@ pub async fn apply_stocktake(
         )
         .await
         .map_err(AppError::from)?;
-        let difference = i64::from(target_stock) - i64::from(current_stock);
+        let difference = target_milli - current_milli;
         if difference > 0 {
-            surplus_units += difference;
+            surplus_milli += difference;
         } else {
-            shortage_units -= difference;
+            shortage_milli -= difference;
         }
         adjusted += 1;
     }
+    let surplus_units = surplus_milli.div_euclid(QTY_SCALE);
+    let shortage_units = shortage_milli.div_euclid(QTY_SCALE);
 
     repository::mark_applied(&mut tx, stocktake_id)
         .await
@@ -366,6 +408,8 @@ pub async fn apply_stocktake(
                 "uncounted": uncounted,
                 "surplus_units": surplus_units,
                 "shortage_units": shortage_units,
+                "surplus_milli": surplus_milli,
+                "shortage_milli": shortage_milli,
             }),
         ),
     )
