@@ -30,6 +30,10 @@ pub struct CreditOutcome {
     pub payments: Counts,
     /// `(tipo: credit|payment|field, id o #posición, motivo)`.
     pub rejected: Vec<(String, String, String)>,
+    /// Avisos que no rechazan nada (D-03: «vencimiento inválido ignorado»). `(tipo, id, aviso)`.
+    /// Solo se escribe si hay alguno: los reportes sin avisos quedan idénticos a antes.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub warnings: Vec<(String, String, String)>,
 }
 
 pub struct Source<'a> {
@@ -69,6 +73,15 @@ fn text(
     Ok(Some(raw.to_string()))
 }
 
+/// Texto libre (nota, nombre de tienda): se sanea y se corta, nunca se rechaza (D-01).
+fn free_text(object: &Value, names: &[&str], label: &str, max: usize) -> Result<Option<String>, String> {
+    match pick(object, names) {
+        None => Ok(None),
+        Some(Value::String(raw)) => Ok(crate::modules::free_text::clean(raw, max)),
+        Some(_) => Err(format!("{label} debe ser texto")),
+    }
+}
+
 fn amount(object: &Value, label: &str) -> Result<i64, String> {
     pick(object, &["amount"])
         .and_then(Value::as_i64)
@@ -93,6 +106,8 @@ pub struct ValidCredit {
     pub store_name: String,
     pub date: NaiveDate,
     pub due: Option<NaiveDate>,
+    /// `dueDate` anterior a `date`: se ignoró (el fiado queda sin vencimiento) y se avisa (D-03).
+    pub due_ignored: Option<String>,
     pub amount: i64,
     pub note: Option<String>,
 }
@@ -103,20 +118,28 @@ pub fn validate_credit(raw: &Value) -> Result<ValidCredit, String> {
     }
     let id = text(raw, &["id"], "id", MAX_ID, true)?.unwrap_or_default();
     let date = date(raw, &["date", "creditDate"], "date", true)?.unwrap_or_default();
-    let due = date_opt(raw)?;
-    if due.is_some_and(|due| due < date) {
-        return Err("dueDate no puede ser anterior a date".into());
-    }
+    // D-03: una fecha de vencimiento ilegible o anterior a la venta NUNCA tumba el fiado ni la venta:
+    // el fiado se guarda sin vencimiento y queda un aviso en el registro de recepción.
+    let (due, due_ignored) = match date_opt(raw) {
+        Ok(Some(due)) if due < date => (
+            None,
+            Some(format!("{due} es anterior a la fecha de la venta ({date})")),
+        ),
+        Ok(due) => (due, None),
+        Err(reason) => (None, Some(reason)),
+    };
     Ok(ValidCredit {
         id,
         sale_id: text(raw, &["saleId", "sale_id"], "saleId", MAX_ID, false)?,
         store_key: text(raw, &["storeId", "store_id"], "storeId", MAX_ID, false)?,
-        store_name: text(raw, &["storeName", "store_name"], "storeName", MAX_STORE_NAME, true)?
-            .unwrap_or_default(),
+        // Nombre de tienda: texto libre; si falta o queda vacío, el fiado se guarda sin nombre (la venta no se cae).
+        store_name: free_text(raw, &["storeName", "store_name"], "storeName", MAX_STORE_NAME)?
+            .unwrap_or_else(|| "Sin nombre".to_string()),
         date,
         due,
+        due_ignored,
         amount: amount(raw, "amount")?,
-        note: text(raw, &["note"], "note", MAX_NOTE, false)?,
+        note: free_text(raw, &["note"], "note", MAX_NOTE)?,
     })
 }
 
@@ -153,7 +176,7 @@ pub fn validate_payment(raw: &Value) -> Result<ValidPayment, String> {
         amount: amount(raw, "amount")?,
         method,
         paid_at,
-        note: text(raw, &["note"], "note", 300, false)?,
+        note: free_text(raw, &["note"], "note", 300)?,
     })
 }
 
@@ -319,6 +342,13 @@ async fn store(
         .await?;
         if inserted.is_some() {
             outcome.credits.stored += 1;
+            if let Some(why) = &credit.due_ignored {
+                outcome.warnings.push((
+                    "credit".into(),
+                    credit.id.clone(),
+                    format!("vencimiento inválido ignorado: {why}; el fiado queda sin vencimiento"),
+                ));
+            }
         } else {
             outcome.credits.duplicates += 1;
         }

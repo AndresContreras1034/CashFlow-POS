@@ -10,6 +10,7 @@ pub mod deliveries;
 pub mod developer;
 pub mod drive_sync;
 pub mod fiados;
+pub mod free_text;
 pub mod field_team;
 pub mod inventory;
 pub mod licensing;

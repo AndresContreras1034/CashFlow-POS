@@ -250,6 +250,7 @@ export function WorkdaySync({ workers, registeredIds, workdays, state, onReload,
         if (!report.replayed) {
           notes.push(...report.price_warnings.map(warning => `${label} · ${describePrice(warning, report.price_reference)}`));
           notes.push(...(report.units_warnings ?? []).map(warning => `${label} · ${describeUnits(warning)}`));
+          notes.push(...(report.credit?.warnings ?? []).map(([, id, text]) => `${label} · fiado ${id}: ${text}`));
         }
         failures.push(...report.rejected.map(item =>
           `${label}: ${item.reason}${item.retryable ? '' : ' (dato inválido en el archivo: corrígelo en el celular)'}`));

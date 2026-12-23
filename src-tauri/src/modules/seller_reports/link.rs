@@ -73,6 +73,17 @@ pub async fn resolve(conn: &mut PgConnection, claim: &Claim<'_>) -> Result<Link,
         return Ok(Link::Pending);
     }
     let customer = report_customer(conn, claim.device_id, claim.store_id).await?;
+    // Totales declarables por ediciones del celular de esta venta (aplicadas o pendientes).
+    let edited_totals: Vec<i64> = sqlx::query_scalar(
+        "SELECT (payload->'sale'->>'total')::bigint FROM mobile_sale_edits
+          WHERE device_id = $1 AND source_local_id = $2
+            AND status IN ('applied', 'en_revision', 'orphan')
+            AND payload->'sale'->>'total' ~ '^[0-9]{1,17}$'",
+    )
+    .bind(claim.device_id)
+    .bind(claim.sale_local_id)
+    .fetch_all(&mut *conn)
+    .await?;
     for (sale_id, created_at, total, sale_customer, status) in &rows {
         let same_customer = match (customer, sale_customer) {
             (Some(a), Some(b)) => a == *b,
@@ -81,7 +92,9 @@ pub async fn resolve(conn: &mut PgConnection, claim: &Claim<'_>) -> Result<Link,
         let same_time = claim.sale_created_at.is_none_or(|declared| {
             (declared - *created_at).num_seconds().abs() <= CREATED_AT_TOLERANCE_SECS
         });
-        let same_total = claim.sale_total.is_none_or(|declared| declared == *total);
+        let same_total = claim
+            .sale_total
+            .is_none_or(|declared| declared == *total || edited_totals.contains(&declared));
         if status == "completed" && same_customer && same_time && same_total {
             return Ok(Link::Linked(*sale_id));
         }
@@ -203,9 +216,11 @@ pub async fn link_pending(
     let rows: Vec<PendingRow> = sqlx::query_as(
         "SELECT id, device_id, store_id, sale_local_id, sale_created_at, sale_total, reported_at
            FROM seller_return_reports
-          WHERE sale_link = 'pending' AND sale_local_id IS NOT NULL
+          WHERE sale_local_id IS NOT NULL
+            AND (sale_link = 'pending'
+                 OR (sale_link = 'mismatch' AND linked_by IS NULL AND validation_status = 'por_validar'))
             AND ($1::text IS NULL OR device_id = $1)
-          ORDER BY id LIMIT 500",
+          ORDER BY (sale_link = 'pending') DESC, id LIMIT 500",
     )
     .bind(device_id)
     .fetch_all(&mut *conn)
