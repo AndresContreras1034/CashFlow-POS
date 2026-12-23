@@ -11,6 +11,7 @@ import { InventoryNotice } from '../workers/InventoryNotice';
 import { RouteChangeNotice } from '../workers/RouteChangeNotice';
 import brandLogo from '../../assets/mundo-de-sabores-logo.jpg';
 import { MobileNav } from './MobileNav';
+import { ErrorBoundary } from '../ui/ErrorBoundary';
 import { allowedPathsFor, mobileTabs } from './mobileTabs';
 import { getNavMode, subscribeNavMode } from '../../utils/navPreference';
 import './MobileLayout.css';
@@ -75,7 +76,7 @@ export function MobileLayout({ children }: { children: React.ReactNode }) {
       <SyncAlerts />
       <InventoryNotice />
       <RouteChangeNotice />
-      <main className="mobile-layout__main">{children}</main>
+      <main className="mobile-layout__main"><ErrorBoundary label="esta pantalla" resetKey={pathname}>{children}</ErrorBoundary></main>
       <MobileNav tabs={mobileTabs} mode={navMode} />
     </div>
   );
