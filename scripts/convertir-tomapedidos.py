@@ -82,6 +82,12 @@ def numero(valor, defecto=0.0):
         return defecto
 
 
+def entero_pesos(valor):
+    """Redondea a pesos enteros (mitad hacia arriba)."""
+    from decimal import Decimal, ROUND_HALF_UP
+    return int(Decimal(str(valor)).quantize(Decimal("1"), rounding=ROUND_HALF_UP))
+
+
 def entero_stock(valor, modo):
     """Devuelve (stock_entero, nota|None)."""
     if valor < 0:
@@ -146,8 +152,13 @@ def main():
 
         cat_codigo = str(fila[C_CATEGORIA] or "").strip()
         categoria = categorias.get(cat_codigo) or f"Categoría {cat_codigo}"
-        precio = round(numero(fila[C_PRECIO]), 2)
-        costo = round(numero(fila[C_COSTO]), 2)
+        # La moneda del sistema (COP) no admite centavos: pesos enteros.
+        precio_orig = numero(fila[C_PRECIO])
+        costo_orig = numero(fila[C_COSTO])
+        precio = entero_pesos(precio_orig)
+        costo = entero_pesos(costo_orig)
+        if precio != precio_orig or costo != costo_orig:
+            notas.append(f"{nombre} ({codigo}): pesos redondeados (precio {precio_orig:g}->{precio}, costo {costo_orig:g}->{costo})")
         stock, nota = entero_stock(numero(fila[C_STOCK]), args.decimales)
         if nota:
             notas.append(f"{nombre} ({codigo}): {nota}")
