@@ -16,6 +16,7 @@ import { saveInParts } from '../utils/saveFile';
 import { encodeBackup, openBackupFile, writeParts } from '../utils/backupFile';
 import { parseWorkerStoreReports, type WorkerStoreReport } from '../utils/workerStoreReports';
 import type { ReturnReportRecord } from '../utils/returnReports';
+import type { EditSaleInput } from '../utils/saleEdit';
 import type { Agenda } from '../utils/agenda';
 import type { DeliveryResultRecord } from '../utils/deliveryResults';
 import { depart, markDeparturesSent, pendingDepartures, readVisits } from '../utils/visitLog';
@@ -331,6 +332,17 @@ export async function saveReturnReport(report: ReturnReportRecord): Promise<void
 export const listSalesForReturn = async (storeId: string) => (await db()).listSalesForReturn(storeId);
 export const listReturnsForSales = async (saleIds: number[]) => (await db()).listReturnsForSales(saleIds);
 
+// ---------- Edición de ventas ----------
+
+export async function editSale(id: number, input: EditSaleInput): Promise<SaleDetail> {
+  const sale = await (await db()).editSale(id, input, getWorkerProfile().id);
+  refreshProducts();
+  activity();
+  return sale;
+}
+
+export const listSaleEdits = async (saleIds: number[]) => (await db()).listSaleEdits(saleIds);
+
 export async function deleteReturnReport(id: string): Promise<void> {
   await (await db()).deleteReturnReport(id);
 }
@@ -354,9 +366,16 @@ export const getAgenda = async (workerId: string) => (await db()).getAgenda(work
 /** Guarda la agenda ya validada. Devuelve true si es nueva (una más vieja o igual no cambia nada). */
 export async function saveAgenda(agenda: Agenda, today: string): Promise<boolean> {
   // Las decisiones sobre devoluciones viajan en la agenda pero se aplican siempre (aunque la agenda no cambie).
-  const { returnValidations, ...plain } = agenda;
+  const { returnValidations, saleEditDecisions, ...plain } = agenda;
   if (returnValidations && returnValidations.length > 0) {
     if (await (await db()).applyReturnValidations(returnValidations) > 0) {
+      globalThis.dispatchEvent?.(new Event(ACTIVITY_EVENT));
+    }
+  }
+  if (saleEditDecisions && saleEditDecisions.length > 0) {
+    if (await (await db()).applySaleEditDecisions(saleEditDecisions) > 0) {
+      // Un rechazo o una aplicación cambia lo que muestra el historial y las existencias.
+      refreshProducts();
       globalThis.dispatchEvent?.(new Event(ACTIVITY_EVENT));
     }
   }

@@ -6,6 +6,8 @@
  */
 import { addDays, weekStart } from './weekReport';
 import { parseReturnValidations, type ReturnValidation } from './returnValidations';
+import { parseSaleEditDecisions } from './saleEdit';
+import type { SaleEditDecision } from '../types/workforce';
 
 export type AgendaRole = 'seller' | 'deliverer';
 export type AgendaKind = 'visit' | 'task' | 'delivery';
@@ -32,6 +34,8 @@ export interface Agenda {
   weeks: Record<string, AgendaEntry[]>;
   /** Decisiones del PC sobre devoluciones declaradas; se aplican a los informes y no se guardan con la agenda. */
   returnValidations?: ReturnValidation[];
+  /** Decisiones del PC sobre las ediciones de ventas; se aplican a `sale_edits` y no se guardan con la agenda. */
+  saleEditDecisions?: SaleEditDecision[];
 }
 
 export const AGENDA_FILE = 'agenda.json';
@@ -127,8 +131,10 @@ export function parseAgenda(content: string, expectedWorkerId?: string): ParsedA
     if (total > MAX_ENTRIES_TOTAL) throw new AgendaError('La agenda trae demasiados pendientes.');
   }
   const returnValidations = parseReturnValidations(raw.returnValidations);
+  const saleEditDecisions = parseSaleEditDecisions(raw.saleEditDecisions);
   return {
-    agenda: { version: 1, workerId, role: raw.role, updatedAt, weeks, ...(returnValidations.length > 0 ? { returnValidations } : {}) },
+    agenda: { version: 1, workerId, role: raw.role, updatedAt, weeks, ...(returnValidations.length > 0 ? { returnValidations } : {}),
+      ...(saleEditDecisions.length > 0 ? { saleEditDecisions } : {}) },
     skipped,
   };
 }

@@ -1,0 +1,15 @@
+.sale-editor-backdrop { position: fixed; inset: 0; background: rgba(0, 0, 0, .5); z-index: 60; display: flex; align-items: flex-end; justify-content: center; }
+.sale-editor { background: var(--surface, #fff); color: inherit; width: 100%; max-width: 560px; max-height: 94vh; overflow-y: auto; border-radius: 16px 16px 0 0; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+.sale-editor-header { display: flex; justify-content: space-between; align-items: center; }
+.sale-editor-header h2 { margin: 0; font-size: 1.1rem; }
+.sale-editor-hint { margin: 0; font-size: .85rem; opacity: .75; }
+.sale-editor-lines, .sale-editor-results, .sale-editor-diff ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.sale-editor-lines li { display: grid; grid-template-columns: 1fr auto auto; gap: 8px; align-items: center; }
+.sale-editor-name small { display: block; opacity: .65; }
+.sale-editor-qty { display: inline-flex; gap: 4px; align-items: center; }
+.sale-editor-qty input { width: 56px; text-align: center; }
+.sale-editor-money { display: flex; flex-direction: column; gap: 8px; }
+.sale-editor-diff { border: 1px solid rgba(128, 128, 128, .35); border-radius: 10px; padding: 10px; }
+.sale-editor-diff h3 { margin: 0 0 6px; font-size: .95rem; }
+.sale-editor-actions { display: flex; gap: 8px; }
+.sale-editor-actions .btn-primary { flex: 1; }
