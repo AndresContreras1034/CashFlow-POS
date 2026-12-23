@@ -23,10 +23,20 @@ pub struct PresentationInput {
     /// Precio escrito cuando la regla es `manual`.
     #[serde(default)]
     pub manual_price: Option<i64>,
+    /// «La compro así» (por defecto sí).
+    #[serde(default = "yes")]
+    pub for_purchase: bool,
+    /// «La vendo así» (por defecto sí): sin código se autogenera `PR{id}`.
+    #[serde(default = "yes")]
+    pub for_sale: bool,
     #[serde(default)]
     pub performed_by: Option<String>,
 }
 
 fn one() -> i64 {
     1
+}
+
+fn yes() -> bool {
+    true
 }

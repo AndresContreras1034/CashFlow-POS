@@ -241,3 +241,99 @@ async fn presentations_migration_is_additive_over_existing_data(pool: PgPool) {
     assert_eq!(columns, 0);
     ALL.run(&pool).await.unwrap();
 }
+
+/// Estado justo antes de las casillas de presentación (migración 074). La 072 y la 073
+/// pertenecen a otra rama: aquí solo importa que 066 ya esté aplicada.
+const BEFORE_074: i64 = 71;
+
+#[sqlx::test(migrations = false)]
+async fn presentation_checkboxes_migration_keeps_every_066_row(pool: PgPool) {
+    migrate_to(&pool, BEFORE_074).await;
+    seed(&pool).await;
+    exec(
+        &pool,
+        "INSERT INTO product_presentations (variant_id, name, kind, units, barcode, price)
+             SELECT id, 'Caja x12', 'caja', 12, 'CAJA-12', 66000 FROM product_variants
+             WHERE barcode = '7700000000012';
+         INSERT INTO product_presentations (variant_id, name, kind, units, price, is_active)
+             SELECT id, 'Paquete x4', 'paquete', 4, 22000, FALSE FROM product_variants
+             WHERE barcode = '7700000000012';
+         INSERT INTO product_presentations (variant_id, name, kind, units, barcode, price)
+             SELECT id, 'Media caja', 'media', 6, 'MEDIA-6', 33000 FROM product_variants
+             WHERE barcode = '7700000000012';
+         INSERT INTO sale_presentation_lines
+             (sale_id, presentation_id, presentation_name, quantity, units_each, unit_price)
+             SELECT s.id, p.id, p.name, 1, p.units, p.price FROM sales s, product_presentations p
+             WHERE p.barcode = 'CAJA-12';",
+    )
+    .await;
+    let before = snapshot(&pool).await;
+    let presentations_before = rows(&pool, "product_presentations").await;
+    let lines_before = rows(&pool, "sale_presentation_lines").await;
+    assert_eq!(presentations_before.len(), 3);
+
+    ALL.run(&pool).await.unwrap();
+
+    // Las tablas de siempre y las de 066 conservan cada fila y cada valor.
+    assert_preserved(&pool, &before).await;
+    for (table, old_rows) in [
+        ("product_presentations", &presentations_before),
+        ("sale_presentation_lines", &lines_before),
+    ] {
+        let new_rows = rows(&pool, table).await;
+        assert_eq!(new_rows.len(), old_rows.len(), "filas de {table}");
+        for (old, new) in old_rows.iter().zip(&new_rows) {
+            for (column, value) in old.as_object().unwrap() {
+                assert_eq!(new.get(column), Some(value), "{table}.{column}");
+            }
+        }
+    }
+    // Con código → se vende (siguen viajando al celular); sin código → no se vende.
+    let flags: Vec<(String, bool, bool)> = sqlx::query_as(
+        "SELECT name, for_sale, for_purchase FROM product_presentations ORDER BY id",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        flags,
+        vec![
+            ("Caja x12".to_string(), true, true),
+            ("Paquete x4".to_string(), false, true),
+            ("Media caja".to_string(), true, true),
+        ]
+    );
+    // Solo se agregaron las dos columnas a product_presentations: ninguna tabla existente
+    // de ventas, inventario o variantes cambió de forma.
+    let elsewhere: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM information_schema.columns
+         WHERE column_name IN ('for_sale', 'for_purchase')
+           AND table_name <> 'product_presentations'",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(elsewhere, 0);
+    // La restricción nueva ya está activa sobre los datos migrados.
+    let refused = sqlx::raw_sql(
+        "UPDATE product_presentations SET for_sale = TRUE WHERE name = 'Paquete x4'",
+    )
+    .execute(&pool)
+    .await;
+    assert!(refused.is_err());
+    // Reintentar las migraciones no falla ni cambia nada.
+    let after = rows(&pool, "product_presentations").await;
+    ALL.run(&pool).await.unwrap();
+    assert_eq!(applied(&pool).await, ALL.iter().count() as i64);
+    assert_eq!(rows(&pool, "product_presentations").await, after);
+}
+
+#[sqlx::test(migrations = false)]
+async fn presentation_checkboxes_migration_runs_on_an_empty_presentations_table(pool: PgPool) {
+    migrate_to(&pool, BEFORE_074).await;
+    seed(&pool).await;
+    let before = snapshot(&pool).await;
+    ALL.run(&pool).await.unwrap();
+    assert_preserved(&pool, &before).await;
+    assert!(rows(&pool, "product_presentations").await.is_empty());
+}

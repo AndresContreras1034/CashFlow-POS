@@ -644,6 +644,7 @@ pub fn run() {
             // Devoluciones
             // =================================================
             list_presentations,
+            list_presentations_for_variants,
             preview_presentation,
             save_presentation,
             set_presentation_active,
