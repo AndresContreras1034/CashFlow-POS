@@ -12,7 +12,8 @@ use crate::modules::audit::{
     repository as audit_repo,
 };
 use crate::modules::inventory::dto::{ImportRowResult, ImportSummaryDto};
-use crate::modules::inventory::export::IMPORT_HEADERS;
+use crate::modules::inventory::export::{CAJA_HEADER, IMPORT_HEADERS};
+use crate::types::quantity::{parse_qty, QtyError, QTY_SCALE};
 
 /// Máximo de filas que se devuelven a la interfaz (errores y omitidas primero).
 /// Devolver 20.000 filas congelaba React al renderizar la tabla.
@@ -35,10 +36,13 @@ struct ParsedRow {
     barcode: Option<String>,
     price: i64,
     cost: i64,
-    stock: i32,
+    /// Existencias en milésimas (1 unidad = 1000). Entero × 1000 si la variante no es «Caja».
+    stock_milli: i64,
     stock_min: i32,
     attributes: JsonValue,
     allow_negative: bool,
+    /// Casilla «Caja».
+    fractional: bool,
 }
 
 enum RowOutcome {
@@ -122,13 +126,24 @@ fn parse_workbook(path: &str) -> Result<Vec<RowOutcome>, AppError> {
         .ok_or_else(|| AppError::validation("La hoja está vacía"))?;
     validate_headers(header)?;
 
+    // La columna «Caja» es opcional: solo se lee si su encabezado es exactamente ese. Un archivo
+    // viejo (o una exportación anterior, donde esa posición era «Estado del stock») se ignora.
+    let has_caja = header
+        .get(IMPORT_HEADERS.len())
+        .is_some_and(|cell| norm(&cell.to_string()) == norm(CAJA_HEADER));
+
     let mut rows = Vec::new();
     for (index, row) in source_rows {
         let row_number = index + 1;
         if row.iter().all(|c| c.is_empty()) {
             continue;
         }
-        rows.push(match parse_row(row, row_number) {
+        let cells: &[Data] = if has_caja {
+            row
+        } else {
+            &row[..row.len().min(IMPORT_HEADERS.len())]
+        };
+        rows.push(match parse_row(cells, row_number) {
             Ok(parsed) => RowOutcome::Ok(parsed),
             Err((product_name, message)) => RowOutcome::Error {
                 row_number,
@@ -139,6 +154,39 @@ fn parse_workbook(path: &str) -> Result<Vec<RowOutcome>, AppError> {
     }
 
     Ok(rows)
+}
+
+/// Stock de una fila «Caja»: hasta 3 decimales (número de Excel o texto con coma/punto).
+fn fractional_stock_milli(cell: &Data) -> Result<i64, &'static str> {
+    const INVALID: &str = "Stock inválido o faltante";
+    const TOO_MANY_DECIMALS: &str = "El stock admite como máximo 3 decimales";
+    const MAX_STOCK_MILLI: i64 = i32::MAX as i64 * QTY_SCALE;
+
+    if let Some(value) = cell.get_float() {
+        if !value.is_finite() || value < 0.0 {
+            return Err(INVALID);
+        }
+        let scaled = value * 1000.0;
+        let rounded = scaled.round();
+        if (scaled - rounded).abs() > 1e-6 {
+            return Err(TOO_MANY_DECIMALS);
+        }
+        if rounded > MAX_STOCK_MILLI as f64 {
+            return Err("Stock fuera de rango");
+        }
+        return Ok(rounded as i64);
+    }
+    let text = cell.to_string();
+    let text = text.trim();
+    if text.is_empty() {
+        return Err(INVALID);
+    }
+    match parse_qty(text, true) {
+        Ok(milli) => Ok(milli),
+        Err(QtyError::CantidadCero) => Ok(0),
+        Err(QtyError::MasDe3Decimales) => Err(TOO_MANY_DECIMALS),
+        Err(_) => Err(INVALID),
+    }
 }
 
 fn parse_row(row: &[Data], row_number: usize) -> Result<ParsedRow, (String, String)> {
@@ -185,6 +233,16 @@ fn parse_row(row: &[Data], row_number: usize) -> Result<ParsedRow, (String, Stri
     })?;
     let fail = |message: &str| (product_name.clone(), message.to_string());
     let category_name = get_str(2).ok_or_else(|| fail("Falta la categoría"))?;
+    // Columna opcional 13 «Caja» (Sí/No); vacío o ausente = No.
+    let fractional = match get_str(IMPORT_HEADERS.len())
+        .map(|value| norm(&value))
+        .as_deref()
+    {
+        None => false,
+        Some("no") | Some("false") | Some("0") => false,
+        Some("si") | Some("yes") | Some("true") | Some("1") => true,
+        Some(_) => return Err(fail("«Caja» debe ser Sí o No")),
+    };
 
     let price = match get_num(6) {
         Ok(Some(value)) if value >= 0.0 => {
@@ -199,11 +257,23 @@ fn parse_row(row: &[Data], row_number: usize) -> Result<ParsedRow, (String, Stri
         }
         _ => return Err(fail("Costo inválido")),
     };
-    let stock = match get_num(8) {
-        Ok(Some(value)) if value >= 0.0 => {
-            to_i32(value).ok_or_else(|| fail("El stock debe ser un número entero"))?
+    let stock_milli: i64 = if fractional {
+        match row.get(8) {
+            Some(cell) if !cell.is_empty() => match fractional_stock_milli(cell) {
+                Ok(milli) => milli,
+                Err(message) => return Err(fail(message)),
+            },
+            _ => return Err(fail("Stock inválido o faltante")),
         }
-        _ => return Err(fail("Stock inválido o faltante")),
+    } else {
+        match get_num(8) {
+            Ok(Some(value)) if value >= 0.0 => {
+                let units =
+                    to_i32(value).ok_or_else(|| fail("El stock debe ser un número entero"))?;
+                i64::from(units) * QTY_SCALE
+            }
+            _ => return Err(fail("Stock inválido o faltante")),
+        }
     };
     let stock_min = match get_num(9) {
         Ok(None) => 0,
@@ -243,10 +313,11 @@ fn parse_row(row: &[Data], row_number: usize) -> Result<ParsedRow, (String, Stri
         barcode: get_str(5),
         price,
         cost,
-        stock,
+        stock_milli,
         stock_min,
         attributes,
         allow_negative,
+        fractional,
     })
 }
 
@@ -312,9 +383,10 @@ struct AcceptedVariant {
     barcode: Option<String>,
     price: i64,
     cost: i64,
-    stock: i32,
+    stock_milli: i64,
     stock_min: i32,
     allow_negative: bool,
+    fractional: bool,
 }
 
 struct Lookups {
@@ -641,9 +713,10 @@ async fn run_import(
             barcode: row.barcode,
             price: row.price,
             cost: row.cost,
-            stock: row.stock,
+            stock_milli: row.stock_milli,
             stock_min: row.stock_min,
             allow_negative: row.allow_negative,
+            fractional: row.fractional,
         });
     }
 
@@ -827,12 +900,14 @@ async fn write_import(
         let mut price_col: Vec<i64> = Vec::with_capacity(chunk.len());
         let mut cost_col: Vec<i64> = Vec::with_capacity(chunk.len());
         let mut stock_col: Vec<i32> = Vec::with_capacity(chunk.len());
+        let mut stock_milli_col: Vec<i64> = Vec::with_capacity(chunk.len());
         let mut stock_min_col: Vec<i32> = Vec::with_capacity(chunk.len());
         let mut negative_col: Vec<bool> = Vec::with_capacity(chunk.len());
+        let mut fractional_col: Vec<bool> = Vec::with_capacity(chunk.len());
 
         // Para los movimientos de stock inicial (solo stock > 0)
         let mut mv_variant: Vec<i32> = Vec::new();
-        let mut mv_quantity: Vec<i32> = Vec::new();
+        let mut mv_quantity_milli: Vec<i64> = Vec::new();
         let mut mv_cost: Vec<i64> = Vec::new();
 
         for (variant, &variant_id) in chunk.iter().zip(ids.iter()) {
@@ -845,27 +920,33 @@ async fn write_import(
             barcode_col.push(variant.barcode.clone());
             price_col.push(variant.price);
             cost_col.push(variant.cost);
-            stock_col.push(variant.stock);
+            // La columna entera heredada es el piso; el trigger la recalcula igual.
+            stock_col.push(variant.stock_milli.div_euclid(QTY_SCALE) as i32);
+            stock_milli_col.push(variant.stock_milli);
             stock_min_col.push(variant.stock_min);
             negative_col.push(variant.allow_negative);
+            fractional_col.push(variant.fractional);
 
-            if variant.stock > 0 {
+            if variant.stock_milli > 0 {
                 mv_variant.push(variant_id);
-                mv_quantity.push(variant.stock);
+                mv_quantity_milli.push(variant.stock_milli);
                 mv_cost.push(variant.cost);
             }
         }
 
         sqlx::query(
             "INSERT INTO product_variants
-                 (id, product_id, attributes, sku, barcode, price, cost, stock, stock_min, allow_negative)
+                 (id, product_id, attributes, sku, barcode, price, cost, stock, stock_milli,
+                  stock_min, allow_negative, fractional)
              SELECT t.id, t.product_id, t.attributes::jsonb, t.sku, t.barcode,
-                    t.price, t.cost, t.stock, t.stock_min, t.allow_negative
+                    t.price, t.cost, t.stock, t.stock_milli, t.stock_min, t.allow_negative,
+                    t.fractional
              FROM UNNEST(
                  $1::int4[], $2::int4[], $3::text[], $4::text[], $5::text[],
-                 $6::int8[], $7::int8[], $8::int4[], $9::int4[], $10::bool[]
+                 $6::int8[], $7::int8[], $8::int4[], $9::int8[], $10::int4[], $11::bool[],
+                 $12::bool[]
              ) AS t(id, product_id, attributes, sku, barcode,
-                    price, cost, stock, stock_min, allow_negative)",
+                    price, cost, stock, stock_milli, stock_min, allow_negative, fractional)",
         )
         .bind(ids.to_vec())
         .bind(product_col)
@@ -875,8 +956,10 @@ async fn write_import(
         .bind(price_col)
         .bind(cost_col)
         .bind(stock_col)
+        .bind(stock_milli_col)
         .bind(stock_min_col)
         .bind(negative_col)
+        .bind(fractional_col)
         .execute(&mut *conn)
         .await
         .map_err(AppError::from)?;
@@ -884,15 +967,15 @@ async fn write_import(
         if !mv_variant.is_empty() {
             sqlx::query(
                 "INSERT INTO inventory_movements
-                     (variant_id, movement_type, quantity, stock_before, stock_after,
-                      unit_cost, notes, created_by)
-                 SELECT t.variant_id, 'initial_stock'::movement_type, t.quantity, 0, t.quantity,
-                        t.unit_cost, 'Importación masiva vía Excel', 'system'
-                 FROM UNNEST($1::int4[], $2::int4[], $3::int8[])
-                      AS t(variant_id, quantity, unit_cost)",
+                     (variant_id, movement_type, quantity_milli, stock_before_milli,
+                      stock_after_milli, unit_cost, notes, created_by)
+                 SELECT t.variant_id, 'initial_stock'::movement_type, t.quantity_milli, 0,
+                        t.quantity_milli, t.unit_cost, 'Importación masiva vía Excel', 'system'
+                 FROM UNNEST($1::int4[], $2::int8[], $3::int8[])
+                      AS t(variant_id, quantity_milli, unit_cost)",
             )
             .bind(mv_variant)
-            .bind(mv_quantity)
+            .bind(mv_quantity_milli)
             .bind(mv_cost)
             .execute(&mut *conn)
             .await
@@ -1068,6 +1151,64 @@ mod tests {
         let mut row = valid_data_row();
         row[6] = Data::String("28.000".into());
         assert!(parse_row(&row, 2).is_err());
+    }
+
+    fn caja_row(caja: &str, stock: Data) -> Vec<Data> {
+        let mut row = valid_data_row();
+        row.push(Data::String(caja.into()));
+        row[8] = stock;
+        row
+    }
+
+    #[test]
+    fn caja_rows_accept_up_to_three_decimals_of_stock() {
+        for (stock, expected) in [
+            (Data::Float(2.5), 2_500),
+            (Data::Float(0.125), 125),
+            (Data::Float(0.0), 0),
+            (Data::Int(3), 3_000),
+            (Data::String("1,25".into()), 1_250),
+            (Data::String("0.5".into()), 500),
+        ] {
+            let parsed = parse_row(&caja_row("Sí", stock.clone()), 2).unwrap_or_else(|error| {
+                panic!("{stock:?}: {}", error.1);
+            });
+            assert!(parsed.fractional);
+            assert_eq!(parsed.stock_milli, expected, "{stock:?}");
+        }
+    }
+
+    #[test]
+    fn caja_rows_reject_more_than_three_decimals_and_bad_flags() {
+        let (_, message) = parse_row(&caja_row("Sí", Data::Float(0.0625)), 2)
+            .err()
+            .unwrap();
+        assert!(message.contains("3 decimales"), "{message}");
+        let (_, message) = parse_row(&caja_row("Sí", Data::Float(-1.0)), 2)
+            .err()
+            .unwrap();
+        assert!(message.contains("Stock"), "{message}");
+        let (_, message) = parse_row(&caja_row("quizá", Data::Int(1)), 2)
+            .err()
+            .unwrap();
+        assert!(message.contains("Caja"), "{message}");
+    }
+
+    #[test]
+    fn non_caja_rows_keep_integer_stock_and_default_flag() {
+        // Sin columna Caja o con «No»: entero × 1000 y el mismo mensaje de siempre.
+        let plain = parse_row(&valid_data_row(), 2).unwrap();
+        assert!(!plain.fractional);
+        assert_eq!(plain.stock_milli, 2_000);
+
+        let (_, message) = parse_row(&caja_row("No", Data::Float(2.5)), 2)
+            .err()
+            .unwrap();
+        assert!(message.contains("entero"), "{message}");
+
+        let blank = parse_row(&caja_row("", Data::Int(4)), 2).unwrap();
+        assert!(!blank.fractional);
+        assert_eq!(blank.stock_milli, 4_000);
     }
 
     #[test]
