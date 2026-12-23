@@ -88,6 +88,10 @@ pub struct WorkdaySalesImportReport {
     /// Solo se escribe cuando la jornada trajo alguna: sin ellas el reporte queda igual que antes.
     #[serde(default, skip_serializing_if = "crate::modules::sales::sale_edits::SaleEditsOutcome::is_empty")]
     pub sale_edits: crate::modules::sales::sale_edits::SaleEditsOutcome,
+    /// Resultados de entrega que traía la jornada (`deliveryResults`): guardados, repetidos y rechazados
+    /// (estos últimos quedan en «Resultados por resolver»). Solo se escribe si la jornada trajo alguno.
+    #[serde(default, skip_serializing_if = "crate::modules::agenda::results::ResultsOutcome::is_empty")]
+    pub delivery_results: crate::modules::agenda::results::ResultsOutcome,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -245,6 +249,10 @@ pub async fn import_workday_sales(
     file: Value,
 ) -> Result<WorkdaySalesImportReport, WorkdayImportError> {
     let result = import_workday_sales_inner(pool, file).await;
+    // H-07: las ventas del celular bajaron existencias en el PC; los demás celulares deben enterarse.
+    if result.as_ref().is_ok_and(|report| !report.replayed && !report.imported.is_empty()) {
+        crate::modules::drive_sync::publish::stock_changed(pool, "importación de jornada");
+    }
     match &result {
         Ok(report) => tracing::info!(
             export_id = %report.export_id,
@@ -434,7 +442,8 @@ async fn process_workday(
         .execute(&mut *tx)
         .await?;
     register_worker(&mut tx, &worker_id, &worker_name).await?;
-    crate::modules::agenda::results::import_from_payload(&mut tx, &device_id, &export_id, &worker_id, &worker_name, &payload).await;
+    let delivery_results =
+        crate::modules::agenda::results::import_from_payload(&mut tx, &device_id, &export_id, &worker_id, &worker_name, &payload).await;
     for customer in &envelope.customers_registered {
         register_customer(&mut tx, &device_id, &worker_id, &worker_name, customer)
             .await
@@ -499,6 +508,7 @@ async fn process_workday(
         return_reports,
         credit,
         sale_edits: Default::default(),
+        delivery_results,
     };
     let dismissed = dismissed::Dismissed::load(&mut tx, &device_id).await?;
     let credit_by_sale = crate::modules::fiados::import::credit_by_sale(&payload);
@@ -1445,12 +1455,41 @@ async fn insert_visit(
         Some(key) => linked_customer_id(tx, device_id, key).await?,
         None => None,
     };
+    // H-06: la misma llegada (celular + tienda + hora) es una sola visita aunque otra jornada la
+    // repita con otro `visit_id`. Si la copia que ya estaba no tenía salida, motivo o notas, se completan.
+    sqlx::query(
+        "UPDATE workday_visits
+            SET departed_at = COALESCE(departed_at, $8::TIMESTAMPTZ),
+                no_sale_reason = COALESCE(no_sale_reason, $10),
+                notes = COALESCE(notes, $11)
+          WHERE device_id = $1
+            AND (visit_id = $2
+                 OR (COALESCE(customer_id, 0) = COALESCE($5, 0)
+                     AND COALESCE(customer_name, '') = COALESCE($6, '')
+                     AND arrived_at = $7::TIMESTAMPTZ))
+            AND (($8::TIMESTAMPTZ IS NOT NULL AND departed_at IS NULL)
+                 OR ($10::TEXT IS NOT NULL AND no_sale_reason IS NULL)
+                 OR ($11::TEXT IS NOT NULL AND notes IS NULL))",
+    )
+    .bind(device_id)
+    .bind(&visit.id)
+    .bind(export_id)
+    .bind(worker_id)
+    .bind(customer_id)
+    .bind(visit.customer_name.as_deref())
+    .bind(&visit.arrived_at)
+    .bind(visit.departed_at.as_deref())
+    .bind(&visit.outcome)
+    .bind(visit.no_sale_reason.as_deref())
+    .bind(visit.notes.as_deref())
+    .execute(&mut **tx)
+    .await?;
     sqlx::query(
         "INSERT INTO workday_visits
              (device_id, visit_id, export_id, worker_id, customer_id, customer_name,
               arrived_at, departed_at, outcome, no_sale_reason, notes)
          VALUES ($1, $2, $3, $4, $5, $6, $7::TIMESTAMPTZ, $8::TIMESTAMPTZ, $9, $10, $11)
-         ON CONFLICT (device_id, visit_id) DO NOTHING",
+         ON CONFLICT DO NOTHING",
     )
     .bind(device_id)
     .bind(&visit.id)

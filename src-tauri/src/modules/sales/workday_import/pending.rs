@@ -167,7 +167,11 @@ pub async fn retry_import(
     };
     let signed = signature_status == "signed";
     check_origin(pool, device_id, signed, fingerprint.as_deref()).await?;
-    process_workday(pool, payload, signed, fingerprint, Some(sha256)).await
+    let result = process_workday(pool, payload, signed, fingerprint, Some(sha256)).await;
+    if result.as_ref().is_ok_and(|report| !report.imported.is_empty()) {
+        crate::modules::drive_sync::publish::stock_changed(pool, "ventas por resolver reintentadas");
+    }
+    result
 }
 
 /// La venta deja de estar pendiente sin importarse. Queda el motivo en la

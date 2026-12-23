@@ -169,6 +169,10 @@ pub struct AgendaFile {
     /// Campo aditivo: sin ediciones no se escribe y el archivo queda igual que antes.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub sale_edit_decisions: Vec<SaleEditDecision>,
+    /// Qué pasó con los resultados de entrega que este trabajador envió y el PC no pudo guardar (H-05).
+    /// Campo aditivo: sin rechazos no se escribe y el archivo queda igual que antes.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub delivery_result_states: Vec<DeliveryResultState>,
     /// Qué entiende este PC (`fiados`, `saleEdits`, …). Siempre se publica, también
     /// a trabajadores sin tareas: sin él, el celular lo da todo por apagado.
     pub capabilities: super::capabilities::Capabilities,
@@ -219,6 +223,22 @@ pub struct SaleEditDecision {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub note: Option<String>,
     /// Cuándo se decidió (o se recibió, si aún está pendiente); RFC 3339, UTC.
+    pub at: String,
+}
+
+/// Estado de un resultado de entrega (`deliveryResults[].id` del celular) que el PC no pudo guardar.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct DeliveryResultState {
+    pub result_id: String,
+    /// Venta del PC a la que apuntaba el resultado, si se pudo leer.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sale_id: Option<i64>,
+    /// `rejected` (el PC no lo guardó; `note` trae el motivo) o `resolved` (el administrador lo resolvió).
+    pub status: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
+    /// Cuándo se recibió o se resolvió; RFC 3339, UTC.
     pub at: String,
 }
 
@@ -296,6 +316,7 @@ pub fn build_file(
         weeks,
         return_validations: Vec::new(),
         sale_edit_decisions: Vec::new(),
+        delivery_result_states: Vec::new(),
         capabilities: super::capabilities::current(),
     }
 }
