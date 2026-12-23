@@ -50,6 +50,20 @@ export async function assignSaleCustomer(
   return invoke('assign_sale_customer', { id, dto });
 }
 
+/** Celular: edita una venta propia (ver `utils/saleEdit.ts`). */
+export async function editSale(id: number, input: import('../utils/saleEdit').EditSaleInput): Promise<SaleDetail> {
+  if (!isMobileApp()) throw new Error('Solo se pueden editar ventas en el celular.');
+  const mobile = await import('./mobileApp.service');
+  return mobile.editSale(id, input);
+}
+
+/** Celular: ediciones (con su decisión del PC) de esas ventas; vacío en el PC. */
+export async function listSaleEdits(saleIds: number[]) {
+  if (!isMobileApp() || saleIds.length === 0) return [];
+  const mobile = await import('./mobileApp.service');
+  return mobile.listSaleEdits(saleIds);
+}
+
 /** Celular: informes de devolución y arrepentimiento atribuidos a esas ventas (vacío en el PC). */
 export async function listSaleReturns(saleIds: number[]) {
   if (!isMobileApp() || saleIds.length === 0) return [];
