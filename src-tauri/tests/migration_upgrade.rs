@@ -936,7 +936,20 @@ async fn seed_082(pool: &PgPool) {
     seed_mobile(pool).await;
     exec(
         pool,
-        "INSERT INTO stocktakes (notes) VALUES ('conteo viejo');
+        // `seed` busca la categoría «Ropa», que la 054 ya borró a esta altura: la «Camiseta» (con
+        // existencias negativas) no llega a existir. La 082 necesita esa variante, así que se
+        // crea aquí sin tocar la siembra compartida.
+        "INSERT INTO categories (name)
+             SELECT 'Ropa' WHERE NOT EXISTS (SELECT 1 FROM categories WHERE name = 'Ropa');
+         INSERT INTO products (category_id, name)
+             SELECT c.id, 'Camiseta' FROM categories c
+             WHERE c.name = 'Ropa' AND NOT EXISTS (SELECT 1 FROM products WHERE name = 'Camiseta');
+         INSERT INTO product_variants (product_id, attributes, barcode, price, stock, allow_negative)
+             SELECT p.id, '{\"talla\":\"M\"}', '7700000000029', 2800, -3, TRUE
+             FROM products p
+             WHERE p.name = 'Camiseta'
+               AND NOT EXISTS (SELECT 1 FROM product_variants WHERE barcode = '7700000000029');
+         INSERT INTO stocktakes (notes) VALUES ('conteo viejo');
          INSERT INTO stocktake_lines
              (stocktake_id, variant_id, expected_stock, counted_stock, stock_at_count)
              SELECT st.id, v.id, 40, 38, 40 FROM stocktakes st, product_variants v
