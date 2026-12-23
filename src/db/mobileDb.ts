@@ -1941,9 +1941,18 @@ export async function openMobileDb(db: SqlDb, peers: () => Advance[] = loadPeers
 
   const credits = createCreditsApi({ db, writable, getCapabilities });
 
+  /**
+   * Presentaciones (caja…) del último inventario: código, base y unidades por caja. Solo cuentan las que
+   * tienen una base conocida que no es presentación de otra (igual que `link` en PRODUCTS_WITH_STOCK).
+   */
+  const listPresentations = () => db.select<{ barcode: string; base_barcode: string; units: number }[]>(
+    `SELECT s.barcode AS barcode, s.base_barcode AS base_barcode, s.units AS units
+     FROM snapshot_products s JOIN snapshot_products b ON b.barcode = s.base_barcode
+     WHERE s.base_barcode IS NOT NULL AND b.base_barcode IS NULL`);
+
   return {
     ...credits,
-    exportBackup, streamBackup, restoreBackup, restoreFrom, isRestoreIncomplete,
+    listPresentations, exportBackup, streamBackup, restoreBackup, restoreFrom, isRestoreIncomplete,
     advanceSales, listProducts, listSales, listSalesPage, getSale, createSale, voidSale,
     pendingWork, lastExport, unconfirmedExports, listExports, getExport, workerIdConflict, rememberWorkerId, closeWorkday, applyInventory, latestSnapshotId,
     listStores, saveStore, listReports, countReports, saveReports,

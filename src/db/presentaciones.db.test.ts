@@ -41,6 +41,15 @@ describe('presentaciones: cruce de stock', () => {
     }, MOCK_STORES[0].id);
   };
 
+  it('listPresentations (vista del vendedor): solo presentaciones con base conocida', async () => {
+    await load([UNIT, BOX, HALF, { barcode: 'X', name: 'Huérfana', stock: 1, price: 1, base_barcode: 'NOPE', units: 4 }]);
+    const packs = (await db.listPresentations()).sort((a, b) => a.barcode.localeCompare(b.barcode));
+    expect(packs).toEqual([
+      { barcode: 'C', base_barcode: 'U', units: 10 },
+      { barcode: 'M', base_barcode: 'U', units: 5 },
+    ]);
+  });
+
   it('sin vender nada muestra lo mismo que el PC envió', async () => {
     await load([UNIT, BOX, HALF]);
     expect(await stocks()).toEqual({ U: 100, C: 10, M: 20 });
