@@ -1,0 +1,130 @@
+{
+  "capabilities": {
+    "fiados": 1,
+    "regret": 1,
+    "returnAttribution": 1,
+    "saleEdits": 1
+  },
+  "returnValidations": [
+    {
+      "acceptedQty": 0,
+      "at": "2026-12-23T08:35:24Z",
+      "note": "No la recibimos",
+      "reportId": "00000000-0000-4000-9000-000000000002",
+      "status": "rejected"
+    },
+    {
+      "acceptedQty": 2,
+      "at": "2026-12-23T08:35:24Z",
+      "link": "linked",
+      "reportId": "00000000-0000-4000-9000-000000000003",
+      "saleLocalId": 9,
+      "status": "accepted"
+    },
+    {
+      "acceptedQty": 3,
+      "at": "2026-12-23T08:35:24Z",
+      "items": [
+        {
+          "acceptedQty": 3,
+          "name": "Gomitas 80 g",
+          "productId": "7700000000043",
+          "quantity": 4
+        }
+      ],
+      "link": "linked",
+      "note": "Una estaba abierta",
+      "reportId": "00000000-0000-4000-9000-000000000004",
+      "saleLocalId": 2,
+      "status": "adjusted"
+    },
+    {
+      "acceptedQty": 2,
+      "at": "2026-12-23T08:35:23Z",
+      "link": "linked",
+      "moneyReturned": true,
+      "reportId": "00000000-0000-4000-9000-000000000001",
+      "saleLocalId": 6,
+      "status": "accepted"
+    },
+    {
+      "acceptedQty": 0,
+      "at": "2026-12-23T08:35:23Z",
+      "note": "note no puede llevar etiquetas HTML",
+      "origin": "import",
+      "reportId": "00000000-0000-4000-9000-000000000005",
+      "status": "rejected"
+    },
+    {
+      "acceptedQty": 0,
+      "at": "2026-12-23T08:35:23Z",
+      "note": "items[0].quantity debe ser un entero entre 1 y 10000",
+      "origin": "import",
+      "reportId": "00000000-0000-4000-9000-000000000006",
+      "status": "rejected"
+    }
+  ],
+  "role": "seller",
+  "saleEditDecisions": [
+    {
+      "at": "2026-12-23T08:35:24Z",
+      "editId": "00000000-0000-4000-8000-000000000008",
+      "note": "Rechazada por andres: No la acordamos",
+      "revision": 1,
+      "saleLocalId": 8,
+      "status": "rejected"
+    },
+    {
+      "at": "2026-12-23T08:35:24Z",
+      "editId": "00000000-0000-4000-8000-000000000006",
+      "note": "Aplicada por el administrador (período ya liquidado: la liquidación no cambia)",
+      "revision": 1,
+      "saleLocalId": 7,
+      "status": "applied"
+    },
+    {
+      "at": "2026-12-23T08:35:23Z",
+      "editId": "00000000-0000-4000-8000-000000000009",
+      "note": "El período del vendedor ya está liquidado: el administrador decide si aplicarla",
+      "revision": 1,
+      "saleLocalId": 9,
+      "status": "en_revision"
+    },
+    {
+      "at": "2026-12-23T08:35:23Z",
+      "editId": "00000000-0000-4000-8000-000000000003",
+      "note": "Aplicada",
+      "revision": 1,
+      "saleLocalId": 5,
+      "status": "applied"
+    },
+    {
+      "at": "2026-12-23T08:35:23Z",
+      "editId": "00000000-0000-4000-8000-000000000004",
+      "note": "Ya se aplicó la revisión 2 de esta venta (esta es la 1)",
+      "revision": 1,
+      "saleLocalId": 4,
+      "status": "superseded"
+    },
+    {
+      "at": "2026-12-23T08:35:23Z",
+      "editId": "00000000-0000-4000-8000-000000000005",
+      "note": "Aplicada",
+      "revision": 2,
+      "saleLocalId": 4,
+      "status": "applied"
+    }
+  ],
+  "updatedAt": "2026-12-23T08:35:25Z",
+  "version": 1,
+  "weeks": {
+    "1": [],
+    "2": [],
+    "3": [],
+    "4": [],
+    "5": [],
+    "6": [],
+    "7": []
+  },
+  "workerId": "w1"
+}

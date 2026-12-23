@@ -2,6 +2,8 @@
  * Resultado de una entrega (campo opcional `deliveryResults` de la jornada firmada).
  * No mueve inventario ni crea ventas: solo avisa a la oficina qué pasó con la entrega.
  */
+import { safeText } from './exportText';
+
 export type DeliveryStatus = 'delivered' | 'not_delivered';
 export type DeliveryReason = 'closed' | 'absent' | 'rejected' | 'no_stock' | 'other';
 
@@ -64,7 +66,7 @@ export function toExportDelivery(record: DeliveryResultExport): DeliveryResultEx
     saleId: record.saleId,
     status: record.status,
     ...(record.status === 'not_delivered' && record.reason ? { reason: record.reason } : {}),
-    ...(note ? { note } : {}),
+    ...(note ? { note: safeText(note) } : {}),
     at: record.at,
     ...(record.status === 'delivered' && record.collected !== undefined && record.collected > 0 ? { collected: record.collected } : {}),
   };

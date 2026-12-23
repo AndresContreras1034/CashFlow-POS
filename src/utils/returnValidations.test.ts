@@ -28,4 +28,19 @@ describe('returnValidations del agenda.json', () => {
     expect(parseAgenda(JSON.stringify({ ...base, returnValidations: [good] })).agenda.returnValidations).toHaveLength(1);
     expect('returnValidations' in parseAgenda(JSON.stringify(base)).agenda).toBe(false);
   });
+  it('M5: lee origin:import, moneyReturned y saleLocalId; ignora lo que no cuadra', () => {
+    const [imported, money, weird] = parseReturnValidations([
+      { reportId: 'i1', status: 'rejected', acceptedQty: 0, note: 'El motivo «foo» no es válido', at: '2026-12-22T21:30:00Z', origin: 'import' },
+      { ...good, reportId: 'm1', status: 'accepted', saleLocalId: 118, moneyReturned: true },
+      { ...good, reportId: 'w1', saleLocalId: 0, moneyReturned: 'sí', origin: 'otro' },
+    ]);
+    expect(imported).toMatchObject({ origin: 'import', status: 'rejected', acceptedQty: 0 });
+    expect(money).toMatchObject({ saleLocalId: 118, moneyReturned: true, link: 'linked' });
+    expect('origin' in money).toBe(false);
+    expect('saleLocalId' in weird || 'moneyReturned' in weird || 'origin' in weird).toBe(false);
+  });
+  it('M5: origin:import solo cuenta en un rechazo', () => {
+    const [accepted] = parseReturnValidations([{ ...good, reportId: 'a1', status: 'accepted', origin: 'import' }]);
+    expect('origin' in accepted).toBe(false);
+  });
 });

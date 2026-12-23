@@ -1,0 +1,65 @@
+{
+  "capabilities": {
+    "fiados": 1,
+    "regret": 1,
+    "returnAttribution": 1,
+    "saleEdits": 1
+  },
+  "returnValidations": [
+    {
+      "acceptedQty": 0,
+      "at": "2026-12-23T08:35:23Z",
+      "note": "note no puede llevar etiquetas HTML",
+      "origin": "import",
+      "reportId": "00000000-0000-4000-9000-000000000005",
+      "status": "rejected"
+    },
+    {
+      "acceptedQty": 0,
+      "at": "2026-12-23T08:35:23Z",
+      "note": "items[0].quantity debe ser un entero entre 1 y 10000",
+      "origin": "import",
+      "reportId": "00000000-0000-4000-9000-000000000006",
+      "status": "rejected"
+    }
+  ],
+  "role": "seller",
+  "saleEditDecisions": [
+    {
+      "at": "2026-12-23T08:35:23Z",
+      "editId": "00000000-0000-4000-8000-000000000003",
+      "note": "Aplicada",
+      "revision": 1,
+      "saleLocalId": 5,
+      "status": "applied"
+    },
+    {
+      "at": "2026-12-23T08:35:23Z",
+      "editId": "00000000-0000-4000-8000-000000000004",
+      "note": "Ya se aplicó la revisión 2 de esta venta (esta es la 1)",
+      "revision": 1,
+      "saleLocalId": 4,
+      "status": "superseded"
+    },
+    {
+      "at": "2026-12-23T08:35:23Z",
+      "editId": "00000000-0000-4000-8000-000000000005",
+      "note": "Aplicada",
+      "revision": 2,
+      "saleLocalId": 4,
+      "status": "applied"
+    }
+  ],
+  "updatedAt": "2026-12-23T08:35:23Z",
+  "version": 1,
+  "weeks": {
+    "1": [],
+    "2": [],
+    "3": [],
+    "4": [],
+    "5": [],
+    "6": [],
+    "7": []
+  },
+  "workerId": "w1"
+}

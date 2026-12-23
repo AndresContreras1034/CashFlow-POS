@@ -44,6 +44,24 @@ ya publica por trabajador; ver `AGENDA-TRABAJADORES.md`).
   del PC»): su Δ de inventario sigue restando en el celular hasta que llegue `applied`. Solo `applied`
   explícito deja de restar el Δ (porque el PC ya lo descontó).
 
+### `returnValidations` extendido (M5)
+
+Campos aditivos que el celular lee (los guarda en `return_reports`, esquema V10; un PC que no los manda sigue igual):
+
+| Campo | Qué hace el celular |
+|---|---|
+| `origin: "import"` (solo con `status:"rejected"`) | El PC rechazó el informe **al recibir la jornada y no lo guardó**. Se muestra «Rechazado por el PC» con el motivo (`note`) y el botón «Levantar uno nuevo con estos datos» (otro `id`). |
+| `moneyReturned: true` | «La oficina ya devolvió el dinero de este informe». |
+| `saleLocalId` | Venta (de este celular) a la que el PC atribuyó el informe; se muestra si es otra que la declarada. |
+
+## Lo que el celular ajusta para que el PC no rechace nada (M5)
+
+- Textos libres que salen hacia el PC (observaciones, notas de fiado/abono/edición/entrega/informe, nombres de producto y
+  tienda del informe): `<` → `‹`, `>` → `›`, controles → espacio (`utils/exportText.ts`). El PC rechaza el elemento entero
+  con `<`/`>` y, en un fiado, la venta quedaría sin su deuda.
+- Cantidad máxima por producto en un informe de devolución: **10 000** (la del PC), antes 100 000.
+- Vencimiento del fiado: `AAAA-MM-DD` real y no anterior al día de la venta (si no, el PC rechaza el fiado).
+
 ## `visit_id` estable (H-06)
 
 `visits[].id` ahora es `visit-<hash16>` con `hash16 = hash(worker, día, tienda, arrived_at)` (sin el sello de

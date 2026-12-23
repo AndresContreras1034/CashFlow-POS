@@ -2,6 +2,7 @@
 import { getMobileBusiness, getWorkerProfile } from '../utils/workerProfile';
 import Database from '@tauri-apps/plugin-sql';
 import { openMobileDb, type MobileProduct } from '../db/mobileDb';
+import { applyAgendaDecisions } from '../db/agendaApply';
 import type {
   AppSettings, Category, CreateSaleDto, InventoryValueDto, LowStockItemDto,
   PaginatedResponse, ProductFilterDto, ProductStockStatsDto, ProductVariant,
@@ -18,7 +19,7 @@ import { parseWorkerStoreReports, type WorkerStoreReport } from '../utils/worker
 import type { ReturnReportRecord } from '../utils/returnReports';
 import type { EditSaleInput } from '../utils/saleEdit';
 import type { Agenda } from '../utils/agenda';
-import { NO_CAPABILITIES, NO_EDIT_SENT_NOTICE, type PcCapabilities } from '../utils/pcCapabilities';
+import { NO_EDIT_SENT_NOTICE, type PcCapabilities } from '../utils/pcCapabilities';
 import type { DeliveryResultRecord } from '../utils/deliveryResults';
 import type { CreditPaymentInput } from '../utils/credits';
 import { depart, markDeparturesSent, pendingDepartures, readVisits } from '../utils/visitLog';
@@ -382,25 +383,16 @@ export const getAgenda = async (workerId: string) => (await db()).getAgenda(work
 
 /** Guarda la agenda ya validada. Devuelve true si es nueva (una más vieja o igual no cambia nada). */
 export async function saveAgenda(agenda: Agenda, today: string): Promise<boolean> {
-  // Las decisiones sobre devoluciones viajan en la agenda pero se aplican siempre (aunque la agenda no cambie).
-  const { returnValidations, saleEditDecisions, capabilities, ...plain } = agenda;
-  // Lo que el PC dice entender se guarda siempre (aunque la agenda no cambie); sin el campo = PC viejo = todo apagado.
-  if (await (await db()).saveCapabilities(capabilities ?? { ...NO_CAPABILITIES }, agenda.updatedAt)) {
-    globalThis.dispatchEvent?.(new Event(CAPABILITIES_CHANGED));
+  const database = await db();
+  const applied = await applyAgendaDecisions(database, agenda);
+  if (applied.capabilitiesChanged) globalThis.dispatchEvent?.(new Event(CAPABILITIES_CHANGED));
+  if (applied.returnsChanged > 0) globalThis.dispatchEvent?.(new Event(ACTIVITY_EVENT));
+  if (applied.editsChanged > 0) {
+    // Un rechazo o una aplicación cambia lo que muestra el historial y las existencias.
+    refreshProducts();
+    globalThis.dispatchEvent?.(new Event(ACTIVITY_EVENT));
   }
-  if (returnValidations && returnValidations.length > 0) {
-    if (await (await db()).applyReturnValidations(returnValidations) > 0) {
-      globalThis.dispatchEvent?.(new Event(ACTIVITY_EVENT));
-    }
-  }
-  if (saleEditDecisions && saleEditDecisions.length > 0) {
-    if (await (await db()).applySaleEditDecisions(saleEditDecisions) > 0) {
-      // Un rechazo o una aplicación cambia lo que muestra el historial y las existencias.
-      refreshProducts();
-      globalThis.dispatchEvent?.(new Event(ACTIVITY_EVENT));
-    }
-  }
-  const changed = await (await db()).saveAgenda(plain, today);
+  const changed = await database.saveAgenda(applied.plain, today);
   if (changed) globalThis.dispatchEvent?.(new Event(AGENDA_CHANGED));
   return changed;
 }
