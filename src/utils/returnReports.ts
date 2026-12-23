@@ -3,8 +3,11 @@
  * inventario del celular; la oficina decide qué hacer en el PC.
  * Contrato de envío: `docs/INFORMES-VENDEDOR.md`.
  */
-import type { ReturnReason, ReturnReportExport } from '../types/workforce';
+import type {
+  ReturnReason, ReturnReportExport, ReturnSaleLink, ReturnValidationStatus,
+} from '../types/workforce';
 
+/** Motivos que ofrece el formulario. `regret` ya viaja en el contrato; el formulario lo ofrece en el paso M3. */
 export const RETURN_REASONS: readonly ReturnReason[] = ['damaged', 'expired', 'order_error', 'store_closed', 'other'];
 
 export const RETURN_REASON_LABEL: Record<ReturnReason, string> = {
@@ -13,6 +16,7 @@ export const RETURN_REASON_LABEL: Record<ReturnReason, string> = {
   order_error: 'Error de pedido',
   store_closed: 'Tienda cerrada',
   other: 'Otro motivo',
+  regret: 'Se arrepintió',
 };
 
 export const NOTE_MAX = 300;
@@ -25,6 +29,12 @@ export interface ReturnReportRecord extends ReturnReportExport {
   workerId: string;
   /** Jornada exportada que ya lo lleva; mientras sea null se puede editar o eliminar. */
   sentExportId: string | null;
+  /** Lo que decidió el PC (`returnValidations`); ausente hasta que llega. */
+  validationStatus?: ReturnValidationStatus;
+  acceptedQty?: number;
+  validationNote?: string;
+  validatedAt?: string;
+  link?: ReturnSaleLink;
 }
 
 export interface ReturnDraft {
@@ -35,6 +45,12 @@ export interface ReturnDraft {
   reason: ReturnReason | '';
   note: string;
   items: { productId?: string; name: string; quantity: number }[];
+  /** Venta de origen (opcional); sin ella el informe es «Sin venta registrada». */
+  kind?: ReturnReportExport['kind'];
+  saleLocalId?: number;
+  saleInvoice?: string;
+  saleCreatedAt?: string;
+  saleTotal?: number;
 }
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -93,12 +109,18 @@ export function toExportReport(record: ReturnReportExport): ReturnReportExport {
     ...(record.storeId ? { storeId: record.storeId } : {}),
     storeName: record.storeName,
     reason: record.reason,
+    // Aditivos: solo viajan si el informe los trae (los informes anteriores salen idénticos).
+    ...(record.kind && record.kind !== 'return' ? { kind: record.kind } : {}),
     ...(note ? { note } : {}),
     items: record.items.map(item => ({
       ...(item.productId ? { productId: item.productId } : {}),
       name: item.name,
       quantity: item.quantity,
     })),
+    ...(Number.isSafeInteger(record.saleLocalId) && record.saleLocalId! >= 1 ? { saleLocalId: record.saleLocalId } : {}),
+    ...(record.saleInvoice ? { saleInvoice: record.saleInvoice } : {}),
+    ...(record.saleCreatedAt ? { saleCreatedAt: record.saleCreatedAt } : {}),
+    ...(Number.isSafeInteger(record.saleTotal) ? { saleTotal: record.saleTotal } : {}),
   };
 }
 
