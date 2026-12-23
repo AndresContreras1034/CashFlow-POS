@@ -19,6 +19,7 @@ use crate::{
 };
 
 mod dismissed;
+mod edit_support;
 mod error;
 mod pending;
 mod schema;
@@ -27,6 +28,7 @@ mod snapshot;
 use crate::modules::seller_reports::import::{
     import_from_payload, ReportSource, ReturnReportsOutcome,
 };
+pub(crate) use edit_support::{plan_edit, EditPlan, PlanError, PlannedLine};
 pub use error::WorkdayImportError;
 pub use pending::{dismiss_sale, list_pending_sales, retry_import, PendingSale};
 use schema::*;
@@ -82,6 +84,10 @@ pub struct WorkdaySalesImportReport {
     /// Fiados y abonos que traía la jornada (`creditSales` / `creditPayments`, opcionales).
     #[serde(default)]
     pub credit: crate::modules::fiados::import::CreditOutcome,
+    /// Ediciones de ventas (`saleEdits` y bloques `edit`): qué se aplicó, quedó en revisión o se rechazó.
+    /// Solo se escribe cuando la jornada trajo alguna: sin ellas el reporte queda igual que antes.
+    #[serde(default, skip_serializing_if = "crate::modules::sales::sale_edits::SaleEditsOutcome::is_empty")]
+    pub sale_edits: crate::modules::sales::sale_edits::SaleEditsOutcome,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -492,6 +498,7 @@ async fn process_workday(
         negative_stock: Vec::new(),
         return_reports,
         credit,
+        sale_edits: Default::default(),
     };
     let dismissed = dismissed::Dismissed::load(&mut tx, &device_id).await?;
     let credit_by_sale = crate::modules::fiados::import::credit_by_sale(&payload);
@@ -633,6 +640,20 @@ async fn process_workday(
 
     // Informes que esperaban su venta (de esta o de una jornada anterior): ya puede enlazarse.
     crate::modules::seller_reports::link::link_pending(&mut tx, Some(&device_id)).await?;
+
+    // Ediciones de ventas ya enviadas (`saleEdits`) y marca «Editada» de las hechas antes de enviar.
+    // Van después de las ventas y los fiados: una venta y su edición pueden venir en la misma jornada.
+    report.sale_edits = crate::modules::sales::sale_edits::import_from_payload(
+        &mut tx,
+        &crate::modules::sales::sale_edits::Source {
+            device_id: &device_id,
+            export_id: &export_id,
+            worker_id: &worker_id,
+            worker_name: &worker_name,
+        },
+        &payload,
+    )
+    .await;
 
     report.negative_stock = sqlx::query_as(
         "SELECT DISTINCT btrim(COALESCE(v.barcode, '')) AS barcode, p.name, v.stock

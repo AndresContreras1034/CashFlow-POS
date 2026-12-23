@@ -3,6 +3,7 @@ pub mod handlers;
 pub mod models;
 pub mod repository;
 pub mod router;
+pub mod sale_edits;
 pub mod service;
 pub mod workday_devices;
 pub mod workday_import;

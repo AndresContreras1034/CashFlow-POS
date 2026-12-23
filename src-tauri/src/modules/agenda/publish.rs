@@ -10,7 +10,8 @@ use chrono::{Duration, NaiveDate, NaiveDateTime, Utc};
 use sqlx::PgPool;
 
 use super::plan::{
-    build_file, render, DeliveryEntry, ReturnValidation, ReturnValidationItem, TemplateEntry,
+    build_file, render, DeliveryEntry, ReturnValidation, ReturnValidationItem, SaleEditDecision,
+    TemplateEntry,
 };
 use super::service::{driver_deliveries, publishable_template, to_delivery_entry};
 use crate::errors::app_error::AppError;
@@ -39,9 +40,23 @@ pub fn agenda_output_with(
     validations: Vec<ReturnValidation>,
     now: chrono::DateTime<Utc>,
 ) -> Option<Output> {
+    agenda_output_full(worker_id, role, template, deliveries, validations, Vec::new(), now)
+}
+
+/// Igual que [`agenda_output_with`], con lo decidido sobre sus ediciones de ventas (`saleEditDecisions`).
+pub fn agenda_output_full(
+    worker_id: &str,
+    role: &'static str,
+    template: &[TemplateEntry],
+    deliveries: &[DeliveryEntry],
+    validations: Vec<ReturnValidation>,
+    edit_decisions: Vec<SaleEditDecision>,
+    now: chrono::DateTime<Utc>,
+) -> Option<Output> {
     let folder = sanitize_vendor_id(&vendor_folder(worker_id))?;
     let mut file = build_file(worker_id, role, now, template, deliveries);
     file.return_validations = validations;
+    file.sale_edit_decisions = edit_decisions;
     let (bytes, hash) = render(&file);
     let dir = format!("{DIR_CONFIGURACION}/{folder}");
     Some(Output {
@@ -83,12 +98,15 @@ pub async fn outputs(pool: &PgPool, now: NaiveDateTime) -> Result<Vec<Output>, A
         }
         let own = templates.remove(&worker_id).unwrap_or_default();
         let validations = return_validations(pool, &worker_id, stamp).await?;
-        out.extend(agenda_output_with(
+        let edit_decisions =
+            crate::modules::sales::sale_edits::decisions::sale_edit_decisions(pool, &worker_id, stamp).await?;
+        out.extend(agenda_output_full(
             &worker_id,
             if driver.is_some() { "deliverer" } else { "seller" },
             &own,
             &deliveries,
             validations,
+            edit_decisions,
             stamp,
         ));
     }

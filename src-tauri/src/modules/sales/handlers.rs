@@ -19,9 +19,14 @@ pub async fn import_workday_sales(
     pool: State<'_, DbPool>,
     payload: serde_json::Value,
 ) -> Result<WorkdaySalesImportReport, String> {
-    workday_import::import_workday_sales(&pool, payload)
+    let report = workday_import::import_workday_sales(&pool, payload)
         .await
-        .map_err(|error| error.to_string())
+        .map_err(|error| error.to_string())?;
+    // El celular se entera de lo decidido sobre sus ediciones con la próxima publicación de su agenda.
+    if !report.sale_edits.is_empty() {
+        crate::modules::drive_sync::publish::publish_soon(&pool, "ediciones de ventas");
+    }
+    Ok(report)
 }
 
 #[tauri::command]
