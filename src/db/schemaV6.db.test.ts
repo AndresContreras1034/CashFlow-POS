@@ -46,7 +46,7 @@ const oldSaleData = (createdAt: string) => JSON.stringify({
 /** Una base tal como la deja la app V5, con datos de todos los tipos. */
 async function v5Database(): Promise<SqlDb> {
   const sql = memoryDb();
-  expect(MIGRATIONS.length).toBe(6);
+  expect(MIGRATIONS.length).toBeGreaterThanOrEqual(6);
   await migrate(sql, MIGRATIONS.slice(0, 5));
   expect(await version(sql)).toBe(5);
   await sql.execute("INSERT INTO products (id, barcode, name, price) VALUES (1, '7700000000043', 'Gomitas Trululu 80 g', 420000)");
@@ -72,8 +72,8 @@ describe('migración 6 desde la versión 5 con datos', () => {
     };
     const [oldReport] = await sql.select<Record<string, unknown>[]>('SELECT * FROM return_reports');
 
-    expect(await migrate(sql)).toBe(6);
-    expect(await version(sql)).toBe(6);
+    expect(await migrate(sql)).toBe(MIGRATIONS.length);
+    expect(await version(sql)).toBe(MIGRATIONS.length); // V7 solo agrega snapshot_products
     expect(await sql.select('SELECT * FROM products')).toEqual(before.products);
     expect(await sql.select('SELECT * FROM sales')).toEqual(before.sales);
     expect(await sql.select('SELECT * FROM snapshots')).toEqual(before.snapshots);
@@ -87,7 +87,7 @@ describe('migración 6 desde la versión 5 con datos', () => {
     });
     expect(await sql.select('SELECT * FROM sale_edits')).toEqual([]);
     // Repetirla no hace nada.
-    expect(await migrate(sql)).toBe(6);
+    expect(await migrate(sql)).toBe(MIGRATIONS.length);
   });
 
   it('la app lee el informe viejo igual que antes y lo exporta sin campos nuevos', async () => {
@@ -168,7 +168,7 @@ describe('respaldos de V5 restaurados en V6', () => {
     expect(await restore(fresh, new Blob([JSON.stringify(legacy)]))).toEqual({ sales: 1, generatedAt: NOW.toISOString() });
     expect(await target.select('SELECT * FROM sale_edits')).toEqual([]);
     expect((await fresh.listSales()).map(sale => sale.id)).toEqual([1]);
-    expect(await version(target)).toBe(6);
+    expect(await version(target)).toBe(MIGRATIONS.length);
   });
 
   it('comprimido anterior (sin filas de sale_edits, esquema 5): restaura igual', async () => {
@@ -187,10 +187,10 @@ describe('respaldos de V5 restaurados en V6', () => {
     expect(await dumpSales(target)).toEqual(await dumpSales(source));
   });
 
-  it('un respaldo de una versión más nueva (7) se sigue rechazando', async () => {
+  it('un respaldo de una versión más nueva (8) se sigue rechazando', async () => {
     const db = await openMobileDb(memoryDb());
-    await expect(restore(db, await compress(db, undefined, 7))).rejects.toThrow('más nueva');
-    expect(() => parseMobileBackup({ type: 'mobile_backup', schema_version: 7 })).toThrow('más nueva');
+    await expect(restore(db, await compress(db, undefined, 8))).rejects.toThrow('más nueva');
+    expect(() => parseMobileBackup({ type: 'mobile_backup', schema_version: 8 })).toThrow('más nueva');
   });
 });
 

@@ -282,8 +282,57 @@ const SCHEMA_V6 = [
   'CREATE INDEX IF NOT EXISTS sale_edits_pending ON sale_edits (sent_export_id)',
 ];
 
+/**
+ * Filas planas del inventario (una por código de barras) a partir del JSON de un inventario.
+ * Misma regla que usaba la consulta de stock: si un código se repite, vale la primera aparición;
+ * de la presentación (caja…) solo vale el par `base_barcode`+`units` completo y válido.
+ */
+const snapshotRowsSql = (payload: string) => `
+  SELECT barcode, stock, base_barcode, units FROM (
+    SELECT json_extract(j.value, '$.barcode') AS barcode,
+           json_extract(j.value, '$.stock') AS stock,
+           CASE WHEN typeof(json_extract(j.value, '$.units')) = 'integer'
+                 AND json_extract(j.value, '$.units') BETWEEN 2 AND 100000
+                 AND typeof(json_extract(j.value, '$.base_barcode')) = 'text'
+                 AND json_extract(j.value, '$.base_barcode') <> ''
+                 AND json_extract(j.value, '$.base_barcode') <> json_extract(j.value, '$.barcode')
+                THEN json_extract(j.value, '$.base_barcode') END AS base_barcode,
+           json_extract(j.value, '$.units') AS units,
+           MIN(CAST(j.key AS INTEGER)) AS position
+    FROM json_each(${payload}, '$.products') j
+    WHERE json_extract(j.value, '$.barcode') IS NOT NULL
+    GROUP BY 1)`;
+/** Rehace `snapshot_products` desde el último inventario guardado (migración y restauración). */
+const REBUILD_SNAPSHOT_PRODUCTS = [
+  'DELETE FROM snapshot_products',
+  `INSERT OR IGNORE INTO snapshot_products (barcode, stock, base_barcode, units)
+   ${snapshotRowsSql('(SELECT payload FROM snapshots ORDER BY id DESC LIMIT 1)')}`,
+];
+
+/**
+ * 7: `snapshot_products`, el último inventario aplanado (R-01). El stock se calculaba re-leyendo todo el
+ * JSON del inventario en cada consulta (cuadrático con el catálogo). Es una tabla derivada de `snapshots`:
+ * no entra en el respaldo (se rehace al restaurar) y un disparador la reconstruye en la MISMA sentencia
+ * que guarda el inventario, así nunca queda a medias. Solo agrega; los datos existentes no cambian y se
+ * rellena aquí con el inventario ya guardado (también si la migración se repite).
+ */
+const SCHEMA_V7 = [
+  `CREATE TABLE IF NOT EXISTS snapshot_products (
+     barcode TEXT PRIMARY KEY,
+     stock,
+     base_barcode TEXT,
+     units
+   )`,
+  `CREATE TRIGGER IF NOT EXISTS snapshots_flatten AFTER INSERT ON snapshots BEGIN
+     DELETE FROM snapshot_products;
+     INSERT OR IGNORE INTO snapshot_products (barcode, stock, base_barcode, units)
+     ${snapshotRowsSql('NEW.payload')};
+   END`,
+  ...REBUILD_SNAPSHOT_PRODUCTS,
+];
+
 export const MIGRATIONS: readonly (readonly string[])[] = [
-  SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5, SCHEMA_V6,
+  SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5, SCHEMA_V6, SCHEMA_V7,
 ];
 
 interface DeliveryRow {
@@ -404,8 +453,8 @@ type BackupTable = (typeof BACKUP_TABLES)[number];
 
 /**
  * Existencias del último inventario menos las ventas que el administrador aún no incluye.
- * Cada parte se calcula una sola vez (CTE materializado) y luego se cruza por producto;
- * antes se recorría todo el JSON por cada producto.
+ * El inventario se lee de `snapshot_products` (aplanada, con índice; ver SCHEMA_V7) y el resto de partes
+ * se calculan una sola vez (CTE materializado) y luego se cruzan por producto.
  */
 const PRODUCTS_WITH_STOCK = `
   WITH latest AS MATERIALIZED (
@@ -416,21 +465,6 @@ const PRODUCTS_WITH_STOCK = `
   ),
   unapplied AS MATERIALIZED (
     SELECT u.value AS sale_key FROM latest, json_each(latest.payload, '$.unapplied_sale_ids') u
-  ),
-  snap AS MATERIALIZED (
-    SELECT json_extract(j.value, '$.barcode') AS barcode,
-           json_extract(j.value, '$.stock') AS stock,
-           -- Presentación (caja, media caja…): solo vale el par completo y válido.
-           CASE WHEN typeof(json_extract(j.value, '$.units')) = 'integer'
-                 AND json_extract(j.value, '$.units') BETWEEN 2 AND 100000
-                 AND typeof(json_extract(j.value, '$.base_barcode')) = 'text'
-                 AND json_extract(j.value, '$.base_barcode') <> ''
-                 AND json_extract(j.value, '$.base_barcode') <> json_extract(j.value, '$.barcode')
-                THEN json_extract(j.value, '$.base_barcode') END AS base_barcode,
-           json_extract(j.value, '$.units') AS units,
-           MIN(CAST(j.key AS INTEGER))
-    FROM latest, json_each(latest.payload, '$.products') j
-    GROUP BY 1
   ),
   applied AS MATERIALIZED (
     SELECT a.value AS shift_id FROM latest, json_each(latest.payload, '$.applied_shift_ids') a
@@ -485,7 +519,7 @@ const PRODUCTS_WITH_STOCK = `
   -- Presentaciones con base conocida en el inventario y que no son base de otra (sin cadenas ni ciclos).
   link AS MATERIALIZED (
     SELECT s.barcode AS barcode, s.base_barcode AS base, s.units AS units
-    FROM snap s JOIN snap b ON b.barcode = s.base_barcode
+    FROM snapshot_products s JOIN snapshot_products b ON b.barcode = s.base_barcode
     WHERE s.base_barcode IS NOT NULL AND b.base_barcode IS NULL
   ),
   -- Unidades base que las presentaciones vendidas ya gastaron de cada base.
@@ -503,11 +537,11 @@ const PRODUCTS_WITH_STOCK = `
            COALESCE(link.units, 1) AS units,
            (snap.barcode IS NOT NULL OR NOT EXISTS (SELECT 1 FROM latest)) AS in_snapshot
     FROM products p
-    LEFT JOIN snap ON snap.barcode = p.barcode
+    LEFT JOIN snapshot_products snap ON snap.barcode = p.barcode
     LEFT JOIN pending ON pending.variant_id = p.id
     LEFT JOIN consumed ON consumed.barcode = p.barcode
     LEFT JOIN link ON link.barcode = p.barcode
-    LEFT JOIN snap bs ON bs.barcode = link.base
+    LEFT JOIN snapshot_products bs ON bs.barcode = link.base
     LEFT JOIN sold sb ON sb.barcode = link.base
     LEFT JOIN consumed cb ON cb.barcode = link.base
   )
@@ -1487,23 +1521,33 @@ export async function openMobileDb(db: SqlDb, peers: () => Advance[] = loadPeers
     workerId?: string,
   ): Promise<{ generatedOn: string; updated: number; received: number; withoutPrice: string[] }> {
     const snapshot = parseInventorySnapshot(raw);
-    const known = new Set((await allProducts()).map(product => product.barcode));
+    // Los códigos que ya existen (solo ellos pueden seguir sin precio).
+    const known = new Set(
+      (await db.select<{ barcode: string }[]>('SELECT barcode FROM products')).map(product => product.barcode),
+    );
     const withoutPrice: string[] = [];
+    const priced: { barcode: string; name: string; price: number }[] = [];
     let updated = 0;
     for (const entry of snapshot.products) {
       const price = (entry as { price?: unknown }).price;
       const hasPrice = typeof price === 'number' && Number.isSafeInteger(price) && price >= 0;
       if (hasPrice) {
-        await db.execute(
-          `INSERT INTO products (barcode, name, price) VALUES ($1, $2, $3)
-           ON CONFLICT (barcode) DO UPDATE SET name = excluded.name, price = excluded.price`,
-          [entry.barcode, entry.name, price],
-        );
+        priced.push({ barcode: entry.barcode, name: entry.name, price });
       } else if (!known.has(entry.barcode)) {
         withoutPrice.push(entry.name);
         continue;
       }
       updated += 1;
+    }
+    // Una sola sentencia para todo el lote (antes, una por producto y cada una con su fsync).
+    if (priced.length > 0) {
+      await db.execute(
+        `INSERT INTO products (barcode, name, price)
+         SELECT json_extract(j.value, '$.barcode'), json_extract(j.value, '$.name'), json_extract(j.value, '$.price')
+         FROM json_each($1) j WHERE true
+         ON CONFLICT (barcode) DO UPDATE SET name = excluded.name, price = excluded.price`,
+        [JSON.stringify(priced)],
+      );
     }
     // Las tiendas de los demás vendedores no se guardan en este celular.
     const { route_stores: routeStores, ...stored } = snapshot;
@@ -1645,6 +1689,7 @@ export async function openMobileDb(db: SqlDb, peers: () => Advance[] = loadPeers
     for (const table of [...BACKUP_TABLES].reverse()) {
       await db.execute(`DELETE FROM ${table}`);
     }
+    await db.execute('DELETE FROM snapshot_products');
     let table: BackupTable | null = null;
     let buffer: Record<string, unknown>[] = [];
     let chars = 0;
@@ -1663,6 +1708,8 @@ export async function openMobileDb(db: SqlDb, peers: () => Advance[] = loadPeers
       chars += rowChars(row);
     }
     await flush();
+    // La tabla aplanada no viaja en el respaldo: se rehace con el último inventario restaurado.
+    for (const statement of REBUILD_SNAPSHOT_PRODUCTS) await db.execute(statement);
     await db.execute('DELETE FROM meta WHERE key = $1', [RESTORE_MARKER]);
     return { sales, generatedAt: source.header.generated_at };
   });
