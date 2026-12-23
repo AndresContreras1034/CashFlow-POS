@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react';
+import { ActionSpinner, ActionStatus } from '../../components/ui/ActionButton';
+import { useAction } from '../../hooks/useAction';
 import { Modal } from '../../components/ui/Modal';
 import { Skeleton } from '../../components/ui/Skeleton';
 import { getSaleReturn, voidSaleReturn } from '../../services/returns.service';
@@ -20,6 +22,7 @@ export function ReturnDetailModal({ id, onClose, onChanged }: Props) {
   const [voiding, setVoiding] = useState(false);
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
+  const voidAct = useAction();
 
   useEffect(() => {
     let alive = true;
@@ -33,11 +36,12 @@ export function ReturnDetailModal({ id, onClose, onChanged }: Props) {
     setBusy(true);
     setError(null);
     try {
-      setDetail(await voidSaleReturn(id, { reason: reason.trim(), ...actorField('performed_by') }));
-      setVoiding(false);
-      onChanged();
-    } catch (cause) {
-      setError(errorMessage(cause));
+      await voidAct.run(async () => {
+        setDetail(await voidSaleReturn(id, { reason: reason.trim(), ...actorField('performed_by') }));
+        setVoiding(false);
+        onChanged();
+        return `Devolución #${id} anulada`;
+      }, { errorPrefix: 'No se pudo anular la devolución' });
     } finally {
       setBusy(false);
     }
@@ -47,6 +51,7 @@ export function ReturnDetailModal({ id, onClose, onChanged }: Props) {
     <Modal title={`Devolución #${id}`} onClose={onClose} width={720}>
       <div className="returns-form">
         {error && <div className="returns-error" role="alert">{error}</div>}
+        <ActionStatus state={voidAct.state} message={voidAct.message} banner />
         {!detail && !error && <Skeleton rows={4} label="Cargando devolución…" />}
         {detail && (
           <>
@@ -109,9 +114,10 @@ export function ReturnDetailModal({ id, onClose, onChanged }: Props) {
                   onChange={e => setReason(e.target.value)} />
                 <div className="returns-actions">
                   <button type="button" className="btn" disabled={busy} onClick={() => setVoiding(false)}>Cancelar</button>
-                  <button type="button" className="btn returns-btn-danger" disabled={busy || reason.trim() === ''}
+                  <button type="button" className="btn returns-btn-danger action-btn" disabled={busy || reason.trim() === ''} aria-busy={busy}
                     onClick={() => void confirmVoid()}>
-                    {busy ? 'Anulando…' : 'Confirmar anulación'}
+                    {busy && <ActionSpinner />}
+                    <span>{busy ? 'Anulando…' : 'Confirmar anulación'}</span>
                   </button>
                 </div>
               </div>

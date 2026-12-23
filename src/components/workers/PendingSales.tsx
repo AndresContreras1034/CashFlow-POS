@@ -2,6 +2,8 @@ import { useState } from 'react';
 import {
   dismissWorkdaySale, retryWorkdayImport, type PendingSale,
 } from '../../services/workdayImport.service';
+import { ActionSpinner, ActionStatus } from '../ui/ActionButton';
+import { useAction } from '../../hooks/useAction';
 import { formatMoney } from '../../utils/format';
 import { pendingAdvice } from '../../utils/pendingSales';
 import { clockTime } from '../../utils/workday';
@@ -16,27 +18,22 @@ const day = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice
 const keyOf = (sale: PendingSale) => `${sale.device_id}:${sale.export_id}:${sale.source_sale_id}`;
 
 export function PendingSales({ sales, onReload }: Props) {
-  const [busy, setBusy] = useState(false);
-  const [notice, setNotice] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const act = useAction();
+  const [working, setWorking] = useState<{ key: string; text: string } | null>(null);
+  const busy = act.pending;
   const [dismissing, setDismissing] = useState<string | null>(null);
   const [reason, setReason] = useState('');
 
-  const run = async (action: () => Promise<string>) => {
-    setBusy(true);
-    setNotice(null);
-    setError(null);
-    try {
-      setNotice(await action());
+  const run = (sale: PendingSale, action: () => Promise<string>, pendingText: string, failure: string) => {
+    setWorking({ key: keyOf(sale), text: pendingText });
+    return act.run(async () => {
+      const message = await action();
       await onReload();
-    } catch (cause) {
-      setError(String(cause));
-    } finally {
-      setBusy(false);
-    }
+      return message;
+    }, { errorPrefix: failure }).finally(() => setWorking(null));
   };
 
-  const retry = (sale: PendingSale) => run(async () => {
+  const retry = (sale: PendingSale) => run(sale, async () => {
     const report = await retryWorkdayImport(sale.device_id, sale.export_id);
     const still = report.rejected.find(item => item.source_sale_id === sale.source_sale_id);
     if (still) return `Sigue pendiente: ${still.reason}`;
@@ -44,14 +41,14 @@ export function PendingSales({ sales, onReload }: Props) {
     if (known) return `No se guardó: ${known.reason}`;
     const negative = report.negative_stock.map(item => `${item.name} (${item.stock})`).join(', ');
     return `Resuelta.${negative ? ` Quedaron en negativo: ${negative}.` : ''}`;
-  });
+  }, 'Reintentando…', 'No se pudo reintentar');
 
-  const dismiss = (sale: PendingSale) => run(async () => {
+  const dismiss = (sale: PendingSale) => run(sale, async () => {
     await dismissWorkdaySale(sale.device_id, sale.export_id, sale.source_sale_id, reason.trim());
     setDismissing(null);
     setReason('');
     return 'Venta descartada. Quedó registrada en Auditoría.';
-  });
+  }, 'Descartando…', 'No se pudo descartar');
 
   return (
     <section className="sync-card" aria-label="Ventas por resolver">
@@ -61,8 +58,7 @@ export function PendingSales({ sales, onReload }: Props) {
           <p>Ventas de jornadas recibidas que no se guardaron. «Reintentar» vuelve a probar las de ese día.</p>
         </div>
       </header>
-      {notice && <p className="sync-notice" role="status">{notice}</p>}
-      {error && <p className="workers-form-error" role="alert">{error}</p>}
+      <ActionStatus state={act.state} message={act.message} banner />
       {sales.length === 0 && <p>No hay ventas por resolver.</p>}
       <ul className="sync-list">
         {sales.map(sale => (
@@ -91,13 +87,17 @@ export function PendingSales({ sales, onReload }: Props) {
                     value={reason}
                     onChange={event => setReason(event.target.value)}
                   />
-                  <button type="button" className="workers-button" disabled={busy || !reason.trim()} onClick={() => void dismiss(sale)}>Descartar venta</button>
+                  <button type="button" className="workers-button action-btn" disabled={busy || !reason.trim()} aria-busy={busy} onClick={() => void dismiss(sale)}>
+                    {busy && working?.key === keyOf(sale) && <ActionSpinner />}<span>{busy && working?.key === keyOf(sale) ? working.text : 'Descartar venta'}</span>
+                  </button>
                   <button type="button" className="workers-button" onClick={() => setDismissing(null)}>Cancelar</button>
                 </div>
               ) : (
                 <div className="sync-actions">
                   {sale.retryable && (
-                    <button type="button" className="workers-button workers-button--primary" disabled={busy} onClick={() => void retry(sale)}>Reintentar</button>
+                    <button type="button" className="workers-button workers-button--primary action-btn" disabled={busy} aria-busy={busy} onClick={() => void retry(sale)}>
+                      {busy && working?.key === keyOf(sale) && <ActionSpinner />}<span>{busy && working?.key === keyOf(sale) ? working.text : 'Reintentar'}</span>
+                    </button>
                   )}
                   <button type="button" className="workers-button" disabled={busy} onClick={() => { setDismissing(keyOf(sale)); setReason(''); }}>Descartar…</button>
                 </div>

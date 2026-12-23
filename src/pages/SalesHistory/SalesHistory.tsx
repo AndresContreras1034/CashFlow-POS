@@ -1,4 +1,6 @@
 import { useEffect, useState, useCallback, useRef } from 'react';
+import { ActionSpinner, ActionStatus } from '../../components/ui/ActionButton';
+import { useAction } from '../../hooks/useAction';
 import { useImportTick } from '../../hooks/useImportTick';
 import { todayInTimeZone } from '../../utils/debts';
 import { fileName } from '../../utils/fileNames';
@@ -71,6 +73,7 @@ export default function SalesHistory() {
   const [voidTarget, setVoidTarget] = useState<VoidSaleDto['target_status']>('cancelled');
   const [voidReason, setVoidReason] = useState('');
   const [voiding, setVoiding] = useState(false);
+  const voidAct = useAction();
   const [assignOpen, setAssignOpen] = useState(false);
   const [assignValue, setAssignValue] = useState<CustomerRef | null>(null);
   const [assigning, setAssigning] = useState(false);
@@ -256,18 +259,20 @@ export default function SalesHistory() {
     if (!selected || voiding || !voidReason.trim()) return;
     setVoiding(true);
     setError(null);
+    const refund = voidTarget === 'refunded';
     try {
-      const updated = await voidSale(selected.id, {
-        target_status: voidTarget,
-        reason: voidReason.trim(),
-        ...actorField('performed_by'),
-      });
-      setSelected(updated);
-      setVoidFormOpen(false);
-      setVoidReason('');
-      await load();
-    } catch (e) {
-      setError(String(e));
+      await voidAct.run(async () => {
+        const updated = await voidSale(selected.id, {
+          target_status: voidTarget,
+          reason: voidReason.trim(),
+          ...actorField('performed_by'),
+        });
+        setSelected(updated);
+        setVoidFormOpen(false);
+        setVoidReason('');
+        await load();
+        return refund ? `Venta #${updated.id} devuelta: stock repuesto` : `Venta #${updated.id} anulada: stock repuesto`;
+      }, { errorPrefix: refund ? 'No se pudo registrar la devolución' : 'No se pudo anular la venta' });
     } finally {
       setVoiding(false);
     }
@@ -545,6 +550,7 @@ export default function SalesHistory() {
                 </div>
                 {selected.status === 'completed' ? (
                   <div className="sales-history-void-actions">
+                    <ActionStatus state={voidAct.state} message={voidAct.message} banner />
                     {!voidFormOpen ? (
                       <button
                         className="btn btn-danger"
@@ -592,12 +598,14 @@ export default function SalesHistory() {
                         </p>
                         <div className="sales-history-modal-actions">
                           <button
-                            className="btn btn-danger"
+                            className="btn btn-danger action-btn"
                             type="button"
                             onClick={() => void handleVoid()}
                             disabled={voiding || !voidReason.trim()}
+                            aria-busy={voiding}
                           >
-                            {voiding ? 'Procesando...' : 'Confirmar'}
+                            {voiding && <ActionSpinner />}
+                            <span>{voiding ? 'Procesando...' : 'Confirmar'}</span>
                           </button>
                           <button
                             className="btn"

@@ -1,3 +1,5 @@
+import { ActionSpinner } from '../ui/ActionButton';
+import { playSound } from '../../utils/sound';
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { notifyBackupChanged, useBackupStatus } from '../../hooks/useBackupStatus';
@@ -37,8 +39,10 @@ export const BackupAlertBanner: React.FC = () => {
     setError(null);
     try {
       await runBackupNow(getOperatorOrNull());
+      playSound('success');
     } catch (e) {
       setError(errorText(e, 'El backup falló'));
+      playSound('error');
     } finally {
       setBusy(false);
       notifyBackupChanged();
@@ -76,11 +80,13 @@ export const BackupAlertBanner: React.FC = () => {
       ) : (
         <button
           type="button"
-          className="btn btn-primary"
+          className="btn btn-primary action-btn"
           onClick={handleNow}
           disabled={busy || status.running}
+          aria-busy={busy || status.running}
         >
-          {busy || status.running ? 'Backup en curso…' : 'Hacer ahora'}
+          {(busy || status.running) && <ActionSpinner />}
+          <span>{busy || status.running ? 'Backup en curso…' : 'Hacer ahora'}</span>
         </button>
       )}
     </div>
