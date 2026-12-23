@@ -1,5 +1,5 @@
 .error-boundary {
-  max-width: 640px;
+  max-width: 40rem;
   margin: 48px auto;
   padding: 24px;
   border: 1px solid var(--border, #d0d5dd);
@@ -9,7 +9,7 @@
 }
 
 .error-boundary--app {
-  margin-top: calc(15vh / var(--ui-zoom, 1));
+  margin-top: 15vh;
 }
 
 .error-boundary h2 {

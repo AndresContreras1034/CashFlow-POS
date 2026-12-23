@@ -40,7 +40,7 @@
 .sync-grid thead th { color: var(--text-secondary); font-weight: 600; white-space: nowrap; }
 .sync-grid thead small { display: block; font-weight: 400; text-transform: capitalize; }
 .sync-grid tr > th:first-child { text-align: left; white-space: nowrap; }
-.sync-day { width: 100%; min-width: 34px; height: 34px; border: 1px solid transparent; border-radius: 8px; font: inherit; font-weight: 700; cursor: pointer; }
+.sync-day { width: 100%; min-width: 34px; height: 2.125rem; border: 1px solid transparent; border-radius: 8px; font: inherit; font-weight: 700; cursor: pointer; }
 .sync-day:disabled { cursor: default; }
 .sync-day:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .sync-day--on_time { background: var(--success-dim); color: var(--success); }
@@ -59,7 +59,7 @@
 .sync-list li > div { display: grid; flex: 1; min-width: 0; gap: 2px; font-size: 0.8125rem; }
 .sync-list small { color: var(--text-muted); font-size: 0.6875rem; }
 .sync-stock li { display: flex; justify-content: space-between; padding: 6px 0; border-top: 1px solid var(--border-subtle); font-size: 0.8125rem; }
-.sync-pill { min-width: 76px; padding: 4px 8px; border-radius: 999px; font-size: 0.6875rem; font-weight: 700; text-align: center; }
+.sync-pill { min-width: 4.75rem; padding: 4px 8px; border-radius: 999px; font-size: 0.6875rem; font-weight: 700; text-align: center; }
 .sync-pill--ready { background: var(--success-dim); color: var(--success); }
 .sync-pill--duplicate { background: var(--warning-dim); color: var(--warning); }
 .sync-pill--invalid { background: var(--danger-dim); color: var(--danger); }
@@ -67,7 +67,7 @@
 .sync-list small.sync-warning { color: var(--warning); }
 .sync-impact { margin: 10px 0 0; color: var(--text-secondary); font-size: 0.75rem; }
 .sync-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
-.sync-connection { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; max-width: 520px; }
+.sync-connection { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; max-width: 32.5rem; }
 .sync-connection input { padding: 8px 10px; border: 1px solid var(--border-color, #cbd5e1); border-radius: 6px; }
 .sync-empty { margin: 0; color: var(--text-muted); font-size: 0.8125rem; }
 

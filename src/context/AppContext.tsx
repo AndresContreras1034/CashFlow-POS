@@ -67,7 +67,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         role="status"
         aria-live="polite"
         style={{
-          minHeight: 'calc(100vh / var(--ui-zoom, 1))',
+          minHeight: '100vh',
           display: 'grid',
           placeItems: 'center',
           color: 'var(--text-primary)',

@@ -34,6 +34,7 @@ import {
 import { buildInventoryCsv } from '../../utils/reportExport';
 import { ReportCsvButton } from './ReportCsvButton';
 import './InventoryTab.css';
+import { remScale, CHART_TICK_FONT_SIZE } from '../../utils/remScale';
 
 interface InventoryTabProps {
   filter: ReportFilter;
@@ -361,10 +362,10 @@ export function InventoryTab({
                       <YAxis
                         type="category"
                         dataKey="category_name"
-                        width={132}
+                        width={remScale(132)}
                         tickLine={false}
                         axisLine={false}
-                        tick={{ fill: 'var(--text-secondary)', fontSize: 11 }}
+                        tick={{ fill: 'var(--text-secondary)', fontSize: CHART_TICK_FONT_SIZE }}
                       />
                       <Tooltip
                         formatter={tick => money(typeof tick === 'number' ? tick : Number(tick ?? 0))}

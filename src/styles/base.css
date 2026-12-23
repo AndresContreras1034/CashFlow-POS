@@ -2,7 +2,7 @@
 
 .form-row .form-field {
   flex: 1;
-  min-width: 180px;
+  min-width: 11.25rem;
 }
 
 .form-field {
@@ -141,7 +141,7 @@
   display: flex;
   flex-direction: column;
   gap: 6px;
-  min-width: 180px;
+  min-width: 11.25rem;
 }
 
 .inv-loading,

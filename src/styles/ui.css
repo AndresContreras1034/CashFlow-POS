@@ -108,9 +108,9 @@
   animation: ui-skeleton-shimmer 1.4s ease-in-out infinite;
 }
 .ui-skeleton--line { height: 12px; }
-.ui-skeleton--block { height: 96px; border-radius: var(--radius-xl); }
+.ui-skeleton--block { height: 6rem; border-radius: var(--radius-xl); }
 .ui-skeleton-group { display: grid; gap: var(--space-2); padding: var(--space-4); }
-.ui-skeleton-group--rows .ui-skeleton { height: 38px; }
+.ui-skeleton-group--rows .ui-skeleton { height: 2.375rem; }
 @keyframes ui-skeleton-shimmer { to { background-position: -200% 0; } }
 @media (prefers-reduced-motion: reduce) {
   .ui-skeleton { animation: none; background: var(--border-subtle); }
