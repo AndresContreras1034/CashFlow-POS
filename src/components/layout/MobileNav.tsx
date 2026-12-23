@@ -1,0 +1,41 @@
+import { NavLink } from 'react-router-dom';
+import type { NavMode } from '../../utils/navPreference';
+import type { MobileTab } from './mobileTabs';
+import './MobileNavRail.css';
+
+function TabIcon({ icon }: { icon: string }) {
+  return (
+    <span className="mobile-layout__tab-icon" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+        {icon === 'home' && <><path d="m4 11 8-7 8 7" /><path d="M6 10v9a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1v-9" /><path d="M10 20v-5h4v5" /></>}
+        {icon === 'inventory' && <><path d="m12 3 8 4.5v9L12 21l-8-4.5v-9L12 3Z" /><path d="m4.5 7.7 7.5 4.4 7.5-4.4M12 12.1V21" /></>}
+        {icon === 'sales' && <><circle cx="9" cy="20" r="1.2" /><circle cx="17" cy="20" r="1.2" /><path d="M3 4h2.2l2 11.5h10.6L20 8H6" /></>}
+        {icon === 'history' && <><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3.2 2" /></>}
+        {icon === 'report' && <><path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11Z" /><circle cx="12" cy="10" r="2.3" /></>}
+        {icon === 'json' && <><path d="M12 15V4m0 0L8 8m4-4 4 4" /><path d="M5 13v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5" /></>}
+      </svg>
+    </span>
+  );
+}
+
+/** Barra de pestañas: inferior (la de siempre) o riel lateral. Nunca se encima al contenido. */
+export function MobileNav({ tabs, mode }: { tabs: MobileTab[]; mode: NavMode }) {
+  return (
+    <nav
+      className={`mobile-layout__tabs${mode === 'side' ? ' mobile-layout__tabs--rail' : ''}`}
+      aria-label="Navegación principal"
+      data-nav-mode={mode}
+    >
+      {tabs.map(tab => (
+        <NavLink
+          key={tab.to}
+          to={tab.to}
+          className={({ isActive }) => `mobile-layout__tab${isActive ? ' is-active' : ''}`}
+        >
+          <TabIcon icon={tab.icon} />
+          <span>{tab.label}</span>
+        </NavLink>
+      ))}
+    </nav>
+  );
+}
