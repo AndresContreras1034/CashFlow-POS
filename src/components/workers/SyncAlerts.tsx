@@ -1,3 +1,4 @@
+import { ActionButton } from '../ui/ActionButton';
 import { useCallback, useEffect, useState } from 'react';
 import { syncCycle } from '../../services/driveSync.service';
 import { countUnsent, PRODUCTS_CHANGED } from '../../services/mobileApp.service';
@@ -50,12 +51,18 @@ export function SyncAlerts() {
         <section key={alert.id} className={`sync-alert sync-alert--${alert.tone}`} role="alert">
           <p>{alert.text}</p>
           {alert.action === 'sync' && (
-            <button
-              type="button" className="sync-alert__action" disabled={busy}
-              onClick={() => { setBusy(true); void syncCycle(true).catch(() => undefined).finally(() => setBusy(false)); }}
-            >
-              {busy ? 'Enviando…' : 'Enviar ahora'}
-            </button>
+            <ActionButton
+              className="sync-alert__action"
+              label="Enviar ahora"
+              pendingLabel="Enviando…"
+              feedbackOptions={{ onPendingChange: setBusy }}
+              disabled={busy}
+              onAction={async () => {
+                const { upload } = await syncCycle(true);
+                const sent = upload?.uploaded.length ?? 0;
+                return sent > 0 ? `Enviado: ${sent} archivo(s).` : 'Sin novedades: no había nada por enviar.';
+              }}
+            />
           )}
           {(alert.action === 'link' || alert.action === 'relink') && !open && (
             <button type="button" className="sync-alert__action" onClick={() => setOpen(true)}>

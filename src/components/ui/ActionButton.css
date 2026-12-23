@@ -1,0 +1,80 @@
+.action-btn {
+	gap: 8px;
+}
+
+.action-btn__spinner {
+	display: inline-block;
+	flex: 0 0 auto;
+	width: 14px;
+	height: 14px;
+	border: 2px solid currentColor;
+	border-top-color: transparent;
+	border-radius: 50%;
+	animation: action-btn-spin 700ms linear infinite;
+}
+
+.action-btn__mark {
+	font-weight: 700;
+}
+
+.action-btn--pending:disabled {
+	opacity: .85;
+	cursor: progress;
+}
+
+.action-feedback {
+	min-height: 0;
+}
+
+.action-feedback:empty {
+	display: block;
+	margin: 0;
+	padding: 0;
+}
+
+.action-feedback__msg {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px;
+	margin: 0;
+	padding: 10px 12px;
+	border-radius: var(--radius-sm);
+	font-size: var(--fs-sm);
+	line-height: 1.4;
+}
+
+.action-feedback__msg--ok {
+	background: var(--success-dim);
+	color: var(--success);
+}
+
+.action-feedback__msg--error {
+	background: var(--danger-dim);
+	color: var(--danger);
+}
+
+.action-feedback__retry {
+	min-height: 40px;
+	padding: 0 14px;
+	border: 1px solid currentColor;
+	border-radius: var(--radius-sm);
+	background: transparent;
+	color: inherit;
+	font: inherit;
+	font-weight: 700;
+	cursor: pointer;
+}
+
+@keyframes action-btn-spin {
+	to {
+		transform: rotate(360deg);
+	}
+}
+
+/* Sin animación: queda el texto «…» y la marca ✓; el anillo se ve fijo. */
+@media (prefers-reduced-motion: reduce) {
+	.action-btn__spinner {
+		animation: none;
+	}
+}

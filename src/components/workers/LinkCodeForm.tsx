@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { syncCycle } from '../../services/driveSync.service';
 import { LinkNeedsConfirmation, linkFromCode, type LinkResult } from '../../services/relaySync.service';
 import { errorMessage } from '../../utils/audit';
+import { playFeedback, primeFeedback } from '../../utils/actionFeedback';
 import './LinkCodeForm.css';
 
 type Options = { confirmOtherRelay?: boolean; confirmOtherWorker?: boolean };
@@ -34,6 +35,7 @@ export function LinkCodeForm({ onLinked, title = 'Pega aquí tu código de vincu
   const submit = async (options: Options = {}) => {
     if (working.current || text.trim() === '') return;
     working.current = true;
+    primeFeedback();
     setBusy(true);
     setError(null);
     setNotice(null);
@@ -43,15 +45,18 @@ export function LinkCodeForm({ onLinked, title = 'Pega aquí tu código de vincu
       const result = await linkFromCode(text, options);
       setText('');
       setNotice(linkedText(result));
+      playFeedback('success');
       // La cola ya guardada sale sola: una vuelta completa envía y baja lo que el PC haya publicado.
       void syncCycle(true).catch(() => undefined);
       onLinked?.(result);
     } catch (cause) {
       if (cause instanceof LinkNeedsConfirmation) {
+        playFeedback('error');
         setConfirm({ message: cause.message, options: { ...options, ...(cause.kind === 'other_relay' ? { confirmOtherRelay: true } : { confirmOtherWorker: true }) } });
       } else {
         const message = errorMessage(cause);
         setError(message);
+        playFeedback('error');
         // Sin internet (o el relé dormido): lo pegado se conserva y se reintenta al volver la señal.
         setRetryOnline(/sin internet|sin conexión|tardó demasiado|no responde/i.test(message));
       }
@@ -104,7 +109,7 @@ export function LinkCodeForm({ onLinked, title = 'Pega aquí tu código de vincu
       </div>
       {busy && <p role="status" className="link-form__hint">Conectando con el relé. Si estaba dormido puede tardar hasta 1 minuto; no cierres la app.</p>}
       {error && <p role="alert" className="link-form__error">{error}{retryOnline ? ' Se reintentará solo cuando vuelva la señal.' : ''}</p>}
-      {notice && <p role="status" className="link-form__ok">{notice}</p>}
+      {notice && <p role="status" className="link-form__ok">✓ {notice}</p>}
       {confirm && (
         <div role="alertdialog" aria-label="Confirmar" className="link-form__confirm">
           <p>{confirm.message}</p>

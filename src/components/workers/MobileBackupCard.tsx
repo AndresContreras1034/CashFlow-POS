@@ -1,5 +1,7 @@
 import { askConfirm } from '../../utils/askConfirm';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { ActionButton } from '../ui/ActionButton';
+import { useAction } from '../../hooks/useAction';
 import {
   exportMobileBackup,
   isMobileRestoreIncomplete,
@@ -20,7 +22,6 @@ const formatDate = (iso: string) =>
 export const MobileBackupCard: React.FC<{ pendingSales: number }> = ({ pendingSales }) => {
   const [lastBackup, setLastBackup] = useState(lastMobileBackupAt);
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState<{ text: string; ok: boolean } | null>(null);
   const [incomplete, setIncomplete] = useState(false);
 
   useEffect(() => {
@@ -31,39 +32,28 @@ export const MobileBackupCard: React.FC<{ pendingSales: number }> = ({ pendingSa
     && (!lastBackup || Date.now() - new Date(lastBackup).getTime() > 4 * 60 * 60 * 1000);
 
   const save = async () => {
-    setBusy(true);
-    setMessage(null);
     try {
       if (await exportMobileBackup()) {
         setLastBackup(lastMobileBackupAt());
-        setMessage({ text: 'Respaldo guardado. Súbelo a Drive o envíatelo por correo.', ok: true });
+        return 'Respaldo guardado. Súbelo a Drive o envíatelo por correo.';
       }
+      return 'No se guardó ningún respaldo (se canceló antes de terminar).';
     } catch (cause) {
-      setMessage({ text: `No se pudo guardar el respaldo: ${errorText(cause)}`, ok: false });
-    } finally {
-      setBusy(false);
+      throw new Error(`No se pudo guardar el respaldo: ${errorText(cause)}`);
     }
   };
 
-  const restore = async (file: File | undefined) => {
-    if (!file) return;
-    if (!(await askConfirm('¿Restaurar este respaldo? Solo funciona en un celular nuevo o reinstalado.', 'Restaurar'))) return;
-    setBusy(true);
-    setMessage(null);
-    try {
-      const result = await restoreMobileBackup(file);
-      setMessage({
-        text: `Listo: se recuperaron ${result.sales} venta(s) del respaldo del ${formatDate(result.generatedAt)}.`,
-        ok: true,
-      });
-      setIncomplete(false);
-      window.setTimeout(() => window.location.reload(), 1500);
-    } catch (cause) {
-      setMessage({ text: errorText(cause), ok: false });
-    } finally {
-      setBusy(false);
-    }
-  };
+  // El archivo elegido se guarda aparte para que «Reintentar» use el mismo.
+  const pickedFile = useRef<File | undefined>(undefined);
+  const restoreAction = useAction(async () => {
+    const file = pickedFile.current;
+    if (!file) return null;
+    if (!(await askConfirm('¿Restaurar este respaldo? Solo funciona en un celular nuevo o reinstalado.', 'Restaurar'))) return 'Restauración cancelada. No se cambió nada.';
+    const result = await restoreMobileBackup(file);
+    setIncomplete(false);
+    window.setTimeout(() => window.location.reload(), 1500);
+    return `Listo: se recuperaron ${result.sales} venta(s) del respaldo del ${formatDate(result.generatedAt)}.`;
+  }, { onPendingChange: setBusy, minMs: 800 });
 
   return (
     <section className="worker-portal-card worker-portal-transfer">
@@ -84,29 +74,38 @@ export const MobileBackupCard: React.FC<{ pendingSales: number }> = ({ pendingSa
         {lastBackup ? `Último respaldo: ${formatDate(lastBackup)}` : 'Todavía no has guardado un respaldo.'}
         {stale && ' Guarda uno ahora.'}
       </strong>
-      <button type="button" className="worker-portal-primary" onClick={() => void save()} disabled={busy}>
-        {busy ? 'Un momento…' : 'Guardar respaldo'}
-      </button>
+      <ActionButton
+        className="worker-portal-primary"
+        label="Guardar respaldo"
+        pendingLabel="Guardando respaldo…"
+        disabled={busy}
+        feedbackOptions={{ onPendingChange: setBusy, minMs: 800 }}
+        onAction={save}
+      />
       <label className="worker-portal-file">
-        <span>Restaurar en un celular nuevo</span>
+        <span>{restoreAction.state === 'pending' ? 'Restaurando…' : 'Restaurar en un celular nuevo'}</span>
         <input
           type="file"
           accept=".gz,.json,application/gzip,application/x-gzip,application/json"
           disabled={busy}
           onChange={event => {
-            void restore(event.currentTarget.files?.[0]);
+            pickedFile.current = event.currentTarget.files?.[0];
             event.currentTarget.value = '';
+            if (pickedFile.current) void restoreAction.run();
           }}
         />
       </label>
-      {message && (
-        <p
-          className={`worker-portal-message${message.ok ? '' : ' worker-portal-message--error'}`}
-          role={message.ok ? 'status' : 'alert'}
-        >
-          {message.text}
-        </p>
-      )}
+      <div aria-live="polite" aria-atomic="true">
+        {restoreAction.state === 'success' && restoreAction.message && (
+          <p className="worker-portal-message" role="status">✓ {restoreAction.message}</p>
+        )}
+        {restoreAction.state === 'error' && restoreAction.message && (
+          <p className="worker-portal-message worker-portal-message--error" role="alert">
+            {restoreAction.message}{' '}
+            <button type="button" className="action-feedback__retry" onClick={() => void restoreAction.run()}>Reintentar</button>
+          </p>
+        )}
+      </div>
     </section>
   );
 };

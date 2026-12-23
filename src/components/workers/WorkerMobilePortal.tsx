@@ -1,4 +1,5 @@
 import { SyncDot } from './SyncDot';
+import { ActionButton } from '../ui/ActionButton';
 import { newIdempotencyKey } from '../../utils/debts';
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
@@ -35,6 +36,7 @@ import { readStored, writeStored } from '../../utils/mobileStorage';
 import { countReports, getPendingSummary, listReports, listSales, saveReports } from '../../services/mobileApp.service';
 import { MobileBackupCard } from './MobileBackupCard';
 import { NavModeSetting } from '../layout/NavModeSetting';
+import { FeedbackSoundSetting } from '../layout/FeedbackSoundSetting';
 import { exportName, unusedName } from '../../utils/exportName';
 import { EmptyState } from '../ui/EmptyState';
 import { InformesTabs, parseInformesSection } from '../informes/InformesTabs';
@@ -354,7 +356,6 @@ export default function WorkerMobilePortal() {
   };
 
   const exportReports = async () => {
-    setError(null);
     try {
       const payload: WorkerReportExport = {
         schema_version: 1,
@@ -371,8 +372,9 @@ export default function WorkerMobilePortal() {
         }),
       };
       await saveJsonFile(unusedName(exportName('Informes', todayInBogota(), new Date(), worker.name, 'json')), payload);
+      return `Informes exportados: ${payload.reports.length}.`;
     } catch (cause) {
-      setError(`No se pudieron exportar los informes: ${errorMessage(cause)}`);
+      throw new Error(`No se pudieron exportar los informes: ${errorMessage(cause)}`);
     }
   };
 
@@ -808,15 +810,20 @@ export default function WorkerMobilePortal() {
           {notice && <p className="worker-portal-message" role="status">{notice}</p>}
           {isMobileApp() && <MobileBackupCard pendingSales={pending?.sales ?? 0} />}
           <NavModeSetting />
+          <FeedbackSoundSetting />
           <section className="worker-portal-card worker-portal-transfer">
             <div className="worker-portal-section-heading">
               <h2>Copia de mis informes</h2>
               <span>Opcional</span>
             </div>
             <strong>{reportCount} informe(s) propios disponibles</strong>
-            <button type="button" className="worker-portal-primary" onClick={() => void exportReports()} disabled={reportCount === 0}>
-              Exportar mis informes
-            </button>
+            <ActionButton
+              className="worker-portal-primary"
+              label="Exportar mis informes"
+              pendingLabel="Exportando…"
+              disabled={reportCount === 0}
+              onAction={exportReports}
+            />
             <label className="worker-portal-file">
               <span>Importar mis informes</span>
               <input

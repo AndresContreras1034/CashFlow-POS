@@ -1,3 +1,4 @@
+import { playFeedback, primeFeedback } from '../../utils/actionFeedback';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { EmptyState } from '../ui/EmptyState';
 import { Skeleton } from '../ui/Skeleton';
@@ -77,6 +78,7 @@ export function ReturnsSection({ worker, stores }: { worker: { id: string; name:
     const chosen = sales.find(sale => sale.saleLocalId === draft.saleLocalId);
     const problem = validateReturnDraft(draft, today, chosen ? returnableByProduct(chosen, records ?? [], draft.id) : undefined);
     if (problem) { setError(problem); return; }
+    primeFeedback();
     setBusy(true);
     try {
       const previous = draft.id ? records?.find(item => item.id === draft.id) : undefined;
@@ -100,12 +102,14 @@ export function ReturnsSection({ worker, stores }: { worker: { id: string; name:
       };
       await saveReturnReport(record);
       await load();
-      setNotice('Informe guardado en el celular. Se enviará solo a la oficina.');
+      setNotice('✓ Informe guardado en el celular. Se enviará solo a la oficina.');
+      playFeedback('success');
       setError(null);
       setSelected(record);
       setView('detail');
     } catch (cause) {
       setError(errorMessage(cause));
+      playFeedback('error');
     } finally {
       setBusy(false);
     }
