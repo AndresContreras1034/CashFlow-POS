@@ -166,6 +166,15 @@ pub async fn store_reports(
             .await?;
             link::apply(tx, report_pk, found).await?;
         }
+        // D-02: las líneas excedidas no se guardaron; quedan a la vista del administrador (informes rechazados).
+        for (n, reason) in report.dropped_lines.iter().enumerate() {
+            let line_key = format!("#línea:{}:{}", report.report_id, n + 1);
+            reject(tx, source, &line_key, reason, raw).await?;
+            outcome.rejected.push(RejectedReturnReport {
+                report_id: line_key,
+                reason: reason.clone(),
+            });
+        }
         outcome.stored += 1;
     }
     Ok(outcome)

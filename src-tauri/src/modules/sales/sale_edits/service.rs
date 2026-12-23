@@ -218,7 +218,7 @@ pub async fn decide(pool: &PgPool, id: i64, dto: DecideDto) -> Result<SaleEdit, 
     let worker_name = pending.worker_name.clone().unwrap_or_default();
     if dto.decision == "reject" {
         let text = note.clone().unwrap_or_default();
-        let mut verdict = Verdict::of("rejected", format!("Rechazada por {actor}: {text}"));
+        let mut verdict = Verdict::of("rejected", format!("Rechazada por el administrador: {text}"));
         verdict.sale_id = pending.sale_id;
         update_row(&mut tx, id, &verdict, &actor).await?;
         audit_edit(

@@ -4,6 +4,9 @@ use serde::Serialize;
 use sha2::{Digest, Sha256};
 use sqlx::{PgPool, Postgres, Transaction};
 
+/// Ventana de `applied_shift_ids` (días). El resto de jornadas se resume en `applied_before`.
+pub const APPLIED_WINDOW_DAYS: i32 = 120;
+
 #[derive(Debug, Serialize)]
 pub struct InventorySnapshot {
     #[serde(rename = "type")]
@@ -15,6 +18,11 @@ pub struct InventorySnapshot {
     pub generated_on: String,
     /// Jornadas ya incluidas en estas existencias; el celular no las descuenta otra vez.
     pub applied_shift_ids: Vec<String>,
+    /// H-09/R-03 (aditivo): solo se lista la ventana de los últimos [`APPLIED_WINDOW_DAYS`] días. Si hubo
+    /// jornadas anteriores que ya no figuran, esta marca (AAAA-MM-DD, hora de Bogotá) dice «toda jornada
+    /// recibida ANTES de esta fecha ya está aplicada en estas existencias». Ausente = la lista está completa.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub applied_before: Option<String>,
     /// Jornadas recibidas con alguna venta fuera: no se confirman, pero sus
     /// demás ventas ya están descontadas.
     pub partial_shift_ids: Vec<String>,
@@ -97,9 +105,21 @@ pub async fn inventory_snapshot(pool: &PgPool) -> Result<InventorySnapshot, sqlx
     let applied_shift_ids: Vec<String> = sqlx::query_scalar(
         "SELECT shift_id FROM workday_sales_imports
          WHERE jsonb_array_length(COALESCE(result->'rejected', '[]'::JSONB)) = 0
+           AND created_at >= NOW() - make_interval(days => $1)
          ORDER BY id",
     )
+    .bind(APPLIED_WINDOW_DAYS)
     .fetch_all(&mut *tx)
+    .await?;
+    // Marca de agua: solo si de verdad quedaron jornadas aplicadas fuera de la ventana.
+    let applied_before: Option<String> = sqlx::query_scalar(
+        "SELECT to_char((NOW() - make_interval(days => $1)) AT TIME ZONE 'America/Bogota', 'YYYY-MM-DD')
+          WHERE EXISTS (SELECT 1 FROM workday_sales_imports
+                         WHERE jsonb_array_length(COALESCE(result->'rejected', '[]'::JSONB)) = 0
+                           AND created_at < NOW() - make_interval(days => $1))",
+    )
+    .bind(APPLIED_WINDOW_DAYS)
+    .fetch_optional(&mut *tx)
     .await?;
     let partial_shift_ids: Vec<String> = sqlx::query_scalar(
         "SELECT shift_id FROM workday_sales_imports
@@ -181,6 +201,7 @@ pub async fn inventory_snapshot(pool: &PgPool) -> Result<InventorySnapshot, sqlx
         snapshot_id,
         generated_on,
         applied_shift_ids,
+        applied_before,
         partial_shift_ids,
         unapplied_sale_ids,
         products,

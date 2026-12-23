@@ -62,6 +62,10 @@ fn sign_payload(payload_text: &str) -> Value {
 
 async fn seed(pool: &PgPool) {
     sqlx::query("UPDATE app_settings SET tax_rate_bps = 1900 WHERE id = 1").execute(pool).await.unwrap();
+    // Las tiendas de la ruta (`TDA:12`, `TDA:13`) existen en el PC: H-18 ya no deja pasar una venta sin cliente.
+    for (id, name) in [(12, "La Esquina"), (13, "Mini Mercado Sol")] {
+        sqlx::query("INSERT INTO customers (id, name) VALUES ($1, $2)").bind(id).bind(name).execute(pool).await.unwrap();
+    }
     let category: i32 = sqlx::query_scalar("INSERT INTO categories (name) VALUES ('dulces') RETURNING id")
         .fetch_one(pool)
         .await
@@ -277,11 +281,12 @@ async fn phone_return_reports_link_attribute_and_validate(pool: PgPool) {
     seed(&pool).await;
     pair(&pool).await;
     import(&pool, "01-ventas").await;
-    // Archivo del APK ANTERIOR a M5 (generado por el celular de ese momento): 6 informes, 4 válidos y 2 que el PC
-    // rechaza (nota con «<» → D-01 y cantidad > 10 000 → D-02).
+    // Archivo del APK ANTERIOR a M5 (generado por el celular de ese momento): 6 informes. La nota con «<» (D-01) se
+    // sanea y entra; el de cantidad > 10 000 (D-02) se queda sin ninguna línea válida y se rechaza con su motivo.
     let outcome = import(&pool, "apk-anterior/03-devoluciones").await;
-    assert_eq!((outcome.return_reports.received, outcome.return_reports.stored), (6, 4), "{:?}", outcome.return_reports);
-    assert_eq!(outcome.return_reports.rejected.len(), 2, "{:?}", outcome.return_reports.rejected);
+    assert_eq!((outcome.return_reports.received, outcome.return_reports.stored), (6, 5), "{:?}", outcome.return_reports);
+    assert_eq!(outcome.return_reports.rejected.len(), 1, "{:?}", outcome.return_reports.rejected);
+    assert!(outcome.return_reports.rejected[0].reason.contains("15000"), "{:?}", outcome.return_reports.rejected);
 
     let id = |n: u32| format!("00000000-0000-4000-9000-{n:012}");
     let get = |n: u32| {
@@ -353,8 +358,8 @@ async fn phone_return_reports_link_attribute_and_validate(pool: PgPool) {
     // Reimportar la jornada de devoluciones no duplica informes ni rechazos.
     let again = import_workday_sales(&pool, load("apk-anterior/03-devoluciones").remove(0)).await.unwrap();
     assert!(again.replayed);
-    assert_eq!(count(&pool, "seller_return_reports").await, 4);
-    assert_eq!(count(&pool, "seller_return_report_rejections").await, 2);
+    assert_eq!(count(&pool, "seller_return_reports").await, 5);
+    assert_eq!(count(&pool, "seller_return_report_rejections").await, 1);
 }
 
 // ───────────────────────── A3 + B: ediciones, decisiones y lo que el PC publica ─────────────────────────
@@ -453,10 +458,14 @@ async fn phone_sale_edits_flow_and_what_the_pc_publishes_for_the_phone(pool: PgP
     assert_eq!(decision(&agenda1, &s4_r1)["status"], "superseded");
     assert_eq!(decision(&agenda1, &s5_r1)["status"], "applied");
     assert_eq!((decision(&agenda1, &s5_r1)["saleLocalId"].as_i64(), decision(&agenda1, &s5_r1)["revision"].as_i64()), (Some(5), Some(1)));
-    // Rechazos al importar (H-10): la nota con «<» y la cantidad enorme llegan al celular con origin = import.
-    let rej_note = validation_of(&agenda1, "00000000-0000-4000-9000-000000000005");
-    assert_eq!((rej_note["status"].as_str(), rej_note["origin"].as_str(), rej_note["acceptedQty"].as_i64()), (Some("rejected"), Some("import"), Some(0)));
-    assert!(rej_note["note"].as_str().unwrap().contains("caracteres no permitidos") || rej_note["note"].as_str().unwrap().contains("HTML"), "{rej_note}");
+    // D-01: la nota con «<» del APK anterior se sanea y el informe entra (ya no se rechaza al importar).
+    let sanitized: String = sqlx::query_scalar("SELECT note FROM seller_return_reports WHERE report_id = $1::uuid")
+        .bind("00000000-0000-4000-9000-000000000005")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(sanitized, "Faltaban ‹ 5 cajas");
+    // Rechazo al importar (H-10): la cantidad enorme (sin ninguna línea válida) llega al celular con origin = import.
     let rej_qty = validation_of(&agenda1, "00000000-0000-4000-9000-000000000006");
     assert_eq!(rej_qty["origin"], "import");
     assert!(rej_qty["note"].as_str().unwrap().contains("10000"), "{rej_qty}");
@@ -556,7 +565,7 @@ async fn phone_sale_edits_flow_and_what_the_pc_publishes_for_the_phone(pool: PgP
     let (agenda3, inventory3) = publish_state(&pool, "3-decididas").await;
     assert_eq!(decision(&agenda3, &s7_r1)["status"], "applied");
     assert_eq!(decision(&agenda3, &s9_r1)["status"], "rejected");
-    assert_eq!(decision(&agenda3, &s9_r1)["note"], "Rechazada por andres: No la acordamos");
+    assert_eq!(decision(&agenda3, &s9_r1)["note"], "Rechazada por el administrador: No la acordamos");
     assert_eq!(decision(&agenda3, &s8_r1)["status"], "en_revision");
     assert_eq!(validation_of(&agenda3, "00000000-0000-4000-9000-000000000003")["link"], "linked");
     // El inventario publicado dice lo mismo que la base.
@@ -608,54 +617,154 @@ async fn current_phone_texts_with_angle_brackets_import_without_rejections(pool:
 }
 
 #[sqlx::test(migrations = "./migrations")]
-async fn old_phone_credit_note_with_angle_bracket_loses_the_credit_silently(pool: PgPool) {
-    // D-01 (APK anterior): la nota del fiado con «<» hace que el PC rechace el FIADO y, por eso, la VENTA ENTERA
-    // («Los pagos no suman el total»), con `retryable: false`: el vendedor no la puede reenviar tal cual.
+async fn old_phone_credit_note_with_angle_bracket_is_sanitized_and_the_sale_imports(pool: PgPool) {
+    // D-01 (APK anterior): la nota del fiado con «<» antes hacía rechazar el FIADO y, por arrastre, la VENTA ENTERA
+    // («Los pagos no suman el total»). Ahora el texto se sanea y todo entra.
     seed(&pool).await;
     pair(&pool).await;
     let report = import_workday_sales(&pool, load("apk-anterior/11-notas-con-menor-que").remove(0)).await.unwrap();
     assert!(report.signed);
-    assert_eq!(report.imported.len(), 0, "{report:?}");
-    assert_eq!(report.rejected.len(), 1, "{report:?}");
-    assert_eq!(report.rejected[0].reason, "Los pagos no suman el total de la venta");
-    assert!(!report.rejected[0].retryable);
-    assert_eq!((report.credit.credits.stored, report.credit.rejected.len()), (0, 1), "{:?}", report.credit);
-    assert_eq!(report.credit.rejected[0].2, "note trae caracteres no permitidos");
-    assert_eq!((count(&pool, "fiados").await, count(&pool, "sales").await), (0, 0));
+    assert_eq!((report.imported.len(), report.rejected.len()), (1, 0), "{report:?}");
+    assert_eq!((report.credit.credits.stored, report.credit.rejected.len()), (1, 0), "{:?}", report.credit);
+    assert_eq!(credit_of(&pool, 12).await.map(|c| c.0), Some(300_000));
+    let note: Option<String> = sqlx::query_scalar("SELECT note FROM fiados WHERE total = 300000").fetch_one(&pool).await.unwrap();
+    assert_eq!(note.as_deref(), Some("Paga ‹ viernes"));
+    let observations: Option<String> = sqlx::query_scalar("SELECT notes FROM sales").fetch_one(&pool).await.unwrap();
+    assert!(observations.is_some_and(|text| !text.contains('<')), "las observaciones de la venta tampoco rechazan");
 }
 
 #[sqlx::test(migrations = "./migrations")]
-async fn a_credit_due_before_its_sale_rejects_the_whole_sale_on_the_pc(pool: PgPool) {
-    // D-03 (la jornada actual del celular sin el arreglo de M5): un `dueDate` anterior a la fecha de la venta hace
-    // que el PC rechace el fiado y, con él, la venta entera; las otras 7 sí entran.
+async fn free_texts_with_control_characters_never_reject_a_sale_or_an_edit(pool: PgPool) {
+    seed(&pool).await;
+    pair(&pool).await;
+    import(&pool, "01-ventas").await;
+    // Venta toda fiada con nota/nombre/observaciones llenos de «<», «>» y caracteres de control.
+    let file = mutated("11-notas-con-menor-que", |payload| {
+        payload["creditSales"][0]["note"] = json!("<script>\u{7}x</script>\u{0}");
+        payload["creditSales"][0]["storeName"] = json!("<Mini>\u{1} Mercado");
+        payload["sales"][0]["observations"] = json!("a<b>\u{0}c");
+    });
+    let report = import_workday_sales(&pool, file).await.unwrap();
+    assert_eq!((report.imported.len(), report.rejected.len(), report.credit.rejected.len()), (1, 0, 0), "{report:?}");
+    let (note, store): (Option<String>, String) = sqlx::query_as("SELECT note, store_name FROM fiados WHERE total = 300000").fetch_one(&pool).await.unwrap();
+    assert_eq!(note.as_deref(), Some("‹script›x‹/script›"));
+    assert_eq!(store, "‹Mini› Mercado");
+
+    // Edición (S5 10 → 4) con nota «<»: se aplica; la nota queda saneada.
+    let edit = mutated("04-edicion-aplicable", |payload| {
+        payload["saleEdits"][0]["note"] = json!("Eran <4>, no 10\u{0}");
+    });
+    let applied = import_workday_sales(&pool, edit).await.unwrap();
+    assert_eq!((applied.sale_edits.applied, applied.sale_edits.rejected), (1, 0), "{:?}", applied.sale_edits);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn a_credit_due_before_its_sale_keeps_the_sale_and_the_credit_and_leaves_a_notice(pool: PgPool) {
+    // D-03: un `dueDate` anterior a la fecha de la venta ya no rechaza el fiado ni la venta: el fiado se guarda sin
+    // vencimiento y el registro de recepción de la jornada deja constancia («vencimiento inválido ignorado»).
     seed(&pool).await;
     pair(&pool).await;
     let file = mutated("01-ventas", |payload| {
         payload["creditSales"][0]["dueDate"] = json!("2026-12-01");
     });
     let report = import_workday_sales(&pool, file).await.unwrap();
-    assert_eq!((report.imported.len(), report.rejected.len()), (7, 1), "{report:?}");
-    assert_eq!(report.rejected[0].reason, "Los pagos no suman el total de la venta");
-    assert_eq!(report.credit.rejected.len(), 1, "{:?}", report.credit);
-    assert_eq!(report.credit.rejected[0].2, "dueDate no puede ser anterior a date");
-    assert_eq!(count(&pool, "fiados").await, 1, "solo el otro fiado quedó registrado");
+    assert_eq!((report.imported.len(), report.rejected.len()), (8, 0), "{report:?}");
+    assert_eq!(report.credit.rejected.len(), 0, "{:?}", report.credit);
+    assert_eq!(count(&pool, "fiados").await, 2);
+    assert_eq!(report.credit.warnings.len(), 1, "{:?}", report.credit);
+    assert!(report.credit.warnings[0].2.contains("vencimiento inválido ignorado"), "{:?}", report.credit.warnings);
+    let dues: Vec<Option<String>> = sqlx::query_scalar("SELECT due_date::text FROM fiados ORDER BY total DESC").fetch_all(&pool).await.unwrap();
+    assert_eq!(dues.iter().filter(|due| due.is_none()).count(), 1, "el fiado afectado queda sin vencimiento: {dues:?}");
+    // El aviso queda guardado en el registro de la jornada (lo que ve el administrador al recibirla).
+    let stored: serde_json::Value = sqlx::query_scalar("SELECT result FROM workday_sales_imports").fetch_one(&pool).await.unwrap();
+    assert!(stored["credit"]["warnings"][0][2].as_str().unwrap().contains("vencimiento inválido ignorado"));
 }
 
 #[sqlx::test(migrations = "./migrations")]
-async fn a_report_about_an_edited_sale_does_not_link_while_the_edit_is_pending(pool: PgPool) {
-    // D-06: el celular declara la venta COMO QUEDÓ tras su edición (total 9.000); el PC conoce la original (30.000)
-    // hasta que aplique la edición, así que el informe queda `mismatch` aunque sea la venta correcta.
+async fn an_excessive_quantity_rejects_only_that_report_line(pool: PgPool) {
+    // D-02: con otra línea válida en el mismo informe, solo se descarta la excedida (con motivo).
     seed(&pool).await;
     pair(&pool).await;
     import(&pool, "01-ventas").await;
-    let out = import(&pool, "12-devolucion-venta-editada").await;
-    assert_eq!((out.return_reports.received, out.return_reports.stored), (1, 1), "{:?}", out.return_reports);
-    let link: (String, Option<i32>) = sqlx::query_as("SELECT sale_link, sale_id FROM seller_return_reports WHERE report_id = $1::uuid")
+    let file = mutated("apk-anterior/03-devoluciones", |payload| {
+        payload["returnReports"][5]["items"].as_array_mut().unwrap().push(json!({
+            "productId": CHO, "name": "Chocolatina", "quantity": 2
+        }));
+    });
+    let report = import_workday_sales(&pool, file).await.unwrap();
+    assert_eq!((report.return_reports.received, report.return_reports.stored), (6, 6), "{:?}", report.return_reports);
+    assert_eq!(report.return_reports.rejected.len(), 1, "{:?}", report.return_reports.rejected);
+    assert!(report.return_reports.rejected[0].reason.contains("15000"));
+    let items: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM seller_return_report_items i JOIN seller_return_reports r ON r.id = i.report_pk WHERE r.report_id = $1::uuid",
+    )
+    .bind("00000000-0000-4000-9000-000000000006")
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(items, 1, "solo la línea buena quedó");
+}
+
+/// El archivo 12 del celular declara la tienda `TDA:12` para la venta 7, que fue de `TDA:13` (dato de la
+/// fixture). Con los clientes ya creados en el PC esa diferencia sí se nota: se corrige la tienda para probar solo D-06.
+async fn import_edited_sale_report(pool: &PgPool) -> WorkdaySalesImportReport {
+    let file = mutated("12-devolucion-venta-editada", |payload| {
+        payload["returnReports"][0]["storeId"] = json!("TDA:13");
+    });
+    import_workday_sales(pool, file).await.unwrap()
+}
+
+async fn report_link(pool: &PgPool) -> (String, Option<i32>) {
+    sqlx::query_as("SELECT sale_link, sale_id FROM seller_return_reports WHERE report_id = $1::uuid")
         .bind("00000000-0000-4000-9000-000000000006")
-        .fetch_one(&pool)
+        .fetch_one(pool)
         .await
-        .unwrap();
-    assert_eq!(link, ("mismatch".to_string(), Some(sale_pk(&pool, 7).await)));
+        .unwrap()
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn a_report_about_an_edited_sale_links_once_its_pending_edit_arrives(pool: PgPool) {
+    // D-06: el celular declara el total de la venta COMO QUEDÓ tras su edición (9.000); el PC conoce la original
+    // (30.000). Mientras no conozca la edición queda `mismatch`; cuando llega (aunque quede «en revisión») se vincula.
+    seed(&pool).await;
+    pair(&pool).await;
+    import(&pool, "01-ventas").await;
+    let out = import_edited_sale_report(&pool).await;
+    assert_eq!((out.return_reports.received, out.return_reports.stored), (1, 1), "{:?}", out.return_reports);
+    assert_eq!(report_link(&pool).await, ("mismatch".to_string(), Some(sale_pk(&pool, 7).await)));
+
+    close_period(&pool).await;
+    import(&pool, "07-ediciones-revision").await; // S7 → en revisión (período liquidado)
+    assert_eq!(report_link(&pool).await, ("linked".to_string(), Some(sale_pk(&pool, 7).await)));
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn a_report_arriving_after_the_pending_edit_links_directly_but_not_after_it_is_rejected(pool: PgPool) {
+    seed(&pool).await;
+    pair(&pool).await;
+    import(&pool, "01-ventas").await;
+    close_period(&pool).await;
+    import(&pool, "07-ediciones-revision").await;
+    let edits_of = payload_of(&load("07-ediciones-revision")[0])["saleEdits"].as_array().unwrap().clone();
+    let s7 = edits_of.iter().find(|e| e["localId"] == 7).unwrap()["id"].as_str().unwrap().to_string();
+
+    // El administrador rechaza la edición de S7: su total ya no cuenta; el informe (que declara 9.000) no cuadra.
+    let open = edits::list(&pool, edits::SaleEditFilter { status: Some("open".into()), ..Default::default() }).await.unwrap();
+    let id = open.iter().find(|e| e.edit_id == s7).unwrap().id;
+    edits::decide(&pool, id, edits::DecideDto { decision: "reject".into(), note: Some("No".into()), performed_by: Some("andres".into()) }).await.unwrap();
+    import_edited_sale_report(&pool).await;
+    assert_eq!(report_link(&pool).await.0, "mismatch");
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn a_report_arriving_after_a_pending_edit_is_linked_on_arrival(pool: PgPool) {
+    seed(&pool).await;
+    pair(&pool).await;
+    import(&pool, "01-ventas").await;
+    close_period(&pool).await;
+    import(&pool, "07-ediciones-revision").await;
+    import_edited_sale_report(&pool).await;
+    assert_eq!(report_link(&pool).await, ("linked".to_string(), Some(sale_pk(&pool, 7).await)));
 }
 
 // ───────────────────────── Jornada vieja + archivos dañados ─────────────────────────

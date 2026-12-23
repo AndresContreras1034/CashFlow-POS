@@ -235,12 +235,15 @@ async fn invalid_credit_items_are_rejected_without_blocking_the_workday(pool: Pg
         payment("p-3", "c-1", 50_000),   // exacto: cierra el fiado
     ]);
     let outcome = import_workday_sales(&pool, file.clone()).await.unwrap().credit;
-    assert_eq!((outcome.credits.received, outcome.credits.stored), (5, 1));
+    // c-3 (vencimiento anterior, D-03) y c-4 (texto con «<», D-01) ya NO se rechazan: se guardan saneados / sin
+    // vencimiento. Se rechazan c-2 (monto 0), «basura», p-1 (supera el saldo) y p-2 (fiado desconocido).
+    assert_eq!((outcome.credits.received, outcome.credits.stored), (5, 3));
     assert_eq!((outcome.payments.received, outcome.payments.stored), (3, 1));
-    assert_eq!(outcome.rejected.len(), 6, "{:?}", outcome.rejected);
-    assert_eq!(count(&pool, "fiado_import_rejections").await, 6);
+    assert_eq!(outcome.rejected.len(), 4, "{:?}", outcome.rejected);
+    assert_eq!(outcome.warnings.len(), 1, "{:?}", outcome.warnings);
+    assert_eq!(count(&pool, "fiado_import_rejections").await, 4);
     import_workday_sales(&pool, file).await.unwrap();
-    assert_eq!(count(&pool, "fiado_import_rejections").await, 6);
+    assert_eq!(count(&pool, "fiado_import_rejections").await, 4);
 
     // Un campo que no es lista tampoco frena la jornada.
     let mut broken = workday();

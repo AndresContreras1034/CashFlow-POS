@@ -92,3 +92,28 @@ provocan republicaciones por sí mismos.
 **Qué debe hacer el celular:** guardar el mayor `snapshot_seq` aplicado y **no aplicar** un inventario con `snapshot_seq`
 menor o igual (venga por Drive o por relé, con el nombre de archivo o `export_id` que traiga). Sin el campo (PC viejo) se
 comporta como hasta ahora.
+
+## H-18 · Cliente `TDA:<id>` que no existe en el PC
+
+Una venta con `customer_key = "TDA:<n>"` (cliente que el PC mandó en la ruta) cuyo cliente `n` **no existe** en el PC
+ya no entra «sin cliente» en silencio: queda **por resolver** con `retryable: true` y el motivo «El cliente TDA:n no
+existe en el servidor». Cada reintento (volver a cargar el archivo, «Reintentar» en «Ventas por resolver») cuenta en
+`rejected[].attempts` (campo aditivo del reporte guardado; ausente = 0). Al **5.º intento** (`MAX_CUSTOMER_RETRIES`)
+pasa a `retryable: false` con el motivo «… (se intentó 5 veces: crea el cliente en el PC o descarta la venta)»: sigue
+visible en «Ventas por resolver» hasta que el administrador la descarte. Sin cambios: `TDA:` sin número y `local:…`
+siguen entrando sin cliente.
+
+## H-09 / R-03 · `applied_shift_ids` con ventana y marca de agua (aditivo)
+
+El formato de la jornada **no cambia** (el celular ya manda los ids). En el inventario que publica el PC:
+
+- `applied_shift_ids` lista solo las jornadas sin rechazos recibidas en los últimos **120 días**
+  (`APPLIED_WINDOW_DAYS`). `partial_shift_ids` y `unapplied_sale_ids` no se tocan.
+- Si quedaron jornadas aplicadas fuera de la ventana, el inventario trae `"applied_before": "AAAA-MM-DD"` (hora de
+  Bogotá): *toda jornada recibida antes de esa fecha ya está aplicada en estas existencias*. Sin jornadas viejas el
+  campo **no aparece** y el archivo queda idéntico al de antes.
+- **Qué debe hacer el celular (pendiente de su lado):** tratar como aplicada toda jornada propia anterior a
+  `applied_before`. Un celular que no lo entienda solo falla si cierra una jornada de más de 120 días que el PC ya
+  recibió; con el celular al día no ocurre.
+- **Alerta al 70 %:** al publicar por el relé, si un archivo pesa ≥ 70 % del tope de 512 kB se agrega un aviso en
+  `PublishReport.warnings` (y `tracing::warn`) en vez de esperar al error del 100 %. No bloquea la publicación.
