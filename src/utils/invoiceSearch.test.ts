@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { invoiceCustomerName, INVOICE_PAGE_SIZE, paginate, searchInvoices } from './invoiceSearch';
+import { filterInvoicesByPayment, invoiceCreditOf, invoiceCustomerName, INVOICE_PAGE_SIZE, paginate, searchInvoices } from './invoiceSearch';
 import type { WorkdayInvoice } from './workdayInvoices';
 
 const make = (id: number, worker: string, store: string | null, invoice: string): WorkdayInvoice => ({
@@ -54,5 +54,20 @@ describe('paginar', () => {
   });
   it('vacío: una página, nada que mostrar', () => {
     expect(paginate([], 1, 25)).toMatchObject({ totalPages: 1, from: 0, to: 0, total: 0, items: [] });
+  });
+});
+
+describe('filtro por forma de cobro', () => {
+  const inv = (id: string, method: 'cash' | 'card', credit = 0) => ({
+    workday: { creditSales: credit ? [{ id: 'c', saleId: id, amount: credit }] : [], visits: [], customers_registered: [], worker: { id: 'w', name: 'A' } },
+    sale: { id, invoice: id, visit_id: null, customer_key: null, payments: [{ method, amount: 100 }] },
+  } as unknown as WorkdayInvoice);
+  const list = [inv('1', 'cash'), inv('2', 'card', 50), inv('3', 'cash', 20)];
+  it('fiado, contado y método', () => {
+    expect(filterInvoicesByPayment(list, 'credit').map(i => i.sale.id)).toEqual(['2', '3']);
+    expect(filterInvoicesByPayment(list, 'paid').map(i => i.sale.id)).toEqual(['1']);
+    expect(filterInvoicesByPayment(list, 'cash').map(i => i.sale.id)).toEqual(['1', '3']);
+    expect(filterInvoicesByPayment(list, 'all')).toHaveLength(3);
+    expect(invoiceCreditOf(list[1])).toBe(50);
   });
 });

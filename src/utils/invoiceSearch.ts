@@ -25,6 +25,31 @@ export function searchInvoices(invoices: readonly WorkdayInvoice[], query: strin
   });
 }
 
+export type InvoicePaymentFilter = 'all' | 'credit' | 'paid' | 'cash' | 'transfer' | 'card';
+
+export const INVOICE_PAYMENT_FILTERS: { id: InvoicePaymentFilter; label: string }[] = [
+  { id: 'all', label: 'Todas' },
+  { id: 'credit', label: 'Con fiado' },
+  { id: 'paid', label: 'Sin fiado (contado)' },
+  { id: 'cash', label: 'Efectivo' },
+  { id: 'transfer', label: 'Transferencia' },
+  { id: 'card', label: 'Tarjeta' },
+];
+
+/** Lo fiado de la factura (creditSales de su jornada con el mismo saleId); solo lectura, no cambia totales. */
+export const invoiceCreditOf = ({ workday, sale }: WorkdayInvoice): number =>
+  (workday.creditSales ?? []).filter(credit => credit.saleId === sale.id).reduce((sum, credit) => sum + credit.amount, 0);
+
+/** Filtra por forma de cobro: fiado, contado o método (una mixta aparece en cada método que usó). */
+export function filterInvoicesByPayment(invoices: readonly WorkdayInvoice[], filter: InvoicePaymentFilter): WorkdayInvoice[] {
+  switch (filter) {
+    case 'all': return [...invoices];
+    case 'credit': return invoices.filter(invoice => invoiceCreditOf(invoice) > 0);
+    case 'paid': return invoices.filter(invoice => invoiceCreditOf(invoice) === 0);
+    default: return invoices.filter(invoice => invoice.sale.payments.some(payment => payment.method === filter && payment.declared !== false && payment.amount > 0));
+  }
+}
+
 export interface Page<T> {
   items: T[];
   page: number;
