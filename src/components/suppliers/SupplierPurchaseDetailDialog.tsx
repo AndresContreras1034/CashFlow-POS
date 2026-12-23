@@ -7,7 +7,8 @@ import type { SupplierPurchaseDetail } from '../../types/supplierPurchases';
 import { errorMessage } from '../../utils/audit';
 import { formatAttributes, formatDateShort, formatMoney } from '../../utils/format';
 import { actorField } from '../../utils/preferences';
-import { paymentLabel } from '../../utils/supplierPurchase';
+import { describePurchasedItem, nounFromName, paymentLabel } from '../../utils/supplierPurchase';
+import { ActionButton } from '../ui/ActionButton';
 import { Modal } from '../ui/Modal';
 import { Skeleton } from '../ui/Skeleton';
 import './SuppliersBase.css';
@@ -27,7 +28,7 @@ export const SupplierPurchaseDetailDialog: React.FC<Props> = ({ purchaseId, onCl
   const [voiding, setVoiding] = useState(false);
   const [reason, setReason] = useState('');
   const [saving, setSaving] = useState(false);
-  const [voidError, setVoidError] = useState<string | null>(null);
+  const voided = useRef<SupplierPurchaseDetail | null>(null);
   const submitting = useRef(false);
 
   useEffect(() => {
@@ -38,17 +39,20 @@ export const SupplierPurchaseDetailDialog: React.FC<Props> = ({ purchaseId, onCl
     return () => { cancelled = true; };
   }, [purchaseId]);
 
-  const confirmVoid = async () => {
-    if (submitting.current || reason.trim() === '') return;
+  const confirmVoid = async (): Promise<string> => {
+    if (submitting.current || reason.trim() === '') throw new Error('Escribe el motivo de la anulación');
     submitting.current = true;
     setSaving(true);
-    setVoidError(null);
     try {
-      onVoided(await voidSupplierPurchase(purchaseId, { reason: reason.trim(), ...actorField('voided_by') }));
+      voided.current = await voidSupplierPurchase(
+        purchaseId,
+        { reason: reason.trim(), ...actorField('voided_by') },
+      );
+      return `Compra #${purchaseId} anulada`;
     } catch (cause) {
-      setVoidError(errorMessage(cause));
       submitting.current = false;
       setSaving(false);
+      throw cause;
     }
   };
 
@@ -90,8 +94,8 @@ export const SupplierPurchaseDetailDialog: React.FC<Props> = ({ purchaseId, onCl
                 <thead>
                   <tr>
                     <th scope="col">Producto</th>
-                    <th className="suppliers-num" scope="col">Cantidad</th>
-                    <th className="suppliers-num" scope="col">Costo unitario</th>
+                    <th className="suppliers-num" scope="col">Cantidad (unidades)</th>
+                    <th className="suppliers-num" scope="col">Costo por unidad</th>
                     <th className="suppliers-num" scope="col">Subtotal</th>
                     <th className="suppliers-num" scope="col">Costo del producto</th>
                   </tr>
@@ -103,6 +107,16 @@ export const SupplierPurchaseDetailDialog: React.FC<Props> = ({ purchaseId, onCl
                         <span className="supplier-purchase-product">{item.product_name}</span>
                         {formatAttributes(item.attributes) && (
                           <span className="supplier-purchase-hint">{formatAttributes(item.attributes)}</span>
+                        )}
+                        {(item.packs?.length ?? 0) > 0 && (
+                          <>
+                            <span className="supplier-purchase-item-packs">{describePurchasedItem(item)}</span>
+                            {item.packs!.map(pack => (
+                              <span key={pack.presentation_id} className="supplier-purchase-item-packs">
+                                {pack.packs} {nounFromName(pack.presentation_name, pack.packs)} a {formatMoney(pack.pack_cost)} cada una = {formatMoney(pack.line_total)}
+                              </span>
+                            ))}
+                          </>
                         )}
                       </td>
                       <td className="suppliers-num">{item.quantity}</td>
@@ -125,7 +139,6 @@ export const SupplierPurchaseDetailDialog: React.FC<Props> = ({ purchaseId, onCl
                   Se descontarán del inventario las unidades de esta compra y, si estaba pendiente,
                   se anulará su deuda. Si ya se vendió parte de lo comprado, no se podrá anular.
                 </p>
-                {voidError && <div className="supplier-purchase-error" role="alert">{voidError}</div>}
                 <label className="supplier-purchase-field">
                   <span>Motivo de la anulación</span>
                   <input
@@ -150,12 +163,14 @@ export const SupplierPurchaseDetailDialog: React.FC<Props> = ({ purchaseId, onCl
                 </button>
               )}
               {purchase.status === 'confirmed' && voiding && (
-                <button
-                  type="button"
+                <ActionButton
                   className="suppliers-btn suppliers-btn-danger"
                   disabled={saving || reason.trim() === ''}
-                  onClick={() => void confirmVoid()}
-                >{saving ? 'Anulando…' : 'Confirmar anulación'}</button>
+                  pendingLabel="Anulando…"
+                  errorPrefix="No se pudo anular la compra"
+                  action={confirmVoid}
+                  onSuccess={() => { if (voided.current) onVoided(voided.current); }}
+                >Confirmar anulación</ActionButton>
               )}
             </div>
           </>
