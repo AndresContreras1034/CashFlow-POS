@@ -2,6 +2,7 @@ import { type KeyboardEvent, useCallback, useEffect, useRef, useState } from 're
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { SupplierDetail } from '../../components/suppliers/SupplierDetail';
 import { SupplierForm } from '../../components/suppliers/SupplierForm';
+import { SupplierImportDialog } from '../../components/suppliers/SupplierImportDialog';
 import { SupplierCallPanel } from '../../components/suppliers/SupplierCallPanel';
 import { PurchasePanel } from '../../components/suppliers/PurchasePanel';
 import { SupplierCsvButton } from '../../components/suppliers/SupplierCsvButton';
@@ -57,6 +58,7 @@ const PRIORITY_OPTIONS: { value: SupplierPriority | ''; label: string }[] = [
 type Dialog =
   | { kind: 'none' }
   | { kind: 'create' }
+  | { kind: 'import' }
   | {
       kind: 'detail';
       id: number;
@@ -320,6 +322,9 @@ export default function Suppliers() {
         <div className="suppliers-header-actions">
           <button type="button" className="suppliers-btn" onClick={() => navigate('/suppliers/purchases')}>
             Facturas de compra
+          </button>
+          <button type="button" className="suppliers-btn" onClick={() => setDialog({ kind: 'import' })}>
+            Importar proveedores
           </button>
           <button
             type="button"
@@ -750,6 +755,17 @@ export default function Suppliers() {
         </nav>
       )}
       </div>
+      )}
+
+      {dialog.kind === 'import' && (
+        <SupplierImportDialog
+          onClose={closeDialog}
+          onApplied={result => {
+            refresh();
+            void loadSummary();
+            notify(`Importación aplicada: ${result.suppliers_created} proveedores y ${result.links_created} vínculos creados`);
+          }}
+        />
       )}
 
       {dialog.kind === 'create' && (

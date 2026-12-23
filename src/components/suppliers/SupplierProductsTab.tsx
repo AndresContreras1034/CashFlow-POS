@@ -137,7 +137,7 @@ export const SupplierProductsTab: React.FC<SupplierProductsTabProps> = ({
           disabled={!isActive}
           onClick={() => setDialog({ kind: 'picker' })}
         >
-          + Enlazar productos
+          + Asignar productos
         </button>
       </div>
 

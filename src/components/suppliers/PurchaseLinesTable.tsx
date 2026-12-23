@@ -1,5 +1,6 @@
 import { formatMoney, moneyStep, parseMoneyInput } from '../../utils/format';
 import { presentationChip } from '../../utils/presentations';
+import { PurchaseRemoveButton } from './PurchaseRemoveButton';
 import {
   costToInput,
   describeLineUnits,
@@ -7,6 +8,7 @@ import {
   MAX_PURCHASE_QUANTITY,
   parsePurchaseQuantity,
   proposedCost,
+  removeDecision,
   unitsPerPack,
   type DraftLine,
   type DraftValidation,
@@ -66,8 +68,6 @@ export const PurchaseLinesTable: React.FC<Props> = ({
                 .filter(other => other.variantId === row.variantId && other.key !== row.key)
                 .map(other => other.presentationId),
             );
-            const firstOfVariant = allRows.find(other => other.variantId === row.variantId)?.key === row.key;
-            const removable = !inventory || row.origin === 'added' || !firstOfVariant;
             const low = row.stockMin !== undefined && row.stock <= row.stockMin;
             return (
               <tr key={row.key}>
@@ -116,7 +116,7 @@ export const PurchaseLinesTable: React.FC<Props> = ({
                     aria-invalid={errors?.quantity ? true : undefined}
                     value={row.quantity}
                     disabled={disabled}
-                    onChange={event => onChange(row.key, { quantity: event.target.value })}
+                    onChange={event => onChange(row.key, { quantity: event.target.value, edited: true })}
                   />
                   {errors?.quantity && (
                     <span className="supplier-purchase-field-error" role="alert">{errors.quantity}</span>
@@ -138,7 +138,7 @@ export const PurchaseLinesTable: React.FC<Props> = ({
                     aria-invalid={errors?.unitCost ? true : undefined}
                     value={row.unitCost}
                     disabled={disabled}
-                    onChange={event => onChange(row.key, { unitCost: event.target.value })}
+                    onChange={event => onChange(row.key, { unitCost: event.target.value, edited: true })}
                   />
                   {errors?.unitCost && (
                     <span className="supplier-purchase-field-error" role="alert">{errors.unitCost}</span>
@@ -161,15 +161,12 @@ export const PurchaseLinesTable: React.FC<Props> = ({
                       onClick={() => onAddPresentation(row.key)}
                     >+ otra presentación</button>
                   )}
-                  {removable && (
-                    <button
-                      type="button"
-                      className="suppliers-btn"
-                      aria-label={`Quitar ${row.name}`}
-                      disabled={disabled}
-                      onClick={() => onRemove(row.key)}
-                    >Quitar</button>
-                  )}
+                  <PurchaseRemoveButton
+                    name={row.name}
+                    needsConfirm={removeDecision(row) === 'confirm'}
+                    disabled={disabled}
+                    onRemove={() => onRemove(row.key)}
+                  />
                 </td>
               </tr>
             );
