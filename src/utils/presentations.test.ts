@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   baseUnits, computePrice, describeStock, fractionUnits, groupByVariant, hasDuplicateUnits,
-  parsePackUnits, percentToBps, presentationChip, stockInPresentations, suggestBarcode,
+  parsePackUnits, percentToBps, presentationChip, stockInPresentations,
 } from './presentations';
 
 describe('presentaciones', () => {
@@ -47,11 +47,6 @@ describe('presentaciones', () => {
     expect(computePrice({ rule: 'manual', price: 1 }, 1, 0, 1)).toBeNull();
     expect(computePrice({ rule: 'manual', price: 1 }, 6, 0, 0)).toBeNull();
     expect(computePrice({ rule: 'unidad', unitPrice: 1 }, 6, -9001, 1)).toBeNull();
-  });
-
-  it('sugiere un código solo si la variante tiene uno', () => {
-    expect(suggestBarcode('7701', 6)).toBe('7701-X6');
-    expect(suggestBarcode(null, 6)).toBe('');
   });
 
   it('porcentaje a puntos base sin flotantes', () => {

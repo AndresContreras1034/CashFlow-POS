@@ -546,11 +546,93 @@ async fn the_automatic_code_never_collides_with_a_product_code(pool: PgPool) {
     let mut sell = input(variant, "Caja x12", "caja", 12, "unidad");
     sell.id = Some(draft.id);
     sell.for_sale = true;
-    let error = service::save(&pool, sell).await.unwrap_err().to_string();
-    assert!(error.contains("código"), "{error}");
-    // Nada quedó a medias.
+    // En vez de molestar al usuario, el código automático salta al siguiente libre.
+    let saved = service::save(&pool, sell.clone()).await.unwrap();
+    let expected = format!("PR{}-2", draft.id);
+    assert_eq!(saved.barcode.as_deref(), Some(expected.as_str()));
+    assert!(saved.for_sale);
+    // Guardar otra vez no cambia el código (idempotente).
+    let again = service::save(&pool, sell).await.unwrap();
+    assert_eq!(again.barcode, saved.barcode);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn automatic_code_skips_a_manual_code_of_another_presentation(pool: PgPool) {
+    let variant = seed(&pool, 100).await;
+    let mut manual = input(variant, "Caja x24", "caja", 24, "unidad");
+    manual.for_sale = true;
+    // El próximo id será el siguiente: se escribe a mano justo el texto que tomaría.
+    let next_id: i64 = sqlx::query_scalar(
+        "SELECT (COALESCE(MAX(id), 0) + 1)::BIGINT FROM product_presentations",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    manual.barcode = Some(format!("PR{}", next_id + 1));
+    let manual = service::save(&pool, manual).await.unwrap();
+    assert_eq!(manual.id as i64, next_id);
+    let mut auto = input(variant, "Caja x12", "caja", 12, "unidad");
+    auto.for_sale = true;
+    let auto = service::save(&pool, auto).await.unwrap();
+    assert_eq!(auto.id as i64, next_id + 1);
+    assert_eq!(auto.barcode.as_deref(), Some(format!("PR{}-2", auto.id).as_str()));
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn a_published_code_never_changes_and_automatic_ones_reach_the_phone(pool: PgPool) {
+    let variant = seed(&pool, 30).await;
+    let mut caja = input(variant, "Caja x12", "caja", 12, "unidad");
+    caja.for_sale = true;
+    let saved = service::save(&pool, caja.clone()).await.unwrap();
+    let code = saved.barcode.clone().unwrap();
+    // Viaja al celular con la misma forma de siempre (código, nombre, stock, precio).
+    let snapshot = inventory_snapshot(&pool).await.unwrap();
+    let offered = snapshot.products.iter().find(|p| p.barcode == code).unwrap();
+    assert_eq!(offered.stock, 2);
+    // Ya viajó: otro código escrito a mano se rechaza y el actual queda intacto.
+    sqlx::query(
+        "INSERT INTO inventory_snapshots (id, products_sha256, prices)
+         VALUES (gen_random_uuid(), 'sha-test', jsonb_build_object($1::TEXT, 1))",
+    )
+    .bind(&code)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let mut change = caja.clone();
+    change.id = Some(saved.id);
+    change.barcode = Some("OTRO-CODIGO".into());
+    assert!(service::save(&pool, change).await.is_err());
     let now = &service::list(&pool, variant).await.unwrap()[0];
-    assert_eq!((now.barcode.clone(), now.for_sale), (None, false));
+    assert_eq!(now.barcode.as_deref(), Some(code.as_str()));
+    // Reenviar el mismo código (o dejarlo en blanco) sí es válido.
+    let mut same = caja.clone();
+    same.id = Some(saved.id);
+    same.barcode = Some(code.clone());
+    assert!(service::save(&pool, same).await.is_ok());
+    let mut off = caja.clone();
+    off.id = Some(saved.id);
+    off.for_sale = false;
+    let off = service::save(&pool, off).await.unwrap();
+    assert_eq!((off.for_sale, off.barcode.as_deref()), (false, Some(code.as_str())));
+    let mut on = caja;
+    on.id = Some(saved.id);
+    on.for_sale = true;
+    let on = service::save(&pool, on).await.unwrap();
+    assert_eq!(on.barcode.as_deref(), Some(code.as_str()));
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn no_presentation_can_be_for_sale_without_a_code(pool: PgPool) {
+    // Por eso no hay nada que rellenar: la base ya impide «se vende» sin código.
+    let variant = seed(&pool, 10).await;
+    let raw = sqlx::query(
+        "INSERT INTO product_presentations (variant_id, name, kind, units, price, for_sale)
+         VALUES ($1, 'x', 'caja', 12, 100, TRUE)",
+    )
+    .bind(variant)
+    .execute(&pool)
+    .await;
+    assert!(raw.is_err());
 }
 
 #[sqlx::test(migrations = "./migrations")]
