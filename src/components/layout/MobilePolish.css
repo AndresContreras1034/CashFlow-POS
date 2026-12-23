@@ -799,3 +799,7 @@
 .sales-where-reason { display: grid; gap: 0.5rem; padding: 0.75rem; border: 1px solid var(--border); border-radius: 0.875rem; background: var(--bg-surface); font-size: 1rem; }
 .sales-where-reason-chips { display: flex; flex-wrap: wrap; gap: 0.5rem; }
 .sales-where-reason-chip { min-height: 2.75rem; padding: 0 1rem; border: 1px solid var(--border); border-radius: 999px; background: var(--bg-base); color: var(--text-primary); font: inherit; font-size: 0.9375rem; font-weight: 600; }
+
+/* QOE-07: «Seguir en esta tienda» (rem; ≥ 14 px). */
+.sales-stay-toggle { min-height: 2.75rem; padding: 0 0.875rem; border: 1px solid var(--border); border-radius: 0.75rem; background: var(--bg-base); color: var(--text-primary); font: inherit; font-size: 0.9375rem; font-weight: 600; }
+.sales-stay-toggle--on { border-color: var(--accent); background: var(--accent-dim); color: var(--accent); }

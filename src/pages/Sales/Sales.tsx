@@ -36,6 +36,8 @@ import {
   removeHeld,
   type HeldSale,
 } from '../../utils/heldSales';
+import { readStayInStore, writeStayInStore } from '../../utils/stayInStore';
+import { colombiaDay } from '../../utils/liveDay';
 import { StorePicker } from '../../components/sales/StorePicker';
 import { StoreDebtPanel } from '../../components/sales/StoreDebt';
 import { RepeatLastOrder } from '../../components/sales/RepeatLastOrder';
@@ -69,6 +71,8 @@ export default function Sales() {
     [stores, assignments],
   );
   const [selectedStoreId, setSelectedStoreId] = useState('');
+  // «Seguir en esta tienda» (feria/mostrador): tras vender no se vuelve al selector de tienda.
+  const [stayInStore, setStayInStore] = useState(() => readStayInStore(colombiaDay(Date.now())));
   const storeDebts = useStoreDebts();
   // Desde la agenda: `/sales?store=<id>` deja elegida la tienda (una sola vez, cuando ya cargaron las tiendas).
   const [searchParams] = useSearchParams();
@@ -705,8 +709,8 @@ export default function Sales() {
       setMobileCartOpen(false);
       setPrintError(null);
       clearCurrentCart();
-      // La siguiente venta vuelve a preguntar el lugar.
-      setSelectedStoreId('');
+      // La siguiente venta vuelve a preguntar el lugar, salvo con «Seguir en esta tienda».
+      if (!stayInStore) setSelectedStoreId('');
       if (autoPrint) {
         try {
           await printSaleTicket(sale.id);
@@ -812,6 +816,20 @@ export default function Sales() {
             </button>
             {selectedNote && <small className="store-note">{selectedNote}</small>}
             <StoreDebtPanel debt={storeDebts.get(selectedStoreId)} />
+            <ActionButton
+              className={`sales-stay-toggle${stayInStore ? ' sales-stay-toggle--on' : ''}`}
+              aria-pressed={stayInStore}
+              label={stayInStore ? '✓ Seguir en esta tienda (activo)' : 'Seguir en esta tienda después de vender'}
+              pendingLabel="Cambiando…"
+              inlineMessage={false}
+              disabled={confirming}
+              onAction={() => {
+                const next = !stayInStore;
+                writeStayInStore(colombiaDay(Date.now()), next);
+                setStayInStore(next);
+                return next ? 'Después de cada venta seguirás en esta tienda' : 'Después de vender volverás a escoger la tienda';
+              }}
+            />
             <RepeatLastOrder storeId={selectedStoreId} catalog={catalog} cartEmpty={cart.length === 0} refreshKey={lastSaleId} onApply={setCart} />
           </div>
         )}
