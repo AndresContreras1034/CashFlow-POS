@@ -595,6 +595,7 @@ pub fn run() {
             create_sale,
             import_workday_sales,
             list_pending_workday_sales,
+            list_workday_cash,
             retry_workday_import,
             dismiss_workday_sale,
             inspect_workday_file,
