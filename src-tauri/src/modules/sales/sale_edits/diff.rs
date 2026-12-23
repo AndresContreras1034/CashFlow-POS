@@ -3,11 +3,17 @@
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
+use crate::types::quantity::format_qty;
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SnapItem {
     pub barcode: String,
     pub name: String,
+    /// Unidades (techo si hay fracción; ver `quantity_milli`).
     pub quantity: i64,
+    /// Solo en líneas con fracción: la cantidad exacta en milésimas.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub quantity_milli: Option<i64>,
     pub unit_price: i64,
     pub discount: i64,
 }
@@ -31,7 +37,9 @@ impl Snapshot {
         for item in self.items.drain(..) {
             match merged.iter_mut().find(|known| known.barcode == item.barcode) {
                 Some(known) => {
-                    known.quantity += item.quantity;
+                    let total = known.milli() + item.milli();
+                    known.quantity = (total + 999) / 1000;
+                    known.quantity_milli = (total % 1000 != 0).then_some(total);
                     known.discount += item.discount;
                 }
                 None => merged.push(item),
@@ -52,6 +60,7 @@ impl Snapshot {
                     barcode: item.get("barcode")?.as_str()?.to_string(),
                     name: item.get("name").and_then(Value::as_str).unwrap_or("").to_string(),
                     quantity: item.get("quantity")?.as_i64()?,
+                    quantity_milli: item.get("quantity_milli").and_then(Value::as_i64).filter(|m| m % 1000 != 0),
                     unit_price: item.get("unit_price").and_then(Value::as_i64).unwrap_or(0),
                     discount: item.get("discount").and_then(Value::as_i64).unwrap_or(0),
                 })
@@ -75,6 +84,27 @@ impl Snapshot {
     }
 }
 
+impl SnapItem {
+    /// Cantidad exacta en milésimas (entera = `quantity × 1000`).
+    pub fn milli(&self) -> i64 {
+        self.quantity_milli.unwrap_or(self.quantity * 1000)
+    }
+
+    /// `quantity` y, solo si hay fracción, `quantity_milli` (la forma vieja no cambia).
+    fn side(&self) -> Value {
+        let mut side = json!({ "quantity": self.quantity, "unit_price": self.unit_price, "discount": self.discount });
+        if let Some(milli) = self.quantity_milli {
+            side["quantity_milli"] = json!(milli);
+        }
+        side
+    }
+
+    /// «3» para enteros, «0,5» para fracciones.
+    fn qty_text(&self) -> String {
+        format_qty(self.milli())
+    }
+}
+
 fn label(item: &SnapItem) -> String {
     if item.name.trim().is_empty() {
         item.barcode.clone()
@@ -91,24 +121,24 @@ pub fn diff(before: &Snapshot, after: &Snapshot) -> Value {
     for old in &before.items {
         match after.items.iter().find(|new| new.barcode == old.barcode) {
             None => {
-                summary.push(format!("{}: se quitó ({} uds)", label(old), old.quantity));
+                summary.push(format!("{}: se quitó ({} uds)", label(old), old.qty_text()));
                 items.push(json!({
                     "barcode": old.barcode, "name": label(old), "kind": "removed",
-                    "before": { "quantity": old.quantity, "unit_price": old.unit_price, "discount": old.discount },
+                    "before": old.side(),
                     "after": null
                 }));
             }
             Some(new) => {
-                if (new.quantity, new.unit_price, new.discount) != (old.quantity, old.unit_price, old.discount) {
-                    if new.quantity != old.quantity {
-                        summary.push(format!("{}: {} → {} uds", label(old), old.quantity, new.quantity));
+                if (new.milli(), new.unit_price, new.discount) != (old.milli(), old.unit_price, old.discount) {
+                    if new.milli() != old.milli() {
+                        summary.push(format!("{}: {} → {} uds", label(old), old.qty_text(), new.qty_text()));
                     } else {
                         summary.push(format!("{}: cambió el descuento o el precio", label(old)));
                     }
                     items.push(json!({
                         "barcode": old.barcode, "name": label(old), "kind": "changed",
-                        "before": { "quantity": old.quantity, "unit_price": old.unit_price, "discount": old.discount },
-                        "after": { "quantity": new.quantity, "unit_price": new.unit_price, "discount": new.discount }
+                        "before": old.side(),
+                        "after": new.side()
                     }));
                 }
             }
@@ -116,11 +146,11 @@ pub fn diff(before: &Snapshot, after: &Snapshot) -> Value {
     }
     for new in &after.items {
         if !before.items.iter().any(|old| old.barcode == new.barcode) {
-            summary.push(format!("{}: se añadió ({} uds)", label(new), new.quantity));
+            summary.push(format!("{}: se añadió ({} uds)", label(new), new.qty_text()));
             items.push(json!({
                 "barcode": new.barcode, "name": label(new), "kind": "added",
                 "before": null,
-                "after": { "quantity": new.quantity, "unit_price": new.unit_price, "discount": new.discount }
+                "after": new.side()
             }));
         }
     }
@@ -147,7 +177,7 @@ mod tests {
     use super::*;
 
     fn item(code: &str, qty: i64) -> SnapItem {
-        SnapItem { barcode: code.into(), name: code.into(), quantity: qty, unit_price: 100, discount: 0 }
+        SnapItem { barcode: code.into(), name: code.into(), quantity: qty, quantity_milli: None, unit_price: 100, discount: 0 }
     }
 
     fn snap(items: Vec<SnapItem>, total: i64) -> Snapshot {
