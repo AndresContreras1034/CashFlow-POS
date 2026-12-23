@@ -581,6 +581,8 @@ export interface SaleFilterDto {
   sale_id?: number | null;
   payment_method?: string | null;
   cash_session_id?: number | null;
+  /** Celular: solo ventas con informe de devolución o arrepentimiento. */
+  with_return?: boolean | null;
   page?: number;
   page_size?: number;
 }

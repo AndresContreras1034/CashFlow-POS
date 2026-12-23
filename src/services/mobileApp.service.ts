@@ -259,6 +259,7 @@ export async function listSales(filter: SaleFilterDto = {}): Promise<SaleListRes
     dateTo: filter.date_to,
     saleId: filter.sale_id,
     paymentMethod: filter.payment_method,
+    withReturn: filter.with_return ?? undefined,
     page,
     pageSize,
   });
@@ -321,6 +322,9 @@ export async function saveReturnReport(report: ReturnReportRecord): Promise<void
   activity();
 }
 
+export const listSalesForReturn = async (storeId: string) => (await db()).listSalesForReturn(storeId);
+export const listReturnsForSales = async (saleIds: number[]) => (await db()).listReturnsForSales(saleIds);
+
 export async function deleteReturnReport(id: string): Promise<void> {
   await (await db()).deleteReturnReport(id);
 }
@@ -343,7 +347,14 @@ export const getAgenda = async (workerId: string) => (await db()).getAgenda(work
 
 /** Guarda la agenda ya validada. Devuelve true si es nueva (una más vieja o igual no cambia nada). */
 export async function saveAgenda(agenda: Agenda, today: string): Promise<boolean> {
-  const changed = await (await db()).saveAgenda(agenda, today);
+  // Las decisiones sobre devoluciones viajan en la agenda pero se aplican siempre (aunque la agenda no cambie).
+  const { returnValidations, ...plain } = agenda;
+  if (returnValidations && returnValidations.length > 0) {
+    if (await (await db()).applyReturnValidations(returnValidations) > 0) {
+      globalThis.dispatchEvent?.(new Event(ACTIVITY_EVENT));
+    }
+  }
+  const changed = await (await db()).saveAgenda(plain, today);
   if (changed) globalThis.dispatchEvent?.(new Event(AGENDA_CHANGED));
   return changed;
 }
