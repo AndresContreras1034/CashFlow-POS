@@ -113,16 +113,15 @@ describe('migración 9: índices y medios de pago', () => {
 
     // Respuestas ANTES (consultas y SQL del esquema 8).
     const beforePages = await Promise.all(FILTERS.map(filter => oldPage(sql, filter)));
-    const beforeStock = await sql.select<unknown[]>(PRODUCTS_WITH_STOCK);
+    // (El stock de PRODUCTS_WITH_STOCK ya usa columnas de V11: su equivalencia con la consulta de V7 vive en schemaV7.db.test.ts.)
     const beforeSales = await sql.select<unknown[]>('SELECT * FROM sales ORDER BY id');
 
     const db = await openMobileDb(sql);
     expect(await version(sql)).toBe(MIGRATIONS.length);
-    expect(MIGRATIONS.length).toBe(10);
+    expect(MIGRATIONS.length).toBe(11);
 
     // Las ventas no se tocan; el stock es idéntico, fila por fila.
     expect(await sql.select<unknown[]>('SELECT * FROM sales ORDER BY id')).toEqual(beforeSales);
-    expect(await sql.select<unknown[]>(PRODUCTS_WITH_STOCK)).toEqual(beforeStock);
     const stocks = (await sql.select<{ stock: number }[]>(PRODUCTS_WITH_STOCK)).map(row => row.stock);
     expect(new Set(stocks).size).toBeGreaterThan(1); // la prueba no es trivial
 

@@ -49,7 +49,12 @@ export interface MobileProduct {
   barcode: string;
   name: string;
   price: number;
+  /** Unidades enteras disponibles: `floor(stock_milli / 1000)` (también con faltante: −0,5 → −1). */
   stock: number;
+  /** Stock exacto en milésimas (1 unidad = 1000). En un producto entero siempre es `stock × 1000`. */
+  stock_milli: number;
+  /** El último inventario del PC marcó la variante como «Caja» (admite fracciones). Presentaciones: nunca. */
+  fractional: boolean;
 }
 
 /**
@@ -284,12 +289,8 @@ const SCHEMA_V6 = [
   'CREATE INDEX IF NOT EXISTS sale_edits_pending ON sale_edits (sent_export_id)',
 ];
 
-/**
- * Filas planas del inventario (una por código de barras) a partir del JSON de un inventario.
- * Misma regla que usaba la consulta de stock: si un código se repite, vale la primera aparición;
- * de la presentación (caja…) solo vale el par `base_barcode`+`units` completo y válido.
- */
-const snapshotRowsSql = (payload: string) => `
+/** Las filas planas tal como las hacía el esquema 7 (sin `fractional` ni `stock_milli`). La V7 publicada no cambia. */
+const snapshotRowsSqlV7 = (payload: string) => `
   SELECT barcode, stock, base_barcode, units FROM (
     SELECT json_extract(j.value, '$.barcode') AS barcode,
            json_extract(j.value, '$.stock') AS stock,
@@ -304,10 +305,45 @@ const snapshotRowsSql = (payload: string) => `
     FROM json_each(${payload}, '$.products') j
     WHERE json_extract(j.value, '$.barcode') IS NOT NULL
     GROUP BY 1)`;
+const REBUILD_SNAPSHOT_PRODUCTS_V7 = [
+  'DELETE FROM snapshot_products',
+  `INSERT OR IGNORE INTO snapshot_products (barcode, stock, base_barcode, units)
+   ${snapshotRowsSqlV7('(SELECT payload FROM snapshots ORDER BY id DESC LIMIT 1)')}`,
+];
+
+/**
+ * Filas planas del inventario (una por código de barras) a partir del JSON de un inventario.
+ * Misma regla que usaba la consulta de stock: si un código se repite, vale la primera aparición;
+ * de la presentación (caja…) solo vale el par `base_barcode`+`units` completo y válido.
+ */
+const snapshotRowsSql = (payload: string) => `
+  SELECT barcode, stock, base_barcode, units,
+         CASE WHEN raw_fractional = 1 AND typeof(raw_fractional) = 'integer' AND base_barcode IS NULL THEN 1 ELSE 0 END AS fractional,
+         CASE WHEN raw_fractional = 1 AND typeof(raw_fractional) = 'integer' AND base_barcode IS NULL
+                   AND typeof(raw_milli) = 'integer' AND typeof(stock) = 'integer'
+                   AND abs(raw_milli - stock * 1000) <= 1000 THEN raw_milli
+              ELSE stock * 1000 END AS stock_milli
+  FROM (
+    SELECT json_extract(j.value, '$.barcode') AS barcode,
+           json_extract(j.value, '$.stock') AS stock,
+           CASE WHEN typeof(json_extract(j.value, '$.units')) = 'integer'
+                 AND json_extract(j.value, '$.units') BETWEEN 2 AND 100000
+                 AND typeof(json_extract(j.value, '$.base_barcode')) = 'text'
+                 AND json_extract(j.value, '$.base_barcode') <> ''
+                 AND json_extract(j.value, '$.base_barcode') <> json_extract(j.value, '$.barcode')
+                THEN json_extract(j.value, '$.base_barcode') END AS base_barcode,
+           json_extract(j.value, '$.units') AS units,
+           json_extract(j.value, '$.fractional') AS raw_fractional,
+           json_extract(j.value, '$.stock_milli') AS raw_milli,
+           MIN(CAST(j.key AS INTEGER)) AS position
+    FROM json_each(${payload}, '$.products') j
+    WHERE json_extract(j.value, '$.barcode') IS NOT NULL
+    GROUP BY 1)`;
+const SNAPSHOT_COLUMNS = 'barcode, stock, base_barcode, units, fractional, stock_milli';
 /** Rehace `snapshot_products` desde el último inventario guardado (migración y restauración). */
 const REBUILD_SNAPSHOT_PRODUCTS = [
   'DELETE FROM snapshot_products',
-  `INSERT OR IGNORE INTO snapshot_products (barcode, stock, base_barcode, units)
+  `INSERT OR IGNORE INTO snapshot_products (${SNAPSHOT_COLUMNS})
    ${snapshotRowsSql('(SELECT payload FROM snapshots ORDER BY id DESC LIMIT 1)')}`,
 ];
 
@@ -328,9 +364,9 @@ const SCHEMA_V7 = [
   `CREATE TRIGGER IF NOT EXISTS snapshots_flatten AFTER INSERT ON snapshots BEGIN
      DELETE FROM snapshot_products;
      INSERT OR IGNORE INTO snapshot_products (barcode, stock, base_barcode, units)
-     ${snapshotRowsSql('NEW.payload')};
+     ${snapshotRowsSqlV7('NEW.payload')};
    END`,
-  ...REBUILD_SNAPSHOT_PRODUCTS,
+  ...REBUILD_SNAPSHOT_PRODUCTS_V7,
 ];
 
 /**
@@ -409,8 +445,48 @@ const SCHEMA_V10 = [
   'ALTER TABLE return_reports ADD COLUMN linked_sale_local_id INTEGER',
 ];
 
+/**
+ * 11: venta fraccionada (diseño U-05, paso F-5). Cantidades en milésimas enteras (1 unidad = 1000); nada de
+ * flotantes. SOLO esquema y stock: las funciones de venta no cambian y la capacidad `fractionalSales` sigue en 0.
+ *  - `snapshot_products` (tabla derivada, no va en el respaldo) gana `fractional` y `stock_milli`. Se rehace
+ *    entera (DROP + CREATE + relleno desde el último inventario): así la migración es idempotente aunque se corte
+ *    a medias. Un inventario de un PC viejo no trae esos campos: producto entero, `stock_milli = stock × 1000`.
+ *  - `sale_edits.stock_delta_milli`: el Δ de stock de cada edición en milésimas. Las ediciones existentes se
+ *    rellenan ×1000 (exacto); un disparador rellena las nuevas que no lo traigan. `stock_delta` (entero) no se toca.
+ *  - Las ventas guardadas NO se reescriben: una línea sin `qty_milli` vale `quantity × 1000`.
+ * `ALTER TABLE ADD COLUMN` repetido (migración cortada antes de subir `user_version`) lo tolera `migrate`.
+ */
+const SCHEMA_V11 = [
+  'DROP TRIGGER IF EXISTS snapshots_flatten',
+  'DROP TABLE IF EXISTS snapshot_products',
+  `CREATE TABLE snapshot_products (
+     barcode TEXT PRIMARY KEY,
+     stock,
+     base_barcode TEXT,
+     units,
+     fractional INTEGER NOT NULL DEFAULT 0,
+     stock_milli INTEGER
+   )`,
+  `CREATE TRIGGER snapshots_flatten AFTER INSERT ON snapshots BEGIN
+     DELETE FROM snapshot_products;
+     INSERT OR IGNORE INTO snapshot_products (${SNAPSHOT_COLUMNS})
+     ${snapshotRowsSql('NEW.payload')};
+   END`,
+  ...REBUILD_SNAPSHOT_PRODUCTS,
+  'ALTER TABLE sale_edits ADD COLUMN stock_delta_milli TEXT',
+  `UPDATE sale_edits SET stock_delta_milli =
+     (SELECT json_group_object(key, value * 1000) FROM json_each(sale_edits.stock_delta))
+   WHERE stock_delta_milli IS NULL`,
+  'DROP TRIGGER IF EXISTS sale_edits_milli',
+  `CREATE TRIGGER sale_edits_milli AFTER INSERT ON sale_edits WHEN NEW.stock_delta_milli IS NULL BEGIN
+     UPDATE sale_edits SET stock_delta_milli =
+       (SELECT json_group_object(key, value * 1000) FROM json_each(NEW.stock_delta))
+     WHERE id = NEW.id;
+   END`,
+];
+
 export const MIGRATIONS: readonly (readonly string[])[] = [
-  SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5, SCHEMA_V6, SCHEMA_V7, SCHEMA_V8, SCHEMA_V9, SCHEMA_V10,
+  SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5, SCHEMA_V6, SCHEMA_V7, SCHEMA_V8, SCHEMA_V9, SCHEMA_V10, SCHEMA_V11,
 ];
 
 interface DeliveryRow {
@@ -515,7 +591,16 @@ export async function migrate(db: SqlDb, migrations: readonly (readonly string[]
     );
   }
   for (let version = current + 1; version <= migrations.length; version += 1) {
-    for (const statement of migrations[version - 1]) await db.execute(statement);
+    for (const statement of migrations[version - 1]) {
+      try {
+        await db.execute(statement);
+      } catch (error) {
+        // Migración cortada antes de subir `user_version`: la columna ya existe, se sigue (idempotente).
+        const repeatedColumn = /^\s*ALTER TABLE\s+\w+\s+ADD COLUMN/i.test(statement)
+          && /duplicate column/i.test(String((error as { message?: unknown })?.message ?? error));
+        if (!repeatedColumn) throw error;
+      }
+    }
     // PRAGMA no admite parámetros; `version` es un entero nuestro.
     await db.execute(`PRAGMA user_version = ${version}`);
   }
@@ -602,8 +687,9 @@ export const PRODUCTS_WITH_STOCK = `
     GROUP BY e.sale_id
   ),
   edit_adj AS MATERIALIZED (
+    -- Todo en milésimas. \`stock_delta_milli\` nunca es NULL: V11 rellena las existentes y un disparador las nuevas.
     SELECT CAST(d.key AS INTEGER) AS variant_id, d.value AS quantity
-    FROM sale_edits e, json_each(e.stock_delta) d
+    FROM sale_edits e, json_each(e.stock_delta_milli) d
     WHERE (e.sent_export_id IS NULL OR e.sent_export_id <> '${INLINE_EDIT}')
       AND e.sale_id NOT IN (SELECT id FROM uncounted)
       AND e.revision > COALESCE((SELECT k.revision FROM known k WHERE k.sale_id = e.sale_id), 0)
@@ -611,7 +697,8 @@ export const PRODUCTS_WITH_STOCK = `
   pending AS MATERIALIZED (
     SELECT variant_id, SUM(quantity) AS quantity FROM (
       SELECT json_extract(i.value, '$.variant_id') AS variant_id,
-             json_extract(i.value, '$.quantity') AS quantity
+             -- Línea sin \`qty_milli\` (todas las de hoy): quantity × 1000, exacto.
+             COALESCE(json_extract(i.value, '$.qty_milli'), json_extract(i.value, '$.quantity') * 1000) AS quantity
       FROM sales s, json_each(s.data, '$.items') i
       WHERE s.id IN (SELECT id FROM uncounted)
         AND json_extract(s.data, '$.status') = 'completed'
@@ -632,17 +719,18 @@ export const PRODUCTS_WITH_STOCK = `
   ),
   -- Unidades base que las presentaciones vendidas ya gastaron de cada base.
   consumed AS MATERIALIZED (
-    SELECT link.base AS barcode, SUM(sold.quantity * link.units) AS quantity
+    SELECT link.base AS barcode, SUM(sold.quantity * link.units) AS quantity -- milésimas de la base
     FROM link JOIN sold ON sold.barcode = link.barcode
     GROUP BY 1
   ),
   calc AS (
     SELECT p.id, p.barcode, p.name, p.price,
            CASE WHEN link.barcode IS NOT NULL
-                THEN COALESCE(bs.stock, 0) - COALESCE(sb.quantity, 0) - COALESCE(cb.quantity, 0)
-                ELSE COALESCE(snap.stock, 0) - COALESCE(pending.quantity, 0) - COALESCE(consumed.quantity, 0)
+                THEN COALESCE(bs.stock_milli, 0) - COALESCE(sb.quantity, 0) - COALESCE(cb.quantity, 0)
+                ELSE COALESCE(snap.stock_milli, 0) - COALESCE(pending.quantity, 0) - COALESCE(consumed.quantity, 0)
            END AS avail,
            COALESCE(link.units, 1) AS units,
+           CASE WHEN link.barcode IS NULL THEN COALESCE(snap.fractional, 0) ELSE 0 END AS fractional,
            (snap.barcode IS NOT NULL OR NOT EXISTS (SELECT 1 FROM latest)) AS in_snapshot
     FROM products p
     LEFT JOIN snapshot_products snap ON snap.barcode = p.barcode
@@ -654,9 +742,15 @@ export const PRODUCTS_WITH_STOCK = `
     LEFT JOIN consumed cb ON cb.barcode = link.base
   )
   SELECT id, barcode, name, price,
-         -- Una presentación muestra cajas enteras: división hacia abajo, también con faltante.
+         -- Unidades enteras (y cajas enteras de una presentación): división hacia abajo, también con faltante.
+         CASE WHEN CAST(avail / (units * 1000) AS INTEGER) * (units * 1000) > avail
+              THEN CAST(avail / (units * 1000) AS INTEGER) - 1 ELSE CAST(avail / (units * 1000) AS INTEGER) END AS stock,
+         -- Stock exacto: el de la variante; una presentación solo muestra cajas enteras.
          CASE WHEN units = 1 THEN avail
-              ELSE CAST(avail / units AS INTEGER) - (CAST(avail / units AS INTEGER) * units > avail) END AS stock,
+              ELSE (CASE WHEN CAST(avail / (units * 1000) AS INTEGER) * (units * 1000) > avail
+                         THEN CAST(avail / (units * 1000) AS INTEGER) - 1 ELSE CAST(avail / (units * 1000) AS INTEGER) END) * 1000
+         END AS stock_milli,
+         fractional,
          in_snapshot
   FROM calc
   ORDER BY name`;
@@ -706,7 +800,9 @@ export async function openMobileDb(db: SqlDb, peers: () => Advance[] = loadPeers
   const serial = serialQueue();
 
   /** Todos, también los que el PC ya no envía: hacen falta sus códigos al cerrar la jornada. */
-  const allProducts = () => db.select<(MobileProduct & { in_snapshot: number })[]>(PRODUCTS_WITH_STOCK);
+  const allProducts = async (): Promise<(MobileProduct & { in_snapshot: number })[]> =>
+    (await db.select<(Omit<MobileProduct, 'fractional'> & { fractional: number; in_snapshot: number })[]>(PRODUCTS_WITH_STOCK))
+      .map(row => ({ ...row, fractional: row.fractional === 1 }));
   /** Los que se pueden vender: los del último inventario del PC. */
   const listProducts = async (): Promise<MobileProduct[]> => {
     const list = (await allProducts())
@@ -721,7 +817,11 @@ export async function openMobileDb(db: SqlDb, peers: () => Advance[] = loadPeers
       partial: new Set(snapshot.partial_shift_ids),
       unapplied: new Set(snapshot.unapplied_sale_ids),
     });
-    return list.map(product => ({ ...product, stock: product.stock - (sold.get(product.barcode) ?? 0) }));
+    return list.map(product => {
+      const taken = sold.get(product.barcode) ?? 0;
+      // Lo que otro celular ya vendió viaja en unidades enteras: se resta de ambas medidas.
+      return { ...product, stock: product.stock - taken, stock_milli: product.stock_milli - taken * 1000 };
+    });
   };
 
   /** Lo que este celular publica para que los demás lo resten. */
@@ -1920,6 +2020,7 @@ export async function openMobileDb(db: SqlDb, peers: () => Advance[] = loadPeers
         for (const workday of workdays as WorkdayExport[]) owners.add(workday?.worker?.id);
       } else if (table === 'sale_edits') {
         for (const column of ['previous', 'current', 'stock_delta']) json(table, column, row[column]);
+        if (row.stock_delta_milli !== null && row.stock_delta_milli !== undefined) json(table, 'stock_delta_milli', row.stock_delta_milli);
         owners.add(row.worker_id as string);
       } else if (table === 'credit_payments') {
         owners.add(row.worker_id as string);
