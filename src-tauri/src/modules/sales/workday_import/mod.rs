@@ -209,6 +209,18 @@ pub struct RejectedSale {
     /// archivo es inválido y reimportarlo no cambia nada.
     #[serde(default = "retryable_by_default")]
     pub retryable: bool,
+    /// Veces que se intentó la venta cuando falta su cliente `TDA:<id>` (H-18). Tras
+    /// [`MAX_CUSTOMER_RETRIES`] deja de ser reintentable y queda en «Ventas por resolver» hasta que
+    /// el administrador cree el cliente o la descarte. Los reportes anteriores no lo traen (0).
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub attempts: u32,
+}
+
+/// Intentos máximos de una venta cuyo cliente `TDA:<id>` no existe en el PC (H-18).
+pub const MAX_CUSTOMER_RETRIES: u32 = 5;
+
+fn is_zero(value: &u32) -> bool {
+    *value == 0
 }
 
 /// Los reportes guardados antes de existir el campo se reintentaban siempre.
@@ -233,6 +245,8 @@ enum ImportSaleError {
     Rejected(String),
     /// Falta algo en el servidor: se puede reintentar.
     Retryable(String),
+    /// El cliente `TDA:<id>` de la venta no existe en el PC (H-18): se reintenta con límite de intentos.
+    CustomerMissing(String),
     /// Ya entró con otro id (el celular volvió a cerrar tras restaurar).
     AlreadyReceived(String),
     Database(sqlx::Error),
@@ -294,11 +308,14 @@ async fn import_workday_sales_inner(
 /// reintentar: la base no conserva el orden de claves del archivo.
 async fn process_workday(
     pool: &PgPool,
-    payload: Value,
+    mut payload: Value,
     signed: bool,
     device_fingerprint: Option<String>,
     stored_sha256: Option<String>,
 ) -> Result<WorkdaySalesImportReport, WorkdayImportError> {
+    // D-01: PostgreSQL no guarda U+0000 en JSONB; un NUL dentro de cualquier texto libre tumbaba la jornada entera
+    // al guardar el archivo recibido. La firma ya se verificó sobre el original: aquí se quita de los textos.
+    crate::modules::free_text::strip_nul(&mut payload);
     let schema_version = payload
         .get("schema_version")
         .and_then(Value::as_i64)
@@ -382,6 +399,7 @@ async fn process_workday(
     .await?;
     let mut previously_imported = Vec::new();
     let mut previously_skipped = HashSet::new();
+    let mut previous_attempts: HashMap<String, u32> = HashMap::new();
     if let Some((existing_hash, result)) = existing {
         if existing_hash != payload_sha256 {
             return Err(WorkdayImportError::ExportIdReused { export_id });
@@ -409,6 +427,11 @@ async fn process_workday(
         }
         // Quedaron ventas por fuera que se pueden arreglar (por ejemplo, sin
         // stock): se reintentan solo esas.
+        previous_attempts = report
+            .rejected
+            .iter()
+            .map(|rejected| (rejected.source_sale_id.clone(), rejected.attempts))
+            .collect();
         previously_imported = report.imported;
         previously_skipped = report
             .skipped
@@ -549,6 +572,7 @@ async fn process_workday(
                     source_sale_id,
                     reason: "La venta está incompleta o dañada en el archivo".to_string(),
                     retryable: false,
+                    attempts: 0,
                 });
                 continue;
             }
@@ -566,6 +590,7 @@ async fn process_workday(
                 source_sale_id: sale.id,
                 reason: "id e invoice son obligatorios".to_string(),
                 retryable: false,
+                attempts: 0,
             });
             continue;
         }
@@ -574,6 +599,7 @@ async fn process_workday(
                 source_sale_id: sale.id,
                 reason: "El id de venta está repetido dentro del archivo".to_string(),
                 retryable: false,
+                attempts: 0,
             });
             continue;
         }
@@ -604,9 +630,27 @@ async fn process_workday(
                 report.price_warnings.extend(warnings);
                 report.units_warnings.extend(unit_warnings);
             }
-            Err(rejection @ (ImportSaleError::Rejected(_) | ImportSaleError::Retryable(_))) => {
+            Err(
+                rejection @ (ImportSaleError::Rejected(_)
+                | ImportSaleError::Retryable(_)
+                | ImportSaleError::CustomerMissing(_)),
+            ) => {
+                let mut attempts = 0;
                 let (reason, retryable) = match rejection {
                     ImportSaleError::Retryable(reason) => (reason, true),
+                    ImportSaleError::CustomerMissing(reason) => {
+                        attempts = previous_attempts.get(&sale.id).copied().unwrap_or(0) + 1;
+                        if attempts >= MAX_CUSTOMER_RETRIES {
+                            (
+                                format!(
+                                    "{reason} (se intentó {attempts} veces: crea el cliente en el PC o descarta la venta)"
+                                ),
+                                false,
+                            )
+                        } else {
+                            (reason, true)
+                        }
+                    }
                     ImportSaleError::Rejected(reason) => (reason, false),
                     ImportSaleError::AlreadyReceived(_) | ImportSaleError::Database(_) => {
                         unreachable!()
@@ -622,6 +666,7 @@ async fn process_workday(
                     source_sale_id: sale.id,
                     reason,
                     retryable,
+                    attempts,
                 });
             }
             Err(ImportSaleError::AlreadyReceived(reason)) => {
@@ -664,6 +709,9 @@ async fn process_workday(
         &payload,
     )
     .await;
+
+    // D-06: un informe sobre una venta editada puede haber quedado `mismatch` hasta que llegó su edición.
+    crate::modules::seller_reports::link::link_pending(&mut tx, Some(&device_id)).await?;
 
     report.negative_stock = sqlx::query_as(
         "SELECT DISTINCT btrim(COALESCE(v.barcode, '')) AS barcode, p.name, v.stock
@@ -1031,7 +1079,7 @@ async fn insert_prepared_sale(
     .bind(expected_tax)
     .bind(sale.discount)
     .bind(sale.total)
-    .bind(&sale.observations)
+    .bind(sale.observations.as_deref().map(crate::modules::free_text::sanitize).filter(|text| !text.trim().is_empty()))
     .bind(worker_name)
     .bind(created_at)
     .fetch_one(&mut **tx)
@@ -1326,9 +1374,15 @@ async fn resolve_customer_id(
                 .map(Some);
         }
     }
-    // Tiendas de ruta (asignadas `TDA:` o creadas en el celular `local:`) que
-    // no quedaron vinculadas a un cliente: la venta entra sin cliente y la
-    // tienda queda en la jornada y en la visita.
+    // H-18: `TDA:<id>` es un cliente que el PC mandó en la ruta; si ya no existe (borrado, otra base) la
+    // venta NO se guarda sin cliente en silencio: queda por resolver y se reintenta con límite.
+    if let Some(id) = key.strip_prefix("TDA:").and_then(|id| id.parse::<i32>().ok()) {
+        return Err(ImportSaleError::CustomerMissing(format!(
+            "El cliente TDA:{id} no existe en el servidor"
+        )));
+    }
+    // Tiendas de ruta creadas en el celular (`local:`) o `TDA:` sin número que no quedaron vinculadas a un
+    // cliente: la venta entra sin cliente y la tienda queda en la jornada y en la visita.
     if is_route_store_key(key) {
         return Ok(None);
     }

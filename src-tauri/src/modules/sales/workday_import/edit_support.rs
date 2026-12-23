@@ -67,6 +67,7 @@ fn from_import(error: ImportSaleError) -> PlanError {
     match error {
         ImportSaleError::Rejected(reason)
         | ImportSaleError::Retryable(reason)
+        | ImportSaleError::CustomerMissing(reason)
         | ImportSaleError::AlreadyReceived(reason) => PlanError::Rejected(reason),
         ImportSaleError::Database(error) => PlanError::Database(error),
     }
@@ -191,7 +192,7 @@ pub(crate) async fn plan_edit(
         discount: sale.discount,
         total: sale.total,
         tax: expected_tax,
-        notes: sale.observations.clone(),
+        notes: sale.observations.as_deref().map(crate::modules::free_text::sanitize).filter(|text| !text.trim().is_empty()),
         lines,
         presentations,
         payments,
