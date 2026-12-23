@@ -2,7 +2,7 @@ import React, { Suspense, useCallback, useEffect, useRef, useState } from 'react
 import { Navigate, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { useSettings } from '../../context/AppContext';
 import { getDebtSummary } from '../../services/debts.service';
-import { listFiados } from '../../services/fiados.service';
+import { getFiadoTotals } from '../../services/fiados.service';
 import { errorMessage } from '../../utils/audit';
 import {
   CUENTAS_PAGE_NAME,
@@ -16,7 +16,6 @@ import {
   type CuentasTab,
 } from '../../utils/cuentas';
 import { todayInTimeZone } from '../../utils/debts';
-import { summarize } from '../../utils/fiados';
 import { CuentasSummary, type CuentasTotals } from './CuentasSummary';
 import './Cuentas.css';
 
@@ -54,14 +53,14 @@ export default function Cuentas() {
     const id = ++request.current;
     setLoading(true);
     setError(null);
-    Promise.all([getDebtSummary({}), listFiados({ today, status: 'pending' })])
-      .then(([debts, fiados]) => {
+    // El total sale de una suma en la base: la lista de fiados se corta en 2.000 filas.
+    Promise.all([getDebtSummary({}), getFiadoTotals(today)])
+      .then(([debts, owed]) => {
         if (id !== request.current) return;
-        const owed = summarize(fiados.data);
         setTotals({
           receivable: owed.balance,
-          receivableOverdue: owed.overdueBalance,
-          receivableOverdueCount: owed.overdueCount,
+          receivableOverdue: owed.overdue_balance,
+          receivableOverdueCount: owed.overdue_count,
           payable: debts.pending_total,
           payableOverdue: debts.overdue_total,
           payableOverdueCount: debts.overdue_count,
