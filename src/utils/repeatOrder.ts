@@ -4,8 +4,9 @@
  * No calcula importes de venta: solo entrega `CartLine` (los totales los sigue sacando `utils/cart.ts`).
  */
 import type { Sale, SaleDetail, VariantWithProduct } from '../types';
-import type { CartLine } from './cart';
+import { withMilli, type CartLine } from './cart';
 import { formatMoney } from './format';
+import { QTY_SCALE, formatQty } from './quantity';
 
 /** Páginas de 100 ventas que se revisan hacia atrás buscando la última del negocio (≈ 1.000 ventas). */
 export const REPEAT_MAX_PAGES = 10;
@@ -38,46 +39,71 @@ const nameOf = (sale: SaleDetail, itemId: number, fallback: string) =>
  * - producto que ya no existe o no se vende → se omite y se avisa;
  * - sin stock → se omite; con menos stock que lo pedido → se baja a lo que hay (salvo `allow_negative`);
  * - precio distinto → se usa el actual y se avisa (antes → ahora);
- * - cantidades enteras: una cantidad no entera no se repite (hoy el carrito es entero);
+ * - cantidades enteras siempre; una cantidad FRACCIONARIA (`qty_milli`) se repite solo si el PC declara `fractionalSales`
+ *   (`options.fractionalOn`) y la variante de hoy sigue siendo «Caja»; si no, se omite con aviso (nunca se redondea);
  * - los descuentos de aquella venta NO se repiten.
  */
-export function buildRepeatLines(sale: SaleDetail, catalog: readonly VariantWithProduct[]): RepeatResult {
+export function buildRepeatLines(
+  sale: SaleDetail,
+  catalog: readonly VariantWithProduct[],
+  options: { fractionalOn?: boolean; decimals?: number } = {},
+): RepeatResult {
   const byId = new Map(catalog.map(variant => [variant.id, variant]));
   const lines: CartLine[] = [];
   const notes: string[] = [];
   let hadDiscount = false;
-  const merged = new Map<number, { quantity: number; unitPrice: number; itemId: number }>();
+  // `milli`: milésimas de lo vendido (`qty_milli` donde lo hay; `quantity × 1000` donde no; NaN si la cantidad no es válida).
+  const merged = new Map<number, { milli: number; unitPrice: number; itemId: number }>();
   for (const item of sale.items) {
+    const milli = item.qty_milli ?? (Number.isInteger(item.quantity) ? item.quantity * QTY_SCALE : Number.NaN);
     const previous = merged.get(item.variant_id);
-    if (previous) previous.quantity += item.quantity;
-    else merged.set(item.variant_id, { quantity: item.quantity, unitPrice: item.unit_price, itemId: item.id });
+    if (previous) previous.milli += milli;
+    else merged.set(item.variant_id, { milli, unitPrice: item.unit_price, itemId: item.id });
     if (item.discount > 0) hadDiscount = true;
   }
   for (const [variantId, old] of merged) {
     const variant = byId.get(variantId);
     const label = variant?.product_name ?? nameOf(sale, old.itemId, 'Un producto');
     if (!variant || variant.is_active === false) { notes.push(`${label}: ya no se vende, no se agregó.`); continue; }
-    if (!Number.isInteger(old.quantity) || old.quantity < 1) { notes.push(`${label}: la cantidad anterior no es entera, agrégalo a mano.`); continue; }
-    let quantity = old.quantity;
+    if (!Number.isSafeInteger(old.milli) || old.milli < 1) { notes.push(`${label}: la cantidad anterior no es entera, agrégalo a mano.`); continue; }
+    const wasFractional = old.milli % QTY_SCALE !== 0;
+    // Solo una variante «Caja» y con la capacidad del PC puede llevar fracciones; si no, todo entero como siempre.
+    const canFraction = options.fractionalOn === true && variant.fractional === true;
+    if (wasFractional && !canFraction) {
+      notes.push(options.fractionalOn === true
+        ? `${label}: la cantidad anterior era ${formatQty(old.milli)} y ahora se vende por unidades enteras; agrégalo a mano.`
+        : `${label}: la cantidad anterior era ${formatQty(old.milli)} y el PC aún no admite fracciones; agrégalo a mano.`);
+      continue;
+    }
+    let milli = old.milli;
+    // Existencias en milésimas; sin fracciones solo cuentan las unidades enteras (como siempre).
+    const have = canFraction ? variant.stock_milli ?? variant.stock * QTY_SCALE : variant.stock * QTY_SCALE;
     if (!variant.allow_negative) {
-      if (variant.stock < 1) { notes.push(`${label}: no hay en inventario, no se agregó.`); continue; }
-      if (quantity > variant.stock) {
-        notes.push(`${label}: pediste ${quantity} y solo hay ${variant.stock}; se agregó ${variant.stock}.`);
-        quantity = variant.stock;
+      if (have < (canFraction ? 1 : QTY_SCALE)) { notes.push(`${label}: no hay en inventario, no se agregó.`); continue; }
+      if (milli > have) {
+        notes.push(`${label}: pediste ${formatQty(milli)} y solo hay ${formatQty(have)}; se agregó ${formatQty(have)}.`);
+        milli = have;
       }
     }
     if (variant.price !== old.unitPrice) {
       notes.push(`${label}: cambió el precio (${formatMoney(old.unitPrice)} → ${formatMoney(variant.price)}); se usa el actual.`);
     }
-    lines.push({
+    const line: CartLine = {
       variant_id: variant.id,
       product_name: variant.product_name,
       attributes: variant.attributes,
       unit_price: variant.price,
-      quantity,
+      quantity: milli / QTY_SCALE,
       discount: 0,
       stock: variant.stock,
-    });
+    };
+    // Una variante «Caja» (con la capacidad encendida) lleva sus marcas; una entera queda exactamente como siempre.
+    lines.push(canFraction
+      ? withMilli({
+        ...line, fractional: true, stock_milli: variant.stock_milli ?? variant.stock * QTY_SCALE,
+        ...(options.decimals ? { decimals: options.decimals } : {}),
+      }, milli)
+      : line);
   }
   if (hadDiscount && lines.length > 0) notes.push('Los descuentos del pedido anterior no se repiten.');
   return { lines, notes };
