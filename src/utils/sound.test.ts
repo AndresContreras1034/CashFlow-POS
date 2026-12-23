@@ -6,7 +6,7 @@ vi.stubGlobal('localStorage', {
   setItem: (k: string, v: string) => { store.set(k, v); },
 });
 
-import { loadSoundsEnabled, playSound, resetSoundContextForTests, saveSoundsEnabled, TONES } from './sound';
+import { loadSoundsEnabled, playSound, playToastSound, resetSoundContextForTests, saveSoundsEnabled, TONES } from './sound';
 
 const fakeAudio = () => {
   const created = { osc: 0, started: 0 };
@@ -45,6 +45,16 @@ describe('sound', () => {
     expect(created.started).toBe(TONES.success.length);
     expect(playSound('error')).toBe(true);
     expect(created.started).toBe(TONES.success.length + TONES.error.length);
+  });
+
+  it('aviso (toast): suena solo éxito/error y no repite si el botón acaba de sonar', () => {
+    const created = fakeAudio();
+    expect(playToastSound('info')).toBe(false);
+    expect(playToastSound('warning')).toBe(false);
+    expect(created.osc).toBe(0);
+    expect(playToastSound('success')).toBe(true);
+    expect(playToastSound('error')).toBe(false); // dentro de la ventana anti-duplicado
+    expect(created.started).toBe(TONES.success.length);
   });
 
   it('silenciado no crea audio', () => {

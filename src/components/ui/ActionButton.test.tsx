@@ -23,6 +23,13 @@ describe('ActionButton', () => {
     expect(err).toContain('action-msg--error');
   });
 
+  it('ActionStatus en pending muestra spinner y texto «trabajando» si se pide', () => {
+    const html = renderToStaticMarkup(<ActionStatus state="pending" message={null} pendingText="Guardando…" />);
+    expect(html).toContain('action-spinner');
+    expect(html).toContain('Guardando…');
+    expect(renderToStaticMarkup(<ActionStatus state="pending" message={null} />)).not.toContain('action-spinner');
+  });
+
   it('el CSS respeta reduced-motion y no usa px en tamaños de texto ni zoom', async () => {
     const fsName = 'node:fs';
     const fs = (await import(/* @vite-ignore */ fsName)) as { readFileSync: (path: URL, enc: string) => string };
