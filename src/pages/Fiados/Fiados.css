@@ -1,0 +1,10 @@
+/* Panel «Fiados» (celular): reutiliza las clases de Informes; aquí solo lo propio. */
+.fiados-title { margin: 0; font-size: var(--fs-lg); }
+.fiados-total { font-size: var(--fs-xl, 1.6rem); }
+.fiados-overdue { color: var(--danger); font-size: var(--fs-sm); font-weight: 650; }
+.fiados-store { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.fiados-store h2 { margin: 0; font-size: var(--fs-md); overflow-wrap: anywhere; }
+.fiados-detail { padding: var(--space-3) 4px 0; }
+.fiados-badge--al_dia { background: var(--success-dim); color: var(--success); }
+.fiados-badge--vencido { background: var(--danger-dim); color: var(--danger); }
+.fiados-badge--pagado { background: var(--bg-hover); color: var(--text-secondary); }

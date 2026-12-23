@@ -116,6 +116,17 @@ export interface CreditSaleExport {
   note?: string;
 }
 
+/** Abono a un fiado en el archivo de la jornada (`creditPayments[]`; contrato: CONTRATO-DEVOLUCIONES-FIADO §1). */
+export interface CreditPaymentExport {
+  id: string;
+  creditId: string;
+  amount: number;
+  method: 'cash' | 'transfer' | 'card';
+  /** RFC 3339. */
+  paidAt: string;
+  note?: string;
+}
+
 /** Edición de una venta ya enviada (`saleEdits[]`, camino 2). */
 export interface SaleEditExport {
   id: string;
@@ -256,6 +267,8 @@ export interface WorkdayExport {
   deliveryResults?: import('../utils/deliveryResults').DeliveryResultExport[];
   /** Fiados de las ventas de la jornada. Aditivo y opcional; dentro de lo firmado. */
   creditSales?: CreditSaleExport[];
+  /** Abonos a fiados (de esta u otra jornada). Aditivo y opcional; dentro de lo firmado. */
+  creditPayments?: CreditPaymentExport[];
   /** Ediciones de ventas ya enviadas. Aditivo y opcional; dentro de lo firmado. */
   saleEdits?: SaleEditExport[];
 }

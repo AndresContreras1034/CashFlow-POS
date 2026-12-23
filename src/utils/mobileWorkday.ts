@@ -9,6 +9,7 @@ import type { VisitTiming } from './visitLog';
 import { kindOfReason, toExportReport, type ReturnReportRecord } from './returnReports';
 import { toExportDelivery, type DeliveryResultRecord } from './deliveryResults';
 import { NO_CAPABILITIES, type PcCapabilities } from './pcCapabilities';
+import { MAX_CREDIT_PAYMENTS_PER_WORKDAY, toExportCreditPayment, type CreditPaymentRecord } from './credits';
 
 export interface MobileSale {
   sale: SaleDetail;
@@ -34,6 +35,11 @@ export interface WorkdayInput {
   deliveryResults?: DeliveryResultRecord[];
   /** Ediciones de ventas ya enviadas que todavía no viajan en ninguna jornada. */
   saleEdits?: SaleEditRecord[];
+  /**
+   * Abonos a fiados que todavía no viajan. Solo se emiten con la capacidad `fiados`, y el que llama ya
+   * descartó los de fiados que el PC aún no conoce (ni enviados ni en estas jornadas).
+   */
+  creditPayments?: CreditPaymentRecord[];
   /**
    * Lo que el PC declaró entender. Lo que no declara NO se emite (se queda pendiente en el celular,
    * sin perderse): ventas con fiado sin `fiados`, ediciones sin `saleEdits`, informes `regret` sin `regret`
@@ -184,7 +190,7 @@ function storeLocation(store: RouteStore | undefined) {
 export function buildMobileWorkdays(
   {
     worker, sales: allSales, reports, stores, now, catalogSnapshotId, timings = [], returnReports: allReturns = [],
-    deliveryResults = [], saleEdits: allEdits = [], capabilities = NO_CAPABILITIES,
+    deliveryResults = [], saleEdits: allEdits = [], creditPayments: allPayments = [], capabilities = NO_CAPABILITIES,
   }: WorkdayInput,
 ): WorkdayExport[] {
   // Lo que el PC no declara entender no viaja: se queda pendiente en el celular (nada se pierde).
@@ -204,9 +210,19 @@ export function buildMobileWorkdays(
   const returnsByDate = groupBy(returnReports, report => report.reportDate);
   const deliveriesByDate = groupBy(deliveryResults, result => bogotaDate(result.at));
   const editsByDate = groupBy(saleEdits, edit => bogotaDate(edit.editedAt));
+  // Un abono viaja en la jornada de su fiado si éste sale ahora (así nunca llega antes que el fiado);
+  // si el fiado ya viajó, en la del día del abono.
+  const creditDay = new Map<string, string>();
+  for (const item of sales) {
+    if (toCreditSale(item.sale, '', stores)) creditDay.set(item.sale.credit!.id, bogotaDate(item.sale.created_at));
+  }
+  const paymentsByDate = groupBy(
+    capabilities.fiados ? allPayments : [],
+    payment => creditDay.get(payment.creditId) ?? bogotaDate(payment.paidAt),
+  );
   const dates = [...new Set([
     ...salesByDate.keys(), ...reportsByDate.keys(), ...departuresByDate.keys(), ...returnsByDate.keys(),
-    ...deliveriesByDate.keys(), ...editsByDate.keys(),
+    ...deliveriesByDate.keys(), ...editsByDate.keys(), ...paymentsByDate.keys(),
   ])].sort();
 
   return dates.map((date): WorkdayExport => {
@@ -225,6 +241,10 @@ export function buildMobileWorkdays(
     const dayEdits = editsByDate.get(date) ?? [];
     // Una edición tampoco es una visita ni una venta: solo ubica el día.
     const editTimes = dayEdits.map(edit => bogotaIso(edit.editedAt));
+    // Máximo del contrato por jornada; el resto queda pendiente para el próximo envío.
+    const dayPayments = (paymentsByDate.get(date) ?? []).slice(0, MAX_CREDIT_PAYMENTS_PER_WORKDAY);
+    // Un abono tampoco es una visita ni una venta: solo ubica el día.
+    const paymentTimes = dayPayments.map(payment => bogotaIso(payment.paidAt));
     const events = [
       ...departures.map(timing => ({ storeId: timing.storeId as string | null, at: bogotaIso(timing.arrivedAt) })),
       ...daySales.map(item => ({ storeId: item.sale.store_id ?? null, at: bogotaIso(item.sale.created_at) })),
@@ -292,9 +312,9 @@ export function buildMobileWorkdays(
 
     const completed = workdaySales.filter(sale => sale.status === 'completed');
     // El cierre debe ser posterior a la apertura, incluso con un solo registro.
-    const ends = [...events.map(event => event.at), ...returnTimes, ...deliveryTimes, ...editTimes, ...visits.flatMap(visit => visit.departed_at ?? [])];
+    const ends = [...events.map(event => event.at), ...returnTimes, ...deliveryTimes, ...editTimes, ...paymentTimes, ...visits.flatMap(visit => visit.departed_at ?? [])];
     const closedAt = bogotaIso(new Date(Math.max(...ends.map(end => Date.parse(end))) + 60_000));
-    const openedAt = [...events.map(event => event.at), ...returnTimes, ...deliveryTimes, ...editTimes, ...visits.map(visit => visit.arrived_at)].sort()[0];
+    const openedAt = [...events.map(event => event.at), ...returnTimes, ...deliveryTimes, ...editTimes, ...paymentTimes, ...visits.map(visit => visit.arrived_at)].sort()[0];
 
     return {
       schema_version: 1,
@@ -328,6 +348,7 @@ export function buildMobileWorkdays(
       ...(dayDeliveries.length > 0 ? { deliveryResults: dayDeliveries.map(toExportDelivery) } : {}),
       // Aditivos y opcionales, dentro de lo que se firma: solo aparecen si hay fiados o ediciones.
       ...(creditSales.length > 0 ? { creditSales } : {}),
+      ...(dayPayments.length > 0 ? { creditPayments: dayPayments.map(toExportCreditPayment) } : {}),
       ...(dayEdits.length > 0 ? { saleEdits: dayEdits.map(toExportSaleEdit) } : {}),
     };
   });
