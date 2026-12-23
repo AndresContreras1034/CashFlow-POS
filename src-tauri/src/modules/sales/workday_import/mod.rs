@@ -1379,6 +1379,7 @@ async fn audit_skipped(
 /// misma hora, total, número local y productos. Al restaurar un respaldo y
 /// volver a cerrar, el id y la factura cambian (llevan la hora del cierre),
 /// pero eso no.
+#[allow(clippy::too_many_arguments)]
 async fn received_before(
     tx: &mut Transaction<'_, Postgres>,
     device_id: &str,
