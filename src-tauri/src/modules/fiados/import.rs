@@ -369,62 +369,128 @@ async fn store(
                 continue;
             }
         };
-        let known: Option<i64> = sqlx::query_scalar(
-            "SELECT id FROM fiado_payments WHERE device_id = $1 AND source_payment_id = $2",
-        )
-        .bind(source.device_id)
-        .bind(&payment.id)
-        .fetch_optional(&mut **sp)
-        .await?;
-        if known.is_some() {
-            outcome.payments.duplicates += 1;
-            continue;
+        match apply_payment(sp, source.device_id, source.worker_name, &payment).await? {
+            PaymentVerdict::Stored => outcome.payments.stored += 1,
+            PaymentVerdict::Duplicate => outcome.payments.duplicates += 1,
+            PaymentVerdict::Rejected(reason) => reject(sp, source, outcome, "payment", &key, reason.into(), raw).await?,
         }
-        // El fiado se bloquea mientras se suma lo abonado.
-        let fiado: Option<(i64, i64, String)> = sqlx::query_as(
-            "SELECT id, total, status FROM fiados
-              WHERE device_id = $1 AND source_credit_id = $2 FOR UPDATE",
-        )
-        .bind(source.device_id)
-        .bind(&payment.credit_id)
-        .fetch_optional(&mut **sp)
-        .await?;
-        let Some((fiado_id, total, status)) = fiado else {
-            reject(sp, source, outcome, "payment", &key, "El fiado del abono no se ha recibido".into(), raw).await?;
-            continue;
-        };
-        if status != "active" {
-            reject(sp, source, outcome, "payment", &key, "El fiado está anulado en el PC".into(), raw).await?;
-            continue;
+    }
+    retry_pending_payments(sp, source, outcome).await?;
+    Ok(())
+}
+
+/// Motivo con que se guarda un abono cuyo fiado aún no llegó (jornadas que llegan en desorden, p. ej. los lotes
+/// de un día grande): ese motivo, y solo ese, hace que el abono se reintente cuando llegue el fiado.
+const FIADO_NOT_RECEIVED: &str = "El fiado del abono no se ha recibido";
+
+enum PaymentVerdict {
+    Stored,
+    Duplicate,
+    Rejected(&'static str),
+}
+
+/// Aplica un abono válido a su fiado (bloqueándolo mientras suma lo abonado). Idempotente por `(device_id, id)`.
+async fn apply_payment(
+    sp: &mut Transaction<'_, Postgres>,
+    device_id: &str,
+    worker_name: &str,
+    payment: &ValidPayment,
+) -> Result<PaymentVerdict, sqlx::Error> {
+    let known: Option<i64> = sqlx::query_scalar(
+        "SELECT id FROM fiado_payments WHERE device_id = $1 AND source_payment_id = $2",
+    )
+    .bind(device_id)
+    .bind(&payment.id)
+    .fetch_optional(&mut **sp)
+    .await?;
+    if known.is_some() {
+        return Ok(PaymentVerdict::Duplicate);
+    }
+    // El fiado se bloquea mientras se suma lo abonado.
+    let fiado: Option<(i64, i64, String)> = sqlx::query_as(
+        "SELECT id, total, status FROM fiados
+          WHERE device_id = $1 AND source_credit_id = $2 FOR UPDATE",
+    )
+    .bind(device_id)
+    .bind(&payment.credit_id)
+    .fetch_optional(&mut **sp)
+    .await?;
+    let Some((fiado_id, total, status)) = fiado else {
+        return Ok(PaymentVerdict::Rejected(FIADO_NOT_RECEIVED));
+    };
+    if status != "active" {
+        return Ok(PaymentVerdict::Rejected("El fiado está anulado en el PC"));
+    }
+    let paid: i64 = sqlx::query_scalar(
+        "SELECT COALESCE(SUM(amount), 0)::bigint FROM fiado_payments
+          WHERE fiado_id = $1 AND status = 'active'",
+    )
+    .bind(fiado_id)
+    .fetch_one(&mut **sp)
+    .await?;
+    if payment.amount > total - paid {
+        return Ok(PaymentVerdict::Rejected("El abono supera el saldo del fiado"));
+    }
+    sqlx::query(
+        "INSERT INTO fiado_payments
+             (fiado_id, origin, device_id, source_payment_id, amount, method, paid_at,
+              received_by, note, created_by)
+         VALUES ($1, 'movil', $2, $3, $4, $5, $6, $7, $8, $7)",
+    )
+    .bind(fiado_id)
+    .bind(device_id)
+    .bind(&payment.id)
+    .bind(payment.amount)
+    .bind(&payment.method)
+    .bind(payment.paid_at)
+    .bind(worker_name)
+    .bind(&payment.note)
+    .execute(&mut **sp)
+    .await?;
+    Ok(PaymentVerdict::Stored)
+}
+
+/// Un abono que llegó ANTES que su fiado (otro lote o jornada del mismo celular que aún no se recibía) quedó guardado
+/// como rechazo «fiado no recibido». Al llegar más fiados de ese celular se reintenta: si ya está, el abono se aplica
+/// y su rechazo se borra; si no, sigue pendiente. Nunca se pierde un abono por el orden de llegada.
+async fn retry_pending_payments(
+    sp: &mut Transaction<'_, Postgres>,
+    source: &Source<'_>,
+    outcome: &mut CreditOutcome,
+) -> Result<(), sqlx::Error> {
+    let pending: Vec<(i64, String, Option<String>, Option<Value>)> = sqlx::query_as(
+        "SELECT id, item_id, worker_name, raw FROM fiado_import_rejections
+          WHERE device_id = $1 AND kind = 'payment' AND reason = $2 ORDER BY id",
+    )
+    .bind(source.device_id)
+    .bind(FIADO_NOT_RECEIVED)
+    .fetch_all(&mut **sp)
+    .await?;
+    for (id, item_id, worker_name, raw) in pending {
+        let Some(Ok(payment)) = raw.as_ref().map(validate_payment) else { continue };
+        let worker_name = worker_name.as_deref().unwrap_or(source.worker_name);
+        match apply_payment(sp, source.device_id, worker_name, &payment).await? {
+            PaymentVerdict::Rejected(reason) if reason == FIADO_NOT_RECEIVED => continue,
+            PaymentVerdict::Rejected(reason) => {
+                // Su fiado ya llegó pero no admite el abono: deja de reintentarse y queda con el motivo nuevo.
+                sqlx::query("UPDATE fiado_import_rejections SET reason = $2 WHERE id = $1")
+                    .bind(id)
+                    .bind(reason)
+                    .execute(&mut **sp)
+                    .await?;
+            }
+            verdict => {
+                if matches!(verdict, PaymentVerdict::Stored) {
+                    outcome.payments.stored += 1;
+                    outcome.warnings.push((
+                        "payment".into(),
+                        item_id,
+                        "abono pendiente aplicado al llegar su fiado".into(),
+                    ));
+                }
+                sqlx::query("DELETE FROM fiado_import_rejections WHERE id = $1").bind(id).execute(&mut **sp).await?;
+            }
         }
-        let paid: i64 = sqlx::query_scalar(
-            "SELECT COALESCE(SUM(amount), 0)::bigint FROM fiado_payments
-              WHERE fiado_id = $1 AND status = 'active'",
-        )
-        .bind(fiado_id)
-        .fetch_one(&mut **sp)
-        .await?;
-        if payment.amount > total - paid {
-            reject(sp, source, outcome, "payment", &key, "El abono supera el saldo del fiado".into(), raw).await?;
-            continue;
-        }
-        sqlx::query(
-            "INSERT INTO fiado_payments
-                 (fiado_id, origin, device_id, source_payment_id, amount, method, paid_at,
-                  received_by, note, created_by)
-             VALUES ($1, 'movil', $2, $3, $4, $5, $6, $7, $8, $7)",
-        )
-        .bind(fiado_id)
-        .bind(source.device_id)
-        .bind(&payment.id)
-        .bind(payment.amount)
-        .bind(&payment.method)
-        .bind(payment.paid_at)
-        .bind(source.worker_name)
-        .bind(&payment.note)
-        .execute(&mut **sp)
-        .await?;
-        outcome.payments.stored += 1;
     }
     Ok(())
 }

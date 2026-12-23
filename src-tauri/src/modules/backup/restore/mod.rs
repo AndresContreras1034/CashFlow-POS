@@ -349,6 +349,29 @@ async fn carry_over_license(pool: &PgPool, db: &mut PgConnection) -> Result<bool
     }
 }
 
+/// H-08: el `snapshot_seq` del inventario publicado nunca baja. Un respaldo trae el valor que tenía
+/// al guardarse (menor que el ya publicado): se conserva el MAYOR entre el de este equipo y el restaurado,
+/// o el celular ignoraría los inventarios del PC hasta superar el valor viejo publicado.
+async fn carry_over_snapshot_seq(pool: &PgPool, db: &mut PgConnection) -> Result<(), String> {
+    let live: Option<i64> = sqlx::query_scalar("SELECT snapshot_seq FROM drive_sync_settings WHERE id = 1")
+        .fetch_optional(pool)
+        .await
+        .map_err(|error| format!("No se pudo leer la marca del inventario de este equipo: {error}"))?;
+    if let Some(live) = live {
+        raise_snapshot_seq(db, live).await?;
+    }
+    Ok(())
+}
+
+async fn raise_snapshot_seq(db: &mut PgConnection, floor: i64) -> Result<(), String> {
+    sqlx::query("UPDATE drive_sync_settings SET snapshot_seq = GREATEST(snapshot_seq, $1) WHERE id = 1")
+        .bind(floor)
+        .execute(&mut *db)
+        .await
+        .map_err(|error| format!("No se pudo conservar la marca del inventario: {error}"))?;
+    Ok(())
+}
+
 async fn adjust_restored_settings(connection: &mut PgConnection) -> Result<Adjusted, String> {
     let row: Option<(Option<String>, Option<String>, bool, bool)> = sqlx::query_as(
         "SELECT local_dir, pg_bin_dir, encrypt_enabled, smtp_enabled
@@ -604,6 +627,7 @@ async fn build_and_swap(
 
     let mut connection = open(&conn, &fresh).await?;
     let different_machine = carry_over_license(&pool, &mut connection).await?;
+    carry_over_snapshot_seq(&pool, &mut connection).await?;
     let mut adjusted = adjust_restored_settings(&mut connection).await?;
     adjusted.different_machine = different_machine;
     if let Some(warning) = pre_restore_warning {
@@ -965,6 +989,23 @@ mod tests {
             .any(|warning| warning.contains("cashflow_restore_test_verify_abcdef01")));
         drop_scratch(&pool, &recent).await.unwrap();
         drop_scratch(&pool, &legacy_unmarked).await.unwrap();
+    }
+
+    #[sqlx::test(migrations = "./migrations")]
+    async fn restoring_never_lowers_the_published_snapshot_seq(pool: PgPool) {
+        // H-08: la base "restaurada" (esta) trae seq 100; este equipo ya publicó 500 -> queda 500.
+        sqlx::query("UPDATE drive_sync_settings SET snapshot_seq = 100 WHERE id = 1").execute(&pool).await.unwrap();
+        let mut db = PgConnection::connect_with(&pool.connect_options()).await.unwrap();
+        raise_snapshot_seq(&mut db, 500).await.unwrap();
+        let seq: i64 = sqlx::query_scalar("SELECT snapshot_seq FROM drive_sync_settings WHERE id = 1").fetch_one(&pool).await.unwrap();
+        assert_eq!(seq, 500);
+        // Si lo restaurado ya era mayor, no se toca; y el siguiente publicado supera ambos.
+        raise_snapshot_seq(&mut db, 300).await.unwrap();
+        let seq: i64 = sqlx::query_scalar("SELECT snapshot_seq FROM drive_sync_settings WHERE id = 1").fetch_one(&pool).await.unwrap();
+        assert_eq!(seq, 500);
+        let next = crate::modules::drive_sync::publish::next_snapshot_seq(&pool).await.unwrap();
+        assert!(next > 500);
+        db.close().await.unwrap();
     }
 
     #[sqlx::test(migrations = "./migrations")]

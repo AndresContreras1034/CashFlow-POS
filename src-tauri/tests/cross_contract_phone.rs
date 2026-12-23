@@ -705,13 +705,10 @@ async fn an_excessive_quantity_rejects_only_that_report_line(pool: PgPool) {
     assert_eq!(items, 1, "solo la línea buena quedó");
 }
 
-/// El archivo 12 del celular declara la tienda `TDA:12` para la venta 7, que fue de `TDA:13` (dato de la
-/// fixture). Con los clientes ya creados en el PC esa diferencia sí se nota: se corrige la tienda para probar solo D-06.
+/// El archivo 12 del celular: informe sobre la venta 7 (tienda `TDA:13`) ya editada en el celular. (Antes declaraba
+/// `TDA:12` por un descuido del generador; M6 lo corrigió: ya no hace falta enmendar la tienda aquí.)
 async fn import_edited_sale_report(pool: &PgPool) -> WorkdaySalesImportReport {
-    let file = mutated("12-devolucion-venta-editada", |payload| {
-        payload["returnReports"][0]["storeId"] = json!("TDA:13");
-    });
-    import_workday_sales(pool, file).await.unwrap()
+    import(pool, "12-devolucion-venta-editada").await
 }
 
 async fn report_link(pool: &PgPool) -> (String, Option<i32>) {
