@@ -47,9 +47,13 @@ export function RepeatLastOrderView({ sale, disabled, onRepeat, report }: {
  * Cabecera de la venta: carga al carrito las líneas de la última venta de ESTE negocio.
  * Solo se ofrece con el carrito vacío (no mezcla ni pisa un pedido a medias).
  */
-export function RepeatLastOrder({ storeId, catalog, cartEmpty, refreshKey, onApply }: {
+export function RepeatLastOrder({ storeId, catalog, cartEmpty, refreshKey, onApply, fractionalOn = false, decimals = 0 }: {
   storeId: string; catalog: readonly VariantWithProduct[]; cartEmpty: boolean; refreshKey: unknown;
   onApply: (lines: CartLine[]) => void;
+  /** El PC declara `fractionalSales`: las cantidades fraccionarias de «Caja» también se repiten. */
+  fractionalOn?: boolean;
+  /** Decimales de la moneda del PC para el importe de las líneas fraccionarias. */
+  decimals?: number;
 }) {
   const [last, setLast] = useState<SaleDetail | null>(null);
   const [report, setReport] = useState<string[]>([]);
@@ -74,7 +78,7 @@ export function RepeatLastOrder({ storeId, catalog, cartEmpty, refreshKey, onApp
       disabled={!cartEmpty || catalog.length === 0}
       report={report}
       onRepeat={() => {
-        const result = buildRepeatLines(last, catalog);
+        const result = buildRepeatLines(last, catalog, { fractionalOn, decimals });
         setReport(result.notes);
         if (result.lines.length > 0) onApply(result.lines);
         return result;

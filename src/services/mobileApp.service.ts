@@ -60,14 +60,16 @@ export async function warmUp(): Promise<void> {
 }
 
 /** Una venta nueva siempre está pendiente: basta restar sus cantidades, sin volver a leer SQLite. */
-function applySaleToCache(items: { variant_id: number; quantity: number }[]): void {
+function applySaleToCache(items: { variant_id: number; quantity: number; qty_milli?: number }[]): void {
   const current = productsCache;
   if (!current) return;
-  const sold = new Map<number, number>();
-  for (const item of items) sold.set(item.variant_id, (sold.get(item.variant_id) ?? 0) + item.quantity);
+  const sold = new Map<number, number>(); // milésimas
+  for (const item of items) sold.set(item.variant_id, (sold.get(item.variant_id) ?? 0) + (item.qty_milli ?? item.quantity * 1000));
   productsCache = current.then(list => list.map(product => {
-    const quantity = sold.get(product.id);
-    return quantity ? { ...product, stock: product.stock - quantity } : product;
+    const milli = sold.get(product.id);
+    if (!milli) return product;
+    const stockMilli = product.stock_milli - milli;
+    return { ...product, stock: Math.floor(stockMilli / 1000), stock_milli: stockMilli };
   }));
 }
 
@@ -89,6 +91,8 @@ const toVariant = (product: MobileProduct): VariantWithProduct => ({
   price: product.price,
   cost: 0,
   stock: product.stock,
+  stock_milli: product.stock_milli,
+  fractional: product.fractional,
   stock_min: LOW_STOCK,
   allow_negative: false,
   is_active: true,
@@ -414,6 +418,11 @@ export const CAPABILITIES_CHANGED = 'cashflow:capabilities';
 /** Lo que el PC declaró entender; sin noticias = todo apagado. */
 export async function getCapabilities(): Promise<PcCapabilities> {
   return (await (await db()).getCapabilities()).capabilities;
+}
+
+/** Decimales de la moneda con que el PC redondea una línea fraccionaria (los del último inventario; 0 = COP). */
+export async function getPcDecimals(): Promise<number> {
+  return (await db()).pcDecimals();
 }
 
 /** Por qué una venta ya enviada no se puede editar todavía (el PC no declara `saleEdits`), o null. */

@@ -4,6 +4,8 @@
  * Contrato de envío: `docs/INFORMES-VENDEDOR.md`.
  */
 import { safeText } from './exportText';
+import { wireQuantity } from './fractionalWire';
+import { QTY_SCALE, formatQty } from './quantity';
 import type {
   ReturnReason, ReturnReportExport, ReturnSaleLink, ReturnValidationStatus,
 } from '../types/workforce';
@@ -92,7 +94,8 @@ export interface ReturnDraft {
   storeName: string;
   reason: ReturnReason | '';
   note: string;
-  items: { productId?: string; name: string; quantity: number }[];
+  /** `quantity_milli` solo en una cantidad fraccionaria (variante «Caja»); `quantity` entonces es el techo. */
+  items: { productId?: string; name: string; quantity: number; quantity_milli?: number }[];
   /** Venta de origen (opcional); sin ella el informe es «Sin venta registrada». */
   kind?: ReturnReportExport['kind'];
   saleLocalId?: number;
@@ -108,8 +111,14 @@ export interface SaleOption {
   saleLocalId: number;
   createdAt: string;
   total: number;
-  lines: { productId: string; name: string; quantity: number }[];
+  lines: { productId: string; name: string; quantity: number; quantity_milli?: number }[];
 }
+
+/** Milésimas de una línea (`quantity_milli` donde lo hay; `quantity × 1000` donde no). */
+const milliOf = (item: { quantity: number; quantity_milli?: number }): number => item.quantity_milli ?? item.quantity * QTY_SCALE;
+
+/** Tope por producto: `max` en unidades enteras (hacia abajo) y `maxMilli` exacto. */
+export interface ReturnLimit { name: string; max: number; maxMilli?: number }
 
 /**
  * Lo que aún se puede devolver de cada producto de la venta: vendido − lo ya declarado en otros
@@ -117,17 +126,21 @@ export interface SaleOption {
  */
 export function returnableByProduct(
   sale: SaleOption, reports: readonly ReturnReportRecord[], ignoreId?: string,
-): Map<string, { name: string; max: number }> {
-  const result = new Map<string, { name: string; max: number }>();
+): Map<string, ReturnLimit> {
+  const result = new Map<string, ReturnLimit>();
   for (const line of sale.lines) {
     const entry = result.get(line.productId);
-    result.set(line.productId, { name: line.name, max: (entry?.max ?? 0) + line.quantity });
+    const maxMilli = (entry?.maxMilli ?? 0) + milliOf(line);
+    result.set(line.productId, { name: line.name, max: Math.floor(maxMilli / QTY_SCALE), maxMilli });
   }
   for (const report of reports) {
     if (report.id === ignoreId || report.saleLocalId !== sale.saleLocalId || report.validationStatus === 'rejected') continue;
     for (const item of report.items) {
       const entry = item.productId ? result.get(item.productId) : undefined;
-      if (entry) entry.max = Math.max(0, entry.max - item.quantity);
+      if (entry) {
+        entry.maxMilli = Math.max(0, (entry.maxMilli ?? 0) - milliOf(item));
+        entry.max = Math.floor(entry.maxMilli / QTY_SCALE);
+      }
     }
   }
   return result;
@@ -150,7 +163,7 @@ export function newReturnId(): string {
 
 /** Mensaje en español del primer problema del borrador, o null si se puede guardar. */
 export function validateReturnDraft(
-  draft: ReturnDraft, today: string, returnable?: ReadonlyMap<string, { name: string; max: number }>,
+  draft: ReturnDraft, today: string, returnable?: ReadonlyMap<string, ReturnLimit>,
 ): string | null {
   if (!draft.storeName.trim()) return 'Elige la tienda.';
   if (!DATE.test(draft.reportDate)) return 'La fecha no es válida.';
@@ -167,7 +180,12 @@ export function validateReturnDraft(
   if (draft.items.length > MAX_ITEMS) return `Máximo ${MAX_ITEMS} productos por informe.`;
   for (const item of draft.items) {
     if (!item.name.trim()) return 'Un producto no tiene nombre.';
-    if (!Number.isSafeInteger(item.quantity) || item.quantity < 1 || item.quantity > MAX_QUANTITY) {
+    if (item.quantity_milli !== undefined) {
+      // Cantidad fraccionaria: entera en milésimas, de 0,001 hasta el tope del PC.
+      if (!Number.isSafeInteger(item.quantity_milli) || item.quantity_milli < 1 || item.quantity_milli > MAX_QUANTITY * QTY_SCALE) {
+        return `La cantidad de «${item.name}» no es válida (de 0,001 a ${MAX_QUANTITY.toLocaleString('es-CO')}).`;
+      }
+    } else if (!Number.isSafeInteger(item.quantity) || item.quantity < 1 || item.quantity > MAX_QUANTITY) {
       return `La cantidad de «${item.name}» debe ser un número entero mayor que cero.`;
     }
   }
@@ -176,12 +194,13 @@ export function validateReturnDraft(
     for (const item of draft.items) {
       const limit = item.productId ? returnable.get(item.productId) : undefined;
       if (!limit) return `«${item.name}» no está en la venta elegida.`;
-      const total = (asked.get(item.productId!) ?? 0) + item.quantity;
+      const total = (asked.get(item.productId!) ?? 0) + milliOf(item);
       asked.set(item.productId!, total);
-      if (total > limit.max) {
-        return limit.max === 0
+      const maxMilli = limit.maxMilli ?? limit.max * QTY_SCALE;
+      if (total > maxMilli) {
+        return maxMilli === 0
           ? `De «${item.name}» ya no queda nada por devolver de esa venta.`
-          : `De «${item.name}» solo se pueden devolver ${limit.max} de esa venta.`;
+          : `De «${item.name}» solo se pueden devolver ${formatQty(maxMilli)} de esa venta.`;
       }
     }
   }
@@ -194,7 +213,13 @@ export function mergeItems(items: ReturnDraft['items']): ReturnDraft['items'] {
   for (const item of items) {
     const key = item.productId ?? `n:${item.name.trim().toLocaleLowerCase('es')}`;
     const found = merged.get(key);
-    if (found) merged.set(key, { ...found, quantity: found.quantity + item.quantity });
+    if (found) {
+      const { quantity_milli: _drop, ...rest } = found;
+      const milli = milliOf(found) + milliOf(item);
+      merged.set(key, milli % QTY_SCALE === 0
+        ? { ...rest, quantity: milli / QTY_SCALE }
+        : { ...rest, quantity: Math.ceil(milli / QTY_SCALE), quantity_milli: milli });
+    }
     else merged.set(key, { ...item, name: item.name.trim() });
   }
   return [...merged.values()];
@@ -217,7 +242,8 @@ export function toExportReport(record: ReturnReportExport, options: { attributio
     items: record.items.map(item => ({
       ...(item.productId ? { productId: item.productId } : {}),
       name: safeText(item.name),
-      quantity: item.quantity,
+      // Entera: `quantity` como siempre. Fraccionaria: `quantity: 0` y `quantity_milli`.
+      ...wireQuantity({ quantity: item.quantity, qty_milli: item.quantity_milli }),
     })),
     // Atribución a venta: solo si el PC declara `returnAttribution` (se guarda siempre en el celular).
     ...(attribution && Number.isSafeInteger(record.saleLocalId) && record.saleLocalId! >= 1 ? { saleLocalId: record.saleLocalId } : {}),
@@ -246,8 +272,8 @@ export function returnReportText(report: ReturnReportExport, workerName: string)
     `Fecha: ${longDate(report.reportDate)}`,
     `Motivo: ${RETURN_REASON_LABEL[report.reason]}`,
     'Productos:',
-    ...report.items.map(item => `• ${item.quantity} × ${item.name}`),
-    `Total: ${totalUnits(report)} unidad(es)`,
+    ...report.items.map(item => `• ${formatQty(milliOf(item))} × ${item.name}`),
+    `Total: ${formatQty(report.items.reduce((sum, item) => sum + milliOf(item), 0))} unidad(es)`,
   ];
   if (report.note?.trim()) lines.push(`Nota: ${report.note.trim()}`);
   lines.push('Solo es un aviso: no cambia el inventario.');
