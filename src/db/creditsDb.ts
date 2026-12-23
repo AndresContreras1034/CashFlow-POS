@@ -129,9 +129,11 @@ export function createCreditsApi(deps: {
 
   /** Liga los abonos a la jornada que los lleva (idempotente: solo los que siguen sin enviar). */
   async function markPaymentsSent(ids: readonly string[], exportId: string): Promise<void> {
-    for (const id of ids) {
-      await db.execute('UPDATE credit_payments SET sent_export_id = $1 WHERE id = $2 AND sent_export_id IS NULL', [exportId, id]);
-    }
+    if (ids.length === 0) return;
+    await db.execute(
+      'UPDATE credit_payments SET sent_export_id = $1 WHERE id IN (SELECT value FROM json_each($2)) AND sent_export_id IS NULL',
+      [exportId, JSON.stringify(ids)],
+    );
   }
 
   return { listCredits, listCreditPayments, registerCreditPayment, exportablePayments, markPaymentsSent };
