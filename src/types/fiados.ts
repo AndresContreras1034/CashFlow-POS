@@ -48,6 +48,14 @@ export interface FiadoFilter {
   customer_id?: number;
 }
 
+/** Totales sobre TODOS los fiados con saldo (la lista se corta en 2.000, estos no). Importes en centésimas. */
+export interface FiadoTotals {
+  balance: number;
+  overdue_balance: number;
+  overdue_count: number;
+  open_count: number;
+}
+
 export interface FiadoList {
   data: FiadoRow[];
   workers: { id: string; name: string }[];

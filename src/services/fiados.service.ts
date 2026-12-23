@@ -5,13 +5,18 @@ import type {
   FiadoFilter,
   FiadoList,
   FiadoPaymentInput,
+  FiadoTotals,
   RejectedFiadoImport,
 } from '../types/fiados';
 
 export const listFiados = (filter: FiadoFilter): Promise<FiadoList> =>
   invoke('list_fiados', { filter });
 
-export const getFiado = (id: number, today: string): Promise<FiadoDetail> =>
+/** «Me deben» y «Vencido» de todos los fiados, sumados en la base. */
+export const getFiadoTotals = (today: string): Promise<FiadoTotals> =>
+  invoke('get_fiado_totals', { today });
+
+export const getFiado =(id: number, today: string): Promise<FiadoDetail> =>
   invoke('get_fiado', { id, today });
 
 export const createFiado = (dto: CreateFiadoInput, today: string): Promise<number> =>
