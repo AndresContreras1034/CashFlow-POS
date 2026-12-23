@@ -1,0 +1,33 @@
+.fiados-aging { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
+.fiados-aging-cell {
+  background: var(--bg-surface); border: 1px solid var(--border); border-radius: var(--radius);
+  padding: 8px 10px; display: flex; flex-direction: column; gap: 2px; font-size: 12px;
+  color: var(--text-muted);
+}
+.fiados-aging-cell strong { color: var(--text-primary); font-size: 14px; }
+.fiados-aging-cell--old strong { color: var(--danger); }
+.fiados-toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; }
+.fiados-toolbar .form-field { min-width: 150px; flex: 1 1 150px; }
+.fiados-tabs { display: flex; gap: 6px; }
+.fiados-tab {
+  border: 1px solid var(--border); background: var(--bg-surface); color: var(--text-secondary);
+  border-radius: var(--radius); padding: 6px 12px; font: inherit; cursor: pointer;
+}
+.fiados-tab[aria-pressed='true'] { border-color: var(--accent); color: var(--text-primary); font-weight: 600; }
+.fiados-badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 600; }
+.fiados-badge--open { background: var(--bg-hover); color: var(--text-secondary); }
+.fiados-badge--overdue { background: var(--danger-dim); color: var(--danger); }
+.fiados-badge--paid { background: var(--bg-hover); color: var(--accent); }
+.fiados-badge--voided { background: var(--bg-hover); color: var(--text-muted); text-decoration: line-through; }
+.fiados-row { cursor: pointer; }
+.fiados-row:hover { background: var(--bg-hover); }
+.fiados-detail { display: flex; flex-direction: column; gap: 12px; }
+.fiados-detail-head { display: flex; flex-wrap: wrap; gap: 16px; }
+.fiados-detail-head div { display: flex; flex-direction: column; font-size: 12px; color: var(--text-muted); }
+.fiados-detail-head strong { font-size: 16px; color: var(--text-primary); }
+.fiados-pay-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px; align-items: end; }
+.fiados-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.fiados-voided-pay { text-decoration: line-through; color: var(--text-muted); }
+@container app-content (max-width: 640px) {
+  .fiados-aging { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

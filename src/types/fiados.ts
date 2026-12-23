@@ -1,0 +1,81 @@
+export type FiadoStatus = 'open' | 'overdue' | 'paid' | 'voided';
+
+export interface FiadoRow {
+  id: number;
+  origin: 'pc' | 'movil';
+  customer_id: number | null;
+  customer_name: string | null;
+  customer_address: string | null;
+  store_name: string;
+  worker_id: string | null;
+  worker_name: string | null;
+  credit_date: string;
+  due_date: string | null;
+  total: number;
+  paid: number;
+  balance: number;
+  last_payment_at: string | null;
+  payments_count: number;
+  status: FiadoStatus;
+  days_old: number;
+  days_overdue: number;
+  note: string | null;
+}
+
+export interface FiadoPayment {
+  id: number;
+  fiado_id: number;
+  origin: 'pc' | 'movil';
+  amount: number;
+  method: 'cash' | 'transfer' | 'card';
+  paid_at: string;
+  received_by: string | null;
+  note: string | null;
+  status: 'active' | 'voided';
+  voided_at: string | null;
+  void_reason: string | null;
+  created_by: string;
+}
+
+export type FiadoDetail = FiadoRow & { payments: FiadoPayment[]; void_reason: string | null };
+
+export interface FiadoFilter {
+  today: string;
+  /** `pending` = con saldo (abiertos y vencidos). */
+  status?: 'pending' | FiadoStatus;
+  search?: string;
+  worker_id?: string;
+  customer_id?: number;
+}
+
+export interface FiadoList {
+  data: FiadoRow[];
+  workers: { id: string; name: string }[];
+  truncated: boolean;
+}
+
+export interface CreateFiadoInput {
+  customer_id: number;
+  amount: number;
+  credit_date: string;
+  due_date?: string;
+  worker_id?: string;
+  note?: string;
+  performed_by?: string;
+}
+
+export interface FiadoPaymentInput {
+  amount: number;
+  method: 'cash' | 'transfer' | 'card';
+  note?: string;
+  performed_by?: string;
+}
+
+export interface RejectedFiadoImport {
+  id: number;
+  kind: string;
+  item_id: string;
+  worker_name: string | null;
+  reason: string;
+  received_at: string;
+}

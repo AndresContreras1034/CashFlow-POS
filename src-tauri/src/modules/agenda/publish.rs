@@ -9,7 +9,9 @@ use std::collections::HashMap;
 use chrono::{Duration, NaiveDate, NaiveDateTime, Utc};
 use sqlx::PgPool;
 
-use super::plan::{build_file, render, DeliveryEntry, TemplateEntry};
+use super::plan::{
+    build_file, render, DeliveryEntry, ReturnValidation, ReturnValidationItem, TemplateEntry,
+};
 use super::service::{driver_deliveries, publishable_template, to_delivery_entry};
 use crate::errors::app_error::AppError;
 use crate::modules::drive_sync::publish::{Output, DIR_CONFIGURACION};
@@ -25,8 +27,21 @@ pub fn agenda_output(
     deliveries: &[DeliveryEntry],
     now: chrono::DateTime<Utc>,
 ) -> Option<Output> {
+    agenda_output_with(worker_id, role, template, deliveries, Vec::new(), now)
+}
+
+/// Igual que [`agenda_output`], con las decisiones sobre sus devoluciones (`returnValidations`).
+pub fn agenda_output_with(
+    worker_id: &str,
+    role: &'static str,
+    template: &[TemplateEntry],
+    deliveries: &[DeliveryEntry],
+    validations: Vec<ReturnValidation>,
+    now: chrono::DateTime<Utc>,
+) -> Option<Output> {
     let folder = sanitize_vendor_id(&vendor_folder(worker_id))?;
-    let file = build_file(worker_id, role, now, template, deliveries);
+    let mut file = build_file(worker_id, role, now, template, deliveries);
+    file.return_validations = validations;
     let (bytes, hash) = render(&file);
     let dir = format!("{DIR_CONFIGURACION}/{folder}");
     Some(Output {
@@ -67,13 +82,73 @@ pub async fn outputs(pool: &PgPool, now: NaiveDateTime) -> Result<Vec<Output>, A
                 .collect();
         }
         let own = templates.remove(&worker_id).unwrap_or_default();
-        out.extend(agenda_output(
+        let validations = return_validations(pool, &worker_id, stamp).await?;
+        out.extend(agenda_output_with(
             &worker_id,
             if driver.is_some() { "deliverer" } else { "seller" },
             &own,
             &deliveries,
+            validations,
             stamp,
         ));
+    }
+    Ok(out)
+}
+
+/// Cuántos días y cuántas decisiones se publican: el archivo no crece sin límite
+/// (el celular ya recibió las anteriores).
+const VALIDATION_DAYS: i64 = 60;
+const MAX_VALIDATIONS: i64 = 200;
+
+/// Decisiones recientes del administrador sobre los informes de este trabajador.
+pub async fn return_validations(
+    pool: &PgPool,
+    worker_id: &str,
+    now: chrono::DateTime<Utc>,
+) -> Result<Vec<ReturnValidation>, AppError> {
+    let reports: Vec<(i64, String, String, Option<String>, chrono::DateTime<Utc>)> = sqlx::query_as(
+        "SELECT id, report_id::text, validation_status, validation_note, validated_at
+           FROM seller_return_reports
+          WHERE worker_id = $1 AND validation_status IN ('accepted', 'rejected', 'adjusted')
+            AND validated_at >= $2
+          ORDER BY validated_at DESC, id DESC LIMIT $3",
+    )
+    .bind(worker_id)
+    .bind(now - Duration::days(VALIDATION_DAYS))
+    .bind(MAX_VALIDATIONS)
+    .fetch_all(pool)
+    .await?;
+    let mut out = Vec::with_capacity(reports.len());
+    for (pk, report_id, status, note, at) in reports {
+        let lines: Vec<(Option<String>, String, i32, i32)> = sqlx::query_as(
+            "SELECT product_id, name, quantity, COALESCE(accepted_qty, 0)
+               FROM seller_return_report_items WHERE report_pk = $1 ORDER BY id",
+        )
+        .bind(pk)
+        .fetch_all(pool)
+        .await?;
+        let accepted: i64 = lines.iter().map(|l| i64::from(l.3)).sum();
+        let items = if status == "adjusted" {
+            lines
+                .into_iter()
+                .map(|(product_id, name, quantity, accepted_qty)| ReturnValidationItem {
+                    product_id,
+                    name,
+                    quantity,
+                    accepted_qty,
+                })
+                .collect()
+        } else {
+            Vec::new()
+        };
+        out.push(ReturnValidation {
+            report_id,
+            status,
+            accepted_qty: Some(accepted),
+            note,
+            at: at.to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
+            items,
+        });
     }
     Ok(out)
 }

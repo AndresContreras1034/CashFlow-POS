@@ -245,7 +245,7 @@ export const Debts: React.FC = () => {
       <header className="debts-header">
         <div>
           <h1 className="debts-title">Deudas</h1>
-          <p className="debts-subtitle">Cuentas por pagar del negocio</p>
+          <p className="debts-subtitle">Lo que el negocio debe: proveedores, compras y otras obligaciones. Lo que deben los clientes está en Fiados.</p>
         </div>
         <button
           type="button"

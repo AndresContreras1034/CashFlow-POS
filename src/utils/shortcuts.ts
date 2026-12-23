@@ -4,6 +4,7 @@ export const NAVIGATION_SHORTCUTS = [
   { path: '/returns', label: 'Devoluciones' },
   { path: '/customers', label: 'Clientes' },
   { path: '/debts', label: 'Deudas' },
+  { path: '/fiados', label: 'Fiados' },
   { path: '/suppliers', label: 'Proveedores' },
   { path: '/workers', label: 'Trabajadores' },
   { path: '/deliveries', label: 'Entregas' },
