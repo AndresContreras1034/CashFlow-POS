@@ -3,7 +3,7 @@ use sqlx::{PgConnection, PgPool};
 
 use super::calc::{self, CalcError, PriceRule, MAX_UNITS, MIN_UNITS};
 use super::dto::PresentationInput;
-use super::models::{Presentation, PresentationPreview, PriceChange};
+use super::models::{Presentation, PresentationPreview, PresentationSummary, PriceChange};
 use super::repository as repo;
 use crate::errors::app_error::AppError;
 use crate::modules::audit::{
@@ -12,6 +12,9 @@ use crate::modules::audit::{
     models::{AuditCategory, AuditModule, AuditOutcome},
     repository as audit_repo,
 };
+
+/// Tope de variantes por consulta masiva.
+const MAX_LIST_VARIANTS: usize = 5000;
 
 const KINDS: [&str; 5] = ["caja", "media", "cuarto", "paquete", "otro"];
 
@@ -162,6 +165,23 @@ pub async fn list(pool: &PgPool, variant_id: i32) -> Result<Vec<Presentation>, A
     Ok(repo::list(&mut conn, variant_id).await?)
 }
 
+/// Presentaciones activas de varias variantes en una sola consulta.
+pub async fn list_for_variants(
+    pool: &PgPool,
+    variant_ids: Vec<i32>,
+) -> Result<Vec<PresentationSummary>, AppError> {
+    if variant_ids.is_empty() {
+        return Ok(Vec::new());
+    }
+    if variant_ids.len() > MAX_LIST_VARIANTS {
+        return Err(AppError::validation(
+            "Demasiadas variantes en una sola consulta",
+        ));
+    }
+    let mut conn = pool.acquire().await?;
+    Ok(repo::list_for_variants(&mut conn, &variant_ids).await?)
+}
+
 pub async fn preview(
     pool: &PgPool,
     input: PresentationInput,
@@ -223,10 +243,24 @@ pub async fn save(pool: &PgPool, input: PresentationInput) -> Result<Presentatio
     // Serializa los cambios de una misma variante.
     repo::lock_variant(&mut tx, input.variant_id).await?;
     let resolved = resolve(&mut tx, &input).await?;
+    // «Se vende así» necesita un código para el celular: el escrito, el que ya tenía
+    // o uno automático `PR{id}` que se asigna justo después de guardar.
+    let mut barcode = resolved.barcode.clone();
     let saved = match input.id {
-        None => repo::insert(&mut tx, &input, &resolved.name, &resolved.barcode, resolved.price, actor.as_deref())
+        None => {
+            let needs_code = input.for_sale && barcode.is_none();
+            repo::insert(
+                &mut tx,
+                &input,
+                &resolved.name,
+                &barcode,
+                resolved.price,
+                actor.as_deref(),
+                input.for_sale && !needs_code,
+            )
             .await
-            .map_err(db_conflict)?,
+            .map_err(db_conflict)?
+        }
         Some(id) => {
             let current = repo::get(&mut tx, id)
                 .await?
@@ -246,10 +280,37 @@ pub async fn save(pool: &PgPool, input: PresentationInput) -> Result<Presentatio
                      cambiar sus unidades ni su tipo. Crea una presentación nueva y desactiva esta",
                 ));
             }
-            repo::update(&mut tx, id, &input, &resolved.name, &resolved.barcode, resolved.price)
-                .await
-                .map_err(db_conflict)?
+            // Un código que ya existe no se pierde por no reescribirlo.
+            if barcode.is_none() {
+                barcode = current.barcode.clone();
+            }
+            let needs_code = input.for_sale && barcode.is_none();
+            repo::update(
+                &mut tx,
+                id,
+                &input,
+                &resolved.name,
+                &barcode,
+                resolved.price,
+                input.for_sale && !needs_code,
+            )
+            .await
+            .map_err(db_conflict)?
         }
+    };
+    let saved = if input.for_sale && saved.barcode.is_none() {
+        let code = format!("PR{}", saved.id);
+        if repo::barcode_taken_by_variant(&mut tx, &code).await? {
+            return Err(AppError::validation(
+                "El código automático de la presentación ya lo usa un producto: \
+                 escribe un código propio",
+            ));
+        }
+        repo::enable_sale_with_code(&mut tx, saved.id, &code)
+            .await
+            .map_err(db_conflict)?
+    } else {
+        saved
     };
     audit(
         &mut tx,
@@ -266,6 +327,9 @@ pub async fn save(pool: &PgPool, input: PresentationInput) -> Result<Presentatio
             "price": saved.price,
             "price_rule": saved.price_rule,
             "adjust_bps": saved.adjust_bps,
+            "for_purchase": saved.for_purchase,
+            "for_sale": saved.for_sale,
+            "barcode": saved.barcode,
         }),
     )
     .await?;
