@@ -138,7 +138,7 @@ describe('CSV del cierre semanal', () => {
     const text = weeklyCsv(close, 'Todo el equipo', 0);
     expect(text.startsWith('\uFEFF')).toBe(true);
     const lines = text.slice(1).split('\r\n');
-    expect(lines[0]).toBe('Fecha;Día;Ventas (cant.);Total ventas;Visitas;Tiendas visitadas;Tiendas con compra;Ausencias;Jornadas pendientes;Jornadas sin importar;Estado');
+    expect(lines[0]).toBe('Fecha;Día;Ventas (cant.);Total ventas;Cobrado;Fiado;Visitas;Tiendas visitadas;Tiendas con compra;Ausencias;Jornadas pendientes;Jornadas sin importar;Estado');
     const total = lines.find(line => line.startsWith('Total semana'))!;
     expect(total.split(';')[3]).toBe(String(Math.round(close.current.totals.total / 100)));
     expect(lines.filter(line => /^\d{4}-\d{2}-\d{2};/.test(line))).toHaveLength(7);
@@ -171,4 +171,49 @@ describe('PDF del cierre semanal', () => {
     expect(page).toContain('CIFRA PARCIAL');
     expect(new Uint8Array(pdf.output('arraybuffer')).length).toBeGreaterThan(1000);
   }, 30_000);
+});
+
+describe('fiado en el cierre semanal (Vendido = Cobrado + Fiado)', () => {
+  /** Las jornadas con un fiado de 10.000 centésimas (100 pesos exactos) sobre la primera venta completada de cada una. */
+  const withCredit = () => SEED_HISTORY.map(item => {
+    const sale = item.sales.find(candidate => candidate.status === 'completed');
+    return sale ? { ...item, creditSales: [{ id: `c-${item.shift.id}`, saleId: sale.id, storeName: 'Tienda', date: workdayDate(item), amount: 10_000 }] } : item;
+  });
+
+  it('suma el fiado por día, por vendedor y en el total de la semana', () => {
+    const close = buildWeeklyClose(input({ workdays: board(withCredit()) }));
+    const days = close.current.days.reduce((sum, day) => sum + day.credit, 0);
+    const workers = close.current.workers.reduce((sum, worker) => sum + worker.credit, 0);
+    expect(close.current.totals.credit).toBeGreaterThan(0);
+    expect(close.current.totals.credit).toBe(days);
+    expect(close.current.totals.credit).toBe(workers);
+    // Cada jornada con venta completada aporta exactamente un fiado de 10.000.
+    expect(close.current.totals.credit % 10_000).toBe(0);
+  });
+
+  it('el fiado de una venta anulada no cuenta', () => {
+    const items = SEED_HISTORY.map(item => {
+      const sale = item.sales[0];
+      return sale ? {
+        ...item,
+        sales: item.sales.map((candidate, index) => index === 0 ? { ...candidate, status: 'cancelled' as const } : candidate),
+        creditSales: [{ id: `c-${item.shift.id}`, saleId: sale.id, storeName: 'Tienda', date: workdayDate(item), amount: 999 }],
+      } : item;
+    });
+    expect(buildWeeklyClose(input({ workdays: board(items) })).current.totals.credit).toBe(0);
+  });
+
+  it('sin fiados el total es cero y el CSV trae Cobrado = Total y Fiado = 0', () => {
+    const close = buildWeeklyClose(input());
+    expect(close.current.totals.credit).toBe(0);
+    const total = weeklyCsv(close, 'Todo el equipo', 0).split('\r\n').find(line => line.startsWith('Total semana'))!.split(';');
+    expect(total[4]).toBe(total[3]);
+    expect(total[5]).toBe('0');
+  });
+
+  it('en el CSV Cobrado + Fiado suma el Total ventas', () => {
+    const close = buildWeeklyClose(input({ workdays: board(withCredit()) }));
+    const total = weeklyCsv(close, 'Todo el equipo', 0).split('\r\n').find(line => line.startsWith('Total semana'))!.split(';');
+    expect(Number(total[4]) + Number(total[5])).toBe(Number(total[3]));
+  });
 });

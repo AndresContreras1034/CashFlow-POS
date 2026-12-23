@@ -25,6 +25,24 @@ describe('pestaña Cierre semanal', () => {
     expect(html).toContain('Por vendedor');
   });
 
+  it('muestra la caja de la semana por vendedor y avisa del faltante', () => {
+    const cash = [{
+      device_id: 'm1', shift_id: 's1', worker_id: 'w1', worker_name: 'Andrés', workday: '2026-12-08',
+      opening_amount: 0, closing_expected: 940_000, closing_counted: 460_000, difference: -480_000, notes: null,
+    }];
+    const html = renderToString(<WeeklyCloseView close={close('2026-12-07', '2026-12-08')} scopeName="Todo el equipo" cash={cash} />);
+    expect(html).toContain('Caja de la semana');
+    expect(html).toContain('Faltan');
+    expect(html).toContain('1 turno no cuadra');
+    expect(html).toContain('Andrés');
+  });
+
+  it('si no hay caja registrada lo dice, sin inventar que todo cuadra', () => {
+    const html = renderToString(<WeeklyCloseView close={close('2026-12-07', '2026-12-08')} scopeName="Todo el equipo" cash={[]} />);
+    expect(html).toContain('Todavía no llegó ningún cuadre de caja');
+    expect(html).not.toContain('Todo cuadra');
+  });
+
   it('una semana completa y cerrada se marca como final, sin avisos', () => {
     const items = SEED_HISTORY.filter(item => item.shift.opened_at.slice(0, 10) >= '2026-11-30');
     // Sin faltantes: se marcan como ausencias las jornadas que no llegaron.

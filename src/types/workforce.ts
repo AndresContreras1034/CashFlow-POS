@@ -190,6 +190,8 @@ export interface WorkdayStats {
   avgSpeedKmh: number | null;
   salesCount: number;
   salesTotal: number;
+  /** Parte de lo vendido que quedó fiada. Cobrado = salesTotal − creditTotal. */
+  creditTotal: number;
   avgTicket: number;
   salesPerFieldHour: number;
   /** Efectivo/tarjeta/transferencia con método elegido. NO incluye `undeclared`. */
@@ -215,6 +217,7 @@ export interface WorkerRow {
   conversion: number;
   salesCount: number;
   salesTotal: number;
+  creditTotal: number;
   avgTicket: number;
   avgTravelMs: number | null;
   avgVisitMs: number | null;
@@ -236,6 +239,7 @@ export interface ConsolidatedStats {
   conversion: number;
   salesCount: number;
   salesTotal: number;
+  creditTotal: number;
   avgTicket: number;
   byMethod: Record<PaymentMethod, number>;
   /** Cobrado sin método declarado («Pagado (sin método)»), aparte del efectivo. */
