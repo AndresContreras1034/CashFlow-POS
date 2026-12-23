@@ -108,9 +108,9 @@ export const SupplierPayablesTab: React.FC<SupplierPayablesTabProps> = ({ suppli
         <button
           type="button"
           className="suppliers-btn"
-          onClick={() => navigate(`/debts?q=${encodeURIComponent(data.matched_name)}`)}
+          onClick={() => navigate(`/cuentas/pagar?q=${encodeURIComponent(data.matched_name)}`)}
         >
-          Ver en Deudas
+          Ver en Cuentas · Por pagar
         </button>
       </div>
 

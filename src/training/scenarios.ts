@@ -129,7 +129,7 @@ const ALL_SCENARIOS: Challenge[] = [
     id: 'rt-pc-deudas',
     moduleId: 'pc-clientes',
     title: 'Lunes por la mañana',
-    situation: 'Empieza la semana y quieres saber a quién le debes pagar primero.',
+    situation: 'Empieza la semana y quieres saber a quién le debes pagar primero (Cuentas → pestaña «Por pagar · Deudas»).',
     options: [
       best('Tocar la tarjeta «Vencido» para filtrar la lista', 'Lo vencido es lo más urgente: con un clic ves solo eso.'),
       ok('Tocar «Próximo a vencer»', 'Es útil para planear, pero primero conviene lo que ya venció.'),

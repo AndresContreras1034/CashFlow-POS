@@ -14,10 +14,10 @@ const Audit = React.lazy(() =>
   import('../pages/Audit/Audit').then(module => ({ default: module.Audit })),
 );
 const Customers = React.lazy(() => import('../pages/Customers/Customers'));
-const Debts = React.lazy(() =>
-  import('../pages/Debts/Debts').then(module => ({ default: module.Debts })),
+const Cuentas = React.lazy(() => import('../pages/Cuentas/Cuentas'));
+const LegacyCuentasRedirect = React.lazy(() =>
+  import('../pages/Cuentas/Cuentas').then(module => ({ default: module.LegacyCuentasRedirect })),
 );
-const Fiados = React.lazy(() => import('../pages/Fiados/Fiados'));
 const Developer = React.lazy(() =>
   import('../pages/Developer/Developer').then(module => ({ default: module.Developer })),
 );
@@ -70,11 +70,11 @@ export const AppRouter: React.FC = () => (
             {/* Clientes */}
             <Route path="/customers" element={<Customers />} />
 
-            {/* Deudas */}
-            <Route path="/debts" element={<Debts />} />
-
-            {/* Fiados: lo que los clientes le deben al negocio */}
-            <Route path="/fiados" element={<Fiados />} />
+            {/* Cuentas: Por cobrar (Fiados) y Por pagar (Deudas) en una sola página con pestañas */}
+            <Route path="/cuentas/:tab?" element={<Cuentas />} />
+            {/* Rutas antiguas: siguen funcionando y llevan a su pestaña con sus parámetros */}
+            <Route path="/debts" element={<LegacyCuentasRedirect />} />
+            <Route path="/fiados" element={<LegacyCuentasRedirect />} />
 
             {/* Proveedores */}
             <Route path="/suppliers" element={<Suppliers />} />
