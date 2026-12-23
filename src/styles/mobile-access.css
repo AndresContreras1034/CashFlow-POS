@@ -1,0 +1,38 @@
+/* Accesibilidad del vendedor. Las clases las pone utils/accessibility.ts en <html>. */
+
+/* MODO SOL: alto contraste. Fondo claro, textos casi negros, bordes marcados y botones principales más grandes y gruesos. */
+html.mobile-sun, html.mobile-sun[data-theme] {
+  color-scheme: light;
+  --bg-base: #ffffff;
+  --bg-surface: #ffffff;
+  --bg-elevated: #ffffff;
+  --bg-hover: #ececec;
+  --text-primary: #000000;
+  --text-secondary: #1a1a1a;
+  --text-muted: #2e2e2e;
+  --border: #3d3d3d;
+  --border-subtle: #6b6b6b;
+  --tap-min: 48px;
+  --tap-primary: 60px;
+}
+html.mobile-sun body { font-weight: 500; }
+html.mobile-sun :is(input, select, textarea) { border: 2px solid var(--border); }
+html.mobile-sun :is(.worker-portal-card, .sales-history-card) { border: 2px solid var(--border); box-shadow: none; }
+html.mobile-sun :is(.btn-primary, .sales-confirm-btn, .workers-button--primary, .worker-portal-primary, .informes-btn--primary, .sales-where-next) {
+  min-height: var(--tap-primary);
+  border: 3px solid var(--text-primary);
+  font-weight: 800;
+  letter-spacing: 0.01em;
+}
+html.mobile-sun :is(button, a, input, select, textarea):focus-visible { outline: 4px solid #000; outline-offset: 2px; }
+
+/* AHORRO DE BATERÍA: sin animaciones ni sombras costosas. Los giradores de «cargando» se conservan (son el aviso de que la acción sigue). */
+html.mobile-saver *:not(.action-btn__spinner):not(.ui-spinner),
+html.mobile-saver *:not(.action-btn__spinner):not(.ui-spinner)::before,
+html.mobile-saver *:not(.action-btn__spinner):not(.ui-spinner)::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
+}
+html.mobile-saver .ui-skeleton__row { animation: none; }

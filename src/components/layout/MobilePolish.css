@@ -20,7 +20,7 @@
   min-height: 46px;
   border-radius: 12px;
   font-family: var(--font-sans);
-  font-size: 16px;
+  font-size: 1rem;
 }
 
 .mobile-layout button:not(:disabled):active { transform: scale(.98); }
@@ -63,7 +63,7 @@
 
 .mobile-layout :is(.inv-title, .sales-history-page h1, .worker-portal-heading h1) {
   margin-bottom: 2px;
-  font-size: 26px;
+  font-size: 1.625rem;
   letter-spacing: -.035em;
 }
 
@@ -83,9 +83,9 @@
 }
 
 .mobile-layout .worker-portal-pending span { display: grid; gap: 2px; }
-.mobile-layout .worker-portal-pending strong { font-size: 13px; }
-.mobile-layout .worker-portal-pending small { color: var(--text-secondary); font-size: 12px; }
-.mobile-layout .worker-portal-pending b { color: var(--accent); font-size: 12px; white-space: nowrap; }
+.mobile-layout .worker-portal-pending strong { font-size: 0.875rem; }
+.mobile-layout .worker-portal-pending small { color: var(--text-secondary); font-size: 0.875rem; }
+.mobile-layout .worker-portal-pending b { color: var(--accent); font-size: 0.875rem; white-space: nowrap; }
 
 /* ---------- Ventas ---------- */
 
@@ -127,9 +127,9 @@
 
 .mobile-layout .sales-catalog button:disabled { cursor: not-allowed; opacity: .5; }
 .mobile-layout .sales-catalog-info { display: grid; grid-template-columns: minmax(0, 1fr); gap: 3px; overflow-wrap: anywhere; }
-.mobile-layout .sales-catalog-info strong { font-size: 14px; }
-.mobile-layout .sales-catalog-info small { color: var(--text-muted); font-size: 12px; }
-.mobile-layout .sales-catalog-price { font-size: 14px; font-weight: 700; white-space: nowrap; }
+.mobile-layout .sales-catalog-info strong { font-size: 0.875rem; }
+.mobile-layout .sales-catalog-info small { color: var(--text-muted); font-size: 0.875rem; }
+.mobile-layout .sales-catalog-price { font-size: 0.875rem; font-weight: 700; white-space: nowrap; }
 
 .mobile-layout .sales-catalog-add {
   display: grid;
@@ -139,14 +139,14 @@
   border-radius: 50%;
   background: var(--accent-dim);
   color: var(--accent);
-  font-size: 18px;
+  font-size: 1.125rem;
   font-weight: 700;
 }
 
 .mobile-layout .is-in-cart .sales-catalog-add {
   background: var(--accent);
   color: #fff;
-  font-size: 14px;
+  font-size: 0.875rem;
 }
 
 /* Deja ver el último producto por encima del botón del carrito. */
@@ -236,7 +236,7 @@
 
 .mobile-layout .sales-history-page--worker .sales-history-card > .sales-history-meta {
   margin-bottom: 8px;
-  font-size: 13px;
+  font-size: 0.875rem;
   font-weight: 600;
 }
 
@@ -261,7 +261,7 @@
   grid-column: auto;
   padding: 0;
   color: var(--text-muted);
-  font-size: 12px;
+  font-size: 0.875rem;
 }
 
 .mobile-layout .sales-history-card .sales-history-table .sales-history-row td::before { content: none; }
@@ -272,7 +272,7 @@
 .mobile-layout .sales-history-card .sales-history-table .sales-history-row td[data-label="Tienda"] {
   grid-area: tienda;
   color: var(--text-primary);
-  font-size: 14px;
+  font-size: 0.875rem;
   font-weight: 650;
 }
 
@@ -280,7 +280,7 @@
   grid-area: total;
   justify-self: end;
   color: var(--text-primary);
-  font-size: 16px;
+  font-size: 1rem;
   font-weight: 750;
 }
 
@@ -325,7 +325,7 @@
   display: table-cell;
   padding: 9px 4px;
   border-bottom: 1px solid var(--border-subtle);
-  font-size: 12px;
+  font-size: 0.875rem;
   text-transform: none;
   vertical-align: top;
   overflow-wrap: normal;
@@ -333,7 +333,7 @@
 
 .mobile-layout .sales-history-page--worker .sales-history-modal .sales-history-table th {
   color: var(--text-muted);
-  font-size: 10px;
+  font-size: 0.875rem;
 }
 
 .mobile-layout .sales-history-page--worker .sales-history-modal .sales-history-table td::before { content: none; }
@@ -373,7 +373,7 @@
 .mobile-layout .sales-page .sales-mobile-cart .sales-table td[data-label="Subtotal"] {
   grid-area: subtotal;
   justify-self: end;
-  font-size: 17px;
+  font-size: 1.0625rem;
   font-weight: 750;
 }
 
@@ -391,7 +391,7 @@
 
 .mobile-layout .sales-history-modal .sales-history-table td :is(div, small, span) {
   color: var(--text-muted);
-  font-size: 11px;
+  font-size: 0.875rem;
 }
 
 /* La foto genérica no aporta en pantallas pequeñas. */
@@ -441,8 +441,8 @@
 }
 
 .mobile-layout .mobile-layout__logo { width: 44px; height: 38px; flex-basis: 44px; border-radius: 9px; object-fit: cover; }
-.mobile-layout .mobile-layout__brand { font-size: 15px; }
-.mobile-layout .mobile-layout__brand small { color: rgba(255, 255, 255, .8); font-size: 11px; font-weight: 500; letter-spacing: 0; }
+.mobile-layout .mobile-layout__brand { font-size: 0.9375rem; }
+.mobile-layout .mobile-layout__brand small { color: rgba(255, 255, 255, .8); font-size: 0.875rem; font-weight: 500; letter-spacing: 0; }
 .mobile-layout .mobile-layout__home:focus-visible { outline-color: #fff; }
 
 .mobile-layout__user {
@@ -453,7 +453,7 @@
   place-items: center;
   border-radius: 50%;
   background: rgba(255, 255, 255, .18);
-  font-size: 13px;
+  font-size: 0.875rem;
   font-weight: 700;
 }
 
@@ -476,7 +476,7 @@
 
 .mobile-layout :is(.inv-title, .sales-history-page h1, .worker-portal-heading h1, .sales-page .sales-page-heading h1) {
   margin: 0 0 2px;
-  font-size: 24px;
+  font-size: 1.5rem;
   font-weight: 750;
   letter-spacing: -.03em;
 }
@@ -521,10 +521,10 @@
   box-shadow: 0 14px 28px rgba(143, 18, 24, .24);
 }
 
-.mobile-layout .m-hero h1 { margin: 0 0 14px; color: inherit; font-size: 22px; letter-spacing: -.02em; }
-.mobile-layout .m-hero-label { color: rgba(255, 255, 255, .8); font-size: 13px; }
-.mobile-layout .m-hero-total { font-size: 38px; font-weight: 800; letter-spacing: -.04em; line-height: 1.15; }
-.mobile-layout .m-hero p { margin: 0; color: rgba(255, 255, 255, .8); font-size: 13px; }
+.mobile-layout .m-hero h1 { margin: 0 0 14px; color: inherit; font-size: 1.375rem; letter-spacing: -.02em; }
+.mobile-layout .m-hero-label { color: rgba(255, 255, 255, .8); font-size: 0.875rem; }
+.mobile-layout .m-hero-total { font-size: 2.375rem; font-weight: 800; letter-spacing: -.04em; line-height: 1.15; }
+.mobile-layout .m-hero p { margin: 0; color: rgba(255, 255, 255, .8); font-size: 0.875rem; }
 .mobile-layout .m-hero-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
 
 .mobile-layout .m-hero-actions a {
@@ -533,7 +533,7 @@
   flex: 1 1 130px;
   place-items: center;
   border-radius: 14px;
-  font-size: 14px;
+  font-size: 0.875rem;
   font-weight: 700;
   text-decoration: none;
 }
@@ -554,8 +554,8 @@
   text-decoration: none;
 }
 
-.mobile-layout .m-tile strong { font-size: 28px; font-weight: 800; letter-spacing: -.03em; }
-.mobile-layout .m-tile span { color: var(--text-muted); font-size: 13px; }
+.mobile-layout .m-tile strong { font-size: 1.75rem; font-weight: 800; letter-spacing: -.03em; }
+.mobile-layout .m-tile span { color: var(--text-muted); font-size: 0.875rem; }
 
 .mobile-layout .m-list { overflow: hidden; border-radius: var(--m-radius); background: #fff; box-shadow: var(--m-shadow); }
 
@@ -571,9 +571,9 @@
 
 .mobile-layout .m-list a + a { border-top: 1px solid var(--border-subtle); }
 .mobile-layout .m-list a > span:nth-child(2) { display: grid; gap: 2px; }
-.mobile-layout .m-list strong { font-size: 14px; }
-.mobile-layout .m-list small { color: var(--text-muted); font-size: 12px; }
-.mobile-layout .m-list b { color: var(--text-muted); font-size: 22px; font-weight: 400; }
+.mobile-layout .m-list strong { font-size: 0.875rem; }
+.mobile-layout .m-list small { color: var(--text-muted); font-size: 0.875rem; }
+.mobile-layout .m-list b { color: var(--text-muted); font-size: 1.375rem; font-weight: 400; }
 
 .mobile-layout .m-list-icon {
   display: grid;
@@ -583,12 +583,12 @@
   border-radius: 13px;
   background: var(--accent-dim);
   color: var(--accent);
-  font-size: 19px;
+  font-size: 1.1875rem;
   font-weight: 700;
 }
 
 .mobile-layout .m-list-icon--green { background: var(--success-dim); color: var(--success); }
-.mobile-layout .m-footnote { margin: 0; color: var(--text-muted); font-size: 12px; text-align: center; }
+.mobile-layout .m-footnote { margin: 0; color: var(--text-muted); font-size: 0.875rem; text-align: center; }
 
 /* ---------- Vender ---------- */
 
@@ -620,7 +620,7 @@
   border-radius: 13px;
   background: #FDE7E7;
   color: #B3151B;
-  font-size: 18px;
+  font-size: 1.125rem;
   font-weight: 800;
 }
 
@@ -639,7 +639,7 @@
 .mobile-layout .sales-page .sales-mobile-cart .btn.sales-confirm-btn {
   bottom: 12px;
   min-height: 54px;
-  font-size: 16px;
+  font-size: 1rem;
   opacity: 1;
   box-shadow: 0 0 0 12px #fff;
 }
@@ -659,7 +659,7 @@
   padding: 0;
   border: 0;
   background: transparent;
-  font-size: 12px;
+  font-size: 0.875rem;
 }
 
 .mobile-layout .sales-history-presets .btn { border: 1px solid var(--border); border-radius: 999px; background: #fff; }
@@ -724,7 +724,7 @@
 /* Seis pestañas en 320 px: los nombres se montaban unos sobre otros. */
 @media (max-width: 340px) {
   .mobile-layout .mobile-layout__tabs { padding-inline: 0; }
-  .mobile-layout .mobile-layout__tabs .mobile-layout__tab { font-size: 8.5px; letter-spacing: -.01em; }
+  .mobile-layout .mobile-layout__tabs .mobile-layout__tab { font-size: 0.875rem; letter-spacing: -.01em; }
 }
 
 /* La huella se dicta al administrador: que no se parta a la mitad. */
@@ -769,30 +769,30 @@
 .mobile-layout .sales-page .sales-mobile-cart .sales-quantity-controls .btn,
 .mobile-layout .sales-page .sales-mobile-cart .sales-quantity-controls .sales-qty-input { min-height: 40px; height: 40px; }
 .mobile-layout .sales-page .sales-methods { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 8px; }
-.mobile-layout .sales-page .sales-methods button { min-height: 48px; border: 1.5px solid var(--border); border-radius: 12px; background: var(--bg-surface); color: var(--text-secondary); font: inherit; font-size: 13px; font-weight: 650; }
+.mobile-layout .sales-page .sales-methods button { min-height: 48px; border: 1.5px solid var(--border); border-radius: 12px; background: var(--bg-surface); color: var(--text-secondary); font: inherit; font-size: 0.875rem; font-weight: 650; }
 .mobile-layout .sales-page .sales-methods button[aria-pressed="true"] { border-color: var(--accent); background: var(--accent); color: #fff; }
-.mobile-layout .sales-page .sales-payment-actions .btn:only-child { order: 0; border-color: transparent; background: transparent; color: var(--text-muted); font-size: 13px; }
-.mobile-layout .sales-page .sales-confirm-btn { min-height: 56px; font-size: 18px; }
+.mobile-layout .sales-page .sales-payment-actions .btn:only-child { order: 0; border-color: transparent; background: transparent; color: var(--text-muted); font-size: 0.875rem; }
+.mobile-layout .sales-page .sales-confirm-btn { min-height: 56px; font-size: 1.125rem; }
 
 .sales-where { display: grid; gap: 10px; align-content: start; }
-.sales-where h1 { margin: 4px 0 6px; font-size: 22px; line-height: 1.25; }
+.sales-where h1 { margin: 4px 0 6px; font-size: 1.375rem; line-height: 1.25; }
 .sales-where > button,
 .sales-where-list button { display: grid; gap: 4px; width: 100%; min-height: 62px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 14px; background: var(--bg-surface); color: var(--text-primary); font: inherit; text-align: left; }
 .sales-where-list { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
 .sales-where-list button { grid-template-columns: minmax(0, 1fr) auto; gap: 2px 8px; min-height: 54px; padding: 9px 12px; }
-.sales-where-list span { grid-column: 1 / -1; overflow: hidden; font-size: 12px; opacity: .7; text-overflow: ellipsis; white-space: nowrap; }
-.sales-where-list em { align-self: center; font-size: 11px; font-style: normal; font-weight: 700; color: var(--accent); }
+.sales-where-list span { grid-column: 1 / -1; overflow: hidden; font-size: 0.875rem; opacity: .7; text-overflow: ellipsis; white-space: nowrap; }
+.sales-where-list em { align-self: center; font-size: 0.875rem; font-style: normal; font-weight: 700; color: var(--accent); }
 /* El buscador se queda arriba al bajar por una ruta larga. */
 .sales-where-tools { position: sticky; top: 0; z-index: 2; display: grid; min-width: 0; gap: 8px; padding: 4px 0; background: var(--bg-base); }
 .sales-where-tools input { width: 100%; min-height: 46px; }
 .sales-where-chips { display: flex; gap: 8px; overflow-x: auto; }
-.sales-where-chips button { flex: none; min-height: 36px; padding: 0 14px; border: 1px solid var(--border); border-radius: 999px; background: var(--bg-surface); color: var(--text-secondary); font: inherit; font-size: 13px; }
+.sales-where-chips button { flex: none; min-height: 36px; padding: 0 14px; border: 1px solid var(--border); border-radius: 999px; background: var(--bg-surface); color: var(--text-secondary); font: inherit; font-size: 0.875rem; }
 .sales-where-chips button[aria-pressed="true"] { border-color: var(--accent); background: var(--accent); color: #fff; }
-.sales-where-count { margin: 0; font-size: 12px; opacity: .7; }
-.sales-where-open { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; border: 1px solid var(--accent); border-radius: 14px; background: var(--accent-dim); font-size: 13px; }
+.sales-where-count { margin: 0; font-size: 0.875rem; opacity: .7; }
+.sales-where-open { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; border: 1px solid var(--accent); border-radius: 14px; background: var(--accent-dim); font-size: 0.875rem; }
 .sales-where-open button { flex: none; min-height: 44px; padding: 0 16px; border: 0; border-radius: 10px; background: var(--accent); color: #fff; font: inherit; font-weight: 700; }
 .sales-store-current { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 46px; padding: 8px 14px; border: 1px solid var(--accent); border-radius: 12px; background: var(--bg-surface); color: var(--text-primary); font: inherit; text-align: left; }
-.sales-store-current em { font-style: normal; font-size: 12px; font-weight: 600; color: var(--accent); }
+.sales-store-current em { font-style: normal; font-size: 0.875rem; font-weight: 600; color: var(--accent); }
 
 /* QOE-03/06: «Siguiente negocio» y motivo de «sin venta» a un toque (rem; ≥ 14 px). */
 .sales-where-next { min-height: 3.5rem; padding: 0 1rem; border: 0; border-radius: 0.875rem; background: var(--accent); color: #fff; font: inherit; font-size: 1.0625rem; font-weight: 700; }

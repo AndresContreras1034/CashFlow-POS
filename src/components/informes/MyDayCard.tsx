@@ -7,6 +7,8 @@ import { colombiaDay } from '../../utils/liveDay';
 import { isMobileApp } from '../../utils/mobileMode';
 import { buildMyDay, pendingText, type MyDay } from '../../utils/myDay';
 
+import { scheduleUiRefresh } from '../../utils/accessibility';
+
 const REFRESH_MS = 60_000;
 
 /** Tarjeta «Mi día»: ventas, dinero que debes tener, fiado, abonos y lo que falta por enviar. */
@@ -69,12 +71,12 @@ export function MyDayCard({ workerId }: { workerId: string }) {
       })().catch(() => { /* Es un resumen: si falla, el resto de la pantalla sigue. */ });
     };
     load();
-    const timer = globalThis.setInterval(load, REFRESH_MS);
+    const stopRefresh = scheduleUiRefresh(load, REFRESH_MS);
     globalThis.addEventListener(ACTIVITY_EVENT, load);
     globalThis.addEventListener(CREDITS_CHANGED, load);
     return () => {
       live = false;
-      globalThis.clearInterval(timer);
+      stopRefresh();
       globalThis.removeEventListener(ACTIVITY_EVENT, load);
       globalThis.removeEventListener(CREDITS_CHANGED, load);
     };
