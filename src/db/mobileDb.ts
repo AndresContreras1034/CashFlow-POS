@@ -15,6 +15,7 @@
  * administrador, para que la información viaje sin traducciones.
  */
 import { loadPeers, peerSold, type Advance, type AdvanceSale } from '../utils/advances';
+import { newIdempotencyKey } from '../utils/debts';
 import type { BackupHeader, BackupRow, BackupSource } from '../utils/backupFile';
 import type { CreateSaleDto, SaleDetail, VoidSaleDto } from '../types';
 import type { WorkdayExport, WorkerProfile } from '../types/workforce';
@@ -678,13 +679,21 @@ export async function openMobileDb(db: SqlDb, peers: () => Advance[] = loadPeers
     const total = subtotal - discount;
     const payments = dto.payments ?? [];
     if (total < 0) throw new Error('El descuento no es válido.');
-    // El administrador rechaza la jornada si los pagos no suman el total.
-    if (payments.reduce((sum, payment) => sum + payment.amount, 0) !== total) {
+    const creditAmount = dto.credit?.amount ?? 0;
+    if (!Number.isSafeInteger(creditAmount) || creditAmount < 0) throw new Error('El fiado no es válido.');
+    // El administrador rechaza la jornada si pagos + fiado no suman el total.
+    if (payments.reduce((sum, payment) => sum + payment.amount, 0) + creditAmount !== total) {
       throw new Error('Los pagos no suman el total de la venta.');
     }
+    // Un fiado sin cliente no se puede cobrar después.
+    if (creditAmount > 0 && !storeId) throw new Error('Para fiar escoge el cliente (tienda).');
+    const paidAmount = payments.reduce((sum, payment) => sum + payment.amount, 0);
+    const paymentMode = dto.payment_mode ?? (creditAmount === 0 ? undefined : paidAmount === 0 ? 'credit' : 'mixed');
     const cashPaid = payments
       .filter(payment => payment.method === 'cash')
       .reduce((sum, payment) => sum + payment.amount, 0);
+    const dueDate = dto.credit?.due_date?.trim() || null;
+    const creditNote = dto.credit?.note?.trim() || null;
 
     const sale: Omit<SaleDetail, 'id'> = {
       store_id: storeId,
@@ -716,7 +725,12 @@ export async function openMobileDb(db: SqlDb, peers: () => Advance[] = loadPeers
       })),
       payments: payments.map((payment, index) => ({
         id: index + 1, sale_id: 0, method: payment.method, amount: payment.amount,
+        ...(payment.declared === false ? { declared: false } : {}),
       })),
+      ...(paymentMode ? { payment_mode: paymentMode, paid_amount: paidAmount } : {}),
+      ...(creditAmount > 0
+        ? { credit: { id: newIdempotencyKey(), amount: creditAmount, due_date: dueDate, note: creditNote } }
+        : {}),
       item_names: lines.map(line => ({
         item_id: line.id, product_name: line.product.name, sku: null, attributes: {},
       })),
