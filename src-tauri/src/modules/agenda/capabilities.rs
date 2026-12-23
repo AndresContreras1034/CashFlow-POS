@@ -27,6 +27,16 @@ pub const CAP_RETURN_ATTRIBUTION: u8 = 1;
 /// la decisión, también el rechazo en la importación (`origin:"import"`).
 pub const CAP_REGRET: u8 = 1;
 
+/// Venta fraccionada («Caja», paso F-13): **apagada**. Aún no viaja en `capabilities` (la
+/// huella de la agenda no cambia); solo la lee el PC al importar: con 0 una línea fraccionaria
+/// se rechaza (esa venta, no la jornada). Se enciende —y se publica— en F-13.
+pub const CAP_FRACTIONAL_SALES: u8 = 0;
+
+/// ¿Admite el PC ventas fraccionarias en lo que importa?
+pub const fn fractional_sales_enabled() -> bool {
+    CAP_FRACTIONAL_SALES == 1
+}
+
 /// Objeto `capabilities` tal como viaja: cada valor es `1` o `0`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]

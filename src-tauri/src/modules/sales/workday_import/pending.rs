@@ -146,6 +146,23 @@ pub async fn retry_import(
     device_id: &str,
     export_id: &str,
 ) -> Result<WorkdaySalesImportReport, WorkdayImportError> {
+    retry_import_with(
+        pool,
+        device_id,
+        export_id,
+        crate::modules::agenda::capabilities::fractional_sales_enabled(),
+    )
+    .await
+}
+
+/// Como `retry_import`, con la capacidad `fractionalSales` dada (las pruebas la encienden).
+#[doc(hidden)]
+pub async fn retry_import_with(
+    pool: &PgPool,
+    device_id: &str,
+    export_id: &str,
+    fractional_enabled: bool,
+) -> Result<WorkdaySalesImportReport, WorkdayImportError> {
     let row: Option<(Option<Value>, String, String, Option<String>)> = sqlx::query_as(
         "SELECT payload, payload_sha256, signature_status, device_fingerprint
          FROM workday_sales_imports WHERE device_id = $1 AND export_id = $2",
@@ -167,7 +184,7 @@ pub async fn retry_import(
     };
     let signed = signature_status == "signed";
     check_origin(pool, device_id, signed, fingerprint.as_deref()).await?;
-    let result = process_workday(pool, payload, signed, fingerprint, Some(sha256)).await;
+    let result = process_workday(pool, payload, signed, fingerprint, Some(sha256), fractional_enabled).await;
     if result.as_ref().is_ok_and(|report| !report.imported.is_empty()) {
         crate::modules::drive_sync::publish::stock_changed(pool, "ventas por resolver reintentadas");
     }

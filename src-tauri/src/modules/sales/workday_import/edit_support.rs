@@ -13,6 +13,8 @@ use super::*;
 pub(crate) struct PlannedLine {
     pub variant_id: i32,
     pub quantity: i32,
+    /// Cantidad exacta en milésimas (entera = `quantity × 1000`).
+    pub quantity_milli: i64,
     pub unit_price: i64,
     pub unit_cost: Option<i64>,
     pub discount: i64,
@@ -85,6 +87,7 @@ pub(crate) async fn plan_edit(
     price_payload: &Value,
     sale_json: Value,
     credit_amount: i64,
+    fractional_enabled: bool,
 ) -> Result<EditPlan, PlanError> {
     let sale: WorkdaySale = serde_json::from_value(sale_json).map_err(|_| {
         PlanError::Rejected("La edición está incompleta o dañada en el archivo".to_string())
@@ -116,11 +119,13 @@ pub(crate) async fn plan_edit(
         currency_decimals as u8,
         &price_reference,
         credit_amount,
+        fractional_enabled,
     )
     .await
     .map_err(from_import)?;
     let PreparedSale {
         resolved,
+        quantities_milli,
         targets,
         variants,
         expected_tax,
@@ -132,24 +137,34 @@ pub(crate) async fn plan_edit(
 
     let mut lines = Vec::new();
     let mut presentations = Vec::new();
-    for (((item, variant_id), target), line_tax) in
-        resolved.iter().zip(&targets).zip(allocated_taxes)
+    for ((((item, variant_id), target), line_tax), qty_milli) in resolved
+        .iter()
+        .zip(&targets)
+        .zip(allocated_taxes)
+        .zip(&quantities_milli)
     {
+        let qty_milli = *qty_milli;
+        let whole = qty_milli % QTY_SCALE == 0;
+        let units = ((qty_milli + QTY_SCALE - 1) / QTY_SCALE) as i32;
         let variant = variants.get(variant_id).ok_or_else(|| {
             PlanError::Rejected("Producto no disponible en el catálogo".to_string())
         })?;
-        let stored = presentation_calc::split_sale_line(
-            item.quantity,
-            target.units,
-            item.unit_price,
-            item.discount,
-        )
-        .map_err(|_| {
-            PlanError::Rejected(format!(
-                "No se pudo convertir la presentación de {} a unidades",
-                item.barcode
-            ))
-        })?;
+        let stored = if whole {
+            presentation_calc::split_sale_line(units, target.units, item.unit_price, item.discount)
+                .map_err(|_| {
+                    PlanError::Rejected(format!(
+                        "No se pudo convertir la presentación de {} a unidades",
+                        item.barcode
+                    ))
+                })?
+        } else {
+            vec![presentation_calc::StoredLine {
+                quantity: units,
+                unit_price: item.unit_price,
+                discount: item.discount,
+                subtotal: item.subtotal,
+            }]
+        };
         let line_taxes = if stored.len() == 1 {
             vec![line_tax]
         } else {
@@ -162,6 +177,7 @@ pub(crate) async fn plan_edit(
             lines.push(PlannedLine {
                 variant_id: variant.id,
                 quantity: line.quantity,
+                quantity_milli: if whole { i64::from(line.quantity) * QTY_SCALE } else { qty_milli },
                 unit_price: line.unit_price,
                 unit_cost: (variant.cost > 0).then_some(variant.cost),
                 discount: line.discount,
@@ -172,7 +188,7 @@ pub(crate) async fn plan_edit(
         if let Some(presentation_id) = target.presentation_id {
             presentations.push(PlannedPresentation {
                 presentation_id,
-                quantity: item.quantity,
+                quantity: units,
                 units_each: target.units,
                 unit_price: item.unit_price,
             });
