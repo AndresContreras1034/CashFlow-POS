@@ -1,5 +1,5 @@
 .agenda-pick { display: grid; gap: 4px; color: var(--text-secondary); font-size: 0.75rem; }
-.agenda-week { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; }
+.agenda-week { display: grid; grid-template-columns: repeat(auto-fill, minmax(18.75rem, 1fr)); gap: 12px; }
 .agenda-list { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
 .agenda-list li {
   display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 8px;

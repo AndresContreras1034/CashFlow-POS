@@ -2,7 +2,7 @@
 .sync-alerts { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px; }
 .sync-alert { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 14px; border-radius: 8px; font-size: 0.8125rem; border: 1px solid transparent; }
 .sync-alert strong { text-transform: uppercase; font-size: 0.6875rem; letter-spacing: .04em; }
-.sync-alert span { flex: 1; min-width: 240px; }
+.sync-alert span { flex: 1; min-width: 15rem; }
 .sync-alert--critical { background: var(--danger-dim, #fde8e8); color: var(--danger, #b42318); border-color: var(--danger, #b42318); }
 .sync-alert--warning { background: var(--warning-dim, #fff4d6); color: var(--warning, #8a5a00); border-color: var(--warning, #8a5a00); }
 .sync-modes { display: grid; gap: 8px; border: 1px solid var(--border-subtle); border-radius: 10px; padding: 12px 14px; }
@@ -14,12 +14,12 @@
 .sync-field-error { color: var(--danger, #b42318); font-size: 0.75rem; }
 .sync-facts { display: grid; gap: 6px; margin: 0; }
 .sync-facts div { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 0.8125rem; }
-.sync-facts dt { color: var(--text-muted); min-width: 200px; }
+.sync-facts dt { color: var(--text-muted); min-width: 12.5rem; }
 .sync-facts dd { margin: 0; }
 .sync-subtitle { margin: 6px 0 0; font-size: 0.875rem; }
 .sync-code { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 12px 14px; border-radius: 10px; background: var(--bg-surface); border: 1px dashed var(--border-subtle); }
 .sync-code-value { font-family: ui-monospace, Consolas, monospace; font-size: 1.625rem; font-weight: 700; letter-spacing: .12em; }
-.sync-code small { flex: 1; min-width: 200px; color: var(--text-muted); }
+.sync-code small { flex: 1; min-width: 12.5rem; color: var(--text-muted); }
 .sync-phones { margin: 0; padding: 0; list-style: none; }
 .sync-phones li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 9px 0; border-top: 1px solid var(--border-subtle); }
 .sync-phones li > div { display: grid; gap: 2px; font-size: 0.8125rem; }

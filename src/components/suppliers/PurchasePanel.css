@@ -1,6 +1,6 @@
 .purchase-panel {
   display: grid;
-  grid-template-columns: minmax(245px, 300px) minmax(0, 1fr);
+  grid-template-columns: minmax(15.3125rem, 18.75rem) minmax(0, 1fr);
   gap: 16px;
   align-items: start;
   color: var(--text-primary);
@@ -161,7 +161,7 @@
 }
 
 .purchase-title-input {
-  width: min(100%, 380px);
+  width: min(100%, 23.75rem);
 }
 
 .purchase-icon-button {
@@ -319,7 +319,7 @@
 }
 
 .purchase-text-quantity {
-  width: 74px;
+  width: 4.625rem;
   min-height: 32px;
   padding: 5px 8px;
   text-align: right;
@@ -340,7 +340,7 @@
 .purchase-text-remove {
   display: inline-grid;
   width: 30px;
-  height: 30px;
+  height: 1.875rem;
   place-items: center;
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
@@ -408,7 +408,7 @@
 }
 
 .purchase-lines-table {
-  min-width: 870px;
+  min-width: 54.375rem;
 }
 
 .purchase-lines-table th,
@@ -417,7 +417,7 @@
 }
 
 .purchase-line-product {
-  min-width: 185px;
+  min-width: 11.5625rem;
 }
 
 .purchase-line-name {
@@ -434,20 +434,20 @@
 }
 
 .purchase-line-note {
-  min-width: 155px;
+  min-width: 9.6875rem;
   min-height: 32px;
   margin-top: 7px;
   font-size: 0.75rem;
 }
 
 .purchase-line-qty {
-  width: 88px;
+  width: 5.5rem;
   min-height: 34px;
   text-align: right;
 }
 
 .purchase-line-actions {
-  min-width: 82px;
+  min-width: 5.125rem;
   white-space: nowrap;
 }
 
@@ -569,8 +569,8 @@
 .purchase-empty-icon {
   display: grid;
   place-items: center;
-  width: 48px;
-  height: 48px;
+  width: 3rem;
+  height: 3rem;
   margin-bottom: 6px;
   border-radius: 50%;
   background: var(--accent-dim);
@@ -578,11 +578,11 @@
   font-size: 1.375rem;
 }
 .purchase-empty .purchase-empty-title { font-size: 1rem; font-weight: 600; color: var(--text-primary); }
-.purchase-empty .purchase-empty-text { max-width: 380px; font-size: 0.8125rem; color: var(--text-secondary); }
+.purchase-empty .purchase-empty-text { max-width: 23.75rem; font-size: 0.8125rem; color: var(--text-secondary); }
 .purchase-empty-steps {
   margin: 6px 0 12px;
   padding-left: 20px;
-  max-width: 420px;
+  max-width: 26.25rem;
   text-align: left;
   color: var(--text-secondary);
   font-size: 0.8125rem;

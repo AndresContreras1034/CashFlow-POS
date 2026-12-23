@@ -45,12 +45,12 @@
   gap: 18px;
   align-items: flex-start;
   flex: 1;
-  min-width: 280px;
+  min-width: 17.5rem;
 }
 
 .detail-avatar {
-  width: 72px;
-  height: 72px;
+  width: 4.5rem;
+  height: 4.5rem;
   border-radius: var(--radius);
   background: var(--bg-elevated);
   display: flex;
@@ -114,7 +114,7 @@
   font-size: 0.8125rem;
   color: var(--text-muted);
   margin-top: 4px;
-  max-width: 480px;
+  max-width: 30rem;
   line-height: 1.6;
 }
 
@@ -133,7 +133,7 @@
   display: flex;
   flex-direction: column;
   gap: 4px;
-  min-width: 110px;
+  min-width: 6.875rem;
 }
 
 .stat-label {
@@ -226,7 +226,7 @@
 /* ── Variants grid ── */
 .variants-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(17.5rem, 1fr));
   gap: 14px;
 }
 

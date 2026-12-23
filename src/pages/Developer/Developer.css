@@ -12,7 +12,7 @@
 .developer-panel { padding: 16px 18px; background: var(--bg-surface); border: 1px solid var(--border); border-radius: var(--radius); min-width: 0; }
 .developer-panel-title { font-size: 0.875rem; font-weight: 600; color: var(--text-primary); padding-bottom: 10px; margin-bottom: 8px; border-bottom: 1px solid var(--border-subtle); }
 .developer-list { list-style: none; margin: 0; padding: 0; max-height: 60vh; overflow: auto; }
-.developer-row { display: grid; grid-template-columns: 84px 56px 150px minmax(0, 1fr); gap: 8px; width: 100%; padding: 7px 6px; border: 0; border-bottom: 1px solid var(--border-subtle); background: transparent; color: var(--text-primary); font: inherit; font-size: 0.78125rem; text-align: left; cursor: pointer; }
+.developer-row { display: grid; grid-template-columns: 5.25rem 3.5rem 9.375rem minmax(0, 1fr); gap: 8px; width: 100%; padding: 7px 6px; border: 0; border-bottom: 1px solid var(--border-subtle); background: transparent; color: var(--text-primary); font: inherit; font-size: 0.78125rem; text-align: left; cursor: pointer; }
 .developer-row:hover { background: var(--bg-hover); }
 .developer-row--selected { background: var(--accent-dim); }
 .developer-time { font-family: var(--font-mono); color: var(--text-muted); }

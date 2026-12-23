@@ -1,7 +1,7 @@
 /* Devoluciones: usa los tokens de la app; sin barras en píldora. */
 .returns-page {
   width: 100%;
-  max-width: 1400px;
+  max-width: 87.5rem;
   margin: 0 auto;
   padding: var(--space-5) var(--space-6) var(--space-6);
   color: var(--text-primary);
@@ -32,7 +32,7 @@
 
 .returns-filters {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
   align-items: start;
   gap: var(--space-3);
   margin-bottom: var(--space-4);
@@ -48,7 +48,7 @@
 
 .returns-totals {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(10.625rem, 1fr));
   gap: var(--space-3);
   margin-bottom: var(--space-4);
 }
@@ -107,7 +107,7 @@
 .returns-search { display: grid; grid-template-columns: 1fr 1.4fr 1fr 1fr auto; gap: var(--space-3); align-items: end; margin-bottom: var(--space-3); }
 .returns-grid { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3); }
 .returns-wide { grid-column: 1 / -1; }
-.returns-qty { width: 90px; }
+.returns-qty { width: 5.625rem; }
 .returns-sale-head { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--space-3); margin-bottom: var(--space-3); }
 .returns-sale-head h3 { margin: 0; }
 .returns-summary {

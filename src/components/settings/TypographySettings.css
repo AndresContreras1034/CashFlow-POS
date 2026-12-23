@@ -10,7 +10,7 @@
 }
 .typo-seg { padding: 8px 14px; }
 .typo-seg small { color: var(--text-muted); margin-left: 4px; }
-.typo-families { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px; }
+.typo-families { display: grid; grid-template-columns: repeat(auto-fill, minmax(11.875rem, 1fr)); gap: 8px; }
 .typo-family { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; text-align: left; }
 .typo-family span { color: var(--text-muted); font-size: 0.9em; }
 .typo-seg:hover, .typo-family:hover, .typo-reset:hover:not(:disabled) { border-color: var(--accent); }

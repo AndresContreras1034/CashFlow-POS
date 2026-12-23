@@ -42,8 +42,8 @@
 .search-wrap {
   position: relative;
   flex: 1;
-  min-width: 200px;
-  max-width: 340px;
+  min-width: 12.5rem;
+  max-width: 21.25rem;
 }
 
 .search-icon {
@@ -187,7 +187,7 @@
 
 .product-avatar {
   width: 38px;
-  height: 38px;
+  height: 2.375rem;
   border-radius: var(--radius-sm);
   background: var(--bg-elevated);
   display: flex;
@@ -248,7 +248,7 @@
 .status-dot--inactive { color: var(--text-muted); }
 .status-dot--inactive::before { background: var(--text-muted); }
 
-.cell-actions { width: 40px; text-align: center; }
+.cell-actions { width: 2.5rem; text-align: center; }
 
 .action-btn {
   background: none;
@@ -304,7 +304,7 @@
 }
 
 .inv-pagination-page {
-  min-width: 96px;
+  min-width: 6rem;
   text-align: center;
   font-size: 0.8125rem;
   color: var(--text-muted);
@@ -322,7 +322,7 @@
   color: var(--text-muted);
 }
 .inv-pagination-size .filter-select {
-  min-width: 72px;
+  min-width: 4.5rem;
   padding: 6px 28px 6px 10px;
   font-size: 0.8125rem;
 }
@@ -367,7 +367,7 @@
 /* ── Presentación ── */
 .inv-page { gap: 14px; }
 .inv-page .stock-summary { margin-bottom: 0; }
-.search-wrap { max-width: 460px; }
+.search-wrap { max-width: 28.75rem; }
 .search-input { min-height: 40px; border-radius: 10px; }
 .inv-clear { border: 0; background: none; color: var(--accent); font: inherit; font-size: 0.8125rem; font-weight: 600; text-decoration: underline; cursor: pointer; }
 .inv-categories { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -387,11 +387,11 @@
 .inv-price small { color: var(--text-muted); font-weight: 400; }
 .inv-none { color: var(--text-muted); font-weight: 400; }
 .inv-stock { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; }
-.inv-stock strong { min-width: 40px; font-size: 0.875rem; font-variant-numeric: tabular-nums; }
+.inv-stock strong { min-width: 2.5rem; font-size: 0.875rem; font-variant-numeric: tabular-nums; }
 .inv-tag { padding: 2px 8px; border-radius: 999px; background: var(--bg-elevated); color: var(--text-muted); font-size: 0.6875rem; font-style: normal; font-weight: 700; white-space: nowrap; }
 .inv-tag--low { background: var(--stock-low-dim); color: var(--stock-low); }
 .inv-tag--out { background: var(--stock-out-dim); color: var(--stock-out); }
-.cell-actions { width: 80px; }
+.cell-actions { width: 5rem; }
 .action-btn { border-color: var(--border); font-size: 0.75rem; font-weight: 600; }
 
 .inv-table .product-avatar { background: var(--accent-dim); }
