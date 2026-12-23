@@ -68,6 +68,10 @@ pub struct ProductVariant {
     pub is_active: bool,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
+    /// Casilla «Caja»: la variante admite cantidades fraccionarias (hasta 3 decimales).
+    pub fractional: bool,
+    /// Existencias exactas en milésimas (1 unidad = 1000). `stock` = piso(stock_milli / 1000).
+    pub stock_milli: i64,
 }
 
 /// Variante con info del producto padre (para búsqueda por barcode en ventas)
@@ -114,9 +118,9 @@ impl StockStatus {
 
 impl ProductVariant {
     pub fn stock_status(&self) -> StockStatus {
-        if self.stock <= 0 {
+        if self.stock_milli <= 0 {
             StockStatus::OutOfStock
-        } else if self.stock <= self.stock_min {
+        } else if self.stock_milli <= i64::from(self.stock_min) * 1000 {
             StockStatus::Low
         } else {
             StockStatus::Ok
@@ -174,6 +178,10 @@ pub struct InventoryMovement {
     pub notes: Option<String>,
     pub created_by: String,
     pub created_at: DateTime<Utc>,
+    /// Cantidad y existencias exactas en milésimas (las enteras son techo/piso).
+    pub quantity_milli: i64,
+    pub stock_before_milli: i64,
+    pub stock_after_milli: i64,
 }
 
 /// Movimiento con info de la variante y producto (para el Kardex visual)
@@ -197,4 +205,7 @@ pub struct MovementWithDetails {
     pub attributes: JsonValue,
     pub sku: Option<String>,
     pub barcode: Option<String>,
+    pub quantity_milli: i64,
+    pub stock_before_milli: i64,
+    pub stock_after_milli: i64,
 }
