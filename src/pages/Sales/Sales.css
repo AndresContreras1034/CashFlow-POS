@@ -1106,3 +1106,10 @@
 .mobile-layout .sales-page .sales-mobile-cart .sales-table td[data-label="Quitar"] .btn { min-width: 36px; min-height: 36px; padding: 0; border: 0; background: transparent; }
 
 .mobile-layout .store-note { display: block; margin: 6px 0 0; padding: 6px 10px; border-left: 3px solid #d99a00; border-radius: 6px; background: #fff7e0; color: #4a3a00; font-size: var(--fs-sm); white-space: pre-line; overflow-wrap: anywhere; }
+
+/* Cobro simplificado del celular: Pagado / Fiado */
+.sales-collect-modes { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; margin-bottom: 8px; }
+.sales-collect-modes button { min-height: 52px; border: 1.5px solid var(--border); border-radius: 12px; background: var(--bg-surface); color: var(--text-secondary); font: inherit; font-size: 15px; font-weight: 700; }
+.sales-collect-modes button[aria-pressed="true"] { border-color: var(--accent); background: var(--accent); color: #fff; }
+.sales-collect-summary { display: flex; flex-direction: column; gap: 2px; margin: 6px 0 10px; font-size: 14px; }
+.sales-collect-due { display: flex; gap: 6px; margin-top: 6px; }

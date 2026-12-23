@@ -538,6 +538,8 @@ export interface CreateSaleItemDto {
 export interface CreateSalePaymentDto {
   method: PaymentMethod;
   amount: number;
+  /** `false` = método no elegido por el vendedor (cobro «Pagado»). */
+  declared?: boolean;
 }
 
 export interface CreateSaleDto {
@@ -552,6 +554,11 @@ export interface CreateSaleDto {
   idempotency_key?: string | null;
   /** Solo celular: el vendedor confirmó vender más de lo que dice el sistema. */
   allow_oversell?: boolean;
+  /** Solo celular (esquema 6): cobro Pagado/Fiado/mixto. */
+  payment_mode?: 'paid' | 'credit' | 'mixed';
+  paid_amount?: number;
+  /** Parte fiada; exige cliente (tienda). El id se genera al guardar. */
+  credit?: { amount: number; due_date?: string | null; note?: string | null } | null;
 }
 
 export interface VoidSaleDto {

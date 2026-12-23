@@ -97,3 +97,45 @@ export function computeCheckout(input: CheckoutInput): CheckoutTotals {
 export function retryFingerprint(payload: unknown): string {
   return JSON.stringify(payload);
 }
+
+/** Cobro simplificado del celular: «Pagado» o «Fiado» (con «pagó ahora» = mixto). */
+export type CollectMode = 'paid' | 'credit';
+
+export interface Collection {
+  paymentMode: 'paid' | 'credit' | 'mixed';
+  paidAmount: number;
+  creditAmount: number;
+  /** Mensaje si el cobro no se puede registrar; null si es válido. */
+  error: string | null;
+}
+
+/**
+ * Normaliza el cobro. «Fiado» con pago 0 es todo fiado; con pago = total se
+ * convierte en «Pagado»; con pago mayor al total es un error (no se recorta).
+ * `paidNow` null/NaN = valor no válido.
+ */
+export function computeCollection(
+  total: number,
+  mode: CollectMode,
+  paidNow: number | null
+): Collection {
+  if (mode === 'paid' || total <= 0) {
+    return { paymentMode: 'paid', paidAmount: Math.max(0, total), creditAmount: 0, error: null };
+  }
+  if (paidNow === null || !Number.isSafeInteger(paidNow) || paidNow < 0) {
+    return { paymentMode: 'credit', paidAmount: 0, creditAmount: total, error: 'Escribe un valor válido en «¿Cuánto pagó ahora?»' };
+  }
+  if (paidNow > total) {
+    return { paymentMode: 'mixed', paidAmount: paidNow, creditAmount: 0, error: 'Lo que pagó ahora no puede ser mayor que el total' };
+  }
+  if (paidNow === total) return { paymentMode: 'paid', paidAmount: total, creditAmount: 0, error: null };
+  if (paidNow === 0) return { paymentMode: 'credit', paidAmount: 0, creditAmount: total, error: null };
+  return { paymentMode: 'mixed', paidAmount: paidNow, creditAmount: total - paidNow, error: null };
+}
+
+/** Lo pagado se guarda como `cash` con `declared:false` (método no elegido). */
+export function collectionPayments(collection: Collection): CreateSalePaymentDto[] {
+  return collection.paidAmount > 0
+    ? [{ method: 'cash', amount: collection.paidAmount, declared: false }]
+    : [];
+}
