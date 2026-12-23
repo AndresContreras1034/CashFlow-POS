@@ -25,6 +25,17 @@ export const validationLabel = (report: { validationStatus?: ReturnValidationSta
 /** `kind` que viaja: el arrepentimiento es su propio tipo; lo demás es devolución. */
 export const kindOfReason = (reason: ReturnReason): 'return' | 'regret' => (reason === 'regret' ? 'regret' : 'return');
 
+/**
+ * Estado visible del informe. Un informe que el PC rechazó (`returnValidations` con `rejected`, p. ej. por
+ * un motivo que no admite) NO se queda como «Enviado»: muestra «Rechazado por la oficina» y su motivo.
+ */
+export function reportBadge(
+  report: { sentExportId: string | null; validationStatus?: ReturnValidationStatus },
+): 'rejected' | 'sent' | 'local' {
+  if (report.validationStatus === 'rejected') return 'rejected';
+  return report.sentExportId ? 'sent' : 'local';
+}
+
 export const NO_SALE_NOTE_MIN = 5;
 
 export const RETURN_REASON_LABEL: Record<ReturnReason, string> = {
@@ -170,7 +181,8 @@ export function mergeItems(items: ReturnDraft['items']): ReturnDraft['items'] {
 }
 
 /** Lo que viaja a la oficina: sin campos internos y sin claves vacías. */
-export function toExportReport(record: ReturnReportExport): ReturnReportExport {
+export function toExportReport(record: ReturnReportExport, options: { attribution?: boolean } = {}): ReturnReportExport {
+  const attribution = options.attribution ?? true;
   const note = record.note?.trim();
   return {
     id: record.id,
@@ -180,17 +192,18 @@ export function toExportReport(record: ReturnReportExport): ReturnReportExport {
     storeName: record.storeName,
     reason: record.reason,
     // Aditivos: solo viajan si el informe los trae (los informes anteriores salen idénticos).
-    ...(kindOfReason(record.reason) === 'regret' || (record.kind && record.kind !== 'return') ? { kind: 'regret' as const } : {}),
+    ...((kindOfReason(record.reason) === 'regret' || (record.kind && record.kind !== 'return')) ? { kind: 'regret' as const } : {}),
     ...(note ? { note } : {}),
     items: record.items.map(item => ({
       ...(item.productId ? { productId: item.productId } : {}),
       name: item.name,
       quantity: item.quantity,
     })),
-    ...(Number.isSafeInteger(record.saleLocalId) && record.saleLocalId! >= 1 ? { saleLocalId: record.saleLocalId } : {}),
-    ...(record.saleInvoice ? { saleInvoice: record.saleInvoice } : {}),
-    ...(record.saleCreatedAt ? { saleCreatedAt: record.saleCreatedAt } : {}),
-    ...(Number.isSafeInteger(record.saleTotal) ? { saleTotal: record.saleTotal } : {}),
+    // Atribución a venta: solo si el PC declara `returnAttribution` (se guarda siempre en el celular).
+    ...(attribution && Number.isSafeInteger(record.saleLocalId) && record.saleLocalId! >= 1 ? { saleLocalId: record.saleLocalId } : {}),
+    ...(attribution && record.saleInvoice ? { saleInvoice: record.saleInvoice } : {}),
+    ...(attribution && record.saleCreatedAt ? { saleCreatedAt: record.saleCreatedAt } : {}),
+    ...(attribution && Number.isSafeInteger(record.saleTotal) ? { saleTotal: record.saleTotal } : {}),
   };
 }
 
