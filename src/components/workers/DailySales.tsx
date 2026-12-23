@@ -6,7 +6,6 @@ import { fileName } from '../../utils/fileNames';
 import { useAction } from '../../hooks/useAction';
 import { ActionSpinner, ActionStatus } from '../ui/ActionButton';
 import { save } from '@tauri-apps/plugin-dialog';
-import type { PaymentMethod } from '../../types';
 import type { WorkerProfile, WorkdayExport } from '../../types/workforce';
 import { useSettings } from '../../context/AppContext';
 import { listRouteStores, loadWorkdayDay } from '../../services/fieldTeam.service';
@@ -15,7 +14,6 @@ import { errorMessage } from '../../utils/audit';
 import { dailyTotals } from '../../utils/dailySales';
 import { withCustomerData } from '../../utils/invoiceCustomers';
 import { formatMoney } from '../../utils/format';
-import { UNSPECIFIED_PAYMENT_LABEL } from '../../utils/salePayments';
 import { getWorkerRouteColor } from '../../utils/routes';
 import { clockTime, mergeByWorker, consolidate, formatDuration, formatPercent } from '../../utils/workday';
 import {
@@ -29,11 +27,6 @@ import { listWorkdayCash } from '../../services/workdayImport.service';
 import type { WorkdayCashRow } from '../../utils/workdayCash';
 import './DailySales.css';
 
-const METHODS: { id: PaymentMethod; label: string; color: string }[] = [
-  { id: 'cash', label: 'Efectivo', color: '#2a78d6' },
-  { id: 'transfer', label: 'Transferencia', color: '#1baf7a' },
-  { id: 'card', label: 'Tarjeta', color: '#eda100' },
-];
 const REASONS: Record<string, string> = {
   closed: 'Local cerrado',
   has_stock: 'Todavía tenía inventario',
@@ -136,10 +129,10 @@ export function DailySales({ workers, workdays, state, view, onViewChange, onGoT
   const summary = useMemo(() => selected ? summarizeShift(selected, stores) : null, [selected, stores]);
   const topProducts = totals.topProducts.slice(0, 5);
   const reasons = Object.entries(totals.noSaleReasons).sort((a, b) => b[1] - a[1]);
-  // «Pagado (sin método)» va como categoría propia: no es efectivo y no entra al cuadre de efectivo.
+  // Dos grupos: lo que ya se cobró y lo que quedó fiado (el método de pago ya no se desglosa aquí).
   const paid: { id: string; label: string; color: string; amount: number }[] = [
-    ...METHODS.map(method => ({ ...method, amount: totals.byMethod[method.id] })),
-    { id: 'undeclared', label: UNSPECIFIED_PAYMENT_LABEL, color: '#98a2b3', amount: totals.undeclared },
+    { id: 'paid', label: 'Pagado', color: '#1baf7a', amount: Math.max(0, totals.salesTotal - totals.creditTotal) },
+    { id: 'credit', label: 'Fiado', color: '#eda100', amount: totals.creditTotal },
   ].filter(method => method.amount > 0);
   const paidTotal = paid.reduce((sum, method) => sum + method.amount, 0);
 
