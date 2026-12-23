@@ -1,3 +1,4 @@
+import { StoreSearchSelect } from '../sales/StoreSearchSelect';
 import { playFeedback, primeFeedback } from '../../utils/actionFeedback';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActionButton } from '../ui/ActionButton';
@@ -350,22 +351,17 @@ function ReturnForm({ draft, setDraft, stores, records, today, error, busy, canR
     <form className="informes-card informes-enter" onSubmit={event => { event.preventDefault(); onSave(); }} noValidate>
       <button type="button" className="informes-back" onClick={onCancel}>‹ Cancelar</button>
       <h2>{draft.id ? 'Editar informe de devolución' : 'Nuevo informe de devolución'}</h2>
-      <label className="informes-field">
-        <span>Tienda</span>
-        <select
-          value={draft.storeId}
-          onChange={event => {
-            const store = sorted.find(item => item.id === event.target.value);
-            setDraft(current => (current.storeId === (store?.id ?? '')
-              ? current
-              : { ...current, storeId: store?.id ?? '', storeName: store?.name ?? '', items: [], saleLocalId: undefined, saleCreatedAt: undefined, saleTotal: undefined, noSale: false }));
-          }}
-        >
-          <option value="">Elige la tienda</option>
-          {sorted.map(store => <option key={store.id} value={store.id}>{store.name} · {store.municipality}</option>)}
-        </select>
-      </label>
-      {sorted.length === 0 && <p className="informes-hint">Aún no tienes tiendas en el celular. Crea una desde «Visitas».</p>}
+      <StoreSearchSelect
+        stores={sorted}
+        value={draft.storeId}
+        emptyText="Aún no tienes tiendas en el celular. Crea una desde «Visitas»."
+        onChange={storeId => {
+          const store = sorted.find(item => item.id === storeId);
+          setDraft(current => (current.storeId === (store?.id ?? '')
+            ? current
+            : { ...current, storeId: store?.id ?? '', storeName: store?.name ?? '', items: [], saleLocalId: undefined, saleCreatedAt: undefined, saleTotal: undefined, noSale: false }));
+        }}
+      />
       <label className="informes-field">
         <span>Fecha</span>
         <input type="date" max={today} value={draft.reportDate} onChange={event => setDraft(current => ({ ...current, reportDate: event.target.value }))} />
