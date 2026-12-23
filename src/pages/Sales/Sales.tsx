@@ -37,6 +37,8 @@ import {
   type HeldSale,
 } from '../../utils/heldSales';
 import { StorePicker } from '../../components/sales/StorePicker';
+import { StoreDebtPanel } from '../../components/sales/StoreDebt';
+import { useStoreDebts } from '../../hooks/useStoreDebts';
 import { ActionButton } from '../../components/ui/ActionButton';
 import { useCapabilities } from '../../hooks/useCapabilities';
 import { NO_FIADO_NOTICE } from '../../utils/pcCapabilities';
@@ -66,6 +68,7 @@ export default function Sales() {
     [stores, assignments],
   );
   const [selectedStoreId, setSelectedStoreId] = useState('');
+  const storeDebts = useStoreDebts();
   // Desde la agenda: `/sales?store=<id>` deja elegida la tienda (una sola vez, cuando ya cargaron las tiendas).
   const [searchParams] = useSearchParams();
   const agendaStore = searchParams.get('store');
@@ -807,6 +810,7 @@ export default function Sales() {
               <em>Cambiar</em>
             </button>
             {selectedNote && <small className="store-note">{selectedNote}</small>}
+            <StoreDebtPanel debt={storeDebts.get(selectedStoreId)} />
           </div>
         )}
         {!phone && (

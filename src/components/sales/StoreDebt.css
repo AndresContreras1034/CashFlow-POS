@@ -1,0 +1,26 @@
+.store-debt-chip {
+  display: inline-block;
+  padding: 0.25rem 0.7rem;
+  border-radius: 999px;
+  background: #fff1d6;
+  color: #5a3b00;
+  font-size: 0.9375rem;
+  font-weight: 700;
+}
+.store-debt-chip--overdue { background: #fde0dc; color: #8a1c10; }
+.store-debt { display: grid; gap: 0.5rem; margin: 0.5rem 0; }
+.store-debt__head { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+.store-debt__head small { font-size: 0.875rem; color: #555; }
+.store-debt__btn {
+  min-height: 3rem;
+  padding: 0.6rem 1rem;
+  border: 2px solid #c0392b;
+  border-radius: 0.75rem;
+  background: #fff;
+  color: #8a1c10;
+  font-size: 1rem;
+  font-weight: 700;
+}
+.store-debt__btn[aria-expanded='true'] { background: #fde0dc; }
+.store-debt__form { padding: 0.5rem 0; }
+.sales-where-list .store-debt-chip { margin-top: 0.25rem; }
