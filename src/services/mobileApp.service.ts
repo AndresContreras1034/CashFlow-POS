@@ -20,6 +20,7 @@ import type { EditSaleInput } from '../utils/saleEdit';
 import type { Agenda } from '../utils/agenda';
 import { NO_CAPABILITIES, NO_EDIT_SENT_NOTICE, type PcCapabilities } from '../utils/pcCapabilities';
 import type { DeliveryResultRecord } from '../utils/deliveryResults';
+import type { CreditPaymentInput } from '../utils/credits';
 import { depart, markDeparturesSent, pendingDepartures, readVisits } from '../utils/visitLog';
 
 const LOW_STOCK = 5;
@@ -555,4 +556,19 @@ export async function isMobileRestoreIncomplete(): Promise<boolean> {
 /** `snapshot_id` del último inventario aplicado en este celular. */
 export async function currentSnapshotId(): Promise<string | undefined> {
   return (await db()).latestSnapshotId();
+}
+
+// ---------- Fiados y abonos ----------
+
+/** Cambiaron los fiados o sus abonos: la pantalla «Fiados» los vuelve a leer. */
+export const CREDITS_CHANGED = 'cashflow:credits';
+
+export const listCredits = async () => (await db()).listCredits();
+
+/** Registra un abono a un fiado (tope = saldo; exige que el PC declare `fiados`). */
+export async function registerCreditPayment(input: CreditPaymentInput) {
+  const payment = await (await db()).registerCreditPayment(input, getWorkerProfile().id);
+  globalThis.dispatchEvent?.(new Event(CREDITS_CHANGED));
+  activity();
+  return payment;
 }

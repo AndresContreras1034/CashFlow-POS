@@ -10,7 +10,7 @@ export const mobileTabs: MobileTab[] = [
 ];
 
 /** Pantallas que existen en el celular aunque no tengan pestaña. */
-export const extraAllowedPaths = ['/worker-stores', '/training'];
+export const extraAllowedPaths = ['/worker-stores', '/training', '/fiados'];
 
 export function allowedPathsFor(tabs: MobileTab[]): Set<string> {
   return new Set([...tabs.map(tab => tab.to), ...extraAllowedPaths]);

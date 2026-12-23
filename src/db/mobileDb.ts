@@ -35,6 +35,7 @@ import {
   NO_EDIT_SENT_NOTICE, NO_FIADO_NOTICE, parseStoredCapabilities, type PcCapabilities, type StoredCapabilities,
 } from '../utils/pcCapabilities';
 import type { DeliveryResultRecord } from '../utils/deliveryResults';
+import { createCreditsApi } from './creditsDb';
 
 /** Coincide con `Database` de `@tauri-apps/plugin-sql`. */
 export interface SqlDb {
@@ -331,8 +332,33 @@ const SCHEMA_V7 = [
   ...REBUILD_SNAPSHOT_PRODUCTS,
 ];
 
+/**
+ * 8: abonos a fiados (`credit_payments`). Solo agrega una tabla y dos índices: ningún dato existente
+ * cambia y los respaldos de V7 (sin esta tabla) se restauran igual, con la tabla vacía. El fiado en sí
+ * sigue viviendo en la venta; aquí van sus abonos. `id` es el UUID que viaja al PC (idempotencia por
+ * `(device_id, id)`); `local_id` es el número local. `sent_export_id` queda NULL hasta que una jornada
+ * lleva el abono. Contrato: docs/CONTRATO-DEVOLUCIONES-FIADO.md §1.
+ */
+const SCHEMA_V8 = [
+  `CREATE TABLE IF NOT EXISTS credit_payments (
+     local_id INTEGER PRIMARY KEY AUTOINCREMENT,
+     id TEXT NOT NULL UNIQUE,
+     credit_id TEXT NOT NULL,
+     sale_id INTEGER NOT NULL,
+     worker_id TEXT NOT NULL,
+     amount INTEGER NOT NULL CHECK (amount > 0),
+     method TEXT NOT NULL DEFAULT 'cash',
+     paid_at TEXT NOT NULL,
+     note TEXT,
+     created_at TEXT NOT NULL,
+     sent_export_id TEXT
+   )`,
+  'CREATE INDEX IF NOT EXISTS credit_payments_credit ON credit_payments (credit_id)',
+  'CREATE INDEX IF NOT EXISTS credit_payments_pending ON credit_payments (sent_export_id)',
+];
+
 export const MIGRATIONS: readonly (readonly string[])[] = [
-  SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5, SCHEMA_V6, SCHEMA_V7,
+  SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5, SCHEMA_V6, SCHEMA_V7, SCHEMA_V8,
 ];
 
 interface DeliveryRow {
@@ -443,12 +469,14 @@ export interface MobileBackup {
   visits: Record<string, unknown>[];
   /** Esquema 6. Falta en los respaldos anteriores y en los de formato JSON viejo: se restaura vacío. */
   sale_edits?: Record<string, unknown>[];
+  /** Esquema 8. Falta en los respaldos anteriores: se restaura vacío. */
+  credit_payments?: Record<string, unknown>[];
 }
 
 /** Orden de inserción: padres antes que hijos (visits referencia customers). */
-const BACKUP_TABLES = ['products', 'sales', 'snapshots', 'exports', 'customers', 'visits', 'sale_edits'] as const;
+const BACKUP_TABLES = ['products', 'sales', 'snapshots', 'exports', 'customers', 'visits', 'sale_edits', 'credit_payments'] as const;
 /** Tablas que un respaldo anterior puede no traer (se restauran vacías). */
-const OPTIONAL_BACKUP_TABLES: readonly string[] = ['sale_edits'];
+const OPTIONAL_BACKUP_TABLES: readonly string[] = ['sale_edits', 'credit_payments'];
 type BackupTable = (typeof BACKUP_TABLES)[number];
 
 /**
@@ -1448,6 +1476,7 @@ export async function openMobileDb(db: SqlDb, peers: () => Advance[] = loadPeers
     const deliveryResults = await pendingDeliveryResults();
     const saleEdits = await pendingSaleEdits();
     const capabilities = (await getCapabilities()).capabilities;
+    const creditPayments = await credits.exportablePayments(sales);
     const workdays = buildMobileWorkdays({
       worker,
       sales: sales.map(sale => ({ sale, barcodes })),
@@ -1459,6 +1488,7 @@ export async function openMobileDb(db: SqlDb, peers: () => Advance[] = loadPeers
       returnReports,
       deliveryResults,
       saleEdits,
+      creditPayments,
       capabilities,
     });
     if (workdays.length === 0) throw new Error('No hay ventas ni visitas nuevas para enviar.');
@@ -1496,6 +1526,10 @@ export async function openMobileDb(db: SqlDb, peers: () => Advance[] = loadPeers
           [workday.export_id, edit.id],
         );
       }
+    }
+    // Cada abono a un fiado queda ligado a la jornada que lo lleva (el PC lo reconoce por su id).
+    for (const workday of workdays) {
+      await credits.markPaymentsSent((workday.creditPayments ?? []).map(payment => payment.id), workday.export_id);
     }
     // Igual con los resultados de entrega: desde que viajan ya no se editan.
     for (const workday of workdays) {
@@ -1637,8 +1671,8 @@ export async function openMobileDb(db: SqlDb, peers: () => Advance[] = loadPeers
   /** Restaura un respaldo en formato anterior, ya leído. */
   const restoreBackup = async (raw: unknown, workerId?: string) => {
     const backup = parseMobileBackup(raw, schemaVersion);
-    const { products, sales, snapshots, exports, customers, visits, sale_edits, ...header } = backup;
-    const tables = { products, sales, snapshots, exports, customers, visits, sale_edits: sale_edits ?? [] };
+    const { products, sales, snapshots, exports, customers, visits, sale_edits, credit_payments, ...header } = backup;
+    const tables = { products, sales, snapshots, exports, customers, visits, sale_edits: sale_edits ?? [], credit_payments: credit_payments ?? [] };
     return restoreFrom({
       header,
       async *rows() {
@@ -1796,6 +1830,8 @@ export async function openMobileDb(db: SqlDb, peers: () => Advance[] = loadPeers
       } else if (table === 'sale_edits') {
         for (const column of ['previous', 'current', 'stock_delta']) json(table, column, row[column]);
         owners.add(row.worker_id as string);
+      } else if (table === 'credit_payments') {
+        owners.add(row.worker_id as string);
       } else if (table === 'visits') {
         owners.add(row.worker_id as string);
       } else if (table === 'customers') {
@@ -1812,7 +1848,10 @@ export async function openMobileDb(db: SqlDb, peers: () => Advance[] = loadPeers
     return { sales, owners };
   }
 
+  const credits = createCreditsApi({ db, writable, getCapabilities });
+
   return {
+    ...credits,
     exportBackup, streamBackup, restoreBackup, restoreFrom, isRestoreIncomplete,
     advanceSales, listProducts, listSales, listSalesPage, getSale, createSale, voidSale,
     pendingWork, lastExport, unconfirmedExports, listExports, getExport, workerIdConflict, rememberWorkerId, closeWorkday, applyInventory, latestSnapshotId,
@@ -1828,7 +1867,7 @@ const BATCH_ROWS = 200;
 const BATCH_CHARS = 400_000;
 /** Filas que se leen de una vez al hacer el respaldo. */
 const PAGE_ROWS: Record<BackupTable, number> = {
-  products: 500, sales: 200, snapshots: 5, exports: 20, customers: 500, visits: 1000, sale_edits: 500,
+  products: 500, sales: 200, snapshots: 5, exports: 20, customers: 500, visits: 1000, sale_edits: 500, credit_payments: 500,
 };
 const rowChars = (row: Record<string, unknown>) =>
   Object.values(row).reduce<number>((sum, value) => sum + String(value).length, 0);

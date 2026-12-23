@@ -450,6 +450,11 @@ export default function WorkerMobilePortal() {
               <span><strong>Informes</strong><small>Mi semana y devoluciones</small></span>
               <b aria-hidden="true">›</b>
             </Link>
+            <Link to="/fiados">
+              <span className="m-list-icon" aria-hidden="true"><Icon name="chart" /></span>
+              <span><strong>Fiados</strong><small>Lo que te deben y sus abonos</small></span>
+              <b aria-hidden="true">›</b>
+            </Link>
             <Link to="/worker-stores">
               <span className="m-list-icon" aria-hidden="true"><Icon name="pin" /></span>
               <span><strong>Mis tiendas</strong><small>Ubicaciones y ruta del día</small></span>
