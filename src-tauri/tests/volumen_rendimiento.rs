@@ -597,6 +597,45 @@ async fn volumen_rendimiento(pool: PgPool) {
         probe.measure(label, 3, || async { payroll::preview(p, kind, on).await.unwrap() }).await;
     }
 
+    // --- antes/después del índice de la migración 089: mismo resultado, otro plan ---
+    // Misma consulta que usa la importación para detectar «ya recibida» por contenido.
+    const DEDUPE: &str = "SELECT s.id, i.source_invoice FROM imported_workday_sales i
+         JOIN sales s ON s.id = i.sale_id
+         WHERE i.device_id = $1 AND i.source_export_id <> $2
+           AND s.created_at = $3 AND s.total = $4
+           AND regexp_replace(i.source_sale_id, '^.*-', '') = regexp_replace($5, '^.*-', '')";
+    let sample: Vec<(String, chrono::DateTime<Utc>, i64, String, String)> = sqlx::query_as(
+        "SELECT i.device_id, s.created_at, s.total::bigint, i.source_sale_id, i.source_export_id
+         FROM imported_workday_sales i JOIN sales s ON s.id = i.sale_id
+         ORDER BY i.sale_id DESC LIMIT 60",
+    )
+    .fetch_all(p)
+    .await
+    .unwrap();
+    let mut answers = Vec::new();
+    for with_index in [false, true] {
+        if with_index {
+            run(p, include_str!("../migrations/089_indices_volumen.sql")).await;
+            run(p, "ANALYZE imported_workday_sales").await;
+        } else {
+            run(p, "DROP INDEX IF EXISTS idx_iws_sale").await;
+        }
+        let start = Instant::now();
+        let mut found: Vec<Vec<(i32, String)>> = Vec::new();
+        for (device, at, total, sale_id, export) in &sample {
+            // Se busca como «otra jornada»: un export distinto del propio.
+            let rows: Vec<(i32, String)> = sqlx::query_as(DEDUPE)
+                .bind(device).bind(format!("{export}-otro")).bind(at).bind(total).bind(sale_id)
+                .fetch_all(p).await.unwrap();
+            found.push(rows);
+        }
+        let ms = start.elapsed().as_secs_f64() * 1000.0;
+        println!("PERF | 089 dedupe por contenido x{} {} | {ms:.0} ms total", sample.len(), if with_index { "CON índice" } else { "SIN índice" });
+        answers.push(found);
+    }
+    assert!(answers[0].iter().any(|r| !r.is_empty()), "la muestra debe encontrar filas");
+    assert_eq!(answers[0], answers[1], "el índice no debe cambiar ningún resultado");
+
     // --- importación de una jornada de 300 ventas sobre la base grande ---
     let stamp = Utc::now().timestamp_millis();
     let files: Vec<Value> = (0..3).map(|i| workday(&format!("g{stamp}-{i}"), i as i64 + 1, today, BIG_WORKDAY)).collect();
