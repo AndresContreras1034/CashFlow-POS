@@ -1,3 +1,4 @@
+import { playFeedback, primeFeedback } from '../../utils/actionFeedback';
 import { useEffect, useMemo, useState } from 'react';
 import type { SaleDetail, VariantWithProduct } from '../../types';
 import type { SaleEditReason } from '../../types/workforce';
@@ -84,6 +85,7 @@ export default function SaleEditor({ sale, onClose, onSaved }: Props) {
     if (lines.length === 0) { setError('La venta debe quedar con al menos un producto; para quitarla, anúlala.'); return; }
     if (generalMinor === null) { setError('El descuento no es válido.'); return; }
     if (paidMinor === null || credit === null || paidMinor < 0 || credit < 0) { setError('Pagado y fiado deben sumar el total.'); return; }
+    primeFeedback();
     setSaving(true);
     setError(null);
     const input = {
@@ -105,9 +107,11 @@ export default function SaleEditor({ sale, onClose, onSaved }: Props) {
         if (!(await askConfirm(`${message} ¿Guardar la edición de todos modos?`, 'Guardar así'))) { setSaving(false); return; }
         saved = await editSale(sale.id, { ...input, allow_oversell: true });
       }
+      playFeedback('success');
       onSaved(saved);
     } catch (e) {
       setError(errorMessage(e));
+      playFeedback('error');
       setSaving(false);
     }
   }

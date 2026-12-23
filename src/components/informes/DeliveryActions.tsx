@@ -1,3 +1,4 @@
+import { playFeedback, primeFeedback } from '../../utils/actionFeedback';
 import { useState } from 'react';
 import { errorMessage } from '../../utils/audit';
 import { formatMoney, minorToInput, parseMoneyInput } from '../../utils/format';
@@ -45,6 +46,7 @@ export function DeliveryActions({ item, workerId, results, locked }: {
     const draft = { status: mode, reason, note, collected: mode === 'delivered' ? amount : null };
     const problem = validateDelivery(draft);
     if (problem) { setError(problem); return; }
+    primeFeedback();
     setBusy(true);
     try {
       const trimmed = note.trim();
@@ -61,8 +63,10 @@ export function DeliveryActions({ item, workerId, results, locked }: {
         sentExportId: null,
       });
       setMode(null);
+      playFeedback('success');
     } catch (cause) {
       setError(errorMessage(cause));
+      playFeedback('error');
     } finally {
       setBusy(false);
     }
