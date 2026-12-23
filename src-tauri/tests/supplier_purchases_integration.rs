@@ -16,7 +16,8 @@ fn day(text: &str) -> NaiveDate {
     NaiveDate::parse_from_str(text, "%Y-%m-%d").unwrap()
 }
 
-async fn supplier(pool: &PgPool, name: &str) -> i32 {
+/// Proveedor SIN vínculos (U-02: la compra solo acepta productos vinculados).
+async fn supplier_raw(pool: &PgPool, name: &str) -> i32 {
     sqlx::query_scalar("INSERT INTO suppliers (name, payment_terms_days) VALUES ($1, 15) RETURNING id")
         .bind(name)
         .fetch_one(pool)
@@ -24,7 +25,34 @@ async fn supplier(pool: &PgPool, name: &str) -> i32 {
         .unwrap()
 }
 
+/// Proveedor ya vinculado a todos los productos creados hasta ahora (y `variant` vincula los
+/// siguientes a todos los proveedores): las pruebas de stock/costo/deuda no se ocupan del vínculo.
+async fn supplier(pool: &PgPool, name: &str) -> i32 {
+    let id = supplier_raw(pool, name).await;
+    sqlx::query(
+        "INSERT INTO supplier_variants (supplier_id, variant_id) SELECT $1, id FROM product_variants",
+    )
+    .bind(id)
+    .execute(pool)
+    .await
+    .unwrap();
+    id
+}
+
 async fn variant(pool: &PgPool, name: &str, stock: i32, cost: i64) -> i32 {
+    let id = variant_raw(pool, name, stock, cost).await;
+    sqlx::query(
+        "INSERT INTO supplier_variants (supplier_id, variant_id) SELECT id, $1 FROM suppliers",
+    )
+    .bind(id)
+    .execute(pool)
+    .await
+    .unwrap();
+    id
+}
+
+/// Producto SIN proveedores.
+async fn variant_raw(pool: &PgPool, name: &str, stock: i32, cost: i64) -> i32 {
     let category_id: i32 = sqlx::query_scalar(
         "INSERT INTO categories (name) VALUES ($1) RETURNING id",
     )
@@ -489,6 +517,7 @@ async fn variant_search_finds_active_products_and_treats_wildcards_literally(poo
     let search = |query: &str| PurchaseVariantSearchDto {
         query: query.to_string(),
         limit: None,
+        supplier_id: None,
     };
     let found = purchases::search_purchase_variants(&pool, search("gomit"))
         .await
@@ -988,12 +1017,12 @@ async fn resending_a_box_purchase_with_the_same_key_changes_nothing(pool: PgPool
 
 #[sqlx::test(migrations = "./migrations")]
 async fn supplier_catalog_lists_linked_active_products_with_last_box_cost(pool: PgPool) {
-    let sup = supplier(&pool, "Dulces del Norte").await;
-    let other = supplier(&pool, "Otro").await;
-    let gomitas = variant(&pool, "Gomitas", 4, 100_000).await;
-    let chocolates = variant(&pool, "Chocolates", 0, 0).await;
-    let inactive = variant(&pool, "Inactivo", 1, 100_000).await;
-    let unlinked = variant(&pool, "Sin vínculo", 1, 100_000).await;
+    let sup = supplier_raw(&pool, "Dulces del Norte").await;
+    let other = supplier_raw(&pool, "Otro").await;
+    let gomitas = variant_raw(&pool, "Gomitas", 4, 100_000).await;
+    let chocolates = variant_raw(&pool, "Chocolates", 0, 0).await;
+    let inactive = variant_raw(&pool, "Inactivo", 1, 100_000).await;
+    let unlinked = variant_raw(&pool, "Sin vínculo", 1, 100_000).await;
     let caja = presentation(&pool, gomitas, "Caja x12", 12).await;
     let media = presentation(&pool, gomitas, "Media x6", 6).await;
     let hidden = presentation(&pool, gomitas, "Solo venta", 24).await;
@@ -1003,7 +1032,16 @@ async fn supplier_catalog_lists_linked_active_products_with_last_box_cost(pool: 
         .await
         .unwrap();
 
-    // La compra vincula sola los productos con costo > 0 (chocolates en bonificación no).
+    // La compra EXIGE el vínculo: se vinculan a mano (los que se compran) y chocolates después.
+    for (supplier_id, variant_id) in [(sup, gomitas), (sup, inactive), (other, gomitas)] {
+        sqlx::query("INSERT INTO supplier_variants (supplier_id, variant_id) VALUES ($1, $2)")
+            .bind(supplier_id)
+            .bind(variant_id)
+            .execute(&pool)
+            .await
+            .unwrap();
+    }
+    // Comprar actualiza el costo habitual de los productos con costo > 0.
     purchases::create_supplier_purchase(
         &pool,
         dto(sup, vec![pack_line(gomitas, 1, 1_000_000, caja), line(inactive, 1, 100_000)]),
@@ -1060,7 +1098,7 @@ async fn supplier_catalog_lists_linked_active_products_with_last_box_cost(pool: 
     // La búsqueda de productos también ofrece las presentaciones de compra.
     let found = purchases::search_purchase_variants(
         &pool,
-        PurchaseVariantSearchDto { query: "Gomitas".into(), limit: None },
+        PurchaseVariantSearchDto { query: "Gomitas".into(), limit: None, supplier_id: None },
     )
     .await
     .unwrap();
