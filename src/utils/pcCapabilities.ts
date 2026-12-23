@@ -1,0 +1,62 @@
+/**
+ * Capacidades que declara el PC en `agenda.json.capabilities` (contrato: `docs/CONTRATO-CAPACIDADES.md`).
+ * El celular nuevo solo emite lo que el PC dice entender: un PC viejo no publica el campo y
+ * eso significa «todo apagado». Es DATO no confiable: JSON roto o tipos raros = apagado.
+ */
+
+export interface PcCapabilities {
+  /** El PC importa `creditSales` (fiado y pago mixto). */
+  fiados: boolean;
+  /** El PC importa `saleEdits` (ediciones de ventas ya enviadas) y devuelve `saleEditDecisions`. */
+  saleEdits: boolean;
+  /** El PC lee `saleLocalId/saleInvoice/saleCreatedAt/saleTotal` de los informes de devolución. */
+  returnAttribution: boolean;
+  /** El PC acepta informes con motivo `regret` (arrepentimiento). */
+  regret: boolean;
+}
+
+export type CapabilityName = keyof PcCapabilities;
+export const CAPABILITY_NAMES: readonly CapabilityName[] = ['fiados', 'saleEdits', 'returnAttribution', 'regret'];
+
+/** PC viejo (o sin noticias): todo apagado. */
+export const NO_CAPABILITIES: Readonly<PcCapabilities> = Object.freeze({
+  fiados: false, saleEdits: false, returnAttribution: false, regret: false,
+});
+
+/** Todo encendido (pruebas y PC al día). */
+export const ALL_CAPABILITIES: Readonly<PcCapabilities> = Object.freeze({
+  fiados: true, saleEdits: true, returnAttribution: true, regret: true,
+});
+
+/** Solo el número 1 (o `true`) enciende una capacidad; cualquier otra cosa la deja apagada. */
+const isOn = (value: unknown): boolean => value === 1 || value === true;
+
+/** Lee el campo `capabilities` del PC. Nunca lanza: lo ausente, roto o de otro tipo queda apagado. */
+export function parseCapabilities(raw: unknown): PcCapabilities {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return { ...NO_CAPABILITIES };
+  const record = raw as Record<string, unknown>;
+  // Solo claves propias: nada heredado del prototipo enciende una capacidad.
+  const flag = (name: CapabilityName) => Object.prototype.hasOwnProperty.call(record, name) && isOn(record[name]);
+  return { fiados: flag('fiados'), saleEdits: flag('saleEdits'), returnAttribution: flag('returnAttribution'), regret: flag('regret') };
+}
+
+/** Lo guardado en el celular: las capacidades y la `updatedAt` de la agenda que las trajo. */
+export interface StoredCapabilities { capabilities: PcCapabilities; at: string }
+
+/** Lee lo guardado (texto JSON de la tabla `meta`); lo dañado equivale a «todo apagado». */
+export function parseStoredCapabilities(text: string | null | undefined): StoredCapabilities {
+  if (!text) return { capabilities: { ...NO_CAPABILITIES }, at: '' };
+  try {
+    const raw = JSON.parse(text) as { capabilities?: unknown; at?: unknown };
+    return {
+      capabilities: parseCapabilities(raw?.capabilities),
+      at: typeof raw?.at === 'string' ? raw.at : '',
+    };
+  } catch {
+    return { capabilities: { ...NO_CAPABILITIES }, at: '' };
+  }
+}
+
+export const NO_FIADO_NOTICE = 'El PC aún no admite fiado: actualiza el PC.';
+export const NO_EDIT_SENT_NOTICE = 'El PC aún no admite ediciones de ventas ya enviadas: actualiza el PC.';
+export const NO_REGRET_NOTICE = 'El PC aún no admite el motivo «Arrepentimiento»: actualiza el PC.';

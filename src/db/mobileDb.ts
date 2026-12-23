@@ -31,6 +31,9 @@ import type { ReturnReportRecord, SaleOption } from '../utils/returnReports';
 import type { ReturnValidation } from '../utils/returnValidations';
 import { MAX_ITEMS } from '../utils/returnReports';
 import type { Agenda } from '../utils/agenda';
+import {
+  NO_EDIT_SENT_NOTICE, NO_FIADO_NOTICE, parseStoredCapabilities, type PcCapabilities, type StoredCapabilities,
+} from '../utils/pcCapabilities';
 import type { DeliveryResultRecord } from '../utils/deliveryResults';
 
 /** Coincide con `Database` de `@tauri-apps/plugin-sql`. */
@@ -451,7 +454,9 @@ const PRODUCTS_WITH_STOCK = `
     FROM sale_edits e
     WHERE e.sent_export_id IS NOT NULL AND e.sent_export_id <> '${INLINE_EDIT}'
       AND substr(e.sent_export_id, 5) IN (SELECT shift_id FROM applied)
-      AND COALESCE(e.decision, 'applied') = 'applied'
+      -- Sin respuesta del PC (decision NULL) NO es «aplicada»: un PC que no entiende saleEdits confirma la
+      -- jornada y descarta la edición; solo una decisión explícita 'applied' deja de restar el Δ (H-02).
+      AND e.decision = 'applied'
     GROUP BY e.sale_id
   ),
   edit_adj AS MATERIALIZED (
@@ -716,6 +721,8 @@ export async function openMobileDb(db: SqlDb, peers: () => Advance[] = loadPeers
     }
     // Un fiado sin cliente no se puede cobrar después.
     if (creditAmount > 0 && !storeId) throw new Error('Para fiar escoge el cliente (tienda).');
+    // Un PC que no declara `fiados` rechazaría la jornada entera: no se registra fiado hacia él.
+    if (creditAmount > 0 && !(await getCapabilities()).capabilities.fiados) throw new Error(NO_FIADO_NOTICE);
     const paidAmount = payments.reduce((sum, payment) => sum + payment.amount, 0);
     const paymentMode = dto.payment_mode ?? (creditAmount === 0 ? undefined : paidAmount === 0 ? 'credit' : 'mixed');
     const cashPaid = payments
@@ -856,6 +863,9 @@ export async function openMobileDb(db: SqlDb, peers: () => Advance[] = loadPeers
     if (blocked) throw new Error(blocked);
     const sent = await wasSent(id);
     const editedAt = now.toISOString();
+    const caps = (await getCapabilities()).capabilities;
+    // Una edición de venta ya enviada viaja en `saleEdits`: un PC viejo la ignoraría y la daría por buena.
+    if (sent && !caps.saleEdits) throw new Error(NO_EDIT_SENT_NOTICE);
     if (sent) {
       const pending = await db.select<{ edited_at: string }[]>('SELECT edited_at FROM sale_edits WHERE sent_export_id IS NULL');
       const day = bogotaDate(now);
@@ -879,6 +889,7 @@ export async function openMobileDb(db: SqlDb, peers: () => Advance[] = loadPeers
     }
 
     const { next, delta } = buildEditedSale(sale, input, products, { returned, newCreditId: newIdempotencyKey });
+    if ((next.credit?.amount ?? 0) > (sale.credit?.amount ?? 0) && !caps.fiados) throw new Error(NO_FIADO_NOTICE);
     const before = snapshotOf(sale, barcodes);
     const after = snapshotOf(next, barcodes);
     if (JSON.stringify(before) === JSON.stringify(after)) throw new Error('No hay cambios que guardar.');
@@ -1155,6 +1166,32 @@ export async function openMobileDb(db: SqlDb, peers: () => Advance[] = loadPeers
   }
 
   /** Guarda la agenda; una más vieja que la que ya hay no la pisa. Devuelve true si cambió algo. */
+  const CAPABILITIES_KEY = 'pc_capabilities';
+
+  /** Lo que el PC declaró entender (`agenda.json.capabilities`); sin noticias = todo apagado. */
+  async function getCapabilities(): Promise<StoredCapabilities> {
+    const [row] = await db.select<{ value: string }[]>('SELECT value FROM meta WHERE key = $1', [CAPABILITIES_KEY]);
+    return parseStoredCapabilities(row?.value);
+  }
+
+  /**
+   * Guarda las capacidades que trae una agenda. Sigue a la agenda más reciente (`at` = su `updatedAt`):
+   * una más vieja no vuelve a encender lo que un PC más nuevo apagó. Devuelve true si algo cambió.
+   */
+  const saveCapabilities = (capabilities: PcCapabilities, at: string) => writable(async () => {
+    const stored = await getCapabilities();
+    const incoming = Date.parse(at);
+    if (!Number.isFinite(incoming)) return false;
+    if (stored.at && Date.parse(stored.at) > incoming) return false;
+    const same = JSON.stringify(stored.capabilities) === JSON.stringify(capabilities);
+    if (same && stored.at === at) return false;
+    await db.execute(
+      'INSERT INTO meta (key, value) VALUES ($1, $2) ON CONFLICT (key) DO UPDATE SET value = excluded.value',
+      [CAPABILITIES_KEY, JSON.stringify({ capabilities, at })],
+    );
+    return !same;
+  });
+
   const saveAgenda = (agenda: Agenda, today: string, now: Date = new Date()) => writable(async () => {
     const [existing] = await db.select<{ updated_at: string }[]>(
       'SELECT updated_at FROM agenda WHERE worker_id = $1', [agenda.workerId],
@@ -1376,6 +1413,7 @@ export async function openMobileDb(db: SqlDb, peers: () => Advance[] = loadPeers
     const returnReports = await pendingReturnReports();
     const deliveryResults = await pendingDeliveryResults();
     const saleEdits = await pendingSaleEdits();
+    const capabilities = (await getCapabilities()).capabilities;
     const workdays = buildMobileWorkdays({
       worker,
       sales: sales.map(sale => ({ sale, barcodes })),
@@ -1387,6 +1425,7 @@ export async function openMobileDb(db: SqlDb, peers: () => Advance[] = loadPeers
       returnReports,
       deliveryResults,
       saleEdits,
+      capabilities,
     });
     if (workdays.length === 0) throw new Error('No hay ventas ni visitas nuevas para enviar.');
     if (workdays.some(workday => (workday.saleEdits?.length ?? 0) > MAX_EDITS_PER_WORKDAY)) {
@@ -1734,7 +1773,7 @@ export async function openMobileDb(db: SqlDb, peers: () => Advance[] = loadPeers
     listReturnReports, pendingReturnReports, saveReturnReport, deleteReturnReport, salesByDayStore,
     listSalesForReturn, listReturnsForSales, applyReturnValidations,
     editSale, listSaleEdits, pendingSaleEdits, applySaleEditDecisions,
-    getAgenda, saveAgenda, listTaskDone, setTaskDone, listDeliveryResults, pendingDeliveryResults, saveDeliveryResult,
+    getAgenda, saveAgenda, getCapabilities, wasSaleSent: wasSent, saveCapabilities, listTaskDone, setTaskDone, listDeliveryResults, pendingDeliveryResults, saveDeliveryResult,
   };
 }
 

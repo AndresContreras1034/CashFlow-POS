@@ -7,6 +7,7 @@ import type { SaleDetail } from '../types';
 import { validateWorkday } from '../utils/workday';
 import { MAX_EDITS_PER_WORKDAY } from '../utils/saleEdit';
 import type { ReturnReportRecord } from '../utils/returnReports';
+import { ALL_CAPABILITIES } from '../utils/pcCapabilities';
 import { openMobileDb, type SqlDb } from './mobileDb';
 
 function memoryDb(): SqlDb {
@@ -51,6 +52,7 @@ beforeEach(async () => {
   tick = 0;
   sql = memoryDb();
   db = await openMobileDb(sql);
+  await db.saveCapabilities(ALL_CAPABILITIES, '2026-12-01T00:00:00Z');
   await db.applyInventory(inventory(10));
   const products = await db.listProducts();
   variant = products.find(product => product.barcode === BARCODE)!.id;
