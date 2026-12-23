@@ -583,7 +583,8 @@ async fn purchase_by_presentation_migration_is_additive_and_keeps_every_row(pool
     assert_eq!(tracked_before[3].len(), 2);
     assert_eq!(tracked_before[4].len(), 2);
 
-    ALL.run(&pool).await.unwrap();
+    // Solo hasta la 081: la 082 (venta fraccionada) sí agrega columnas a estas tablas.
+    migrate_to(&pool, 81).await;
 
     // Nada de lo que había cambia: ni filas ni valores ni forma de las tablas existentes.
     assert_preserved(&pool, &before).await;
@@ -753,6 +754,27 @@ async fn migrations_078_and_079_run_on_an_empty_077_database(pool: PgPool) {
 
 // ───────────────────────── 081 (proveedor ↔ producto) ─────────────────────────
 
+/// Quita de cada fila las columnas que agregó la 082 (el resto debe quedar idéntico).
+fn without_082(rows: Vec<Value>) -> Vec<Value> {
+    const ADDED_BY_082: [&str; 5] = [
+        "fractional",
+        "stock_milli",
+        "quantity_milli",
+        "stock_before_milli",
+        "stock_after_milli",
+    ];
+    rows.into_iter()
+        .map(|mut row| {
+            if let Some(object) = row.as_object_mut() {
+                for column in ADDED_BY_082 {
+                    object.remove(column);
+                }
+            }
+            row
+        })
+        .collect()
+}
+
 /// Estado justo antes de la 081: la 080 ya está aplicada.
 const BEFORE_081: i64 = 80;
 const M081: &str = include_str!("../migrations/081_proveedor_productos.sql");
@@ -852,8 +874,15 @@ async fn migration_081_links_only_what_confirmed_purchases_bought_and_changes_no
     // Compras, líneas, movimientos y productos: idénticos (081 no toca el historial).
     assert_eq!(rows(&pool, "supplier_purchases").await, purchases_before.0);
     assert_eq!(rows(&pool, "supplier_purchase_items").await, purchases_before.1);
-    assert_eq!(rows(&pool, "inventory_movements").await, purchases_before.2);
-    assert_eq!(rows(&pool, "product_variants").await, purchases_before.3);
+    // La 082 agrega columnas `*_milli` y `fractional`: lo demás queda idéntico.
+    assert_eq!(
+        without_082(rows(&pool, "inventory_movements").await),
+        without_082(purchases_before.2.clone())
+    );
+    assert_eq!(
+        without_082(rows(&pool, "product_variants").await),
+        without_082(purchases_before.3.clone())
+    );
 
     assert_eq!(
         links(&pool).await,
@@ -893,4 +922,258 @@ async fn migration_081_runs_on_a_database_without_purchases_or_suppliers(pool: P
     assert_preserved(&pool, &before).await;
     assert!(links(&pool).await.is_empty());
     assert_eq!(applied(&pool).await, ALL.iter().count() as i64);
+}
+
+// ───────────────────────── 082 (venta fraccionada: casilla «Caja» y columnas *_milli) ─────────────────────────
+
+/// Estado justo antes de la 082: la 081 ya está aplicada.
+const BEFORE_082: i64 = 81;
+const M082: &str = include_str!("../migrations/082_venta_fraccionada.sql");
+
+/// Una base de la 081 con ventas, movimientos, informes de devolución y un conteo físico en curso.
+async fn seed_082(pool: &PgPool) {
+    seed(pool).await;
+    seed_mobile(pool).await;
+    exec(
+        pool,
+        // `seed` busca la categoría «Ropa», que la 054 ya borró a esta altura: la «Camiseta» (con
+        // existencias negativas) no llega a existir. La 082 necesita esa variante, así que se
+        // crea aquí sin tocar la siembra compartida.
+        "INSERT INTO categories (name)
+             SELECT 'Ropa' WHERE NOT EXISTS (SELECT 1 FROM categories WHERE name = 'Ropa');
+         INSERT INTO products (category_id, name)
+             SELECT c.id, 'Camiseta' FROM categories c
+             WHERE c.name = 'Ropa' AND NOT EXISTS (SELECT 1 FROM products WHERE name = 'Camiseta');
+         INSERT INTO product_variants (product_id, attributes, barcode, price, stock, allow_negative)
+             SELECT p.id, '{\"talla\":\"M\"}', '7700000000029', 2800, -3, TRUE
+             FROM products p
+             WHERE p.name = 'Camiseta'
+               AND NOT EXISTS (SELECT 1 FROM product_variants WHERE barcode = '7700000000029');
+         INSERT INTO stocktakes (notes) VALUES ('conteo viejo');
+         INSERT INTO stocktake_lines
+             (stocktake_id, variant_id, expected_stock, counted_stock, stock_at_count)
+             SELECT st.id, v.id, 40, 38, 40 FROM stocktakes st, product_variants v
+             WHERE v.barcode = '7700000000012';
+         INSERT INTO stocktake_lines (stocktake_id, variant_id, expected_stock, stock_at_count)
+             SELECT st.id, v.id, -3, -3 FROM stocktakes st, product_variants v
+             WHERE v.barcode = '7700000000029';",
+    )
+    .await;
+}
+
+async fn assert_082_backfill(pool: &PgPool) {
+    // Variantes: stock_milli = stock × 1000 y ninguna es «Caja».
+    let variants: Vec<(String, i32, i64, bool)> = sqlx::query_as(
+        "SELECT barcode, stock, stock_milli, fractional FROM product_variants
+         WHERE barcode IN ('7700000000012', '7700000000029') ORDER BY barcode",
+    )
+    .fetch_all(pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        variants,
+        vec![
+            ("7700000000012".to_string(), 40, 40_000, false),
+            ("7700000000029".to_string(), -3, -3_000, false),
+        ]
+    );
+    let wrong: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM product_variants WHERE stock_milli <> stock::BIGINT * 1000 OR fractional",
+    )
+    .fetch_one(pool)
+    .await
+    .unwrap();
+    assert_eq!(wrong, 0);
+
+    // Movimientos y líneas de venta.
+    let movement: (i64, i64, i64) = sqlx::query_as(
+        "SELECT quantity_milli, stock_before_milli, stock_after_milli FROM inventory_movements",
+    )
+    .fetch_one(pool)
+    .await
+    .unwrap();
+    assert_eq!(movement, (2_000, 42_000, 40_000));
+    let item: i64 = sqlx::query_scalar("SELECT quantity_milli FROM sale_items")
+        .fetch_one(pool)
+        .await
+        .unwrap();
+    assert_eq!(item, 2_000);
+
+    // Informes de devolución del vendedor: cantidad × 1000; lo que era NULL sigue NULL.
+    let reports: Vec<(i64, Option<i64>, Option<i64>)> = sqlx::query_as(
+        "SELECT quantity_milli, accepted_qty_milli, sold_qty_milli FROM seller_return_report_items",
+    )
+    .fetch_all(pool)
+    .await
+    .unwrap();
+    assert_eq!(reports.len(), 2);
+    assert!(reports.iter().all(|row| *row == (3_000, None, None)));
+
+    // Conteo físico: contado NULL sigue NULL.
+    let lines: Vec<(i64, Option<i64>, i64)> = sqlx::query_as(
+        "SELECT expected_stock_milli, counted_stock_milli, stock_at_count_milli
+         FROM stocktake_lines ORDER BY id",
+    )
+    .fetch_all(pool)
+    .await
+    .unwrap();
+    assert_eq!(lines, vec![(40_000, Some(38_000), 40_000), (-3_000, None, -3_000)]);
+}
+
+#[sqlx::test(migrations = false)]
+async fn migration_082_keeps_every_row_and_backfills_milli_without_loss(pool: PgPool) {
+    migrate_to(&pool, BEFORE_082).await;
+    seed_082(&pool).await;
+    let before = snapshot(&pool).await;
+    let extra_tables = ["seller_return_report_items", "stocktake_lines", "sale_returns"];
+    let mut extra_before = Vec::new();
+    for table in extra_tables {
+        extra_before.push(rows(&pool, table).await);
+    }
+    assert_eq!(extra_before[0].len(), 2);
+    assert_eq!(extra_before[1].len(), 2);
+
+    ALL.run(&pool).await.unwrap();
+
+    // Nada de lo que había cambia (ni `updated_at`): solo aparecen columnas nuevas.
+    assert_preserved(&pool, &before).await;
+    for (table, old_rows) in extra_tables.iter().zip(&extra_before) {
+        let new_rows = rows(&pool, table).await;
+        assert_eq!(new_rows.len(), old_rows.len(), "filas de {table}");
+        for (old, new) in old_rows.iter().zip(&new_rows) {
+            for (column, value) in old.as_object().unwrap() {
+                assert_eq!(new.get(column), Some(value), "{table}.{column}");
+            }
+        }
+    }
+    assert_eq!(applied(&pool).await, ALL.iter().count() as i64);
+    assert!(ALL.iter().any(|m| m.version == 82));
+    assert_082_backfill(&pool).await;
+
+    // Reabrir la app no aplica nada; ejecutar el archivo otra vez no falla ni cambia datos.
+    let variants_after = rows(&pool, "product_variants").await;
+    let movements_after = rows(&pool, "inventory_movements").await;
+    ALL.run(&pool).await.unwrap();
+    exec(&pool, M082).await;
+    assert_eq!(rows(&pool, "product_variants").await, variants_after);
+    assert_eq!(rows(&pool, "inventory_movements").await, movements_after);
+    assert_082_backfill(&pool).await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn migration_082_runs_on_an_empty_database(pool: PgPool) {
+    migrate_to(&pool, BEFORE_082).await;
+    let before = snapshot(&pool).await;
+    ALL.run(&pool).await.unwrap();
+    assert_preserved(&pool, &before).await;
+    assert_eq!(applied(&pool).await, ALL.iter().count() as i64);
+    exec(&pool, M082).await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn after_082_old_writers_keep_working_and_the_triggers_keep_both_columns_in_step(pool: PgPool) {
+    migrate_to(&pool, BEFORE_082).await;
+    seed(&pool).await;
+    ALL.run(&pool).await.unwrap();
+
+    // Escritor viejo: solo la columna entera → la milésima = × 1000.
+    exec(
+        &pool,
+        "INSERT INTO sale_items (sale_id, variant_id, quantity, unit_price, tax, subtotal)
+             SELECT s.id, v.id, 4, 5500, 0, 22000 FROM sales s, product_variants v
+             WHERE v.barcode = '7700000000012';
+         INSERT INTO inventory_movements (variant_id, movement_type, quantity, stock_before, stock_after)
+             SELECT id, 'manual_in', 5, 40, 45 FROM product_variants WHERE barcode = '7700000000012';
+         UPDATE product_variants SET stock = 45 WHERE barcode = '7700000000012';",
+    )
+    .await;
+    let variant: (i32, i64) = sqlx::query_as(
+        "SELECT stock, stock_milli FROM product_variants WHERE barcode = '7700000000012'",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(variant, (45, 45_000));
+    let legacy_item: (i32, i64) = sqlx::query_as(
+        "SELECT quantity, quantity_milli FROM sale_items WHERE quantity = 4",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(legacy_item, (4, 4_000));
+    let legacy_movement: (i64, i64, i64) = sqlx::query_as(
+        "SELECT quantity_milli, stock_before_milli, stock_after_milli
+         FROM inventory_movements WHERE quantity = 5",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(legacy_movement, (5_000, 40_000, 45_000));
+
+    // Escritor nuevo: solo la milésima → la entera se deriva (techo en cantidades, piso en existencias).
+    exec(
+        &pool,
+        "INSERT INTO sale_items (sale_id, variant_id, quantity_milli, unit_price, tax, subtotal)
+             SELECT s.id, v.id, 500, 5500, 0, 2750 FROM sales s, product_variants v
+             WHERE v.barcode = '7700000000012';
+         INSERT INTO inventory_movements
+             (variant_id, movement_type, quantity_milli, stock_before_milli, stock_after_milli)
+             SELECT id, 'manual_out', 500, 45000, 44500 FROM product_variants
+             WHERE barcode = '7700000000012';",
+    )
+    .await;
+    let new_item: (i32, i64) = sqlx::query_as(
+        "SELECT quantity, quantity_milli FROM sale_items WHERE quantity_milli = 500",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(new_item, (1, 500));
+    let new_movement: (i32, i32, i32) = sqlx::query_as(
+        "SELECT quantity, stock_before, stock_after FROM inventory_movements WHERE quantity_milli = 500",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(new_movement, (1, 45, 44));
+
+    // Cambiar la entera de una línea existente también actualiza la milésima.
+    exec(&pool, "UPDATE sale_items SET quantity = 6 WHERE quantity = 4").await;
+    let updated: i64 = sqlx::query_scalar("SELECT quantity_milli FROM sale_items WHERE quantity = 6")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(updated, 6_000);
+
+    // Restricciones: cantidad en cero y decimales sin «Caja» se rechazan.
+    for bad in [
+        "INSERT INTO sale_items (sale_id, variant_id, quantity_milli, unit_price, tax, subtotal)
+             SELECT s.id, v.id, 0, 1, 0, 0 FROM sales s, product_variants v LIMIT 1",
+        "UPDATE product_variants SET stock_milli = 1500 WHERE barcode = '7700000000012'",
+    ] {
+        assert!(sqlx::raw_sql(bad).execute(&pool).await.is_err(), "{bad}");
+    }
+    // Con la casilla encendida el decimal sí entra, y la entera es el piso.
+    exec(
+        &pool,
+        "UPDATE product_variants SET fractional = TRUE WHERE barcode = '7700000000012';
+         UPDATE product_variants SET stock_milli = 1500 WHERE barcode = '7700000000012';",
+    )
+    .await;
+    let caja: (i32, i64, bool) = sqlx::query_as(
+        "SELECT stock, stock_milli, fractional FROM product_variants WHERE barcode = '7700000000012'",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(caja, (1, 1_500, true));
+
+    // La regla de existencias negativas (048) sigue viva sobre la milésima.
+    exec(&pool, "UPDATE product_variants SET fractional = TRUE, allow_negative = FALSE WHERE barcode = '7700000000012'").await;
+    assert!(
+        sqlx::raw_sql("UPDATE product_variants SET stock_milli = -500 WHERE barcode = '7700000000012'")
+            .execute(&pool)
+            .await
+            .is_err()
+    );
 }

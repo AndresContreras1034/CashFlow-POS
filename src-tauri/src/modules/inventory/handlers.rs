@@ -7,7 +7,7 @@ use crate::modules::inventory::{
     dto::{
         CreateCategoryDto, CreateProductDto, CreateVariantDto, InventoryValueDto, KardexFilterDto,
         LowStockItemDto, PaginatedResponse, ProductFilterDto, ProductStockStatsDto,
-        StockAdjustmentDto, StockEntryDto, StockOutDto, UpdateCategoryDto, UpdateProductDto,
+        StockAdjustmentInput, StockEntryInput, StockOutInput, UpdateCategoryDto, UpdateProductDto,
         UpdateVariantDto,
     },
     models::{
@@ -229,11 +229,12 @@ pub async fn print_variant_labels(
 #[tauri::command]
 pub async fn register_stock_entry(
     pool: State<'_, DbPool>,
-    dto: StockEntryDto,
+    dto: StockEntryInput,
 ) -> Result<ProductVariant, String> {
+    let dto = dto.into_milli().map_err(str::to_string)?;
     published(
         &pool,
-        service::register_stock_entry(&pool, dto)
+        service::register_stock_entry_milli(&pool, dto)
             .await
             .map_err(|e| e.to_string()),
         "existencias",
@@ -243,11 +244,12 @@ pub async fn register_stock_entry(
 #[tauri::command]
 pub async fn register_initial_stock(
     pool: State<'_, DbPool>,
-    dto: StockEntryDto,
+    dto: StockEntryInput,
 ) -> Result<ProductVariant, String> {
+    let dto = dto.into_milli().map_err(str::to_string)?;
     published(
         &pool,
-        service::register_initial_stock(&pool, dto)
+        service::register_initial_stock_milli(&pool, dto)
             .await
             .map_err(|e| e.to_string()),
         "existencias",
@@ -257,11 +259,12 @@ pub async fn register_initial_stock(
 #[tauri::command]
 pub async fn register_manual_entry(
     pool: State<'_, DbPool>,
-    dto: StockEntryDto,
+    dto: StockEntryInput,
 ) -> Result<ProductVariant, String> {
+    let dto = dto.into_milli().map_err(str::to_string)?;
     published(
         &pool,
-        service::register_manual_entry(&pool, dto)
+        service::register_manual_entry_milli(&pool, dto)
             .await
             .map_err(|e| e.to_string()),
         "existencias",
@@ -271,11 +274,12 @@ pub async fn register_manual_entry(
 #[tauri::command]
 pub async fn register_manual_out(
     pool: State<'_, DbPool>,
-    dto: StockOutDto,
+    dto: StockOutInput,
 ) -> Result<ProductVariant, String> {
+    let dto = dto.into_milli().map_err(str::to_string)?;
     published(
         &pool,
-        service::register_manual_out(&pool, dto)
+        service::register_manual_out_milli(&pool, dto)
             .await
             .map_err(|e| e.to_string()),
         "existencias",
@@ -285,11 +289,12 @@ pub async fn register_manual_out(
 #[tauri::command]
 pub async fn adjust_stock(
     pool: State<'_, DbPool>,
-    dto: StockAdjustmentDto,
+    dto: StockAdjustmentInput,
 ) -> Result<ProductVariant, String> {
+    let dto = dto.into_milli().map_err(str::to_string)?;
     published(
         &pool,
-        service::adjust_stock(&pool, dto)
+        service::adjust_stock_milli(&pool, dto)
             .await
             .map_err(|e| e.to_string()),
         "existencias",

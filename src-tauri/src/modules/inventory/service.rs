@@ -13,8 +13,8 @@ use crate::modules::inventory::{
     dto::{
         CreateCategoryDto, CreateProductDto, CreateVariantDto, InventoryValueDto, KardexFilterDto,
         LowStockItemDto, PaginatedResponse, ProductFilterDto, ProductStockStatsDto,
-        StockAdjustmentDto, StockEntryDto, StockOutDto, UpdateCategoryDto, UpdateProductDto,
-        UpdateVariantDto,
+        StockAdjustmentDto, StockAdjustmentMilliDto, StockEntryDto, StockEntryMilliDto,
+        StockOutDto, StockOutMilliDto, UpdateCategoryDto, UpdateProductDto, UpdateVariantDto,
     },
     models::{
         Category, MovementReason, MovementType, MovementWithDetails, Product, ProductVariant,
@@ -24,8 +24,32 @@ use crate::modules::inventory::{
 };
 
 use crate::errors::app_error::AppError;
+use crate::types::quantity::{format_qty, QTY_SCALE};
 
 const MAX_STOCK_MOVEMENT_QUANTITY: i32 = 1_000_000;
+/// Tope por movimiento en milésimas (1 unidad = 1000).
+const MAX_STOCK_MOVEMENT_MILLI: i64 = MAX_STOCK_MOVEMENT_QUANTITY as i64 * QTY_SCALE;
+/// Tope de existencias que admite la columna entera heredada (`stock INT`), en milésimas.
+const MAX_STOCK_MILLI: i64 = i32::MAX as i64 * QTY_SCALE;
+
+/// Una variante que no es «Caja» solo admite cantidades enteras.
+fn ensure_quantity_allowed(variant: &ProductVariant, quantity_milli: i64) -> Result<(), AppError> {
+    if !variant.fractional && quantity_milli % QTY_SCALE != 0 {
+        return Err(AppError::validation(
+            "Esta variante no es «Caja»: la cantidad debe ser un número entero",
+        ));
+    }
+    Ok(())
+}
+
+fn validate_movement_milli(quantity_milli: i64) -> Result<(), AppError> {
+    if !(1..=MAX_STOCK_MOVEMENT_MILLI).contains(&quantity_milli) {
+        return Err(AppError::validation(&format!(
+            "La cantidad debe ser mayor que cero y no superar {MAX_STOCK_MOVEMENT_QUANTITY}"
+        )));
+    }
+    Ok(())
+}
 
 // ============================================================
 // CATEGORÍAS
@@ -169,6 +193,9 @@ pub(crate) async fn money_step(pool: &PgPool) -> Result<i64, AppError> {
     Ok(if decimals == 0 { 100 } else { 1 })
 }
 
+const FRACTION_LOCK_MESSAGE: &str =
+    "Esta variante ya se vendió o tiene stock en fracciones; no se puede volver a unidades enteras.";
+
 pub(crate) fn validate_money_step(value: i64, step: i64, label: &str) -> Result<(), AppError> {
     if value % step != 0 {
         return Err(AppError::validation(&format!(
@@ -236,9 +263,17 @@ pub async fn create_variant(
     if dto.price < 0 {
         return Err(AppError::validation("El precio no puede ser negativo"));
     }
-    if dto.stock.unwrap_or(0) < 0 {
+    if dto.stock.unwrap_or(0) < 0 || dto.stock_milli.unwrap_or(0) < 0 {
         return Err(AppError::validation(
             "El stock inicial no puede ser negativo",
+        ));
+    }
+    if dto.stock_milli.unwrap_or(0) > MAX_STOCK_MILLI {
+        return Err(AppError::validation("El stock inicial excede el máximo permitido"));
+    }
+    if !dto.fractional.unwrap_or(false) && dto.stock_milli.unwrap_or(0) % QTY_SCALE != 0 {
+        return Err(AppError::validation(
+            "Esta variante no es «Caja»: el stock inicial debe ser un número entero",
         ));
     }
     if dto.cost.unwrap_or(0) < 0 {
@@ -293,6 +328,20 @@ pub async fn update_variant(
         validate_money_step(cost, step, "El costo")?;
     }
 
+    // Apagar «Caja» solo si nunca hubo fracciones (existencias, movimientos o ventas).
+    if dto.fractional == Some(false) {
+        let current = get_variant(pool, id).await?;
+        if current.fractional {
+            let mut conn = pool.acquire().await.map_err(AppError::from)?;
+            let has_fractions = repository::variant_has_fraction_history(&mut conn, id)
+                .await
+                .map_err(AppError::from)?;
+            if has_fractions {
+                return Err(AppError::validation(FRACTION_LOCK_MESSAGE));
+            }
+        }
+    }
+
     repository::update_variant(pool, id, dto)
         .await
         .map_err(|e| {
@@ -300,6 +349,8 @@ pub async fn update_variant(
                 AppError::validation(
                     "Ese código ya pertenece a una presentación (caja, media caja...): usa otro código",
                 )
+            } else if e.to_string().contains("no se puede volver a unidades enteras") {
+                AppError::validation(FRACTION_LOCK_MESSAGE)
             } else {
                 AppError::from(e)
             }
@@ -311,11 +362,11 @@ pub async fn update_variant(
 // MOVIMIENTOS DE STOCK
 // ============================================================
 
-/// Evento de stock sobre una variante: `changes = {"stock": {from, to}}`.
+/// Evento de stock sobre una variante: `changes = {"stock": {from, to}, "stock_milli": {from, to}}`.
 fn stock_event(
     action: &str,
     variant: &ProductVariant,
-    stock_before: i32,
+    stock_before_milli: i64,
     actor: Option<String>,
     summary: String,
     metadata: JsonValue,
@@ -330,7 +381,10 @@ fn stock_event(
         entity_type: Some("variant".to_string()),
         entity_id: Some(variant.id.to_string()),
         summary,
-        changes: Some(json!({ "stock": { "from": stock_before, "to": variant.stock } })),
+        changes: Some(json!({
+            "stock": { "from": stock_before_milli.div_euclid(QTY_SCALE), "to": variant.stock },
+            "stock_milli": { "from": stock_before_milli, "to": variant.stock_milli },
+        })),
         metadata: Some(metadata),
         error_message: None,
     }
@@ -343,7 +397,7 @@ async fn replayed_movement(
     tx: &mut sqlx::PgConnection,
     key: uuid::Uuid,
     variant_id: i32,
-    quantity: i32,
+    quantity_milli: i64,
 ) -> Result<bool, AppError> {
     repository::lock_variant_stock(tx, variant_id)
         .await
@@ -353,7 +407,7 @@ async fn replayed_movement(
         .map_err(AppError::from)?
     {
         None => Ok(false),
-        Some((v, q)) if v == variant_id && q == quantity => Ok(true),
+        Some((v, q)) if v == variant_id && q == quantity_milli => Ok(true),
         Some(_) => Err(AppError::validation(
             "Esta operación ya se registró con otros datos. Recarga e inténtalo de nuevo",
         )),
@@ -363,13 +417,13 @@ async fn replayed_movement(
 /// Entrada de stock y evento de auditoría en una sola transacción.
 async fn record_stock_entry(
     pool: &PgPool,
-    dto: StockEntryDto,
+    dto: StockEntryMilliDto,
     movement_type: MovementType,
 ) -> Result<ProductVariant, AppError> {
     let actor = declared_actor(&dto.created_by);
     let mut dto = dto;
     dto.created_by = actor.clone();
-    let quantity = dto.quantity;
+    let quantity_milli = dto.quantity_milli;
     let unit_cost = dto.unit_cost;
     let notes = dto.notes.clone();
     let movement = movement_type.clone();
@@ -379,31 +433,34 @@ async fn record_stock_entry(
     let mut tx = pool.begin().await.map_err(AppError::from)?;
 
     if let Some(key) = key {
-        if replayed_movement(&mut tx, key, variant_id, quantity).await? {
+        if replayed_movement(&mut tx, key, variant_id, quantity_milli).await? {
             drop(tx);
             return get_variant(pool, variant_id).await;
         }
     }
 
-    let variant = repository::apply_stock_entry(&mut tx, dto, movement_type)
+    let variant = repository::apply_stock_entry_milli(&mut tx, dto, movement_type)
         .await
         .map_err(AppError::from)?;
-    let stock_before = variant.stock - quantity;
+    let stock_before_milli = variant.stock_milli - quantity_milli;
 
     audit_repo::insert_event(
         &mut tx,
         stock_event(
             "stock_in",
             &variant,
-            stock_before,
+            stock_before_milli,
             actor,
             format!(
                 "Entrada de stock en variante #{}: {} → {}",
-                variant.id, stock_before, variant.stock
+                variant.id,
+                format_qty(stock_before_milli),
+                format_qty(variant.stock_milli)
             ),
             json!({
                 "movement_type": movement,
-                "quantity": quantity,
+                "quantity": quantity_milli.div_euclid(QTY_SCALE),
+                "quantity_milli": quantity_milli,
                 "unit_cost": unit_cost,
                 "notes": notes,
                 "product_id": variant.product_id,
@@ -417,12 +474,8 @@ async fn record_stock_entry(
     Ok(variant)
 }
 
-async fn validate_stock_entry(pool: &PgPool, dto: &StockEntryDto) -> Result<(), AppError> {
-    if !(1..=MAX_STOCK_MOVEMENT_QUANTITY).contains(&dto.quantity) {
-        return Err(AppError::validation(&format!(
-            "La cantidad debe estar entre 1 y {MAX_STOCK_MOVEMENT_QUANTITY}"
-        )));
-    }
+async fn validate_stock_entry(pool: &PgPool, dto: &StockEntryMilliDto) -> Result<(), AppError> {
+    validate_movement_milli(dto.quantity_milli)?;
     if let Some(unit_cost) = dto.unit_cost {
         let decimals: i16 =
             sqlx::query_scalar("SELECT currency_decimals FROM app_settings WHERE id = 1")
@@ -439,49 +492,74 @@ async fn validate_stock_entry(pool: &PgPool, dto: &StockEntryDto) -> Result<(), 
     Ok(())
 }
 
+async fn register_entry_of_type(
+    pool: &PgPool,
+    dto: StockEntryMilliDto,
+    movement_type: MovementType,
+) -> Result<ProductVariant, AppError> {
+    validate_stock_entry(pool, &dto).await?;
+
+    // Verificar que la variante existe y que admite esa cantidad
+    let variant = get_variant(pool, dto.variant_id).await?;
+    ensure_quantity_allowed(&variant, dto.quantity_milli)?;
+
+    record_stock_entry(pool, dto, movement_type).await
+}
+
 pub async fn register_stock_entry(
     pool: &PgPool,
     dto: StockEntryDto,
 ) -> Result<ProductVariant, AppError> {
-    validate_stock_entry(pool, &dto).await?;
+    register_stock_entry_milli(pool, dto.into()).await
+}
 
-    // Verificar que la variante existe
-    get_variant(pool, dto.variant_id).await?;
-
-    record_stock_entry(pool, dto, MovementType::Purchase).await
+pub async fn register_stock_entry_milli(
+    pool: &PgPool,
+    dto: StockEntryMilliDto,
+) -> Result<ProductVariant, AppError> {
+    register_entry_of_type(pool, dto, MovementType::Purchase).await
 }
 
 pub async fn register_initial_stock(
     pool: &PgPool,
     dto: StockEntryDto,
 ) -> Result<ProductVariant, AppError> {
-    validate_stock_entry(pool, &dto).await?;
+    register_initial_stock_milli(pool, dto.into()).await
+}
 
-    get_variant(pool, dto.variant_id).await?;
-
-    record_stock_entry(pool, dto, MovementType::InitialStock).await
+pub async fn register_initial_stock_milli(
+    pool: &PgPool,
+    dto: StockEntryMilliDto,
+) -> Result<ProductVariant, AppError> {
+    register_entry_of_type(pool, dto, MovementType::InitialStock).await
 }
 
 pub async fn register_manual_entry(
     pool: &PgPool,
     dto: StockEntryDto,
 ) -> Result<ProductVariant, AppError> {
-    validate_stock_entry(pool, &dto).await?;
+    register_manual_entry_milli(pool, dto.into()).await
+}
 
-    get_variant(pool, dto.variant_id).await?;
-
-    record_stock_entry(pool, dto, MovementType::ManualIn).await
+pub async fn register_manual_entry_milli(
+    pool: &PgPool,
+    dto: StockEntryMilliDto,
+) -> Result<ProductVariant, AppError> {
+    register_entry_of_type(pool, dto, MovementType::ManualIn).await
 }
 
 pub async fn register_manual_out(
     pool: &PgPool,
     dto: StockOutDto,
 ) -> Result<ProductVariant, AppError> {
-    if !(1..=MAX_STOCK_MOVEMENT_QUANTITY).contains(&dto.quantity) {
-        return Err(AppError::validation(&format!(
-            "La cantidad debe estar entre 1 y {MAX_STOCK_MOVEMENT_QUANTITY}"
-        )));
-    }
+    register_manual_out_milli(pool, dto.into()).await
+}
+
+pub async fn register_manual_out_milli(
+    pool: &PgPool,
+    dto: StockOutMilliDto,
+) -> Result<ProductVariant, AppError> {
+    validate_movement_milli(dto.quantity_milli)?;
 
     validate_reason(dto.reason, &dto.notes)?;
 
@@ -493,18 +571,20 @@ pub async fn register_manual_out(
             .await
             .map_err(AppError::from)?;
         drop(conn);
-        if found == Some((dto.variant_id, dto.quantity)) {
+        if found == Some((dto.variant_id, dto.quantity_milli)) {
             return get_variant(pool, dto.variant_id).await;
         }
     }
 
     let variant = get_variant(pool, dto.variant_id).await?;
+    ensure_quantity_allowed(&variant, dto.quantity_milli)?;
 
     // Validación anticipada antes de ir a la DB
-    if variant.stock < dto.quantity && !variant.allow_negative {
+    if variant.stock_milli < dto.quantity_milli && !variant.allow_negative {
         return Err(AppError::validation(&format!(
             "Stock insuficiente. Disponible: {}, solicitado: {}",
-            variant.stock, dto.quantity
+            format_qty(variant.stock_milli),
+            format_qty(dto.quantity_milli)
         )));
     }
 
@@ -521,43 +601,46 @@ pub async fn register_manual_out(
     let actor = declared_actor(&dto.created_by);
     let mut dto = dto;
     dto.created_by = actor.clone();
-    let quantity = dto.quantity;
+    let quantity_milli = dto.quantity_milli;
     let reason = dto.reason;
     let notes = dto.notes.clone();
 
     let mut tx = pool.begin().await.map_err(AppError::from)?;
 
     if let Some(key) = dto.idempotency_key {
-        if replayed_movement(&mut tx, key, dto.variant_id, quantity).await? {
+        if replayed_movement(&mut tx, key, dto.variant_id, quantity_milli).await? {
             drop(tx);
             return get_variant(pool, dto.variant_id).await;
         }
     }
 
-    let dto = crate::modules::inventory::dto::StockOutDto {
+    let dto = StockOutMilliDto {
         unit_cost: None,
         ..dto
     };
-    let updated_variant = repository::apply_stock_out(&mut tx, dto, MovementType::ManualOut)
+    let updated_variant = repository::apply_stock_out_milli(&mut tx, dto, MovementType::ManualOut)
         .await
         .map_err(AppError::from)?;
 
-    let stock_before = updated_variant.stock + quantity;
+    let stock_before_milli = updated_variant.stock_milli + quantity_milli;
 
     audit_repo::insert_event(
         &mut tx,
         stock_event(
             "stock_out",
             &updated_variant,
-            stock_before,
+            stock_before_milli,
             actor,
             format!(
                 "Salida de stock en variante #{}: {} → {}",
-                updated_variant.id, stock_before, updated_variant.stock
+                updated_variant.id,
+                format_qty(stock_before_milli),
+                format_qty(updated_variant.stock_milli)
             ),
             json!({
                 "movement_type": MovementType::ManualOut,
-                "quantity": quantity,
+                "quantity": quantity_milli.div_euclid(QTY_SCALE),
+                "quantity_milli": quantity_milli,
                 "reason": reason,
                 "notes": notes,
                 "product_id": updated_variant.product_id,
@@ -576,19 +659,30 @@ pub async fn adjust_stock(
     pool: &PgPool,
     dto: StockAdjustmentDto,
 ) -> Result<ProductVariant, AppError> {
-    if dto.actual_stock < 0 {
+    adjust_stock_milli(pool, dto.into()).await
+}
+
+pub async fn adjust_stock_milli(
+    pool: &PgPool,
+    dto: StockAdjustmentMilliDto,
+) -> Result<ProductVariant, AppError> {
+    if dto.actual_stock_milli < 0 {
         return Err(AppError::validation("El stock real no puede ser negativo"));
+    }
+    if dto.actual_stock_milli > MAX_STOCK_MILLI {
+        return Err(AppError::validation("El stock real excede el máximo permitido"));
     }
 
     let variant = get_variant(pool, dto.variant_id).await?;
+    ensure_quantity_allowed(&variant, dto.actual_stock_milli)?;
 
-    if dto.actual_stock == variant.stock {
+    if dto.actual_stock_milli == variant.stock_milli {
         return Ok(variant);
     }
 
     validate_reason(dto.reason, &dto.notes)?;
 
-    if dto.actual_stock > variant.stock
+    if dto.actual_stock_milli > variant.stock_milli
         && !matches!(
             dto.reason,
             Some(MovementReason::CountCorrection | MovementReason::Other)
@@ -608,28 +702,31 @@ pub async fn adjust_stock(
     let mut tx = pool.begin().await.map_err(AppError::from)?;
 
     // Stock "antes" leído dentro de la transacción, con lock.
-    let stock_before = repository::lock_variant_stock(&mut tx, dto.variant_id)
+    let stock_before_milli = repository::lock_variant_stock_milli(&mut tx, dto.variant_id)
         .await
         .map_err(AppError::from)?;
-    let updated = repository::apply_stock_adjustment(&mut tx, dto)
+    let updated = repository::apply_stock_adjustment_milli(&mut tx, dto)
         .await
         .map_err(AppError::from)?;
 
-    if stock_before != updated.stock {
+    if stock_before_milli != updated.stock_milli {
         audit_repo::insert_event(
             &mut tx,
             stock_event(
                 "stock_adjust",
                 &updated,
-                stock_before,
+                stock_before_milli,
                 actor,
                 format!(
                     "Ajuste de stock en variante #{}: {} → {}",
-                    updated.id, stock_before, updated.stock
+                    updated.id,
+                    format_qty(stock_before_milli),
+                    format_qty(updated.stock_milli)
                 ),
                 json!({
                     "movement_type": MovementType::Adjustment,
-                    "difference": updated.stock - stock_before,
+                    "difference": (updated.stock_milli - stock_before_milli).div_euclid(QTY_SCALE),
+                    "difference_milli": updated.stock_milli - stock_before_milli,
                     "reason": reason,
                     "notes": notes,
                     "product_id": updated.product_id,

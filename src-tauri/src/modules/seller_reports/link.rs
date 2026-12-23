@@ -110,11 +110,11 @@ async fn refresh_sold_qty(
 ) -> Result<(), sqlx::Error> {
     sqlx::query(
         "UPDATE seller_return_report_items i
-            SET sold_qty = CASE
+            SET sold_qty_milli = CASE
                   WHEN $2::int IS NULL OR i.variant_id IS NULL THEN NULL
-                  ELSE (COALESCE((SELECT SUM(si.quantity) FROM sale_items si
+                  ELSE (COALESCE((SELECT SUM(si.quantity_milli) FROM sale_items si
                                    WHERE si.sale_id = $2 AND si.variant_id = i.variant_id), 0)
-                        / GREATEST(i.units_per, 1))::int END
+                        / GREATEST(i.units_per, 1))::bigint END
           WHERE i.report_pk = $1",
     )
     .bind(report_pk)

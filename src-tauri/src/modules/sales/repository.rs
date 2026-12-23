@@ -624,11 +624,22 @@ pub async fn void_sale(
         SaleStatus::Completed => unreachable!("service validates target status"),
     };
     let notes = format!("{label} venta #{id}");
+    // Lo vendido por línea en milésimas (entera = cantidad × 1000): una fracción se repone exacta.
+    let milli_by_item: std::collections::HashMap<i32, i64> =
+        sqlx::query_as::<_, (i32, i64)>("SELECT id, quantity_milli FROM sale_items WHERE sale_id = $1")
+            .bind(id)
+            .fetch_all(&mut *tx)
+            .await?
+            .into_iter()
+            .collect();
     for item in &items {
-        inventory_repo::apply_stock_return(
+        inventory_repo::apply_stock_return_milli(
             &mut tx,
             item.variant_id,
-            item.quantity,
+            milli_by_item
+                .get(&item.id)
+                .copied()
+                .unwrap_or_else(|| i64::from(item.quantity) * 1000),
             item.unit_cost,
             id,
             &notes,

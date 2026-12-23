@@ -59,9 +59,30 @@ pub fn return_amounts(
     quantity: i32,
     currency_decimals: u8,
 ) -> (i64, i64) {
-    let q = i64::from(sold);
-    let before = i64::from(already);
-    let after = before + i64::from(quantity);
+    let scale = crate::types::quantity::QTY_SCALE;
+    return_amounts_milli(
+        net,
+        tax,
+        i64::from(sold) * scale,
+        i64::from(already) * scale,
+        i64::from(quantity) * scale,
+        currency_decimals,
+    )
+}
+
+/// Igual que `return_amounts`, con las cantidades en milésimas (líneas fraccionarias):
+/// `f(k)` es el mismo acumulado exacto, así que la suma de las partes es exactamente el todo.
+pub fn return_amounts_milli(
+    net: i64,
+    tax: i64,
+    sold_milli: i64,
+    already_milli: i64,
+    now_milli: i64,
+    currency_decimals: u8,
+) -> (i64, i64) {
+    let q = sold_milli;
+    let before = already_milli;
+    let after = before + now_milli;
     let value = cumulative_share(net, after, q, currency_decimals)
         - cumulative_share(net, before, q, currency_decimals);
     let tax_part = cumulative_share(tax, after, q, currency_decimals)
@@ -92,6 +113,28 @@ mod tests {
     #[test]
     fn descuento_incoherente_se_rechaza() {
         assert_eq!(net_per_line(100, &[(500, 2000)]), None);
+    }
+
+    #[test]
+    fn partes_fraccionarias_con_descuento_e_iva_suman_exactamente_el_total() {
+        // Venta: 0,75 u. de $3.333 con descuento de línea y global, IVA ya repartido en la línea.
+        let sold_milli = 750;
+        let lines = [(5_000_i64, 245_000_i64), (0, 10_000)]; // (descuento de línea, subtotal)
+        let net = net_per_line(7_000, &lines).unwrap();
+        let tax = 38_900_i64;
+        for decimals in 0..=2u8 {
+            for first in 1..sold_milli {
+                for second in 1..(sold_milli - first) {
+                    let rest = sold_milli - first - second;
+                    let (v1, t1) = return_amounts_milli(net[0], tax, sold_milli, 0, first, decimals);
+                    let (v2, t2) = return_amounts_milli(net[0], tax, sold_milli, first, second, decimals);
+                    let (v3, t3) = return_amounts_milli(net[0], tax, sold_milli, first + second, rest, decimals);
+                    assert_eq!(v1 + v2 + v3, net[0], "valor: {first}+{second}+{rest} (dec {decimals})");
+                    assert_eq!(t1 + t2 + t3, tax.min(net[0]), "IVA: {first}+{second}+{rest}");
+                    assert!(t1 <= v1 && t2 <= v2 && t3 <= v3);
+                }
+            }
+        }
     }
 
     #[test]

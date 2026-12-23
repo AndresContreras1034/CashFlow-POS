@@ -17,7 +17,7 @@ use super::publish;
 use super::remote::RemoteScriptTransport;
 use super::remote_config::DynTransport;
 use super::service::{self, DriveAck};
-use super::testing::{fake_script, KEY};
+use super::testing::{fake_script, KEY, SCAN_GATE};
 use crate::modules::sales::workday_import::{import_workday_sales, WorkdayImportError};
 
 const BARCODE: &str = "7700000000043";
@@ -130,6 +130,8 @@ async fn ack(pool: &PgPool, file: &service::DriveFile, outcome: &str, export: Op
 
 #[sqlx::test(migrations = "./migrations")]
 async fn una_jornada_viaja_del_celular_al_pc_y_el_inventario_vuelve(pool: PgPool) {
+    // `scan_once` no escanea si otra prueba tiene su candado global: se corre de una en una.
+    let _gate = SCAN_GATE.lock().await;
     let (url, files) = fake_script();
     seed(&pool, &url).await;
     let path = "jornadas/w1/Jornada_w1_20261209_ab12cd34.json";
@@ -221,6 +223,7 @@ async fn una_jornada_viaja_del_celular_al_pc_y_el_inventario_vuelve(pool: PgPool
 /// compara en lugar del nombre del archivo; la marca no provoca republicaciones por sí sola.
 #[sqlx::test(migrations = "./migrations")]
 async fn el_inventario_lleva_su_marca_monotonica_y_la_marca_no_cuenta_como_cambio(pool: PgPool) {
+    let _gate = SCAN_GATE.lock().await;
     let (url, files) = fake_script();
     seed(&pool, &url).await;
     let read = |target: &'static str| {

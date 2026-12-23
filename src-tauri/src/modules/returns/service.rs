@@ -9,6 +9,7 @@ use super::models::{
 };
 use super::repository::{self, ReturnError};
 use crate::errors::app_error::AppError;
+use crate::types::quantity::format_qty;
 
 fn map_error(error: ReturnError) -> AppError {
     match error {
@@ -28,11 +29,13 @@ fn map_error(error: ReturnError) -> AppError {
             AppError::validation("Uno de los productos no pertenece a esa venta")
         }
         ReturnError::ExceedsAvailable {
-            available,
-            requested,
+            available_milli,
+            requested_milli,
             ..
         } => AppError::validation(&format!(
-            "No se puede devolver más de lo vendido. Disponible para devolver: {available}, solicitado: {requested}"
+            "No se puede devolver más de lo vendido. Disponible para devolver: {}, solicitado: {}",
+            format_qty(available_milli),
+            format_qty(requested_milli)
         )),
         ReturnError::InconsistentSale => AppError::validation(
             "Los importes de la venta no son consistentes; no se puede calcular la devolución",
@@ -40,9 +43,13 @@ fn map_error(error: ReturnError) -> AppError {
         ReturnError::ReturnNotFound => AppError::not_found("La devolución no existe"),
         ReturnError::AlreadyVoided => AppError::validation("La devolución ya está anulada"),
         ReturnError::CannotRevertStock {
-            stock, needed, ..
+            stock_milli,
+            needed_milli,
+            ..
         } => AppError::validation(&format!(
-            "No se puede anular: ese producto ya salió del stock. Stock actual: {stock}, necesario para revertir: {needed}"
+            "No se puede anular: ese producto ya salió del stock. Stock actual: {}, necesario para revertir: {}",
+            format_qty(stock_milli),
+            format_qty(needed_milli)
         )),
     }
 }
@@ -53,7 +60,7 @@ fn check_items(items: &[ReturnItemDto]) -> Result<(), AppError> {
             "Elige al menos un producto para devolver",
         ));
     }
-    if items.iter().any(|item| item.quantity <= 0) {
+    if items.iter().any(|item| item.milli() <= 0) {
         return Err(AppError::validation(
             "La cantidad de cada producto debe ser mayor a cero",
         ));

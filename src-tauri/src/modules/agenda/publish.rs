@@ -176,22 +176,35 @@ pub async fn return_validations(
     .await?;
     let mut out = Vec::with_capacity(reports.len());
     for (pk, report_id, status, note, at, link, sale_local_id, money) in reports {
-        let lines: Vec<(Option<String>, String, i32, i32)> = sqlx::query_as(
-            "SELECT product_id, name, quantity, COALESCE(accepted_qty, 0)
+        let lines: Vec<(Option<String>, String, i32, i32, i64, i64)> = sqlx::query_as(
+            "SELECT product_id, name, quantity, COALESCE(accepted_qty, 0),
+                    quantity_milli, COALESCE(accepted_qty_milli, 0)
                FROM seller_return_report_items WHERE report_pk = $1 ORDER BY id",
         )
         .bind(pk)
         .fetch_all(pool)
         .await?;
-        let accepted: i64 = lines.iter().map(|l| i64::from(l.3)).sum();
+        let accepted_milli: i64 = lines.iter().map(|l| l.5).sum();
+        let any_fraction = lines.iter().any(|l| l.4 % 1000 != 0 || l.5 % 1000 != 0);
+        // Con fracciones el total entero es el piso del exacto; sin ellas, la suma de siempre.
+        let accepted: i64 = if any_fraction {
+            accepted_milli / 1000
+        } else {
+            lines.iter().map(|l| i64::from(l.3)).sum()
+        };
         let items = if status == "adjusted" {
             lines
                 .into_iter()
-                .map(|(product_id, name, quantity, accepted_qty)| ReturnValidationItem {
-                    product_id,
-                    name,
-                    quantity,
-                    accepted_qty,
+                .map(|(product_id, name, quantity, accepted_qty, quantity_milli, accepted_milli)| {
+                    let fractional = quantity_milli % 1000 != 0 || accepted_milli % 1000 != 0;
+                    ReturnValidationItem {
+                        product_id,
+                        name,
+                        quantity,
+                        accepted_qty,
+                        quantity_milli: fractional.then_some(quantity_milli),
+                        accepted_qty_milli: fractional.then_some(accepted_milli),
+                    }
                 })
                 .collect()
         } else {
@@ -201,6 +214,7 @@ pub async fn return_validations(
             report_id,
             status,
             accepted_qty: Some(accepted),
+            accepted_qty_milli: any_fraction.then_some(accepted_milli),
             note,
             at: at.to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
             items,
@@ -232,6 +246,7 @@ pub async fn return_validations(
             report_id,
             status: "rejected".to_string(),
             accepted_qty: Some(0),
+            accepted_qty_milli: None,
             note: Some(reason),
             at: at.to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
             items: Vec::new(),

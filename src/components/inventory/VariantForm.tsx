@@ -7,6 +7,7 @@ import {
 import { pesosInWords } from '../../utils/moneyWords';
 import { VariantPresentations } from './VariantPresentations';
 import { parsePackUnits } from '../../utils/presentations';
+import { formatQty, parseQtyInput, qtyErrorMessage } from '../../utils/quantity';
 import './ProductForm.css';
 import { ActionSpinner } from '../ui/ActionButton';
 
@@ -67,7 +68,8 @@ export const VariantForm: React.FC<VariantFormProps> = ({
     barcode: variant?.barcode ?? '',
     price: variant ? minorToInput(variant.price) : '0',
     cost: variant ? minorToInput(variant.cost) : '0',
-    stock: variant?.stock.toString() ?? '0',
+    stock: variant ? formatQty(variant.stock_milli ?? variant.stock * 1000) : '0',
+    fractional: variant?.fractional ?? false,
     stock_min: variant?.stock_min.toString() ?? '1',
     allow_negative: variant?.allow_negative ?? true,
     is_active: variant?.is_active ?? true,
@@ -85,7 +87,8 @@ export const VariantForm: React.FC<VariantFormProps> = ({
         barcode: variant.barcode ?? '',
         price: minorToInput(variant.price),
         cost: minorToInput(variant.cost),
-        stock: variant.stock.toString(),
+        stock: formatQty(variant.stock_milli ?? variant.stock * 1000),
+        fractional: variant.fractional ?? false,
         stock_min: variant.stock_min.toString(),
         allow_negative: variant.allow_negative,
         is_active: variant.is_active,
@@ -108,7 +111,10 @@ export const VariantForm: React.FC<VariantFormProps> = ({
     const cost = form.cost.trim() ? parseMoneyInput(form.cost) : null;
     if (price === null || price <= 0) errs.price = 'Ingresa un precio válido mayor a 0';
     if (form.cost.trim() && cost === null) errs.cost = 'Ingresa un costo válido';
-    if (!form.stock.trim() || Number(form.stock) < 0) errs.stock = 'El stock no puede ser negativo';
+    if (!isEdit) {
+      const parsedStock = parseQtyInput(form.stock, form.fractional);
+      if (!parsedStock.ok) errs.stock = qtyErrorMessage(parsedStock.error);
+    }
     if (!form.stock_min.trim() || Number(form.stock_min) < 0) errs.stock_min = 'El stock mínimo no puede ser negativo';
 
     // La base de datos exige que cada variante de un mismo producto tenga
@@ -131,6 +137,9 @@ export const VariantForm: React.FC<VariantFormProps> = ({
     e.preventDefault();
     if (!validate()) return;
 
+    const parsedStock = parseQtyInput(form.stock, form.fractional);
+    const initialMilli = parsedStock.ok ? parsedStock.milli : 0;
+
     const dto: CreateVariantDto | UpdateVariantDto = {
       product_id: productId,
       attributes: parseAttributes(form.attributes),
@@ -138,7 +147,10 @@ export const VariantForm: React.FC<VariantFormProps> = ({
       barcode: form.barcode.trim() || undefined,
       price: parseMoneyInput(form.price) ?? 0,
       cost: parseMoneyInput(form.cost) ?? 0,
-      ...(!isEdit && { stock: Number(form.stock) }),
+      // Sin «Caja» el stock sigue siendo un entero de siempre; con «Caja» viaja exacto en milésimas.
+      ...(!isEdit && !form.fractional && { stock: initialMilli / 1000 }),
+      ...(!isEdit && form.fractional && { stock_milli: initialMilli }),
+      fractional: form.fractional,
       stock_min: Number(form.stock_min),
       allow_negative: form.allow_negative,
       ...(isEdit && { is_active: form.is_active }),
@@ -249,8 +261,9 @@ export const VariantForm: React.FC<VariantFormProps> = ({
           <label className="form-label">Stock</label>
           <input
             className={`form-input ${errors.stock ? 'form-input--error' : ''}`}
-            type="number"
-            min="0"
+            type={form.fractional ? 'text' : 'number'}
+            inputMode={form.fractional ? 'decimal' : undefined}
+            min={form.fractional ? undefined : '0'}
             value={form.stock}
             onChange={setValue('stock')}
             disabled={isEdit}
@@ -319,6 +332,35 @@ export const VariantForm: React.FC<VariantFormProps> = ({
           {errors.pack_units && <span className="form-error">{errors.pack_units}</span>}
         </div>
       )}
+
+      <div className="form-field">
+        <div className="form-field--inline">
+          <label className="form-label" htmlFor="variant-fractional">Caja</label>
+          <label className="toggle">
+            <input
+              id="variant-fractional"
+              type="checkbox"
+              checked={form.fractional}
+              onChange={e => {
+                setForm(prev => ({ ...prev, fractional: e.target.checked }));
+                setErrors(prev => ({ ...prev, stock: '', fractional: '' }));
+              }}
+            />
+            <span className="toggle-track" />
+            <span className="toggle-label">{form.fractional ? 'Sí' : 'No'}</span>
+          </label>
+        </div>
+        <span className="form-hint">
+          Permite vender fracciones (½, ¼, ⅛…) de esta variante. El stock se cuenta con hasta 3 decimales.
+          {isEdit && variant?.fractional && ' Si ya se vendió o hay stock en fracciones, no se puede volver a unidades enteras.'}
+        </span>
+        {form.fractional && form.pack_units.trim() && (
+          <span className="form-hint">
+            Ojo: «Caja» y «Trae (unidades)» hacen casi lo mismo. Usa solo una para no duplicar la presentación.
+          </span>
+        )}
+        {errors.fractional && <span className="form-error">{errors.fractional}</span>}
+      </div>
 
       <div className="form-field form-field--inline">
         <label className="form-label">Permitir stock negativo</label>

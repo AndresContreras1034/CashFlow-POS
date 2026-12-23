@@ -7,8 +7,8 @@ use tauri::State;
 
 use super::calc::{PeriodKind, ProrationConfig, ProrationMethod};
 use super::service::{
-    self, CloseResult, PayrollPreview, PayrollProfile, PayrollSettings, ProrationPreview,
-    SavePayrollProfileDto, SavePayrollSettingsDto, Settlement,
+    self, CloseResult, PayrollDueNotice, PayrollPreview, PayrollProfile, PayrollSettings,
+    ProrationPreview, SavePayrollCycleDto, SavePayrollProfileDto, SavePayrollSettingsDto, Settlement,
 };
 use crate::db::DbPool;
 
@@ -108,6 +108,37 @@ pub async fn mark_payroll_paid(
     note: Option<String>,
 ) -> Result<Settlement, String> {
     service::mark_paid(&pool, id, paid_on, note)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+/// Ciclo de corte (calendario, cada N días o día de pago).
+#[tauri::command]
+pub async fn save_payroll_cycle(
+    pool: State<'_, DbPool>,
+    dto: SavePayrollCycleDto,
+) -> Result<PayrollSettings, String> {
+    service::save_cycle(&pool, dto).await.map_err(|e| e.to_string())
+}
+
+/// Reserva para anticipos de una persona (puntos básicos del total a pagar).
+#[tauri::command]
+pub async fn save_payroll_advance_reserve(
+    pool: State<'_, DbPool>,
+    worker_id: String,
+    advance_reserve_bps: i32,
+) -> Result<PayrollProfile, String> {
+    service::save_advance_reserve(&pool, &worker_id, advance_reserve_bps)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+/// Aviso de pago próximo (0–5 días). `None` sin ciclo configurado o si aún falta más.
+#[tauri::command]
+pub async fn get_payroll_due_notice(
+    pool: State<'_, DbPool>,
+) -> Result<Option<PayrollDueNotice>, String> {
+    service::payroll_due_notice_today(&pool)
         .await
         .map_err(|e| e.to_string())
 }
