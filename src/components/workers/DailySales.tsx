@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
+import { InvoiceBrowser } from './InvoiceBrowser';
+import { invoiceCustomerName } from '../../utils/invoiceSearch';
 import { fileName } from '../../utils/fileNames';
 import { useAction } from '../../hooks/useAction';
 import { ActionSpinner, ActionStatus } from '../ui/ActionButton';
@@ -39,7 +41,6 @@ const REASONS: Record<string, string> = {
   other: 'Otro motivo',
   unknown: 'Sin motivo anotado',
 };
-const INVOICE_PREVIEW = 6;
 
 const atNoon = (date: string) => new Date(`${date}T12:00:00Z`);
 const weekday = (date: string) => new Intl.DateTimeFormat('es-CO', { weekday: 'short', timeZone: 'UTC' }).format(atNoon(date));
@@ -69,7 +70,6 @@ interface Props {
 
 export function DailySales({ workers, workdays, state, view, onViewChange, onGoToReception }: Props) {
   const { settings } = useSettings();
-  const [showAllInvoices, setShowAllInvoices] = useState(false);
   const pdfAct = useAction({ errorPrefix: 'No se pudo guardar el PDF' });
   const isSavingPdf = pdfAct.pending;
 
@@ -143,15 +143,9 @@ export function DailySales({ workers, workdays, state, view, onViewChange, onGoT
   const paidTotal = paid.reduce((sum, method) => sum + method.amount, 0);
 
   const select = (next: Partial<SalesView>) => {
-    setShowAllInvoices(false);
     pdfAct.reset();
     onViewChange({ date, workerId: worker?.id ?? null, ...next });
   };
-
-  const customerName = ({ workday, sale }: WorkdayInvoice) =>
-    workday.visits.find(visit => visit.id === sale.visit_id)?.customer_name
-    ?? workday.customers_registered.find(customer => customer.key === sale.customer_key)?.name
-    ?? 'Consumidor final';
 
   const downloadPdf = async (documents: WorkdayInvoice[], name: string) => {
     if (documents.length === 0 || isSavingPdf) return;
@@ -335,28 +329,12 @@ export function DailySales({ workers, workdays, state, view, onViewChange, onGoT
               </button>
             </header>
             <ActionStatus state={pdfAct.state} message={pdfAct.message} banner pendingText="Generando PDF…" />
-            <div className="sales-table-wrap">
-              <table className="sales-table">
-                <thead><tr><th>Hora</th><th>Cliente</th>{!worker && <th>Vendedor</th>}<th>Factura</th><th>Total</th><th><span className="sales-hidden">PDF</span></th></tr></thead>
-                <tbody>
-                  {(showAllInvoices ? invoices : invoices.slice(0, INVOICE_PREVIEW)).map(document => (
-                    <tr key={`${document.workday.shift.id}-${document.sale.id}`}>
-                      <td>{clockTime(document.sale.created_at)}</td>
-                      <td><strong>{customerName(document)}</strong></td>
-                      {!worker && <td>{document.workday.worker.name}</td>}
-                      <td className="sales-muted">{document.sale.invoice}</td>
-                      <td><strong>{formatMoney(document.sale.total)}</strong></td>
-                      <td><button type="button" className="workers-link-button" disabled={isSavingPdf} aria-label={`PDF de la factura ${document.sale.invoice}`} onClick={() => void downloadPdf([document], fileName('Factura', date, 'pdf', customerName(document), document.sale.invoice))}>PDF</button></td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-            {invoices.length > INVOICE_PREVIEW && (
-              <button type="button" className="sales-more" onClick={() => setShowAllInvoices(value => !value)}>
-                {showAllInvoices ? 'Ver menos' : `Ver las ${invoices.length} facturas`}
-              </button>
-            )}
+            <InvoiceBrowser
+              invoices={invoices}
+              showWorker={!worker}
+              busy={isSavingPdf}
+              onPdf={document => void downloadPdf([document], fileName('Factura', date, 'pdf', invoiceCustomerName(document), document.sale.invoice))}
+            />
           </section>
         </>
       )}
