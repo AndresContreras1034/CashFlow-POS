@@ -1,0 +1,34 @@
+.mi-list { display: grid; gap: 0.75rem; }
+.mi-filterbar {
+  display: flex; align-items: center; justify-content: space-between; gap: 0.75rem;
+  padding: 0.5rem 0.75rem; border: 1px solid var(--accent); border-radius: var(--radius-sm);
+  background: var(--bg-surface); font-size: 0.9rem;
+}
+.mi-clear { min-height: 2.5rem; white-space: nowrap; }
+.mi-empty { display: grid; gap: 0.5rem; justify-items: center; }
+.mi-rows { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.5rem; }
+.mi-row {
+  border: 1px solid var(--border); border-left-width: 4px; border-radius: var(--radius-sm);
+  background: var(--bg-surface);
+}
+.mi-row--out { border-left-color: var(--danger, #e5484d); }
+.mi-row--low { border-left-color: var(--warning); }
+.mi-row--ok { border-left-color: var(--stock-ok); }
+.mi-body { display: grid; gap: 0.25rem; padding: 0.75rem; width: 100%; text-align: left; color: inherit; font: inherit; }
+.mi-body--button { background: none; border: 0; cursor: pointer; min-height: 3rem; }
+.mi-body--button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.mi-head, .mi-meta { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; }
+.mi-name { font-size: 1rem; color: var(--text-primary); }
+.mi-stock { font-size: 0.9rem; color: var(--text-secondary); }
+.mi-price { font-weight: 650; white-space: nowrap; }
+.mi-boxes, .mi-more { font-size: 0.8rem; color: var(--text-muted); }
+.mi-more { color: var(--accent); font-weight: 600; }
+.mi-chip { padding: 0.15rem 0.55rem; border-radius: 999px; font-size: 0.75rem; font-weight: 650; white-space: nowrap; }
+.mi-chip--out { background: color-mix(in srgb, var(--danger, #e5484d) 18%, transparent); color: var(--danger, #e5484d); }
+.mi-chip--low { background: color-mix(in srgb, var(--warning) 20%, transparent); color: var(--warning); }
+.mi-chip--ok { background: color-mix(in srgb, var(--stock-ok) 18%, transparent); color: var(--stock-ok); }
+.mi-variants { list-style: none; margin: 0; padding: 0 0.75rem 0.75rem; display: grid; gap: 0.4rem; }
+.mi-variant {
+  display: grid; grid-template-columns: 1fr auto; gap: 0.2rem 0.5rem; align-items: center;
+  padding: 0.5rem 0.6rem; border: 1px solid var(--border); border-radius: var(--radius-sm); font-size: 0.85rem;
+}

@@ -18,7 +18,10 @@ import {
 } from '../../types';
 import { formatAttributes, formatMoney } from '../../utils/format';
 import { isMobileApp, useMobileLayout } from '../../utils/mobileMode';
-import { StockSummaryCards } from '../../components/inventory/StockSummaryCards';
+import { StockSummaryCards, type StockCardFilter } from '../../components/inventory/StockSummaryCards';
+import { MobileInventoryList } from '../../components/inventory/MobileInventoryList';
+import type { InventoryRow, StockCounts } from '../../utils/inventoryView';
+import { playFeedback, primeFeedback } from '../../utils/actionFeedback';
 import {
   listCategories,
   listProducts,
@@ -26,6 +29,8 @@ import {
   getInventoryValue,
   getProductStockStats,
   listVariants,
+  listInventoryRows,
+  getStockCounts,
   exportInventory,
   createProduct,
   updateProduct,
@@ -66,6 +71,8 @@ const STOCK_FILTER_LABELS: Record<StockFilter, string> = {
 export const Inventory: React.FC = () => {
   const navigate = useNavigate();
   const workerMobile = useMobileLayout();
+  // En la app del celular la lista es POR PRODUCTO (una fila por producto, sin variantes ni códigos).
+  const phoneList = isMobileApp();
 
   const [products, setProducts] = useState<ProductWithCategory[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
@@ -73,6 +80,9 @@ export const Inventory: React.FC = () => {
   const [expandedVariantProductId, setExpandedVariantProductId] = useState<number | null>(null);
   const [variantDetails, setVariantDetails] = useState<Record<number, ProductVariant[]>>({});
   const [loadingVariantProductId, setLoadingVariantProductId] = useState<number | null>(null);
+  const [rows, setRows] = useState<InventoryRow[]>([]);
+  const [counts, setCounts] = useState<StockCounts>({ low: 0, out: 0 });
+  const [expandedRowId, setExpandedRowId] = useState<number | null>(null);
   const [lowStock, setLowStock] = useState<LowStockItemDto[]>([]);
   const [inventoryValue, setInventoryValue] = useState<InventoryValueDto | null>(null);
   const [loading, setLoading] = useState(true);
@@ -169,6 +179,20 @@ export const Inventory: React.FC = () => {
         NonNullable<ProductFilterDto['sort_by']>,
         NonNullable<ProductFilterDto['sort_dir']>,
       ];
+      if (phoneList) {
+        const res = await listInventoryRows({
+          search: debouncedSearch || undefined,
+          stock_status: filterStock || undefined,
+          sort_by: sortBy,
+          sort_dir: sortDir,
+          page,
+          page_size: pageSize,
+        });
+        setRows(res.data);
+        setTotal(res.total);
+        setTotalPages(res.total_pages);
+        return;
+      }
       const res = await listProducts({
         search: debouncedSearch || undefined,
         category_id: filterCat === '' ? undefined : filterCat,
@@ -189,7 +213,7 @@ export const Inventory: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  }, [debouncedSearch, filterCat, filterActive, filterVariantActive, filterStock, sort, page, pageSize, refreshVariantStats, addToast]);
+  }, [phoneList, debouncedSearch, filterCat, filterActive, filterVariantActive, filterStock, sort, page, pageSize, refreshVariantStats, addToast]);
 
   const loadCategories = useCallback(async () => {
     try {
@@ -201,11 +225,12 @@ export const Inventory: React.FC = () => {
 
   const loadLowStock = useCallback(async () => {
     try {
-      setLowStock(await getLowStock());
+      if (phoneList) setCounts(await getStockCounts());
+      else setLowStock(await getLowStock());
     } catch (error) {
       addToast('No se pudo cargar el stock bajo', 'error');
     }
-  }, [addToast]);
+  }, [phoneList, addToast]);
 
   const loadInventoryValue = useCallback(async () => {
     try {
@@ -306,13 +331,71 @@ export const Inventory: React.FC = () => {
     setSort('name:asc');
   };
 
-  const outCount = lowStock.filter(item => item.stock_status === 'out_of_stock').length;
-  const lowCount = lowStock.length - outCount;
+  // Celular: productos (misma regla que la lista). PC: variantes, como siempre.
+  const outCount = phoneList ? counts.out : lowStock.filter(item => item.stock_status === 'out_of_stock').length;
+  const lowCount = phoneList ? counts.low : lowStock.length - outCount;
+
+  // Tocar la tarjeta activa la apaga; la búsqueda no se toca.
+  const selectCard = (card: StockCardFilter) => {
+    primeFeedback();
+    setFilterStock(current => (current === card ? '' : card));
+    setExpandedRowId(null);
+    playFeedback('success');
+  };
+  const clearStockFilter = () => {
+    primeFeedback();
+    setFilterStock('');
+    setExpandedRowId(null);
+    playFeedback('success');
+  };
   const totalVariantCount = Object.values(variantStats).reduce((sum, s) => sum + s.count, 0);
   const firstItem = total === 0 ? 0 : (page - 1) * pageSize + 1;
   const lastItem = Math.min(page * pageSize, total);
 
-  if (loading && products.length === 0) {
+  const pagination = (
+    <div className="inv-pagination">
+      <span className="inv-pagination-info">
+        Mostrando <strong>{firstItem.toLocaleString()}</strong>–<strong>{lastItem.toLocaleString()}</strong> de <strong>{total.toLocaleString()}</strong>
+      </span>
+
+      <div className="inv-pagination-controls">
+        <button
+          className="btn btn-ghost"
+          onClick={() => setPage(p => Math.max(1, p - 1))}
+          disabled={page <= 1 || loading}
+        >
+          ← Anterior
+        </button>
+        <span className="inv-pagination-page">
+          Página <strong>{page}</strong> de <strong>{Math.max(totalPages, 1)}</strong>
+        </span>
+        <button
+          className="btn btn-ghost"
+          onClick={() => setPage(p => (totalPages === 0 || p >= totalPages ? p : p + 1))}
+          disabled={loading || totalPages === 0 || page >= totalPages}
+        >
+          Siguiente →
+        </button>
+      </div>
+
+      <div className="inv-pagination-size">
+        <span>Mostrar</span>
+        <select
+          className="filter-select"
+          value={pageSize}
+          onChange={e => setPageSize(Number(e.target.value))}
+        >
+          <option value={10}>10</option>
+          <option value={20}>20</option>
+          <option value={50}>50</option>
+          <option value={100}>100</option>
+        </select>
+        <span>por página</span>
+      </div>
+    </div>
+  );
+
+  if (loading && products.length === 0 && rows.length === 0) {
     return (
       <div className="inv-page">
         <Skeleton rows={6} label="Cargando inventario" />
@@ -327,8 +410,12 @@ export const Inventory: React.FC = () => {
           <h1 className="inv-title">Inventario</h1>
           <p className="inv-subtitle">
             {total.toLocaleString()} productos
-            {filterActive !== 'all' ? ` ${filterActive === 'active' ? 'activos' : 'inactivos'}` : ''}
-            {' · '}{totalVariantCount} variantes visibles
+            {phoneList ? '' : (
+              <>
+                {filterActive !== 'all' ? ` ${filterActive === 'active' ? 'activos' : 'inactivos'}` : ''}
+                {' · '}{totalVariantCount} variantes visibles
+              </>
+            )}
           </p>
         </div>
         <div className="inv-header-actions">
@@ -356,9 +443,12 @@ export const Inventory: React.FC = () => {
         lowCount={lowCount}
         outCount={outCount}
         showFinancialValues={!workerMobile}
+        unit={phoneList ? 'productos' : 'variantes'}
+        active={phoneList ? filterStock : ''}
+        onSelect={phoneList ? selectCard : undefined}
       />
 
-      {lowStock.length > 0 && (
+      {!phoneList && lowStock.length > 0 && (
         <div className="inv-low-stock-banner">
           <span className="low-stock-icon">⚠</span>
           <span><strong>{lowStock.length}</strong> variante{lowStock.length !== 1 ? 's' : ''} con stock bajo o agotado</span>
@@ -415,7 +505,7 @@ export const Inventory: React.FC = () => {
           ))}
         </select>
 
-        <select
+        {!phoneList && <select
           className="filter-select"
           aria-label="Estado de variantes"
           value={filterVariantActive}
@@ -424,7 +514,7 @@ export const Inventory: React.FC = () => {
           <option value="all">Todas las variantes</option>
           <option value="active">Variantes activas</option>
           <option value="inactive">Variantes inactivas</option>
-        </select>
+        </select>}
 
         <select
           className="filter-select"
@@ -449,7 +539,20 @@ export const Inventory: React.FC = () => {
         </div>
       </div>
 
-      {products.length === 0 ? (
+      {phoneList ? (
+        <MobileInventoryList
+          rows={rows}
+          total={total}
+          filter={filterStock}
+          searching={debouncedSearch !== ''}
+          expandedId={expandedRowId}
+          onToggle={id => setExpandedRowId(current => (current === id ? null : id))}
+          onClearFilter={clearStockFilter}
+        />
+      ) : null}
+      {phoneList && total > 0 && pagination}
+
+      {phoneList ? null : products.length === 0 ? (
         <div className="inv-empty">
           <EmptyState icon="📦" title="No se encontraron productos" hint="Prueba con otra búsqueda o quita los filtros." />
           {(search || filterCat !== '' || filterActive !== 'active' || filterVariantActive !== 'all' || filterStock !== '') && (
@@ -578,46 +681,7 @@ export const Inventory: React.FC = () => {
             </table>
           </div>
 
-          <div className="inv-pagination">
-            <span className="inv-pagination-info">
-              Mostrando <strong>{firstItem.toLocaleString()}</strong>–<strong>{lastItem.toLocaleString()}</strong> de <strong>{total.toLocaleString()}</strong>
-            </span>
-
-            <div className="inv-pagination-controls">
-              <button
-                className="btn btn-ghost"
-                onClick={() => setPage(p => Math.max(1, p - 1))}
-                disabled={page <= 1 || loading}
-              >
-                ← Anterior
-              </button>
-              <span className="inv-pagination-page">
-                Página <strong>{page}</strong> de <strong>{Math.max(totalPages, 1)}</strong>
-              </span>
-              <button
-                className="btn btn-ghost"
-                onClick={() => setPage(p => (totalPages === 0 || p >= totalPages ? p : p + 1))}
-                disabled={loading || totalPages === 0 || page >= totalPages}
-              >
-                Siguiente →
-              </button>
-            </div>
-
-            <div className="inv-pagination-size">
-              <span>Mostrar</span>
-              <select
-                className="filter-select"
-                value={pageSize}
-                onChange={e => setPageSize(Number(e.target.value))}
-              >
-                <option value={10}>10</option>
-                <option value={20}>20</option>
-                <option value={50}>50</option>
-                <option value={100}>100</option>
-              </select>
-              <span>por página</span>
-            </div>
-          </div>
+          {pagination}
         </>
       )}
 
