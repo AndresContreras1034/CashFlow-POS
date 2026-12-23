@@ -64,7 +64,7 @@ pub async fn insert_lines(
 ) -> Result<u64, sqlx::Error> {
     let result = sqlx::query(
         "WITH locked_variants AS (
-             SELECT v.id, v.stock
+             SELECT v.id, v.stock, v.stock_milli
              FROM product_variants v
              JOIN products p ON p.id = v.product_id
              WHERE v.is_active = TRUE
@@ -74,8 +74,9 @@ pub async fn insert_lines(
              FOR UPDATE OF v
          )
          INSERT INTO stocktake_lines
-             (stocktake_id, variant_id, expected_stock, stock_at_count)
-         SELECT $1, id, stock, stock
+             (stocktake_id, variant_id, expected_stock, stock_at_count,
+              expected_stock_milli, stock_at_count_milli)
+         SELECT $1, id, stock, stock, stock_milli, stock_milli
          FROM locked_variants",
     )
     .bind(stocktake_id)
@@ -127,15 +128,16 @@ pub async fn get_count_lines(
     limit: i64,
     offset: i64,
 ) -> Result<(Vec<StocktakeCountLineDto>, i64), sqlx::Error> {
-    let rows = sqlx::query_as!(
-        StocktakeCountLineDto,
+    let rows = sqlx::query_as::<_, StocktakeCountLineDto>(
         r#"SELECT
                v.id AS variant_id,
                p.name AS product_name,
                v.attributes,
                v.sku,
                v.barcode,
-               l.counted_stock
+               l.counted_stock,
+               l.counted_stock_milli,
+               v.fractional
            FROM stocktake_lines l
            JOIN product_variants v ON v.id = l.variant_id
            JOIN products p ON p.id = v.product_id
@@ -143,19 +145,19 @@ pub async fn get_count_lines(
              AND ($2::TEXT IS NULL
                   OR p.name ILIKE $2 OR p.brand ILIKE $2
                   OR v.sku ILIKE $2 OR v.barcode ILIKE $2)
-             AND ($3::BOOL = FALSE OR l.counted_stock IS NULL)
+             AND ($3::BOOL = FALSE OR l.counted_stock_milli IS NULL)
            ORDER BY p.name, v.id
            LIMIT $4 OFFSET $5"#,
-        stocktake_id,
-        search,
-        only_pending,
-        limit,
-        offset
     )
+    .bind(stocktake_id)
+    .bind(search.clone())
+    .bind(only_pending)
+    .bind(limit)
+    .bind(offset)
     .fetch_all(&mut *conn)
     .await?;
 
-    let total = sqlx::query_scalar!(
+    let total: i64 = sqlx::query_scalar(
         r#"SELECT COUNT(*)
            FROM stocktake_lines l
            JOIN product_variants v ON v.id = l.variant_id
@@ -164,14 +166,13 @@ pub async fn get_count_lines(
              AND ($2::TEXT IS NULL
                   OR p.name ILIKE $2 OR p.brand ILIKE $2
                   OR v.sku ILIKE $2 OR v.barcode ILIKE $2)
-             AND ($3::BOOL = FALSE OR l.counted_stock IS NULL)"#,
-        stocktake_id,
-        search,
-        only_pending
+             AND ($3::BOOL = FALSE OR l.counted_stock_milli IS NULL)"#,
     )
+    .bind(stocktake_id)
+    .bind(search)
+    .bind(only_pending)
     .fetch_one(&mut *conn)
-    .await?
-    .unwrap_or(0);
+    .await?;
 
     Ok((rows, total))
 }
@@ -181,48 +182,69 @@ pub async fn find_count_lines_by_code(
     stocktake_id: i32,
     code: &str,
 ) -> Result<Vec<StocktakeCountLineDto>, sqlx::Error> {
-    sqlx::query_as!(
-        StocktakeCountLineDto,
+    sqlx::query_as::<_, StocktakeCountLineDto>(
         r#"SELECT
                v.id AS variant_id,
                p.name AS product_name,
                v.attributes,
                v.sku,
                v.barcode,
-               l.counted_stock
+               l.counted_stock,
+               l.counted_stock_milli,
+               v.fractional
            FROM stocktake_lines l
            JOIN product_variants v ON v.id = l.variant_id
            JOIN products p ON p.id = v.product_id
            WHERE l.stocktake_id = $1
              AND (LOWER(v.barcode) = LOWER($2) OR LOWER(v.sku) = LOWER($2))
            ORDER BY v.id"#,
-        stocktake_id,
-        code
     )
+    .bind(stocktake_id)
+    .bind(code)
     .fetch_all(&mut *conn)
     .await
 }
 
+/// ¿La variante de esa línea es «Caja»? `None` si no forma parte de la toma.
+pub async fn line_is_fractional(
+    conn: &mut PgConnection,
+    stocktake_id: i32,
+    variant_id: i32,
+) -> Result<Option<bool>, sqlx::Error> {
+    sqlx::query_scalar::<_, bool>(
+        "SELECT v.fractional
+         FROM stocktake_lines l
+         JOIN product_variants v ON v.id = l.variant_id
+         WHERE l.stocktake_id = $1 AND l.variant_id = $2",
+    )
+    .bind(stocktake_id)
+    .bind(variant_id)
+    .fetch_optional(&mut *conn)
+    .await
+}
+
+/// Fija (o borra, con `None`) el conteo de una línea, en milésimas (1 unidad = 1000).
 pub async fn set_count(
     conn: &mut PgConnection,
     stocktake_id: i32,
     variant_id: i32,
-    counted: Option<i32>,
+    counted_milli: Option<i64>,
 ) -> Result<u64, sqlx::Error> {
-    let result = sqlx::query!(
+    let result = sqlx::query(
         "UPDATE stocktake_lines
-         SET counted_stock = $3,
-             counted_at = CASE WHEN $3::INT IS NULL THEN NULL ELSE NOW() END
+         SET counted_stock_milli = $3,
+             counted_at = CASE WHEN $3::BIGINT IS NULL THEN NULL ELSE NOW() END
          WHERE stocktake_id = $1 AND variant_id = $2",
-        stocktake_id,
-        variant_id,
-        counted
     )
+    .bind(stocktake_id)
+    .bind(variant_id)
+    .bind(counted_milli)
     .execute(&mut *conn)
     .await?;
     Ok(result.rows_affected())
 }
 
+/// Suma una unidad entera al conteo (escaneo). Devuelve el conteo en unidades enteras (piso).
 pub async fn increment_count(
     conn: &mut PgConnection,
     stocktake_id: i32,
@@ -230,11 +252,11 @@ pub async fn increment_count(
 ) -> Result<Option<i32>, sqlx::Error> {
     sqlx::query_scalar(
         "UPDATE stocktake_lines
-         SET counted_stock = COALESCE(counted_stock, 0) + 1,
+         SET counted_stock_milli = COALESCE(counted_stock_milli, 0) + 1000,
              counted_at = NOW()
          WHERE stocktake_id = $1
            AND variant_id = $2
-           AND COALESCE(counted_stock, 0) < 2147483647
+           AND COALESCE(counted_stock_milli, 0) < 2147483647000
          RETURNING counted_stock",
     )
     .bind(stocktake_id)
@@ -247,24 +269,31 @@ pub async fn get_review_summary(
     conn: &mut PgConnection,
     stocktake_id: i32,
 ) -> Result<StocktakeSummaryDto, sqlx::Error> {
-    sqlx::query_as!(
-        StocktakeSummaryDto,
+    sqlx::query_as::<_, StocktakeSummaryDto>(
         r#"SELECT
-               COUNT(*) FILTER (WHERE l.counted_stock IS NULL) AS "uncounted!",
-               COUNT(*) FILTER (WHERE l.counted_stock IS NOT NULL
-                                  AND l.counted_stock = v.stock) AS "matching!",
-               COUNT(*) FILTER (WHERE l.counted_stock IS NOT NULL
-                                  AND l.counted_stock <> v.stock) AS "with_difference!",
-               COALESCE(SUM(l.counted_stock::BIGINT - v.stock::BIGINT)
-                        FILTER (WHERE l.counted_stock > v.stock), 0)::BIGINT AS "surplus_units!",
-               COALESCE(SUM(v.stock::BIGINT - l.counted_stock::BIGINT)
-                        FILTER (WHERE l.counted_stock < v.stock), 0)::BIGINT AS "shortage_units!",
-               COUNT(*) FILTER (WHERE v.stock <> l.expected_stock) AS "moved_during_count!"
+               COUNT(*) FILTER (WHERE l.counted_stock_milli IS NULL) AS uncounted,
+               COUNT(*) FILTER (WHERE l.counted_stock_milli IS NOT NULL
+                                  AND l.counted_stock_milli = v.stock_milli) AS matching,
+               COUNT(*) FILTER (WHERE l.counted_stock_milli IS NOT NULL
+                                  AND l.counted_stock_milli <> v.stock_milli) AS with_difference,
+               FLOOR(COALESCE(SUM(l.counted_stock_milli - v.stock_milli)
+                        FILTER (WHERE l.counted_stock_milli > v.stock_milli), 0)
+                     / 1000)::BIGINT AS surplus_units,
+               FLOOR(COALESCE(SUM(v.stock_milli - l.counted_stock_milli)
+                        FILTER (WHERE l.counted_stock_milli < v.stock_milli), 0)
+                     / 1000)::BIGINT AS shortage_units,
+               COUNT(*) FILTER (WHERE v.stock_milli <> l.expected_stock_milli) AS moved_during_count,
+               COALESCE(SUM(l.counted_stock_milli - v.stock_milli)
+                        FILTER (WHERE l.counted_stock_milli > v.stock_milli), 0)::BIGINT
+                   AS surplus_milli,
+               COALESCE(SUM(v.stock_milli - l.counted_stock_milli)
+                        FILTER (WHERE l.counted_stock_milli < v.stock_milli), 0)::BIGINT
+                   AS shortage_milli
            FROM stocktake_lines l
            JOIN product_variants v ON v.id = l.variant_id
            WHERE l.stocktake_id = $1"#,
-        stocktake_id
     )
+    .bind(stocktake_id)
     .fetch_one(&mut *conn)
     .await
 }
@@ -273,8 +302,7 @@ pub async fn get_review_lines(
     conn: &mut PgConnection,
     stocktake_id: i32,
 ) -> Result<Vec<StocktakeReviewLineDto>, sqlx::Error> {
-    sqlx::query_as!(
-        StocktakeReviewLineDto,
+    sqlx::query_as::<_, StocktakeReviewLineDto>(
         r#"SELECT
                v.id AS variant_id,
                p.name AS product_name,
@@ -283,30 +311,36 @@ pub async fn get_review_lines(
                v.barcode,
                l.expected_stock,
                v.stock AS current_stock,
-               l.counted_stock AS "counted_stock!",
-               (l.counted_stock::BIGINT - v.stock::BIGINT) AS "difference!",
-               (v.stock <> l.expected_stock) AS "moved_during_count!"
+               l.counted_stock,
+               FLOOR((l.counted_stock_milli - v.stock_milli)::NUMERIC / 1000)::BIGINT AS difference,
+               (v.stock_milli <> l.expected_stock_milli) AS moved_during_count,
+               l.expected_stock_milli,
+               v.stock_milli AS current_stock_milli,
+               l.counted_stock_milli,
+               (l.counted_stock_milli - v.stock_milli) AS difference_milli,
+               v.fractional
            FROM stocktake_lines l
            JOIN product_variants v ON v.id = l.variant_id
            JOIN products p ON p.id = v.product_id
            WHERE l.stocktake_id = $1
-             AND l.counted_stock IS NOT NULL
-             AND l.counted_stock <> v.stock
+             AND l.counted_stock_milli IS NOT NULL
+             AND l.counted_stock_milli <> v.stock_milli
            ORDER BY p.name, v.id"#,
-        stocktake_id
     )
+    .bind(stocktake_id)
     .fetch_all(&mut *conn)
     .await
 }
 
+/// Líneas contadas: (variante, conteo, existencias al iniciar el conteo), todo en milésimas.
 pub async fn get_counted_lines(
     conn: &mut PgConnection,
     stocktake_id: i32,
-) -> Result<Vec<(i32, i32, i32)>, sqlx::Error> {
-    sqlx::query_as::<_, (i32, i32, i32)>(
-        r#"SELECT variant_id, counted_stock, stock_at_count
+) -> Result<Vec<(i32, i64, i64)>, sqlx::Error> {
+    sqlx::query_as::<_, (i32, i64, i64)>(
+        r#"SELECT variant_id, counted_stock_milli, stock_at_count_milli
            FROM stocktake_lines
-           WHERE stocktake_id = $1 AND counted_stock IS NOT NULL
+           WHERE stocktake_id = $1 AND counted_stock_milli IS NOT NULL
            ORDER BY variant_id"#,
     )
     .bind(stocktake_id)
@@ -314,14 +348,13 @@ pub async fn get_counted_lines(
     .await
 }
 
-pub async fn lock_variant_stock(
+/// Existencias actuales en milésimas, con lock de fila.
+pub async fn lock_variant_stock_milli(
     conn: &mut PgConnection,
     variant_id: i32,
-) -> Result<i32, sqlx::Error> {
-    sqlx::query_scalar!(
-        "SELECT stock FROM product_variants WHERE id = $1 FOR UPDATE",
-        variant_id
-    )
-    .fetch_one(&mut *conn)
-    .await
+) -> Result<i64, sqlx::Error> {
+    sqlx::query_scalar::<_, i64>("SELECT stock_milli FROM product_variants WHERE id = $1 FOR UPDATE")
+        .bind(variant_id)
+        .fetch_one(&mut *conn)
+        .await
 }

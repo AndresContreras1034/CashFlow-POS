@@ -49,14 +49,16 @@ use crate::modules::inventory::{
     dto::{
         CreateCategoryDto, CreateProductDto, CreateVariantDto, ExportVariantRow, InventoryValueDto,
         KardexFilterDto, LabelData, LowStockItemDto, NullableField, ProductFilterDto,
-        ProductSortBy, ProductStockStatsDto, SortDir, StockAdjustmentDto, StockEntryDto,
-        StockOutDto, UpdateCategoryDto, UpdateProductDto, UpdateVariantDto,
+        ProductSortBy, ProductStockStatsDto, SortDir, StockAdjustmentDto, StockAdjustmentMilliDto,
+        StockEntryDto, StockEntryMilliDto, StockOutDto, StockOutMilliDto, UpdateCategoryDto,
+        UpdateProductDto, UpdateVariantDto,
     },
     models::{
-        Category, MovementReason, MovementType, MovementWithDetails, Product, ProductVariant,
+        Category, MovementType, MovementWithDetails, Product, ProductVariant,
         ProductWithCategory, VariantWithProduct,
     },
 };
+use crate::types::quantity::QTY_SCALE;
 
 fn update_string(field: NullableField<String>) -> (bool, Option<String>) {
     let (provided, value) = field.into_update_value();
@@ -76,6 +78,7 @@ pub const ACTIVE_INVENTORY_VARIANTS_CTE: &str = r#"
             v.product_id,
             p.category_id,
             v.stock,
+            v.stock_milli,
             v.cost,
             v.price
         FROM product_variants v
@@ -227,8 +230,7 @@ pub async fn get_products(
     let sort_by = filter.sort_by.unwrap_or(ProductSortBy::Name).as_str();
     let sort_dir = filter.sort_dir.unwrap_or(SortDir::Asc).as_str();
 
-    let rows = sqlx::query_as!(
-        ProductWithCategory,
+    let rows = sqlx::query_as::<_, ProductWithCategory>(
         r#"SELECT
                p.id, p.category_id, c.name AS category_name,
                p.name, p.description, p.brand, p.image_url,
@@ -255,9 +257,10 @@ pub async fn get_products(
                       WHERE v.product_id = p.id
                         AND v.is_active = TRUE
                         AND CASE $5::TEXT
-                              WHEN 'out_of_stock' THEN v.stock <= 0
-                              WHEN 'low' THEN (v.stock > 0 AND v.stock <= v.stock_min)
-                              WHEN 'ok' THEN v.stock > v.stock_min
+                              WHEN 'out_of_stock' THEN v.stock_milli <= 0
+                              WHEN 'low' THEN (v.stock_milli > 0
+                                               AND v.stock_milli <= v.stock_min::BIGINT * 1000)
+                              WHEN 'ok' THEN v.stock_milli > v.stock_min::BIGINT * 1000
                               ELSE FALSE
                             END
                   ))
@@ -272,20 +275,20 @@ pub async fn get_products(
                CASE WHEN $6::TEXT = 'created_at' AND $7::TEXT = 'desc' THEN p.created_at END DESC,
                p.id ASC
            LIMIT $8 OFFSET $9"#,
-        is_active,
-        filter.category_id,
-        search,
-        filter.variant_is_active,
-        stock_status,
-        sort_by,
-        sort_dir,
-        page_size,
-        offset
     )
+    .bind(is_active)
+    .bind(filter.category_id)
+    .bind(search.clone())
+    .bind(filter.variant_is_active)
+    .bind(stock_status)
+    .bind(sort_by)
+    .bind(sort_dir)
+    .bind(page_size)
+    .bind(offset)
     .fetch_all(pool)
     .await?;
 
-    let total = sqlx::query_scalar!(
+    let total: i64 = sqlx::query_scalar(
         "SELECT COUNT(*) FROM products p
          WHERE ($1::BOOL IS NULL OR p.is_active = $1)
            AND ($2::INT  IS NULL OR p.category_id = $2)
@@ -307,21 +310,21 @@ pub async fn get_products(
                     WHERE v.product_id = p.id
                       AND v.is_active = TRUE
                       AND CASE $5::TEXT
-                            WHEN 'out_of_stock' THEN v.stock <= 0
-                            WHEN 'low' THEN (v.stock > 0 AND v.stock <= v.stock_min)
-                            WHEN 'ok' THEN v.stock > v.stock_min
+                            WHEN 'out_of_stock' THEN v.stock_milli <= 0
+                            WHEN 'low' THEN (v.stock_milli > 0
+                                             AND v.stock_milli <= v.stock_min::BIGINT * 1000)
+                            WHEN 'ok' THEN v.stock_milli > v.stock_min::BIGINT * 1000
                             ELSE FALSE
                           END
                 ))",
-        is_active,
-        filter.category_id,
-        search,
-        filter.variant_is_active,
-        stock_status
     )
+    .bind(is_active)
+    .bind(filter.category_id)
+    .bind(search)
+    .bind(filter.variant_is_active)
+    .bind(stock_status)
     .fetch_one(pool)
-    .await?
-    .unwrap_or(0);
+    .await?;
 
     Ok((rows, total))
 }
@@ -462,11 +465,10 @@ pub async fn get_variants_by_product(
     pool: &PgPool,
     product_id: i32,
 ) -> Result<Vec<ProductVariant>, sqlx::Error> {
-    sqlx::query_as!(
-        ProductVariant,
+    sqlx::query_as::<_, ProductVariant>(
         "SELECT * FROM product_variants WHERE product_id = $1 ORDER BY id ASC",
-        product_id
     )
+    .bind(product_id)
     .fetch_all(pool)
     .await
 }
@@ -475,13 +477,10 @@ pub async fn get_variant_by_id(
     pool: &PgPool,
     id: i32,
 ) -> Result<Option<ProductVariant>, sqlx::Error> {
-    sqlx::query_as!(
-        ProductVariant,
-        "SELECT * FROM product_variants WHERE id = $1",
-        id
-    )
-    .fetch_optional(pool)
-    .await
+    sqlx::query_as::<_, ProductVariant>("SELECT * FROM product_variants WHERE id = $1")
+        .bind(id)
+        .fetch_optional(pool)
+        .await
 }
 
 /// Busca variante por código de barras — usado en ventas al escanear
@@ -563,23 +562,27 @@ pub async fn create_variant(
     let mut tx = pool.begin().await?;
 
     let cost = dto.cost.unwrap_or(0);
-    let initial_stock = dto.stock.unwrap_or(0);
+    // Stock inicial en milésimas: `stock_milli` manda; si no, `stock` × 1000.
+    let initial_stock_milli = dto
+        .stock_milli
+        .unwrap_or_else(|| i64::from(dto.stock.unwrap_or(0)) * QTY_SCALE);
 
-    let mut variant = sqlx::query_as!(
-        ProductVariant,
+    let mut variant = sqlx::query_as::<_, ProductVariant>(
         "INSERT INTO product_variants
-             (product_id, attributes, sku, barcode, price, cost, stock, stock_min, allow_negative)
-         VALUES ($1, $2, $3, $4, $5, $6, 0, $7, $8)
+             (product_id, attributes, sku, barcode, price, cost, stock, stock_milli, stock_min,
+              allow_negative, fractional)
+         VALUES ($1, $2, $3, $4, $5, $6, 0, 0, $7, $8, $9)
          RETURNING *",
-        dto.product_id,
-        dto.attributes,
-        dto.sku.as_deref().map(str::trim).filter(|s| !s.is_empty()),
-        dto.barcode,
-        dto.price,
-        cost,
-        dto.stock_min.unwrap_or(0),
-        dto.allow_negative.unwrap_or(true)
     )
+    .bind(dto.product_id)
+    .bind(dto.attributes)
+    .bind(dto.sku.as_deref().map(str::trim).filter(|s| !s.is_empty()))
+    .bind(dto.barcode)
+    .bind(dto.price)
+    .bind(cost)
+    .bind(dto.stock_min.unwrap_or(0))
+    .bind(dto.allow_negative.unwrap_or(true))
+    .bind(dto.fractional.unwrap_or(false))
     .fetch_one(&mut *tx)
     .await?;
 
@@ -602,26 +605,25 @@ pub async fn create_variant(
         variant.sku = Some(generated);
     }
 
-    if initial_stock > 0 {
-        variant = sqlx::query_as!(
-            ProductVariant,
-            "UPDATE product_variants SET stock = $1 WHERE id = $2 RETURNING *",
-            initial_stock,
-            variant.id
+    if initial_stock_milli > 0 {
+        variant = sqlx::query_as::<_, ProductVariant>(
+            "UPDATE product_variants SET stock_milli = $1 WHERE id = $2 RETURNING *",
         )
+        .bind(initial_stock_milli)
+        .bind(variant.id)
         .fetch_one(&mut *tx)
         .await?;
 
-        sqlx::query!(
+        sqlx::query(
             "INSERT INTO inventory_movements
-                 (variant_id, movement_type, quantity, stock_before, stock_after,
-                  unit_cost, notes, created_by)
+                 (variant_id, movement_type, quantity_milli, stock_before_milli,
+                  stock_after_milli, unit_cost, notes, created_by)
              VALUES ($1, 'initial_stock', $2, 0, $2, $3, $4, 'system')",
-            variant.id,
-            initial_stock,
-            cost,
-            "Stock inicial al crear la variante"
         )
+        .bind(variant.id)
+        .bind(initial_stock_milli)
+        .bind(cost)
+        .bind("Stock inicial al crear la variante")
         .execute(&mut *tx)
         .await?;
     }
@@ -645,8 +647,10 @@ pub async fn create_variant(
                 "price": variant.price,
                 "cost": variant.cost,
                 "stock": variant.stock,
+                "stock_milli": variant.stock_milli,
                 "stock_min": variant.stock_min,
                 "allow_negative": variant.allow_negative,
+                "fractional": variant.fractional,
             })),
         ),
     )
@@ -684,6 +688,7 @@ fn variant_changes(before: &ProductVariant, after: &ProductVariant) -> Map<Strin
         json!(after.allow_negative),
     );
     track("is_active", json!(before.is_active), json!(after.is_active));
+    track("fractional", json!(before.fractional), json!(after.fractional));
 
     changes
 }
@@ -698,11 +703,10 @@ pub async fn update_variant(
 ) -> Result<Option<ProductVariant>, sqlx::Error> {
     let mut tx = pool.begin().await?;
 
-    let before = sqlx::query_as!(
-        ProductVariant,
+    let before = sqlx::query_as::<_, ProductVariant>(
         "SELECT * FROM product_variants WHERE id = $1 FOR UPDATE",
-        id
     )
+    .bind(id)
     .fetch_optional(&mut *tx)
     .await?;
 
@@ -721,8 +725,9 @@ pub async fn update_variant(
              cost           = COALESCE($7, cost),
              stock_min      = COALESCE($8, stock_min),
              allow_negative = COALESCE($9, allow_negative),
-             is_active      = COALESCE($10, is_active)
-         WHERE id = $11
+             is_active      = COALESCE($10, is_active),
+             fractional     = COALESCE($11, fractional)
+         WHERE id = $12
          RETURNING *",
     )
     .bind(dto.attributes)
@@ -735,6 +740,7 @@ pub async fn update_variant(
     .bind(dto.stock_min)
     .bind(dto.allow_negative)
     .bind(dto.is_active)
+    .bind(dto.fractional)
     .bind(id)
     .fetch_one(&mut *tx)
     .await?;
@@ -776,45 +782,61 @@ pub async fn update_variant(
 // STOCK — operaciones atómicas con movimiento incluido
 // ============================================================
 
+/// ¿Cabe `stock_milli` en la columna entera heredada (`stock INT` = piso de las existencias)?
+fn fits_legacy_stock(stock_milli: i64) -> bool {
+    let units = stock_milli.div_euclid(QTY_SCALE);
+    units >= i64::from(i32::MIN) && units <= i64::from(i32::MAX)
+}
+
 /// Aplica entrada de stock y registra movimiento usando la
 /// conexión/transacción del llamador. NO abre ni hace COMMIT.
+/// Cantidad entera: se convierte a milésimas (× 1000).
 pub async fn apply_stock_entry(
     conn: &mut PgConnection,
     dto: StockEntryDto,
     movement_type: MovementType,
 ) -> Result<ProductVariant, sqlx::Error> {
+    apply_stock_entry_milli(conn, dto.into(), movement_type).await
+}
+
+/// Entrada de stock con la cantidad en milésimas (1 unidad = 1000).
+pub async fn apply_stock_entry_milli(
+    conn: &mut PgConnection,
+    dto: StockEntryMilliDto,
+    movement_type: MovementType,
+) -> Result<ProductVariant, sqlx::Error> {
     // 1. Leer stock actual con lock para evitar race conditions
-    let stock_before = sqlx::query_scalar!(
-        "SELECT stock FROM product_variants WHERE id = $1 FOR UPDATE",
-        dto.variant_id
+    let stock_before = sqlx::query_scalar::<_, i64>(
+        "SELECT stock_milli FROM product_variants WHERE id = $1 FOR UPDATE",
     )
+    .bind(dto.variant_id)
     .fetch_one(&mut *conn)
     .await?;
 
     let stock_after = stock_before
-        .checked_add(dto.quantity)
+        .checked_add(dto.quantity_milli)
+        .filter(|after| fits_legacy_stock(*after))
         .ok_or_else(|| sqlx::Error::Protocol("stock overflow on stock entry".into()))?;
 
-    // 2. Actualizar stock
-    let variant = sqlx::query_as!(
-        ProductVariant,
-        "UPDATE product_variants SET stock = $1 WHERE id = $2 RETURNING *",
-        stock_after,
-        dto.variant_id
+    // 2. Actualizar stock (el trigger deriva la columna entera heredada)
+    let variant = sqlx::query_as::<_, ProductVariant>(
+        "UPDATE product_variants SET stock_milli = $1 WHERE id = $2 RETURNING *",
     )
+    .bind(stock_after)
+    .bind(dto.variant_id)
     .fetch_one(&mut *conn)
     .await?;
 
     // 3. Registrar movimiento
     sqlx::query(
         "INSERT INTO inventory_movements
-             (variant_id, movement_type, quantity, stock_before, stock_after, unit_cost, notes,
-              created_by, idempotency_key)
+             (variant_id, movement_type, quantity_milli, stock_before_milli, stock_after_milli,
+              unit_cost, notes, created_by, idempotency_key)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)",
     )
     .bind(dto.variant_id)
     .bind(movement_type)
-    .bind(dto.quantity)
+    .bind(dto.quantity_milli)
     .bind(stock_before)
     .bind(stock_after)
     .bind(dto.unit_cost.unwrap_or(0))
@@ -827,15 +849,15 @@ pub async fn apply_stock_entry(
     Ok(variant)
 }
 
-/// Movimiento ya registrado con esta clave de idempotencia: (variante, cantidad).
+/// Movimiento ya registrado con esta clave de idempotencia: (variante, cantidad en milésimas).
 /// Debe llamarse con la variante bloqueada (`lock_variant_stock`) para que dos
 /// envíos simultáneos con la misma clave se serialicen.
 pub async fn find_movement_by_key(
     conn: &mut PgConnection,
     key: Uuid,
-) -> Result<Option<(i32, i32)>, sqlx::Error> {
-    sqlx::query_as::<_, (i32, i32)>(
-        "SELECT variant_id, quantity FROM inventory_movements WHERE idempotency_key = $1",
+) -> Result<Option<(i32, i64)>, sqlx::Error> {
+    sqlx::query_as::<_, (i32, i64)>(
+        "SELECT variant_id, quantity_milli FROM inventory_movements WHERE idempotency_key = $1",
     )
     .bind(key)
     .fetch_optional(&mut *conn)
@@ -861,6 +883,15 @@ pub async fn apply_stock_out(
     dto: StockOutDto,
     movement_type: MovementType,
 ) -> Result<ProductVariant, sqlx::Error> {
+    stock_out(conn, dto.into(), movement_type, false).await
+}
+
+/// Salida de stock con la cantidad en milésimas (1 unidad = 1000).
+pub async fn apply_stock_out_milli(
+    conn: &mut PgConnection,
+    dto: StockOutMilliDto,
+    movement_type: MovementType,
+) -> Result<ProductVariant, sqlx::Error> {
     stock_out(conn, dto, movement_type, false).await
 }
 
@@ -870,59 +901,66 @@ pub async fn apply_route_sale_out(
     conn: &mut PgConnection,
     dto: StockOutDto,
 ) -> Result<ProductVariant, sqlx::Error> {
+    stock_out(conn, dto.into(), MovementType::Sale, true).await
+}
+
+/// Como `apply_route_sale_out`, con la cantidad en milésimas.
+pub async fn apply_route_sale_out_milli(
+    conn: &mut PgConnection,
+    dto: StockOutMilliDto,
+) -> Result<ProductVariant, sqlx::Error> {
     stock_out(conn, dto, MovementType::Sale, true).await
 }
 
 async fn stock_out(
     conn: &mut PgConnection,
-    dto: StockOutDto,
+    dto: StockOutMilliDto,
     movement_type: MovementType,
     already_sold: bool,
 ) -> Result<ProductVariant, sqlx::Error> {
     // 1. Bloquear la variante y obtener el stock actual
-    let row = sqlx::query!(
-        "SELECT stock, allow_negative
+    let (stock_before, allow_negative): (i64, bool) = sqlx::query_as(
+        "SELECT stock_milli, allow_negative
          FROM product_variants
          WHERE id = $1
          FOR UPDATE",
-        dto.variant_id
     )
+    .bind(dto.variant_id)
     .fetch_one(&mut *conn)
     .await?;
 
-    let stock_before = row.stock;
     let stock_after = stock_before
-        .checked_sub(dto.quantity)
+        .checked_sub(dto.quantity_milli)
+        .filter(|after| fits_legacy_stock(*after))
         .ok_or_else(|| sqlx::Error::Protocol("stock overflow on stock out".into()))?;
 
     // 2. Validar stock negativo
-    if stock_after < 0 && !row.allow_negative && !already_sold {
+    if stock_after < 0 && !allow_negative && !already_sold {
         return Err(sqlx::Error::RowNotFound);
     }
 
     // 3. Actualizar stock
-    let variant = sqlx::query_as!(
-        ProductVariant,
+    let variant = sqlx::query_as::<_, ProductVariant>(
         "UPDATE product_variants
-         SET stock = $1
+         SET stock_milli = $1
          WHERE id = $2
          RETURNING *",
-        stock_after,
-        dto.variant_id
     )
+    .bind(stock_after)
+    .bind(dto.variant_id)
     .fetch_one(&mut *conn)
     .await?;
 
     // 4. Registrar movimiento vinculado a la venta si existe sale_id
     sqlx::query(
         "INSERT INTO inventory_movements
-             (variant_id, movement_type, quantity, stock_before, stock_after,
+             (variant_id, movement_type, quantity_milli, stock_before_milli, stock_after_milli,
               unit_cost, sale_id, reason, notes, created_by, idempotency_key)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)",
     )
     .bind(dto.variant_id)
     .bind(movement_type)
-    .bind(dto.quantity)
+    .bind(dto.quantity_milli)
     .bind(stock_before)
     .bind(stock_after)
     .bind(dto.unit_cost.unwrap_or(0))
@@ -938,6 +976,7 @@ async fn stock_out(
 }
 
 /// Restores sold stock and records its return in the caller's transaction.
+/// Cantidad entera: se convierte a milésimas (× 1000).
 pub async fn apply_stock_return(
     conn: &mut PgConnection,
     variant_id: i32,
@@ -947,19 +986,43 @@ pub async fn apply_stock_return(
     notes: &str,
     created_by: &str,
 ) -> Result<ProductVariant, sqlx::Error> {
-    let stock_before =
-        sqlx::query_scalar::<_, i32>("SELECT stock FROM product_variants WHERE id = $1 FOR UPDATE")
-            .bind(variant_id)
-            .fetch_one(&mut *conn)
-            .await?;
+    apply_stock_return_milli(
+        conn,
+        variant_id,
+        i64::from(quantity) * QTY_SCALE,
+        unit_cost,
+        sale_id,
+        notes,
+        created_by,
+    )
+    .await
+}
+
+/// Devolución de stock con la cantidad en milésimas (1 unidad = 1000).
+pub async fn apply_stock_return_milli(
+    conn: &mut PgConnection,
+    variant_id: i32,
+    quantity_milli: i64,
+    unit_cost: Option<i64>,
+    sale_id: i32,
+    notes: &str,
+    created_by: &str,
+) -> Result<ProductVariant, sqlx::Error> {
+    let stock_before = sqlx::query_scalar::<_, i64>(
+        "SELECT stock_milli FROM product_variants WHERE id = $1 FOR UPDATE",
+    )
+    .bind(variant_id)
+    .fetch_one(&mut *conn)
+    .await?;
     let stock_after = stock_before
-        .checked_add(quantity)
+        .checked_add(quantity_milli)
+        .filter(|after| fits_legacy_stock(*after))
         .ok_or(sqlx::Error::Protocol(
             "stock overflow on sale return".into(),
         ))?;
 
     let variant = sqlx::query_as::<_, ProductVariant>(
-        "UPDATE product_variants SET stock = $1 WHERE id = $2 RETURNING *",
+        "UPDATE product_variants SET stock_milli = $1 WHERE id = $2 RETURNING *",
     )
     .bind(stock_after)
     .bind(variant_id)
@@ -968,13 +1031,13 @@ pub async fn apply_stock_return(
 
     sqlx::query(
         "INSERT INTO inventory_movements
-             (variant_id, movement_type, quantity, stock_before, stock_after,
+             (variant_id, movement_type, quantity_milli, stock_before_milli, stock_after_milli,
               unit_cost, sale_id, notes, created_by)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)",
     )
     .bind(variant_id)
     .bind(MovementType::SaleReturn)
-    .bind(quantity)
+    .bind(quantity_milli)
     .bind(stock_before)
     .bind(stock_after)
     .bind(unit_cost.unwrap_or(0))
@@ -988,43 +1051,51 @@ pub async fn apply_stock_return(
 }
 
 /// Ajuste por conteo físico sobre la conexión/transacción del llamador.
+/// Stock real entero: se convierte a milésimas (× 1000).
 pub async fn apply_stock_adjustment(
     conn: &mut PgConnection,
     dto: StockAdjustmentDto,
 ) -> Result<ProductVariant, sqlx::Error> {
-    let stock_before = sqlx::query_scalar!(
-        "SELECT stock FROM product_variants WHERE id = $1 FOR UPDATE",
-        dto.variant_id
+    apply_stock_adjustment_milli(conn, dto.into()).await
+}
+
+/// Ajuste por conteo físico con el stock real en milésimas (1 unidad = 1000).
+pub async fn apply_stock_adjustment_milli(
+    conn: &mut PgConnection,
+    dto: StockAdjustmentMilliDto,
+) -> Result<ProductVariant, sqlx::Error> {
+    let stock_before = sqlx::query_scalar::<_, i64>(
+        "SELECT stock_milli FROM product_variants WHERE id = $1 FOR UPDATE",
     )
+    .bind(dto.variant_id)
     .fetch_one(&mut *conn)
     .await?;
 
-    let diff = (dto.actual_stock - stock_before).abs();
+    let diff = (dto.actual_stock_milli - stock_before).abs();
 
-    let variant = sqlx::query_as!(
-        ProductVariant,
-        "UPDATE product_variants SET stock = $1 WHERE id = $2 RETURNING *",
-        dto.actual_stock,
-        dto.variant_id
+    let variant = sqlx::query_as::<_, ProductVariant>(
+        "UPDATE product_variants SET stock_milli = $1 WHERE id = $2 RETURNING *",
     )
+    .bind(dto.actual_stock_milli)
+    .bind(dto.variant_id)
     .fetch_one(&mut *conn)
     .await?;
 
     // Solo registrar movimiento si hubo diferencia
     if diff > 0 {
-        sqlx::query!(
+        sqlx::query(
             "INSERT INTO inventory_movements
-                 (variant_id, movement_type, quantity, stock_before, stock_after,
-                  unit_cost, reason, notes, created_by)
+                 (variant_id, movement_type, quantity_milli, stock_before_milli,
+                  stock_after_milli, unit_cost, reason, notes, created_by)
              VALUES ($1, 'adjustment', $2, $3, $4, 0, $5, $6, $7)",
-            dto.variant_id,
-            diff,
-            stock_before,
-            dto.actual_stock,
-            dto.reason as Option<MovementReason>,
-            dto.notes,
-            dto.created_by.as_deref().unwrap_or("system")
         )
+        .bind(dto.variant_id)
+        .bind(diff)
+        .bind(stock_before)
+        .bind(dto.actual_stock_milli)
+        .bind(dto.reason)
+        .bind(dto.notes)
+        .bind(dto.created_by.as_deref().unwrap_or("system"))
         .execute(&mut *conn)
         .await?;
     }
@@ -1032,15 +1103,46 @@ pub async fn apply_stock_adjustment(
     Ok(variant)
 }
 
-/// Stock actual con lock de fila, dentro de la transacción del llamador.
+/// Stock actual (unidades enteras, piso) con lock de fila, dentro de la transacción del llamador.
 pub async fn lock_variant_stock(
     conn: &mut PgConnection,
     variant_id: i32,
 ) -> Result<i32, sqlx::Error> {
-    sqlx::query_scalar!(
-        "SELECT stock FROM product_variants WHERE id = $1 FOR UPDATE",
-        variant_id
+    sqlx::query_scalar::<_, i32>("SELECT stock FROM product_variants WHERE id = $1 FOR UPDATE")
+        .bind(variant_id)
+        .fetch_one(&mut *conn)
+        .await
+}
+
+/// Stock actual en milésimas con lock de fila, dentro de la transacción del llamador.
+pub async fn lock_variant_stock_milli(
+    conn: &mut PgConnection,
+    variant_id: i32,
+) -> Result<i64, sqlx::Error> {
+    sqlx::query_scalar::<_, i64>("SELECT stock_milli FROM product_variants WHERE id = $1 FOR UPDATE")
+        .bind(variant_id)
+        .fetch_one(&mut *conn)
+        .await
+}
+
+/// ¿La variante ya tuvo fracciones (existencias, movimientos o ventas con decimales)?
+/// Si es así no se puede apagar la casilla «Caja».
+pub async fn variant_has_fraction_history(
+    conn: &mut PgConnection,
+    variant_id: i32,
+) -> Result<bool, sqlx::Error> {
+    sqlx::query_scalar::<_, bool>(
+        "SELECT EXISTS (SELECT 1 FROM product_variants v
+                         WHERE v.id = $1 AND v.stock_milli % 1000 <> 0)
+             OR EXISTS (SELECT 1 FROM inventory_movements m
+                         WHERE m.variant_id = $1
+                           AND (m.quantity_milli % 1000 <> 0
+                                OR m.stock_before_milli % 1000 <> 0
+                                OR m.stock_after_milli % 1000 <> 0))
+             OR EXISTS (SELECT 1 FROM sale_items si
+                         WHERE si.variant_id = $1 AND si.quantity_milli % 1000 <> 0)",
     )
+    .bind(variant_id)
     .fetch_one(&mut *conn)
     .await
 }
@@ -1081,7 +1183,8 @@ pub async fn get_kardex(
                m.reason,
                m.notes, m.created_by, m.created_at,
                p.name  AS product_name,
-               v.attributes, v.sku, v.barcode
+               v.attributes, v.sku, v.barcode,
+               m.quantity_milli, m.stock_before_milli, m.stock_after_milli
            FROM inventory_movements m
            JOIN product_variants v ON v.id = m.variant_id
            JOIN products         p ON p.id = v.product_id
@@ -1129,8 +1232,7 @@ pub async fn get_kardex(
 // ============================================================
 
 pub async fn get_low_stock_items(pool: &PgPool) -> Result<Vec<LowStockItemDto>, sqlx::Error> {
-    sqlx::query_as!(
-        LowStockItemDto,
+    sqlx::query_as::<_, LowStockItemDto>(
         r#"SELECT
                v.id AS variant_id,
                p.name AS product_name,
@@ -1138,13 +1240,14 @@ pub async fn get_low_stock_items(pool: &PgPool) -> Result<Vec<LowStockItemDto>, 
                v.barcode,
                v.stock,
                v.stock_min,
-               CASE WHEN v.stock <= 0 THEN 'out_of_stock' ELSE 'low' END AS "stock_status!"
+               CASE WHEN v.stock_milli <= 0 THEN 'out_of_stock' ELSE 'low' END AS stock_status,
+               v.stock_milli
            FROM product_variants v
            JOIN products p ON p.id = v.product_id
            WHERE v.is_active = TRUE
              AND p.is_active = TRUE
-             AND v.stock <= v.stock_min
-           ORDER BY v.stock ASC, p.name ASC"#
+             AND v.stock_milli <= v.stock_min::BIGINT * 1000
+           ORDER BY v.stock_milli ASC, p.name ASC"#,
     )
     .fetch_all(pool)
     .await
@@ -1155,16 +1258,16 @@ pub async fn get_inventory_value(pool: &PgPool) -> Result<InventoryValueDto, sql
         r#"{ACTIVE_INVENTORY_VARIANTS_CTE}
            SELECT
                COALESCE(
-                   SUM(GREATEST(stock, 0)::NUMERIC * cost::NUMERIC)
+                   SUM(GREATEST(stock_milli, 0)::NUMERIC * cost::NUMERIC / 1000)
                        FILTER (WHERE cost > 0), 0
                )::BIGINT AS value_at_cost,
                COALESCE(
-                   SUM(GREATEST(stock, 0)::NUMERIC * price::NUMERIC)
+                   SUM(GREATEST(stock_milli, 0)::NUMERIC * price::NUMERIC / 1000)
                        FILTER (WHERE cost > 0), 0
                )::BIGINT AS potential_sale_value,
-               COUNT(*) FILTER (WHERE cost = 0 AND stock > 0)::BIGINT
+               COUNT(*) FILTER (WHERE cost = 0 AND stock_milli > 0)::BIGINT
                    AS variants_without_cost,
-               COUNT(*) FILTER (WHERE stock < 0)::BIGINT
+               COUNT(*) FILTER (WHERE stock_milli < 0)::BIGINT
                    AS negative_stock_variants,
                COUNT(*) FILTER (WHERE cost > 0)::BIGINT AS variants_valued
            FROM active_inventory_variants"#
@@ -1185,29 +1288,29 @@ pub async fn get_product_stock_stats(
     pool: &PgPool,
     product_ids: &[i32],
 ) -> Result<Vec<ProductStockStatsDto>, sqlx::Error> {
-    sqlx::query_as!(
-        ProductStockStatsDto,
+    sqlx::query_as::<_, ProductStockStatsDto>(
         r#"SELECT
-               product_id AS "product_id!",
-               COUNT(*) AS "variant_count!",
-               COALESCE(SUM(stock), 0)::BIGINT AS "total_stock!",
-               COALESCE(MIN(stock_min), 0) AS "min_stock_min!",
-               COALESCE(MIN(price) FILTER (WHERE is_active), 0) AS "min_price!",
-               COALESCE(MAX(price) FILTER (WHERE is_active), 0) AS "max_price!",
-               COUNT(*) FILTER (WHERE is_active AND stock > 0 AND stock <= stock_min) AS "low_variants!",
-               COUNT(*) FILTER (WHERE is_active AND stock <= 0) AS "out_variants!"
+               product_id,
+               COUNT(*) AS variant_count,
+               COALESCE(SUM(stock), 0)::BIGINT AS total_stock,
+               COALESCE(SUM(stock_milli), 0)::BIGINT AS total_stock_milli,
+               COALESCE(MIN(stock_min), 0) AS min_stock_min,
+               COALESCE(MIN(price) FILTER (WHERE is_active), 0) AS min_price,
+               COALESCE(MAX(price) FILTER (WHERE is_active), 0) AS max_price,
+               COUNT(*) FILTER (WHERE is_active AND stock_milli > 0
+                                  AND stock_milli <= stock_min::BIGINT * 1000) AS low_variants,
+               COUNT(*) FILTER (WHERE is_active AND stock_milli <= 0) AS out_variants
            FROM product_variants
            WHERE product_id = ANY($1)
            GROUP BY product_id"#,
-        product_ids
     )
+    .bind(product_ids)
     .fetch_all(pool)
     .await
 }
 
 pub async fn get_export_rows(pool: &PgPool) -> Result<Vec<ExportVariantRow>, sqlx::Error> {
-    sqlx::query_as!(
-        ExportVariantRow,
+    sqlx::query_as::<_, ExportVariantRow>(
         r#"SELECT
                v.id AS variant_id,
                p.id AS product_id,
@@ -1223,11 +1326,13 @@ pub async fn get_export_rows(pool: &PgPool) -> Result<Vec<ExportVariantRow>, sql
                v.stock_min,
                v.attributes,
                v.allow_negative,
-               (v.is_active AND p.is_active) AS "is_active!"
+               (v.is_active AND p.is_active) AS is_active,
+               v.fractional,
+               v.stock_milli
            FROM product_variants v
            JOIN products p ON p.id = v.product_id
            JOIN categories c ON c.id = p.category_id
-           ORDER BY c.name, p.name, v.id"#
+           ORDER BY c.name, p.name, v.id"#,
     )
     .fetch_all(pool)
     .await
@@ -1253,6 +1358,8 @@ mod tests {
             is_active: true,
             created_at: Utc::now(),
             updated_at: Utc::now(),
+            fractional: false,
+            stock_milli: 3_000,
         }
     }
 
@@ -1296,10 +1403,33 @@ mod tests {
     }
 
     #[test]
+    fn fractional_change_is_audited() {
+        let before = variant();
+        let mut after = variant();
+        after.fractional = true;
+
+        let changes = variant_changes(&before, &after);
+
+        assert_eq!(changes.len(), 1);
+        assert_eq!(changes["fractional"], json!({ "from": false, "to": true }));
+    }
+
+    #[test]
+    fn legacy_stock_fits_only_when_the_floor_is_an_i32() {
+        assert!(fits_legacy_stock(0));
+        assert!(fits_legacy_stock(-1));
+        assert!(fits_legacy_stock(2_147_483_647_999));
+        assert!(!fits_legacy_stock(2_147_483_648_000));
+        assert!(fits_legacy_stock(-2_147_483_648_000));
+        assert!(!fits_legacy_stock(-2_147_483_648_001));
+    }
+
+    #[test]
     fn stock_and_timestamps_are_not_audited_here() {
         let before = variant();
         let mut after = variant();
         after.stock = 99;
+        after.stock_milli = 99_500;
         after.updated_at = Utc::now() + chrono::Duration::seconds(5);
 
         assert!(variant_changes(&before, &after).is_empty());

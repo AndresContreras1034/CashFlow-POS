@@ -76,6 +76,10 @@ export interface ProductVariant {
   stock: number;
   stock_min: number;
   allow_negative: boolean;
+  /** Casilla «Caja»: la variante admite fracciones. Ausente = false (API anterior). */
+  fractional?: boolean;
+  /** Existencias exactas en milésimas (1 unidad = 1000). Ausente = `stock` × 1000. */
+  stock_milli?: number;
   is_active: boolean;
   created_at: string;
   updated_at: string;
@@ -99,6 +103,10 @@ export interface CreateVariantDto {
   stock?: number;
   stock_min?: number;
   allow_negative?: boolean;
+  /** Casilla «Caja». */
+  fractional?: boolean;
+  /** Stock inicial exacto en milésimas; si viene, manda sobre `stock`. */
+  stock_milli?: number;
 }
 
 export interface UpdateVariantDto {
@@ -110,6 +118,8 @@ export interface UpdateVariantDto {
   stock_min?: number;
   allow_negative?: boolean;
   is_active?: boolean;
+  /** Casilla «Caja» (apagarla se rechaza si ya hubo fracciones). */
+  fractional?: boolean;
 }
 
 // ============================================================
@@ -141,6 +151,10 @@ export interface InventoryMovement {
   quantity: number;
   stock_before: number;
   stock_after: number;
+  /** Exactos, en milésimas (1 unidad = 1000). */
+  quantity_milli?: number;
+  stock_before_milli?: number;
+  stock_after_milli?: number;
   unit_cost: number;
   sale_id?: number;
   purchase_id?: number;
@@ -185,6 +199,8 @@ export interface StockOutDto {
 export interface StockAdjustmentDto {
   variant_id: number;
   actual_stock: number;
+  /** Stock real exacto en milésimas; si viene, manda sobre `actual_stock`. */
+  actual_stock_milli?: number;
   reason?: MovementReason;
   notes?: string;
   created_by?: string;
@@ -234,6 +250,7 @@ export interface LowStockItemDto {
   attributes: Record<string, string>;
   barcode?: string;
   stock: number;
+  stock_milli?: number;
   stock_min: number;
   stock_status: string;
 }
