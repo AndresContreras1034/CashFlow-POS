@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useBandejaShortcuts } from '../../hooks/useBandejaShortcuts';
+import { BandejaHelp } from '../ui/BandejaHelp';
 import { BANDEJA_SHORTCUT_HELP } from '../../utils/bandejaShortcuts';
 import { decideSaleEdit, listSaleEdits } from '../../services/saleEdits.service';
 import type { SaleEdit, SaleEditFilterStatus } from '../../types/saleEdits';
@@ -200,7 +201,7 @@ export function SaleEditsView({ edits, filter, onFilter, onDecide, batch, select
         </div>
       </header>
       {batch}
-      {onDecide && edits.some(isOpen) && <p className="sale-edits__shortcuts">{BANDEJA_SHORTCUT_HELP}</p>}
+      {onDecide && edits.some(isOpen) && <BandejaHelp text={BANDEJA_SHORTCUT_HELP} applyLabel="aplica" rejectLabel="rechaza" />}
       {edits.length === 0 ? (
         <EmptyState
           title={filter === 'open' ? 'Nada esperando decisión' : 'Sin ediciones'}

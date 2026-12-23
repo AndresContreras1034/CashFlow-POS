@@ -60,7 +60,7 @@ export function WeeklyCloseView({ close, scopeName, cash }: ViewProps) {
                   <th scope="col">Con compra</th>
                   <th scope="col">Ausencias</th>
                   <th scope="col">Pendientes</th>
-                  <th scope="col">Sin importar</th>
+                  <th scope="col" title="Jornadas que ya debían haber llegado y todavía no se importan">Sin importar</th>
                   <th scope="col">Estado</th>
                 </tr>
               </thead>
@@ -114,6 +114,7 @@ export function WeeklyCloseView({ close, scopeName, cash }: ViewProps) {
               </tfoot>
             </table>
           </div>
+          <p className="weekly-legend"><b>Pendientes</b>: jornadas recibidas con ventas por resolver. <b>Sin importar</b>: jornadas que ya debían haber llegado y todavía no se importan (las fechas se ven al pasar el cursor).</p>
           <p className={`weekly-change weekly-change--${trend}`}>
             Frente a la semana anterior: <b>{formatMoney(comparison.difference)}</b> ({describeChange(comparison)}).
           </p>

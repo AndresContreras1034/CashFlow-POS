@@ -86,3 +86,6 @@
 
 .sales-invoice-scope { display: flex; align-items: center; gap: 8px; margin-left: auto; font-size: 0.75rem; }
 .sales-invoice-scope select { padding: 7px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg-surface); color: var(--text-primary); font: inherit; }
+.tech-detail { font-size: 0.75rem; color: var(--text-secondary); }
+.tech-detail > summary { cursor: pointer; }
+.tech-detail__body { display: flex; flex-wrap: wrap; gap: 0.5rem 1rem; margin-top: 0.25rem; }

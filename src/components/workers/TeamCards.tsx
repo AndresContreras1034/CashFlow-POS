@@ -1,3 +1,4 @@
+import { TechDetail } from '../ui/TechDetail';
 import { useState } from 'react';
 import { useAction } from '../../hooks/useAction';
 import { ActionSpinner, ActionStatus } from '../ui/ActionButton';
@@ -101,7 +102,7 @@ export function TeamCards({ workers, workdays, state, stores, phones, onChanged,
                 <p>{worker.role} · {storeCount} tiendas · ID {worker.id}</p>
               </div>
               <span className={`team-status ${isNew ? 'team-status--new' : missing.length > 0 ? 'team-status--pending' : ''}`}>
-                {isNew ? 'Sin jornadas' : missing.length > 0 ? `${missing.length} día(s) pendiente(s)` : 'Al día'}
+                {isNew ? 'Sin jornadas' : missing.length > 0 ? `${missing.length} día(s) pendiente(s)` : 'Al día (10 días)'}
               </span>
             </header>
 
@@ -113,7 +114,7 @@ export function TeamCards({ workers, workdays, state, stores, phones, onChanged,
                 <i aria-hidden="true" />{phoneStatus(phone)}
               </span>
               {phone?.location && (
-                <span>📍 {ago(phone.location.captured_at_ms)} (±{Math.round(phone.location.accuracy_m)} m)</span>
+                <TechDetail><span>📍 Ubicación {ago(phone.location.captured_at_ms)} (±{Math.round(phone.location.accuracy_m)} m)</span></TechDetail>
               )}
               {phone && storeCount === 0 && <span className="team-phone__hint">Sin tiendas asignadas</span>}
             </div>
