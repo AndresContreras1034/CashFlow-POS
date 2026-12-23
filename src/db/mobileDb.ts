@@ -469,9 +469,31 @@ const toReturnReport = (row: ReturnRow): ReturnReportRecord => ({
 /** Ventas sin enviar. Con el índice no hace falta leer las demás ventas. */
 const UNSENT_IDS = `SELECT id FROM sales INDEXED BY sales_day
   WHERE id NOT IN (SELECT sale_id FROM sent_sales)`;
-/** Jornadas que el último inventario del PC ya incluye. */
+/**
+ * H-09: id de jornada sin su sufijo de lote (`-p2`, `-p3`…). `col` es una columna o expresión SQL.
+ */
+const shiftBase = (col: string) => `(CASE WHEN ${col} GLOB '*-p[0-9]' THEN substr(${col}, 1, length(${col}) - 3)
+  WHEN ${col} GLOB '*-p[0-9][0-9]' THEN substr(${col}, 1, length(${col}) - 4)
+  WHEN ${col} GLOB '*-p[0-9][0-9][0-9]' THEN substr(${col}, 1, length(${col}) - 5) ELSE ${col} END)`;
+/**
+ * H-09: día (AAAA-MM-DD, Bogotá) en que se cerró y envió la jornada: el sello `AAAA MM DD hh mm ss` de 14 dígitos con que termina
+ * su id (`shift-<vendedor>-<día>-<sello>[-pN]`). NULL si el id no tiene esa forma (no se da por aplicada).
+ */
+const SENT_DAY = (col: string) => `(CASE WHEN ${shiftBase(col)} GLOB '*-[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]'
+  THEN substr(${shiftBase(col)}, -14, 4) || '-' || substr(${shiftBase(col)}, -10, 2) || '-' || substr(${shiftBase(col)}, -8, 2) END)`;
+/** `applied_before` del último inventario (AAAA-MM-DD) o NULL: el PC viejo no lo envía y uno mal formado se ignora. */
+const APPLIED_BEFORE = `(SELECT CASE WHEN b GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' THEN b END
+  FROM (SELECT json_extract(payload, '$.applied_before') AS b FROM snapshots ORDER BY id DESC LIMIT 1))`;
+/**
+ * H-09: jornadas nuestras anteriores a `applied_before`: el PC ya las aplicó aunque ya no las liste en `applied_shift_ids`
+ * (solo publica los últimos 120 días). Sin `applied_before` no devuelve nada.
+ */
+const OLD_APPLIED_SHIFTS = `SELECT s.shift_id AS shift_id FROM shifts s
+  WHERE ${APPLIED_BEFORE} IS NOT NULL AND ${SENT_DAY('s.shift_id')} < ${APPLIED_BEFORE}`;
+/** Jornadas que el último inventario del PC ya incluye (las de la ventana y las anteriores a `applied_before`). */
 const APPLIED_SHIFTS = `SELECT a.value
-  FROM json_each((SELECT payload FROM snapshots ORDER BY id DESC LIMIT 1), '$.applied_shift_ids') a`;
+  FROM json_each((SELECT payload FROM snapshots ORDER BY id DESC LIMIT 1), '$.applied_shift_ids') a
+  UNION SELECT o.shift_id FROM (${OLD_APPLIED_SHIFTS}) o`;
 /** El archivo de una jornada dentro de su fila de `exports`. */
 const WORKDAY_JSON = `SELECT json_extract(e.workdays, '$[' || s.position || ']') AS workday
   FROM shifts s JOIN exports e ON e.id = s.export_row`;
@@ -552,6 +574,8 @@ export const PRODUCTS_WITH_STOCK = `
   ),
   applied AS MATERIALIZED (
     SELECT a.value AS shift_id FROM latest, json_each(latest.payload, '$.applied_shift_ids') a
+    UNION
+    ${OLD_APPLIED_SHIFTS}
   ),
   -- Lo que el inventario del PC aún no descuenta: sin enviar, o en una jornada sin aplicar.
   uncounted AS MATERIALIZED (
@@ -669,6 +693,7 @@ const ADVANCE_SALES = `
     OR julianday(json_extract(s.data, '$.created_at')) >= julianday($1)
     OR m.shift_id NOT IN (
       SELECT a.value FROM latest, json_each(latest.payload, '$.applied_shift_ids') a
+      UNION ALL ${OLD_APPLIED_SHIFTS}
       UNION ALL SELECT q.value FROM latest, json_each(latest.payload, '$.partial_shift_ids') q)
     OR 'sale-' || m.shift_id || '-' || s.id IN (
       SELECT u.value FROM latest, json_each(latest.payload, '$.unapplied_sale_ids') u))
