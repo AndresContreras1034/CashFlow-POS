@@ -20,8 +20,8 @@ export function ActionButtonView({ state, message, label, pendingLabel = 'Un mom
   return (
     <>
       <button
-        {...rest}
         type="button"
+        {...rest}
         className={`${className} action-btn action-btn--${state}`.trim()}
         disabled={disabled || pending}
         aria-busy={pending}
