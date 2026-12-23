@@ -749,10 +749,13 @@ export default function WorkerMobilePortal() {
                     {selectedStore.address}, {selectedStore.municipality}
                   </p>
                 )}
-                <label>
-                  <span>Fecha de visita</span>
-                  <input type="date" max={todayInBogota()} value={reportDate} onChange={event => setReportDate(event.target.value)} required />
-                </label>
+                <details className="worker-portal-more">
+                  <summary>Fecha de visita: {reportDate === todayInBogota() ? 'hoy' : reportDate} (cambiar)</summary>
+                  <label>
+                    <span>Fecha de visita</span>
+                    <input type="date" max={todayInBogota()} value={reportDate} onChange={event => setReportDate(event.target.value)} required />
+                  </label>
+                </details>
                 <label>
                   <span>Resultado</span>
                   <select value={outcome} onChange={event => {

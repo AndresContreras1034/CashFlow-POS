@@ -50,14 +50,17 @@ export function PaymentForm({ row, today, onPay }: {
         <input inputMode="numeric" value={amount} onChange={event => setAmount(event.target.value)} placeholder="0" />
       </label>
       <button type="button" className="informes-link" onClick={() => setAmount(minorToInput(row.balance))}>Abonar todo el saldo</button>
-      <label className="informes-field">
-        <span>Fecha</span>
-        <input type="date" value={date} min={row.date} max={today} onChange={event => setDate(event.target.value)} />
-      </label>
-      <label className="informes-field">
-        <span>Nota (opcional)</span>
-        <input value={note} maxLength={300} onChange={event => setNote(event.target.value)} />
-      </label>
+      <details className="fiados-more">
+        <summary>Más opciones (fecha: {date === today ? 'hoy' : dayLabel(date)}, nota)</summary>
+        <label className="informes-field">
+          <span>Fecha</span>
+          <input type="date" value={date} min={row.date} max={today} onChange={event => setDate(event.target.value)} />
+        </label>
+        <label className="informes-field">
+          <span>Nota (opcional)</span>
+          <input value={note} maxLength={300} onChange={event => setNote(event.target.value)} />
+        </label>
+      </details>
       {problem && <p className="informes-message informes-message--error" role="alert">{problem}</p>}
       <ActionButton
         className="informes-btn informes-btn--primary"
@@ -206,7 +209,7 @@ export default function Fiados() {
   return (
     <FiadosView
       rows={rows}
-      storeName={id => (id ? names.get(id) : undefined) ?? 'Tienda'}
+      storeName={id => (id ? names.get(id) : undefined) ?? 'Tienda eliminada'}
       canPay={canPay}
       today={today}
       filter={filter}
