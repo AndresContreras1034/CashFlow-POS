@@ -19,7 +19,7 @@ import { debtByStore } from '../utils/storeDebt';
 import { findLastSaleIdOfStore } from '../utils/repeatOrder';
 import { buildMyDay } from '../utils/myDay';
 import { ALL_CAPABILITIES } from '../utils/pcCapabilities';
-import { MIGRATIONS, openMobileDb, type SqlDb } from './mobileDb';
+import { ADVANCE_SALES, MIGRATIONS, OLD_APPLIED_SHIFTS, openMobileDb, type SqlDb } from './mobileDb';
 import type { WorkerStoreReport } from '../utils/workerStoreReports';
 
 declare const process: { env: Record<string, string | undefined> };
@@ -230,10 +230,14 @@ async function seed(handle: Handle, sales: number, days: number, unsentDays: num
   // El PC confirma las jornadas con su inventario (ventana de 120 días + applied_before).
   const shiftIds = (handle.raw.prepare('SELECT shift_id AS id, opened_on AS day FROM shifts ORDER BY export_row').all() as { id: string; day: string }[]);
   const cutoff = dayMinus(120);
+  // Casi todo aplicado; una jornada «parcial» con una venta sin aplicar y dos jornadas sin aplicar (para cubrir todas las ramas).
+  const window = shiftIds.filter(shift => shift.day >= cutoff).map(shift => shift.id);
+  const partial = window[window.length - 3];
+  const partialSale = (handle.raw.prepare('SELECT sale_id AS id FROM sent_sales WHERE shift_id = ? LIMIT 1').all(partial) as { id: number }[])[0];
   await db.applyInventory({
     type: 'inventory_snapshot', schema_version: 1, generated_on: TODAY, applied_before: cutoff,
-    applied_shift_ids: shiftIds.filter(shift => shift.day >= cutoff).map(shift => shift.id).slice(0, -2),
-    products,
+    applied_shift_ids: window.slice(0, -4), partial_shift_ids: [partial],
+    unapplied_sale_ids: partialSale ? [`sale-${partial}-${partialSale.id}`] : [], products,
   });
   const count = (table: string) => (handle.raw.prepare(`SELECT COUNT(*) AS n FROM ${table}`).all() as { n: number }[])[0].n;
   return {
@@ -296,6 +300,10 @@ async function snapshotResults(s: Seeded) {
     exportsPage: (await db.listExports({ page: 1, pageSize: 20 })).items.map(item => `${item.exportId}:${item.confirmed}`),
     products: (await db.listProducts()).map(product => `${product.id}:${product.stock_milli}`),
     advance: (await db.advanceSales(new Date(`${TODAY}T15:00:00Z`))).map(sale => sale.key),
+    advanceRows: (await s.handle.sql.select<{ id: number; shift_id: string | null }[]>(ADVANCE_SALES, [new Date(`${TODAY}T15:00:00Z`).toISOString()]))
+      .map(row => `${row.id}:${row.shift_id}`),
+    advanceOld: (await s.handle.sql.select<{ id: number; shift_id: string | null }[]>(ADVANCE_SALES_ANTES, [new Date(`${TODAY}T15:00:00Z`).toISOString()]))
+      .map(row => `${row.id}:${row.shift_id}`),
     visits: report.map(item => `${item.store_id}:${item.report_date}`),
     visitsRecent: (await db.listReports(worker.id, dayMinus(10))).map(item => `${item.store_id}:${item.report_date}`),
     lastOfStore: await findLastSaleIdOfStore(
@@ -305,6 +313,22 @@ async function snapshotResults(s: Seeded) {
       }, s.stores[40]),
   };
 }
+
+/** La consulta de `advanceSales` ANTES de esta mejora (lee todas las ventas): el resultado debe ser idéntico al actual. */
+const ADVANCE_SALES_ANTES = `
+  WITH latest AS MATERIALIZED (SELECT payload FROM snapshots ORDER BY id DESC LIMIT 1)
+  SELECT s.id, m.shift_id, s.data
+  FROM sales s LEFT JOIN sent_sales m ON m.sale_id = s.id
+  WHERE json_extract(s.data, '$.status') = 'completed' AND (
+    m.shift_id IS NULL
+    OR julianday(json_extract(s.data, '$.created_at')) >= julianday($1)
+    OR m.shift_id NOT IN (
+      SELECT a.value FROM latest, json_each(latest.payload, '$.applied_shift_ids') a
+      UNION ALL ${OLD_APPLIED_SHIFTS}
+      UNION ALL SELECT q.value FROM latest, json_each(latest.payload, '$.partial_shift_ids') q)
+    OR 'sale-' || m.shift_id || '-' || s.id IN (
+      SELECT u.value FROM latest, json_each(latest.payload, '$.unapplied_sale_ids') u))
+  ORDER BY s.id`;
 
 const NEW_INDEXES = ['sales_store', 'sales_credit'];
 const hasIndex = (handle: Handle, name: string) =>
@@ -317,6 +341,10 @@ describe('equivalencia de la migración 12 (solo índices)', () => {
     try {
       const s = await seed(handle, 1500, 40, 3);
       const withIndexes = await snapshotResults(s);
+      // advanceSales: la consulta nueva devuelve exactamente lo mismo que la anterior (y no está vacía ni es «todo»).
+      expect(withIndexes.advanceRows).toEqual(withIndexes.advanceOld);
+      expect(withIndexes.advanceRows.length).toBeGreaterThan(40);
+      expect(withIndexes.advanceRows.length).toBeLessThan(1500);
       const counts = JSON.stringify(s.summary);
       // Sin los índices nuevos (como un celular en la versión 11).
       for (const name of NEW_INDEXES) handle.raw.exec(`DROP INDEX IF EXISTS ${name}`);
@@ -373,7 +401,7 @@ describe.skipIf(!RUN_VOLUME)('volumen: 3 años de un vendedor', () => {
       const bytes = (handle.raw.prepare('PRAGMA page_count').all() as { page_count: number }[])[0].page_count
         * (handle.raw.prepare('PRAGMA page_size').all() as { page_size: number }[])[0].page_size;
 
-      async function measure<T>(name: string, fn: () => Promise<T>, runs = 3) {
+      async function measure<T>(name: string, fn: () => Promise<T>, runs = 5) {
         const times: number[] = [];
         let best: Trace[] = [];
         for (let i = 0; i < runs; i += 1) {
@@ -403,7 +431,7 @@ describe.skipIf(!RUN_VOLUME)('volumen: 3 años de un vendedor', () => {
           return { sql: trace.sql.replace(/\s+/g, ' ').slice(0, 230) + (trace.n > 1 ? `  [×${trace.n}]` : ''), ms: Math.round(trace.sum), plan };
         });
         results.push({
-          name, ms: Math.round(times[Math.floor(times.length / 2)]), sqlMs: Math.round(best.reduce((sum, trace) => sum + trace.ms, 0)),
+          name, ms: Math.round(times[0]), sqlMs: Math.round(best.reduce((sum, trace) => sum + trace.ms, 0)),
           statements: best.length, plans,
         });
       }
