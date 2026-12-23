@@ -34,6 +34,7 @@ export const BackupRecipients: React.FC<Props> = ({ onToast }) => {
   const [name, setName] = useState('');
   const [busy, setBusy] = useState(false);
   const [testing, setTesting] = useState(false);
+  const [removingId, setRemovingId] = useState<number | null>(null);
 
   const refreshDeliveries = useCallback(async () => {
     try {
@@ -93,13 +94,17 @@ export const BackupRecipients: React.FC<Props> = ({ onToast }) => {
   };
 
   const handleDelete = async (item: BackupRecipient) => {
+    if (removingId !== null) return;
     if (!(await askConfirm(`¿Quitar a ${item.email} de la lista?`))) return;
+    setRemovingId(item.id);
     try {
       await deleteBackupRecipient(item.id);
       await refresh();
       onToast(`${item.email} quitado de la lista`, 'success');
     } catch (error) {
       onToast(errorText(error, 'No se pudo quitar el destinatario'), 'error');
+    } finally {
+      setRemovingId(null);
     }
   };
 
@@ -145,8 +150,9 @@ export const BackupRecipients: React.FC<Props> = ({ onToast }) => {
               />
               Con archivo
             </label>
-            <button type="button" className="btn btn-ghost" onClick={() => void handleDelete(item)}>
-              Quitar
+            <button type="button" className="btn btn-ghost" disabled={removingId !== null}
+              aria-busy={removingId === item.id} onClick={() => void handleDelete(item)}>
+              {removingId === item.id ? <><ActionSpinner /> Quitando…</> : 'Quitar'}
             </button>
           </div>
         ))}
