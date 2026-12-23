@@ -335,7 +335,7 @@ export function WorkdaySync({ workers, registeredIds, workdays, state, onReload,
   return (
     <div className="sync">
       <div className="sync-stats">
-        <article><span>Al día</span><strong>{expected > 0 ? Math.round((received / expected) * 100) : 100}%</strong><small>{received} de {expected} jornadas esperadas</small></article>
+        <article title="Jornadas recibidas sobre las esperadas en los últimos 10 días (no cuenta hoy ni domingos ni días marcados como no trabajados)"><span>Al día (últimos 10 días)</span><strong>{expected > 0 ? Math.round((received / expected) * 100) : 100}%</strong><small>{received} de {expected} jornadas esperadas</small></article>
         <article className={pending.length > 0 ? 'sync-stat--alert' : ''}><span>Pendientes</span><strong>{pending.length}</strong><small>días sin archivo</small></article>
         <article><span>Llegaron tarde</span><strong>{late}</strong><small>recibidas después del día siguiente</small></article>
       </div>
@@ -533,7 +533,7 @@ export function WorkdaySync({ workers, registeredIds, workdays, state, onReload,
       )}
 
       <details className="sync-more sync-card">
-        <summary>Herramientas manuales: archivos a mano, inventario y celulares</summary>
+        <summary>Importar a mano (solo si la recepción automática falló): archivos, inventario y celulares</summary>
       <label
         className={`sync-drop ${isDragging ? 'sync-drop--active' : ''}`}
         onDragOver={event => { event.preventDefault(); setIsDragging(true); }}

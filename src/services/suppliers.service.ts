@@ -121,7 +121,7 @@ export const getShortages = (
   coverDays?: number | null,
 ): Promise<ShortageOverview> => invoke('get_shortages', { windowDays, coverDays });
 
-/** «Pedido hecho»: crea el pedido sin tocar el stock (sube al recibirlo). */
+/** «Registrar pedido (no suma stock)»: crea el pedido sin tocar el stock (sube al recibirlo). */
 export const registerShortageOrder = (
   dto: RegisterShortageOrderDto,
 ): Promise<RegisteredOrder> => invoke('register_shortage_order', { dto });

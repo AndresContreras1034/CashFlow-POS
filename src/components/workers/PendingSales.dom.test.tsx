@@ -118,4 +118,39 @@ describe('ventas por resolver: lote y botones (interacción real)', () => {
     await u.click(screen.getByRole('button', { name: 'Reintentar seleccionadas (1)' }));
     expect(screen.getByText(/1 de ellas traen un dato inválido/)).toBeInTheDocument();
   });
+  it('atajos: A sin tarjeta elegida no hace nada; J + A reintenta con el mismo aviso que el botón', async () => {
+    const u = user();
+    render(<PendingSales sales={SALES} onReload={vi.fn().mockResolvedValue(undefined)} />);
+    await u.keyboard('a');
+    expect(retryWorkdayImport).not.toHaveBeenCalled();
+    await u.keyboard('j');
+    await u.keyboard('a');
+    expect(await screen.findByText('Resuelta.')).toBeInTheDocument();
+    expect(retryWorkdayImport).toHaveBeenCalledTimes(1);
+    expect(retryWorkdayImport).toHaveBeenCalledWith('dev1', 'E1');
+  });
+
+  it('atajos: R solo abre «Descartar…» (sigue pidiendo el motivo); escribiendo en un campo no actúan', async () => {
+    const u = user();
+    render(<PendingSales sales={[SALES[0], SALES[2]]} onReload={vi.fn().mockResolvedValue(undefined)} />);
+    await u.keyboard('j');
+    await u.keyboard('r');
+    expect(dismissWorkdaySale).not.toHaveBeenCalled();
+    const reason = screen.getByLabelText('Motivo para descartar');
+    expect(screen.getByRole('button', { name: 'Descartar venta' })).toBeDisabled();
+    await u.type(reason, 'jaar');
+    expect(reason).toHaveValue('jaar');
+    expect(retryWorkdayImport).not.toHaveBeenCalled();
+    expect(dismissWorkdaySale).not.toHaveBeenCalled();
+  });
+
+  it('«?» (botón o tecla) muestra y oculta la ayuda de atajos', async () => {
+    const u = user();
+    render(<PendingSales sales={[SALES[0]]} onReload={vi.fn()} />);
+    expect(screen.queryByRole('note')).not.toBeInTheDocument();
+    await u.click(screen.getByRole('button', { name: 'Ayuda de atajos de teclado' }));
+    expect(screen.getByRole('note')).toHaveTextContent('mismo botón');
+    await u.keyboard('?');
+    expect(screen.queryByRole('note')).not.toBeInTheDocument();
+  });
 });

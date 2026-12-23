@@ -25,3 +25,4 @@
 .weekly-workers li { display: grid; grid-template-columns: minmax(7.5rem, 12.5rem) 8.125rem 1fr; align-items: baseline; gap: 12px; font-size: 0.8125rem; }
 .weekly-workers small, .weekly-unvisited { color: var(--text-muted); font-size: 0.75rem; }
 .weekly-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.weekly-legend { margin: 0; font-size: 0.75rem; color: var(--text-secondary); }
