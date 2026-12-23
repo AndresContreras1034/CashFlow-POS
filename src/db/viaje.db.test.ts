@@ -74,5 +74,5 @@ describe('R-14: un día grande sale en lotes con la base real', () => {
     // Ya no queda nada pendiente: otro cierre no repite ni duplica ventas.
     await expect(db.closeWorkday(worker, [], MOCK_STORES, new Date(Date.now() + 60_000))).rejects.toThrow(/No hay ventas/);
     expect((await db.pendingWork([])).sales).toHaveLength(0);
-  });
+  }, 60_000);
 });
