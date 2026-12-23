@@ -18,6 +18,10 @@ export interface Presentation {
   rounding_step: number;
   price: number;
   is_active: boolean;
+  /** «Se compra por esta presentación» (la compra a proveedor la ofrece). */
+  for_purchase: boolean;
+  /** «Se vende»: con código para el celular (si falta, el servidor genera PR{id}). */
+  for_sale: boolean;
   created_by: string | null;
   created_at: string;
   updated_at: string;
@@ -35,6 +39,8 @@ export interface PresentationInput {
   adjust_bps: number;
   rounding_step: number;
   manual_price?: number | null;
+  for_purchase?: boolean;
+  for_sale?: boolean;
   performed_by?: string | null;
 }
 
@@ -136,4 +142,86 @@ export function computePrice(
 export function suggestBarcode(variantBarcode: string | null | undefined, units: number): string {
   const base = (variantBarcode ?? '').trim();
   return base ? `${base}-X${units}` : '';
+}
+
+/** Fila corta de `list_presentations_for_variants` (una consulta para muchas variantes). */
+export interface PresentationSummary {
+  variant_id: number;
+  id: number;
+  name: string;
+  kind: PresentationKind;
+  units: number;
+  price: number;
+  for_purchase: boolean;
+  for_sale: boolean;
+}
+
+/** Porcentaje escrito → puntos base entero, sin flotantes (−5,25 → −525). */
+export function percentToBps(text: string): number | null {
+  const match = /^(-?)(\d{1,4})(?:[.,](\d{1,2}))?$/.exec(text.trim());
+  if (!match) return null;
+  const bps = Number(match[2]) * 100 + Number((match[3] ?? '').padEnd(2, '0'));
+  return match[1] ? -bps : bps;
+}
+
+/** Unidades escritas (obligatorio ≥ 2, ≤ 100 000). `null` si no sirve: nunca «caja sin unidades». */
+export function parsePackUnits(text: string): number | null {
+  if (!/^\d{1,6}$/.test(text.trim())) return null;
+  const n = Number(text.trim());
+  return n >= MIN_UNITS && n <= MAX_UNITS ? n : null;
+}
+
+const NAME_SINGULAR: Record<PresentationKind, string> = {
+  caja: 'caja', media: 'media caja', cuarto: 'cuarto de caja', paquete: 'paquete', otro: '',
+};
+const NAME_PLURAL: Record<PresentationKind, string> = {
+  caja: 'cajas', media: 'medias cajas', cuarto: 'cuartos de caja', paquete: 'paquetes', otro: '',
+};
+
+/** «caja» / «cajas» según la cantidad; para «Otra» usa el nombre escrito. */
+export function presentationNoun(p: Pick<PresentationSummary, 'kind' | 'name'>, count: number): string {
+  const fixed = count === 1 ? NAME_SINGULAR[p.kind] : NAME_PLURAL[p.kind];
+  return fixed || p.name.trim().toLowerCase();
+}
+
+/**
+ * El stock SIEMPRE son unidades. Texto: «96 u» y, por presentación activa, «= 8 cajas de 12».
+ * Piso (también con stock negativo, igual que el servidor).
+ */
+export function describeStock(
+  stock: number,
+  presentations: Pick<PresentationSummary, 'kind' | 'name' | 'units'>[],
+): { units: string; equivalents: string[]; short: string } {
+  const units = `${stock} ${Math.abs(stock) === 1 ? 'unidad' : 'unidades'}`;
+  const valid = presentations.filter(p => Number.isInteger(p.units) && p.units >= MIN_UNITS);
+  const equivalents = valid.map(p => {
+    const n = stockInPresentations(stock, p.units);
+    return `= ${n} ${presentationNoun(p, n)} de ${p.units}`;
+  });
+  const short = [`${stock} u`, ...valid.map(p => {
+    const n = stockInPresentations(stock, p.units);
+    return `${n} ${presentationNoun(p, n)}`;
+  })].join(' · ');
+  return { units, equivalents, short };
+}
+
+/** Etiqueta corta de una presentación: «Caja ×12». */
+export const presentationChip = (p: Pick<PresentationSummary, 'name' | 'units'>): string =>
+  `${p.name.trim()} ×${p.units}`;
+
+/** Agrupa filas por variante. */
+export function groupByVariant<T extends { variant_id: number }>(rows: T[]): Map<number, T[]> {
+  const map = new Map<number, T[]>();
+  for (const row of rows) {
+    const list = map.get(row.variant_id);
+    if (list) list.push(row); else map.set(row.variant_id, [row]);
+  }
+  return map;
+}
+
+/** ¿Ya hay otra presentación activa con esas unidades en la variante? (aviso, no bloqueo). */
+export function hasDuplicateUnits(
+  items: Pick<Presentation, 'id' | 'units' | 'is_active'>[], units: number, ignoreId?: number,
+): boolean {
+  return items.some(p => p.is_active && p.units === units && p.id !== ignoreId);
 }
