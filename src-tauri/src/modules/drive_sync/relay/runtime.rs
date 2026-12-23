@@ -49,11 +49,18 @@ pub enum Refusal {
     RequestCapReached,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Default)]
 pub struct StoreInfo {
     pub kind: String,
     pub epoch: String,
     pub expires_at: Option<i64>,
+    /// Contrato 1.3 (todo opcional: un relé 1.2 no lo trae). `None` también si el relé dice `null`.
+    pub storage_bytes: Option<u64>,
+    pub storage_limit_bytes: Option<u64>,
+    /// Fracción 0..1 usada del almacenamiento. Solo existe si el relé conoce `storage_bytes`.
+    pub storage_used_ratio: Option<f64>,
+    /// `counts.open_by_kind` tal como llega (`{"up":{"workday":2},"down":{…}}`).
+    pub open_by_kind: Option<serde_json::Value>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -126,9 +133,31 @@ pub struct Runtime {
     senders: VecDeque<(String, String)>,
     /// Hay invitaciones vigentes: la lista de celulares se refresca más seguido para vincularlos pronto.
     pub watch_invitations: bool,
+    /// Mensajes `down` enviados por celular en las últimas 24 h (segundos Unix). Presupuesto local
+    /// contra el tope `MAX_DOWN_PER_DAY` del relé; se pierde al reiniciar la app (ver docs).
+    down_log: std::collections::HashMap<String, VecDeque<i64>>,
 }
 
 impl Runtime {
+    /// Mensajes `down` que este PC envió a `device` en las últimas 24 h.
+    pub fn down_in_last_day(&mut self, device: &str, now_ts: i64) -> usize {
+        let Some(log) = self.down_log.get_mut(device) else { return 0 };
+        while log.front().is_some_and(|at| now_ts - *at >= 86_400) {
+            log.pop_front();
+        }
+        log.len()
+    }
+
+    pub fn note_down(&mut self, device: &str, now_ts: i64) {
+        self.down_in_last_day(device, now_ts);
+        self.down_log.entry(device.to_string()).or_default().push_back(now_ts);
+    }
+
+    /// Segundos hasta que el envío más viejo de las últimas 24 h deje de contar (0 si no hay).
+    pub fn down_frees_in(&self, device: &str, now_ts: i64) -> i64 {
+        self.down_log.get(device).and_then(|log| log.front()).map_or(0, |at| (*at + 86_400 - now_ts).max(0))
+    }
+
     fn roll_day(&mut self, today: NaiveDate) {
         if self.day != Some(today) {
             self.day = Some(today);
@@ -433,7 +462,7 @@ mod tests {
     fn un_cambio_de_epoca_se_detecta_y_reinicia_el_cursor() {
         let mut rt = Runtime::default();
         let t0 = Instant::now();
-        let info = |epoch: &str| StoreInfo { kind: "postgres".into(), epoch: epoch.into(), expires_at: None };
+        let info = |epoch: &str| StoreInfo { kind: "postgres".into(), epoch: epoch.into(), ..Default::default() };
         assert!(!rt.on_status(t0, info("e_1")), "la primera vez no es un cambio");
         rt.since = 40;
         assert!(!rt.on_status(t0, info("e_1")));
