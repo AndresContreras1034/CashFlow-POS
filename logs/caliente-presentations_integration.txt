@@ -1,0 +1,31 @@
+[turno] pesado: mi turno, ejecuto.
+PostgreSQL temporal en 127.0.0.1:63782 (C:\Program Files\PostgreSQL\18\bin)
+    Finished `test` profile [unoptimized] target(s) in 15.90s
+     Running tests\presentations_integration.rs (C:\dev\target-compartido\debug\deps\presentations_integration-1d2a07d13850969d.exe)
+
+running 22 tests
+test duplicate_codes_are_rejected_even_for_automatic_ones ... ok
+test a_published_code_never_changes_and_automatic_ones_reach_the_phone ... ok
+test no_presentation_can_be_for_sale_without_a_code ... ok
+test deactivated_presentation_still_imports_old_sales ... ok
+test indivisible_prices_split_without_losing_a_cent ... ok
+test list_for_variants_returns_active_presentations_in_one_query ... ok
+test selling_half_boxes_discounts_exact_units_once ... ok
+test prices_follow_their_rules_with_exact_arithmetic ... ok
+test automatic_code_skips_a_manual_code_of_another_presentation ... ok
+test invalid_presentations_are_rejected ... ok
+test old_phone_sales_import_exactly_as_before ... ok
+test a_box_always_declares_how_many_units_it_holds ... ok
+test a_manual_code_is_kept_and_the_checkboxes_round_trip ... ok
+test a_product_without_presentations_is_untouched ... ok
+test import_warns_when_the_units_differ_from_previous_sales ... ok
+test a_variant_code_cannot_match_a_presentation_code ... ok
+test units_stay_locked_after_publishing_with_an_automatic_code ... ok
+test the_automatic_code_never_collides_with_a_product_code ... ok
+test units_cannot_change_once_the_presentation_was_published_or_sold ... ok
+test the_database_refuses_a_sellable_presentation_without_code ... ok
+test selling_without_a_code_gets_an_automatic_pr_code ... ok
+test snapshot_offers_active_presentations_with_whole_box_stock ... ok
+
+test result: ok. 22 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 37.29s
+

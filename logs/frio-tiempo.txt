@@ -1,0 +1,1 @@
+FRIO_SEGUNDOS=887 exit=0
