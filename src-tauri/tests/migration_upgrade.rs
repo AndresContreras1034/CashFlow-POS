@@ -650,3 +650,103 @@ async fn purchase_by_presentation_migration_runs_on_a_base_without_purchases(poo
     assert_preserved(&pool, &before).await;
     assert!(rows(&pool, "supplier_purchase_item_packs").await.is_empty());
 }
+
+// ───────────────────────── 078 y 079 (viaje: integridad e idempotencia) ─────────────────────────
+
+/// Estado justo antes de la 078: la 077 ya está aplicada.
+const BEFORE_078: i64 = 77;
+
+const M078: &str = include_str!("../migrations/078_viaje_integridad.sql");
+const M079: &str = include_str!("../migrations/079_visitas_identidad_estable.sql");
+
+/// Una base de la 077 con tres jornadas de un mismo celular que repiten la misma llegada a una tienda
+/// (con ids de visita distintos, como hacía el celular), más una visita distinta.
+async fn seed_duplicate_visits(pool: &PgPool) {
+    exec(
+        pool,
+        "INSERT INTO workday_sales_imports (device_id, export_id, shift_id, worker_id, source_application, payload_sha256)
+             VALUES ('movil-w1', 'exp-1', 'shift-1', 'w1', 'CashFlow-POS', 'a'),
+                    ('movil-w1', 'exp-2', 'shift-2', 'w1', 'CashFlow-POS', 'b'),
+                    ('movil-w1', 'exp-3', 'shift-3', 'w1', 'CashFlow-POS', 'c');
+         INSERT INTO workday_visits (device_id, visit_id, export_id, worker_id, customer_id, customer_name, arrived_at, departed_at, outcome, no_sale_reason, notes)
+             VALUES ('movil-w1', 'visit-shift-1-1', 'exp-1', 'w1', NULL, 'La Esquina', '2026-12-09T14:00:00Z', NULL, 'no_sale', NULL, NULL),
+                    ('movil-w1', 'visit-shift-2-1', 'exp-2', 'w1', NULL, 'La Esquina', '2026-12-09T14:00:00Z', '2026-12-09T14:20:00Z', 'no_sale', 'closed', 'Cerrado'),
+                    ('movil-w1', 'visit-shift-3-1', 'exp-3', 'w1', NULL, 'La Esquina', '2026-12-09T14:00:00Z', '2026-12-09T14:25:00Z', 'no_sale', 'closed', 'Cerrado otra vez'),
+                    ('movil-w1', 'visit-shift-3-2', 'exp-3', 'w1', NULL, 'La Esquina', '2026-12-09T18:00:00Z', NULL, 'no_sale', NULL, NULL),
+                    ('movil-w2', 'visit-x-1', 'exp-1', 'w2', NULL, 'La Esquina', '2026-12-09T14:00:00Z', NULL, 'no_sale', NULL, NULL);",
+    )
+    .await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn migration_079_dedupes_visits_keeping_the_oldest_and_never_touching_sales(pool: PgPool) {
+    migrate_to(&pool, BEFORE_078).await;
+    seed(&pool).await;
+    // El INSERT de las importaciones de prueba necesita las filas de `workday_sales_imports` del otro celular.
+    exec(&pool, "INSERT INTO workday_sales_imports (device_id, export_id, shift_id, worker_id, source_application, payload_sha256)
+                 VALUES ('movil-w2', 'exp-1', 'shift-9', 'w2', 'CashFlow-POS', 'z')").await;
+    seed_duplicate_visits(&pool).await;
+    let before = snapshot(&pool).await;
+    assert_eq!(rows(&pool, "workday_visits").await.len(), 5);
+
+    ALL.run(&pool).await.unwrap();
+    assert_preserved(&pool, &before).await; // ventas, stock, pagos, deudas: intactos
+    assert_eq!(applied(&pool).await, ALL.iter().count() as i64);
+    assert!(ALL.iter().any(|m| m.version == 78) && ALL.iter().any(|m| m.version == 79));
+
+    // De las tres copias se conserva la más antigua (primera jornada) con los datos que le faltaban.
+    let kept: Vec<(String, String, Option<String>, Option<String>)> = sqlx::query_as(
+        "SELECT device_id, visit_id, departed_at::TEXT, notes FROM workday_visits ORDER BY device_id, arrived_at, visit_id",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(kept.len(), 3, "{kept:?}");
+    assert_eq!(kept[0].1, "visit-shift-1-1", "la más antigua");
+    assert!(kept[0].2.as_deref().unwrap().starts_with("2026-12-09 14:25:00"), "toma la salida más tardía: {kept:?}");
+    assert_eq!(kept[0].3.as_deref(), Some("Cerrado"), "completa lo que le faltaba, sin pisar lo que tenía");
+    assert_eq!(kept[1].1, "visit-shift-3-2", "una visita distinta no se toca");
+    assert_eq!(kept[2].0, "movil-w2", "otro celular no se mezcla");
+    let no_sale: Option<String> = sqlx::query_scalar("SELECT no_sale_reason FROM workday_visits WHERE visit_id = 'visit-shift-1-1'")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(no_sale.as_deref(), Some("closed"));
+
+    // Re-ejecutable: aplicarla otra vez no cambia nada ni falla.
+    let sorted = |mut list: Vec<Value>| {
+        list.sort_by_key(Value::to_string);
+        list
+    };
+    let after = sorted(rows(&pool, "workday_visits").await);
+    exec(&pool, M078).await;
+    exec(&pool, M079).await;
+    assert_eq!(sorted(rows(&pool, "workday_visits").await), after);
+    ALL.run(&pool).await.unwrap();
+    assert_eq!(applied(&pool).await, ALL.iter().count() as i64);
+
+    // La restricción ya está activa; el CHECK de `drive_sync_files` admite `unreadable`; la tabla de rechazos existe.
+    assert!(sqlx::raw_sql(
+        "INSERT INTO workday_visits (device_id, visit_id, export_id, worker_id, customer_name, arrived_at, outcome)
+         VALUES ('movil-w1', 'otra', 'exp-1', 'w1', 'La Esquina', '2026-12-09T14:00:00Z', 'no_sale')"
+    )
+    .execute(&pool)
+    .await
+    .is_err());
+    exec(&pool, "INSERT INTO drive_sync_files (relative_path, sha256, state) VALUES ('jornadas/v/relay_m_x.json', 'abc', 'unreadable')").await;
+    assert!(sqlx::raw_sql("INSERT INTO drive_sync_files (relative_path, sha256, state) VALUES ('a', 'b', 'otro')").execute(&pool).await.is_err());
+    assert_eq!(rows(&pool, "delivery_result_rejections").await.len(), 0);
+    let seq: i64 = sqlx::query_scalar("SELECT snapshot_seq FROM drive_sync_settings WHERE id = 1").fetch_one(&pool).await.unwrap();
+    assert_eq!(seq, 0);
+}
+
+#[sqlx::test(migrations = false)]
+async fn migrations_078_and_079_run_on_an_empty_077_database(pool: PgPool) {
+    migrate_to(&pool, BEFORE_078).await;
+    let before = snapshot(&pool).await;
+    ALL.run(&pool).await.unwrap();
+    assert_preserved(&pool, &before).await;
+    assert_eq!(applied(&pool).await, ALL.iter().count() as i64);
+    exec(&pool, M078).await;
+    exec(&pool, M079).await;
+}
