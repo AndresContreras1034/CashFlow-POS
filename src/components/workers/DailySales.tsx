@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { fileName } from '../../utils/fileNames';
+import { useAction } from '../../hooks/useAction';
+import { ActionSpinner, ActionStatus } from '../ui/ActionButton';
 import { save } from '@tauri-apps/plugin-dialog';
 import type { PaymentMethod } from '../../types';
 import type { WorkerProfile, WorkdayExport } from '../../types/workforce';
@@ -65,8 +67,8 @@ interface Props {
 export function DailySales({ workers, workdays, state, view, onViewChange, onGoToReception }: Props) {
   const { settings } = useSettings();
   const [showAllInvoices, setShowAllInvoices] = useState(false);
-  const [isSavingPdf, setIsSavingPdf] = useState(false);
-  const [pdfError, setPdfError] = useState<string | null>(null);
+  const pdfAct = useAction({ errorPrefix: 'No se pudo guardar el PDF' });
+  const isSavingPdf = pdfAct.pending;
 
   const worker = workers.find(item => item.id === view.workerId) ?? null;
   const scope = useMemo(() => worker ? [worker] : workers, [worker, workers]);
@@ -116,7 +118,7 @@ export function DailySales({ workers, workdays, state, view, onViewChange, onGoT
 
   const select = (next: Partial<SalesView>) => {
     setShowAllInvoices(false);
-    setPdfError(null);
+    pdfAct.reset();
     onViewChange({ date, workerId: worker?.id ?? null, ...next });
   };
 
@@ -127,20 +129,16 @@ export function DailySales({ workers, workdays, state, view, onViewChange, onGoT
 
   const downloadPdf = async (documents: WorkdayInvoice[], name: string) => {
     if (documents.length === 0 || isSavingPdf) return;
-    setIsSavingPdf(true);
-    setPdfError(null);
-    try {
+    await pdfAct.run(async () => {
       const { createWorkdayInvoicesPdf } = await import('../../utils/workdayInvoicePdf');
       documents = await withCustomerData(documents);
       const bytes = new Uint8Array(createWorkdayInvoicesPdf(documents, 'portrait', settings).output('arraybuffer'));
       if (bytes.length === 0 || bytes.length > 20 * 1024 * 1024) throw new Error('El PDF está vacío o supera el límite de 20 MB.');
       const path = await save({ defaultPath: name, filters: [{ name: 'PDF', extensions: ['pdf'] }] });
-      if (path) await savePurchasePdf(/\.pdf$/i.test(path) ? path : `${path}.pdf`, Array.from(bytes));
-    } catch (cause) {
-      setPdfError(`No se pudo guardar el PDF: ${errorMessage(cause)}`);
-    } finally {
-      setIsSavingPdf(false);
-    }
+      if (!path) return { message: 'Guardado cancelado', silent: true };
+      await savePurchasePdf(/\.pdf$/i.test(path) ? path : `${path}.pdf`, Array.from(bytes));
+      return 'PDF guardado';
+    });
   };
 
   return (
@@ -303,10 +301,10 @@ export function DailySales({ workers, workdays, state, view, onViewChange, onGoT
                 </select>
               </label>
               <button type="button" className="workers-button workers-button--primary" disabled={isSavingPdf || invoices.length === 0} onClick={() => void downloadPdf(invoices, fileName('Facturas', date, 'pdf', worker?.name ?? 'Equipo'))}>
-                {isSavingPdf ? 'Guardando…' : `Descargar PDF de ${worker?.name ?? 'todo el equipo'}`}
+                {isSavingPdf ? <><ActionSpinner /> Guardando…</> : `Descargar PDF de ${worker?.name ?? 'todo el equipo'}`}
               </button>
             </header>
-            {pdfError && <p className="workers-form-error" role="alert">{pdfError}</p>}
+            <ActionStatus state={pdfAct.state} message={pdfAct.message} banner pendingText="Generando PDF…" />
             <div className="sales-table-wrap">
               <table className="sales-table">
                 <thead><tr><th>Hora</th><th>Cliente</th>{!worker && <th>Vendedor</th>}<th>Factura</th><th>Total</th><th><span className="sales-hidden">PDF</span></th></tr></thead>

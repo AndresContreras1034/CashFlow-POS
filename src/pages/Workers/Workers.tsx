@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { ActionSpinner, ActionStatus } from '../../components/ui/ActionButton';
+import { useAction } from '../../hooks/useAction';
 import { TeamCards } from '../../components/workers/TeamCards';
 import { WORKDAYS_IMPORTED } from '../../services/autoImport';
 import { WorkdaySync } from '../../components/workers/WorkdaySync';
@@ -99,14 +101,14 @@ export default function Workers() {
     if (phones.some(phone => !team.some(worker => worker.id === phone.worker_id))) void reload();
   }, [phones]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const persist = async (action: () => Promise<unknown>) => {
-    try {
+  const quick = useAction();
+  const persist = (action: () => Promise<unknown>, okText = 'Cambio guardado') =>
+    quick.run(async () => {
       await action();
       await reload();
-    } catch (cause) {
-      setLoadError(String(cause));
-    }
-  };
+      return okText;
+    }, { errorPrefix: 'No se pudo guardar el cambio' });
+  const saveAct = useAction({ errorPrefix: 'No se pudo guardar el trabajador' });
 
   const openForm = (worker?: FieldWorker) => {
     setForm(worker ? { ...worker } : EMPTY_FORM);
@@ -121,7 +123,7 @@ export default function Workers() {
     setActiveSection('consolidated');
   };
 
-  const submitWorker = async (event: FormEvent<HTMLFormElement>) => {
+  const submitWorker = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const worker = {
       id: form.id.trim(),
@@ -133,7 +135,8 @@ export default function Workers() {
       setFormError('Completa el ID, el nombre y el cargo.');
       return;
     }
-    try {
+    setFormError(null);
+    void saveAct.run(async () => {
       // Si el ID o el nombre ya existen, el sistema los numera («Ana» → «Ana 2», «ana» → «ana-2»).
       const saved = await saveFieldWorker(worker);
       setSavedNotice(
@@ -143,9 +146,8 @@ export default function Workers() {
       );
       setShowForm(false);
       await reload();
-    } catch (cause) {
-      setFormError(String(cause));
-    }
+      return `Trabajador «${saved.name}» ${editingId ? 'actualizado' : 'creado'}`;
+    });
   };
 
   return (
@@ -234,6 +236,7 @@ export default function Workers() {
       </nav>
 
       {loadError && <p className="workers-form-error" role="alert">{loadError}</p>}
+      <ActionStatus state={quick.state} message={quick.message} banner pendingText="Guardando…" />
       {savedNotice && (
         <p className="workers-notice" role="status">
           {savedNotice}{' '}
@@ -250,7 +253,7 @@ export default function Workers() {
           onReload={reload}
           onToggleAbsence={(workerId, date) => void persist(() => setFieldAbsence(
             workerId, date, !syncState.absences.includes(dayKey(workerId, date)),
-          ))}
+          ), 'Ausencia actualizada')}
           onOpenDay={openDay}
           drive={drive}
           onDriveChange={setDrive}
@@ -314,8 +317,9 @@ export default function Workers() {
                 </label>
               )}
               {formError && <p className="workers-form-error" role="alert">{formError}</p>}
+              <ActionStatus state={saveAct.state} message={saveAct.message} banner pendingText="Guardando…" />
               <div className="workers-import-actions">
-                <button type="submit" className="workers-button workers-button--primary">{editingId ? 'Guardar' : 'Crear perfil'}</button>
+                <button type="submit" className="workers-button workers-button--primary" disabled={saveAct.pending} aria-busy={saveAct.pending}>{saveAct.pending ? <><ActionSpinner /> Guardando…</> : editingId ? 'Guardar' : 'Crear perfil'}</button>
                 <button type="button" className="workers-button" onClick={() => { setShowForm(false); setFormError(null); }}>Cancelar</button>
               </div>
             </form>
@@ -357,7 +361,7 @@ export default function Workers() {
           workdays={workdays}
           stores={stores}
           phones={phones}
-          onAssign={(storeId, workerId) => void persist(() => assignRouteStore(storeId, workerId))}
+          onAssign={(storeId, workerId) => void persist(() => assignRouteStore(storeId, workerId), 'Tienda reasignada')}
           filter={storeFilter}
           onFilterChange={setStoreFilter}
         />
