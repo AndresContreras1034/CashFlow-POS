@@ -11,6 +11,6 @@ pub use super::handlers::{
 };
 
 pub use super::purchase_commands::{
-    create_supplier_purchase, get_supplier_purchase, list_supplier_purchases,
-    search_purchase_variants, void_supplier_purchase,
+    create_supplier_purchase, get_supplier_purchase, list_supplier_purchase_catalog,
+    list_supplier_purchases, search_purchase_variants, void_supplier_purchase,
 };
