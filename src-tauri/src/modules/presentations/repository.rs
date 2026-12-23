@@ -1,10 +1,10 @@
 use sqlx::{PgConnection, Postgres, Transaction};
 
 use super::dto::PresentationInput;
-use super::models::Presentation;
+use super::models::{Presentation, PresentationSummary};
 
 const COLUMNS: &str = "id, variant_id, name, kind, units, barcode, price_rule, reference_id, \
-     adjust_bps, rounding_step, price, is_active, created_by, created_at, updated_at";
+     adjust_bps, rounding_step, price, is_active, for_purchase, for_sale, created_by, created_at, updated_at";
 
 #[derive(sqlx::FromRow)]
 pub struct VariantPrices {
@@ -104,12 +104,13 @@ pub async fn insert(
     barcode: &Option<String>,
     price: i64,
     created_by: Option<&str>,
+    for_sale: bool,
 ) -> Result<Presentation, sqlx::Error> {
     sqlx::query_as(&format!(
         "INSERT INTO product_presentations
             (variant_id, name, kind, units, barcode, price_rule, reference_id,
-             adjust_bps, rounding_step, price, created_by)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+             adjust_bps, rounding_step, price, created_by, for_purchase, for_sale)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
          RETURNING {COLUMNS}"
     ))
     .bind(input.variant_id)
@@ -123,6 +124,8 @@ pub async fn insert(
     .bind(input.rounding_step)
     .bind(price)
     .bind(created_by)
+    .bind(input.for_purchase)
+    .bind(for_sale)
     .fetch_one(&mut *conn)
     .await
 }
@@ -134,12 +137,13 @@ pub async fn update(
     name: &str,
     barcode: &Option<String>,
     price: i64,
+    for_sale: bool,
 ) -> Result<Presentation, sqlx::Error> {
     sqlx::query_as(&format!(
         "UPDATE product_presentations
          SET name = $2, kind = $3, units = $4, barcode = $5, price_rule = $6,
              reference_id = $7, adjust_bps = $8, rounding_step = $9, price = $10,
-             updated_at = NOW()
+             for_purchase = $11, for_sale = $12, updated_at = NOW()
          WHERE id = $1
          RETURNING {COLUMNS}"
     ))
@@ -153,6 +157,8 @@ pub async fn update(
     .bind(input.adjust_bps)
     .bind(input.rounding_step)
     .bind(price)
+    .bind(input.for_purchase)
+    .bind(for_sale)
     .fetch_one(&mut *conn)
     .await
 }
@@ -179,4 +185,37 @@ pub async fn set_price(conn: &mut PgConnection, id: i32, price: i64) -> Result<(
         .execute(&mut *conn)
         .await?;
     Ok(())
+}
+
+/// Presentaciones activas de muchas variantes en UNA consulta (sin N+1).
+pub async fn list_for_variants(
+    conn: &mut PgConnection,
+    variant_ids: &[i32],
+) -> Result<Vec<PresentationSummary>, sqlx::Error> {
+    sqlx::query_as(
+        "SELECT variant_id, id, name, kind, units, price, for_purchase, for_sale
+         FROM product_presentations
+         WHERE variant_id = ANY($1) AND is_active
+         ORDER BY variant_id, units DESC, id",
+    )
+    .bind(variant_ids)
+    .fetch_all(&mut *conn)
+    .await
+}
+
+/// Asigna el código y enciende «se vende» en un solo UPDATE (la restricción
+/// `ck_presentation_sale_needs_code` exige ambos a la vez).
+pub async fn enable_sale_with_code(
+    conn: &mut PgConnection,
+    id: i32,
+    code: &str,
+) -> Result<Presentation, sqlx::Error> {
+    sqlx::query_as(&format!(
+        "UPDATE product_presentations SET barcode = $2, for_sale = TRUE, updated_at = NOW()
+         WHERE id = $1 RETURNING {COLUMNS}"
+    ))
+    .bind(id)
+    .bind(code)
+    .fetch_one(&mut *conn)
+    .await
 }

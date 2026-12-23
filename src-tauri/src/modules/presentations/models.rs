@@ -16,6 +16,10 @@ pub struct Presentation {
     pub rounding_step: i64,
     pub price: i64,
     pub is_active: bool,
+    /// Se compra a proveedores en esta presentación (074).
+    pub for_purchase: bool,
+    /// Se vende así: viaja al celular con su código (074).
+    pub for_sale: bool,
     pub created_by: Option<String>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
@@ -41,4 +45,17 @@ pub struct PriceChange {
     pub name: String,
     pub old_price: i64,
     pub new_price: i64,
+}
+
+/// Fila corta para listados masivos (una consulta para muchas variantes).
+#[derive(Debug, Clone, Serialize, FromRow)]
+pub struct PresentationSummary {
+    pub variant_id: i32,
+    pub id: i32,
+    pub name: String,
+    pub kind: String,
+    pub units: i32,
+    pub price: i64,
+    pub for_purchase: bool,
+    pub for_sale: bool,
 }
