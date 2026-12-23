@@ -213,6 +213,34 @@ pub async fn list(pool: &PgPool, filter: FiadoFilter) -> Result<FiadoList, AppEr
     Ok(FiadoList { data, workers, truncated })
 }
 
+/// Totales de lo que los clientes deben, sobre TODOS los fiados con saldo (sin el tope de `MAX_ROWS`).
+#[derive(Debug, Serialize, sqlx::FromRow)]
+pub struct FiadoTotals {
+    /// Suma de los saldos de los fiados abiertos y vencidos.
+    pub balance: i64,
+    pub overdue_balance: i64,
+    pub overdue_count: i64,
+    /// Cantidad de fiados con saldo.
+    pub open_count: i64,
+}
+
+/// Suma en la base, con la misma regla de estado que el listado (`ROW_SQL`), para que una lista
+/// cortada en 2.000 filas nunca produzca un total menor al real.
+pub async fn totals(pool: &PgPool, today: NaiveDate) -> Result<FiadoTotals, AppError> {
+    let totals = sqlx::query_as(&format!(
+        "SELECT COALESCE(SUM(x.balance), 0)::bigint AS balance,
+                COALESCE(SUM(x.balance) FILTER (WHERE x.status = 'overdue'), 0)::bigint AS overdue_balance,
+                (COUNT(*) FILTER (WHERE x.status = 'overdue'))::bigint AS overdue_count,
+                COUNT(*)::bigint AS open_count
+           FROM ({ROW_SQL}) x
+          WHERE x.status IN ('open', 'overdue')"
+    ))
+    .bind(today)
+    .fetch_one(pool)
+    .await?;
+    Ok(totals)
+}
+
 pub async fn get(pool: &PgPool, id: i64, today: NaiveDate) -> Result<FiadoDetail, AppError> {
     let fiado: FiadoRow = sqlx::query_as(&format!("{ROW_SQL} WHERE f.id = $2"))
         .bind(today)

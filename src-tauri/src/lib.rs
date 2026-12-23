@@ -673,6 +673,7 @@ pub fn run() {
             // Fiados (lo que los clientes deben)
             // =================================================
             list_fiados,
+            get_fiado_totals,
             get_fiado,
             create_fiado,
             register_fiado_payment,
