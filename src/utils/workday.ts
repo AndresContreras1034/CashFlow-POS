@@ -347,6 +347,22 @@ function checkConsistency(w: WorkdayExport, errors: string[], warnings: string[]
       creditBySale.set(credit.saleId, (creditBySale.get(credit.saleId) ?? 0) + credit.amount);
     }
   }
+  // Abonos a fiados (aditivo): el PC rechaza uno inválido sin frenar la jornada, pero aquí no se debe emitir.
+  const payments = w.creditPayments ?? [];
+  if (!Array.isArray(payments)) errors.push('creditPayments debe ser una lista');
+  else {
+    if (payments.length > 500) errors.push('creditPayments: máximo 500 abonos por jornada');
+    for (const id of uniqueDuplicates(payments.map(p => String(p?.id)))) errors.push(`Abono repetido: ${id}`);
+    payments.forEach((payment, index) => {
+      const label = `Abono ${payment?.id ?? `#${index + 1}`}`;
+      if (!payment || typeof payment.id !== 'string' || !payment.id.trim() || payment.id.length > 100) errors.push(`${label}: id obligatorio (≤100)`);
+      if (!payment || typeof payment.creditId !== 'string' || !payment.creditId.trim()) errors.push(`${label}: falta creditId`);
+      if (!Number.isSafeInteger(payment?.amount) || payment.amount <= 0) errors.push(`${label}: el monto debe ser un entero mayor que cero`);
+      if (!['cash', 'transfer', 'card'].includes(payment?.method as string)) errors.push(`${label}: método inválido`);
+      if (typeof payment?.paidAt !== 'string' || Number.isNaN(Date.parse(payment.paidAt))) errors.push(`${label}: paidAt debe ser fecha y hora`);
+      if (payment?.note !== undefined && (typeof payment.note !== 'string' || payment.note.length > 300)) errors.push(`${label}: la nota debe ser texto de hasta 300 caracteres`);
+    });
+  }
   for (const sale of w.sales) {
     if (sale.visit_id) {
       if (!visitIds.has(sale.visit_id)) errors.push(`Venta ${sale.id}: la visita ${sale.visit_id} no existe`);

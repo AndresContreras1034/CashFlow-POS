@@ -1,0 +1,138 @@
+/**
+ * Fiados y abonos del celular (esquema 8: `credit_payments`).
+ * Se separa de `mobileDb.ts` para no mezclar con el resto: recibe lo mínimo de la base abierta.
+ * El fiado vive en la venta (`sales.data.credit`); aquí solo se guardan los abonos y se calcula el saldo.
+ */
+import type { SaleDetail } from '../types';
+import { newIdempotencyKey } from '../utils/debts';
+import {
+  buildCreditRows, creditPaymentError, paidAtFor, type CreditPaymentInput, type CreditPaymentRecord, type CreditRow,
+} from '../utils/credits';
+import { bogotaDate } from '../utils/mobileWorkday';
+import { NO_FIADO_NOTICE, type StoredCapabilities } from '../utils/pcCapabilities';
+
+type SqlLike = {
+  execute(query: string, values?: unknown[]): Promise<unknown>;
+  select<T>(query: string, values?: unknown[]): Promise<T>;
+};
+
+interface PaymentRow {
+  local_id: number; id: string; credit_id: string; sale_id: number; worker_id: string; amount: number;
+  method: string; paid_at: string; note: string | null; created_at: string; sent_export_id: string | null;
+}
+
+const toPayment = (row: PaymentRow): CreditPaymentRecord => ({
+  id: row.id,
+  localId: row.local_id,
+  creditId: row.credit_id,
+  saleId: row.sale_id,
+  workerId: row.worker_id,
+  amount: row.amount,
+  method: 'cash',
+  paidAt: row.paid_at,
+  ...(row.note ? { note: row.note } : {}),
+  createdAt: row.created_at,
+  sentExportId: row.sent_export_id,
+});
+
+const toSale = (row: { id: number; data: string }): SaleDetail => ({ ...(JSON.parse(row.data) as SaleDetail), id: row.id });
+
+/** Ventas completadas con fiado (el filtro corre en SQLite: no se leen las demás). */
+const CREDIT_SALES = `SELECT id, data FROM sales
+  WHERE json_extract(data, '$.status') = 'completed' AND json_extract(data, '$.credit.amount') > 0`;
+
+export function createCreditsApi(deps: {
+  db: SqlLike;
+  /** Escrituras en serie y sin restauración a medias (la de `openMobileDb`). */
+  writable: <T>(operation: () => Promise<T>) => Promise<T>;
+  getCapabilities: () => Promise<StoredCapabilities>;
+}) {
+  const { db, writable, getCapabilities } = deps;
+
+  async function listCreditPayments(creditId?: string): Promise<CreditPaymentRecord[]> {
+    const rows = creditId === undefined
+      ? await db.select<PaymentRow[]>('SELECT * FROM credit_payments ORDER BY local_id')
+      : await db.select<PaymentRow[]>('SELECT * FROM credit_payments WHERE credit_id = $1 ORDER BY local_id', [creditId]);
+    return rows.map(toPayment);
+  }
+
+  /** Todos los fiados con su saldo (abonos locales: enviados o no). */
+  async function listCredits(now: Date = new Date()): Promise<CreditRow[]> {
+    const sales = (await db.select<{ id: number; data: string }[]>(`${CREDIT_SALES} ORDER BY id DESC`)).map(toSale);
+    const sent = await db.select<{ sale_id: number }[]>(
+      'SELECT sale_id FROM sent_sales WHERE sale_id IN (SELECT value FROM json_each($1))',
+      [JSON.stringify(sales.map(sale => sale.id))],
+    );
+    return buildCreditRows(sales, await listCreditPayments(), bogotaDate(now), new Set(sent.map(row => row.sale_id)));
+  }
+
+  /**
+   * Registra un abono. Valida con el saldo ACTUAL (leído dentro de la cola de escrituras): dos toques
+   * seguidos no pueden pasarse del saldo. Sin la capacidad `fiados` del PC no se registra nada.
+   */
+  const registerCreditPayment = (input: CreditPaymentInput, workerId: string, now: Date = new Date()) =>
+    writable(async (): Promise<CreditPaymentRecord> => {
+      if (!(await getCapabilities()).capabilities.fiados) throw new Error(NO_FIADO_NOTICE);
+      const row = (await listCredits(now)).find(credit => credit.creditId === input.creditId);
+      if (!row) throw new Error('No se encontró ese fiado.');
+      const error = creditPaymentError(input, row, bogotaDate(now));
+      if (error) throw new Error(error);
+      const record: CreditPaymentRecord = {
+        id: newIdempotencyKey(),
+        creditId: row.creditId,
+        saleId: row.saleId,
+        workerId,
+        amount: input.amount,
+        method: 'cash',
+        paidAt: paidAtFor(input.date, now),
+        ...(input.note?.trim() ? { note: input.note.trim() } : {}),
+        createdAt: now.toISOString(),
+        sentExportId: null,
+      };
+      await db.execute(
+        `INSERT INTO credit_payments (id, credit_id, sale_id, worker_id, amount, method, paid_at, note, created_at)
+         VALUES ($1, $2, $3, $4, $5, 'cash', $6, $7, $8)`,
+        [record.id, record.creditId, record.saleId, record.workerId, record.amount, record.paidAt, record.note ?? null, record.createdAt],
+      );
+      const [saved] = await db.select<PaymentRow[]>('SELECT * FROM credit_payments WHERE id = $1', [record.id]);
+      return toPayment(saved);
+    });
+
+  /**
+   * Abonos que pueden viajar ahora: sin enviar, con `fiados` encendido y de un fiado que el PC ya conoce
+   * (su venta ya se envió) o que sale en esta misma tanda (`exportingSales`). Los demás esperan, sin perderse.
+   */
+  async function exportablePayments(exportingSales: readonly SaleDetail[]): Promise<CreditPaymentRecord[]> {
+    if (!(await getCapabilities()).capabilities.fiados) return [];
+    const pending = (await db.select<PaymentRow[]>(
+      'SELECT * FROM credit_payments WHERE sent_export_id IS NULL ORDER BY local_id',
+    )).map(toPayment);
+    if (pending.length === 0) return [];
+    const salesById = new Map<number, SaleDetail>();
+    const sent = new Set((await db.select<{ sale_id: number }[]>(
+      'SELECT sale_id FROM sent_sales WHERE sale_id IN (SELECT value FROM json_each($1))',
+      [JSON.stringify([...new Set(pending.map(payment => payment.saleId))])],
+    )).map(row => row.sale_id));
+    for (const sale of exportingSales) salesById.set(sale.id, sale);
+    const stored = await db.select<{ id: number; data: string }[]>(
+      'SELECT id, data FROM sales WHERE id IN (SELECT value FROM json_each($1))',
+      [JSON.stringify([...new Set(pending.map(payment => payment.saleId))])],
+    );
+    for (const row of stored) if (!salesById.has(row.id)) salesById.set(row.id, toSale(row));
+    return pending.filter(payment => {
+      const sale = salesById.get(payment.saleId);
+      // El fiado debe seguir siendo ese (una edición pudo cambiarlo) y la venta estar completada.
+      if (!sale || sale.status !== 'completed' || sale.credit?.id !== payment.creditId) return false;
+      return sent.has(payment.saleId) || exportingSales.some(item => item.id === payment.saleId);
+    });
+  }
+
+  /** Liga los abonos a la jornada que los lleva (idempotente: solo los que siguen sin enviar). */
+  async function markPaymentsSent(ids: readonly string[], exportId: string): Promise<void> {
+    for (const id of ids) {
+      await db.execute('UPDATE credit_payments SET sent_export_id = $1 WHERE id = $2 AND sent_export_id IS NULL', [exportId, id]);
+    }
+  }
+
+  return { listCredits, listCreditPayments, registerCreditPayment, exportablePayments, markPaymentsSent };
+}
