@@ -9,6 +9,7 @@ import type {
 import { ALL_REASONS, INCREASE_REASONS, REASON_LABELS } from '../../utils/movementReasons';
 import { parseMoneyInput, moneyStep, MONEY_DEFAULTS } from '../../utils/format';
 import './ProductForm.css';
+import { ActionSpinner } from '../ui/ActionButton';
 
 interface StockMoveFormProps {
   mode: 'entry' | 'out' | 'adjustment';
@@ -182,7 +183,7 @@ export const StockMoveForm: React.FC<StockMoveFormProps> = ({
             onClick={() => onSubmit(buildDto())}
             disabled={loading}
           >
-            {loading ? 'Guardando…' : 'Confirmar'}
+            {loading ? <><ActionSpinner /> Guardando…</> : 'Confirmar'}
           </button>
         </div>
       </div>

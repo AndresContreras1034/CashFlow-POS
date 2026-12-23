@@ -10,6 +10,7 @@ import {
   executeImportInventory,
   exportInventoryTemplate,
 } from '../../services/inventory.service';
+import { ActionSpinner } from '../ui/ActionButton';
 
 interface Props {
   onClose: () => void;
@@ -193,9 +194,7 @@ export const ImportInventoryModal: React.FC<Props> = ({ onClose, onImported, add
                 onClick={handleConfirm}
               >
                 {executing
-                  ? phase === 'backup'
-                    ? 'Haciendo backup de seguridad…'
-                    : 'Importando…'
+                  ? <><ActionSpinner /> {phase === 'backup' ? 'Haciendo backup de seguridad…' : 'Importando…'}</>
                   : `Confirmar importación (${summary.new_variants} variantes)`}
               </button>
             </div>

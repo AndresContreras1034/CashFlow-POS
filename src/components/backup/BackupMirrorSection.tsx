@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { open as openDialog } from '@tauri-apps/plugin-dialog';
 import { runIfConfirmed } from '../../utils/confirm';
+import { ActionSpinner } from '../ui/ActionButton';
 
 interface MirrorStatus {
   mirror_dir: string | null;
@@ -106,7 +107,7 @@ export const BackupMirrorSection: React.FC<Props> = ({ onToast }) => {
           disabled={busy || !changed || draft.trim() === ''}
           onClick={() => void save(draft.trim())}
         >
-          {busy ? 'Guardando…' : 'Guardar carpeta'}
+          {busy ? <><ActionSpinner /> Guardando…</> : 'Guardar carpeta'}
         </button>
         {saved && (
           <button
@@ -120,7 +121,7 @@ export const BackupMirrorSection: React.FC<Props> = ({ onToast }) => {
               );
             }}
           >
-            Desactivar
+            {busy ? <><ActionSpinner /> Desactivando…</> : 'Desactivar'}
           </button>
         )}
       </div>

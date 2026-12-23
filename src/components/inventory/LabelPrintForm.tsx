@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import type { ProductVariant } from '../../types';
 import { formatAttributes, formatMoney } from '../../utils/format';
 import './ProductForm.css';
+import { ActionSpinner } from '../ui/ActionButton';
 
 interface LabelPrintFormProps {
   productName: string;
@@ -81,7 +82,7 @@ export const LabelPrintForm: React.FC<LabelPrintFormProps> = ({
           Cancelar
         </button>
         <button type="submit" className="btn btn-primary" disabled={loading || !hasBarcode}>
-          {loading ? 'Imprimiendo…' : 'Imprimir'}
+          {loading ? <><ActionSpinner /> Imprimiendo…</> : 'Imprimir'}
         </button>
       </div>
     </form>

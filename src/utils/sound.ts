@@ -40,6 +40,7 @@ export const TONES: Record<SoundKind, { freq: number; start: number; dur: number
 
 type AudioCtor = new () => AudioContext;
 let context: AudioContext | null = null;
+let lastPlayedAt = 0;
 
 const getContext = (): AudioContext | null => {
   if (context) return context;
@@ -77,13 +78,27 @@ export const playSound = (kind: SoundKind): boolean => {
       osc.start(t0);
       osc.stop(t0 + tone.dur + 0.02);
     }
+    lastPlayedAt = Date.now();
     return true;
   } catch {
     return false;
   }
 };
 
+export const TOAST_SOUND_DEDUPE_MS = 800;
+
+/**
+ * Sonido para un aviso (toast) de éxito/error: así toda acción que ya avisa por toast también suena.
+ * Si el botón (ActionButton) acaba de sonar, no se repite. Avisos «info»/«warning» no suenan.
+ */
+export const playToastSound = (type: string): boolean => {
+  if (type !== 'success' && type !== 'error') return false;
+  if (Date.now() - lastPlayedAt < TOAST_SOUND_DEDUPE_MS) return false;
+  return playSound(type);
+};
+
 /** Solo para pruebas. */
 export const resetSoundContextForTests = (): void => {
   context = null;
+  lastPlayedAt = 0;
 };

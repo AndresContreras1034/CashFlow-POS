@@ -3,7 +3,8 @@ import { useAction, type ActionResult, type ActionRunnerOptions } from '../../ho
 import './ActionButton.css';
 
 /** Mensaje de resultado en región aria-live (✓ en éxito, ✕ en error). */
-export function ActionStatus({ state, message, banner = false }: { state: string; message: string | null; banner?: boolean }) {
+export function ActionStatus({ state, message, banner = false, pendingText }: { state: string; message: string | null; banner?: boolean; pendingText?: string }) {
+  const showPending = state === 'pending' && !!pendingText;
   return (
     <span
       className={`action-msg${banner ? ' action-msg--banner' : ''}${state === 'success' ? ' action-msg--success' : ''}${state === 'error' ? ' action-msg--error' : ''}`}
@@ -11,7 +12,11 @@ export function ActionStatus({ state, message, banner = false }: { state: string
       aria-live="polite"
       aria-atomic="true"
     >
-      {message && (state === 'success' || state === 'error') ? (
+      {showPending ? (
+        <>
+          <ActionSpinner /> {pendingText}
+        </>
+      ) : message && (state === 'success' || state === 'error') ? (
         <>
           <span aria-hidden="true">{state === 'success' ? '✓ ' : '✕ '}</span>
           {message}
@@ -35,6 +40,8 @@ export interface ActionButtonProps
   children: ReactNode;
   /** Se llama al terminar bien (por ejemplo, para refrescar datos). */
   onSuccess?: () => void;
+  /** Confirmación previa (p. ej. askConfirm): si devuelve false no se ejecuta nada. */
+  beforeRun?: () => Promise<boolean> | boolean;
 }
 
 /**
@@ -42,7 +49,7 @@ export interface ActionButtonProps
  * y al terminar muestra el RESULTADO concreto. Úsalo en toda acción asíncrona.
  */
 export function ActionButton({
-  action, pendingLabel, children, onSuccess, className, disabled, type = 'button',
+  action, pendingLabel, children, onSuccess, beforeRun, className, disabled, type = 'button',
   minPendingMs, successHideMs, successMessage, errorPrefix, silent, ...rest
 }: ActionButtonProps) {
   const { state, message, pending, run } = useAction({ minPendingMs, successHideMs, successMessage, errorPrefix, silent });
@@ -55,7 +62,11 @@ export function ActionButton({
         disabled={disabled || pending}
         aria-busy={pending}
         onClick={() => {
-          void run(action).then(ok => { if (ok) onSuccess?.(); });
+          void (async () => {
+            if (beforeRun && !(await beforeRun())) return;
+            const ok = await run(action);
+            if (ok) onSuccess?.();
+          })();
         }}
       >
         {pending && <ActionSpinner />}

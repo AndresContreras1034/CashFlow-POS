@@ -1,4 +1,5 @@
 import React, { useEffect } from 'react';
+import { playToastSound } from '../../utils/sound';
 import './Toast.css';
 
 export type ToastType = 'success' | 'error' | 'warning' | 'info';
@@ -14,6 +15,9 @@ const ICONS: Record<ToastType, string> = {
 };
 
 export const Toast: React.FC<{ toast: ToastData; onDismiss: (id: string) => void }> = ({ toast, onDismiss }) => {
+  // Un tono corto al aparecer un aviso de éxito/error (respeta Ajustes → Sonidos).
+  useEffect(() => { playToastSound(toast.type); }, [toast.id, toast.type]);
+
   useEffect(() => {
     const t = setTimeout(() => onDismiss(toast.id), 3500);
     return () => clearTimeout(t);

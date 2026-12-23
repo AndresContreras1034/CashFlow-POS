@@ -12,6 +12,7 @@ import type {
   CommercialEventRule,
 } from '../../types/commercialCalendar';
 import { getOperatorOrNull } from '../../utils/preferences';
+import { ActionSpinner } from '../ui/ActionButton';
 
 interface Props {
   onToast: (message: string, type: 'success' | 'error' | 'warning' | 'info') => void;
@@ -306,7 +307,7 @@ export const CommercialEventsSettings: React.FC<Props> = ({ onToast }) => {
           disabled={saving}
           onClick={() => void saveEvent()}
         >
-          {saving ? 'Guardando…' : editingId === null ? 'Agregar evento' : 'Guardar cambios'}
+          {saving ? <><ActionSpinner /> Guardando…</> : editingId === null ? 'Agregar evento' : 'Guardar cambios'}
         </button>
         {editingId !== null && (
           <button type="button" className="btn" onClick={cancelEdit}>Cancelar</button>

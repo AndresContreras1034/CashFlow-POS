@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import type { Category, CreateProductDto, UpdateProductDto, ProductWithCategory } from '../../types';
 import './ProductForm.css';
+import { ActionSpinner } from '../ui/ActionButton';
 
 interface ProductFormProps {
   categories: Category[];
@@ -151,7 +152,7 @@ export const ProductForm: React.FC<ProductFormProps> = ({
           Cancelar
         </button>
         <button type="submit" className="btn btn-primary" disabled={loading}>
-          {loading ? 'Guardando…' : isEdit ? 'Guardar cambios' : 'Crear producto'}
+          {loading ? <><ActionSpinner /> Guardando…</> : isEdit ? 'Guardar cambios' : 'Crear producto'}
         </button>
       </div>
     </form>

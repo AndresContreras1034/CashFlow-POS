@@ -6,6 +6,7 @@ import { activateLicense, getLicenseStatus } from '../../services/licensing.serv
 import { RestoreModal } from '../backup/RestoreModal';
 import { daysUntilExpiry, expiryWarning } from '../../utils/license';
 import './LicenseGate.css';
+import { ActionSpinner } from '../ui/ActionButton';
 
 interface LicenseGateProps {
   children: React.ReactNode;
@@ -130,7 +131,7 @@ export const LicenseGate: React.FC<LicenseGateProps> = ({ children }) => {
               <span>{error || 'Pide la renovación e impórtala aquí.'}</span>
             </div>
             <button type="button" onClick={handleActivate} disabled={busy}>
-              {busy ? 'Validando…' : 'Importar renovación'}
+              {busy ? <><ActionSpinner /> Validando…</> : 'Importar renovación'}
             </button>
             <button type="button" onClick={() => setWarningHidden(true)}>Más tarde</button>
           </aside>
@@ -180,7 +181,7 @@ export const LicenseGate: React.FC<LicenseGateProps> = ({ children }) => {
           onClick={handleActivate}
           disabled={busy || !status}
         >
-          {busy ? 'Validando…' : 'Importar archivo de licencia'}
+          {busy ? <><ActionSpinner /> Validando…</> : 'Importar archivo de licencia'}
         </button>
 
         <button
