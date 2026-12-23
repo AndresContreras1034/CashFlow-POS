@@ -136,6 +136,32 @@ pub fn weighted_average_cost(
     divide_to_currency(numerator, denominator, decimals).ok_or_else(overflow)
 }
 
+/// Costo promedio ponderado cuando se conoce el TOTAL de la línea (compras por cajas):
+/// `(stock_antes × costo_antes + total) / (stock_antes + unidades)` con un solo redondeo.
+/// Sin stock útil o sin costo previo, manda el costo de la compra (`total / unidades`).
+/// Para una línea solo en unidades (`total = unidades × costo`) da lo mismo que
+/// `weighted_average_cost`.
+pub fn weighted_average_cost_total(
+    stock_before: i32,
+    old_cost: i64,
+    units: i32,
+    line_total: i64,
+    decimals: u8,
+) -> Result<i64, AppError> {
+    let on_hand = i128::from(stock_before.max(0));
+    let (numerator, denominator) = if on_hand == 0 || old_cost <= 0 {
+        (i128::from(line_total), i128::from(units))
+    } else {
+        (
+            on_hand * i128::from(old_cost) + i128::from(line_total),
+            on_hand + i128::from(units),
+        )
+    };
+    let numerator = i64::try_from(numerator).map_err(|_| overflow())?;
+    let denominator = i64::try_from(denominator).map_err(|_| overflow())?;
+    divide_to_currency(numerator, denominator, decimals).ok_or_else(overflow)
+}
+
 pub async fn receive_purchase_list(
     pool: &PgPool,
     list_id: i32,
@@ -396,5 +422,49 @@ mod tests {
         assert!(validate_lines(&[line(1, -1, None), line(2, 1, None)], &ids, 0).is_err());
         assert!(validate_lines(&[line(1, MAX_QTY + 1, None), line(2, 1, None)], &ids, 0).is_err());
         assert!(validate_lines(&[line(1, 1, Some(0)), line(2, 1, None)], &ids, 0).is_err());
+    }
+
+    #[test]
+    fn total_based_average_matches_the_unit_based_one_for_unit_lines() {
+        for decimals in 0..=2u8 {
+            let step = 10_i64.pow(2 - u32::from(decimals));
+            for stock in [-3, 0, 1, 7, 10, 333] {
+                for old_cost in [0, step * 3, step * 1_001, step * 99_999] {
+                    for quantity in [1, 2, 12, 36, 100_000] {
+                        for unit_cost in [step, step * 7, step * 10_000 + step] {
+                            let by_unit =
+                                weighted_average_cost(stock, old_cost, quantity, unit_cost, decimals)
+                                    .unwrap();
+                            let by_total = weighted_average_cost_total(
+                                stock,
+                                old_cost,
+                                quantity,
+                                i64::from(quantity) * unit_cost,
+                                decimals,
+                            )
+                            .unwrap();
+                            assert_eq!(
+                                by_unit, by_total,
+                                "d={decimals} stock={stock} old={old_cost} q={quantity} c={unit_cost}"
+                            );
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn total_based_average_rounds_once_over_the_whole_line() {
+        // Caja x12 a 10.000,00 (1.000.000 centésimas), sin stock: 83.333,3 → 83.300.
+        assert_eq!(
+            weighted_average_cost_total(0, 0, 12, 1_000_000, 0).unwrap(),
+            83_300
+        );
+        // Con stock: (10 × 50.000 + 1.000.000) / 22 = 68.181,8 → 68.200.
+        assert_eq!(
+            weighted_average_cost_total(10, 50_000, 12, 1_000_000, 0).unwrap(),
+            68_200
+        );
     }
 }

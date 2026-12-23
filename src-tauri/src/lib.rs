@@ -747,6 +747,7 @@ pub fn run() {
             get_supplier_purchase,
             search_purchase_variants,
             create_supplier_purchase,
+            list_supplier_purchase_catalog,
             void_supplier_purchase,
             // =================================================
             // Purchase lists
