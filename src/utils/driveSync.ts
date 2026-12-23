@@ -275,6 +275,8 @@ export interface SyncState {
   lastDownloadError: string | null;
   /** Jornadas sin confirmar que el PC apartó, con su motivo. */
   rejections: PcRejection[];
+  /** Cuántas veces el PC rechazó cada jornada sin confirmar (por `export_id`); pasado el límite ya no se reenvía (H-11). */
+  rejectionTimes?: Record<string, number>;
   /** El PC tiene vendedores, pero ninguno con el ID de este celular: no llegan sus tiendas. */
   notOnPc: boolean;
   /** Última revisión de la carpeta sin errores. */

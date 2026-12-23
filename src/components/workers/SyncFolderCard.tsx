@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
-  connectDrive, forgetSyncFolder, linkPcWorker, listPcWorkerNames, resendRejected, syncCycle, pushLive, sendPending, scheduleSend, sendNow, pendingCounts } from '../../services/driveSync.service';
+  connectDrive, forgetSyncFolder, linkPcWorker, listPcWorkerNames, resendRejected, syncCycle, pushLive, sendPending, scheduleSend, sendNow, pendingCounts, MAX_PC_REJECTIONS } from '../../services/driveSync.service';
 import { ACTIVITY_EVENT } from '../../services/mobileApp.service';
 import { SYNC_EVERY_MS } from '../../utils/advances';
 import { loadQueue, loadSyncState, SYNC_STATE_CHANGED, uploadStatusText } from '../../utils/driveSync';
@@ -165,17 +165,21 @@ export function SyncFolderCard({ version }: { version?: unknown }) {
           />
         </>
       )}
-      {state.rejections.map(item => (
-        <p key={item.exportId} className="worker-portal-message worker-portal-message--error" role="alert">
-          <strong>El PC rechazó la jornada del {item.day}.</strong> {item.reason} {item.advice}
-        </p>
-      ))}
+      {state.rejections.map(item => {
+        const times = state.rejectionTimes?.[item.exportId] ?? 1;
+        return (
+          <p key={item.exportId} className="worker-portal-message worker-portal-message--error" role="alert">
+            <strong>Rechazada por el PC: la jornada del {item.day}{times > 1 ? ` (${times} veces)` : ''}.</strong> {item.reason} {item.advice}
+            {times >= MAX_PC_REJECTIONS && <> Ya no se reenvía: muestra este aviso al administrador.</>}
+          </p>
+        );
+      })}
       {state.rejections.length > 0 && (
         <ActionButton
           className="worker-portal-primary"
           label="Reenviar"
           pendingLabel="Reenviando…"
-          disabled={busy}
+          disabled={busy || state.rejections.every(item => (state.rejectionTimes?.[item.exportId] ?? 1) >= MAX_PC_REJECTIONS)}
           feedbackOptions={track}
           onAction={act(async () => {
             const sent = await resendRejected();
