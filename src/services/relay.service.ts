@@ -31,6 +31,9 @@ export interface RelayStatus {
   storeEpoch: string | null;
   storeExpiresAt: number | null;
   alerts: RelayAlert[];
+  /** Pendiente de backend: aún no lo entrega `relay_status`. Si llega, la pantalla «Estado de sincronización» lo usa. */
+  storageUsedRatio?: number | null;
+  storageBytes?: number | null;
 }
 
 export interface RelayTest {
