@@ -17,11 +17,13 @@ export const listSupplierPurchases = (
 export const getSupplierPurchase = (id: number): Promise<SupplierPurchaseDetail> =>
   invoke('get_supplier_purchase', { id });
 
+/** Con `supplierId` solo ofrece los productos vinculados a ese proveedor (U-02). */
 export const searchPurchaseVariants = (
   query: string,
   limit = 15,
+  supplierId?: number | null,
 ): Promise<PurchaseVariantOption[]> =>
-  invoke('search_purchase_variants', { dto: { query, limit } });
+  invoke('search_purchase_variants', { dto: { query, limit, supplier_id: supplierId ?? null } });
 
 /** Productos vinculados al proveedor con stock, mínimo, último costo y cajas (máx. 500). */
 export const listSupplierPurchaseCatalog = (supplierId: number): Promise<CatalogRow[]> =>

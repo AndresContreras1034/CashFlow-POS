@@ -37,7 +37,8 @@ const MAX_BULK_LINKS = 500;
 interface SupplierLinkPickerProps {
   supplierId: number;
   onClose: () => void;
-  onSaved: () => void;
+  /** Recibe los ids de variante recién vinculados (puede ignorarlos). */
+  onSaved: (linkedIds: number[]) => void;
   onNotify: (message: string, type?: 'success' | 'error') => void;
 }
 
@@ -176,7 +177,7 @@ export const SupplierLinkPicker: React.FC<SupplierLinkPickerProps> = ({
         ...actorField('updated_by'),
       });
       onNotify(bulkLinkMessage(response), 'success');
-      onSaved();
+      onSaved([...selection.keys()]);
     } catch (cause) {
       setServerError(errorMessage(cause));
       submittingRef.current = false;
@@ -185,7 +186,7 @@ export const SupplierLinkPicker: React.FC<SupplierLinkPickerProps> = ({
   };
 
   return (
-    <Modal title="Enlazar productos" onClose={onClose} width={900}>
+    <Modal title="Asignar productos" onClose={onClose} width={900}>
       <div className="supplier-picker">
         <div className="supplier-picker-controls">
           <input

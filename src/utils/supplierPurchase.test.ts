@@ -8,6 +8,10 @@ import {
   nextFreePresentation,
   parsePurchaseQuantity,
   proposedCost,
+  removeDecision,
+  removeDraftRow,
+  restoreDraftRow,
+  rowHasData,
   summaryText,
   validateDraft,
   type DraftLine,
@@ -230,5 +234,100 @@ describe('textos y propuestas', () => {
     expect(r.unitCost).toBe('750');
     expect(r.packs[0].lastPackCost).toBeNull();
     expect(r.stockMin).toBe(10);
+  });
+});
+
+describe('F-02 · quitar una fila de la compra', () => {
+  it('fila precargada o sin tocar: se quita directo (sin preguntar)', () => {
+    // cantidad inicial «1» de una fila recién agregada y costo propuesto: nada escrito por la persona
+    expect(removeDecision(row({ quantity: '1', unitCost: '1500' }))).toBe('direct');
+    // «Entrada por proveedor»: cantidad vacía, costo precargado
+    expect(removeDecision(row({ quantity: '', unitCost: '750', origin: 'catalog' }))).toBe('direct');
+  });
+
+  it('fila con cantidad o costo escritos: pide confirmación', () => {
+    expect(removeDecision(row({ quantity: '4', edited: true }))).toBe('confirm');
+    expect(removeDecision(row({ quantity: '', unitCost: '900', edited: true }))).toBe('confirm');
+    expect(rowHasData(row({ quantity: '2', unitCost: '', edited: true }))).toBe(true);
+  });
+
+  it('tocada pero en 0 o vacía: quita directo', () => {
+    expect(removeDecision(row({ quantity: '0', unitCost: '', edited: true }))).toBe('direct');
+    expect(removeDecision(row({ quantity: '', unitCost: '0', edited: true }))).toBe('direct');
+    expect(removeDecision(row({ quantity: ' ', unitCost: ' ', edited: true }))).toBe('direct');
+  });
+
+  it('quitar es solo local: recalcula el total y la fila quitada no se envía', () => {
+    const gomitas = row({ variantId: 1, quantity: '2', unitCost: '1000', key: 'a', edited: true });
+    const chocolates = row({ variantId: 2, quantity: '3', unitCost: '500', key: 'b', edited: true });
+    const rows = [gomitas, chocolates];
+    const before = validateDraft(rows, 0);
+    expect(before.total).toBe(2 * 100_000 + 3 * 50_000);
+    expect(before.lines).toHaveLength(2);
+
+    const { rows: after, removed, index } = removeDraftRow(rows, 'a');
+    expect(removed).toBe(gomitas);
+    expect(index).toBe(0);
+    expect(after).toEqual([chocolates]);
+    expect(rows).toHaveLength(2); // no muta lo anterior
+    const validation = validateDraft(after, 0);
+    expect(validation.total).toBe(3 * 50_000);
+    expect(validation.lines).toEqual([{ variant_id: 2, quantity: 3, unit_cost: 50_000 }]);
+    expect(validation.lines!.some(line => line.variant_id === 1)).toBe(false);
+  });
+
+  it('quitar una fila con error de validación habilita registrar el resto', () => {
+    const bad = row({ variantId: 1, key: 'bad', quantity: '', unitCost: '1000' });
+    const good = row({ variantId: 2, key: 'good', quantity: '1', unitCost: '1000' });
+    expect(validateDraft([bad, good], 0).lines).toBeNull();
+    expect(validateDraft(removeDraftRow([bad, good], 'bad').rows, 0).lines).not.toBeNull();
+  });
+
+  it('quitar la última fila deja la compra vacía (no se puede registrar)', () => {
+    const only = row({ key: 'only' });
+    const validation = validateDraft(removeDraftRow([only], 'only').rows, 0);
+    expect(validation.lines).toBeNull();
+    expect(validation.formError).toBe('Agrega al menos un producto');
+    expect(validation.total).toBe(0);
+  });
+
+  it('en «Entrada por proveedor» una fila vacía quitada no cambia el total ni lo enviado', () => {
+    const filled = row({ variantId: 1, key: 'f', quantity: '2', unitCost: '1000', edited: true });
+    const empty = row({ variantId: 2, key: 'e', quantity: '', unitCost: '500', origin: 'catalog' });
+    const withEmpty = validateDraft([filled, empty], 0, { skipEmpty: true });
+    const without = validateDraft(removeDraftRow([filled, empty], 'e').rows, 0, { skipEmpty: true });
+    expect(without.total).toBe(withEmpty.total);
+    expect(without.lines).toEqual(withEmpty.lines);
+  });
+
+  it('quitar una clave inexistente no cambia nada', () => {
+    const rows = [row({ key: 'a' })];
+    const result = removeDraftRow(rows, 'zzz');
+    expect(result.removed).toBeNull();
+    expect(result.rows).toEqual(rows);
+  });
+
+  it('el producto quitado puede volver a agregarse; deshacer lo devuelve a su sitio', () => {
+    const a = row({ variantId: 1, key: 'a' });
+    const b = row({ variantId: 2, key: 'b' });
+    const c = row({ variantId: 3, key: 'c' });
+    const { rows, removed, index } = removeDraftRow([a, b, c], 'b');
+    expect(rows.map(r => r.key)).toEqual(['a', 'c']);
+    expect(restoreDraftRow(rows, removed!, index).map(r => r.key)).toEqual(['a', 'b', 'c']);
+    // Si ya se volvió a agregar el mismo producto a mano, deshacer no lo duplica.
+    const readded = [...rows, row({ variantId: 2, key: 'again' })];
+    expect(restoreDraftRow(readded, removed!, index)).toHaveLength(3);
+    // Volver a agregar con una fila nueva es posible porque ya no está en la lista.
+    expect(rows.some(r => r.variantId === 2)).toBe(false);
+  });
+
+  it('quitar solo la fila de una presentación deja la otra presentación del producto', () => {
+    const loose = row({ variantId: 1, key: 'loose', presentationId: null, packs: [BOX] });
+    const box = row({ variantId: 1, key: 'box', presentationId: 10, packs: [BOX], quantity: '2', unitCost: '12000', edited: true });
+    const after = removeDraftRow([loose, box], 'loose').rows;
+    expect(after.map(r => r.key)).toEqual(['box']);
+    expect(validateDraft(after, 0).lines).toEqual([
+      { variant_id: 1, quantity: 2, unit_cost: 1_200_000, presentation_id: 10 },
+    ]);
   });
 });
