@@ -436,7 +436,7 @@ async fn applying_only_the_latest_revision_supersedes_the_older_one_and_adjusts_
 
 #[sqlx::test(migrations = "./migrations")]
 async fn a_new_edit_after_the_adjustment_was_settled_adds_only_the_difference_to_a_new_row(pool: PgPool) {
-    let sale_id = september_closed(&pool).await;
+    september_closed(&pool).await;
     import_workday_sales(
         &pool,
         workday("w1", "exp-oct", vec![paid_sale("sale-oct-200", 200, OCT_SALE, 20)], json!({})),
@@ -553,7 +553,7 @@ async fn edit_row_in(tx: &mut sqlx::Transaction<'_, sqlx::Postgres>, edit_id: &s
 
 #[sqlx::test(migrations = "./migrations")]
 async fn the_commission_is_rounded_once_over_the_adjusted_base(pool: PgPool) {
-    let sale_id = september_closed(&pool).await;
+    september_closed(&pool).await;
     // Ajuste positivo +3 unidades (10 → 13) y 3 unidades vendidas en octubre, al 1,25 %.
     profile(&pool, "w1", true, Some(125)).await;
     import_workday_sales(
@@ -580,7 +580,6 @@ async fn the_commission_is_rounded_once_over_the_adjusted_base(pool: PgPool) {
 
     let closed = close(&pool, "2026-10-15", "w1").await.created.remove(0);
     assert_eq!((closed.commission_base, closed.commission_amount, closed.total_pay), (base, 7_500, 7_500));
-    let _ = sale_id;
 }
 
 // ------------------------------------------------------------------------------------------
@@ -589,7 +588,7 @@ async fn the_commission_is_rounded_once_over_the_adjusted_base(pool: PgPool) {
 
 #[sqlx::test(migrations = "./migrations")]
 async fn a_worker_without_commission_keeps_the_adjustment_pending_and_other_workers_are_untouched(pool: PgPool) {
-    let sale_id = september_closed(&pool).await;
+    september_closed(&pool).await;
     // Otro vendedor con su propia venta de octubre y comisión.
     import_workday_sales(
         &pool,
@@ -622,7 +621,6 @@ async fn a_worker_without_commission_keeps_the_adjustment_pending_and_other_work
     // Sin sueldo ni comisión: ni siquiera se liquida; el ajuste sigue pendiente para cuando la reciba.
     assert_eq!(closed.created.len(), 0);
     assert_eq!(adjustments(&pool).await[0].4, None);
-    let _ = sale_id;
 }
 
 #[sqlx::test(migrations = "./migrations")]
