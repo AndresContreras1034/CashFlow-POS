@@ -1,7 +1,7 @@
 .app-layout {
   display: flex;
-  height: calc(100vh / var(--ui-zoom, 1));
-  width: calc(100vw / var(--ui-zoom, 1));
+  height: 100vh;
+  width: 100vw;
   overflow: hidden;
   background: var(--bg-base);
 }

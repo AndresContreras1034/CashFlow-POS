@@ -5,7 +5,7 @@
 .routes-chips i { width: 10px; height: 10px; border: 1px solid #fff; border-radius: 50%; }
 .routes-chips b { min-width: 24px; padding: 2px 6px; border-radius: 999px; background: var(--bg-hover); color: var(--text-primary); font-size: 0.6875rem; }
 
-.routes-layout { display: grid; grid-template-columns: minmax(280px, 340px) minmax(0, 1fr); gap: 14px; height: max(560px, calc(calc(100vh / var(--ui-zoom, 1)) - 190px)); }
+.routes-layout { display: grid; grid-template-columns: minmax(280px, 340px) minmax(0, 1fr); gap: 14px; height: max(560px, calc(100vh - 190px)); }
 .routes-list { display: flex; min-height: 0; flex-direction: column; overflow: hidden; border: 1px solid var(--border-subtle); border-radius: 12px; background: var(--bg-surface); }
 .routes-search { display: grid; gap: 10px; padding: 12px; border-bottom: 1px solid var(--border-subtle); }
 .routes-search input[type="search"] { width: 100%; min-height: 38px; padding: 0 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg-surface); color: var(--text-primary); font: inherit; font-size: 0.8125rem; }

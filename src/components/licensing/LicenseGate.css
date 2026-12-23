@@ -1,5 +1,5 @@
 .license-screen {
-  min-height: calc(100vh / var(--ui-zoom, 1));
+  min-height: 100vh;
   min-height: 100dvh;
   display: grid;
   place-items: center;
@@ -150,7 +150,7 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 12px;
-  max-width: min(560px, calc(calc(100vw / var(--ui-zoom, 1)) - 110px));
+  max-width: min(560px, calc(100vw - 110px));
   padding: 12px 16px;
   border: 1px solid var(--warning);
   border-radius: 12px;
