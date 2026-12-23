@@ -1,0 +1,52 @@
+/* Sección «¿Viene en cajas o paquetes?» (rem y variables: el tamaño de letra escala todo). */
+.var-pres {
+  margin-top: 1.25rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--border-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+}
+.var-pres-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem; }
+.var-pres-title { margin: 0; font-size: 1rem; color: var(--text-primary); }
+.var-pres-add { display: flex; flex-wrap: wrap; gap: 0.375rem; }
+.var-pres-stock { margin: 0; color: var(--text-secondary); display: flex; flex-wrap: wrap; gap: 0.25rem 0.75rem; align-items: baseline; }
+.var-pres-eq { color: var(--text-muted); }
+.var-pres-msg { margin: 0; padding: 0.5rem 0.75rem; border-radius: var(--radius); background: var(--bg-elevated); overflow-wrap: anywhere; }
+.var-pres-msg--ok { color: var(--stock-ok); }
+.var-pres-msg--error { color: var(--stock-out, #d33); }
+.var-pres-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.5rem; }
+.var-pres-row {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1rem;
+  padding: 0.625rem 0.75rem; background: var(--bg-elevated);
+  border: 1px solid var(--border-subtle); border-radius: var(--radius);
+}
+.var-pres-row--off { opacity: 0.6; }
+.var-pres-main { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.75rem; flex: 1 1 14rem; min-width: 0; }
+.var-pres-chip {
+  padding: 0.125rem 0.625rem; border-radius: 999px;
+  background: var(--accent-dim); color: var(--accent); font-weight: 600;
+}
+.var-pres-tag { color: var(--text-muted); font-size: 0.8125rem; }
+.var-pres-price { color: var(--text-primary); }
+.var-pres-code { color: var(--text-muted); font-size: 0.8125rem; overflow-wrap: anywhere; }
+.var-pres-checks { display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; }
+.var-pres-check { display: inline-flex; align-items: center; gap: 0.375rem; color: var(--text-secondary); cursor: pointer; }
+.var-pres-actions { display: flex; flex-wrap: wrap; gap: 0.375rem; justify-content: flex-end; }
+.var-pres-editor {
+  display: flex; flex-direction: column; gap: 0.625rem;
+  padding: 0.75rem; border: 1px solid var(--accent); border-radius: var(--radius);
+}
+.var-pres-advanced { display: flex; flex-direction: column; gap: 0.625rem; }
+.var-pres-link {
+  align-self: flex-start; background: none; border: 0; padding: 0;
+  color: var(--accent); font: inherit; cursor: pointer; text-decoration: underline;
+}
+
+/* Chips en las tarjetas de variante (ProductDetail). */
+.variant-pres { display: flex; flex-wrap: wrap; align-items: center; gap: 0.375rem 0.5rem; }
+.variant-pres-stock { color: var(--text-secondary); font-size: 0.8125rem; }
+.variant-pres-chip {
+  padding: 0.0625rem 0.5rem; border-radius: 999px;
+  background: var(--accent-dim); color: var(--accent); font-size: 0.75rem; font-weight: 600;
+}

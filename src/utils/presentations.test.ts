@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
-  baseUnits, computePrice, fractionUnits, stockInPresentations, suggestBarcode,
+  baseUnits, computePrice, describeStock, fractionUnits, groupByVariant, hasDuplicateUnits,
+  parsePackUnits, percentToBps, presentationChip, stockInPresentations, suggestBarcode,
 } from './presentations';
 
 describe('presentaciones', () => {
@@ -51,5 +52,46 @@ describe('presentaciones', () => {
   it('sugiere un código solo si la variante tiene uno', () => {
     expect(suggestBarcode('7701', 6)).toBe('7701-X6');
     expect(suggestBarcode(null, 6)).toBe('');
+  });
+
+  it('porcentaje a puntos base sin flotantes', () => {
+    expect(percentToBps('-5,25')).toBe(-525);
+    expect(percentToBps('0')).toBe(0);
+    expect(percentToBps('abc')).toBeNull();
+  });
+
+  it('las unidades de la caja son obligatorias, de 2 a 100000', () => {
+    expect(parsePackUnits('12')).toBe(12);
+    expect(parsePackUnits('')).toBeNull();
+    expect(parsePackUnits('0')).toBeNull();
+    expect(parsePackUnits('1')).toBeNull();
+    expect(parsePackUnits('100001')).toBeNull();
+    expect(parsePackUnits('1.5')).toBeNull();
+  });
+
+  it('describe el stock en unidades con equivalentes', () => {
+    const caja = { kind: 'caja', name: 'Caja', units: 12 } as const;
+    const media = { kind: 'media', name: 'Media caja', units: 6 } as const;
+    expect(describeStock(96, []).short).toBe('96 u');
+    expect(describeStock(96, []).equivalents).toEqual([]);
+    const d = describeStock(96, [caja, media]);
+    expect(d.units).toBe('96 unidades');
+    expect(d.equivalents).toEqual(['= 8 cajas de 12', '= 16 medias cajas de 6']);
+    expect(d.short).toBe('96 u · 8 cajas · 16 medias cajas');
+    expect(describeStock(12, [caja]).equivalents).toEqual(['= 1 caja de 12']);
+    expect(describeStock(1, [caja]).units).toBe('1 unidad');
+    expect(describeStock(5, [caja]).equivalents).toEqual(['= 0 cajas de 12']);
+    expect(describeStock(-1, [caja]).equivalents).toEqual(['= -1 cajas de 12']);
+  });
+
+  it('chip, agrupación y duplicados', () => {
+    expect(presentationChip({ name: ' Caja ', units: 12 })).toBe('Caja ×12');
+    const g = groupByVariant([{ variant_id: 1, a: 1 }, { variant_id: 2, a: 2 }, { variant_id: 1, a: 3 }]);
+    expect(g.get(1)?.length).toBe(2);
+    expect(g.get(3)).toBeUndefined();
+    const items = [{ id: 1, units: 12, is_active: true }, { id: 2, units: 6, is_active: false }];
+    expect(hasDuplicateUnits(items, 12)).toBe(true);
+    expect(hasDuplicateUnits(items, 12, 1)).toBe(false);
+    expect(hasDuplicateUnits(items, 6)).toBe(false);
   });
 });
