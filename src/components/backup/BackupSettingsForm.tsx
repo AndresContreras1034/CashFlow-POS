@@ -1,3 +1,6 @@
+
+import { ActionSpinner } from '../ui/ActionButton';
+import { playSound } from '../../utils/sound';
 import React, { useCallback, useEffect, useState } from 'react';
 import { BackupTaskSection } from './BackupTaskSection';
 import { BackupMirrorSection } from './BackupMirrorSection';
@@ -254,10 +257,12 @@ export const BackupSettingsForm: React.FC<Props> = ({ onToast }) => {
       setSaved(updated);
       setForm(toForm(updated));
       onToast('Ajustes de backup guardados', 'success');
+      playSound('success');
       notifyBackupChanged();
       await refreshEnv();
     } catch (error) {
       onToast(errorText(error, 'No se pudieron guardar los ajustes de backup'), 'error');
+      playSound('error');
     } finally {
       setSaving(false);
     }
@@ -268,8 +273,10 @@ export const BackupSettingsForm: React.FC<Props> = ({ onToast }) => {
     try {
       const record = await runBackupNow(getOperatorOrNull());
       onToast(`Backup creado (${formatSize(record.size_bytes)})`, 'success');
+      playSound('success');
     } catch (error) {
       onToast(errorText(error, 'El backup falló'), 'error');
+      playSound('error');
     } finally {
       setRunning(false);
       notifyBackupChanged();
@@ -305,11 +312,13 @@ export const BackupSettingsForm: React.FC<Props> = ({ onToast }) => {
         <div>
           <button
             type="button"
-            className="btn btn-primary"
+            className="btn btn-primary action-btn"
             onClick={handleRunNow}
             disabled={running || !toolsOk}
+            aria-busy={running}
           >
-            {running ? 'Backup en curso…' : 'Hacer backup ahora'}
+            {running && <ActionSpinner />}
+            <span>{running ? 'Backup en curso…' : 'Hacer backup ahora'}</span>
           </button>
         </div>
       </section>
@@ -635,8 +644,9 @@ export const BackupSettingsForm: React.FC<Props> = ({ onToast }) => {
             >
               Descartar cambios
             </button>
-            <button type="button" className="btn btn-primary" onClick={handleSave} disabled={saving}>
-              {saving ? 'Guardando…' : 'Guardar ajustes de backup'}
+            <button type="button" className="btn btn-primary action-btn" onClick={handleSave} disabled={saving} aria-busy={saving}>
+              {saving && <ActionSpinner />}
+              <span>{saving ? 'Guardando…' : 'Guardar ajustes de backup'}</span>
             </button>
           </div>
         </div>

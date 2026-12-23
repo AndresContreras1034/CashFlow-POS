@@ -9,6 +9,8 @@ import {
   sortAlerts, testRelay, TRANSPORT_LABELS, validateRelayUrl,
   type CreatedInvitation, type IssuedCode, type RelayInvitation, type RelayPhone, type RelayStatus, type TransportMode,
 } from '../../services/relay.service';
+import { ActionSpinner, ActionStatus } from '../ui/ActionButton';
+import { useAction } from '../../hooks/useAction';
 import './SyncSettings.css';
 
 interface Props {
@@ -17,6 +19,19 @@ interface Props {
 
 const text = (cause: unknown) => (cause instanceof Error ? cause.message : String(cause));
 const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString('es-CO', { dateStyle: 'short', timeStyle: 'short' }) : '—');
+
+/** Botón del relé: deshabilitado y con animación mientras trabaja ESA acción; el resultado sale arriba. */
+function BusyButton({ busy, name, idle, pending, className = 'btn', disabled, onClick }: {
+  busy: string | null; name: string; idle: string; pending: string; className?: string; disabled?: boolean; onClick: () => void;
+}) {
+  const mine = busy === name;
+  return (
+    <button type="button" className={`${className} action-btn`} disabled={disabled || busy !== null} aria-busy={mine} onClick={onClick}>
+      {mine && <ActionSpinner />}
+      <span>{mine ? pending : idle}</span>
+    </button>
+  );
+}
 
 const MODES: { id: TransportMode; hint: string }[] = [
   { id: 'both', hint: 'Se reciben jornadas por los dos medios y, si una llega por ambos, no se duplica. Es lo que queda al registrar este PC en el relé.' },
@@ -45,6 +60,7 @@ export function SyncSettings({ onToast }: Props) {
   const [busy, setBusy] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
+  const act = useAction();
 
   const refresh = useCallback(async () => {
     try {
@@ -93,14 +109,13 @@ export function SyncSettings({ onToast }: Props) {
     void listInvitations().then(setInvitations).catch(() => undefined);
   }, [status?.enrolled, status?.deviceId]);
 
-  const run = async (name: string, action: () => Promise<void>) => {
+  /** Una acción del relé: mientras corre, todo queda deshabilitado; al terminar dice qué pasó (y suena). */
+  const run = async (name: string, action: () => Promise<string | void>, failure = 'No se pudo completar') => {
     setBusy(name);
     setProblem(null);
     setNotice(null);
     try {
-      await action();
-    } catch (cause) {
-      setProblem(text(cause));
+      await act.run(action, { errorPrefix: failure });
     } finally {
       setBusy(null);
     }
@@ -113,16 +128,17 @@ export function SyncSettings({ onToast }: Props) {
     const check = validateRelayUrl(effectiveUrl);
     if (check) throw new Error(check);
     const result = await testRelay(effectiveUrl);
-    setNotice(result.message);
     await refresh();
-  });
+    return result.message;
+  }, 'No se pudo probar la conexión');
 
   const saveUrl = () => run('url', async () => {
     const check = validateRelayUrl(effectiveUrl);
     if (check) throw new Error(check);
     setStatus(await saveRelayUrl(effectiveUrl));
     onToast('Dirección del relé guardada', 'success');
-  });
+    return 'Dirección del relé guardada';
+  }, 'No se pudo guardar la dirección');
 
   const enroll = () => run('enroll', async () => {
     const check = validateRelayUrl(effectiveUrl);
@@ -132,22 +148,26 @@ export function SyncSettings({ onToast }: Props) {
     try {
       setStatus(await enrollRelay(effectiveUrl, bootstrap));
       onToast('Este PC quedó registrado en el relé. Quita el código de arranque de las variables del servidor.', 'success');
+      return 'Este PC quedó registrado en el relé';
     } finally {
       setBootstrap('');
+      setNotice(null);
     }
-  });
+  }, 'No se pudo registrar este PC');
 
   const changeMode = (mode: TransportMode) => run('mode', async () => {
     setStatus(await setTransportMode(mode));
     onToast(`Transporte: ${TRANSPORT_LABELS[mode]}`, 'success');
-  });
+    return `Transporte: ${TRANSPORT_LABELS[mode]}`;
+  }, 'No se pudo cambiar el transporte');
 
   const newCode = () => run('code', async () => {
     const code = await issueRelayCode(label.trim() || null, 600);
     setIssued(code);
     setNow(new Date());
     setLabel('');
-  });
+    return 'Código de celular generado (un solo uso)';
+  }, 'No se pudo generar el código');
 
   const newInvitation = () => run('invitation', async () => {
     if (!workerId) throw new Error('Elige el trabajador al que le vas a vincular el celular.');
@@ -155,7 +175,8 @@ export function SyncSettings({ onToast }: Props) {
     setCopied(false);
     setInvitations(await listInvitations());
     setNow(new Date());
-  });
+    return 'Código de vinculación creado';
+  }, 'No se pudo crear el código');
 
   const copyInvitation = async () => {
     if (!invitation) return;
@@ -173,7 +194,8 @@ export function SyncSettings({ onToast }: Props) {
       setInvitations(await revokeInvitation(item.id));
       if (invitation?.id === item.id) setInvitation(null);
       onToast('Código de vinculación revocado', 'success');
-    }),
+      return 'Código de vinculación revocado';
+    }, 'No se pudo revocar el código'),
   );
 
   const revoke = (phone: RelayPhone) => runIfConfirmed(
@@ -181,7 +203,8 @@ export function SyncSettings({ onToast }: Props) {
     () => run('revoke', async () => {
       setPhones(await revokeRelayPhone(phone.deviceId));
       onToast(`Celular «${phone.name}» revocado`, 'success');
-    }),
+      return `Celular «${phone.name}» revocado`;
+    }, 'No se pudo revocar el celular'),
   );
 
   const rotate = () => runIfConfirmed(
@@ -189,7 +212,8 @@ export function SyncSettings({ onToast }: Props) {
     () => run('rotate', async () => {
       setStatus(await rotateRelayKeys());
       onToast('Claves del PC rotadas', 'success');
-    }),
+      return 'Claves del PC rotadas';
+    }, 'No se pudo rotar las claves'),
   );
 
   const remove = () => runIfConfirmed(
@@ -199,11 +223,12 @@ export function SyncSettings({ onToast }: Props) {
       setPhones([]);
       setIssued(null);
       setUrl('');
-    }),
+      return 'Relé quitado: se vuelve a Google Drive';
+    }, 'No se pudo quitar el relé'),
   );
 
-  const dismissEpoch = () => run('epoch', async () => setStatus(await dismissRelayEpochAlert()));
-  const dismissJoined = () => run('joined', async () => setStatus(await dismissJoinedPhones()));
+  const dismissEpoch = () => run('epoch', async () => { setStatus(await dismissRelayEpochAlert()); return 'Aviso atendido'; });
+  const dismissJoined = () => run('joined', async () => { setStatus(await dismissJoinedPhones()); return 'Aviso atendido'; });
 
   const alerts = status ? sortAlerts(status.alerts) : [];
   const expiry = status ? describeExpiry(status, now) : null;
@@ -217,6 +242,8 @@ export function SyncSettings({ onToast }: Props) {
         relé sigue todo como siempre, con Google Drive; al registrarlo, se usan los dos medios a la vez.
       </p>
 
+      <ActionStatus state={act.state} message={act.message} banner />
+
       {alerts.length > 0 && (
         <ul className="sync-alerts" aria-label="Alertas del relé">
           {alerts.map(alert => (
@@ -224,10 +251,10 @@ export function SyncSettings({ onToast }: Props) {
               <strong>{alert.title || (alert.level === 'critical' ? 'Atención' : 'Aviso')}</strong>
               <span>{alert.message}</span>
               {alert.code === 'phone_joined' && (
-                <button type="button" className="btn" disabled={busy !== null} onClick={() => void dismissJoined()}>Entendido</button>
+                <BusyButton busy={busy} name="joined" idle="Entendido" pending="Guardando…" onClick={() => void dismissJoined()} />
               )}
               {alert.code === 'epoch_changed' && (
-                <button type="button" className="btn" disabled={busy !== null} onClick={() => void dismissEpoch()}>Entendido</button>
+                <BusyButton busy={busy} name="epoch" idle="Entendido" pending="Guardando…" onClick={() => void dismissEpoch()} />
               )}
             </li>
           ))}
@@ -270,12 +297,8 @@ export function SyncSettings({ onToast }: Props) {
         <span className="settings-hint">Solo https. Sin barra al final.</span>
       </div>
       <div className="sync-row">
-        <button type="button" className="btn" disabled={busy !== null || !effectiveUrl} onClick={() => void test()}>
-          {busy === 'test' ? 'Probando…' : 'Probar conexión'}
-        </button>
-        <button type="button" className="btn" disabled={busy !== null || !effectiveUrl || (status?.url ?? '') === effectiveUrl} onClick={() => void saveUrl()}>
-          Guardar dirección
-        </button>
+        <BusyButton busy={busy} name="test" idle="Probar conexión" pending="Probando…" disabled={!effectiveUrl} onClick={() => void test()} />
+        <BusyButton busy={busy} name="url" idle="Guardar dirección" pending="Guardando…" disabled={!effectiveUrl || (status?.url ?? '') === effectiveUrl} onClick={() => void saveUrl()} />
       </div>
 
       {status && !status.enrolled && (
@@ -291,9 +314,7 @@ export function SyncSettings({ onToast }: Props) {
               value={bootstrap}
               onChange={event => setBootstrap(event.target.value)}
             />
-            <button type="button" className="btn btn-primary" disabled={busy !== null || bootstrap.trim() === '' || !effectiveUrl} onClick={() => void enroll()}>
-              {busy === 'enroll' ? 'Registrando…' : 'Registrar este PC'}
-            </button>
+            <BusyButton busy={busy} name="enroll" idle="Registrar este PC" pending="Registrando…" className="btn btn-primary" disabled={bootstrap.trim() === '' || !effectiveUrl} onClick={() => void enroll()} />
           </div>
           <span className="settings-hint">
             Solo se usa esta vez y no se guarda. Cuando termine, borra esa variable en el servidor del relé.
@@ -326,9 +347,7 @@ export function SyncSettings({ onToast }: Props) {
               {workers.length === 0 && <option value="">Aún no hay trabajadores activos</option>}
               {workers.map(worker => <option key={worker.id} value={worker.id}>{worker.name}</option>)}
             </select>
-            <button type="button" className="btn btn-primary" disabled={busy !== null || !workerId} onClick={() => void newInvitation()}>
-              {busy === 'invitation' ? 'Creando…' : 'Crear código de vinculación'}
-            </button>
+            <BusyButton busy={busy} name="invitation" idle="Crear código de vinculación" pending="Creando…" className="btn btn-primary" disabled={!workerId} onClick={() => void newInvitation()} />
           </div>
           {invitation && (
             <div className="sync-code sync-link" role="status">
@@ -353,7 +372,7 @@ export function SyncSettings({ onToast }: Props) {
                     <strong>{item.workerName ?? item.workerId ?? 'Sin trabajador'}</strong>
                     <small>{describeInvitationExpiry(item.expiresAt, now)} · usado {item.uses} de {item.maxUses}{item.codeMasked ? ` · ${item.codeMasked}` : ''}</small>
                   </div>
-                  <button type="button" className="btn" disabled={busy !== null} onClick={() => void cancelInvitation(item)}>Revocar</button>
+                  <BusyButton busy={busy} name="revoke-invitation" idle="Revocar" pending="Revocando…" onClick={() => void cancelInvitation(item)} />
                 </li>
               ))}
             </ul>
@@ -370,9 +389,7 @@ export function SyncSettings({ onToast }: Props) {
               value={label}
               onChange={event => setLabel(event.target.value)}
             />
-            <button type="button" className="btn btn-primary" disabled={busy !== null} onClick={() => void newCode()}>
-              Código corto de un solo uso (avanzado)
-            </button>
+            <BusyButton busy={busy} name="code" idle="Código corto de un solo uso (avanzado)" pending="Generando…" className="btn btn-primary" onClick={() => void newCode()} />
           </div>
           {issued && (
             <div className="sync-code" role="status">
@@ -399,7 +416,7 @@ export function SyncSettings({ onToast }: Props) {
                     </small>
                   </div>
                   {phone.status === 'active' && (
-                    <button type="button" className="btn" disabled={busy !== null} onClick={() => void revoke(phone)}>Revocar</button>
+                    <BusyButton busy={busy} name="revoke" idle="Revocar" pending="Revocando…" onClick={() => void revoke(phone)} />
                   )}
                 </li>
               ))}
@@ -407,8 +424,8 @@ export function SyncSettings({ onToast }: Props) {
           )}
 
           <div className="sync-row">
-            <button type="button" className="btn" disabled={busy !== null} onClick={() => void rotate()}>Rotar claves del PC</button>
-            <button type="button" className="btn" disabled={busy !== null} onClick={() => void remove()}>Quitar el relé</button>
+            <BusyButton busy={busy} name="rotate" idle="Rotar claves del PC" pending="Rotando…" onClick={() => void rotate()} />
+            <BusyButton busy={busy} name="clear" idle="Quitar el relé" pending="Quitando…" onClick={() => void remove()} />
           </div>
         </>
       )}

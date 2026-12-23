@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { runAutoImport, trustDevice, type BlockedWorkday } from '../../services/autoImport';
+import { ActionSpinner, ActionStatus } from '../ui/ActionButton';
+import { useAction } from '../../hooks/useAction';
 import './AutoImport.css';
 
 const EVERY_MS = 30_000;
@@ -9,6 +11,7 @@ export function AutoImport() {
   const [blocked, setBlocked] = useState<BlockedWorkday[]>([]);
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const act = useAction();
 
   const check = useCallback(async () => {
     try {
@@ -33,10 +36,13 @@ export function AutoImport() {
   const accept = async (item: BlockedWorkday) => {
     setBusy(true);
     try {
-      await trustDevice(item.inspection, item.workerName);
-      await check();
-    } catch (cause) {
-      setMessage(`No se pudo aceptar el celular: ${String(cause)}`);
+      await act.run(async () => {
+        await trustDevice(item.inspection, item.workerName);
+        const done = `Celular de ${item.workerName} aceptado (huella ${item.inspection.fingerprint ?? '—'}). Sus jornadas se traen ahora.`;
+        setMessage(done);
+        await check();
+        return done;
+      }, { errorPrefix: 'No se pudo aceptar el celular' });
     } finally {
       setBusy(false);
     }
@@ -44,6 +50,9 @@ export function AutoImport() {
 
   return (
     <>
+      {act.state === 'error' && (
+        <div className="auto-import auto-import--ask"><ActionStatus state={act.state} message={act.message} /></div>
+      )}
       {blocked.map(item => (
         <div className="auto-import auto-import--ask" role="alert" key={item.exportId}>
           <span>
@@ -51,7 +60,9 @@ export function AutoImport() {
             {item.inspection.fingerprint ? ` · huella ${item.inspection.fingerprint}` : ''}. Acéptalo solo si es de tu vendedor.
           </span>
           {item.inspection.public_key ? (
-            <button type="button" disabled={busy} onClick={() => void accept(item)}>Aceptar este celular</button>
+            <button type="button" className="action-btn" disabled={busy} aria-busy={busy} onClick={() => void accept(item)}>
+              {busy && <ActionSpinner />}<span>{busy ? 'Aceptando…' : 'Aceptar este celular'}</span>
+            </button>
           ) : <span>{item.inspection.message}</span>}
         </div>
       ))}

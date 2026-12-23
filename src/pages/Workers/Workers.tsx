@@ -13,7 +13,7 @@ import {
   setFieldAbsence, type FieldWorker,
 } from '../../services/fieldTeam.service';
 import {
-  DRIVE_NEW_EVENT, getDriveStatus, pendingDriveFiles, scanDriveNow, type DriveStatus,
+  DRIVE_NEW_EVENT, getDriveStatus, pendingDriveFiles, scanDriveNow, type DriveScanOutcome, type DriveStatus,
 } from '../../services/driveSync.service';
 import type { RouteStore } from '../../utils/routes';
 import { dayKey, EMPTY_SYNC_STATE, type SyncState } from '../../utils/workdaySync';
@@ -29,11 +29,15 @@ export default function Workers() {
   const [pending, setPending] = useState<PendingSale[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [drive, setDrive] = useState<DriveStatus | null>(null);
-  const scanDrive = useCallback(async () => {
+  const scanDrive = useCallback(async (): Promise<DriveScanOutcome> => {
     try {
-      setDrive(await scanDriveNow());
-    } catch {
-      setDrive(await getDriveStatus().catch(() => null));
+      const status = await scanDriveNow();
+      setDrive(status);
+      return { status };
+    } catch (cause) {
+      const status = await getDriveStatus().catch(() => null);
+      setDrive(status);
+      return { status, error: cause instanceof Error ? cause.message : String(cause) };
     }
   }, []);
   useEffect(() => {
