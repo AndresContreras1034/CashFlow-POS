@@ -61,6 +61,21 @@ export function depart(
     : visit), now);
 }
 
+/**
+ * Corrige el motivo de «sin venta» de una visita ya cerrada (chips tras «Ya salí»). Solo si sigue sin enviar
+ * y quedó sin venta: no cambia el formato de la jornada, solo el valor que ya viajaba en `noSaleReason`.
+ */
+export function setNoSaleReason(storeId: string, arrivedAt: string, reason: NoSaleReason, now = new Date()): boolean {
+  let changed = false;
+  const next = readVisits().map(visit => {
+    if (visit.storeId !== storeId || visit.arrivedAt !== arrivedAt || !visit.departedAt || visit.sent || visit.outcome !== 'no_sale') return visit;
+    changed = true;
+    return { ...visit, noSaleReason: reason };
+  });
+  if (changed) save(next, now);
+  return changed;
+}
+
 /** Tiendas de las que ya se salió hoy (aunque sin venta): «siguiente negocio» no vuelve a ellas. */
 export const departedStoreIds = (day: string, dayOf: (iso: string) => string, visits = readVisits()): Set<string> =>
   new Set(visits.filter(visit => visit.departedAt && dayOf(visit.arrivedAt) === day).map(visit => visit.storeId));
