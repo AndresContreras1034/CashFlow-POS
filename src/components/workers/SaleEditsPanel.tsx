@@ -1,4 +1,6 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useBandejaShortcuts } from '../../hooks/useBandejaShortcuts';
+import { BANDEJA_SHORTCUT_HELP } from '../../utils/bandejaShortcuts';
 import { decideSaleEdit, listSaleEdits } from '../../services/saleEdits.service';
 import type { SaleEdit, SaleEditFilterStatus } from '../../types/saleEdits';
 import { errorMessage } from '../../utils/audit';
@@ -41,7 +43,7 @@ export function SaleEditCard({ edit, onDecide, checked, onToggle }: {
   const changes = edit.changes_json;
   const open = isOpen(edit);
   return (
-    <li className={`sale-edit sale-edit--${edit.status}`} data-status={edit.status}>
+    <li className={`sale-edit sale-edit--${edit.status}`} data-status={edit.status} data-bandeja-item>
       <header className="sale-edit__head">
         <div>
           {onToggle && edit.status === 'en_revision' && (
@@ -138,6 +140,7 @@ export function SaleEditCard({ edit, onDecide, checked, onToggle }: {
             <ActionButton
               className="workers-button workers-button--primary"
               action={() => onDecide(edit, 'apply', note)}
+              data-bandeja-action="apply"
               pendingLabel="Aplicando…"
               errorPrefix="No se pudo aplicar"
               disabled={edit.status === 'orphan'}
@@ -148,6 +151,7 @@ export function SaleEditCard({ edit, onDecide, checked, onToggle }: {
             <ActionButton
               className="workers-button"
               action={() => onDecide(edit, 'reject', note)}
+              data-bandeja-action="reject"
               pendingLabel="Rechazando…"
               errorPrefix="No se pudo rechazar"
               disabled={note.trim().length === 0}
@@ -172,8 +176,10 @@ export function SaleEditsView({ edits, filter, onFilter, onDecide, batch, select
   selectedIds?: ReadonlySet<number>;
   onToggle?: (edit: SaleEdit) => void;
 }) {
+  const listRef = useRef<HTMLElement>(null);
+  useBandejaShortcuts(listRef, onDecide !== undefined);
   return (
-    <section className="sale-edits" aria-label="Ediciones de ventas">
+    <section className="sale-edits" aria-label="Ediciones de ventas" ref={listRef}>
       <header className="sale-edits__head">
         <div>
           <h2>Ediciones de ventas</h2>
@@ -194,6 +200,7 @@ export function SaleEditsView({ edits, filter, onFilter, onDecide, batch, select
         </div>
       </header>
       {batch}
+      {onDecide && edits.some(isOpen) && <p className="sale-edits__shortcuts">{BANDEJA_SHORTCUT_HELP}</p>}
       {edits.length === 0 ? (
         <EmptyState
           title={filter === 'open' ? 'Nada esperando decisión' : 'Sin ediciones'}

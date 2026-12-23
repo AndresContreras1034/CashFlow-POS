@@ -41,3 +41,6 @@
 .sync-edits__chip--warn { background: var(--warning-dim); color: var(--warning); }
 .sync-edits__chip--bad { background: var(--danger-dim); color: var(--danger); }
 .sync-edits__chip--ok { background: var(--success-dim); color: var(--success); }
+
+.sale-edits__shortcuts { margin: 0; color: var(--text-secondary); font-size: 0.75rem; }
+.bandeja-item--active { outline: 2px solid var(--accent); outline-offset: 2px; }

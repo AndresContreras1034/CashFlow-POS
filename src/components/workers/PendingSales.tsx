@@ -1,4 +1,6 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useBandejaShortcuts } from '../../hooks/useBandejaShortcuts';
+import { BANDEJA_SHORTCUT_HELP } from '../../utils/bandejaShortcuts';
 import {
   dismissWorkdaySale, retryWorkdayImport, type PendingSale,
 } from '../../services/workdayImport.service';
@@ -23,6 +25,8 @@ const keyOf = (sale: PendingSale) => `${sale.device_id}:${sale.export_id}:${sale
 
 export function PendingSales({ sales, onReload }: Props) {
   const act = useAction();
+  const sectionRef = useRef<HTMLElement>(null);
+  useBandejaShortcuts(sectionRef);
   const [workerName, setWorkerName] = useState('');
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const visible = useMemo(() => filterByWorker(sales, workerName, sale => sale.worker_name), [sales, workerName]);
@@ -73,7 +77,7 @@ export function PendingSales({ sales, onReload }: Props) {
   }, 'Descartando…', 'No se pudo descartar');
 
   return (
-    <section className="sync-card" aria-label="Ventas por resolver">
+    <section className="sync-card" aria-label="Ventas por resolver" ref={sectionRef}>
       <header>
         <div>
           <h2>Ventas por resolver</h2>
@@ -107,9 +111,10 @@ export function PendingSales({ sales, onReload }: Props) {
           onFinished={() => onReload()}
         />
       )}
+      {sales.length > 0 && <p className="sale-edits__shortcuts">{BANDEJA_SHORTCUT_HELP.replace('aplicar/aprobar', 'reintentar').replace('rechazar', 'descartar')}</p>}
       <ul className="sync-list">
         {visible.map(sale => (
-          <li key={keyOf(sale)}>
+          <li key={keyOf(sale)} data-bandeja-item>
             <label className="batch-select">
               <input
                 type="checkbox"
@@ -150,11 +155,11 @@ export function PendingSales({ sales, onReload }: Props) {
               ) : (
                 <div className="sync-actions">
                   {sale.retryable && (
-                    <button type="button" className="workers-button workers-button--primary action-btn" disabled={busy} aria-busy={busy} onClick={() => void retry(sale)}>
+                    <button type="button" className="workers-button workers-button--primary action-btn" data-bandeja-action="apply" disabled={busy} aria-busy={busy} onClick={() => void retry(sale)}>
                       {busy && working?.key === keyOf(sale) && <ActionSpinner />}<span>{busy && working?.key === keyOf(sale) ? working.text : 'Reintentar'}</span>
                     </button>
                   )}
-                  <button type="button" className="workers-button" disabled={busy} onClick={() => { setDismissing(keyOf(sale)); setReason(''); }}>Descartar…</button>
+                  <button type="button" className="workers-button" data-bandeja-action="reject" disabled={busy} onClick={() => { setDismissing(keyOf(sale)); setReason(''); }}>Descartar…</button>
                 </div>
               )}
             </div>

@@ -53,8 +53,8 @@ export const GLOSSARY: GlossaryTerm[] = [
   },
   {
     id: 'pedido-hecho',
-    term: 'Pedido hecho',
-    definition: 'Botón de Inventario → Faltantes que anota lo que ya pediste al proveedor. No sube el stock: lo hace la recepción de la mercancía.',
+    term: 'Registrar pedido',
+    definition: 'Botón «Registrar pedido» de Inventario → Faltantes que anota lo que ya pediste al proveedor. No sube el stock: lo hace la recepción de la mercancía.',
   },
   {
     id: 'venta-por-resolver',
