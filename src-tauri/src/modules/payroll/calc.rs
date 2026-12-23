@@ -231,6 +231,8 @@ pub struct LineInput {
     /// Suma de las ventas completadas (no anuladas) atribuidas a la persona.
     pub sales_total: i64,
     pub returns_total: i64,
+    /// Ajustes por ediciones de ventas de períodos ya liquidados (con signo). 0 si no hay.
+    pub edit_adjustments: i64,
     pub receives_commission: bool,
     /// Porcentaje que aplica (el propio o el general), en puntos básicos.
     pub commission_bps: i32,
@@ -258,7 +260,8 @@ pub fn compute_line(input: &LineInput) -> LineResult {
     let base_amount = prorated_salary(input.base_salary, num, den, input.decimals);
     // Las devoluciones restan de la base; si superan las ventas, la base es 0
     // (la comisión nunca es negativa: no se le cobra a la persona).
-    let commission_base = (input.sales_total - input.returns_total).max(0);
+    // Los ajustes por edición (P4b) suman o restan a la misma base, con la misma regla de 0.
+    let commission_base = (input.sales_total - input.returns_total + input.edit_adjustments).max(0);
     let commission = if input.receives_commission {
         commission_amount(commission_base, input.commission_bps, input.decimals)
     } else {
@@ -312,8 +315,13 @@ pub fn formula_text(input: &LineInput, result: &LineResult) -> String {
         )
     };
     let commission = if input.receives_commission {
+        let adjustments = match input.edit_adjustments {
+            0 => String::new(),
+            a if a > 0 => format!(" + ajustes por ediciones de ventas ya liquidadas {}", m(a)),
+            a => format!(" − ajustes por ediciones de ventas ya liquidadas {}", m(-a)),
+        };
         format!(
-            "comisión {} % × (ventas {} − devoluciones registradas en el período {}, sin bajar de 0) = {}",
+            "comisión {} % × (ventas {} − devoluciones registradas en el período {}{adjustments}, sin bajar de 0) = {}",
             percent_text(input.commission_bps),
             m(input.sales_total),
             m(input.returns_total),
@@ -343,6 +351,7 @@ mod tests {
             proration: ProrationConfig::default(),
             sales_total: sales,
             returns_total: 0,
+            edit_adjustments: 0,
             receives_commission: true,
             commission_bps: 150,
             decimals: 0,
@@ -469,6 +478,30 @@ mod tests {
         r.returns_total = 200_000_000;
         let over = compute_line(&r);
         assert_eq!((over.commission_base, over.commission_amount), (0, 0));
+    }
+
+    #[test]
+    fn ajustes_por_edicion_suman_o_restan_a_la_base_sin_bajar_de_cero() {
+        let mut r = input(0, 100_000_000);
+        r.edit_adjustments = 5_000_001;
+        let up = compute_line(&r);
+        // Base 1.050.000,01 → 1,5 % = 15.750,00015 → redondea una sola vez.
+        assert_eq!(up.commission_base, 105_000_001);
+        assert_eq!(up.commission_amount, commission_amount(105_000_001, 150, 0));
+        assert!(formula_text(&r, &up).contains("+ ajustes por ediciones de ventas ya liquidadas"));
+        r.edit_adjustments = -30_000_000;
+        let down = compute_line(&r);
+        assert_eq!(down.commission_base, 70_000_000);
+        assert!(formula_text(&r, &down).contains("− ajustes por ediciones de ventas ya liquidadas"));
+        r.edit_adjustments = -500_000_000;
+        assert_eq!(compute_line(&r).commission_base, 0);
+        // Sin ajustes la fórmula es la de siempre.
+        r.edit_adjustments = 0;
+        assert!(!formula_text(&r, &compute_line(&r)).contains("ajustes"));
+        // Sin comisión no hay nada que ajustar.
+        r.edit_adjustments = 9_999;
+        r.receives_commission = false;
+        assert_eq!(compute_line(&r).commission_amount, 0);
     }
 
     #[test]

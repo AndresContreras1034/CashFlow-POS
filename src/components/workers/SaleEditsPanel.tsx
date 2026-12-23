@@ -55,9 +55,11 @@ export function SaleEditCard({ edit, onDecide }: {
         {edit.note ? ` — «${edit.note}»` : ''}
       </p>
       {edit.status_note && <p className="sale-edit__status-note">{edit.status_note}</p>}
-      {edit.period_closed && (
+      {edit.period_closed && (edit.status === 'applied' || open) && (
         <p className="sale-edit__status-note sale-edit__status-note--warn">
-          El período del vendedor ya estaba liquidado: la liquidación no cambia; la diferencia queda anotada.
+          {edit.status === 'applied'
+            ? 'El período del vendedor ya estaba liquidado: esa liquidación no cambia. La diferencia entró como «ajuste por edición» en la primera liquidación que se cierre después.'
+            : 'El período del vendedor ya está liquidado. Si la aplicas, esa liquidación no cambia: la diferencia entra como «ajuste por edición» en la primera liquidación que se cierre después.'}
         </p>
       )}
 

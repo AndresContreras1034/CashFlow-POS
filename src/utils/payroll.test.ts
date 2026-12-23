@@ -9,6 +9,7 @@ const line = (over: Partial<PayrollLine> = {}): PayrollLine => ({
   base_salary: 150_000_000, salary_period: 'monthly', proration_num: 1, proration_den: 1, proration_method: 'commercial', base_amount: 150_000_000,
   sales_count: 3, sales_total: 123_456_700, returns_total: 0, commission_base: 123_456_700, receives_commission: true,
   commission_bps: 150, own_commission: false, commission_amount: 1_851_900, total_pay: 151_851_900, pending_workdays: 0,
+  edit_adjustments_total: 0, edit_adjustments: [], credit_pending: 0,
   formula: 'Sueldo base ...', settlement: null, ...over,
 });
 
@@ -119,5 +120,36 @@ describe('exportación', () => {
 
   it('etiqueta el período con día/mes/año', () => {
     expect(payrollPeriodLabel('2025-12-29', '2026-01-04')).toBe('29/12/2025 al 04/01/2026');
+  });
+
+  it('el CSV y los avisos llevan los ajustes por edición con su referencia', () => {
+    const adjusted = line({
+      edit_adjustments_total: -601_998,
+      credit_pending: 300_000,
+      edit_adjustments: [
+        { id: 1, sale_id: 12, invoice: 'F-118', edit_id: 'e1', revision: 2, delta: -601_998, applied_on: '2026-11-03', counted: true },
+        { id: 2, sale_id: 13, invoice: 'F-119', edit_id: 'e9', revision: 1, delta: 500_000, applied_on: '2026-11-04', counted: false },
+      ],
+    });
+    const data = preview([adjusted]);
+    const notices = payrollNotices(data, {});
+    expect(notices.some(text => text.includes('1 ajuste por edición no cuenta porque la venta fue anulada'))).toBe(true);
+    const csv = payrollCsv(data, notices);
+    const rows = csv.split('\r\n');
+    expect(rows[0]).toContain(';Ajustes por edición;Fiado pendiente (informativo)');
+    expect(rows[1].endsWith(';-6020;3000')).toBe(true);
+    expect(csv).toContain('Ajuste por edición: F-118 (venta #12), edición e1 rev. 2, registrada 2026-11-03: -6020');
+    expect(csv).toContain('F-119 (venta #13), edición e9 rev. 1, registrada 2026-11-04: +5000 (venta anulada: no cuenta)');
+  });
+
+  it('avisa cuando los ajustes dejarían la base bajo cero y cuando no hay comisión', () => {
+    const over = line({ sales_total: 100, returns_total: 0, edit_adjustments_total: -500, edit_adjustments: [
+      { id: 1, sale_id: 1, invoice: null, edit_id: 'e', revision: 1, delta: -500, applied_on: '2026-11-03', counted: true },
+    ] });
+    expect(payrollNotices(preview([over]), {}).some(text => text.includes('por debajo de 0'))).toBe(true);
+    const none = line({ receives_commission: false, edit_adjustments: [
+      { id: 1, sale_id: 1, invoice: null, edit_id: 'e', revision: 1, delta: 5, applied_on: '2026-11-03', counted: true },
+    ] });
+    expect(payrollNotices(preview([none]), {}).some(text => text.includes('no recibe comisión'))).toBe(true);
   });
 });
