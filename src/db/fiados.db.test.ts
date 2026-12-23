@@ -61,8 +61,8 @@ describe('migración 8 desde la versión 7 con datos', () => {
     const before = await sql.select('SELECT * FROM sales');
 
     expect(await migrate(sql)).toBe(MIGRATIONS.length);
-    expect(MIGRATIONS.length).toBe(10);
-    expect(await version(sql)).toBe(10);
+    expect(MIGRATIONS.length).toBe(11);
+    expect(await version(sql)).toBe(11);
     expect(await sql.select('SELECT * FROM sales')).toEqual(before);
     expect(await sql.select('SELECT * FROM credit_payments')).toEqual([]);
     expect(await migrate(sql)).toBe(MIGRATIONS.length);
@@ -240,7 +240,7 @@ describe('respaldos con abonos', () => {
     const target = await openMobileDb(packed);
     expect(await restore(target, file)).toMatchObject({ sales: 1 });
     expect(await rows(packed)).toEqual([]);
-    expect(await version(packed)).toBe(10);
+    expect(await version(packed)).toBe(11);
     expect(await target.listCredits()).toHaveLength(1);
 
     const legacy = JSON.parse(JSON.stringify(await db.exportBackup(new Date(), worker.id)));
