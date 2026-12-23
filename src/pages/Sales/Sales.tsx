@@ -6,7 +6,7 @@ import { useSearchParams } from 'react-router-dom';
 import { errorMessage } from '../../utils/audit';
 import type { CreateSalePaymentDto, PaymentMethod, VariantWithProduct } from '../../types';
 import { findByBarcode, searchVariants, getVariant } from '../../services/inventory.service';
-import { PRODUCTS_CHANGED } from '../../services/mobileApp.service';
+import { PRODUCTS_CHANGED, getPcDecimals } from '../../services/mobileApp.service';
 import { createSale } from '../../services/sales.service';
 import { printSaleTicket } from '../../services/billing.service';
 import { getCustomer } from '../../services/customers.service';
@@ -27,8 +27,17 @@ import {
   computeCollection,
   type CollectMode,
   retryFingerprint,
+  addMilliToCart,
+  cartAmountError,
+  isFractionalLine,
+  lineGross,
+  lineMilli,
   type CartLine,
 } from '../../utils/cart';
+import { QuantityField } from '../../components/sales/QuantityField';
+import { formatQty } from '../../utils/quantity';
+import { PC_NO_FRACTIONS, qtyErrorMessage } from '../../utils/qtyMessages';
+import { stockText, usesDecimalField } from '../../utils/quantityField';
 import {
   addHeld,
   heldTotal,
@@ -64,7 +73,11 @@ export default function Sales() {
   const workerMobile = useMobileLayout();
   const phone = isMobileApp();
   // Sin `fiados` en el PC, el cobro solo ofrece «Pagado»: un fiado haría rechazar la jornada entera.
-  const canCredit = useCapabilities().fiados;
+  const capabilities = useCapabilities();
+  const canCredit = capabilities.fiados;
+  // Venta fraccionada: solo en el celular, con la capacidad del PC y para variantes «Caja». Si no, todo como hoy.
+  const fractionalOn = isMobileApp() && capabilities.fractionalSales;
+  const [pcDecimals, setPcDecimals] = useState(0);
   const { assignments, stores } = useStoreAssignments();
   const assignedStores = useMemo(
     () => getAssignedStores(stores, assignments, getWorkerProfile().id),
@@ -94,6 +107,11 @@ export default function Sales() {
   const [cart, setCart] = useState<CartLine[]>([]);
   const cartQuantities = useMemo(
     () => new Map(cart.map(line => [line.variant_id, line.quantity])),
+    [cart],
+  );
+  // Lo que se ve en la ficha del catálogo: entero como siempre; en una fracción, «½», «1½», «0,375».
+  const cartLabels = useMemo(
+    () => new Map(cart.map(line => [line.variant_id, isFractionalLine(line) ? formatQty(lineMilli(line), { glyph: true }) : String(line.quantity)])),
     [cart],
   );
   const [error, setError] = useState<string | null>(null);
@@ -157,11 +175,20 @@ export default function Sales() {
       void searchVariants('')
         .then(setCatalog)
         .catch(catalogError => setError(String(catalogError)));
+      // Con qué decimales redondea el PC una línea fraccionaria (los del último inventario; 0 = COP).
+      void getPcDecimals().then(setPcDecimals).catch(() => undefined);
     };
     reload();
     window.addEventListener(PRODUCTS_CHANGED, reload);
     return () => window.removeEventListener(PRODUCTS_CHANGED, reload);
   }, [phone, lastSaleId]);
+
+  // Los decimales del PC pueden llegar después de armar el carrito: las líneas fraccionarias se recalculan con ellos.
+  useEffect(() => {
+    setCart(lines => (lines.some(line => line.fractional && (line.decimals ?? 0) !== pcDecimals)
+      ? lines.map(line => (line.fractional && (line.decimals ?? 0) !== pcDecimals ? { ...line, decimals: pcDecimals } : line))
+      : lines));
+  }, [pcDecimals]);
 
   // Una venta a medio armar toma las existencias y precios nuevos: se guarda con estos.
   useEffect(() => {
@@ -170,7 +197,13 @@ export default function Sales() {
     const repriced = cart.some(line => (current.get(line.variant_id)?.price ?? line.unit_price) !== line.unit_price);
     setCart(lines => lines.map(line => {
       const variant = current.get(line.variant_id);
-      return variant ? { ...line, stock: variant.stock, unit_price: variant.price } : line;
+      return variant
+        ? {
+          ...line, stock: variant.stock, unit_price: variant.price,
+          ...(variant.fractional !== undefined ? { fractional: variant.fractional } : {}),
+          ...(variant.stock_milli !== undefined ? { stock_milli: variant.stock_milli } : {}),
+        }
+        : line;
     }));
     if (repriced) setNotice('Cambió el precio de un producto del carrito. Revisa el total antes de cobrar.');
   }, [catalog]); // solo al llegar productos nuevos
@@ -250,26 +283,19 @@ export default function Sales() {
       delete next[v.id];
       return next;
     });
-    setCart((prev) => {
-      const existing = prev.find((l) => l.variant_id === v.id);
-      if (existing) {
-        return prev.map((l) =>
-          l.variant_id === v.id ? { ...l, quantity: l.quantity + 1 } : l
-        );
-      }
-      return [
-        ...prev,
-        {
-          variant_id: v.id,
-          product_name: v.product_name,
-          attributes: v.attributes,
-          unit_price: v.price,
-          quantity: 1,
-          discount: 0,
-          stock: v.stock,
-        },
-      ];
-    });
+    // Se suma en milésimas y se fusiona por variante (0,5 + 0,5 = 1 antes de calcular el importe).
+    setCart((prev) => addMilliToCart(prev, {
+      variant_id: v.id,
+      product_name: v.product_name,
+      attributes: v.attributes,
+      unit_price: v.price,
+      quantity: 1,
+      discount: 0,
+      stock: v.stock,
+      ...(v.fractional ? { fractional: true } : {}),
+      ...(v.stock_milli !== undefined && v.fractional ? { stock_milli: v.stock_milli } : {}),
+      ...(v.fractional && pcDecimals !== 0 ? { decimals: pcDecimals } : {}),
+    }, 1000));
     setSearchResults([]);
     setSearchedQuery('');
     setSearchLoading(false);
@@ -315,6 +341,11 @@ export default function Sales() {
         l.variant_id === variantId ? { ...l, quantity: Math.max(1, quantity) } : l
       )
     );
+  }
+
+  /** El campo decimal cambió la línea (cantidad fraccionaria o entera ya normalizada). */
+  function replaceLine(next: CartLine) {
+    setCart((prev) => prev.map((l) => (l.variant_id === next.variant_id ? next : l)));
   }
 
   function updateDiscount(variantId: number, pesos: string) {
@@ -450,6 +481,8 @@ export default function Sales() {
             attributes: fresh.attributes,
             unit_price: fresh.price,
             stock: fresh.stock,
+            ...(fresh.fractional !== undefined ? { fractional: fresh.fractional } : {}),
+            ...(fresh.stock_milli !== undefined ? { stock_milli: fresh.stock_milli } : {}),
           });
           if (fresh.price !== line.unit_price) {
             changes.push(
@@ -620,6 +653,16 @@ export default function Sales() {
       setError('Escoge el cliente (tienda) para registrar la venta.');
       return;
     }
+    // Una fracción (p. ej. de una venta en espera) no se cobra si el PC dejó de declarar `fractionalSales`.
+    if (cart.some(isFractionalLine) && !fractionalOn) {
+      setError(PC_NO_FRACTIONS);
+      return;
+    }
+    const amountProblem = cartAmountError(cart);
+    if (amountProblem) {
+      setError(`${amountProblem.line.product_name}: ${qtyErrorMessage(amountProblem.code)}`);
+      return;
+    }
     submittingRef.current = true;
     setConfirming(true);
     try {
@@ -660,6 +703,7 @@ export default function Sales() {
         items: cart.map((l) => ({
           variant_id: l.variant_id,
           quantity: l.quantity,
+          ...(l.qty_milli !== undefined ? { qty_milli: l.qty_milli } : {}),
           discount: l.discount || null,
         })),
         discount: courtesyMode ? subtotal : null,
@@ -830,7 +874,7 @@ export default function Sales() {
                 return next ? 'Después de cada venta seguirás en esta tienda' : 'Después de vender volverás a escoger la tienda';
               }}
             />
-            <RepeatLastOrder storeId={selectedStoreId} catalog={catalog} cartEmpty={cart.length === 0} refreshKey={lastSaleId} onApply={setCart} />
+            <RepeatLastOrder storeId={selectedStoreId} catalog={catalog} cartEmpty={cart.length === 0} refreshKey={lastSaleId} onApply={setCart} fractionalOn={fractionalOn} decimals={pcDecimals} />
           </div>
         )}
         {!phone && (
@@ -912,11 +956,13 @@ export default function Sales() {
                     </span>
                     <span className="sales-catalog-info">
                       <strong>{variant.product_name}</strong>
-                      <small>{variant.stock > 0 ? `${variant.stock} disponibles` : 'Agotado'}</small>
+                      <small>{variant.stock > 0 || (fractionalOn && variant.fractional && (variant.stock_milli ?? 0) > 0)
+                        ? `${fractionalOn && variant.fractional && variant.stock_milli !== undefined ? formatQty(variant.stock_milli, { glyph: true }) : variant.stock} disponibles`
+                        : 'Agotado'}</small>
                     </span>
                     <span className="sales-catalog-price">{formatMoney(variant.price)}</span>
-                    <span className="sales-catalog-add" aria-label={inCart > 0 ? `${inCart} en el carrito` : 'Agregar'}>
-                      {inCart > 0 ? inCart : '+'}
+                    <span className="sales-catalog-add" aria-label={inCart > 0 ? `${cartLabels.get(variant.id)} en el carrito` : 'Agregar'}>
+                      {inCart > 0 ? cartLabels.get(variant.id) : '+'}
                     </span>
                   </button>
                 </li>
@@ -1027,12 +1073,15 @@ export default function Sales() {
             <tbody>
               {cart.map((line) => (
                 <tr key={line.variant_id}>
-                  <td data-label="Producto" className={line.quantity > line.stock ? 'sales-stock-warn' : undefined}>
+                  <td data-label="Producto" className={lineMilli(line) > (line.stock_milli ?? line.stock * 1000) ? 'sales-stock-warn' : undefined}>
                     {line.product_name}
                     {attributesLabel(line.attributes) && (
                       <div className="sales-line-attrs">{attributesLabel(line.attributes)}</div>
                     )}
-                    {(!phone || line.quantity > line.stock) && <div className="sales-line-attrs">Stock: {line.stock}</div>}
+                    {(!phone || lineMilli(line) > (line.stock_milli ?? line.stock * 1000)) && <div className="sales-line-attrs">Stock: {stockText(line, fractionalOn)}</div>}
+                    {isFractionalLine(line) && !fractionalOn && (
+                      <div className="sales-held-line-issue">Pendiente: el PC no admite fracciones. Cambia la cantidad a unidades enteras o quita el producto.</div>
+                    )}
                     {heldLineIssues[line.variant_id] && (
                       <div className="sales-held-line-issue">
                         {heldLineIssues[line.variant_id]}
@@ -1048,6 +1097,9 @@ export default function Sales() {
                   </td>
                   <td data-label="Precio unit.">{formatMoney(line.unit_price)}</td>
                   <td data-label="Cantidad">
+                    {usesDecimalField(line, fractionalOn) ? (
+                      <QuantityField line={line} onChange={replaceLine} />
+                    ) : (
                     <div className="sales-quantity-controls">
                       <button type="button" className="btn" aria-label="Disminuir cantidad"
                         onClick={() => updateQuantity(line.variant_id, line.quantity - 1)}>−</button>
@@ -1063,6 +1115,7 @@ export default function Sales() {
                       <button type="button" className="btn" aria-label="Aumentar cantidad"
                         onClick={() => updateQuantity(line.variant_id, line.quantity + 1)}>+</button>
                     </div>
+                    )}
                   </td>
                   {!workerMobile && (
                     <td data-label="Descuento">
@@ -1076,7 +1129,7 @@ export default function Sales() {
                       />
                     </td>
                   )}
-                  <td data-label="Subtotal">{formatMoney(line.unit_price * line.quantity - line.discount)}</td>
+                  <td data-label="Subtotal">{formatMoney(lineGross(line) - line.discount)}</td>
                   <td data-label="Quitar">
                     <button
                       className="btn btn-danger sales-remove-btn"

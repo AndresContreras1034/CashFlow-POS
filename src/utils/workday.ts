@@ -13,6 +13,7 @@ import type {
   WorkdayStats,
   WorkerRow,
 } from '../types/workforce';
+import { QTY_MAX_MILLI, QTY_SCALE, lineAmount } from './quantity';
 
 const HOUR_MS = 3_600_000;
 const CLOCK_TOLERANCE_MS = 10 * 60_000;
@@ -20,6 +21,24 @@ const OUTCOMES: VisitOutcome[] = ['invoiced', 'closed', 'no_sale', 'not_found', 
 const METHODS: PaymentMethod[] = ['cash', 'card', 'transfer'];
 const SALE_STATUSES = ['completed', 'cancelled', 'refunded'] as const;
 const DOCUMENT_KEY = /^[A-Z]{2,5}:\S+$/;
+
+/** Cantidad en milésimas de una línea de jornada: `quantity_milli` (fraccionaria) o `quantity × 1000`. */
+const lineMilli = (line: { quantity: number; quantity_milli?: number }): number => line.quantity_milli ?? line.quantity * QTY_SCALE;
+
+/** Línea fraccionaria bien formada: centinela `quantity: 0` y `quantity_milli` entero, no múltiplo de 1000, 1..máximo. */
+const isFractionalLine = (line: { quantity: number; quantity_milli?: number }): boolean =>
+  line.quantity === 0 && Number.isSafeInteger(line.quantity_milli) && line.quantity_milli! > 0
+  && line.quantity_milli! <= QTY_MAX_MILLI && line.quantity_milli! % QTY_SCALE !== 0;
+
+/**
+ * Importe bruto de una línea. Entera: `precio × cantidad`. Fraccionaria: es `subtotal + descuento` y debe ser el que sale de
+ * `precio × milli / 1000` con alguno de los decimales de moneda 0..2 (el redondeo único lo hizo quien vendió).
+ */
+const lineGross = (line: { quantity: number; quantity_milli?: number; unit_price: number; subtotal: number; discount: number }): number =>
+  isFractionalLine(line) ? line.subtotal + line.discount : line.quantity * line.unit_price;
+
+const fractionalMatches = (line: { quantity_milli?: number; unit_price: number; subtotal: number; discount: number }): boolean =>
+  [0, 1, 2].some(decimals => lineAmount(line.unit_price, line.quantity_milli!, decimals) === line.subtotal + line.discount);
 
 const ms = (iso: string): number => Date.parse(iso);
 const sum = (values: number[]): number => values.reduce((total, value) => total + value, 0);
@@ -275,7 +294,10 @@ export function validateWorkday(raw: unknown): WorkdayValidation {
         }
         need(line, 'barcode', isNonEmptyString, lineWhere);
         need(line, 'name', isNonEmptyString, lineWhere);
-        if (!Number.isSafeInteger(line.quantity) || (line.quantity as number) <= 0) errors.push(`${lineWhere}.quantity debe ser un entero positivo`);
+        if (line.quantity_milli !== undefined) {
+          // Fraccionaria: `quantity: 0` (centinela) y `quantity_milli` entero que no sea múltiplo de 1000.
+          if (!isFractionalLine(line as { quantity: number; quantity_milli?: number })) errors.push(`${lineWhere}.quantity_milli debe ser un entero de 1 a ${QTY_MAX_MILLI} que no sea múltiplo de 1000, con quantity: 0`);
+        } else if (!Number.isSafeInteger(line.quantity) || (line.quantity as number) <= 0) errors.push(`${lineWhere}.quantity debe ser un entero positivo`);
         for (const key of ['unit_price', 'discount', 'tax', 'subtotal']) need(line, key, isMoney, lineWhere);
       });
       if (!Array.isArray(sale.payments)) errors.push(`${where}.payments debe ser una lista`);
@@ -371,11 +393,13 @@ function checkConsistency(w: WorkdayExport, errors: string[], warnings: string[]
     if (sale.customer_key && !knownKey(sale.customer_key)) errors.push(`Venta ${sale.id}: cliente desconocido ${sale.customer_key}`);
     if (outsideShift(sale.created_at)) warnings.push(`Venta ${sale.id}: fuera del horario de la jornada`);
     for (const line of sale.items) {
-      if (line.quantity * line.unit_price - line.discount !== line.subtotal) errors.push(`Venta ${sale.id}: el subtotal de ${line.barcode} no cuadra`);
+      if (isFractionalLine(line)) {
+        if (!fractionalMatches(line)) errors.push(`Venta ${sale.id}: el subtotal de ${line.barcode} no cuadra con la cantidad fraccionaria`);
+      } else if (line.quantity * line.unit_price - line.discount !== line.subtotal) errors.push(`Venta ${sale.id}: el subtotal de ${line.barcode} no cuadra`);
     }
     // Igual que el servidor: subtotal bruto, descuento total (incluye los de
     // línea) e IVA incluido en el total (lo recalcula el administrador).
-    if (sum(sale.items.map(line => line.quantity * line.unit_price)) !== sale.subtotal) errors.push(`Venta ${sale.id}: el subtotal no coincide con sus productos`);
+    if (sum(sale.items.map(lineGross)) !== sale.subtotal) errors.push(`Venta ${sale.id}: el subtotal no coincide con sus productos`);
     if (sale.discount < sum(sale.items.map(line => line.discount))) errors.push(`Venta ${sale.id}: el descuento es menor que la suma de descuentos por producto`);
     if (sale.subtotal - sale.discount !== sale.total) errors.push(`Venta ${sale.id}: el total no cuadra (subtotal − descuento)`);
     // Lo pagado + lo fiado (creditSales por saleId) debe sumar el total.
@@ -537,7 +561,7 @@ export function consolidate(workdays: WorkdayExport[]): ConsolidatedStats {
       if (bucket) { bucket.sales += 1; bucket.total += sale.total; }
       for (const line of sale.items) {
         const row = products.get(line.barcode) ?? { barcode: line.barcode, name: line.name, quantity: 0, revenue: 0 };
-        row.quantity += line.quantity;
+        row.quantity += lineMilli(line) / QTY_SCALE;
         row.revenue += line.subtotal;
         products.set(line.barcode, row);
       }
@@ -603,19 +627,21 @@ export function stockImpact(workdays: WorkdayExport[], catalog: CatalogEntry[]):
     for (const sale of workday.sales.filter(item => item.status === 'completed')) {
       for (const line of sale.items) {
         const row = sold.get(line.barcode) ?? { name: line.name, quantity: 0 };
-        row.quantity += line.quantity;
+        row.quantity += lineMilli(line);
         sold.set(line.barcode, row);
       }
     }
   }
   return [...sold.entries()].map(([barcode, row]) => {
     const entry = catalog.find(item => item.barcode === barcode);
-    const after = entry ? entry.stock - row.quantity : null;
+    // En milésimas por dentro; hacia afuera, unidades (con fracciones solo cuando las hay).
+    const afterMilli = entry ? (entry.stock_milli ?? entry.stock * QTY_SCALE) - row.quantity : null;
+    const after = afterMilli === null ? null : afterMilli / QTY_SCALE;
     return {
       barcode,
       name: entry?.name ?? row.name,
-      quantity: row.quantity,
-      before: entry?.stock ?? null,
+      quantity: row.quantity / QTY_SCALE,
+      before: entry ? (entry.stock_milli ?? entry.stock * QTY_SCALE) / QTY_SCALE : null,
       after,
       known: Boolean(entry),
       negative: after !== null && after < 0,

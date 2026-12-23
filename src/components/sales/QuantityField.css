@@ -1,0 +1,7 @@
+.qty-field { display: grid; gap: 0.375rem; }
+.qty-field__input { text-align: center; }
+.qty-field__input--error { border-color: var(--danger, #c0392b); }
+.qty-field__chips { display: flex; flex-wrap: wrap; gap: 0.375rem; }
+.qty-field__chip { min-width: 2.75rem; min-height: 2.75rem; font-size: 1.125rem; }
+.qty-field__amount { font-size: 0.875rem; color: var(--text-secondary); }
+.qty-field__error { margin: 0; font-size: 0.875rem; color: var(--danger, #c0392b); }
