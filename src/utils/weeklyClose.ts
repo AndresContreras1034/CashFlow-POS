@@ -2,7 +2,7 @@ import type { WorkdayExport, WorkerProfile } from '../types/workforce';
 import { formatCsvAmount, toCsv, type CsvCell } from './csv';
 import type { RouteStore } from './routes';
 import { storeLookup } from './dailySales';
-import { mergeByWorker } from './workday';
+import { creditTotalOf, mergeByWorker } from './workday';
 import { addDays, buildCoverage, dayKey, workdayDate } from './workdaySync';
 
 /** Jornada tal como la entrega el panel, con su marca de «completa». */
@@ -29,6 +29,8 @@ export interface WeekDay {
   salesCount: number;
   /** Centésimas, solo ventas completadas. */
   total: number;
+  /** Parte del total que quedó fiada. Cobrado = total − credit. */
+  credit: number;
   visits: number;
   storesVisited: number;
   storesBought: number;
@@ -45,6 +47,7 @@ export interface WeekTotals {
   workdays: number;
   salesCount: number;
   total: number;
+  credit: number;
   visits: number;
   storesVisited: number;
   storesBought: number;
@@ -58,6 +61,7 @@ export interface WorkerWeek {
   workdays: number;
   salesCount: number;
   total: number;
+  credit: number;
   visits: number;
 }
 
@@ -122,7 +126,7 @@ export const weekLabel = (start: string): string => {
 };
 
 const emptyTotals = (): WeekTotals => ({
-  workdays: 0, salesCount: 0, total: 0, visits: 0, storesVisited: 0, storesBought: 0, absences: 0, pending: 0, missing: 0,
+  workdays: 0, salesCount: 0, total: 0, credit: 0, visits: 0, storesVisited: 0, storesBought: 0, absences: 0, pending: 0, missing: 0,
 });
 
 function buildWeek(input: WeekInput, start: string): WeekReport {
@@ -160,6 +164,7 @@ function buildWeek(input: WeekInput, start: string): WeekReport {
       workdays: merged.length,
       salesCount: completed.length,
       total: completed.reduce((sum, sale) => sum + sale.total, 0),
+      credit: merged.reduce((sum, workday) => sum + creditTotalOf(workday), 0),
       visits,
       storesVisited: visitedStores.size,
       storesBought: boughtStores.size,
@@ -175,6 +180,7 @@ function buildWeek(input: WeekInput, start: string): WeekReport {
     workdays: sum.workdays + day.workdays,
     salesCount: sum.salesCount + day.salesCount,
     total: sum.total + day.total,
+    credit: sum.credit + day.credit,
     visits: sum.visits + day.visits,
     storesVisited: sum.storesVisited + day.storesVisited,
     storesBought: sum.storesBought + day.storesBought,
@@ -192,6 +198,7 @@ function buildWeek(input: WeekInput, start: string): WeekReport {
       workdays: own.length,
       salesCount: sales.length,
       total: sales.reduce((sum, sale) => sum + sale.total, 0),
+      credit: own.reduce((sum, workday) => sum + creditTotalOf(workday), 0),
       visits: mergeByWorker(own).reduce((sum, workday) => sum + workday.visits.length, 0),
     };
   });
@@ -254,7 +261,7 @@ export function describeChange(comparison: WeekComparison): string {
 }
 
 export const WEEKLY_HEADERS = [
-  'Fecha', 'Día', 'Ventas (cant.)', 'Total ventas', 'Visitas', 'Tiendas visitadas', 'Tiendas con compra',
+  'Fecha', 'Día', 'Ventas (cant.)', 'Total ventas', 'Cobrado', 'Fiado', 'Visitas', 'Tiendas visitadas', 'Tiendas con compra',
   'Ausencias', 'Jornadas pendientes', 'Jornadas sin importar', 'Estado',
 ];
 
@@ -275,24 +282,24 @@ export function weeklyCsvReport(close: WeeklyClose, scopeName: string, decimals:
   const { current, comparison } = close;
   const money = (value: number) => formatCsvAmount(value, decimals);
   const rows: CsvCell[][] = current.days.map(day => [
-    day.date, weekdayName(day.date), day.salesCount, money(day.total), day.visits, day.storesVisited, day.storesBought,
-    day.absences, day.pending, day.missing.length, dayState(day),
+    day.date, weekdayName(day.date), day.salesCount, money(day.total), money(day.total - day.credit), money(day.credit),
+    day.visits, day.storesVisited, day.storesBought, day.absences, day.pending, day.missing.length, dayState(day),
   ]);
   const t = current.totals;
-  rows.push(['Total semana', '', t.salesCount, money(t.total), t.visits, t.storesVisited, t.storesBought, t.absences, t.pending, t.missing,
-    close.notices.length > 0 ? 'Parcial' : 'Final']);
+  rows.push(['Total semana', '', t.salesCount, money(t.total), money(t.total - t.credit), money(t.credit), t.visits, t.storesVisited,
+    t.storesBought, t.absences, t.pending, t.missing, close.notices.length > 0 ? 'Parcial' : 'Final']);
   const p = comparison.previous.totals;
-  rows.push([`Semana anterior (${weekLabel(comparison.previous.start)})`, '', p.salesCount, money(p.total), p.visits, p.storesVisited, p.storesBought, p.absences, p.pending, p.missing, '']);
-  rows.push(['Diferencia de ventas', '', '', money(comparison.difference), '', '', '', '', '', '', describeChange(comparison)]);
+  rows.push([`Semana anterior (${weekLabel(comparison.previous.start)})`, '', p.salesCount, money(p.total), money(p.total - p.credit), money(p.credit), p.visits, p.storesVisited, p.storesBought, p.absences, p.pending, p.missing, '']);
+  rows.push(['Diferencia de ventas', '', '', money(comparison.difference), '', '', '', '', '', '', '', '', describeChange(comparison)]);
   if (current.workers.length > 1) {
     for (const item of current.workers) {
-      rows.push([`Vendedor: ${item.worker.name}`, '', item.salesCount, money(item.total), item.visits, '', '', '', '', '', `${item.workdays} jornadas`]);
+      rows.push([`Vendedor: ${item.worker.name}`, '', item.salesCount, money(item.total), money(item.total - item.credit), money(item.credit), item.visits, '', '', '', '', '', `${item.workdays} jornadas`]);
     }
   }
   if (current.storesWithoutVisit.length > 0) {
-    rows.push([`Tiendas sin visita (${current.storesWithoutVisit.length})`, current.storesWithoutVisit.join(' / '), '', '', '', '', '', '', '', '', '']);
+    rows.push([`Tiendas sin visita (${current.storesWithoutVisit.length})`, current.storesWithoutVisit.join(' / '), '', '', '', '', '', '', '', '', '', '', '']);
   }
-  for (const notice of close.notices) rows.push(['Aviso', notice, '', '', '', '', '', '', '', '', '']);
+  for (const notice of close.notices) rows.push(['Aviso', notice, '', '', '', '', '', '', '', '', '', '', '']);
   const slug = scopeName.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'equipo';
   return { filename: `cierre-semanal-${current.start}-${slug}.csv`, headers: WEEKLY_HEADERS, rows };
 }
