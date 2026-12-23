@@ -10,7 +10,7 @@ use chrono::{Duration, NaiveDate, NaiveDateTime, Utc};
 use sqlx::PgPool;
 
 use super::plan::{
-    build_file, render, DeliveryEntry, ReturnValidation, ReturnValidationItem, SaleEditDecision,
+    build_file, render, DeliveryEntry, DeliveryResultState, ReturnValidation, ReturnValidationItem, SaleEditDecision,
     TemplateEntry,
 };
 use super::service::{driver_deliveries, publishable_template, to_delivery_entry};
@@ -53,10 +53,26 @@ pub fn agenda_output_full(
     edit_decisions: Vec<SaleEditDecision>,
     now: chrono::DateTime<Utc>,
 ) -> Option<Output> {
+    agenda_output_all(worker_id, role, template, deliveries, validations, edit_decisions, Vec::new(), now)
+}
+
+/// Igual que [`agenda_output_full`], con el estado de sus resultados de entrega rechazados (`deliveryResultStates`).
+#[allow(clippy::too_many_arguments)]
+pub fn agenda_output_all(
+    worker_id: &str,
+    role: &'static str,
+    template: &[TemplateEntry],
+    deliveries: &[DeliveryEntry],
+    validations: Vec<ReturnValidation>,
+    edit_decisions: Vec<SaleEditDecision>,
+    result_states: Vec<DeliveryResultState>,
+    now: chrono::DateTime<Utc>,
+) -> Option<Output> {
     let folder = sanitize_vendor_id(&vendor_folder(worker_id))?;
     let mut file = build_file(worker_id, role, now, template, deliveries);
     file.return_validations = validations;
     file.sale_edit_decisions = edit_decisions;
+    file.delivery_result_states = result_states;
     let (bytes, hash) = render(&file);
     let dir = format!("{DIR_CONFIGURACION}/{folder}");
     Some(Output {
@@ -100,13 +116,15 @@ pub async fn outputs(pool: &PgPool, now: NaiveDateTime) -> Result<Vec<Output>, A
         let validations = return_validations(pool, &worker_id, stamp).await?;
         let edit_decisions =
             crate::modules::sales::sale_edits::decisions::sale_edit_decisions(pool, &worker_id, stamp).await?;
-        out.extend(agenda_output_full(
+        let result_states = super::rejections::states_for_worker(pool, &worker_id, stamp).await?;
+        out.extend(agenda_output_all(
             &worker_id,
             if driver.is_some() { "deliverer" } else { "seller" },
             &own,
             &deliveries,
             validations,
             edit_decisions,
+            result_states,
             stamp,
         ));
     }

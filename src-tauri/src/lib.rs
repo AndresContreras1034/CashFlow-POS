@@ -683,6 +683,8 @@ pub fn run() {
             count_open_sale_edits,
             sale_edit_counts_by_export,
             decide_sale_edit,
+            list_delivery_result_rejections,
+            resolve_delivery_result_rejection,
             // =================================================
             // Billing / Printer
             // =================================================
