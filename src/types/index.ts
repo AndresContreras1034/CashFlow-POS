@@ -74,6 +74,10 @@ export interface ProductVariant {
   price: number; // centavos
   cost: number;  // centavos
   stock: number;
+  /** Solo celular: stock exacto en milésimas (1 unidad = 1000). Ausente = `stock × 1000`. */
+  stock_milli?: number;
+  /** Solo celular: variante «Caja» del último inventario del PC (admite fracciones). Ausente = entera. */
+  fractional?: boolean;
   stock_min: number;
   allow_negative: boolean;
   is_active: boolean;
@@ -499,7 +503,10 @@ export interface SaleItem {
   id: number;
   sale_id: number;
   variant_id: number;
+  /** Unidades enteras. En una línea fraccionaria (`qty_milli`) es el techo (informativo; la verdad es `qty_milli`). */
   quantity: number;
+  /** Solo líneas fraccionarias (no múltiplo de 1000): cantidad en milésimas. Ausente = `quantity × 1000`. */
+  qty_milli?: number;
   unit_price: number;
   unit_cost: number | null;
   discount: number;
@@ -531,7 +538,10 @@ export interface SaleItemName {
 
 export interface CreateSaleItemDto {
   variant_id: number;
+  /** Con `qty_milli` fraccionario, el techo de la cantidad (informativo). */
   quantity: number;
+  /** Solo líneas fraccionarias (celular, variante «Caja» con `fractionalSales`): cantidad en milésimas. */
+  qty_milli?: number;
   discount?: number | null;
 }
 
