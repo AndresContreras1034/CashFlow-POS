@@ -45,7 +45,12 @@ type Dialog =
   | { kind: 'edit'; debt: DebtOverview; backToDetail: boolean }
   | { kind: 'detail'; id: number; startWithPayment: boolean; debt?: DebtOverview };
 
-export const Debts: React.FC = () => {
+interface DebtsProps {
+  /** Aviso a la página «Cuentas» de que cambió algún saldo (para refrescar su resumen). */
+  onChanged?: () => void;
+}
+
+export const Debts: React.FC<DebtsProps> = ({ onChanged }) => {
   const { settings } = useSettings();
   const [searchParams, setSearchParams] = useSearchParams();
   const today = todayInTimeZone(settings.timezone);
@@ -102,7 +107,10 @@ export const Debts: React.FC = () => {
   const [error, setError] = useState<string | null>(null);
   const [reloadToken, setReloadToken] = useState(0);
   const listRequest = useRef(0);
-  const refresh = useCallback(() => setReloadToken(token => token + 1), []);
+  const refresh = useCallback(() => {
+    setReloadToken(token => token + 1);
+    onChanged?.();
+  }, [onChanged]);
 
   useEffect(() => {
     if (rangeError) {
@@ -244,8 +252,8 @@ export const Debts: React.FC = () => {
     <div className="debts-page">
       <header className="debts-header">
         <div>
-          <h1 className="debts-title">Deudas</h1>
-          <p className="debts-subtitle">Lo que el negocio debe: proveedores, compras y otras obligaciones. Lo que deben los clientes está en Fiados.</p>
+          <h2 className="debts-title">Por pagar · Deudas</h2>
+          <p className="debts-subtitle">Lo que el negocio debe: proveedores, compras y otras obligaciones. Lo que deben los clientes está en la pestaña «Por cobrar · Fiados».</p>
         </div>
         <button
           type="button"

@@ -315,8 +315,13 @@ const BASE_MODULES: TrainingModule[] = [
         body: 'Registra nombre, documento, teléfono y correo, y su ubicación. Las tiendas que visitan tus vendedores salen de este directorio, y los cambios se publican a los celulares a los pocos segundos. En «Mapa y zonas» ves dónde está cada cliente. Un cliente inactivo no se puede asignar a ventas nuevas. El municipio se elige de una lista (Bogotá, Girardot, Melgar, Tocaima, Apulo, La Mesa, Tena, Mesitas del Colegio, San Antonio del Tequendama y algunos vecinos); una tienda nueva arranca con el último que usaste, o Bogotá, y no es obligatorio. Si falta uno, elige «Otro…», escríbelo y, si quieres, añádelo a tu lista. «Unificar municipios» (arriba) muestra primero qué direcciones cambiarían, p. ej. «melgar » → «Melgar», y solo las cambia cuando pulsas «Aplicar».',
       },
       {
-        title: 'Deudas del negocio',
-        body: 'En Deudas llevas lo que el negocio debe: a quién, cuánto queda, cuándo vence y qué abonos has hecho. Las tarjetas «Vencido» y «Próximo a vencer» filtran la lista con un clic.',
+        title: 'Cuentas: lo que te deben y lo que debes',
+        body: 'La entrada «Cuentas» del menú reúne dos cosas opuestas. Arriba ves dos totales: «Me deben» (los fiados de tus clientes) y «Debo» (las deudas del negocio); lo vencido sale en rojo. Debajo hay dos pestañas: «Por cobrar · Fiados» (se abre por defecto) y «Por pagar · Deudas». La página recuerda la última pestaña que usaste. Si antes entrabas por Deudas o Fiados, tus atajos de teclado y enlaces siguen llevándote a la pestaña correcta.',
+        tip: 'Tocar la tarjeta «Me deben» o «Debo» abre su pestaña.',
+      },
+      {
+        title: 'Deudas del negocio (Cuentas → Por pagar)',
+        body: 'En «Por pagar · Deudas» llevas lo que el negocio debe: a quién, cuánto queda, cuándo vence y qué abonos has hecho. Las tarjetas «Vencido» y «Próximo a vencer» filtran la lista con un clic.',
         steps: ['Pulsa «Nueva deuda» y completa acreedor, concepto, monto y fechas.', 'Cuando pagues algo, registra un abono desde la fila o el detalle.'],
         tip: 'Revisa «Vencido» al empezar la semana: es lo primero que conviene pagar.',
       },

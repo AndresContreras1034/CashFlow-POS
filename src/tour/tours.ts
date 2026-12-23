@@ -1,3 +1,5 @@
+import { CUENTAS_PAGE_NAME, cuentasTabPath } from '../utils/cuentas'
+
 export interface TourStep {
   /** Selector CSS. Si no existe en pantalla, el paso se muestra centrado (sin resaltar). */
   element?: string
@@ -277,17 +279,61 @@ export const TOURS: TourDef[] = [
     ],
   },
 
+  /* ----------------------------------------------------------------- CUENTAS */
+  {
+    id: 'cuentas',
+    icon: '🧾',
+    label: `${CUENTAS_PAGE_NAME}: por cobrar (fiados)`,
+    description: 'Lo que te deben los clientes y los totales de la página.',
+    route: cuentasTabPath('cobrar'),
+    waitFor: '.cuentas-summary',
+    steps: [
+      {
+        title: CUENTAS_PAGE_NAME,
+        description:
+          'Esta página reúne en un solo lugar lo que te deben los clientes (fiados) y lo que el negocio debe pagar (deudas). Son dos sentidos opuestos del dinero y por eso van en pestañas separadas.',
+      },
+      {
+        element: '.cuentas-summary',
+        title: 'Me deben / Debo',
+        description:
+          'Arriba ves los dos totales sin mezclarlos: «Me deben» es lo que los clientes le deben al negocio y «Debo» es lo que el negocio debe pagar. Lo vencido sale en rojo. Tocar una tarjeta abre su pestaña.',
+        side: 'bottom',
+      },
+      {
+        element: '.cuentas-tabs',
+        title: 'Pestañas',
+        description:
+          '«Por cobrar · Fiados» y «Por pagar · Deudas». La página recuerda la pestaña que usaste por última vez.',
+        side: 'bottom',
+      },
+      {
+        element: '.fiados-toolbar',
+        title: 'Filtros de fiados',
+        description:
+          'Busca por cliente, trabajador, municipio o estado. «Por cliente» agrupa el saldo de cada uno.',
+        side: 'bottom',
+      },
+      {
+        element: '.fiados-actions',
+        title: 'Nuevo fiado y exportar',
+        description: 'Registra un fiado o exporta la lista filtrada a CSV.',
+        side: 'left',
+      },
+    ],
+  },
+
   /* ------------------------------------------------------------------ DEUDAS */
   {
     id: 'debts',
     icon: '💳',
-    label: 'Deudas',
+    label: `${CUENTAS_PAGE_NAME}: por pagar (deudas)`,
     description: 'Obligaciones por pagar del negocio y sus abonos.',
-    route: '/debts',
+    route: cuentasTabPath('pagar'),
     waitFor: '.debts-summary',
     steps: [
       {
-        title: 'Deudas',
+        title: 'Por pagar · Deudas',
         description:
           'Aquí llevas las obligaciones por pagar del negocio: a quién le debes, cuánto queda pendiente, cuándo vence y qué abonos has hecho.',
       },
