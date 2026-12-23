@@ -164,6 +164,43 @@ async fn mobile_workday_creates_store_visit_and_sale_once(pool: PgPool) {
     assert_eq!(snapshot.products[0].stock, 8);
 }
 
+/// Sin código de barras el producto igual viaja al celular: con su SKU como código, o con
+/// su id si tampoco tiene SKU. Antes se excluía y el celular recibía el inventario vacío.
+#[sqlx::test(migrations = "./migrations")]
+async fn variants_without_barcode_travel_with_sku_or_id(pool: PgPool) {
+    let with_barcode = seed(&pool, 5).await;
+    let product_id: i32 = sqlx::query_scalar("SELECT product_id FROM product_variants WHERE id = $1")
+        .bind(with_barcode)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    let sku_variant: i32 = sqlx::query_scalar(
+        "INSERT INTO product_variants (product_id, attributes, sku, price, stock)
+         VALUES ($1, '{\"t\":\"sku\"}'::jsonb, '  0325 ', 1000, 3) RETURNING id",
+    )
+    .bind(product_id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let bare_variant: i32 = sqlx::query_scalar(
+        "INSERT INTO product_variants (product_id, attributes, price, stock)
+         VALUES ($1, '{\"t\":\"nada\"}'::jsonb, 2000, 4) RETURNING id",
+    )
+    .bind(product_id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+
+    let snapshot = inventory_snapshot(&pool).await.unwrap();
+    let codes: Vec<&str> = snapshot.products.iter().map(|p| p.barcode.as_str()).collect();
+    assert_eq!(snapshot.products.len(), 3, "{codes:?}");
+    assert!(codes.contains(&BARCODE));
+    assert!(codes.contains(&"0325"), "el SKU va sin espacios: {codes:?}");
+    assert!(codes.contains(&bare_variant.to_string().as_str()), "sin SKU, el id: {codes:?}");
+    assert_eq!(snapshot.skipped_without_barcode, 0);
+    let _ = sku_variant;
+}
+
 /// Cambia el código de la variante para que la venta quede pendiente.
 async fn set_barcode(pool: &PgPool, variant_id: i32, barcode: &str) {
     sqlx::query("UPDATE product_variants SET barcode = $2 WHERE id = $1")
