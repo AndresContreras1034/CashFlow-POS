@@ -111,14 +111,21 @@ export interface SaleOption {
   saleLocalId: number;
   createdAt: string;
   total: number;
-  lines: { productId: string; name: string; quantity: number; quantity_milli?: number }[];
+  /** `unitPrice` (centésimas por unidad entera) y `fractional` (variante «Caja» o línea vendida en fracción): solo los trae la venta real. */
+  lines: { productId: string; name: string; quantity: number; quantity_milli?: number; unitPrice?: number; fractional?: boolean }[];
 }
 
 /** Milésimas de una línea (`quantity_milli` donde lo hay; `quantity × 1000` donde no). */
 const milliOf = (item: { quantity: number; quantity_milli?: number }): number => item.quantity_milli ?? item.quantity * QTY_SCALE;
 
 /** Tope por producto: `max` en unidades enteras (hacia abajo) y `maxMilli` exacto. */
-export interface ReturnLimit { name: string; max: number; maxMilli?: number }
+export interface ReturnLimit {
+  name: string; max: number; maxMilli?: number;
+  /** La línea se vendió (o la variante es) fraccionaria: admite devolver en milésimas si el PC declara `fractionalSales`. */
+  fractional?: true;
+  /** Precio por unidad entera (centésimas) de la venta; solo para mostrar el valor devuelto. */
+  unitPrice?: number;
+}
 
 /**
  * Lo que aún se puede devolver de cada producto de la venta: vendido − lo ya declarado en otros
@@ -131,7 +138,12 @@ export function returnableByProduct(
   for (const line of sale.lines) {
     const entry = result.get(line.productId);
     const maxMilli = (entry?.maxMilli ?? 0) + milliOf(line);
-    result.set(line.productId, { name: line.name, max: Math.floor(maxMilli / QTY_SCALE), maxMilli });
+    result.set(line.productId, {
+      name: line.name, max: Math.floor(maxMilli / QTY_SCALE), maxMilli,
+      ...(entry?.fractional || line.fractional ? { fractional: true as const } : {}),
+      // Un solo precio: si la misma variante se vendió a precios distintos, no se muestra valor (no se inventa).
+      ...(line.unitPrice !== undefined && (entry === undefined || entry.unitPrice === line.unitPrice) ? { unitPrice: line.unitPrice } : {}),
+    });
   }
   for (const report of reports) {
     if (report.id === ignoreId || report.saleLocalId !== sale.saleLocalId || report.validationStatus === 'rejected') continue;
@@ -145,6 +157,11 @@ export function returnableByProduct(
   }
   return result;
 }
+
+/** Tope superado (también lo usa el campo decimal): «solo se pueden devolver 0,25». */
+export const overReturnMessage = (name: string, maxMilli: number): string => (maxMilli === 0
+  ? `De «${name}» ya no queda nada por devolver de esa venta.`
+  : `De «${name}» solo se pueden devolver ${formatQty(maxMilli)} de esa venta.`);
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -198,9 +215,7 @@ export function validateReturnDraft(
       asked.set(item.productId!, total);
       const maxMilli = limit.maxMilli ?? limit.max * QTY_SCALE;
       if (total > maxMilli) {
-        return maxMilli === 0
-          ? `De «${item.name}» ya no queda nada por devolver de esa venta.`
-          : `De «${item.name}» solo se pueden devolver ${formatQty(maxMilli)} de esa venta.`;
+        return overReturnMessage(item.name, maxMilli);
       }
     }
   }
