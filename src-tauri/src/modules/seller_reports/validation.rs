@@ -21,8 +21,9 @@ use crate::modules::audit::{
 };
 use crate::modules::auth::session;
 use crate::modules::inventory::{
-    dto::StockEntryDto, models::MovementType, repository as inventory_repository,
+    dto::StockEntryMilliDto, models::MovementType, repository as inventory_repository,
 };
+use crate::types::quantity::format_qty;
 
 /// Producto del PC al que corresponde una línea del informe: `(variant_id, unidades base por unidad declarada)`.
 /// Orden: código de barras/SKU, código de una presentación, nombre exacto (si es único).
@@ -63,7 +64,17 @@ pub async fn resolve_variant(
 #[derive(Debug, Deserialize)]
 pub struct ItemQty {
     pub item_id: i64,
+    #[serde(default)]
     pub accepted_qty: i32,
+    /// Cantidad aceptada exacta en milésimas (línea fraccionaria); manda sobre `accepted_qty`.
+    #[serde(default)]
+    pub accepted_qty_milli: Option<i64>,
+}
+
+impl ItemQty {
+    pub fn accepted_milli(&self) -> i64 {
+        self.accepted_qty_milli.unwrap_or_else(|| i64::from(self.accepted_qty) * 1000)
+    }
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -96,7 +107,8 @@ fn clean_note(note: Option<String>) -> Result<Option<String>, AppError> {
 }
 
 /// (id, product_id, name, quantity, variant_id, units_per) de una línea del informe.
-type ReturnLineRow = (i64, Option<String>, String, i32, Option<i32>, i32);
+/// `(id, código, nombre, cantidad declarada en milésimas, variante, unidades por unidad declarada)`.
+type ReturnLineRow = (i64, Option<String>, String, i64, Option<i32>, i32);
 
 /// Cabecera del informe que necesita la validación.
 #[derive(Debug, sqlx::FromRow)]
@@ -114,10 +126,10 @@ struct ReportHead {
     sale_total: Option<i64>,
 }
 
-/// Unidades base vendidas de un producto en una venta.
+/// Unidades base vendidas de un producto en una venta, en milésimas.
 async fn sold_base(conn: &mut PgConnection, sale_id: i32, variant_id: i32) -> Result<i64, AppError> {
     Ok(sqlx::query_scalar(
-        "SELECT COALESCE(SUM(quantity), 0)::bigint FROM sale_items WHERE sale_id = $1 AND variant_id = $2",
+        "SELECT COALESCE(SUM(quantity_milli), 0)::bigint FROM sale_items WHERE sale_id = $1 AND variant_id = $2",
     )
     .bind(sale_id)
     .bind(variant_id)
@@ -125,7 +137,7 @@ async fn sold_base(conn: &mut PgConnection, sale_id: i32, variant_id: i32) -> Re
     .await?)
 }
 
-/// Unidades base de un producto de esa venta que YA se dieron por devueltas: lo aceptado en
+/// Unidades base (en milésimas) de un producto de esa venta que YA se dieron por devueltas: lo aceptado en
 /// otros informes vinculados a la misma venta + lo devuelto en dinero que no nace de un informe
 /// (las devoluciones de dinero de un informe no se cuentan dos veces: ya cuenta el informe).
 pub async fn already_returned(
@@ -135,11 +147,11 @@ pub async fn already_returned(
     except_report: i64,
 ) -> Result<i64, AppError> {
     let from_reports: i64 = sqlx::query_scalar(
-        "SELECT COALESCE(SUM(i.accepted_qty::bigint * i.units_per), 0)::bigint
+        "SELECT COALESCE(SUM(i.accepted_qty_milli::bigint * i.units_per), 0)::bigint
            FROM seller_return_report_items i
            JOIN seller_return_reports r ON r.id = i.report_pk
           WHERE r.sale_id = $1 AND r.sale_link = 'linked' AND r.id <> $3
-            AND i.variant_id = $2 AND i.accepted_qty IS NOT NULL
+            AND i.variant_id = $2 AND i.accepted_qty_milli IS NOT NULL
             AND r.validation_status IN ('accepted', 'adjusted')",
     )
     .bind(sale_id)
@@ -148,7 +160,7 @@ pub async fn already_returned(
     .fetch_one(&mut *conn)
     .await?;
     let from_money: i64 = sqlx::query_scalar(
-        "SELECT COALESCE(SUM(ri.quantity), 0)::bigint
+        "SELECT COALESCE(SUM(ri.quantity_milli), 0)::bigint
            FROM sale_return_items ri JOIN sale_returns sr ON sr.id = ri.return_id
           WHERE sr.sale_id = $1 AND sr.status = 'confirmed' AND ri.variant_id = $2
             AND sr.source_report_id IS NULL
@@ -222,7 +234,7 @@ pub async fn validate(pool: &PgPool, id: i64, dto: ValidateDto) -> Result<Seller
     let linked_sale = if head.sale_link == "linked" { head.sale_id } else { None };
 
     let lines: Vec<ReturnLineRow> = sqlx::query_as(
-        "SELECT id, product_id, name, quantity, variant_id, units_per
+        "SELECT id, product_id, name, quantity_milli, variant_id, units_per
            FROM seller_return_report_items WHERE report_pk = $1 ORDER BY id FOR UPDATE",
     )
     .bind(id)
@@ -234,8 +246,8 @@ pub async fn validate(pool: &PgPool, id: i64, dto: ValidateDto) -> Result<Seller
         }
     }
 
-    // Unidades aceptadas por línea.
-    let mut accepted: Vec<i32> = Vec::with_capacity(lines.len());
+    // Unidades aceptadas por línea (milésimas).
+    let mut accepted: Vec<i64> = Vec::with_capacity(lines.len());
     for line in &lines {
         let qty = match dto.decision.as_str() {
             "accepted" => line.3,
@@ -244,12 +256,13 @@ pub async fn validate(pool: &PgPool, id: i64, dto: ValidateDto) -> Result<Seller
                 .items
                 .iter()
                 .find(|r| r.item_id == line.0)
-                .map_or(line.3, |r| r.accepted_qty),
+                .map_or(line.3, |r| r.accepted_milli()),
         };
         if !(0..=line.3).contains(&qty) {
             return Err(AppError::validation(&format!(
                 "«{}»: se pueden aceptar entre 0 y {} unidades",
-                line.2, line.3
+                line.2,
+                format_qty(line.3)
             )));
         }
         accepted.push(qty);
@@ -290,19 +303,19 @@ pub async fn validate(pool: &PgPool, id: i64, dto: ValidateDto) -> Result<Seller
         }
         accepted_without_sale = true;
     }
-    let mut sold_by_line: Vec<Option<i32>> = vec![None; lines.len()];
+    let mut sold_by_line: Vec<Option<i64>> = vec![None; lines.len()];
     if let Some(sale_id) = linked_sale {
         // Total pedido por producto (dos líneas del mismo producto comparten el tope).
         let mut requested: HashMap<i32, i64> = HashMap::new();
         for (resolved, qty) in resolved_lines.iter().zip(&accepted) {
             if let (Some((variant, per)), true) = (resolved, *qty > 0) {
-                *requested.entry(*variant).or_insert(0) += i64::from(*qty) * i64::from(*per);
+                *requested.entry(*variant).or_insert(0) += *qty * i64::from(*per);
             }
         }
         for (index, (line, resolved)) in lines.iter().zip(&resolved_lines).enumerate() {
             let Some((variant, per)) = resolved else { continue };
             let sold = sold_base(&mut tx, sale_id, *variant).await?;
-            sold_by_line[index] = Some(i32::try_from(sold / i64::from((*per).max(1))).unwrap_or(i32::MAX));
+            sold_by_line[index] = Some(sold / i64::from((*per).max(1)));
             let Some(want) = requested.get(variant).copied() else { continue };
             if accepted[index] == 0 {
                 continue;
@@ -323,7 +336,7 @@ pub async fn validate(pool: &PgPool, id: i64, dto: ValidateDto) -> Result<Seller
                 return Err(AppError::validation(&format!(
                     "«{}» supera lo vendido de esa venta (quedan {})",
                     line.2,
-                    left / i64::from((*per).max(1))
+                    format_qty(left / i64::from((*per).max(1)))
                 )));
             }
         }
@@ -342,13 +355,13 @@ pub async fn validate(pool: &PgPool, id: i64, dto: ValidateDto) -> Result<Seller
                 )));
             };
             let base = qty
-                .checked_mul(units_per)
+                .checked_mul(i64::from(units_per))
                 .ok_or_else(|| AppError::validation("Cantidad demasiado grande"))?;
-            inventory_repository::apply_stock_entry(
+            inventory_repository::apply_stock_entry_milli(
                 &mut tx,
-                StockEntryDto {
+                StockEntryMilliDto {
                     variant_id,
-                    quantity: base,
+                    quantity_milli: base,
                     unit_cost: None,
                     notes: Some(format!(
                         "Devolución del vendedor {worker_name} validada (informe #{id}, {store_name})"
@@ -359,13 +372,17 @@ pub async fn validate(pool: &PgPool, id: i64, dto: ValidateDto) -> Result<Seller
                 MovementType::ManualIn,
             )
             .await?;
-            returned_units += i64::from(base);
-            movements.push(json!({ "variant_id": variant_id, "units": base }));
+            returned_units += base;
+            movements.push(if base % 1000 == 0 {
+                json!({ "variant_id": variant_id, "units": base / 1000 })
+            } else {
+                json!({ "variant_id": variant_id, "units": (base + 999) / 1000, "units_milli": base })
+            });
         }
         sqlx::query(
             "UPDATE seller_return_report_items
-                SET accepted_qty = $2, variant_id = COALESCE($3, variant_id), units_per = $4,
-                    sold_qty = COALESCE($5, sold_qty)
+                SET accepted_qty_milli = $2, variant_id = COALESCE($3, variant_id), units_per = $4,
+                    sold_qty_milli = COALESCE($5, sold_qty_milli)
               WHERE id = $1",
         )
         .bind(line.0)
@@ -395,8 +412,8 @@ pub async fn validate(pool: &PgPool, id: i64, dto: ValidateDto) -> Result<Seller
     .execute(&mut *tx)
     .await?;
 
-    let declared: i64 = lines.iter().map(|l| i64::from(l.3)).sum();
-    let accepted_total: i64 = accepted.iter().map(|a| i64::from(*a)).sum();
+    let declared: i64 = lines.iter().map(|l| l.3).sum();
+    let accepted_total: i64 = accepted.iter().sum();
     audit_repository::insert_event(
         &mut tx,
         NewAuditEvent {
@@ -409,18 +426,20 @@ pub async fn validate(pool: &PgPool, id: i64, dto: ValidateDto) -> Result<Seller
             entity_type: Some("seller_return_report".into()),
             entity_id: Some(id.to_string()),
             summary: format!(
-                "Devolución de {worker_name} ({store_name}) {}: {accepted_total} de {declared} unidades",
+                "Devolución de {worker_name} ({store_name}) {}: {} de {} unidades",
                 match decision {
                     "accepted" => "aceptada",
                     "adjusted" => "ajustada",
                     _ => "rechazada",
-                }
+                },
+                format_qty(accepted_total),
+                format_qty(declared)
             ),
             changes: Some(json!({ "validation_status": { "from": "por_validar", "to": decision } })),
             metadata: Some(json!({
-                "declared_units": declared,
-                "accepted_units": accepted_total,
-                "units_returned_to_stock": returned_units,
+                "declared_units": (declared + 999) / 1000,
+                "accepted_units": (accepted_total + 999) / 1000,
+                "units_returned_to_stock": (returned_units + 999) / 1000,
                 "sale_link": head.sale_link,
                 "sale_id": linked_sale,
                 "accepted_without_sale": accepted_without_sale,
