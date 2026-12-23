@@ -10,9 +10,18 @@ import { formatMoney, minorToInput, moneyStep, parseMoneyInput } from '../../uti
 import { EDIT_REASONS, MAX_REVISIONS, diffSnapshots, snapshotOf } from '../../utils/saleEdit';
 import { useCapabilities } from '../../hooks/useCapabilities';
 import { NO_FIADO_NOTICE } from '../../utils/pcCapabilities';
+import { isFractionalItem } from '../../utils/fractionalWire';
+import { formatQty } from '../../utils/quantity';
 import './SaleEditor.css';
 
-interface Line { variant_id: number; name: string; unit_price: number; quantity: number; discount: number }
+/**
+ * `qty_milli` solo en una línea fraccionaria (variante «Caja»): su cantidad se muestra pero NO se cambia aquí (la fracción se
+ * respeta tal cual: se manda `qty_milli` igual) y su importe es el que se calculó al vender (`gross`), sin recalcular.
+ */
+interface Line { variant_id: number; name: string; unit_price: number; quantity: number; discount: number; qty_milli?: number; gross?: number }
+
+/** Unidades (con fracciones: milésimas/1000) → texto con coma decimal. */
+const qtyText = (units: number): string => formatQty(Math.round(units * 1000));
 
 interface Props {
   sale: SaleDetail;
@@ -27,6 +36,7 @@ export default function SaleEditor({ sale, onClose, onSaved }: Props) {
     variant_id: item.variant_id,
     name: sale.item_names.find(name => name.item_id === item.id)?.product_name ?? 'Producto',
     unit_price: item.unit_price, quantity: item.quantity, discount: item.discount,
+    ...(isFractionalItem(item) ? { qty_milli: item.qty_milli, gross: item.subtotal + item.discount } : {}),
   })));
   const oldGeneral = Math.max(0, sale.discount - sale.items.reduce((sum, item) => sum + item.discount, 0));
   const [general, setGeneral] = useState(minorToInput(oldGeneral));
@@ -51,7 +61,7 @@ export default function SaleEditor({ sale, onClose, onSaved }: Props) {
   }, [query]);
 
   const generalMinor = parseMoneyInput(general || '0');
-  const gross = lines.reduce((sum, line) => sum + line.unit_price * line.quantity, 0);
+  const gross = lines.reduce((sum, line) => sum + (line.gross ?? line.unit_price * line.quantity), 0);
   const discount = lines.reduce((sum, line) => sum + line.discount, 0) + (generalMinor ?? 0);
   const total = gross - discount;
   const oldCredit = sale.credit?.amount ?? 0;
@@ -64,7 +74,8 @@ export default function SaleEditor({ sale, onClose, onSaved }: Props) {
     const after = {
       total, discount, notes: notes.trim() || null, paid: paidMinor ?? 0, credit: credit ?? 0,
       items: lines.map(line => ({
-        barcode: `SIN-CODIGO-${line.variant_id}`, name: line.name, quantity: line.quantity,
+        barcode: `SIN-CODIGO-${line.variant_id}`, name: line.name,
+        ...(line.qty_milli !== undefined ? { quantity: 0, quantity_milli: line.qty_milli } : { quantity: line.quantity }),
         unit_price: line.unit_price, discount: line.discount,
       })),
     };
@@ -76,7 +87,7 @@ export default function SaleEditor({ sale, onClose, onSaved }: Props) {
   const remove = (variantId: number) => setLines(current => current.filter(line => line.variant_id !== variantId));
   const add = (variant: VariantWithProduct) => {
     setLines(current => current.some(line => line.variant_id === variant.id)
-      ? current.map(line => line.variant_id === variant.id ? { ...line, quantity: line.quantity + 1 } : line)
+      ? current.map(line => line.variant_id === variant.id && line.qty_milli === undefined ? { ...line, quantity: line.quantity + 1 } : line)
       : [...current, { variant_id: variant.id, name: variant.product_name, unit_price: variant.price, quantity: 1, discount: 0 }]);
     setQuery('');
     setResults([]);
@@ -94,7 +105,10 @@ export default function SaleEditor({ sale, onClose, onSaved }: Props) {
     setSaving(true);
     setError(null);
     const input = {
-      items: lines.map(line => ({ variant_id: line.variant_id, quantity: line.quantity, discount: line.discount })),
+      items: lines.map(line => ({
+        variant_id: line.variant_id, quantity: line.quantity, ...(line.qty_milli !== undefined ? { qty_milli: line.qty_milli } : {}),
+        discount: line.discount,
+      })),
       discount: generalMinor,
       notes: notes.trim() || null,
       paid_amount: paidMinor,
@@ -139,11 +153,13 @@ export default function SaleEditor({ sale, onClose, onSaved }: Props) {
               <span className="sale-editor-name">{line.name}<small>{formatMoney(line.unit_price)} c/u</small></span>
               <span className="sale-editor-qty">
                 <button type="button" className="btn" aria-label={`Menos ${line.name}`}
-                  onClick={() => setQuantity(line.variant_id, line.quantity - 1)} disabled={saving || line.quantity <= 1}>−</button>
-                <input type="number" min={1} inputMode="numeric" aria-label={`Cantidad de ${line.name}`} value={line.quantity}
-                  onChange={event => setQuantity(line.variant_id, Math.floor(Number(event.target.value)) || 1)} disabled={saving} />
+                  onClick={() => setQuantity(line.variant_id, line.quantity - 1)} disabled={saving || line.quantity <= 1 || line.qty_milli !== undefined}>−</button>
+                {line.qty_milli !== undefined
+                  ? <input type="text" readOnly aria-label={`Cantidad de ${line.name} (fraccionaria, no se cambia aquí)`} value={formatQty(line.qty_milli)} />
+                  : <input type="number" min={1} inputMode="numeric" aria-label={`Cantidad de ${line.name}`} value={line.quantity}
+                    onChange={event => setQuantity(line.variant_id, Math.floor(Number(event.target.value)) || 1)} disabled={saving} />}
                 <button type="button" className="btn" aria-label={`Más ${line.name}`}
-                  onClick={() => setQuantity(line.variant_id, line.quantity + 1)} disabled={saving}>+</button>
+                  onClick={() => setQuantity(line.variant_id, line.quantity + 1)} disabled={saving || line.qty_milli !== undefined}>+</button>
               </span>
               <button type="button" className="btn btn-danger" aria-label={`Quitar ${line.name}`}
                 onClick={() => remove(line.variant_id)} disabled={saving || lines.length <= 1}>Quitar</button>
@@ -217,7 +233,7 @@ export default function SaleEditor({ sale, onClose, onSaved }: Props) {
           <ul>
             {diff.lines.map(line => (
               <li key={line.barcode}>
-                {line.name}: {line.kind === 'added' ? `se agrega (${line.after})` : line.kind === 'removed' ? `se quita (${line.before})` : `${line.before} → ${line.after}`}
+                {line.name}: {line.kind === 'added' ? `se agrega (${qtyText(line.after)})` : line.kind === 'removed' ? `se quita (${qtyText(line.before)})` : `${qtyText(line.before)} → ${qtyText(line.after)}`}
               </li>
             ))}
             {diff.total && <li>Total: {formatMoney(diff.total[0])} → {formatMoney(diff.total[1])}</li>}

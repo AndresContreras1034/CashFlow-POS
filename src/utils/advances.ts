@@ -28,7 +28,8 @@ export interface AdvanceSale {
   /** `sale-<jornada>-<id>` si ya se cerró; si no, `local-<id>`. */
   key: string;
   shift_id: string | null;
-  items: { barcode: string; quantity: number }[];
+  /** Línea fraccionaria: `quantity` = techo (un celular viejo resta de más, nunca de menos) y `quantity_milli` la cantidad exacta. */
+  items: { barcode: string; quantity: number; quantity_milli?: number }[];
 }
 
 export interface Advance {
@@ -74,7 +75,10 @@ export function parseAdvance(text: string): Advance {
     || !value.sales.every(sale => typeof sale?.key === 'string' && Array.isArray(sale.items)
       && sale.items.length <= MAX_ITEMS_PER_SALE
       && sale.items.every(item => typeof item?.barcode === 'string'
-        && Number.isSafeInteger(item.quantity) && item.quantity > 0 && item.quantity <= MAX_ITEM_QUANTITY))
+        && Number.isSafeInteger(item.quantity) && item.quantity > 0 && item.quantity <= MAX_ITEM_QUANTITY
+        && (item.quantity_milli === undefined
+          || (Number.isSafeInteger(item.quantity_milli) && item.quantity_milli > 0
+            && item.quantity_milli <= MAX_ITEM_QUANTITY * 1000))))
     || value.sales.length > MAX_SALES_PER_ADVANCE
   ) {
     throw new Error('Avance no válido.');
@@ -92,6 +96,23 @@ export function peerSold(peers: Advance[], counted: Counted, now = Date.now()): 
       if (shift && counted.applied.has(shift)) continue;
       if (shift && counted.partial.has(shift) && !counted.unapplied.has(sale.key)) continue;
       for (const item of sale.items) sold.set(item.barcode, (sold.get(item.barcode) ?? 0) + item.quantity);
+    }
+  }
+  return sold;
+}
+
+/** Como `peerSold`, en milésimas (1 unidad = 1000): suma `quantity_milli` donde lo hay y `quantity × 1000` donde no. */
+export function peerSoldMilli(peers: Advance[], counted: Counted, now = Date.now()): Map<string, number> {
+  const sold = new Map<string, number>();
+  for (const peer of peers) {
+    if (!isAdvanceFresh(peer, now)) continue;
+    for (const sale of peer.sales) {
+      const shift = sale.shift_id;
+      if (shift && counted.applied.has(shift)) continue;
+      if (shift && counted.partial.has(shift) && !counted.unapplied.has(sale.key)) continue;
+      for (const item of sale.items) {
+        sold.set(item.barcode, (sold.get(item.barcode) ?? 0) + (item.quantity_milli ?? item.quantity * 1000));
+      }
     }
   }
   return sold;

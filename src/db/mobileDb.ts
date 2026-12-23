@@ -14,7 +14,10 @@
  * `customers` y `visits` usan los mismos nombres de columna que la base del
  * administrador, para que la información viaje sin traducciones.
  */
-import { loadPeers, peerSold, type Advance, type AdvanceSale } from '../utils/advances';
+import { loadPeers, peerSoldMilli, type Advance, type AdvanceSale } from '../utils/advances';
+import { QTY_MAX_MILLI, QTY_SCALE, lineAmountChecked } from '../utils/quantity';
+import { PC_NO_FRACTIONS, qtyErrorMessage } from '../utils/qtyMessages';
+import { MONEY_DEFAULTS } from '../utils/format';
 import { newIdempotencyKey } from '../utils/debts';
 import type { BackupHeader, BackupRow, BackupSource } from '../utils/backupFile';
 import type { CreateSaleDto, SaleDetail, VoidSaleDto } from '../types';
@@ -812,15 +815,17 @@ export async function openMobileDb(db: SqlDb, peers: () => Advance[] = loadPeers
     if (others.length === 0) return list;
     const [row] = await db.select<{ payload: string }[]>('SELECT payload FROM snapshots ORDER BY id DESC LIMIT 1');
     const snapshot = JSON.parse(row?.payload ?? '{}') as Record<string, string[] | undefined>;
-    const sold = peerSold(others, {
+    const sold = peerSoldMilli(others, {
       applied: new Set(snapshot.applied_shift_ids),
       partial: new Set(snapshot.partial_shift_ids),
       unapplied: new Set(snapshot.unapplied_sale_ids),
     });
     return list.map(product => {
-      const taken = sold.get(product.barcode) ?? 0;
-      // Lo que otro celular ya vendió viaja en unidades enteras: se resta de ambas medidas.
-      return { ...product, stock: product.stock - taken, stock_milli: product.stock_milli - taken * 1000 };
+      const takenMilli = sold.get(product.barcode) ?? 0;
+      if (takenMilli === 0) return product;
+      // Lo que otro celular ya vendió viaja en milésimas (una línea entera = unidades × 1000): se resta de ambas medidas.
+      const stockMilli = product.stock_milli - takenMilli;
+      return { ...product, stock: Math.floor(stockMilli / QTY_SCALE), stock_milli: stockMilli };
     });
   };
 
@@ -836,7 +841,8 @@ export async function openMobileDb(db: SqlDb, peers: () => Advance[] = loadPeers
       shift_id: row.shift_id,
       items: (JSON.parse(row.data) as SaleDetail).items.flatMap(item => {
         const barcode = barcodes.get(item.variant_id);
-        return barcode ? [{ barcode, quantity: item.quantity }] : [];
+        // Línea fraccionaria: `quantity` = techo (informativo y conservador) y `quantity_milli` la cantidad exacta.
+        return barcode ? [{ barcode, quantity: item.quantity, ...(item.qty_milli !== undefined ? { quantity_milli: item.qty_milli } : {}) }] : [];
       }),
     }));
   }
@@ -915,6 +921,15 @@ export async function openMobileDb(db: SqlDb, peers: () => Advance[] = loadPeers
     return operation();
   });
 
+  /** Decimales de la moneda del PC (último inventario, `currency_decimals` 0..2); sin él, los del propio celular. */
+  async function pcDecimals(): Promise<number> {
+    const [row] = await db.select<{ decimals: unknown }[]>(
+      "SELECT json_extract(payload, '$.currency_decimals') AS decimals FROM snapshots ORDER BY id DESC LIMIT 1",
+    );
+    const value = row?.decimals;
+    return typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= 2 ? value : MONEY_DEFAULTS.decimals;
+  }
+
   const createSale = (dto: CreateSaleDto, storeId: string | null) =>
     writable(() => createSaleNow(dto, storeId));
 
@@ -932,26 +947,50 @@ export async function openMobileDb(db: SqlDb, peers: () => Advance[] = loadPeers
     if (dto.items.length === 0) throw new Error('La venta no tiene productos.');
 
     const products = await listProducts();
-    const requested = new Map<number, number>();
+    // Venta fraccionada: la capacidad y los decimales del PC solo se consultan si alguna línea trae `qty_milli`
+    // (una venta entera sigue exactamente el mismo camino de siempre).
+    const anyMilli = dto.items.some(item => item.qty_milli !== undefined);
+    const fractionalOk = anyMilli && (await getCapabilities()).capabilities.fractionalSales;
+    const decimals = anyMilli ? await pcDecimals() : 0;
+    const requested = new Map<number, number>(); // milésimas por producto
     const lines = dto.items.map((item, index) => {
       const product = products.find(entry => entry.id === item.variant_id);
       if (!product) throw new Error(`El producto ${item.variant_id} no existe.`);
-      if (!Number.isSafeInteger(item.quantity) || item.quantity <= 0) {
-        throw new Error('La cantidad debe ser un entero mayor que cero.');
+      if (item.qty_milli === undefined) {
+        if (!Number.isSafeInteger(item.quantity) || item.quantity <= 0) {
+          throw new Error('La cantidad debe ser un entero mayor que cero.');
+        }
+      } else if (!Number.isSafeInteger(item.qty_milli) || item.qty_milli <= 0 || item.qty_milli > QTY_MAX_MILLI) {
+        throw new Error(qtyErrorMessage(item.qty_milli > QTY_MAX_MILLI ? 'fuera_de_rango' : 'cantidad_cero'));
       }
-      const quantity = (requested.get(product.id) ?? 0) + item.quantity;
-      requested.set(product.id, quantity);
+      const milli = item.qty_milli ?? item.quantity * QTY_SCALE;
+      const fractional = milli % QTY_SCALE !== 0;
+      // Dos candados: la capacidad del PC y la casilla «Caja» del inventario. Sin alguno, la fracción se rechaza.
+      if (fractional && !fractionalOk) throw new Error(PC_NO_FRACTIONS);
+      if (fractional && !product.fractional) throw new Error(qtyErrorMessage('solo_enteros'));
+      const total = (requested.get(product.id) ?? 0) + milli;
+      requested.set(product.id, total);
       // Con confirmación el stock queda en negativo y el PC lo registra así.
-      if (quantity > product.stock && !dto.allow_oversell) {
+      if (total > product.stock_milli && !dto.allow_oversell) {
         throw new Error(`Stock insuficiente para ${product.name}.`);
       }
       const discount = item.discount ?? 0;
-      const subtotal = product.price * item.quantity - discount;
+      let gross = product.price * (milli / QTY_SCALE);
+      if (fractional) {
+        const amount = lineAmountChecked(product.price, milli, decimals);
+        if ('error' in amount) throw new Error(qtyErrorMessage(amount.error));
+        gross = amount.amount;
+      }
+      const subtotal = gross - discount;
       if (discount < 0 || subtotal < 0) throw new Error('El descuento no es válido.');
-      return { product, id: index + 1, quantity: item.quantity, discount, subtotal };
+      return {
+        product, id: index + 1, discount, subtotal, gross,
+        quantity: fractional ? Math.ceil(milli / QTY_SCALE) : milli / QTY_SCALE,
+        ...(fractional ? { qty_milli: milli } : {}),
+      };
     });
 
-    const subtotal = lines.reduce((sum, line) => sum + line.product.price * line.quantity, 0);
+    const subtotal = lines.reduce((sum, line) => sum + line.gross, 0);
     const discount = lines.reduce((sum, line) => sum + line.discount, 0) + (dto.discount ?? 0);
     const total = subtotal - discount;
     const payments = dto.payments ?? [];
@@ -998,6 +1037,7 @@ export async function openMobileDb(db: SqlDb, peers: () => Advance[] = loadPeers
         sale_id: 0,
         variant_id: line.product.id,
         quantity: line.quantity,
+        ...(line.qty_milli !== undefined ? { qty_milli: line.qty_milli } : {}),
         unit_price: line.product.price,
         unit_cost: 0,
         discount: line.discount,
@@ -1124,16 +1164,20 @@ export async function openMobileDb(db: SqlDb, peers: () => Advance[] = loadPeers
     const barcodes: Record<number, string> = Object.fromEntries(barcodeRows.map(row => [row.id, row.barcode]));
     const variantOf = new Map(barcodeRows.map(row => [row.barcode, row.id]));
     // Devoluciones declaradas no rechazadas: la venta no puede bajar de lo devuelto.
-    const returned = new Map<number, number>();
+    const returnedMilli = new Map<number, number>();
     for (const report of await listReturnsForSales([id])) {
       if (report.validationStatus === 'rejected') continue;
       for (const item of report.items) {
         const variant = item.productId ? variantOf.get(item.productId) : undefined;
-        if (variant !== undefined) returned.set(variant, (returned.get(variant) ?? 0) + item.quantity);
+        if (variant !== undefined) returnedMilli.set(variant, (returnedMilli.get(variant) ?? 0) + (item.quantity_milli ?? item.quantity * QTY_SCALE));
       }
     }
 
-    const { next, delta } = buildEditedSale(sale, input, products, { returned, newCreditId: newIdempotencyKey });
+    const anyMilli = input.items.some(line => line.qty_milli !== undefined);
+    const { next, delta, deltaMilli } = buildEditedSale(sale, input, products, {
+      returnedMilli, newCreditId: newIdempotencyKey,
+      ...(anyMilli ? { allowFractional: caps.fractionalSales, decimals: await pcDecimals() } : {}),
+    });
     if ((next.credit?.amount ?? 0) > (sale.credit?.amount ?? 0) && !caps.fiados) throw new Error(NO_FIADO_NOTICE);
     const before = snapshotOf(sale, barcodes);
     const after = snapshotOf(next, barcodes);
@@ -1155,11 +1199,11 @@ export async function openMobileDb(db: SqlDb, peers: () => Advance[] = loadPeers
     // Primero la edición y luego la venta: si algo falla en medio, repetir la edición no duplica nada
     // (la fila lleva un id nuevo, pero la venta aún tiene la revisión anterior y el cálculo se rehace).
     await db.execute(
-      `INSERT INTO sale_edits (id, sale_id, worker_id, revision, edited_at, reason, note, previous, current, stock_delta, sent_export_id)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+      `INSERT INTO sale_edits (id, sale_id, worker_id, revision, edited_at, reason, note, previous, current, stock_delta, stock_delta_milli, sent_export_id)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
       [editId, id, workerId, revision, editedAt, input.reason, note ?? null, JSON.stringify(before),
         JSON.stringify({ sale: exportBody(next, barcodes), credit: exportCredit(next) }), JSON.stringify(delta),
-        sent ? null : INLINE_EDIT],
+        JSON.stringify(deltaMilli), sent ? null : INLINE_EDIT],
     );
     await db.execute('UPDATE sales SET data = $1 WHERE id = $2', [JSON.stringify(saved), id]);
     return getSale(id);
@@ -1348,6 +1392,7 @@ export async function openMobileDb(db: SqlDb, peers: () => Advance[] = loadPeers
           productId: barcodes.get(item.variant_id) ?? `SIN-CODIGO-${item.variant_id}`,
           name: sale.item_names.find(name => name.item_id === item.id)?.product_name ?? 'Producto',
           quantity: item.quantity,
+          ...(item.qty_milli !== undefined ? { quantity_milli: item.qty_milli } : {}),
         })),
       };
     });
@@ -2060,7 +2105,7 @@ export async function openMobileDb(db: SqlDb, peers: () => Advance[] = loadPeers
     listReturnReports, pendingReturnReports, saveReturnReport, deleteReturnReport, salesByDayStore,
     listSalesForReturn, listReturnsForSales, applyReturnValidations,
     editSale, listSaleEdits, pendingSaleEdits, applySaleEditDecisions,
-    getAgenda, saveAgenda, getCapabilities, wasSaleSent: wasSent, saveCapabilities, listTaskDone, setTaskDone, listDeliveryResults, pendingDeliveryResults, saveDeliveryResult,
+    getAgenda, saveAgenda, getCapabilities, pcDecimals, wasSaleSent: wasSent, saveCapabilities, listTaskDone, setTaskDone, listDeliveryResults, pendingDeliveryResults, saveDeliveryResult,
   };
 }
 

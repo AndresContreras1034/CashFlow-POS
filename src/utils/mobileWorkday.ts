@@ -10,6 +10,7 @@ import { kindOfReason, toExportReport, type ReturnReportRecord } from './returnR
 import { toExportDelivery, type DeliveryResultRecord } from './deliveryResults';
 import { NO_CAPABILITIES, type PcCapabilities } from './pcCapabilities';
 import { safeOptional, safeText } from './exportText';
+import { grossOfItem, hasFractionalItems, hasFractionalWire, netOfItem, wireQuantity } from './fractionalWire';
 import { MAX_CREDIT_PAYMENTS_PER_WORKDAY, toExportCreditPayment, type CreditPaymentRecord } from './credits';
 
 export interface MobileSale {
@@ -90,20 +91,21 @@ const reportTime = (report: WorkerStoreReport): string =>
     ? bogotaIso(report.submitted_at)
     : `${report.report_date}T12:00:00-05:00`;
 
-function toWorkdaySale({ sale, barcodes }: MobileSale, shiftId: string, visitId: string | null): WorkdaySale {
+export function toWorkdaySale({ sale, barcodes }: MobileSale, shiftId: string, visitId: string | null): WorkdaySale {
   const items = sale.items.map(item => ({
     barcode: barcodes[item.variant_id] || `SIN-CODIGO-${item.variant_id}`,
     name: sale.item_names.find(name => name.item_id === item.id)?.product_name ?? 'Producto',
-    quantity: item.quantity,
+    // Entera: `quantity` como siempre. Fraccionaria: `quantity: 0` y `quantity_milli` (ver fractionalWire.ts).
+    ...wireQuantity(item),
     unit_price: item.unit_price,
     discount: item.discount,
     tax: item.tax,
-    subtotal: item.quantity * item.unit_price - item.discount,
+    subtotal: netOfItem(item),
   }));
   // Mismo contrato que el administrador: subtotal bruto (antes de cualquier
   // descuento), descuento = por línea + general, total = subtotal − descuento.
   // El IVA va incluido en el total y lo calcula el administrador.
-  const subtotal = items.reduce((total, item) => total + item.quantity * item.unit_price, 0);
+  const subtotal = sale.items.reduce((total, item) => total + grossOfItem(item), 0);
   const edit = sale.edit;
   return {
     id: `sale-${shiftId}-${sale.id}`,
@@ -210,9 +212,28 @@ export function buildMobileWorkdays(
   }: WorkdayInput,
 ): WorkdayExport[] {
   // Lo que el PC no declara entender no viaja: se queda pendiente en el celular (nada se pierde).
-  const sales = capabilities.fiados ? allSales : allSales.filter(item => !(item.sale.status === 'completed' && (item.sale.credit?.amount ?? 0) > 0));
-  const saleEdits = capabilities.saleEdits ? allEdits : [];
-  const returnReports = capabilities.regret ? allReturns : allReturns.filter(report => kindOfReason(report.reason) !== 'regret' && report.kind !== 'regret');
+  const byCredit = capabilities.fiados ? allSales : allSales.filter(item => !(item.sale.status === 'completed' && (item.sale.credit?.amount ?? 0) > 0));
+  // Venta fraccionada: sin la capacidad `fractionalSales` del PC no viaja (un PC viejo la rechazaría). Se queda pendiente
+  // en el celular, con su stock descontado, hasta que el PC la declare. Con la capacidad en false lo entero no cambia
+  // (ninguna línea entera lleva `qty_milli`).
+  const sales = capabilities.fractionalSales ? byCredit : byCredit.filter(item => !hasFractionalItems(item.sale.items));
+  const heldCredits = new Set<string>();
+  if (sales.length !== byCredit.length) {
+    const kept = new Set(sales);
+    for (const item of byCredit) if (!kept.has(item) && item.sale.credit) heldCredits.add(item.sale.credit.id);
+  }
+  const fractionalEdit = (edit: SaleEditRecord) => hasFractionalWire(edit.current?.sale?.items) || hasFractionalWire(edit.previous?.items);
+  // Una edición fraccionaria retenida frena las posteriores de esa misma venta (las revisiones viajan en orden).
+  const heldEditFrom = new Map<number, number>();
+  if (!capabilities.fractionalSales) {
+    for (const edit of allEdits) {
+      if (fractionalEdit(edit)) heldEditFrom.set(edit.saleId, Math.min(heldEditFrom.get(edit.saleId) ?? Infinity, edit.revision));
+    }
+  }
+  const saleEdits = capabilities.saleEdits ? allEdits.filter(edit => edit.revision < (heldEditFrom.get(edit.saleId) ?? Infinity)) : [];
+  const returnReports = allReturns.filter(report =>
+    (capabilities.regret || (kindOfReason(report.reason) !== 'regret' && report.kind !== 'regret'))
+    && (capabilities.fractionalSales || !hasFractionalWire(report.items)));
   const stamp = bogotaIso(now).slice(0, 19).replace(/\D/g, '');
   // Se agrupa por día en una sola pasada: con ventas atrasadas, filtrar todas
   // las ventas una vez por día volvía lento el cierre.
@@ -233,7 +254,7 @@ export function buildMobileWorkdays(
     if (toCreditSale(item.sale, '', stores)) creditDay.set(item.sale.credit!.id, bogotaDate(item.sale.created_at));
   }
   const paymentsByDate = groupBy(
-    capabilities.fiados ? allPayments : [],
+    capabilities.fiados ? allPayments.filter(payment => !heldCredits.has(payment.creditId)) : [],
     payment => creditDay.get(payment.creditId) ?? bogotaDate(payment.paidAt),
   );
   const dates = [...new Set([

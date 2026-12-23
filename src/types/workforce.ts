@@ -63,7 +63,10 @@ export interface WorkdayVisit {
 export interface WorkdaySaleItem {
   barcode: string;
   name: string;
+  /** Línea fraccionaria: `0` (centinela: un PC viejo rechaza solo esa venta) y la cantidad va en `quantity_milli`. */
   quantity: number;
+  /** Solo líneas fraccionarias: milésimas enteras (1..100 000 000), no múltiplo de 1000. Las enteras no lo llevan. */
+  quantity_milli?: number;
   unit_price: number;
   discount: number;
   tax: number;
@@ -91,7 +94,7 @@ export interface SaleStateSnapshot {
   paid: number;
   /** Parte fiada. */
   credit: number;
-  items: { barcode: string; name: string; quantity: number; unit_price: number; discount: number }[];
+  items: { barcode: string; name: string; quantity: number; quantity_milli?: number; unit_price: number; discount: number }[];
 }
 
 /** Bloque `edit` de una venta editada antes de enviarse (camino 1). */
@@ -229,7 +232,7 @@ export interface ReturnReportExport {
   storeName: string;
   reason: ReturnReason;
   note?: string;
-  items: { productId?: string; name: string; quantity: number }[];
+  items: { productId?: string; name: string; quantity: number; quantity_milli?: number }[];
   /** Aditivos y opcionales (atribución a una venta); ausentes = «Sin venta registrada». */
   kind?: ReturnKind;
   saleLocalId?: number;
