@@ -337,7 +337,7 @@ export const ProductDetail: React.FC = () => {
 
           {variants.length === 0 ? (
             <div className="section-empty">
-              <span style={{ fontSize: 32, opacity: 0.25 }}>📦</span>
+              <span style={{ fontSize: '2rem', opacity: 0.25 }}>📦</span>
               <p>Sin variantes. Agrega la primera.</p>
             </div>
           ) : (

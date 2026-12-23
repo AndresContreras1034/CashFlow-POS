@@ -34,6 +34,7 @@ import {
 import { buildPayablesCsv } from '../../utils/reportExport';
 import { ReportCsvButton } from './ReportCsvButton';
 import './PayablesTab.css';
+import { remScale, CHART_TICK_FONT_SIZE } from '../../utils/remScale';
 
 interface PayablesTabProps {
   filter: ReportFilter;
@@ -370,10 +371,10 @@ export function PayablesTab({
                       type="category"
                       dataKey="label"
                       tickFormatter={label => agingLabel(label as AgingBucket['label'])}
-                      width={174}
+                      width={remScale(174)}
                       tickLine={false}
                       axisLine={false}
-                      tick={{ fill: 'var(--text-secondary)', fontSize: 11 }}
+                      tick={{ fill: 'var(--text-secondary)', fontSize: CHART_TICK_FONT_SIZE }}
                     />
                     <Tooltip
                       formatter={tick => money(typeof tick === 'number' ? tick : Number(tick ?? 0))}
