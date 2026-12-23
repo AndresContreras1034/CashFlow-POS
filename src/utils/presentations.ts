@@ -20,7 +20,7 @@ export interface Presentation {
   is_active: boolean;
   /** «Se compra por esta presentación» (la compra a proveedor la ofrece). */
   for_purchase: boolean;
-  /** «Se vende»: con código para el celular (si falta, el servidor genera PR{id}). */
+  /** «Se vende» por cajas: el servidor le asigna solo un código automático (PR{id}); no se escribe a mano. */
   for_sale: boolean;
   created_by: string | null;
   created_at: string;
@@ -136,12 +136,6 @@ export function computePrice(
   const s = BigInt(step);
   const rounded = ((raw + s / BigInt(2)) / s) * s;
   return rounded <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(rounded) : null;
-}
-
-/** Código sugerido para el celular: el de la variante + unidades. Editable. */
-export function suggestBarcode(variantBarcode: string | null | undefined, units: number): string {
-  const base = (variantBarcode ?? '').trim();
-  return base ? `${base}-X${units}` : '';
 }
 
 /** Fila corta de `list_presentations_for_variants` (una consulta para muchas variantes). */

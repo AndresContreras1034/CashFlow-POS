@@ -237,6 +237,27 @@ async fn audit(
     Ok(())
 }
 
+/// Código automático e incremental: `PR{id}` (el id de la presentación nunca se repite).
+/// Si ese texto ya lo usa un producto, una variante u otra presentación (escrito a
+/// mano), se prueba `PR{id}-2`, `-3`… sin molestar al usuario.
+async fn automatic_code(conn: &mut PgConnection, id: i32) -> Result<String, AppError> {
+    for attempt in 1..=50 {
+        let code = if attempt == 1 {
+            format!("PR{id}")
+        } else {
+            format!("PR{id}-{attempt}")
+        };
+        if !repo::barcode_taken_by_variant(&mut *conn, &code).await?
+            && !repo::barcode_taken_by_presentation(&mut *conn, &code).await?
+        {
+            return Ok(code);
+        }
+    }
+    Err(AppError::validation(
+        "No se pudo asignar un código automático a la presentación",
+    ))
+}
+
 pub async fn save(pool: &PgPool, input: PresentationInput) -> Result<Presentation, AppError> {
     let actor = declared_actor(&input.performed_by);
     let mut tx = pool.begin().await?;
@@ -280,6 +301,16 @@ pub async fn save(pool: &PgPool, input: PresentationInput) -> Result<Presentatio
                      cambiar sus unidades ni su tipo. Crea una presentación nueva y desactiva esta",
                 ));
             }
+            // Un código ya publicado (enviado a un celular o vendido) no cambia: un APK
+            // con el inventario viejo seguiría vendiendo con el código anterior.
+            if let (Some(old), Some(new)) = (&current.barcode, &barcode) {
+                if old != new && repo::is_in_use(&mut tx, id).await? {
+                    return Err(AppError::validation(
+                        "El código de esta presentación ya se usó en ventas o en un celular: \
+                         no se puede cambiar. Crea una presentación nueva y desactiva esta",
+                    ));
+                }
+            }
             // Un código que ya existe no se pierde por no reescribirlo.
             if barcode.is_none() {
                 barcode = current.barcode.clone();
@@ -299,13 +330,7 @@ pub async fn save(pool: &PgPool, input: PresentationInput) -> Result<Presentatio
         }
     };
     let saved = if input.for_sale && saved.barcode.is_none() {
-        let code = format!("PR{}", saved.id);
-        if repo::barcode_taken_by_variant(&mut tx, &code).await? {
-            return Err(AppError::validation(
-                "El código automático de la presentación ya lo usa un producto: \
-                 escribe un código propio",
-            ));
-        }
+        let code = automatic_code(&mut tx, saved.id).await?;
         repo::enable_sale_with_code(&mut tx, saved.id, &code)
             .await
             .map_err(db_conflict)?

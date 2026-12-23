@@ -5,7 +5,7 @@ import {
 } from '../../services/presentations.service';
 import {
   KIND_LABELS, RULE_LABELS, describeStock, fractionUnits, hasDuplicateUnits, parsePackUnits,
-  percentToBps, presentationChip, suggestBarcode,
+  percentToBps, presentationChip,
   type Presentation, type PresentationInput, type PresentationKind, type PresentationPreview,
   type PriceRule,
 } from '../../utils/presentations';
@@ -241,7 +241,7 @@ export const VariantPresentations: React.FC<Props> = ({ variant, onChanged }) =>
                 <span className="var-pres-chip">{presentationChip(p)}</span>
                 {!p.is_active && <span className="var-pres-tag">inactiva</span>}
                 <span className="var-pres-price tabular">{formatMoney(p.price)}</span>
-                <span className="var-pres-code">{p.barcode ? `código ${p.barcode}` : 'solo PC'}</span>
+                <span className="var-pres-code">{p.barcode ? `código ${p.barcode}` : 'no se vende'}</span>
               </div>
               <div className="var-pres-checks">
                 <label className="var-pres-check">
@@ -299,13 +299,10 @@ export const VariantPresentations: React.FC<Props> = ({ variant, onChanged }) =>
               Se vende
             </label>
           </div>
-          {form.forSale && !form.barcode.trim() && (
-            <span className="form-hint">Sin código manual se genera uno automático (PR + número) al guardar.</span>
-          )}
 
           <button type="button" className="var-pres-link" aria-expanded={advanced}
             onClick={() => setAdvanced(a => !a)}>
-            {advanced ? 'Ocultar avanzado' : 'Avanzado (precio, código, tipo)'}
+            {advanced ? 'Ocultar avanzado' : 'Avanzado (precio, tipo)'}
           </button>
 
           {advanced && (
@@ -317,12 +314,6 @@ export const VariantPresentations: React.FC<Props> = ({ variant, onChanged }) =>
                     onChange={e => setKind(e.target.value as PresentationKind)}>
                     {Object.entries(KIND_LABELS).map(([k, label]) => <option key={k} value={k}>{label}</option>)}
                   </select>
-                </div>
-                <div className="form-field">
-                  <label className="form-label" htmlFor={`vp-code-${variant.id}`}>Código para el celular</label>
-                  <input id={`vp-code-${variant.id}`} className="form-input" value={form.barcode}
-                    placeholder={suggestBarcode(variant.barcode, unitsNumber ?? 0) || 'Automático'}
-                    onChange={e => setForm({ ...form, barcode: e.target.value })} />
                 </div>
               </div>
               <div className="form-row">
