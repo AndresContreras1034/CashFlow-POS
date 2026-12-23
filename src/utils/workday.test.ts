@@ -130,7 +130,7 @@ describe('validateWorkday: cobro (pagado + fiado = total, pago sin método)', ()
     expect(validateWorkday(structuredClone(workday)).errors).toEqual([]);
   });
 
-  it('tolerates payments without a method and counts them as cash', () => {
+  it('tolerates payments without a method and counts them apart from cash', () => {
     const { workday, sale } = first();
     sale.payments = [{ amount: sale.total } as never];
     const result = validateWorkday(workday);
@@ -139,7 +139,26 @@ describe('validateWorkday: cobro (pagado + fiado = total, pago sin método)', ()
     withNull.sales.find(item => item.id === sale.id)!.payments = [{ method: null, amount: sale.total }];
     expect(validateWorkday(withNull).errors).toEqual([]);
     const stats = computeWorkdayStats(result.workday!);
-    expect(stats.byMethod.cash).toBeGreaterThanOrEqual(sale.total);
+    // Sin método: va a «Pagado (sin método)», NO al efectivo esperado.
+    expect(stats.undeclared).toBeGreaterThanOrEqual(sale.total);
+  });
+
+  it('keeps declared and undeclared payments apart in the day stats and the consolidated stats', () => {
+    const { workday, sale } = first();
+    const other = workday.sales.find(item => item.status === 'completed' && item.id !== sale.id)!;
+    sale.payments = [{ method: 'cash', amount: sale.total, declared: false }];
+    other.payments = [{ method: 'cash', amount: other.total }];
+    const stats = computeWorkdayStats(workday);
+    expect(stats.undeclared).toBeGreaterThanOrEqual(sale.total);
+    expect(stats.byMethod.cash).toBeGreaterThanOrEqual(other.total);
+    // Nada se pierde ni se duplica: efectivo + tarjeta + transferencia + sin método = lo pagado.
+    const collected = stats.byMethod.cash + stats.byMethod.card + stats.byMethod.transfer + stats.undeclared;
+    const paidInFile = workday.sales
+      .filter(item => item.status === 'completed')
+      .flatMap(item => item.payments)
+      .reduce((sum, payment) => sum + payment.amount, 0);
+    expect(collected).toBe(paidInFile);
+    expect(consolidate([workday]).undeclared).toBe(stats.undeclared);
   });
 
   it('still rejects an unknown payment method', () => {

@@ -386,6 +386,10 @@ export interface SaleDetail extends Sale {
   items: SaleItem[];
   payments: SalePayment[];
   item_names: SaleItemName[];
+  /** Fiado activo de la venta (centésimas). 0/ausente = sin fiado. */
+  credit_total?: number;
+  /** Ids de `payments` cobrados sin método declarado: se rotulan «Pagado (sin método)». */
+  undeclared_payment_ids?: number[];
 }
 
 export interface SaleItemName {

@@ -1,12 +1,7 @@
 import type { PaymentMethodStat } from '../../types/reports';
 import { formatMoney } from '../../utils/format';
 import { formatBps } from '../../utils/reportFormat';
-
-const METHOD_LABELS: Record<PaymentMethodStat['method'], string> = {
-  cash: 'Efectivo',
-  card: 'Tarjeta',
-  transfer: 'Transferencia',
-};
+import { paymentMethodKey, paymentMethodLabel } from '../../utils/salePayments';
 
 interface PaymentMethodChartProps {
   data: PaymentMethodStat[];
@@ -25,16 +20,21 @@ export function PaymentMethodChart({
 
   return (
     <div className="reports-payment-list">
-      {data.map(item => (
-        <div className="reports-payment-row" key={item.method}>
+      {data.map(item => {
+        const label = paymentMethodLabel(item.method, item.unspecified);
+        return (
+        <div
+          className={`reports-payment-row${item.unspecified ? ' reports-payment-row--unspecified' : ''}`}
+          key={paymentMethodKey(item.method, item.unspecified)}
+        >
           <div className="reports-payment-heading">
-            <span>{METHOD_LABELS[item.method]}</span>
+            <span>{label}</span>
             <span>{formatBps(item.share_bps)}</span>
           </div>
           <div
             className="reports-payment-track"
             role="img"
-            aria-label={`${METHOD_LABELS[item.method]}: ${formatBps(item.share_bps)}`}
+            aria-label={`${label}: ${formatBps(item.share_bps)}`}
           >
             <span style={{ width: `${Math.min(100, Math.max(0, item.share_bps / 100))}%` }} />
           </div>
@@ -43,7 +43,8 @@ export function PaymentMethodChart({
             <span>{item.tickets} tickets</span>
           </div>
         </div>
-      ))}
+        );
+      })}
     </div>
   );
 }
