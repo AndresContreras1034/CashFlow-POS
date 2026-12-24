@@ -206,6 +206,22 @@ pub async fn list_pre_rotatable(pool: &PgPool) -> Result<Vec<BackupRecord>, sqlx
     .await
 }
 
+/// Ids de backups cuya restauración de prueba salió bien alguna vez.
+pub async fn verified_ids(pool: &PgPool) -> Result<std::collections::HashSet<i32>, sqlx::Error> {
+    let ids: Vec<i32> = sqlx::query_scalar("SELECT id FROM backup_history WHERE verified_at IS NOT NULL")
+        .fetch_all(pool)
+        .await?;
+    Ok(ids.into_iter().collect())
+}
+
+pub async fn mark_verified(pool: &PgPool, id: i32) -> Result<(), sqlx::Error> {
+    sqlx::query("UPDATE backup_history SET verified_at = NOW() WHERE id = $1")
+        .bind(id)
+        .execute(pool)
+        .await
+        .map(|_| ())
+}
+
 pub async fn mark_file_deleted(pool: &PgPool, id: i32) -> Result<(), sqlx::Error> {
     sqlx::query(
         "UPDATE backup_history SET file_deleted_at = NOW()
