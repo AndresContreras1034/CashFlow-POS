@@ -1,0 +1,26 @@
+{
+  "version": 1, "workerId": "w1", "role": "deliverer", "updatedAt": "2026-12-23T08:00:00-05:00",
+  "capabilities": {"fiados":1,"saleEdits":1,"returnAttribution":1,"regret":1,"relayAutoLink":1,"deliveryDetail":1},
+  "weeks": {
+    "4": [
+      { "id": "5b8f3a1e-6c1d-5d7a-9a3e-0c1f2b3a4d5e", "kind": "delivery", "storeId": "112", "storeName": "Tienda La Esperanza",
+        "saleId": "4821", "saleRef": "F-000312", "amountDue": 18500000, "position": 3,
+        "phone": "300 000 0001", "address": "Calle 1 # 2-01, Centro, Zona Demo", "latitude": 4.60971, "longitude": -74.08175,
+        "items": [
+          { "lineId": "9911", "productId": "47", "name": "Arroz 500 g (caja x24)", "quantity": 3 },
+          { "lineId": "9912", "productId": "52", "name": "Aceite 1 L", "quantity": 2, "quantityMilli": 2500 }
+        ] },
+      { "id": "7c9a4b2f-7d2e-5e8b-8b4f-1d2a3c4b5e6f", "kind": "delivery", "storeId": "113", "storeName": "Tienda El Rincón",
+        "saleId": "4822", "saleRef": "F-000313", "amountDue": 4000000, "position": 4,
+        "address": "Carrera 5 # 6-07, Zona Demo",
+        "items": [ { "lineId": "9920", "productId": "47", "name": "Arroz 500 g (caja x24)", "quantity": 1 } ] },
+      { "id": "8d0b5c3a-8e3f-5f9c-9c50-2e3b4d5c6f70", "kind": "delivery", "storeId": "114", "storeName": "Tienda Sin Detalle",
+        "saleId": "4823", "saleRef": "F-000314", "amountDue": 1000000, "position": 5 }
+    ],
+    "5": [
+      { "id": "9e1c6d4b-9f40-5a0d-8d61-3f4c5e6d7081", "kind": "delivery", "storeName": "Tienda Mañana", "saleId": "4830", "amountDue": 500000,
+        "position": 1, "itemsTruncated": true, "phone": "+573000000002",
+        "items": [ { "lineId": "9930", "name": "Panela", "quantity": 10 } ] }
+    ]
+  }
+}

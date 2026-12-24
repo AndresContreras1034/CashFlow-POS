@@ -1,0 +1,9 @@
+{
+  "version": 1, "workerId": "w1", "role": "deliverer", "updatedAt": "2026-12-20T08:00:00-05:00",
+  "weeks": {
+    "4": [
+      { "id": "5b8f3a1e-6c1d-5d7a-9a3e-0c1f2b3a4d5e", "kind": "delivery", "storeId": "112", "storeName": "Tienda La Esperanza",
+        "saleId": "4821", "saleRef": "F-000312", "amountDue": 18500000, "position": 3 }
+    ]
+  }
+}
