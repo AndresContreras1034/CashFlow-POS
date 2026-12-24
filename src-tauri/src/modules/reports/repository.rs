@@ -273,32 +273,32 @@ struct HeatmapRow {
 }
 
 #[derive(sqlx::FromRow)]
-struct ProductRankingRow {
-    product_id: i32,
-    variant_id: i32,
-    product_name: String,
-    attributes: serde_json::Value,
-    units: i64,
-    units_milli: i64,
-    gross_revenue: i64,
-    revenue: i64,
-    profit: i64,
-    costed_revenue: i64,
-    uncosted_units: i64,
-    total_sales: i64,
+pub(super) struct ProductRankingRow {
+    pub(super) product_id: i32,
+    pub(super) variant_id: i32,
+    pub(super) product_name: String,
+    pub(super) attributes: serde_json::Value,
+    pub(super) units: i64,
+    pub(super) units_milli: i64,
+    pub(super) gross_revenue: i64,
+    pub(super) revenue: i64,
+    pub(super) profit: i64,
+    pub(super) costed_revenue: i64,
+    pub(super) uncosted_units: i64,
+    pub(super) total_sales: i64,
 }
 
 #[derive(sqlx::FromRow)]
-struct CategoryRankingRow {
-    category_id: i32,
-    category_name: String,
-    units: i64,
-    gross_revenue: i64,
-    revenue: i64,
-    profit: i64,
-    costed_revenue: i64,
-    uncosted_units: i64,
-    total_sales: i64,
+pub(super) struct CategoryRankingRow {
+    pub(super) category_id: i32,
+    pub(super) category_name: String,
+    pub(super) units: i64,
+    pub(super) gross_revenue: i64,
+    pub(super) revenue: i64,
+    pub(super) profit: i64,
+    pub(super) costed_revenue: i64,
+    pub(super) uncosted_units: i64,
+    pub(super) total_sales: i64,
 }
 
 #[derive(sqlx::FromRow)]
@@ -668,6 +668,55 @@ pub async fn fetch_top_products(
     limit: i64,
     rank_by: RankBy,
 ) -> Result<Vec<TopProduct>, sqlx::Error> {
+    if super::summary::should_use_summary(range) {
+        let rows = super::summary::product_rows(pool, range, timezone, category_id, limit, rank_by).await?;
+        return Ok(rows.into_iter().map(top_product_from_row).collect());
+    }
+    fetch_top_products_direct(pool, range, timezone, category_id, limit, rank_by).await
+}
+
+pub(super) fn top_product_from_row(row: ProductRankingRow) -> TopProduct {
+    TopProduct {
+        product_id: row.product_id,
+        variant_id: row.variant_id,
+        product_name: row.product_name,
+        attributes: row.attributes,
+        units: row.units,
+        units_milli: row.units_milli,
+        gross_revenue: row.gross_revenue,
+        revenue: row.revenue,
+        profit: row.profit,
+        margin_bps: (row.costed_revenue != 0)
+            .then(|| super::range::margin_bps(row.profit, row.costed_revenue)),
+        uncosted_units: row.uncosted_units,
+        share_bps: super::range::share_bps(row.gross_revenue, row.total_sales),
+    }
+}
+
+pub(super) fn category_from_row(row: CategoryRankingRow) -> CategorySales {
+    CategorySales {
+        category_id: row.category_id,
+        category_name: row.category_name,
+        units: row.units,
+        gross_revenue: row.gross_revenue,
+        revenue: row.revenue,
+        profit: row.profit,
+        margin_bps: (row.costed_revenue != 0)
+            .then(|| super::range::margin_bps(row.profit, row.costed_revenue)),
+        uncosted_units: row.uncosted_units,
+        share_bps: super::range::share_bps(row.gross_revenue, row.total_sales),
+    }
+}
+
+/// Cálculo directo sobre `sales`/`sale_items` (la fuente de verdad).
+pub async fn fetch_top_products_direct(
+    pool: &PgPool,
+    range: &DateRange,
+    timezone: &str,
+    category_id: Option<i32>,
+    limit: i64,
+    rank_by: RankBy,
+) -> Result<Vec<TopProduct>, sqlx::Error> {
     let (costed_sales_ctes, total_sales_source) = if category_id.is_some() {
         (CATEGORY_COSTED_SALES_CTES, "period_sales")
     } else {
@@ -737,27 +786,23 @@ pub async fn fetch_top_products(
         .fetch_all(pool)
         .await?;
 
-    Ok(rows
-        .into_iter()
-        .map(|row| TopProduct {
-            product_id: row.product_id,
-            variant_id: row.variant_id,
-            product_name: row.product_name,
-            attributes: row.attributes,
-            units: row.units,
-            units_milli: row.units_milli,
-            gross_revenue: row.gross_revenue,
-            revenue: row.revenue,
-            profit: row.profit,
-            margin_bps: (row.costed_revenue != 0)
-                .then(|| super::range::margin_bps(row.profit, row.costed_revenue)),
-            uncosted_units: row.uncosted_units,
-            share_bps: super::range::share_bps(row.gross_revenue, row.total_sales),
-        })
-        .collect())
+    Ok(rows.into_iter().map(top_product_from_row).collect())
 }
 
 pub async fn fetch_sales_by_category(
+    pool: &PgPool,
+    range: &DateRange,
+    timezone: &str,
+) -> Result<Vec<CategorySales>, sqlx::Error> {
+    if super::summary::should_use_summary(range) {
+        let rows = super::summary::category_rows(pool, range, timezone).await?;
+        return Ok(rows.into_iter().map(category_from_row).collect());
+    }
+    fetch_sales_by_category_direct(pool, range, timezone).await
+}
+
+/// Cálculo directo sobre `sales`/`sale_items` (la fuente de verdad).
+pub async fn fetch_sales_by_category_direct(
     pool: &PgPool,
     range: &DateRange,
     timezone: &str,
@@ -807,21 +852,55 @@ pub async fn fetch_sales_by_category(
         .fetch_all(pool)
         .await?;
 
-    Ok(rows
-        .into_iter()
-        .map(|row| CategorySales {
-            category_id: row.category_id,
-            category_name: row.category_name,
-            units: row.units,
-            gross_revenue: row.gross_revenue,
-            revenue: row.revenue,
-            profit: row.profit,
-            margin_bps: (row.costed_revenue != 0)
-                .then(|| super::range::margin_bps(row.profit, row.costed_revenue)),
-            uncosted_units: row.uncosted_units,
-            share_bps: super::range::share_bps(row.gross_revenue, row.total_sales),
-        })
-        .collect())
+    Ok(rows.into_iter().map(category_from_row).collect())
+}
+
+/// Totales por variante de UN rango (se usa por día para llenar `sales_daily_variant`).
+/// `profit` va SIN redondear (NUMERIC): el redondeo se hace una sola vez, sobre la suma total.
+#[derive(sqlx::FromRow)]
+pub(super) struct VariantDayRow {
+    pub(super) variant_id: i32,
+    pub(super) units_milli: i64,
+    pub(super) gross_revenue: i64,
+    pub(super) revenue: i64,
+    pub(super) profit: String,
+    pub(super) costed_revenue: i64,
+    pub(super) uncosted_milli: i64,
+}
+
+pub(super) async fn fetch_variant_totals(
+    conn: &mut sqlx::PgConnection,
+    range: &DateRange,
+    timezone: &str,
+) -> Result<Vec<VariantDayRow>, sqlx::Error> {
+    let query = format!(
+        r#"{COSTED_SALES_CTES}
+           {ALLOCATED_ITEMS_CTES}
+           SELECT
+               a.variant_id,
+               COALESCE(SUM(a.quantity_milli), 0)::BIGINT AS units_milli,
+               COALESCE(SUM(a.gross_alloc), 0)::BIGINT AS gross_revenue,
+               COALESCE(SUM(a.gross_alloc - a.tax_alloc), 0)::BIGINT AS revenue,
+               COALESCE(SUM(
+                   CASE WHEN a.fully_costed
+                       THEN a.gross_alloc - a.tax_alloc
+                            - COALESCE(a.unit_cost::NUMERIC * a.quantity_milli / 1000, 0)
+                       ELSE 0
+                   END
+               ), 0)::TEXT AS profit,
+               COALESCE(SUM(a.gross_alloc - a.tax_alloc)
+                   FILTER (WHERE a.fully_costed), 0)::BIGINT AS costed_revenue,
+               COALESCE(SUM(a.quantity_milli)
+                   FILTER (WHERE NOT a.fully_costed), 0)::BIGINT AS uncosted_milli
+           FROM allocated_items a
+           GROUP BY a.variant_id"#
+    );
+    sqlx::query_as::<_, VariantDayRow>(&query)
+        .bind(range.from)
+        .bind(range.to)
+        .bind(timezone)
+        .fetch_all(&mut *conn)
+        .await
 }
 
 pub async fn fetch_stale_products(
