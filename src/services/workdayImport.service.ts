@@ -63,6 +63,8 @@ export interface PriceWarning {
   source_sale_id: string;
   source_invoice: string;
   barcode: string;
+  /** Nombre del producto; los archivos viejos no lo traen. */
+  product_name?: string | null;
   quantity: number;
   /** `null` si el producto no estaba en la lista de referencia. */
   expected_price: number | null;

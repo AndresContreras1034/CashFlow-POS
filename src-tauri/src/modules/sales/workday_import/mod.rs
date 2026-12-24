@@ -105,6 +105,9 @@ pub struct PriceWarning {
     pub source_sale_id: String,
     pub source_invoice: String,
     pub barcode: String,
+    /// Nombre del producto o de la presentación (para que el aviso no muestre solo un código de barras).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub product_name: Option<String>,
     pub quantity: i32,
     /// Línea fraccionaria: la cantidad exacta en milésimas (`quantity` es su techo).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -962,10 +965,12 @@ async fn prepare_sale<'a>(
         }
         let expected_price = price_reference.expected(&item.barcode, &target);
         if expected_price != Some(item.unit_price) {
+            let product_name = item_label(tx, &target).await.ok();
             price_warnings.push(PriceWarning {
                 source_sale_id: sale.id.clone(),
                 source_invoice: sale.invoice.clone(),
                 barcode: item.barcode.clone(),
+                product_name,
                 quantity: units,
                 quantity_milli: (!whole).then_some(qty_milli),
                 expected_price,
