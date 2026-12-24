@@ -1,0 +1,82 @@
+{
+  "deliveryResults": [
+    {
+      "at": "2026-12-22T15:02:11Z",
+      "collected": 12000,
+      "id": "0d7c1f2e-0000-4000-8000-00000000abcd",
+      "items": [
+        {
+          "delivered": 2,
+          "lineId": "1"
+        },
+        {
+          "delivered": 0,
+          "deliveredMilli": 1500,
+          "lineId": "2"
+        }
+      ],
+      "note": "Faltó: 1 Arroz (caja x24); 1 Aceite (1 L)",
+      "partial": true,
+      "saleId": "1",
+      "status": "delivered"
+    },
+    {
+      "at": "2026-12-22T15:02:11Z",
+      "id": "0d7c1f2e-0000-4000-8000-00000000abc1",
+      "items": [
+        {
+          "delivered": 4,
+          "lineId": "1"
+        }
+      ],
+      "partial": true,
+      "saleId": "1",
+      "status": "delivered"
+    },
+    {
+      "at": "2026-12-22T15:02:11Z",
+      "id": "0d7c1f2e-0000-4000-8000-00000000abc2",
+      "items": [
+        {
+          "delivered": 0,
+          "lineId": "999999"
+        }
+      ],
+      "partial": true,
+      "saleId": "1",
+      "status": "delivered"
+    },
+    {
+      "at": "2026-12-22T15:02:11Z",
+      "id": "0d7c1f2e-0000-4000-8000-00000000abc3",
+      "items": [
+        {
+          "delivered": 3,
+          "lineId": "1"
+        },
+        {
+          "delivered": 3,
+          "deliveredMilli": 2500,
+          "lineId": "2"
+        }
+      ],
+      "partial": true,
+      "saleId": "1",
+      "status": "delivered"
+    },
+    {
+      "at": "2026-12-22T15:02:11Z",
+      "id": "0d7c1f2e-0000-4000-8000-00000000abc4",
+      "items": [
+        {
+          "delivered": 1,
+          "lineId": "1"
+        }
+      ],
+      "partial": true,
+      "reason": "closed",
+      "saleId": "1",
+      "status": "not_delivered"
+    }
+  ]
+}
