@@ -14,6 +14,7 @@
  * `customers` y `visits` usan los mismos nombres de columna que la base del
  * administrador, para que la información viaje sin traducciones.
  */
+import { netPerLine } from '../utils/returnNet';
 import { loadPeers, peerSoldMilli, type Advance, type AdvanceSale } from '../utils/advances';
 import { QTY_MAX_MILLI, QTY_SCALE, lineAmountChecked } from '../utils/quantity';
 import { PC_NO_FRACTIONS, qtyErrorMessage } from '../utils/qtyMessages';
@@ -1452,18 +1453,21 @@ export async function openMobileDb(db: SqlDb, peers: () => Advance[] = loadPeers
       .map(row => row.barcode));
     return rows.map(row => {
       const sale = toSale(row);
+      // Neto por línea como lo reparte el PC (descuento global proporcional): base del valor estimado de la devolución.
+      const nets = netPerLine(sale, sale.items);
       return {
         saleLocalId: row.id,
         createdAt: sale.created_at,
         total: sale.total,
-        lines: sale.items.map(item => {
+        lines: sale.items.map((item, index) => {
           const productId = barcodes.get(item.variant_id) ?? `SIN-CODIGO-${item.variant_id}`;
           return {
             productId,
             name: sale.item_names.find(name => name.item_id === item.id)?.product_name ?? 'Producto',
             quantity: item.quantity,
             ...(item.qty_milli !== undefined ? { quantity_milli: item.qty_milli } : {}),
-            unitPrice: item.unit_price,
+            // Sin neto coherente (venta que no cuadra) no se da precio: la pantalla no muestra un valor inventado.
+            ...(nets ? { unitPrice: item.unit_price, netValue: nets[index] } : {}),
             ...(item.qty_milli !== undefined || cajas.has(productId) ? { fractional: true as const } : {}),
           };
         }),
