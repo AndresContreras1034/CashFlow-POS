@@ -32,6 +32,21 @@ const MAX_STOCK_MOVEMENT_MILLI: i64 = MAX_STOCK_MOVEMENT_QUANTITY as i64 * QTY_S
 /// Tope de existencias que admite la columna entera heredada (`stock INT`), en milésimas.
 const MAX_STOCK_MILLI: i64 = i32::MAX as i64 * QTY_SCALE;
 
+/// Tope de un precio o costo unitario (centésimas): 10.000 millones. Con la cantidad máxima de una venta
+/// (1.000.000) el renglón sigue cabiendo en un `BIGINT` y las sumas de reportes no desbordan.
+pub const MAX_UNIT_MONEY: i64 = 1_000_000_000_000;
+const _: () = assert!(MAX_UNIT_MONEY as i128 * 1_000_000 < i64::MAX as i128);
+
+fn check_unit_money(value: i64, label: &str) -> Result<(), AppError> {
+    if value < 0 {
+        return Err(AppError::validation(&format!("{label} no puede ser negativo")));
+    }
+    if value > MAX_UNIT_MONEY {
+        return Err(AppError::validation(&format!("{label} excede el máximo permitido")));
+    }
+    Ok(())
+}
+
 /// Una variante que no es «Caja» solo admite cantidades enteras.
 fn ensure_quantity_allowed(variant: &ProductVariant, quantity_milli: i64) -> Result<(), AppError> {
     if !variant.fractional && quantity_milli % QTY_SCALE != 0 {
@@ -260,9 +275,7 @@ pub async fn create_variant(
     pool: &PgPool,
     dto: CreateVariantDto,
 ) -> Result<ProductVariant, AppError> {
-    if dto.price < 0 {
-        return Err(AppError::validation("El precio no puede ser negativo"));
-    }
+    check_unit_money(dto.price, "El precio")?;
     if dto.stock.unwrap_or(0) < 0 || dto.stock_milli.unwrap_or(0) < 0 {
         return Err(AppError::validation(
             "El stock inicial no puede ser negativo",
@@ -276,9 +289,7 @@ pub async fn create_variant(
             "Esta variante no es «Caja»: el stock inicial debe ser un número entero",
         ));
     }
-    if dto.cost.unwrap_or(0) < 0 {
-        return Err(AppError::validation("El costo no puede ser negativo"));
-    }
+    check_unit_money(dto.cost.unwrap_or(0), "El costo")?;
 
     let step = money_step(pool).await?;
     validate_money_step(dto.price, step, "El precio")?;
@@ -316,15 +327,11 @@ pub async fn update_variant(
 ) -> Result<ProductVariant, AppError> {
     let step = money_step(pool).await?;
     if let Some(price) = dto.price {
-        if price < 0 {
-            return Err(AppError::validation("El precio no puede ser negativo"));
-        }
+        check_unit_money(price, "El precio")?;
         validate_money_step(price, step, "El precio")?;
     }
     if let Some(cost) = dto.cost {
-        if cost < 0 {
-            return Err(AppError::validation("El costo no puede ser negativo"));
-        }
+        check_unit_money(cost, "El costo")?;
         validate_money_step(cost, step, "El costo")?;
     }
 

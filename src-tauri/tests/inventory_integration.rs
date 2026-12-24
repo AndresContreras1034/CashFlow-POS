@@ -846,3 +846,24 @@ async fn f4_compras_y_entradas_enteras_siguen_igual_en_una_caja(pool: PgPool) {
     .unwrap();
     assert_eq!((after.stock_milli, after.stock), (2_500, 2));
 }
+
+/// Seguridad (auditoría): un precio o costo absurdo se rechaza al crear y al editar; el tope exacto sí se acepta.
+#[sqlx::test(migrations = "./migrations")]
+async fn seg_precio_y_costo_tienen_tope(pool: PgPool) {
+    let product_id = seed_product(&pool).await;
+    let max = service::MAX_UNIT_MONEY;
+    for (price, cost) in [(max + 100, None), (4_500_000, Some(max + 100)), (i64::MAX, None)] {
+        let message = service::create_variant(&pool, create_dto(product_id, price, cost))
+            .await
+            .expect_err("fuera de tope")
+            .to_string();
+        assert!(message.contains("máximo"), "{message}");
+    }
+    let ok = service::create_variant(&pool, create_dto(product_id, max, Some(max))).await.expect("el tope exacto es válido");
+    for update in [update_dto(Some(max + 100), None), update_dto(None, Some(max + 100))] {
+        let message = service::update_variant(&pool, ok.id, update).await.expect_err("fuera de tope").to_string();
+        assert!(message.contains("máximo"), "{message}");
+    }
+    let negative = service::create_variant(&pool, create_dto(product_id, -100, None)).await.expect_err("negativo").to_string();
+    assert!(negative.contains("negativo"), "{negative}");
+}
