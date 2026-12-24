@@ -2,6 +2,7 @@
   "capabilities": {
     "fiados": 1,
     "regret": 1,
+    "relayAutoLink": 1,
     "returnAttribution": 1,
     "saleEdits": 1
   },
@@ -69,7 +70,7 @@
     {
       "at": "2026-12-23T08:35:24Z",
       "editId": "00000000-0000-4000-8000-000000000008",
-      "note": "Rechazada por andres: No la acordamos",
+      "note": "Rechazada por el administrador: No la acordamos",
       "revision": 1,
       "saleLocalId": 8,
       "status": "rejected"
