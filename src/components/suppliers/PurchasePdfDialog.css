@@ -7,19 +7,19 @@
 .purchase-pdf-editor-dialog > p {
   margin: 0;
   color: var(--text-secondary);
-  font-size: 13px;
+  font-size: 0.8125rem;
   line-height: 1.45;
 }
 
 .purchase-pdf-editor-label {
   color: var(--text-primary);
-  font-size: 12px;
+  font-size: 0.75rem;
   font-weight: 650;
 }
 
 .purchase-pdf-workspace {
   display: grid;
-  grid-template-columns: minmax(260px, 0.8fr) minmax(0, 1.2fr);
+  grid-template-columns: minmax(16.25rem, 0.8fr) minmax(0, 1.2fr);
   gap: 16px;
   min-height: min(62vh, 650px);
 }
@@ -36,7 +36,7 @@
   flex: 1;
   min-height: 280px;
   padding: 12px;
-  font-size: 13px;
+  font-size: 0.8125rem;
   line-height: 1.55;
   white-space: pre-wrap;
 }
@@ -57,12 +57,12 @@
   padding: 10px 12px;
   border-bottom: 1px solid var(--border);
   color: var(--text-primary);
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 
 .purchase-pdf-preview-heading span {
   color: var(--text-muted);
-  font-size: 11px;
+  font-size: 0.6875rem;
 }
 
 .purchase-pdf-preview {
@@ -76,7 +76,7 @@
 .purchase-pdf-error {
   margin: 0;
   color: var(--danger);
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 
 .purchase-pdf-actions {

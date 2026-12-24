@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { TRAINING_MODULES } from './content';
 import { Icon } from './icons';
@@ -43,7 +44,8 @@ export function TrainingWelcome() {
     navigate('/training');
   };
 
-  return (
+  // Portal bajo <body>: fuera del contenedor con container-type del celular.
+  const dialog = (
     <div className="training-welcome" role="dialog" aria-modal="true" aria-labelledby="training-welcome-title">
       <div className="training-welcome__panel">
         <span className="training-welcome__icon"><Icon name="cap" size={40} /></span>
@@ -70,6 +72,8 @@ export function TrainingWelcome() {
       </div>
     </div>
   );
+  // Sin `document` (render en servidor/pruebas de texto) no hay <body> al que llevarlo.
+  return typeof document === 'undefined' ? dialog : createPortal(dialog, document.body);
 }
 
 export default TrainingWelcome;

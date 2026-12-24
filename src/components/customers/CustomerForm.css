@@ -7,18 +7,18 @@
 .customer-wide { grid-column: 1 / -1; }
 .customer-field { display: flex; flex-direction: column; gap: 6px; }
 .customer-field label {
-  font-size: 13px;
+  font-size: 0.8125rem;
   font-weight: 600;
   color: var(--text-secondary);
 }
-.customer-field-error { font-size: 12px; color: var(--danger); }
+.customer-field-error { font-size: 0.75rem; color: var(--danger); }
 .customer-form-error {
   padding: 10px 14px;
   background: var(--danger-dim);
   border: 1px solid var(--danger);
   border-radius: var(--radius-sm);
   color: var(--danger);
-  font-size: 13px;
+  font-size: 0.8125rem;
 }
 .customer-form-actions { display: flex; justify-content: flex-end; gap: 8px; }
 .customer-form input[aria-invalid='true'],

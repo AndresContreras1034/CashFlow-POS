@@ -24,13 +24,13 @@
 .debts-card--danger .debts-card-value { color: var(--danger); }
 .debts-card--warning .debts-card-value { color: var(--warning); }
 
-.debts-card-label { font-size: 12px; color: var(--text-muted); }
-.debts-card-value { font-size: 22px; font-weight: 700; }
-.debts-card-sub { font-size: 12px; color: var(--text-muted); min-height: 18px; }
+.debts-card-label { font-size: 0.75rem; color: var(--text-muted); }
+.debts-card-value { font-size: 1.375rem; font-weight: 700; }
+.debts-card-sub { font-size: 0.75rem; color: var(--text-muted); min-height: 18px; }
 
 .debts-summary-error {
   grid-column: 1 / -1;
-  font-size: 13px;
+  font-size: 0.8125rem;
   color: var(--danger);
 }
 
@@ -40,7 +40,7 @@
   border-radius: var(--radius);
   padding: 10px 14px;
 }
-.debts-categories > summary { cursor: pointer; font-size: 13px; font-weight: 500; }
+.debts-categories > summary { cursor: pointer; font-size: 0.8125rem; font-weight: 500; }
 .debts-categories .debts-table-wrap { margin-top: 10px; }
 
 @container app-content (max-width: 900px) {

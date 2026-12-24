@@ -1,11 +1,11 @@
-.phone-bell { position: relative; flex: none; margin-left: auto; margin-right: 8px; display: grid; place-items: center; width: 40px; height: 40px; border: 0; border-radius: 50%; background: rgba(255, 255, 255, 0.16); color: #fff; }
-.phone-bell b { position: absolute; top: -4px; right: -4px; min-width: 18px; padding: 0 4px; border-radius: 999px; background: #e5484d; color: #fff; font-size: 11px; line-height: 18px; }
+.phone-bell { position: relative; flex: none; margin-left: auto; margin-right: 8px; display: grid; place-items: center; width: 2.5rem; height: 2.5rem; border: 0; border-radius: 50%; background: rgba(255, 255, 255, 0.16); color: #fff; }
+.phone-bell b { position: absolute; top: -4px; right: -4px; min-width: 18px; padding: 0 4px; border-radius: 999px; background: #e5484d; color: #fff; font-size: 0.6875rem; line-height: 18px; }
 .phone-notifications { position: fixed; top: calc(env(safe-area-inset-top, 0px) + 56px); right: 8px; left: 8px; z-index: 61; display: flex; flex-direction: column; max-height: 65vh; overflow: hidden; border: 1px solid var(--border); border-radius: 12px; background: var(--bg-surface); color: var(--text-primary); box-shadow: 0 16px 40px rgba(0, 0, 0, 0.3); }
 .phone-notifications header { display: flex; justify-content: space-between; align-items: center; padding: 10px 14px; border-bottom: 1px solid var(--border); }
 .phone-notifications header button { border: 0; background: transparent; color: var(--accent); font: inherit; padding: 6px; }
-.phone-notifications p { margin: 0; padding: 16px 14px; color: var(--text-muted); font-size: 13px; }
+.phone-notifications p { margin: 0; padding: 16px 14px; color: var(--text-muted); font-size: 0.8125rem; }
 .phone-notifications ul { margin: 0; padding: 0; overflow-y: auto; list-style: none; }
-.phone-notifications li { display: grid; gap: 3px; padding: 10px 14px; border-bottom: 1px solid var(--border); border-left: 3px solid transparent; font-size: 14px; overflow-wrap: anywhere; }
-.phone-notifications li small { color: var(--text-muted); font-size: 11px; }
+.phone-notifications li { display: grid; gap: 3px; padding: 10px 14px; border-bottom: 1px solid var(--border); border-left: 3px solid transparent; font-size: 0.875rem; overflow-wrap: anywhere; }
+.phone-notifications li small { color: var(--text-muted); font-size: 0.6875rem; }
 .phone-notifications li.is-new { border-left-color: var(--accent); }
 .phone-notifications li.is-warn { border-left-color: #d99a00; }
