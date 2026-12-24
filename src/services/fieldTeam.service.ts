@@ -74,6 +74,13 @@ export async function listRouteStores(): Promise<RouteStore[]> {
 export const assignRouteStore = (storeId: string, workerId: string | null): Promise<void> =>
   invoke('assign_route_store', { customerId: Number(storeId), workerId });
 
+/** ADM-13: reasigna varias tiendas de una vez (todas o ninguna). */
+export const assignRouteStores = (
+  storeIds: string[],
+  workerId: string | null,
+): Promise<{ moved: number; unchanged: number }> =>
+  invoke('assign_route_stores', { customerIds: storeIds.map(Number), workerId });
+
 export const setFieldAbsence = (workerId: string, day: string, absent: boolean): Promise<void> =>
   invoke('set_field_absence', { workerId, day, absent });
 

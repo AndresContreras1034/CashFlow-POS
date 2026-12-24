@@ -16,6 +16,8 @@ interface Props {
   stores: RouteStore[];
   phones: PhoneLink[];
   onAssign: (storeId: string, workerId: string | null) => void;
+  /** ADM-13: mueve varias tiendas a un encargado (o a nadie) en un solo paso. */
+  onAssignMany?: (storeIds: string[], workerId: string | null) => void;
   filter: StoreFilter;
   onFilterChange: (filter: StoreFilter) => void;
 }
@@ -23,10 +25,12 @@ interface Props {
 const shortDate = (date: string) => `${date.slice(8, 10)}/${date.slice(5, 7)}`;
 const normalize = (value: string) => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
-export function StoreRoutes({ workers, workdays, stores, phones, onAssign, filter, onFilterChange }: Props) {
+export function StoreRoutes({ workers, workdays, stores, phones, onAssign, onAssignMany, filter, onFilterChange }: Props) {
   const [query, setQuery] = useState('');
   const [onlyFollowUp, setOnlyFollowUp] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [target, setTarget] = useState('');
   const visits = useMemo(() => lastVisitByStore(stores, workdays), [stores, workdays]);
   const ownerOf = (storeId: string) => workers.find(
     worker => worker.id === stores.find(store => store.id === storeId)?.workerId,
@@ -47,6 +51,20 @@ export function StoreRoutes({ workers, workdays, stores, phones, onAssign, filte
       .filter(store => !onlyFollowUp || !visits.get(store.id)?.bought)
       .sort((a, b) => a.municipality.localeCompare(b.municipality, 'es') || a.name.localeCompare(b.name, 'es'));
   }, [inFilter, onlyFollowUp, query, visits]);
+
+  const pickedVisible = visible.filter(store => picked.has(store.id));
+  const allPicked = visible.length > 0 && pickedVisible.length === visible.length;
+  const toggle = (id: string) => setPicked(current => {
+    const next = new Set(current);
+    if (!next.delete(id)) next.add(id);
+    return next;
+  });
+  const moveSelected = () => {
+    if (!onAssignMany || pickedVisible.length === 0 || target === '') return;
+    onAssignMany(pickedVisible.map(store => store.id), target === 'none' ? null : target);
+    setPicked(new Set());
+    setTarget('');
+  };
 
   const followUps = inFilter.filter(store => needsFollowUp(store.id)).length;
   const unassigned = stores.filter(store => !ownerOf(store.id)).length;
@@ -86,6 +104,26 @@ export function StoreRoutes({ workers, workdays, stores, phones, onAssign, filte
               Solo por recuperar <b>{followUps}</b>
             </label>
           </div>
+          {onAssignMany && visible.length > 0 && (
+            <div className="routes-batch" role="group" aria-label="Mover varias tiendas">
+              <label>
+                <input type="checkbox" checked={allPicked} aria-label="Elegir todas las tiendas que se ven"
+                  onChange={() => setPicked(allPicked ? new Set() : new Set(visible.map(store => store.id)))} />
+                {` Elegir las ${visible.length} que se ven`}
+              </label>
+              {pickedVisible.length > 0 && (
+                <>
+                  <span role="status">{pickedVisible.length} elegida(s)</span>
+                  <select aria-label="Mover las elegidas a" value={target} onChange={event => setTarget(event.target.value)}>
+                    <option value="">Mover a…</option>
+                    <option value="none">Sin vendedor</option>
+                    {workers.map(worker => <option key={worker.id} value={worker.id}>{worker.name}</option>)}
+                  </select>
+                  <button type="button" disabled={target === ''} onClick={moveSelected}>Mover</button>
+                </>
+              )}
+            </div>
+          )}
           {visible.length === 0 ? <p className="routes-empty">No hay tiendas con ese filtro.</p> : (
             <ul>
               {visible.map(store => {
@@ -95,6 +133,9 @@ export function StoreRoutes({ workers, workdays, stores, phones, onAssign, filte
                 const index = workers.findIndex(worker => worker.id === owner?.id);
                 return (
                   <li key={store.id} className={isSelected ? 'routes-item routes-item--selected' : 'routes-item'}>
+                    {onAssignMany && (
+                      <input type="checkbox" className="routes-pick" checked={picked.has(store.id)} onChange={() => toggle(store.id)} aria-label={`Elegir ${store.name}`} />
+                    )}
                     <button type="button" aria-expanded={isSelected} onClick={() => setSelectedId(isSelected ? null : store.id)}>
                       <i style={{ backgroundColor: owner ? getWorkerRouteColor(owner, index) : '#64748b' }} />
                       <span>

@@ -545,6 +545,7 @@ pub fn run() {
             get_kardex,
             get_low_stock,
             get_inventory_value,
+            list_inactive_stock,
             get_product_stock_stats,
             // =================================================
             // Importación masiva de inventario
@@ -611,6 +612,7 @@ pub fn run() {
             list_phone_links,
             list_route_stores,
             assign_route_store,
+            assign_route_stores,
             set_field_absence,
             get_workday_board,
             get_worker_sales,

@@ -685,3 +685,105 @@ mod identity_tests {
         assert!(id.ends_with("-2"));
     }
 }
+
+/// Resultado de reasignar varias tiendas de una vez.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+pub struct BatchAssignResult {
+    /// Tiendas que cambiaron de encargado.
+    pub moved: usize,
+    /// Tiendas que ya tenían ese encargado (no se tocan).
+    pub unchanged: usize,
+}
+
+/// ADM-13: asigna (o con `None`, deja sin encargado) varias tiendas en **una** transacción: o pasan todas
+/// o ninguna. Un solo evento de auditoría con las tiendas movidas y su encargado anterior. Las visitas de
+/// la agenda del encargado anterior ya no se publican (la tienda dejó de ser suya), igual que al
+/// reasignar de una en una.
+pub async fn assign_stores_batch(
+    pool: &PgPool,
+    customer_ids: Vec<i32>,
+    worker_id: Option<String>,
+) -> Result<BatchAssignResult, AppError> {
+    let mut ids = customer_ids;
+    ids.sort_unstable();
+    ids.dedup();
+    if ids.is_empty() {
+        return Err(AppError::validation("Elige al menos una tienda"));
+    }
+    if ids.len() > 1000 {
+        return Err(AppError::validation("Se pueden mover hasta 1000 tiendas a la vez"));
+    }
+    let mut tx = pool.begin().await?;
+    if let Some(worker) = &worker_id {
+        let active: Option<bool> = sqlx::query_scalar("SELECT is_active FROM field_workers WHERE id = $1 FOR SHARE")
+            .bind(worker)
+            .fetch_optional(&mut *tx)
+            .await?;
+        if active != Some(true) {
+            return Err(AppError::validation("El trabajador no existe o está inactivo"));
+        }
+    }
+    let found: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM customers WHERE id = ANY($1) AND is_active")
+        .bind(&ids)
+        .fetch_one(&mut *tx)
+        .await?;
+    if found != i64::try_from(ids.len()).unwrap_or(i64::MAX) {
+        return Err(AppError::validation("Alguna tienda no existe o está inactiva; no se movió ninguna"));
+    }
+    // Quién la tenía (bloqueando las filas para que dos lotes a la vez no se pisen).
+    let before: Vec<(i32, String)> = sqlx::query_as(
+        "SELECT customer_id, worker_id FROM route_assignments WHERE customer_id = ANY($1) ORDER BY customer_id FOR UPDATE",
+    )
+    .bind(&ids)
+    .fetch_all(&mut *tx)
+    .await?;
+    let previous: std::collections::HashMap<i32, String> = before.into_iter().collect();
+    let changing: Vec<i32> = ids
+        .iter()
+        .copied()
+        .filter(|id| previous.get(id).map(String::as_str) != worker_id.as_deref())
+        .collect();
+    match &worker_id {
+        Some(worker) => {
+            sqlx::query(
+                "INSERT INTO route_assignments (customer_id, worker_id)
+                 SELECT c, $2 FROM unnest($1::int[]) AS c
+                 ON CONFLICT (customer_id) DO UPDATE SET worker_id = EXCLUDED.worker_id, assigned_at = NOW()
+                 WHERE route_assignments.worker_id <> EXCLUDED.worker_id",
+            )
+            .bind(&changing)
+            .bind(worker)
+            .execute(&mut *tx)
+            .await?;
+        }
+        None => {
+            sqlx::query("DELETE FROM route_assignments WHERE customer_id = ANY($1)").bind(&changing).execute(&mut *tx).await?;
+        }
+    }
+    if !changing.is_empty() {
+        let moves: Vec<Value> = changing
+            .iter()
+            .map(|id| json!({ "customer_id": id, "previous_worker_id": previous.get(id) }))
+            .collect();
+        audit_repository::insert_event(
+            &mut tx,
+            team_event(
+                "route_store.assign_batch",
+                "route_store",
+                worker_id.clone().unwrap_or_else(|| "sin-asignar".into()),
+                format!(
+                    "{} tienda(s) {} ",
+                    changing.len(),
+                    match &worker_id {
+                        Some(worker) => format!("asignadas a {worker}"),
+                        None => "dejadas sin encargado".to_string(),
+                    }
+                ),
+                json!({ "worker_id": worker_id, "moves": moves }),
+            ),
+        )
+        .await?;
+    }
+    tx.commit().await?;
+    Ok(BatchAssignResult { moved: changing.len(), unchanged: ids.len() - changing.len() })
+}

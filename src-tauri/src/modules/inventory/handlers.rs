@@ -333,6 +333,16 @@ pub async fn get_inventory_value(pool: State<'_, DbPool>) -> Result<InventoryVal
         .map_err(|e| e.to_string())
 }
 
+/// ADM-15: productos o variantes desactivados que aún tienen existencias.
+#[tauri::command]
+pub async fn list_inactive_stock(
+    pool: State<'_, DbPool>,
+) -> Result<crate::modules::inventory::inactive::InactiveStockReport, String> {
+    crate::modules::inventory::inactive::list_inactive_stock(&pool)
+        .await
+        .map_err(|e| e.to_string())
+}
+
 #[tauri::command]
 pub async fn get_product_stock_stats(
     pool: State<'_, DbPool>,
