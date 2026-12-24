@@ -212,3 +212,21 @@ export interface ReturnsReport {
 
 export const getReturnsReport = (dateFrom: string, dateTo: string, workerId?: string): Promise<ReturnsReport> =>
   invoke('get_returns_report', { dateFrom, dateTo, workerId: workerId ?? null });
+
+export interface DiscountsReport {
+  date_from: string;
+  date_to: string;
+  total_discount: number;
+  total_subtotal: number;
+  discount_bps: number | null;
+  courtesy_count: number;
+  courtesy_value: number;
+  courtesy_cost: number;
+  rows: Array<{
+    worker_id: string; worker_name: string; tickets: number; subtotal: number; discount: number; discount_bps: number | null;
+    courtesy_count: number; courtesy_value: number; high: boolean;
+  }>;
+}
+
+export const getDiscountsReport = (dateFrom: string, dateTo: string): Promise<DiscountsReport> =>
+  invoke('get_discounts_report', { dateFrom, dateTo });

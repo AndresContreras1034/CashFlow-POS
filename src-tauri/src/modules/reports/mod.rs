@@ -1,4 +1,5 @@
 pub mod debt_report;
+pub mod discounts;
 pub mod dormant;
 pub mod dto;
 pub mod handlers;

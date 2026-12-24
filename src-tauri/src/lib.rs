@@ -648,6 +648,7 @@ pub fn run() {
             modules::reports::reorder::get_reorder_report,
             modules::reports::payment_mix::get_payment_mix,
             modules::reports::returns_report::get_returns_report,
+            modules::reports::discounts::get_discounts_report,
             modules::field_team::silent::list_silent_workers,
             get_payroll_preview,
             close_payroll,
