@@ -31,13 +31,13 @@ describe('bandeja «Por hacer» (interacción real)', () => {
   it('muestra el total, ordena lo urgente primero y cada fila lleva un enlace «Resolver»', async () => {
     vi.mocked(loadTodoSnapshot).mockResolvedValue(snap({ saleEdits: 2, pendingSales: 5, shortages: 9, overdueFiados: 1 }));
     mount();
-    expect(await screen.findByText('Hay 17 cosas esperando tu atención.')).toBeInTheDocument();
+    expect(await screen.findByText('Hay 8 cosas esperando tu atención.')).toBeInTheDocument();
     const items = screen.getAllByRole('listitem');
     const titles = items.map(item => item.querySelector('strong')!.textContent);
     expect(titles[0]).toBe('Ventas por resolver');
-    expect(titles[titles.length - 1]).toBe('Productos faltantes');
+    expect(titles).not.toContain('Productos faltantes');
     const links = screen.getAllByRole('link', { name: 'Resolver' });
-    expect(links).toHaveLength(4);
+    expect(links).toHaveLength(3);
     expect(links.map(link => link.getAttribute('href'))).toContain('/cuentas/cobrar');
   });
 
@@ -55,12 +55,12 @@ describe('bandeja «Por hacer» (interacción real)', () => {
   });
 
   it('si una consulta falla lo dice con role=alert y la fila aparece como «No se pudo consultar» (no como cero)', async () => {
-    vi.mocked(loadTodoSnapshot).mockResolvedValue(snap({ shortages: null as never, pendingSales: 2 }, { failed: ['shortages'] as never }));
+    vi.mocked(loadTodoSnapshot).mockResolvedValue(snap({ workdaysToImport: null as never, pendingSales: 2 }, { failed: ['workdaysToImport'] as never }));
     const u = user();
     mount();
     await u.click(screen.getByRole('button', { name: 'Actualizar' }));
     const alert = await screen.findByRole('alert');
-    expect(alert).toHaveTextContent('No se pudo consultar: Productos faltantes');
+    expect(alert).toHaveTextContent('No se pudo consultar: Jornadas por importar');
     expect(screen.getAllByText('No se pudo consultar')).toHaveLength(1);
   });
 
