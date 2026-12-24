@@ -641,6 +641,7 @@ pub fn run() {
             save_payroll_advance_reserve,
             get_payroll_due_notice,
             modules::payments_calendar::get_payments_calendar,
+            modules::field_team::silent::list_silent_workers,
             get_payroll_preview,
             close_payroll,
             list_payroll_settlements,
