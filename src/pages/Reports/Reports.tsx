@@ -228,7 +228,7 @@ export default function Reports() {
       ) : activeTab === 'collections' ? (
         <div id="reports-panel-collections" role="tabpanel" aria-labelledby="reports-tab-collections" className="reports-tab-panel">
           <Suspense fallback={<Skeleton label="Cargando cobros y capital" variant="blocks" rows={3} />}>
-            <CollectionsView />
+            <CollectionsView filter={filter} />
           </Suspense>
         </div>
       ) : activeTab === 'summary' ? (

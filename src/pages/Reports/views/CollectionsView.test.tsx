@@ -20,10 +20,11 @@ const store: StoreReceivable = {
 
 describe('cobros y capital', () => {
   it('pide los datos al mostrarse: mientras llegan dice «Cargando»', () => {
-    const html = renderToStaticMarkup(<MemoryRouter><CollectionsView /></MemoryRouter>);
+    const html = renderToStaticMarkup(<MemoryRouter><CollectionsView filter={{ date_from: '2026-12-01', date_to: '2026-12-23', granularity: 'day', compare_previous: false, compare_year_over_year: false }} /></MemoryRouter>);
     expect(html).toContain('Fiados por cobrar');
     expect(html).toContain('Mercancía que no se mueve');
-    expect(html.match(/Cargando…/g)?.length).toBe(2);
+    expect(html).toContain('Quién rinde');
+    expect(html.match(/Cargando…/g)?.length).toBe(3);
   });
 
   it('el mensaje de cobro no trae jerga y el CSV lleva cada cubeta', () => {

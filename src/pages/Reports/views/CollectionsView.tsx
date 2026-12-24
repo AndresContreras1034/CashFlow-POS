@@ -6,8 +6,10 @@ import { useSettings } from '../../../context/AppContext';
 import {
   getDormantCapital,
   getReceivablesAging,
+  getSellerPerformance,
   type DormantCapital,
   type ReceivablesAging,
+  type SellerPerformance,
 } from '../../../services/receivables.service';
 import { errorMessage } from '../../../utils/audit';
 import {
@@ -20,6 +22,8 @@ import {
 } from '../../../utils/collections';
 import { formatAttributes, formatMoney } from '../../../utils/format';
 import { formatQty } from '../../../utils/quantity';
+import { sellerInsights, sellersCsv, WEEKDAYS, worstIndex } from '../../../utils/sellerPerformance';
+import type { ReportFilter } from '../../../types/reports';
 
 /** Pide sus datos al montarse; si tarda más de 2 s avisa que está calculando. */
 function useReport<T>(load: () => Promise<T>, deps: readonly unknown[]) {
@@ -172,10 +176,78 @@ export function DormantCapitalReport() {
   );
 }
 
+export function SellerPerformanceReport({ filter }: { filter: ReportFilter }) {
+  const { settings } = useSettings();
+  const decimals = settings.currency_decimals;
+  const { data, error, slow } = useReport<SellerPerformance>(
+    () => getSellerPerformance(filter.date_from, filter.date_to),
+    [filter.date_from, filter.date_to],
+  );
+  const money = (value: number) => formatMoney(value, undefined, decimals);
+  const rows = data?.sellers ?? [];
+  const worst = {
+    returns: worstIndex(rows, row => row.return_rate_bps, true),
+    credit: worstIndex(rows, row => row.credit_bps, true),
+    discount: worstIndex(rows, row => row.discount_bps, true),
+    effectiveness: worstIndex(rows, row => row.effectiveness_bps, false),
+  };
+  const mark = (index: number, target: number | null) => (target === index ? { 'data-worst': 'true', style: { fontWeight: 700 } } : {});
+  const insights = sellerInsights(rows);
+
+  return (
+    <section className="reports-card" aria-labelledby="sellers-title">
+      <h2 id="sellers-title">Quién rinde</h2>
+      <p>{`Del ${filter.date_from} al ${filter.date_to}. Las devoluciones se muestran aparte: no cambian las ventas.`}</p>
+      {error && <div className="reports-error" role="alert">{error}</div>}
+      {!data && !error && <Waiting slow={slow} />}
+      {data && rows.length === 0 && <p>No hay ventas en este período.</p>}
+      {data && rows.length > 0 && (
+        <>
+          {insights.length > 0 && <ul>{insights.map(text => <li key={text}>{text}</li>)}</ul>}
+          <table className="reports-table">
+            <thead>
+              <tr><th>Vendedor</th><th>Ventas</th><th>Tiquetes</th><th>Promedio por tiquete</th><th>Devuelto</th><th>Ventas netas</th><th>Fiado</th><th>Descuentos</th><th>Visitas con venta</th><th>Caja</th></tr>
+            </thead>
+            <tbody>
+              {rows.map((row, index) => (
+                <tr key={row.worker_id || 'pc'}>
+                  <td>{row.worker_name}</td>
+                  <td>{money(row.sales)}</td>
+                  <td>{row.tickets}</td>
+                  <td>{money(row.average_ticket)}</td>
+                  <td {...mark(index, worst.returns)}>{`${money(row.returns)} (${percentText(row.return_rate_bps)})`}</td>
+                  <td>{money(row.net_sales)}</td>
+                  <td {...mark(index, worst.credit)}>{`${money(row.credit)} (${percentText(row.credit_bps)})`}</td>
+                  <td {...mark(index, worst.discount)}>{`${money(row.discounts)} (${percentText(row.discount_bps)})`}</td>
+                  <td {...mark(index, worst.effectiveness)}>{row.worker_id === '' ? '—' : `${row.visits_invoiced} de ${row.visits} (${percentText(row.effectiveness_bps)})`}</td>
+                  <td>{row.worker_id === '' ? '—' : row.cash_shifts === 0 ? 'Sin cierres' : row.cash_difference === 0 ? 'Cuadró' : money(row.cash_difference)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <h3>Ventas por día de la semana</h3>
+          <table className="reports-table">
+            <thead><tr><th>Vendedor</th>{WEEKDAYS.map(day => <th key={day}>{day}</th>)}</tr></thead>
+            <tbody>
+              {rows.map(row => (
+                <tr key={row.worker_id || 'pc'}><td>{row.worker_name}</td>{row.sales_by_weekday.map((value, day) => <td key={WEEKDAYS[day]}>{money(value)}</td>)}</tr>
+              ))}
+            </tbody>
+          </table>
+          <p>Solo las ventas traídas desde el celular tienen vendedor; las del computador salen como «Sin vendedor (PC)».</p>
+          <p><Link to="/workers">Ir a Trabajadores para conversar con cada persona</Link></p>
+          <ReportCsvButton disabled={rows.length === 0} buildReport={() => (rows.length ? sellersCsv(data, decimals) : null)} />
+        </>
+      )}
+    </section>
+  );
+}
+
 /** Pestaña «Cobros y capital»: cuentas por cobrar y mercancía parada. */
-export default function CollectionsView() {
+export default function CollectionsView({ filter }: { filter: ReportFilter }) {
   return (
     <>
+      <SellerPerformanceReport filter={filter} />
       <FiadosAging />
       <DormantCapitalReport />
     </>
