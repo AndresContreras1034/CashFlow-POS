@@ -9,14 +9,14 @@
   border-radius: var(--radius);
   background: var(--bg-surface);
   color: var(--text-secondary);
-  font-size: 0.8125rem;
-  line-height: 1.5;
+  font-size: 0.9375rem;
+  line-height: 1.55;
 }
 
 .reports-card > h2 {
   margin: 0 0 4px;
   color: var(--text-primary);
-  font-size: 0.9375rem;
+  font-size: 1.0625rem;
   font-weight: 650;
 }
 
@@ -91,21 +91,21 @@
   margin: 8px 0 12px;
   border-collapse: collapse;
   color: var(--text-secondary);
-  font-size: 0.75rem;
+  font-size: 0.875rem;
   text-align: left;
   font-variant-numeric: tabular-nums;
 }
 
 .reports-card .reports-table th,
 .reports-card .reports-table td {
-  padding: 10px 10px;
+  padding: 13px 12px;
   border-bottom: 1px solid var(--border-subtle);
   vertical-align: middle;
 }
 
 .reports-card .reports-table th {
   color: var(--text-muted);
-  font-size: 0.625rem;
+  font-size: 0.75rem;
   font-weight: 650;
   letter-spacing: 0.035em;
   text-transform: uppercase;
