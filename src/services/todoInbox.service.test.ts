@@ -3,8 +3,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
   countOpenSaleEdits: vi.fn(), listPendingSales: vi.fn(), listDeliveryResultRejections: vi.fn(),
   countPendingSellerReturnReports: vi.fn(), listRejectedSellerReturnReports: vi.fn(), listFiados: vi.fn(),
-  listRejectedFiadoImports: vi.fn(), getDriveStatus: vi.fn(), getShortages: vi.fn(),
+  listRejectedFiadoImports: vi.fn(), getDriveStatus: vi.fn(), getShortages: vi.fn(), getBackupStatus: vi.fn(),
 }));
+vi.mock('./backup.service', () => ({ getBackupStatus: mocks.getBackupStatus }));
 vi.mock('./saleEdits.service', () => ({ countOpenSaleEdits: mocks.countOpenSaleEdits }));
 vi.mock('./workdayImport.service', () => ({ listPendingSales: mocks.listPendingSales }));
 vi.mock('./deliveryResults.service', () => ({ listDeliveryResultRejections: mocks.listDeliveryResultRejections }));
@@ -28,6 +29,10 @@ beforeEach(() => {
   mocks.listRejectedFiadoImports.mockResolvedValue([{}]);
   mocks.getDriveStatus.mockResolvedValue({ ready: 2, errors: 1, rejected: 1, unreadable: 1 });
   mocks.getShortages.mockResolvedValue({ summary: { products: 6 }, items: [] });
+  mocks.getBackupStatus.mockResolvedValue({
+    auto_enabled: true, encrypt_enabled: true, encryption_password_set: true, last_success_at: new Date().toISOString(), days_since_success: 0,
+    warn_after_days: 2, last_attempt_failed: false, last_error: null, last_restore_check_at: new Date().toISOString(), last_restore_check_ok: true, last_restore_check_error: null,
+  });
 });
 
 describe('loadTodoSnapshot', () => {
@@ -36,7 +41,7 @@ describe('loadTodoSnapshot', () => {
     expect(snap.failed).toEqual([]);
     expect(snap.counts).toEqual({
       saleEdits: 3, pendingSales: 2, deliveryResults: 1, returnReports: 5, rejectedReturnReports: 0,
-      overdueFiados: 4, rejectedFiados: 1, workdaysToImport: 2, workdaysRejected: 3, shortages: null,
+      overdueFiados: 4, rejectedFiados: 1, workdaysToImport: 2, workdaysRejected: 3, shortages: null, backups: 0,
     });
     expect(mocks.listFiados).toHaveBeenCalledWith({ today: '2026-12-23', status: 'overdue' });
   });
@@ -56,5 +61,19 @@ describe('loadTodoSnapshot', () => {
     mocks.listFiados.mockResolvedValue({ data: new Array(2000).fill({}), workers: [], truncated: true });
     const snap = await loadTodoSnapshot('2026-12-23');
     expect(snap.truncated.overdueFiados).toBe(true);
+  });
+
+  it('suma el respaldo con sus motivos y, si no se puede consultar, no lo da por bueno', async () => {
+    mocks.getBackupStatus.mockResolvedValue({
+      auto_enabled: true, encrypt_enabled: true, encryption_password_set: true, last_success_at: '2026-12-01T10:00:00Z', days_since_success: 5,
+      warn_after_days: 2, last_attempt_failed: true, last_error: 'disco lleno', last_restore_check_at: new Date().toISOString(), last_restore_check_ok: true, last_restore_check_error: null,
+    });
+    const snap = await loadTodoSnapshot('2026-12-23');
+    expect(snap.counts.backups).toBe(2);
+    expect(snap.details.backups?.[1]).toContain('disco lleno');
+    mocks.getBackupStatus.mockRejectedValue(new Error('x'));
+    const failed = await loadTodoSnapshot('2026-12-23');
+    expect(failed.counts.backups).toBeNull();
+    expect(failed.failed).toContain('backups');
   });
 });
