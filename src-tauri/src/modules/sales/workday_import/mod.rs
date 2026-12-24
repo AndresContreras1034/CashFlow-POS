@@ -34,6 +34,7 @@ pub(crate) use edit_support::{plan_edit, EditPlan, PlanError, PlannedLine};
 pub use error::WorkdayImportError;
 pub use pending::{dismiss_sale, list_pending_sales, retry_import, retry_import_with, PendingSale};
 use schema::*;
+use crate::modules::sales::repository::allocate_proportionally;
 use crate::modules::presentations::calc as presentation_calc;
 use crate::types::quantity::{format_qty, line_amount_checked, QtyError, QTY_SCALE};
 pub use snapshot::{inventory_snapshot, InventorySnapshot, SnapshotProduct};
@@ -1849,26 +1850,4 @@ fn required_string(value: &Value, key: &str, path: &str) -> Result<String, Strin
         .filter(|text| !text.trim().is_empty())
         .map(str::to_string)
         .ok_or_else(|| format!("{path}.{key} falta o no es válido"))
-}
-
-fn allocate_proportionally(amount: i64, weights: &[i64]) -> Vec<i64> {
-    let total_weight: i128 = weights.iter().map(|weight| (*weight).max(0) as i128).sum();
-    if amount <= 0 || total_weight == 0 {
-        return vec![0; weights.len()];
-    }
-    let mut shares = Vec::with_capacity(weights.len());
-    let mut remainders = Vec::with_capacity(weights.len());
-    let mut allocated = 0_i64;
-    for (index, weight) in weights.iter().enumerate() {
-        let numerator = amount as i128 * (*weight).max(0) as i128;
-        let share = (numerator / total_weight) as i64;
-        allocated += share;
-        shares.push(share);
-        remainders.push((index, numerator % total_weight));
-    }
-    remainders.sort_by(|left, right| right.1.cmp(&left.1).then_with(|| left.0.cmp(&right.0)));
-    for (index, _) in remainders.into_iter().take((amount - allocated) as usize) {
-        shares[index] += 1;
-    }
-    shares
 }

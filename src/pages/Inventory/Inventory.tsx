@@ -22,6 +22,7 @@ import {
   ProductFilterDto,
 } from '../../types';
 import { InactiveStockPanel } from '../../components/inventory/InactiveStockPanel';
+import { StocktakePanel } from '../../components/inventory/StocktakePanel';
 import { StockSummaryCards } from '../../components/inventory/StockSummaryCards';
 import { RestockAlert } from '../../components/inventory/RestockAlert';
 import { ShortagesPanel } from '../../components/inventory/ShortagesPanel';
@@ -92,7 +93,7 @@ export const Inventory: React.FC = () => {
 
   const [showCreate, setShowCreate] = useState(false);
   const [showImport, setShowImport] = useState(false);
-  const [view, setView] = useState<'products' | 'shortages' | 'inactive'>('products');
+  const [view, setView] = useState<'products' | 'shortages' | 'inactive' | 'count'>('products');
   const negativeCount = lowStock.filter(item => item.stock < 0).length;
   const [showCategories, setShowCategories] = useState(false);
   const [editProduct, setEditProduct] = useState<ProductWithCategory | null>(null);
@@ -350,9 +351,20 @@ export const Inventory: React.FC = () => {
         >
           Inactivos con stock
         </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={view === 'count'}
+          className={`filter-tab ${view === 'count' ? 'filter-tab--active' : ''}`}
+          onClick={() => setView('count')}
+        >
+          Conteo físico
+        </button>
       </div>
 
-      {view === 'inactive' ? (
+      {view === 'count' ? (
+        <StocktakePanel onApplied={loadAll} />
+      ) : view === 'inactive' ? (
         <InactiveStockPanel />
       ) : view === 'shortages' ? (
         <ShortagesPanel

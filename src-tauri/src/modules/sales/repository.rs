@@ -925,6 +925,68 @@ pub async fn list_sales(
 mod tests {
     use super::*;
 
+    /// Copia literal del algoritmo que existía también en `workday_import` (se unificó en esta función).
+    /// Se conserva solo como referencia de la prueba: dinero, cero cambios de comportamiento.
+    fn reference_allocate(amount: i64, weights: &[i64]) -> Vec<i64> {
+        let total_weight: i128 = weights.iter().map(|weight| (*weight).max(0) as i128).sum();
+        if amount <= 0 || total_weight == 0 {
+            return vec![0; weights.len()];
+        }
+        let mut shares = Vec::with_capacity(weights.len());
+        let mut remainders = Vec::with_capacity(weights.len());
+        let mut allocated = 0_i64;
+        for (index, weight) in weights.iter().enumerate() {
+            let numerator = amount as i128 * (*weight).max(0) as i128;
+            let share = (numerator / total_weight) as i64;
+            allocated += share;
+            shares.push(share);
+            remainders.push((index, numerator % total_weight));
+        }
+        remainders.sort_by(|left, right| right.1.cmp(&left.1).then_with(|| left.0.cmp(&right.0)));
+        for (index, _) in remainders.into_iter().take((amount - allocated) as usize) {
+            shares[index] += 1;
+        }
+        shares
+    }
+
+    #[test]
+    fn unified_allocation_matches_the_old_copies_on_many_random_cases() {
+        use rand::{rngs::StdRng, Rng, SeedableRng};
+        let mut rng = StdRng::seed_from_u64(0x00C0_FFEE);
+        for round in 0..60_000u32 {
+            let len = rng.gen_range(0..=12usize);
+            let mut weights: Vec<i64> = (0..len)
+                .map(|_| match rng.gen_range(0..6) {
+                    0 => 0,
+                    1 => -rng.gen_range(1..1_000_000i64),
+                    2 => rng.gen_range(1..10i64),
+                    3 => rng.gen_range(1..1_000_000i64),
+                    4 => rng.gen_range(1..10_000_000_000_000i64),
+                    _ => 1,
+                })
+                .collect();
+            if round % 17 == 0 {
+                weights.iter_mut().for_each(|w| *w = 0);
+            }
+            let amount: i64 = match rng.gen_range(0..6) {
+                0 => 0,
+                1 => -rng.gen_range(1..1_000_000i64),
+                2 => rng.gen_range(1..20i64),
+                3 => rng.gen_range(1..10_000_000i64),
+                4 => rng.gen_range(1..1_000_000_000_000i64),
+                _ => 1,
+            };
+            let got = allocate_proportionally(amount, &weights);
+            assert_eq!(got, reference_allocate(amount, &weights), "amount={amount} weights={weights:?}");
+            if amount > 0 && weights.iter().any(|w| *w > 0) {
+                assert_eq!(got.iter().sum::<i64>(), amount);
+            }
+        }
+        for (amount, weights) in [(0, vec![]), (5, vec![]), (7, vec![0, 0]), (7, vec![-3, 4]), (1, vec![1, 1, 1]), (i64::MAX / 4, vec![1, 2, 3])] {
+            assert_eq!(allocate_proportionally(amount, &weights), reference_allocate(amount, &weights));
+        }
+    }
+
     #[test]
     fn proportional_allocation_preserves_amount_and_prioritizes_largest_remainders() {
         assert_eq!(allocate_proportionally(10, &[1, 1, 1]), vec![4, 3, 3]);
