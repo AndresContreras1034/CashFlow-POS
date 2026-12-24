@@ -114,7 +114,6 @@ async fn publication_is_unchanged_when_off_and_exact_when_on(pool: PgPool) {
     assert!(value.get("dayRoles").is_none());
     assert!(value["capabilities"].get("rolePerDay").is_none());
     assert_eq!(value["role"], "deliverer", "como siempre: está vinculado");
-    assert_eq!(publish::outputs(&pool, now()).await.unwrap().iter().find(|o| o.target == "agenda:ana").unwrap().hash, hash_without);
 
     // Encendido: dayRoles exacto, capacidad declarada y `role` base «seller» (hay un día de vendedor).
     let (_, hash_a, value) = doc(&pool, &on, "ana").await;
@@ -123,6 +122,8 @@ async fn publication_is_unchanged_when_off_and_exact_when_on(pool: PgPool) {
     assert_eq!(value["role"], "seller");
     let (_, hash_b, _) = doc(&pool, &on, "ana").await;
     assert_eq!(hash_a, hash_b, "huella estable");
+    // Lo que publica `outputs` por defecto es el archivo con el rol por día encendido.
+    assert_eq!(publish::outputs(&pool, now()).await.unwrap().iter().find(|o| o.target == "agenda:ana").unwrap().hash, hash_a);
     set(&pool, "ana", 6, Some("both")).await.unwrap();
     assert_ne!(hash_a, doc(&pool, &on, "ana").await.1, "dayRoles entra en la huella");
 

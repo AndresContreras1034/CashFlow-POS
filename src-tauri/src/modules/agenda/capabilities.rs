@@ -54,7 +54,7 @@ pub const fn delivery_detail_enabled() -> bool {
 
 /// Rol por día (ROL-01): una persona puede ser vendedor un día y entregador otro. **Apagada**: no viaja
 /// en `capabilities` ni se escribe `dayRoles`; `role` de la raíz queda como siempre.
-pub const CAP_ROLE_PER_DAY: u8 = 0;
+pub const CAP_ROLE_PER_DAY: u8 = 1;
 
 /// ¿Publica el PC el rol de cada día (`dayRoles`)?
 pub const fn role_per_day_enabled() -> bool {
@@ -111,13 +111,13 @@ mod tests {
         let json = serde_json::to_string(&current()).unwrap();
         assert_eq!(
             json,
-            r#"{"fiados":1,"saleEdits":1,"returnAttribution":1,"regret":1,"relayAutoLink":1}"#
+            r#"{"fiados":1,"saleEdits":1,"returnAttribution":1,"regret":1,"relayAutoLink":1,"rolePerDay":1}"#
         );
     }
 
     #[test]
     fn el_detalle_de_entrega_solo_viaja_encendido() {
-        let on = Capabilities { delivery_detail: 1, ..current() };
+        let on = Capabilities { delivery_detail: 1, role_per_day: 0, ..current() };
         assert_eq!(
             serde_json::to_string(&on).unwrap(),
             r#"{"fiados":1,"saleEdits":1,"returnAttribution":1,"regret":1,"relayAutoLink":1,"deliveryDetail":1}"#
@@ -131,14 +131,17 @@ mod tests {
     fn el_rol_por_dia_solo_viaja_encendido() {
         let on = Capabilities { role_per_day: 1, ..current() };
         assert!(serde_json::to_string(&on).unwrap().ends_with(r#","rolePerDay":1}"#));
-        assert_eq!(CAP_ROLE_PER_DAY, 0, "no se enciende hasta que el celular lo entienda");
-        assert!(!serde_json::to_string(&current()).unwrap().contains("rolePerDay"));
+        // Encendida (el celular nuevo la entiende; uno viejo ignora el campo): viaja en la agenda.
+        assert_eq!(CAP_ROLE_PER_DAY, 1);
+        // Apagada no viaja: la agenda queda como antes de la capacidad.
+        let off = Capabilities { role_per_day: 0, ..current() };
+        assert!(!serde_json::to_string(&off).unwrap().contains("rolePerDay"));
     }
 
     #[test]
     fn la_capacidad_del_rele_solo_viaja_encendida() {
         let on = Capabilities { relay_auto_link: 1, ..current() };
-        assert!(serde_json::to_string(&on).unwrap().ends_with(r#","relayAutoLink":1}"#));
+        assert!(serde_json::to_string(&on).unwrap().contains(r#","relayAutoLink":1"#));
         // Apagada no viaja: la huella de la agenda queda como antes de la capacidad.
         let off = Capabilities { relay_auto_link: 0, ..current() };
         assert!(!serde_json::to_string(&off).unwrap().contains("relayAutoLink"));
