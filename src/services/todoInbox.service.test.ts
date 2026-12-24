@@ -36,7 +36,7 @@ describe('loadTodoSnapshot', () => {
     expect(snap.failed).toEqual([]);
     expect(snap.counts).toEqual({
       saleEdits: 3, pendingSales: 2, deliveryResults: 1, returnReports: 5, rejectedReturnReports: 0,
-      overdueFiados: 4, rejectedFiados: 1, workdaysToImport: 2, workdaysRejected: 3, shortages: 6,
+      overdueFiados: 4, rejectedFiados: 1, workdaysToImport: 2, workdaysRejected: 3, shortages: null,
     });
     expect(mocks.listFiados).toHaveBeenCalledWith({ today: '2026-12-23', status: 'overdue' });
   });

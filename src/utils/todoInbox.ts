@@ -79,9 +79,7 @@ export const TODO_DEFINITIONS: readonly TodoDefinition[] = [
   { key: 'workdaysRejected', title: 'Jornadas rechazadas o con error',
     hint: 'Archivos que el computador no aceptó (firma, formato o celular desconocido). Pide al vendedor que los vuelva a enviar.',
     to: '/workers?seccion=sync', module: '/workers', urgent: true },
-  { key: 'shortages', title: 'Productos faltantes',
-    hint: 'Productos con stock en negativo porque se vendió más de lo registrado. Revisa y repón.',
-    to: '/inventory', module: '/inventory', urgent: false },
+  // «Productos faltantes» (stock en negativo) se quitó de la bandeja a pedido del dueño: resultaba fastidioso.
 ];
 
 export interface TodoRow extends TodoDefinition {

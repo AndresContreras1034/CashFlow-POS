@@ -20,8 +20,9 @@ describe('bandeja «Por hacer»: filas', () => {
     const rows = buildTodoRows(counts({ shortages: 9, saleEdits: 2, returnReports: 5, deliveryResults: 3 }));
     expect(rows[0].key).toBe('returnReports');
     expect(rows[1].key).toBe('saleEdits');
-    // No urgentes al final: faltantes (9) antes que resultados de entrega (3).
-    expect(rows.slice(2).map(row => row.key)).toEqual(['shortages', 'deliveryResults']);
+    // «Productos faltantes» ya no aparece en la bandeja (a pedido del dueño); los no urgentes quedan al final.
+    expect(rows.slice(2).map(row => row.key)).toEqual(['deliveryResults']);
+    expect(rows.some(row => row.key === 'shortages')).toBe(false);
   });
 
   it('lo que no se pudo consultar se muestra (no se confunde con cero) y no suma', () => {
@@ -50,10 +51,10 @@ describe('bandeja «Por hacer»: filas', () => {
 describe('bandeja «Por hacer»: insignias del menú', () => {
   const data = counts({ saleEdits: 2, pendingSales: 3, returnReports: 4, overdueFiados: 7, shortages: 1, workdaysRejected: 1 });
   it('suma por módulo', () => {
-    expect(todoByModule(data)).toEqual({ '/workers': 6, '/returns': 4, '/cuentas': 7, '/inventory': 1 });
+    expect(todoByModule(data)).toEqual({ '/workers': 6, '/returns': 4, '/cuentas': 7, '/inventory': 0 });
   });
   it('«Por hacer» muestra el total y las demás su módulo', () => {
-    expect(badgeForPath('/por-hacer', data)).toBe(18);
+    expect(badgeForPath('/por-hacer', data)).toBe(17);
     expect(badgeForPath('/workers', data)).toBe(6);
     expect(badgeForPath('/cuentas', data)).toBe(7);
     expect(badgeForPath('/settings', data)).toBe(0);

@@ -4,7 +4,6 @@ import { listDeliveryResultRejections } from './deliveryResults.service';
 import { countPendingSellerReturnReports, listRejectedSellerReturnReports } from './sellerReports.service';
 import { listFiados, listRejectedFiadoImports } from './fiados.service';
 import { getDriveStatus } from './driveSync.service';
-import { getShortages } from './suppliers.service';
 import { EMPTY_TODO_COUNTS, type TodoCounts, type TodoKey, type TodoTruncated } from '../utils/todoInbox';
 
 export interface TodoSnapshot {
@@ -47,7 +46,6 @@ export async function loadTodoSnapshot(today: string): Promise<TodoSnapshot> {
       return value.data.length;
     }),
     task('rejectedFiados', listRejectedFiadoImports, value => value.length),
-    task('shortages', () => getShortages(), value => value.summary.products),
     driveTask(),
   ]);
 
