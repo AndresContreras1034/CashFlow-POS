@@ -1,0 +1,162 @@
+/* Estilos de las secciones de «Decisiones del negocio» (CollectionsView y sus vistas).
+   Usan las mismas variables y medidas que el resto de Reportes. */
+.reports-card {
+  min-width: 0;
+  margin-bottom: 16px;
+  padding: 18px;
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-surface);
+  color: var(--text-secondary);
+  font-size: 0.8125rem;
+  line-height: 1.5;
+}
+
+.reports-card > h2 {
+  margin: 0 0 4px;
+  color: var(--text-primary);
+  font-size: 0.9375rem;
+  font-weight: 650;
+}
+
+.reports-card h3 {
+  margin: 18px 0 8px;
+  color: var(--text-primary);
+  font-size: 0.8125rem;
+  font-weight: 650;
+}
+
+.reports-card p {
+  margin: 6px 0;
+}
+
+.reports-card > h2 + p {
+  margin-bottom: 14px;
+  color: var(--text-muted);
+}
+
+.reports-card strong {
+  color: var(--text-primary);
+}
+
+/* Listas de frases (por motivo, por vendedor, «revisa el precio»…) */
+.reports-card ul:not(.reports-kpis) {
+  margin: 6px 0 10px;
+  padding-left: 1.1rem;
+}
+
+.reports-card ul:not(.reports-kpis) li {
+  margin: 3px 0;
+}
+
+/* Cifras clave: fichas en fila que se acomodan al ancho */
+.reports-card .reports-kpis {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr));
+  gap: 10px;
+  margin: 12px 0 14px;
+  padding: 0;
+  list-style: none;
+}
+
+.reports-card .reports-kpis > li {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 14px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius);
+  background: var(--bg-surface);
+  color: var(--text-muted);
+  font-size: 0.6875rem;
+  font-weight: 650;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+
+.reports-card .reports-kpis > li strong {
+  overflow-wrap: anywhere;
+  color: var(--text-primary);
+  font-size: 1.0625rem;
+  font-weight: 700;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+/* Tablas */
+.reports-card .reports-table {
+  width: 100%;
+  margin: 8px 0 12px;
+  border-collapse: collapse;
+  color: var(--text-secondary);
+  font-size: 0.75rem;
+  text-align: left;
+  font-variant-numeric: tabular-nums;
+}
+
+.reports-card .reports-table th,
+.reports-card .reports-table td {
+  padding: 10px 10px;
+  border-bottom: 1px solid var(--border-subtle);
+  vertical-align: middle;
+}
+
+.reports-card .reports-table th {
+  color: var(--text-muted);
+  font-size: 0.625rem;
+  font-weight: 650;
+  letter-spacing: 0.035em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.reports-card .reports-table td:first-child {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.reports-card .reports-table tbody tr:hover {
+  background: var(--bg-hover, rgba(127, 127, 127, 0.06));
+}
+
+.reports-card .reports-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+/* Controles dentro de la tarjeta */
+.reports-card label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 4px 14px 4px 0;
+  color: var(--text-secondary);
+}
+
+.reports-card select {
+  min-height: 2rem;
+  padding: 4px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font: inherit;
+}
+
+.reports-card button {
+  margin: 4px 6px 4px 0;
+}
+
+.reports-card a {
+  color: var(--accent, var(--text-primary));
+  font-weight: 600;
+}
+
+.reports-card .reports-export {
+  margin: 12px 0 0;
+}
+
+.reports-card .reports-error {
+  margin: 10px 0;
+}
