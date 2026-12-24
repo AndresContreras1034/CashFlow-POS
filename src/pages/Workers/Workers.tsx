@@ -14,7 +14,7 @@ import { WeeklyCloseTab } from '../../components/workers/WeeklyClose';
 import { PayrollTab } from '../../components/workers/Payroll';
 import { StoreRoutes, type StoreFilter } from '../../components/workers/StoreRoutes';
 import {
-  assignRouteStore, listFieldWorkers, listPhoneLinks, listRouteStores, type PhoneLink, loadWorkdayBoard, saveFieldWorker,
+  assignRouteStore, assignRouteStores, listFieldWorkers, listPhoneLinks, listRouteStores, type PhoneLink, loadWorkdayBoard, saveFieldWorker,
   setFieldAbsence, type FieldWorker,
 } from '../../services/fieldTeam.service';
 import {
@@ -369,6 +369,7 @@ export default function Workers() {
           stores={stores}
           phones={phones}
           onAssign={(storeId, workerId) => void persist(() => assignRouteStore(storeId, workerId), 'Tienda reasignada')}
+          onAssignMany={(storeIds, workerId) => void persist(() => assignRouteStores(storeIds, workerId), `${storeIds.length} tienda(s) reasignada(s)`)}
           filter={storeFilter}
           onFilterChange={setStoreFilter}
         />
