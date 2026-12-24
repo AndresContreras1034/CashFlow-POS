@@ -15,6 +15,8 @@ interface StoreAssignmentsContextValue {
   workers: WorkerProfile[];
   setWorkers: Dispatch<SetStateAction<WorkerProfile[]>>;
   addStore: (store: RouteStore, workerId: string) => Promise<void>;
+  /** Actualiza una tienda que ya existe (p. ej. guardar su teléfono). Si no se puede guardar, propaga el error. */
+  updateStore: (store: RouteStore, workerId: string) => Promise<void>;
 }
 
 const StoreAssignmentsContext = createContext<StoreAssignmentsContextValue | null>(null);
@@ -50,8 +52,13 @@ export function StoreAssignmentsProvider({ children }: { children: ReactNode }) 
     setAssignments(current => ({ ...current, [store.id]: workerId }));
   }, []);
 
+  const updateStore = useCallback(async (store: RouteStore, workerId: string) => {
+    if (isMobileApp()) await saveStore(store, workerId);
+    setStores(current => current.map(item => (item.id === store.id ? store : item)));
+  }, []);
+
   return (
-    <StoreAssignmentsContext.Provider value={{ assignments, setAssignments, stores, workers, setWorkers, addStore }}>
+    <StoreAssignmentsContext.Provider value={{ assignments, setAssignments, stores, workers, setWorkers, addStore, updateStore }}>
       {children}
     </StoreAssignmentsContext.Provider>
   );
