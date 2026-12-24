@@ -6,6 +6,7 @@ pub mod insights;
 pub mod inventory_days;
 pub mod range;
 pub mod receivables;
+pub mod reorder;
 pub mod sellers;
 pub mod repository;
 pub mod router;
