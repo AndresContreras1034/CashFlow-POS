@@ -7,6 +7,17 @@ import { safeText } from './exportText';
 export type DeliveryStatus = 'delivered' | 'not_delivered';
 export type DeliveryReason = 'closed' | 'absent' | 'rejected' | 'no_stock' | 'other';
 
+/** Lo entregado de un renglón en una entrega parcial (QOE-10). Solo se registra: no mueve dinero ni stock. */
+export interface DeliveryPartialItem {
+  lineId: string;
+  /** Unidades enteras entregadas (≥ 0). */
+  delivered: number;
+  /** Exacto en milésimas si lo entregado no es un número entero de unidades. */
+  deliveredMilli?: number;
+}
+
+export const MAX_PARTIAL_ITEMS = 60;
+
 export interface DeliveryResultExport {
   id: string;
   saleId: string;
@@ -16,6 +27,9 @@ export interface DeliveryResultExport {
   at: string;
   /** Centavos cobrados (solo si se entregó y se cobró algo). */
   collected?: number;
+  /** QOE-10: entrega parcial. Con `status: 'delivered'` y solo si el PC declaró `deliveryDetail`. */
+  partial?: true;
+  items?: DeliveryPartialItem[];
 }
 
 /** Guardado en el celular. `entryDay` y `sentExportId` no viajan. */
@@ -59,8 +73,13 @@ export function validateDelivery(draft: DeliveryDraft): string | null {
 }
 
 /** Lo que viaja a la oficina: sin campos internos y sin claves vacías. */
-export function toExportDelivery(record: DeliveryResultExport): DeliveryResultExport {
+export function toExportDelivery(record: DeliveryResultExport, options: { partial?: boolean } = {}): DeliveryResultExport {
   const note = record.note?.trim();
+  // `partial` solo viaja si el PC declaró `deliveryDetail` AHORA: un PC viejo lo guardaría como entrega completa.
+  // Sin la capacidad, el resultado sale como entrega normal y la nota «Faltó: …» ya dice qué faltó.
+  const items = record.items ?? [];
+  const partial = options.partial === true && record.status === 'delivered' && record.partial === true
+    && items.length >= 1 && items.length <= MAX_PARTIAL_ITEMS;
   return {
     id: record.id,
     saleId: record.saleId,
@@ -69,5 +88,19 @@ export function toExportDelivery(record: DeliveryResultExport): DeliveryResultEx
     ...(note ? { note: safeText(note) } : {}),
     at: record.at,
     ...(record.status === 'delivered' && record.collected !== undefined && record.collected > 0 ? { collected: record.collected } : {}),
+    ...(partial ? {
+      partial: true as const,
+      items: items.map(item => ({
+        lineId: item.lineId, delivered: item.delivered,
+        ...(item.deliveredMilli !== undefined ? { deliveredMilli: item.deliveredMilli } : {}),
+      })),
+    } : {}),
   };
+}
+
+/** El resultado que corresponde a una entrega: «entregada» vale siempre; «no entregada», solo el día anotado. El más reciente gana. */
+export function resultForEntry(saleId: string | undefined, day: string, results: readonly DeliveryResultRecord[]): DeliveryResultRecord | undefined {
+  return results
+    .filter(result => result.saleId === saleId && (result.status === 'delivered' || result.entryDay === day))
+    .sort((a, b) => b.at.localeCompare(a.at))[0];
 }
