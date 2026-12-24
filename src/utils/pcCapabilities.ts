@@ -29,6 +29,11 @@ export interface PcCapabilities {
    * comportamiento de siempre (ni se muestra detalle ni se emite `partial`).
    */
   deliveryDetail: boolean;
+  /**
+   * ROL-04: el PC publica `dayRoles` (qué hace la persona cada día: vendedor, entregador o ambos). Como `deliveryDetail`:
+   * no entra en `CAPABILITY_NAMES`. Ausente = apagada = el rol de siempre (`role`) todos los días.
+   */
+  rolePerDay: boolean;
 }
 
 export type CapabilityName = keyof PcCapabilities;
@@ -36,12 +41,12 @@ export const CAPABILITY_NAMES: readonly CapabilityName[] = ['fiados', 'saleEdits
 
 /** PC viejo (o sin noticias): todo apagado. */
 export const NO_CAPABILITIES: Readonly<PcCapabilities> = Object.freeze({
-  fiados: false, saleEdits: false, returnAttribution: false, regret: false, fractionalSales: false, relayAutoLink: false, deliveryDetail: false,
+  fiados: false, saleEdits: false, returnAttribution: false, regret: false, fractionalSales: false, relayAutoLink: false, deliveryDetail: false, rolePerDay: false,
 });
 
 /** Todo lo que el PC de hoy declara encendido (`fractionalSales` queda apagada hasta F-13; las pruebas de F-10 la encienden aparte). */
 export const ALL_CAPABILITIES: Readonly<PcCapabilities> = Object.freeze({
-  fiados: true, saleEdits: true, returnAttribution: true, regret: true, fractionalSales: false, relayAutoLink: false, deliveryDetail: false,
+  fiados: true, saleEdits: true, returnAttribution: true, regret: true, fractionalSales: false, relayAutoLink: false, deliveryDetail: false, rolePerDay: false,
 });
 
 /** Solo el número 1 (o `true`) enciende una capacidad; cualquier otra cosa la deja apagada. */
@@ -54,7 +59,7 @@ export function parseCapabilities(raw: unknown): PcCapabilities {
   // Solo claves propias: nada heredado del prototipo enciende una capacidad.
   const flag = (name: CapabilityName) => Object.prototype.hasOwnProperty.call(record, name) && isOn(record[name]);
   return { fiados: flag('fiados'), saleEdits: flag('saleEdits'), returnAttribution: flag('returnAttribution'), regret: flag('regret'),
-    fractionalSales: flag('fractionalSales'), relayAutoLink: flag('relayAutoLink'), deliveryDetail: flag('deliveryDetail') };
+    fractionalSales: flag('fractionalSales'), relayAutoLink: flag('relayAutoLink'), deliveryDetail: flag('deliveryDetail'), rolePerDay: flag('rolePerDay') };
 }
 
 /** Lo guardado en el celular: las capacidades y la `updatedAt` de la agenda que las trajo. */

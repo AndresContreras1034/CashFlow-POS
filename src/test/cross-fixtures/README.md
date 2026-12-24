@@ -18,3 +18,8 @@ CROSS_FIXTURES_OUT=<celular>/src/test/cross-fixtures/pc-a-movil node scripts/pro
 ```
 
 Sin `CROSS_FIXTURES_WRITE` la prueba del celular compara lo que genera con la copia guardada y falla si el formato cambió.
+
+## D9 — entregador y rol por día (PC real, rama `feat/pc-rol-por-dia`, commit 503d102)
+`pc-a-movil/agenda-deliveryDetail-off.json`, `agenda-deliveryDetail-on.json`, `agenda-rolePerDay-on.json` y `workday-partial-results.json`
+los generó el PC real (`src-tauri/tests/cross_contract_delivery.rs`). Se copiaron SIN cambios (leídos de GitHub con `gh api`, sin tocar ningún repo local).
+Pruebas: `src/test/crossContract.delivery.test.ts` y `crossContract.rolePerDay.test.ts`. Si el PC los regenera y difieren, manda el PC.
