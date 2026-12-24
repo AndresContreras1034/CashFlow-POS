@@ -6,6 +6,8 @@ import type { BackupStatus } from '../types/backup';
 export const BACKUP_CHANGED_EVENT = 'backup:changed';
 export const notifyBackupChanged = () => window.dispatchEvent(new Event(BACKUP_CHANGED_EVENT));
 
+const RUNNING_POLL_MS = 3_000;
+
 let polling = true;
 
 /** Evita consultas mientras la base se cambia por una restauración. */
@@ -25,15 +27,18 @@ export function useBackupStatus(intervalMs = 30_000) {
     }
   }, []);
 
+  // Mientras hay un backup en curso se consulta más seguido para que el avance se vea moverse.
+  const running = status?.running === true;
+  const every = running ? Math.min(intervalMs, RUNNING_POLL_MS) : intervalMs;
   useEffect(() => {
     void refresh();
-    const id = window.setInterval(() => void refresh(), intervalMs);
+    const id = window.setInterval(() => void refresh(), every);
     window.addEventListener(BACKUP_CHANGED_EVENT, refresh);
     return () => {
       window.clearInterval(id);
       window.removeEventListener(BACKUP_CHANGED_EVENT, refresh);
     };
-  }, [intervalMs, refresh]);
+  }, [every, refresh]);
 
   return { status, refresh };
 }

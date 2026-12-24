@@ -9,6 +9,7 @@ pub enum BackupKind {
     CatchUp,
     PreRestore,
     PreImport,
+    PreMigration,
 }
 
 impl BackupKind {
@@ -19,6 +20,7 @@ impl BackupKind {
             Self::CatchUp => "catchup",
             Self::PreRestore => "pre_restore",
             Self::PreImport => "pre_import",
+            Self::PreMigration => "pre_migration",
         }
     }
 }

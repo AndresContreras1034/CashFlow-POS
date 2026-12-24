@@ -19,6 +19,7 @@ export const BACKUP_KIND_LABELS: Record<string, string> = {
   catchup: 'Recuperado al arrancar',
   pre_restore: 'Previo a restauración',
   pre_import: 'Previo a importación',
+  pre_migration: 'Previo a actualizar la base',
 };
 
 export function errorText(error: unknown, fallback: string): string {
@@ -51,4 +52,9 @@ export function needsBackupEncryptionSetup(
 
 export function isOneDrivePath(path: string): boolean {
   return path.toLowerCase().includes('onedrive');
+}
+
+/** «Respaldando… 120 MB» mientras el volcado escribe; «Backup en curso…» antes de que empiece. */
+export function backupRunningText(progressBytes: number): string {
+  return progressBytes > 0 ? `Respaldando… ${formatSize(progressBytes)}` : 'Backup en curso…';
 }

@@ -51,6 +51,8 @@ export interface BackupStatus {
   encrypt_enabled: boolean;
   encryption_password_set: boolean;
   running: boolean;
+  /** Bytes escritos por el volcado en curso (0 = aún no empieza). */
+  progress_bytes: number;
   last_success_at: string | null;
   hours_since_success: number | null;
   days_since_success: number | null;
@@ -66,7 +68,7 @@ export interface BackupStatus {
   last_restore_check_error: string | null;
 }
 
-export type BackupKind = 'manual' | 'scheduled' | 'catchup' | 'pre_restore' | 'pre_import';
+export type BackupKind = 'manual' | 'scheduled' | 'catchup' | 'pre_restore' | 'pre_import' | 'pre_migration';
 
 export interface BackupRecord {
   id: number;
