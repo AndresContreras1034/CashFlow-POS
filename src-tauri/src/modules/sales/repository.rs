@@ -792,20 +792,27 @@ pub async fn assign_customer(
 }
 
 /// Predicado SQL del filtro por etiqueta; `n` = número del parámetro con el texto del filtro.
-fn mark_predicate(n: usize) -> String {
-    format!(
-        "AND (${n}::TEXT IS NULL OR ${n}::TEXT = '' OR CASE ${n}::TEXT
-               WHEN 'edited' THEN EXISTS (SELECT 1 FROM imported_workday_sales i
-                                           WHERE i.sale_id = sales.id AND i.revision > 0)
-               WHEN 'returns' THEN
-                    EXISTS (SELECT 1 FROM seller_return_reports r
-                             WHERE r.sale_id = sales.id AND r.sale_link = 'linked' AND r.kind = 'return')
-                    OR EXISTS (SELECT 1 FROM sale_returns sr
-                                WHERE sr.sale_id = sales.id AND sr.status = 'confirmed')
-               WHEN 'regret' THEN EXISTS (SELECT 1 FROM seller_return_reports r
-                             WHERE r.sale_id = sales.id AND r.sale_link = 'linked' AND r.kind = 'regret')
-               ELSE TRUE END)"
-    )
+///
+/// Se arma según la etiqueta pedida (no con un `CASE` sobre el parámetro): así el planificador ve un
+/// `IN (subconsulta)` fijo y lo resuelve con una tabla hash en vez de revisar las 157.000 ventas una
+/// por una (600 ms → decenas de ms). El resultado es el mismo conjunto de ventas que antes.
+fn mark_predicate(n: usize, mark: Option<&str>) -> String {
+    let edited = "sales.id IN (SELECT i.sale_id FROM imported_workday_sales i WHERE i.sale_id IS NOT NULL AND i.revision > 0)";
+    let returns = "(sales.id IN (SELECT r.sale_id FROM seller_return_reports r WHERE r.sale_id IS NOT NULL AND r.sale_link = 'linked' AND r.kind = 'return')
+                    OR sales.id IN (SELECT sr.sale_id FROM sale_returns sr WHERE sr.status = 'confirmed'))";
+    let regret = "sales.id IN (SELECT r.sale_id FROM seller_return_reports r WHERE r.sale_id IS NOT NULL AND r.sale_link = 'linked' AND r.kind = 'regret')";
+    // `${n}` se menciona siempre para que el parámetro conserve su tipo; con la etiqueta ya conocida el
+    // planificador descarta la rama que no aplica.
+    let Some(mark) = mark else {
+        return format!("AND ${n}::TEXT IS NULL");
+    };
+    let clause = match mark {
+        "edited" => edited,
+        "returns" => returns,
+        "regret" => regret,
+        _ => "TRUE",
+    };
+    format!("AND (${n}::TEXT IS NOT NULL AND {clause})")
 }
 
 /// Etiquetas de las ventas dadas (una consulta; solo lectura).
@@ -839,8 +846,8 @@ pub async fn list_sales(
     let page_size = filter.page_size.unwrap_or(20).clamp(1, 100);
     let offset = (page - 1) * page_size;
 
-    let mark_main = mark_predicate(9);
-    let mark_rest = mark_predicate(7);
+    let mark_main = mark_predicate(9, filter.mark.as_deref());
+    let mark_rest = mark_predicate(7, filter.mark.as_deref());
     let rows = sqlx::query_as::<_, Sale>(
         &format!(r#"SELECT id, customer_id, subtotal, tax, discount, total,
                   cash_received, change_given, status, notes, courtesy_reason, created_by, created_at,
