@@ -1,0 +1,88 @@
+import { invoke } from '@tauri-apps/api/core';
+
+export type Risk = 'red' | 'amber' | 'green';
+
+export interface AgingBucket {
+  label: string;
+  amount: number;
+  count: number;
+}
+
+export interface StoreReceivable {
+  customer_id: number | null;
+  store_name: string;
+  unlinked: boolean;
+  worker_name: string | null;
+  debt: number;
+  buckets: [number, number, number, number];
+  overdue: number;
+  fiados: number;
+  max_days: number;
+  over_30_bps: number;
+  paid_ratio_bps: number | null;
+  sales_12m: number;
+  months_owed_x100: number | null;
+  risk: Risk;
+  reason: string;
+}
+
+export interface ReceivablesAging {
+  today: string;
+  total_debt: number;
+  total_fiados: number;
+  buckets: AgingBucket[];
+  overdue_amount: number;
+  overdue_count: number;
+  red_stores: number;
+  stores: StoreReceivable[];
+  truncated: boolean;
+}
+
+export const getReceivablesAging = (
+  filter: { workerId?: string; onlyOverdue?: boolean; minAmount?: number } = {},
+): Promise<ReceivablesAging> =>
+  invoke('get_receivables_aging', {
+    workerId: filter.workerId ?? null,
+    onlyOverdue: filter.onlyOverdue ?? false,
+    minAmount: filter.minAmount ?? 0,
+  });
+
+export interface DormantBucket {
+  label: string;
+  value: number;
+  count: number;
+}
+
+export interface DormantProduct {
+  variant_id: number;
+  product_name: string;
+  attributes: Record<string, string>;
+  category_name: string;
+  stock_milli: number;
+  cost: number;
+  value: number;
+  cost_missing: boolean;
+  last_sale: string | null;
+  last_entry: string | null;
+  days_idle: number;
+}
+
+export interface DormantCapital {
+  today: string;
+  inventory_value: number;
+  dormant_value: number;
+  dormant_from: number;
+  dormant_share_bps: number | null;
+  buckets: DormantBucket[];
+  products: DormantProduct[];
+  truncated: boolean;
+}
+
+export const getDormantCapital = (
+  filter: { categoryId?: number | null; minValue?: number; dormantFrom?: number } = {},
+): Promise<DormantCapital> =>
+  invoke('get_dormant_capital', {
+    categoryId: filter.categoryId ?? null,
+    minValue: filter.minValue ?? 0,
+    dormantFrom: filter.dormantFrom ?? null,
+  });
