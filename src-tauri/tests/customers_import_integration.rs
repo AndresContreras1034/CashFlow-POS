@@ -17,6 +17,8 @@ async fn count(pool: &PgPool) -> i64 {
     sqlx::query_scalar("SELECT COUNT(*) FROM customers").fetch_one(pool).await.unwrap()
 }
 
+type Stored = (String, Option<String>, Option<String>, Option<String>);
+
 const CSV: &str = "nombre,direccion,barrio,municipio,telefono,notas\n\
 Tienda La Esperanza,Calle 1 # 2-01,Centro,Girardot,3000000001,Cierra a las 6\n\
 Minimercado San José,Carrera 2 # 4-03,,,3000000003,\n\
@@ -33,7 +35,7 @@ async fn preview_writes_nothing_and_apply_stores_municipality_last(pool: PgPool)
     assert!(result.applied);
     assert_eq!((result.created, result.skipped), (3, 0));
 
-    let rows: Vec<(String, Option<String>, Option<String>, Option<String>)> =
+    let rows: Vec<Stored> =
         sqlx::query_as("SELECT name, address, phone, notes FROM customers ORDER BY id")
             .fetch_all(&pool).await.unwrap();
     assert_eq!(rows[0].1.as_deref(), Some("Calle 1 # 2-01, Centro, Girardot"));
