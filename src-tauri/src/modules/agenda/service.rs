@@ -1,10 +1,12 @@
+use std::collections::HashMap;
+
 use chrono::{DateTime, Datelike, Duration, NaiveDate, Utc};
 use serde::Serialize;
 use serde_json::{json, Value};
 use sqlx::{PgConnection, PgPool};
 use uuid::Uuid;
 
-use super::plan::{self, AgendaItemInput, CleanItem, DeliveryEntry, TemplateEntry};
+use super::plan::{self, AgendaItemInput, CleanItem, DeliveryDetail, DeliveryEntry, DeliveryItem, TemplateEntry};
 use crate::errors::app_error::AppError;
 use crate::modules::audit::{
     dto::NewAuditEvent,
@@ -96,6 +98,9 @@ pub struct DeliveryResultView {
     pub at: DateTime<Utc>,
     pub collected: Option<i64>,
     pub worker_name: String,
+    /// Entrega parcial (solo registro) y el detalle por renglón: `[{lineId, name, ordered_milli, delivered_milli}]`.
+    pub partial: bool,
+    pub partial_items: Option<Value>,
 }
 
 // ───────────────────────── Auditoría ─────────────────────────
@@ -331,6 +336,69 @@ pub async fn publishable_template(pool: &PgPool) -> Result<Vec<(String, Template
         .collect())
 }
 
+/// Contacto, mapa y renglones de las entregas (QOE-10), en **dos** consultas para todas.
+/// Los renglones solo van para hoy y mañana; las demás entregas llevan contacto sin pedido.
+pub async fn delivery_details(
+    pool: &PgPool,
+    deliveries: &[AgendaDelivery],
+    today: NaiveDate,
+) -> Result<HashMap<i32, DeliveryDetail>, AppError> {
+    let stores: Vec<i32> = deliveries.iter().filter_map(|d| d.store_id).collect();
+    let contacts: Vec<(i32, Option<String>, Option<String>, Option<f64>, Option<f64>)> = sqlx::query_as(
+        "SELECT c.id, c.phone, c.address,
+                COALESCE(c.latitude, w.latitude), COALESCE(c.longitude, w.longitude)
+           FROM customers c
+           LEFT JOIN LATERAL (SELECT latitude, longitude FROM workday_customers
+                               WHERE customer_id = c.id AND latitude IS NOT NULL AND longitude IS NOT NULL
+                               ORDER BY created_at DESC LIMIT 1) w ON c.latitude IS NULL OR c.longitude IS NULL
+          WHERE c.id = ANY($1)",
+    )
+    .bind(&stores)
+    .fetch_all(pool)
+    .await?;
+    let contacts: HashMap<i32, _> = contacts.into_iter().map(|c| (c.0, c)).collect();
+    let near: Vec<i32> = deliveries.iter().filter(|d| d.date <= today + Duration::days(1)).map(|d| d.sale_id).collect();
+    let lines: Vec<(i32, i32, Option<i32>, String, Option<String>, i64)> = sqlx::query_as(
+        "SELECT si.sale_id, si.id, v.product_id, p.name,
+                (SELECT string_agg(a.value, ', ' ORDER BY a.key)
+                   FROM jsonb_each_text(v.attributes) a WHERE a.value <> ''),
+                COALESCE(si.quantity_milli, si.quantity::BIGINT * 1000)
+           FROM sale_items si
+           JOIN product_variants v ON v.id = si.variant_id
+           JOIN products p ON p.id = v.product_id
+          WHERE si.sale_id = ANY($1) ORDER BY si.sale_id, si.id",
+    )
+    .bind(&near)
+    .fetch_all(pool)
+    .await?;
+    let mut items: HashMap<i32, Vec<DeliveryItem>> = HashMap::new();
+    for (sale_id, line_id, product_id, name, attributes, milli) in lines {
+        let label = match attributes.filter(|a| !a.is_empty()) {
+            Some(attributes) => format!("{name} ({attributes})"),
+            None => name,
+        };
+        if let Some(item) = DeliveryItem::new(line_id, product_id, &label, milli) {
+            items.entry(sale_id).or_default().push(item);
+        }
+    }
+    let mut out = HashMap::new();
+    for delivery in deliveries {
+        let contact = delivery.store_id.and_then(|id| contacts.get(&id));
+        let day_offset = u8::from(delivery.date > today);
+        let detail = DeliveryDetail {
+            phone: contact.and_then(|c| c.1.clone()),
+            address: contact.and_then(|c| c.2.clone()),
+            latitude: contact.and_then(|c| c.3),
+            longitude: contact.and_then(|c| c.4),
+            items: (delivery.date <= today + Duration::days(1)).then(|| items.remove(&delivery.sale_id).unwrap_or_default()),
+            items_truncated: false,
+            day_offset,
+        };
+        out.insert(delivery.sale_id, detail.clean());
+    }
+    Ok(out)
+}
+
 pub fn to_delivery_entry(delivery: &AgendaDelivery) -> DeliveryEntry {
     DeliveryEntry {
         sale_id: delivery.sale_id,
@@ -339,13 +407,15 @@ pub fn to_delivery_entry(delivery: &AgendaDelivery) -> DeliveryEntry {
         store_name: delivery.store_name.clone(),
         sale_ref: delivery.sale_ref.clone(),
         amount_due: delivery.amount_due,
+        detail: None,
     }
 }
 
 /// Último resultado de cada venta con entrega en la semana que empieza en `monday`.
 pub async fn week_results(pool: &PgPool, monday: NaiveDate) -> Result<Vec<DeliveryResultView>, AppError> {
     Ok(sqlx::query_as(
-        "SELECT DISTINCT ON (r.sale_id) r.sale_id, r.status, r.reason, r.note, r.at, r.collected, r.worker_name
+        "SELECT DISTINCT ON (r.sale_id) r.sale_id, r.status, r.reason, r.note, r.at, r.collected, r.worker_name,
+                r.partial, r.partial_items
          FROM delivery_results r JOIN sales s ON s.id = r.sale_id
          WHERE s.delivery_date BETWEEN $1 AND $2
          ORDER BY r.sale_id, r.at DESC, r.received_at DESC",

@@ -81,6 +81,17 @@ export interface DeliveryResult {
   at: string;
   collected: number | null;
   worker_name: string;
+  /** Entrega parcial (QOE-10): solo registro, no movió stock, dinero ni deuda. */
+  partial?: boolean;
+  partial_items?: PartialLineRecord[] | null;
+}
+
+/** Lo pedido y lo entregado de un renglón, en milésimas (1 unidad = 1000). */
+export interface PartialLineRecord {
+  lineId: string;
+  name: string;
+  ordered_milli: number;
+  delivered_milli: number;
 }
 
 export const getAgendaOverview = (): Promise<AgendaOverview> => invoke('get_agenda_overview');
