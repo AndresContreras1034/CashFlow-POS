@@ -26,6 +26,7 @@ import {
   REASON_LABELS,
   STATUS_LABELS,
   deliveryLabel,
+  registeredOnNote,
   returnsToCsv,
 } from '../../utils/returns';
 import { countPendingSellerReturnReports } from '../../services/sellerReports.service';
@@ -331,7 +332,12 @@ export default function Returns() {
                       onClick={() => setOpenId(row.id)}
                       onKeyDown={e => { if (e.key === 'Enter') setOpenId(row.id); }}>
                       <td>#{row.id}</td>
-                      <td>{row.return_date}</td>
+                      <td>
+                        {row.return_date}
+                        {registeredOnNote(row.return_date, row.created_at, settings.timezone) && (
+                          <small className="returns-registered"> · {registeredOnNote(row.return_date, row.created_at, settings.timezone)}</small>
+                        )}
+                      </td>
                       <td>#{row.sale_id}</td>
                       <td>{row.customer_name ?? 'Consumidor final'}</td>
                       <td>{deliveryLabel(row)}</td>
