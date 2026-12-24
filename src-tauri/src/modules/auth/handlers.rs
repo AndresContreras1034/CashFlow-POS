@@ -182,6 +182,21 @@ pub async fn setup(pool: &PgPool, dto: SetupDto) -> Result<SessionUser, AppError
     Ok(user)
 }
 
+/// Texto y detalle de la auditoría de un inicio de sesión fallido. Un usuario inexistente no se nombra.
+fn failed_login_record(known: bool, username: &str, reason: &str, locked: bool) -> (String, Value) {
+    if known {
+        (
+            format!("Intento de inicio de sesión fallido para «{username}»"),
+            json!({ "username": username, "reason": reason, "locked": locked }),
+        )
+    } else {
+        (
+            "Intento de inicio de sesión fallido con un usuario que no existe".to_string(),
+            json!({ "reason": reason, "typed_length": username.chars().count(), "locked": locked }),
+        )
+    }
+}
+
 pub async fn login(pool: &PgPool, dto: LoginDto) -> Result<SessionUser, AppError> {
     let username = dto.username.trim().to_lowercase();
     if username.is_empty() || dto.password.is_empty() {
@@ -210,12 +225,20 @@ pub async fn login(pool: &PgPool, dto: LoginDto) -> Result<SessionUser, AppError
         other => {
             let locked =
                 with_throttle(|throttle| throttle.record_failure(&username, Instant::now()));
-            tracing::warn!(user = %username, locked, "Inicio de sesión fallido");
+            // Si el usuario NO existe, lo escrito puede ser una contraseña tecleada en el campo equivocado:
+            // no se guarda ni en el log ni en la auditoría (que viaja en los respaldos), solo su largo.
+            let known = other.is_some();
+            if known {
+                tracing::warn!(user = %username, locked, "Inicio de sesión fallido");
+            } else {
+                tracing::warn!(locked, "Inicio de sesión fallido con un usuario que no existe");
+            }
             let reason = match &other {
                 None => "unknown_user",
                 Some(row) if !row.is_active && password_ok => "inactive_user",
                 Some(_) => "wrong_password",
             };
+            let (summary, metadata) = failed_login_record(known, &username, reason, locked);
             audit_standalone(
                 pool,
                 auth_event(
@@ -223,8 +246,8 @@ pub async fn login(pool: &PgPool, dto: LoginDto) -> Result<SessionUser, AppError
                     AuditOutcome::Failure,
                     None,
                     other.as_ref().map(|row| row.id),
-                    format!("Intento de inicio de sesión fallido para «{username}»"),
-                    Some(json!({ "username": username, "reason": reason, "locked": locked })),
+                    summary,
+                    Some(metadata),
                 ),
             )
             .await;
@@ -558,4 +581,21 @@ pub async fn auth_reset_user_password(
     dto: ResetPasswordDto,
 ) -> Result<(), String> {
     reset_user_password(&pool, dto).await.map_err(to_string)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn failed_login_never_records_text_typed_for_an_unknown_user() {
+        let (summary, metadata) = failed_login_record(false, "MiClaveSecreta123", "unknown_user", false);
+        assert!(!summary.contains("MiClave"), "{summary}");
+        assert!(!metadata.to_string().contains("MiClave"), "{metadata}");
+        assert_eq!(metadata["typed_length"], 17);
+        let (summary, metadata) = failed_login_record(true, "ana", "wrong_password", true);
+        assert!(summary.contains("«ana»"));
+        assert_eq!(metadata["username"], "ana");
+        assert_eq!(metadata["locked"], true);
+    }
 }
