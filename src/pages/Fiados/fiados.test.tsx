@@ -70,9 +70,9 @@ describe('panel Fiados', () => {
 
 describe('búsqueda de tienda en Fiados', () => {
   it('muestra el buscador cuando hay fiados', () => {
-    expect(view()).toContain('aria-label="Buscar tienda"');
+    expect(view()).toContain('aria-label="Buscar tienda, teléfono o barrio"');
   });
   it('sin fiados no muestra buscador', () => {
-    expect(view({ rows: [] })).not.toContain('aria-label="Buscar tienda"');
+    expect(view({ rows: [] })).not.toContain('aria-label="Buscar tienda, teléfono o barrio"');
   });
 });

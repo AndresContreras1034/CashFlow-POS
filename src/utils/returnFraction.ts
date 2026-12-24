@@ -2,9 +2,9 @@
 // REUTILIZA el campo decimal del carrito (`quantityField.ts`: parseQty, atajos ½ ¼ ⅛, importe con `lineAmount`) y le pone encima
 // el tope en milésimas (vendido − ya devuelto). Solo se usa con la capacidad `fractionalSales` y una línea fraccionaria
 // o variante «Caja»; en lo demás la pantalla sigue con los enteros de siempre.
-import { lineMilli, type CartLine } from './cart';
+import { lineGross, lineMilli, type CartLine } from './cart';
 import { applyChip, commitText, stepLine, type FieldResult } from './quantityField';
-import { QTY_SCALE, formatQty } from './quantity';
+import { QTY_SCALE, formatQty, returnValue } from './quantity';
 import { overReturnMessage, type ReturnDraft, type ReturnLimit } from './returnReports';
 
 export type ReturnItem = ReturnDraft['items'][number];
@@ -62,3 +62,19 @@ export const firstReturnMilli = (limit: ReturnLimit | undefined): number => Math
 /** Volver a tocar el mismo producto suma una unidad sin pasar del tope. */
 export const addReturnMilli = (item: ReturnItem, limit: ReturnLimit | undefined): ReturnItem =>
   setItemMilli(item, Math.min(limitMilli(limit, Number.POSITIVE_INFINITY), itemMilli(item) + QTY_SCALE));
+
+/**
+ * Valor ESTIMADO de la devolución, igual que lo calculará el PC (`return_amounts_milli`): `f(ya + ahora) − f(ya)` sobre el neto
+ * cobrado de la línea (tras el descuento global proporcional), de modo que varias partes suman exactamente el todo.
+ * Sin neto (renglón de una venta antigua o sin precio) cae al precio de venta × cantidad; con varias líneas o datos que no
+ * cuadran, `null` (no se muestra importe en vez de inventarlo).
+ */
+export function estimateReturnAmount(item: ReturnItem, limit: ReturnLimit | undefined, decimals: number): number | null {
+  if (!limit || limit.noEstimate) return null;
+  if (limit.net !== undefined && limit.soldMilli !== undefined) {
+    const already = limit.soldMilli - limitMilli(limit, 0);
+    const result = returnValue(limit.net, limit.soldMilli, Math.max(0, already), itemMilli(item), decimals);
+    return 'amount' in result ? result.amount : null;
+  }
+  return limit.unitPrice === undefined ? null : lineGross(toReturnLine(item, limit, decimals, 0));
+}

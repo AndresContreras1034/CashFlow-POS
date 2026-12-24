@@ -33,4 +33,13 @@ describe('StoreSearchSelect', () => {
     const list = [store('1', 'José Pérez', 'Cota'), store('2', 'Jose Gómez', 'Chía')];
     expect(pickStores(list, { query: 'jose perez', municipality: '', visited: new Set() }).map(item => item.id)).toEqual(['1']);
   });
+  it('busca por teléfono y barrio (sin tildes) además del nombre', () => {
+    const rich: RouteStore[] = [
+      { ...store('1', 'La Esquina'), phone: '300 123 4567', neighborhood: 'Santa Íñez' },
+      store('2', 'El Faro'),
+    ];
+    const ids = (query: string) => pickStores(rich, { query, municipality: '', visited: new Set() }).map(item => item.id);
+    expect(ids('3001234567')).toEqual(['1']);
+    expect(ids('santa inez')).toEqual(['1']);
+  });
 });

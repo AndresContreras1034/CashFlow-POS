@@ -8,13 +8,15 @@ import './QuantityField.css';
 const FEEDBACK = { minMs: 0, successMs: 700 } as const;
 
 /** Parte visible, sin estado: campo decimal + «−/+» + atajos ½ ¼ ⅛ 1 + importe de la línea + error. */
-export function QuantityFieldView({ line, text, error, disabled, hideAmount, onText, onCommit, onStep, onChip }: {
+export function QuantityFieldView({ line, text, error, disabled, hideAmount, amountLabel, onText, onCommit, onStep, onChip }: {
   line: CartLine;
   text: string;
   error: string | null;
   disabled?: boolean;
   /** Sin importe (p. ej. no se conoce el precio de la venta). */
   hideAmount?: boolean;
+  /** Texto del importe ya calculado (devoluciones: valor estimado igual al del PC); sin él, «cantidad × precio = importe». */
+  amountLabel?: string;
   onText: (text: string) => void;
   onCommit: () => void;
   onStep: (delta: 1 | -1) => string | { message: string; failed: boolean };
@@ -49,7 +51,7 @@ export function QuantityFieldView({ line, text, error, disabled, hideAmount, onT
             disabled={disabled} inlineMessage={false} feedbackOptions={FEEDBACK} onAction={() => onChip(chip.milli)} />
         ))}
       </div>
-      {!hideAmount && <small className="qty-field__amount" aria-live="polite">{amountText(line)}</small>}
+      {!hideAmount && <small className="qty-field__amount" aria-live="polite">{amountLabel ?? amountText(line)}</small>}
       {error && <p id={errorId} className="qty-field__error" role="alert">{error}</p>}
     </div>
   );

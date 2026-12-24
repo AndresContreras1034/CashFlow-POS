@@ -163,8 +163,8 @@ export function StorePicker({ stores, workerId, onSelect }: Props) {
           <input
             type="search"
             className="form-input"
-            placeholder="Buscar tienda o dirección"
-            aria-label="Buscar tienda o dirección"
+            placeholder="Buscar tienda, teléfono o barrio"
+            aria-label="Buscar tienda, teléfono o barrio"
             value={query}
             onChange={event => setQuery(event.target.value)}
           />

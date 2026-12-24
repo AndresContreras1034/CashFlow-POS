@@ -43,7 +43,7 @@ export function StoreSearchSelect({ stores, value, onChange, label = 'Tienda', e
           <input
             type="search"
             className="form-input"
-            placeholder="Buscar tienda, dirección o municipio"
+            placeholder="Buscar tienda, teléfono o barrio"
             aria-label={`Buscar ${label.toLocaleLowerCase('es')}`}
             value={query}
             onChange={event => setQuery(event.target.value)}
