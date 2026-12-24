@@ -13,3 +13,4 @@
 .por-hacer-text { display: flex; flex: 1; flex-direction: column; gap: 0.125rem; min-width: 0; }
 .por-hacer-text small { color: var(--text-secondary); font-size: 0.8125rem; }
 .por-hacer-go { text-decoration: none; white-space: nowrap; }
+.por-hacer-text .por-hacer-detail { color: var(--text-primary); font-weight: 600; }

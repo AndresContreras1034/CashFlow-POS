@@ -31,4 +31,11 @@ describe('página «Por hacer»', () => {
     expect(html).not.toContain('Todo al día');
     expect(html).toContain('Revisando');
   });
+  it('el respaldo aparece primero entre lo urgente, con cada motivo', () => {
+    const html = view({ counts: { ...zero, shortages: 4, backups: 2 }, details: { backups: ['Llevas 5 días sin un backup bueno.', 'La última restauración de prueba falló: x.'] } });
+    expect(html).toContain('Respaldo de tus datos por revisar');
+    expect(html).toContain('Llevas 5 días sin un backup bueno.');
+    expect(html).toContain('href="/settings"');
+    expect(html.indexOf('Respaldo de tus datos')).toBeLessThan(html.indexOf('Productos faltantes'));
+  });
 });

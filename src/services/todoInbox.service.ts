@@ -5,11 +5,13 @@ import { countPendingSellerReturnReports, listRejectedSellerReturnReports } from
 import { listFiados, listRejectedFiadoImports } from './fiados.service';
 import { getDriveStatus } from './driveSync.service';
 import { getShortages } from './suppliers.service';
-import { EMPTY_TODO_COUNTS, type TodoCounts, type TodoKey, type TodoTruncated } from '../utils/todoInbox';
+import { getBackupStatus } from './backup.service';
+import { backupProblems, EMPTY_TODO_COUNTS, type TodoCounts, type TodoDetails, type TodoKey, type TodoTruncated } from '../utils/todoInbox';
 
 export interface TodoSnapshot {
   counts: TodoCounts;
   truncated: TodoTruncated;
+  details: TodoDetails;
   /** Qué consultas fallaron (para decirlo; no se esconden como «cero»). */
   failed: TodoKey[];
 }
@@ -22,6 +24,7 @@ export async function loadTodoSnapshot(today: string): Promise<TodoSnapshot> {
   const counts: TodoCounts = { ...EMPTY_TODO_COUNTS };
   const truncated: TodoTruncated = {};
   const failed: TodoKey[] = [];
+  const details: TodoDetails = {};
 
   const task = async <T>(key: TodoKey, query: () => Promise<T>, apply: (value: T) => number): Promise<void> => {
     try {
@@ -48,6 +51,11 @@ export async function loadTodoSnapshot(today: string): Promise<TodoSnapshot> {
     }),
     task('rejectedFiados', listRejectedFiadoImports, value => value.length),
     task('shortages', () => getShortages(), value => value.summary.products),
+    task('backups', getBackupStatus, status => {
+      const problems = backupProblems(status);
+      details.backups = problems;
+      return problems.length;
+    }),
     driveTask(),
   ]);
 
@@ -56,5 +64,5 @@ export async function loadTodoSnapshot(today: string): Promise<TodoSnapshot> {
     counts.workdaysToImport = status.ready;
     counts.workdaysRejected = status.rejected + status.errors + status.unreadable;
   }
-  return { counts, truncated, failed };
+  return { counts, truncated, failed, details };
 }
