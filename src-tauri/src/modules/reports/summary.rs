@@ -34,11 +34,14 @@ async fn reset(pool: &PgPool, timezone: &str) -> Result<(), sqlx::Error> {
     let mut tx = pool.begin().await?;
     sqlx::query("DELETE FROM sales_daily_summary").execute(&mut *tx).await?;
     sqlx::query("DELETE FROM sales_daily_variant").execute(&mut *tx).await?;
+    sqlx::query("DELETE FROM sales_daily_seller").execute(&mut *tx).await?;
+    sqlx::query("DELETE FROM sales_daily_returns").execute(&mut *tx).await?;
     sqlx::query("DELETE FROM sales_daily_dirty").execute(&mut *tx).await?;
     sqlx::query(
         "INSERT INTO sales_daily_dirty (day, stamp)
          SELECT d, nextval('sales_summary_stamp')
-           FROM (SELECT DISTINCT (created_at AT TIME ZONE $1)::DATE AS d FROM sales) x",
+           FROM (SELECT DISTINCT (created_at AT TIME ZONE $1)::DATE AS d FROM sales
+                 UNION SELECT DISTINCT (created_at AT TIME ZONE $1)::DATE FROM sale_returns) x",
     )
     .bind(timezone)
     .execute(&mut *tx)
@@ -130,6 +133,7 @@ async fn recompute_day(pool: &PgPool, timezone: &str, day: NaiveDate) -> Result<
         .execute(&mut *tx)
         .await?;
     }
+    recompute_sellers(&mut tx, timezone, day).await?;
     let (s, i) = (&raw.sales, &raw.items);
     let any_sale = s.tickets + s.cancelled_count + s.refunded_count + s.courtesy_count > 0 || i.units_sold_milli != 0;
     if any_sale {
@@ -169,6 +173,95 @@ async fn recompute_day(pool: &PgPool, timezone: &str, day: NaiveDate) -> Result<
         sqlx::query("DELETE FROM sales_daily_summary WHERE day = $1").bind(day).execute(&mut *tx).await?;
     }
     tx.commit().await
+}
+
+/// Atribución de cada venta a quien la trajo en su jornada (la misma de la nómina: una fila por
+/// venta y vendedor). Las ventas sin atribución quedan con vendedor `''`.
+pub(super) const ATTRIBUTED_CTE: &str = "attributed AS (
+             SELECT DISTINCT i.sale_id, x.worker_id
+               FROM imported_workday_sales i
+               JOIN workday_sales_imports x ON x.device_id = i.device_id AND x.export_id = i.source_export_id
+         )";
+
+/// Igual, pero solo de las ventas que da `sale_ids` (una consulta con una sola columna): así recalcular
+/// un día no recorre todas las ventas importadas.
+fn attributed_of(sale_ids: &str) -> String {
+    format!(
+        "attributed AS (
+             SELECT DISTINCT i.sale_id, x.worker_id
+               FROM imported_workday_sales i
+               JOIN workday_sales_imports x ON x.device_id = i.device_id AND x.export_id = i.source_export_id
+              WHERE i.sale_id IN ({sale_ids})
+         )"
+    )
+}
+
+/// Recalcula las filas por vendedor (ventas del día) y las devoluciones (hechas ese día) de un día local.
+async fn recompute_sellers(tx: &mut sqlx::PgConnection, timezone: &str, day: NaiveDate) -> Result<(), sqlx::Error> {
+    sqlx::query("DELETE FROM sales_daily_seller WHERE day = $1").bind(day).execute(&mut *tx).await?;
+    sqlx::query(&format!(
+        "INSERT INTO sales_daily_seller (day, worker_id, tickets, sales_total, tax_total, discount_total, credit_total,
+                paid_cash, paid_card, paid_transfer, courtesy_count, courtesy_value)
+         WITH sel AS (
+             SELECT s.id, s.total, s.tax, s.discount, s.subtotal, s.courtesy_reason
+               FROM sales s
+              WHERE s.status = 'completed'
+                AND s.created_at >= ($1::DATE::TIMESTAMP AT TIME ZONE $2)
+                AND s.created_at < (($1::DATE + 1)::TIMESTAMP AT TIME ZONE $2)
+         ), {attributed},
+         paid AS (
+             SELECT sp.sale_id,
+                    SUM(sp.amount)::BIGINT AS total,
+                    COALESCE(SUM(sp.amount) FILTER (WHERE sp.method = 'cash'), 0)::BIGINT AS cash,
+                    COALESCE(SUM(sp.amount) FILTER (WHERE sp.method = 'card'), 0)::BIGINT AS card,
+                    COALESCE(SUM(sp.amount) FILTER (WHERE sp.method = 'transfer'), 0)::BIGINT AS transfer
+               FROM sale_payments sp WHERE sp.sale_id IN (SELECT id FROM sel) GROUP BY sp.sale_id
+         )
+         SELECT $1::DATE, COALESCE(a.worker_id, ''),
+                COUNT(*) FILTER (WHERE sel.courtesy_reason IS NULL)::BIGINT,
+                COALESCE(SUM(sel.total) FILTER (WHERE sel.courtesy_reason IS NULL), 0)::BIGINT,
+                COALESCE(SUM(sel.tax) FILTER (WHERE sel.courtesy_reason IS NULL), 0)::BIGINT,
+                COALESCE(SUM(sel.discount) FILTER (WHERE sel.courtesy_reason IS NULL), 0)::BIGINT,
+                COALESCE(SUM(GREATEST(sel.total - COALESCE(paid.total, 0), 0)) FILTER (WHERE sel.courtesy_reason IS NULL), 0)::BIGINT,
+                COALESCE(SUM(paid.cash) FILTER (WHERE sel.courtesy_reason IS NULL), 0)::BIGINT,
+                COALESCE(SUM(paid.card) FILTER (WHERE sel.courtesy_reason IS NULL), 0)::BIGINT,
+                COALESCE(SUM(paid.transfer) FILTER (WHERE sel.courtesy_reason IS NULL), 0)::BIGINT,
+                COUNT(*) FILTER (WHERE sel.courtesy_reason IS NOT NULL)::BIGINT,
+                COALESCE(SUM(sel.subtotal) FILTER (WHERE sel.courtesy_reason IS NOT NULL), 0)::BIGINT
+           FROM sel
+           LEFT JOIN attributed a ON a.sale_id = sel.id
+           LEFT JOIN paid ON paid.sale_id = sel.id
+          GROUP BY 2",
+        attributed = attributed_of("SELECT id FROM sel")
+    ))
+    .bind(day)
+    .bind(timezone)
+    .execute(&mut *tx)
+    .await?;
+    sqlx::query("DELETE FROM sales_daily_returns WHERE day = $1").bind(day).execute(&mut *tx).await?;
+    sqlx::query(&format!(
+        "INSERT INTO sales_daily_returns (day, worker_id, variant_id, reason_code, destination, units, value, tax)
+         WITH {attributed}
+         SELECT $1::DATE, COALESCE(a.worker_id, ''), ri.variant_id, r.reason_code, ri.destination,
+                SUM(ri.quantity)::BIGINT, SUM(ri.value)::BIGINT, SUM(ri.tax)::BIGINT
+           FROM sale_returns r
+           JOIN sales s ON s.id = r.sale_id AND s.status = 'completed'
+           JOIN sale_return_items ri ON ri.return_id = r.id
+           LEFT JOIN attributed a ON a.sale_id = r.sale_id
+          WHERE r.status = 'confirmed'
+            AND r.created_at >= ($1::DATE::TIMESTAMP AT TIME ZONE $2)
+            AND r.created_at < (($1::DATE + 1)::TIMESTAMP AT TIME ZONE $2)
+          GROUP BY 2, 3, 4, 5",
+        attributed = attributed_of(
+            "SELECT sale_id FROM sale_returns WHERE created_at >= ($1::DATE::TIMESTAMP AT TIME ZONE $2) \
+             AND created_at < (($1::DATE + 1)::TIMESTAMP AT TIME ZONE $2)"
+        )
+    ))
+    .bind(day)
+    .bind(timezone)
+    .execute(&mut *tx)
+    .await?;
+    Ok(())
 }
 
 #[derive(sqlx::FromRow)]
