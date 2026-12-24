@@ -7,19 +7,20 @@ import { useTodoInbox } from '../../hooks/useTodoInbox';
 import { todayInTimeZone } from '../../utils/debts';
 import {
   buildTodoRows, countText, totalTodo, TODO_DEFINITIONS,
-  type TodoCounts, type TodoKey, type TodoTruncated,
+  type TodoCounts, type TodoDetails, type TodoKey, type TodoTruncated,
 } from '../../utils/todoInbox';
 import './PorHacer.css';
 
 /** Vista pura (se prueba sin Tauri). */
-export function TodoInboxView({ counts, truncated = {}, failed = [], loaded, updatedAt }: {
+export function TodoInboxView({ counts, truncated = {}, details = {}, failed = [], loaded, updatedAt }: {
   counts: TodoCounts;
   truncated?: TodoTruncated;
+  details?: TodoDetails;
   failed?: TodoKey[];
   loaded: boolean;
   updatedAt?: number | null;
 }) {
-  const rows = buildTodoRows(counts, truncated);
+  const rows = buildTodoRows(counts, truncated, details);
   const total = totalTodo(counts);
   const failedTitles = TODO_DEFINITIONS.filter(def => failed.includes(def.key)).map(def => def.title);
   return (
@@ -46,8 +47,9 @@ export function TodoInboxView({ counts, truncated = {}, failed = [], loaded, upd
               <div className="por-hacer-text">
                 <strong>{row.title}</strong>
                 <small>{row.hint}</small>
+                {row.details.map(line => <small key={line} className="por-hacer-detail">• {line}</small>)}
               </div>
-              <Link className="workers-button workers-button--primary por-hacer-go" to={row.to}>
+              <Link className="workers-button workers-button--primary por-hacer-go" to={row.to} state={row.linkState}>
                 Resolver
               </Link>
             </li>
@@ -85,7 +87,7 @@ export default function PorHacer() {
         </ActionButton>
       </header>
       <TodoInboxView
-        counts={inbox.counts} truncated={inbox.truncated} failed={inbox.failed}
+        counts={inbox.counts} truncated={inbox.truncated} details={inbox.details} failed={inbox.failed}
         loaded={inbox.loaded} updatedAt={inbox.updatedAt}
       />
     </div>

@@ -20,3 +20,4 @@
 .por-hacer-page .ui-empty__title { font-size: 1.25rem; }
 .por-hacer-page .ui-empty__text { margin: 0; max-width: 32rem; color: var(--text-secondary); font-size: 0.9375rem; }
 @media (max-width: 40rem) { .por-hacer-header { flex-direction: column; } .por-hacer-row { flex-wrap: wrap; } .por-hacer-go { width: 100%; text-align: center; } }
+.por-hacer-text .por-hacer-detail { color: var(--text-primary); font-weight: 600; }

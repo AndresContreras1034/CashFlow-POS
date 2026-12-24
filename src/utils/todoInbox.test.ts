@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  badgeForPath, badgeText, buildTodoRows, countText, EMPTY_TODO_COUNTS, todoByModule, totalTodo,
+  backupProblems, badgeForPath, badgeText, buildTodoRows, countText, EMPTY_TODO_COUNTS, todoByModule, totalTodo,
   TODO_DEFINITIONS, workersSectionFromSearch, type TodoCounts,
 } from './todoInbox';
 import { NAVIGATION_SHORTCUTS } from './shortcuts';
@@ -51,7 +51,7 @@ describe('bandeja «Por hacer»: filas', () => {
 describe('bandeja «Por hacer»: insignias del menú', () => {
   const data = counts({ saleEdits: 2, pendingSales: 3, returnReports: 4, overdueFiados: 7, shortages: 1, workdaysRejected: 1 });
   it('suma por módulo', () => {
-    expect(todoByModule(data)).toEqual({ '/workers': 6, '/returns': 4, '/cuentas': 7, '/inventory': 0 });
+    expect(todoByModule(data)).toEqual({ '/workers': 6, '/returns': 4, '/cuentas': 7, '/inventory': 0, '/settings': 0 });
   });
   it('«Por hacer» muestra el total y las demás su módulo', () => {
     expect(badgeForPath('/por-hacer', data)).toBe(17);
@@ -77,5 +77,38 @@ describe('enlace a una sección de Trabajadores', () => {
     for (const def of TODO_DEFINITIONS.filter(item => item.module === '/workers')) {
       expect(workersSectionFromSearch(def.to.slice(def.to.indexOf('?')))).not.toBeNull();
     }
+  });
+});
+
+describe('backupProblems', () => {
+  const now = new Date('2026-12-24T12:00:00Z');
+  const ok = {
+    auto_enabled: true, encrypt_enabled: true, encryption_password_set: true, last_success_at: '2026-12-24T06:00:00Z', days_since_success: 0,
+    warn_after_days: 2, last_attempt_failed: false, last_error: null, last_restore_check_at: '2026-12-20T06:00:00Z', last_restore_check_ok: true, last_restore_check_error: null,
+  };
+  it('todo bien: sin avisos', () => expect(backupProblems(ok, now)).toEqual([]));
+  it('sin ningún backup', () => expect(backupProblems({ ...ok, last_success_at: null, days_since_success: null, last_restore_check_at: null, last_restore_check_ok: null }, now)).toEqual(['Todavía no hay ningún backup de tus datos.']));
+  it('avisa desde el umbral que fijó el dueño, no antes', () => {
+    expect(backupProblems({ ...ok, days_since_success: 1 }, now)).toEqual([]);
+    expect(backupProblems({ ...ok, days_since_success: 2 }, now)).toEqual(['Llevas 2 días sin un backup bueno.']);
+  });
+  it('intento fallido y prueba de restauración fallida, cada uno con su motivo', () => {
+    const list = backupProblems({ ...ok, last_attempt_failed: true, last_error: 'disco lleno', last_restore_check_ok: false, last_restore_check_error: 'archivo cortado' }, now);
+    expect(list).toHaveLength(2);
+    expect(list[0]).toContain('disco lleno');
+    expect(list[1]).toContain('archivo cortado');
+  });
+  it('prueba de restauración abandonada o nunca hecha', () => {
+    expect(backupProblems({ ...ok, last_restore_check_at: '2026-10-01T06:00:00Z' }, now)[0]).toContain('Hace 84 días');
+    expect(backupProblems({ ...ok, last_restore_check_at: null, last_restore_check_ok: null }, now)[0]).toContain('Nunca se ha probado');
+  });
+  it('cifrado incompleto con el backup automático activo', () => {
+    expect(backupProblems({ ...ok, encrypt_enabled: false }, now)[0]).toContain('sin cifrado');
+    expect(backupProblems({ ...ok, encryption_password_set: false }, now)[0]).toContain('contraseña');
+    expect(backupProblems({ ...ok, auto_enabled: false, encrypt_enabled: false }, now)).toEqual([]);
+  });
+  it('la fila de respaldo suma a la insignia de Ajustes', () => {
+    const counts = { ...EMPTY_TODO_COUNTS, backups: 2 };
+    expect(badgeForPath('/settings', counts)).toBe(2);
   });
 });

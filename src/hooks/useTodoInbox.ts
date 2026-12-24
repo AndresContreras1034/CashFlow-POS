@@ -13,7 +13,7 @@ export interface TodoInboxState extends TodoSnapshot {
 const REFRESH_MS = 30_000;
 
 let state: TodoInboxState = {
-  counts: EMPTY_TODO_COUNTS, truncated: {}, failed: [], loading: false, loaded: false, updatedAt: null,
+  counts: EMPTY_TODO_COUNTS, truncated: {}, details: {}, failed: [], loading: false, loaded: false, updatedAt: null,
 };
 const listeners = new Set<() => void>();
 let timer: number | undefined;
