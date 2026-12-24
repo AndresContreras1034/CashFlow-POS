@@ -79,6 +79,26 @@ export interface FiadoPaymentInput {
   performed_by?: string;
 }
 
+export interface CustomerPaymentAllocation {
+  fiado_id: number;
+  credit_date: string;
+  balance_before: number;
+  applied: number;
+  balance_after: number;
+  payment_id: number | null;
+}
+
+/** Cómo se reparte (o se repartió) un abono del cliente: del fiado más viejo al más nuevo. */
+export interface CustomerPaymentPlan {
+  customer_id: number;
+  customer_name: string;
+  total_balance: number;
+  amount: number;
+  allocations: CustomerPaymentAllocation[];
+  balance_after: number;
+  applied: boolean;
+}
+
 export interface RejectedFiadoImport {
   id: number;
   kind: string;

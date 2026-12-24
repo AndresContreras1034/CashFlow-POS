@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { save } from '@tauri-apps/plugin-dialog';
 import { CustomerPicker, type CustomerRef } from '../../components/customers/CustomerPicker';
+import { CustomerPaymentModal } from '../../components/fiados/CustomerPaymentModal';
 import { DebtField } from '../../components/debts/DebtField';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { Modal } from '../../components/ui/Modal';
@@ -78,6 +79,7 @@ export default function Fiados({ onChanged }: FiadosProps = {}) {
   const [reload, setReload] = useState(0);
   const [openId, setOpenId] = useState<number | null>(null);
   const [creating, setCreating] = useState(false);
+  const [payingGroup, setPayingGroup] = useState<{ customerId: number; name: string; balance: number } | null>(null);
   const request = useRef(0);
   const refresh = useCallback(() => {
     setReload(value => value + 1);
@@ -257,7 +259,7 @@ export default function Fiados({ onChanged }: FiadosProps = {}) {
             <thead>
               <tr>
                 <th>Cliente</th><th>Municipio</th><th className="debts-num">Fiados</th>
-                <th className="debts-num">Más antiguo</th><th className="debts-num">Saldo</th><th>Estado</th>
+                <th className="debts-num">Más antiguo</th><th className="debts-num">Saldo</th><th>Estado</th><th>Abono</th>
               </tr>
             </thead>
             <tbody>
@@ -273,10 +275,18 @@ export default function Fiados({ onChanged }: FiadosProps = {}) {
                       {group.overdue ? 'Con vencidos' : 'Al día'}
                     </span>
                   </td>
+                  <td>
+                    {group.customerId != null && (
+                      <button type="button" className="btn btn-ghost" aria-label={`Registrar abono de ${group.name}`}
+                        onClick={() => setPayingGroup({ customerId: group.customerId!, name: group.name, balance: group.balance })}>
+                        Abonar
+                      </button>
+                    )}
+                  </td>
                 </tr>
               ))}
               {debtors.length === 0 && (
-                <tr><td colSpan={6} className="debts-muted">Ningún cliente con saldo en este filtro.</td></tr>
+                <tr><td colSpan={7} className="debts-muted">Ningún cliente con saldo en este filtro.</td></tr>
               )}
             </tbody>
           </table>
@@ -304,6 +314,16 @@ export default function Fiados({ onChanged }: FiadosProps = {}) {
           decimals={decimals}
           onClose={() => setOpenId(null)}
           onChanged={refresh}
+        />
+      )}
+      {payingGroup && (
+        <CustomerPaymentModal
+          customerId={payingGroup.customerId}
+          customerName={payingGroup.name}
+          balance={payingGroup.balance}
+          decimals={decimals}
+          onClose={() => setPayingGroup(null)}
+          onApplied={plan => { setNotice(`Abono de ${formatMoney(plan.amount)} a ${plan.customer_name} repartido en ${plan.allocations.length} fiado(s).`); refresh(); }}
         />
       )}
       {creating && (
