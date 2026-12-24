@@ -270,3 +270,22 @@ export interface ProfitabilityReport {
 
 export const getProfitability = (dateFrom: string, dateTo: string, categoryId?: number | null): Promise<ProfitabilityReport> =>
   invoke('get_profitability', { dateFrom, dateTo, categoryId: categoryId ?? null });
+
+export interface WeekMetrics {
+  sales: number;
+  tickets: number;
+  profit: number;
+  credit: number;
+}
+
+export interface WeeklyComparison {
+  today: string;
+  weeks: Array<{ week_start: string; days: number; current: WeekMetrics; year_ago: WeekMetrics }>;
+  days: Array<{ weekday: number; date: string; this_week: WeekMetrics | null; last_week: WeekMetrics; year_ago: WeekMetrics }>;
+  vs_last_week_bps: number | null;
+  vs_year_ago_bps: number | null;
+  previous_week: WeekMetrics;
+  previous_year: WeekMetrics;
+}
+
+export const getWeeklyComparison = (): Promise<WeeklyComparison> => invoke('get_weekly_comparison');

@@ -650,6 +650,7 @@ pub fn run() {
             modules::reports::returns_report::get_returns_report,
             modules::reports::discounts::get_discounts_report,
             modules::reports::profitability::get_profitability,
+            modules::reports::weekly::get_weekly_comparison,
             modules::field_team::silent::list_silent_workers,
             get_payroll_preview,
             close_payroll,
