@@ -46,3 +46,18 @@
 .agenda-result { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .agenda-result small { color: var(--text-secondary); font-size: var(--fs-xs); }
 @media (prefers-reduced-motion: reduce) { .agenda-item, .agenda-day { transition: none; } }
+
+/* QOE-10: detalle de la entrega (renglones, Llamar / Maps), parcial, carga del camión y cierre. Texto en rem. */
+.agenda-actions__wide { grid-column: 1 / -1; }
+.agenda-partial { display: grid; gap: var(--space-2); border: 1px solid var(--border); border-radius: var(--ui-radius-card); padding: 0.5rem 0.75rem; margin: 0; min-width: 0; }
+.agenda-partial legend { font-size: 0.875rem; font-weight: 600; padding: 0 0.25rem; }
+.agenda-partial__row { margin: 0; }
+.agenda-detail { display: grid; gap: var(--space-2); min-width: 0; }
+.agenda-detail__lines { margin: 0; padding-left: 1.125rem; font-size: 0.875rem; display: grid; gap: 0.125rem; }
+.agenda-detail__lines li { overflow-wrap: anywhere; }
+.agenda-detail__links { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); align-items: start; }
+.agenda-detail__links > * { min-width: 0; }
+.agenda-summary { display: grid; gap: 0.25rem; font-size: 0.9375rem; }
+.agenda-summary dl { display: grid; grid-template-columns: 1fr auto; gap: 0.125rem 0.75rem; margin: 0; }
+.agenda-summary dt { color: var(--text-secondary); }
+.agenda-summary dd { margin: 0; text-align: right; }

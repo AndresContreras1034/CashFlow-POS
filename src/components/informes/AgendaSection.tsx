@@ -7,7 +7,7 @@ import { colombiaDay } from '../../utils/liveDay';
 import { isMobileApp } from '../../utils/mobileMode';
 import type { RouteStore } from '../../utils/routeStores';
 import {
-  AGENDA_CHANGED, getAgenda, listDeliveryResults, listReports, listTaskDone, salesByDayStore, setTaskDone,
+  AGENDA_CHANGED, getAgenda, getCapabilities, listDeliveryResults, listReports, listTaskDone, salesByDayStore, setTaskDone,
   ACTIVITY_EVENT,
 } from '../../services/mobileApp.service';
 import {
@@ -19,6 +19,7 @@ import { loadRejectedDeliveries, type DeliveryResultState } from '../../utils/de
 import type { DeliveryResultRecord } from '../../utils/deliveryResults';
 import { addDays, dayNumber, weekDays, weekStart, weekdayLabel } from '../../utils/weekReport';
 import { DeliveryActions } from './DeliveryActions';
+import { CloseSummaryCard, DeliveryDetail, TruckLoadCard } from './DeliveryDetail';
 import './agenda.css';
 
 export interface AgendaData {
@@ -28,6 +29,8 @@ export interface AgendaData {
   deliveries: DeliveryResultRecord[];
   /** Entregas que el PC no pudo guardar, por id de resultado (H-05). */
   pcStates?: Record<string, DeliveryResultState>;
+  /** El PC declaró `deliveryDetail` (QOE-10): detalle del pedido, Llamar/Maps y entrega parcial. Ausente = apagado. */
+  detailOn?: boolean;
 }
 
 async function loadAgendaData(workerId: string, today: string): Promise<AgendaData | null> {
@@ -35,11 +38,12 @@ async function loadAgendaData(workerId: string, today: string): Promise<AgendaDa
   if (!stored) return null;
   const monday = weekStart(today);
   const sunday = addDays(monday, 6);
-  const [sales, reports, tasks, deliveries] = await Promise.all([
+  const [sales, reports, tasks, deliveries, capabilities] = await Promise.all([
     salesByDayStore(monday, today),
     listReports(workerId, monday),
     listTaskDone(monday, sunday),
     listDeliveryResults(workerId, monday),
+    getCapabilities(),
   ]);
   const visitMarks = new Set<string>();
   for (const sale of sales) if (sale.storeId) visitMarks.add(visitMark(sale.day, sale.storeId));
@@ -48,7 +52,7 @@ async function loadAgendaData(workerId: string, today: string): Promise<AgendaDa
   }
   const taskMarks = new Set(tasks.map(task => taskMark(task.entry_id, task.day)));
   return {
-    agenda: stored.agenda, firstDay: stored.firstDay, deliveries, pcStates: loadRejectedDeliveries(),
+    agenda: stored.agenda, firstDay: stored.firstDay, deliveries, pcStates: loadRejectedDeliveries(), detailOn: capabilities.deliveryDetail,
     progress: makeProgress({ visitMarks, taskMarks, deliveries }),
   };
 }
@@ -61,9 +65,9 @@ function titleOf(item: AgendaItem, stores: RouteStore[]): string {
   return entry.storeName ?? store?.name ?? (entry.kind === 'delivery' ? 'Entrega' : 'Tienda');
 }
 
-function ItemRow({ item, today, stores, role, workerId, deliveries, pcStates, onTask }: {
+function ItemRow({ item, today, stores, role, workerId, deliveries, pcStates, onTask, detailOn = false }: {
   item: AgendaItem; today: string; stores: RouteStore[]; role: Agenda['role']; workerId: string;
-  deliveries: DeliveryResultRecord[]; pcStates?: Record<string, DeliveryResultState>; onTask: (item: AgendaItem) => void;
+  deliveries: DeliveryResultRecord[]; pcStates?: Record<string, DeliveryResultState>; onTask: (item: AgendaItem) => void; detailOn?: boolean;
 }) {
   const { entry } = item;
   const store = entry.storeId ? stores.find(candidate => candidate.id === entry.storeId) : undefined;
@@ -77,8 +81,9 @@ function ItemRow({ item, today, stores, role, workerId, deliveries, pcStates, on
       <li className={`agenda-item agenda-item--delivery${item.done ? ' is-done' : ''}`}>
         <span className="agenda-item__main"><strong>{title}</strong>{sub && <small>{sub}</small>}</span>
         {entry.amountDue !== undefined && entry.amountDue > 0 && <AmountDue cents={entry.amountDue} />}
+        {detailOn && <DeliveryDetail entry={entry} />}
         {role === 'deliverer'
-          ? <DeliveryActions item={item} workerId={workerId} results={deliveries} locked={item.day > today} pcStates={pcStates} />
+          ? <DeliveryActions item={item} workerId={workerId} results={deliveries} locked={item.day > today} pcStates={pcStates} detailOn={detailOn} />
           : <span className={`agenda-badge${item.done ? ' agenda-badge--done' : ''}`}>{item.done ? 'Hecha' : 'Pendiente'}</span>}
       </li>
     );
@@ -200,7 +205,7 @@ export function AgendaBody({ data, today, selected, onSelect, stores, workerId, 
   const days = weekDays(weekStart(today));
   const isToday = selected === today;
   const selectedItems = isToday ? view.today : itemsOfDay(agenda, selected, today, data.progress);
-  const rowProps = { today, stores, role: agenda.role, workerId, deliveries: data.deliveries, pcStates: data.pcStates, onTask };
+  const rowProps = { today, stores, role: agenda.role, workerId, deliveries: data.deliveries, pcStates: data.pcStates, onTask, detailOn: data.detailOn === true };
   const noun = agenda.role === 'deliverer' ? 'entregas' : 'pendientes';
   const pendingToday = view.today.filter(item => !item.done).length;
   const renderList = (items: AgendaItem[]) => (
@@ -249,6 +254,7 @@ export function AgendaBody({ data, today, selected, onSelect, stores, workerId, 
               </ul>
             </Group>
           )}
+          {isToday && agenda.role === 'deliverer' && data.detailOn === true && <TruckLoadCard items={view.today} results={data.deliveries} />}
           <Group title={isToday ? 'Hoy' : `${dayName(selected)} ${dayNumber(selected)}`} count={selectedItems.length}>
             {isToday && selectedItems.length > 0 && (
               <p className="informes-hint informes-num" role="status">{pendingToday === 0 ? `Terminaste tus ${noun} de hoy.` : `Faltan ${pendingToday} de ${selectedItems.length}.`}</p>
@@ -257,6 +263,7 @@ export function AgendaBody({ data, today, selected, onSelect, stores, workerId, 
               ? <p className="informes-hint">Nada programado para este día.</p>
               : renderList(selectedItems)}
           </Group>
+          {isToday && agenda.role === 'deliverer' && <CloseSummaryCard items={view.today} results={data.deliveries} />}
           {isToday && view.tomorrow.length > 0 && (
             <Group title={`Mañana · ${dayName(view.tomorrowDay)}`} count={view.tomorrow.length}>
               <p className="informes-hint">Vista previa: se hace mañana.</p>
