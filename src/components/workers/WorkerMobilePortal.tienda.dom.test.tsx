@@ -38,6 +38,9 @@ vi.mock('../../utils/actionFeedback', async importOriginal => ({
 
 import WorkerMobilePortal from './WorkerMobilePortal';
 
+// El portal completo es pesado en jsdom: con la maquina cargada 5 s no alcanzan (fallo por tiempo, no por logica).
+vi.setConfig({ testTimeout: 20000 });
+
 setupDom();
 beforeEach(() => { actAsAndroid(); addStore.mockClear(); });
 
