@@ -1634,11 +1634,24 @@ async fn register_customer(
     let customer_id = match existing {
         Some(id) => id,
         None => {
-            let address = [customer.address.as_deref(), customer.city.as_deref()]
-                .into_iter()
-                .flatten()
-                .collect::<Vec<_>>()
-                .join(", ");
+            // «calle, barrio, municipio»: el municipio (city) siempre al final, como en municipios.ts.
+            let address = [
+                customer.address.as_deref(),
+                customer.neighborhood.as_deref(),
+                customer.city.as_deref(),
+            ]
+            .into_iter()
+            .flatten()
+            .map(str::trim)
+            .collect::<Vec<_>>()
+            .join(", ");
+            let mut notes = String::from("Tienda registrada desde el celular");
+            if let Some(contact) = customer.contact_name.as_deref() {
+                notes.push_str(&format!(" · Contacto: {}", contact.trim()));
+            }
+            if let Some(kind) = customer.business_type.as_deref() {
+                notes.push_str(&format!(" · Tipo de negocio: {}", kind.trim()));
+            }
             sqlx::query_scalar(
                 "INSERT INTO customers
                      (name, document_type, document_number, phone, email, address, notes, created_by)
@@ -1651,7 +1664,7 @@ async fn register_customer(
             .bind(customer.phone.as_deref())
             .bind(customer.email.as_deref())
             .bind(address)
-            .bind("Tienda registrada desde el celular")
+            .bind(notes)
             .bind(worker_name)
             .fetch_one(&mut **tx)
             .await?
