@@ -86,3 +86,34 @@ export const getDormantCapital = (
     minValue: filter.minValue ?? 0,
     dormantFrom: filter.dormantFrom ?? null,
   });
+
+export interface SellerRow {
+  worker_id: string;
+  worker_name: string;
+  sales: number;
+  tickets: number;
+  average_ticket: number;
+  returns: number;
+  net_sales: number;
+  return_rate_bps: number | null;
+  credit: number;
+  credit_bps: number | null;
+  discounts: number;
+  discount_bps: number | null;
+  visits: number;
+  visits_invoiced: number;
+  effectiveness_bps: number | null;
+  cash_difference: number;
+  cash_shifts: number;
+  days_with_sales: number;
+  sales_by_weekday: number[];
+}
+
+export interface SellerPerformance {
+  date_from: string;
+  date_to: string;
+  sellers: SellerRow[];
+}
+
+export const getSellerPerformance = (dateFrom: string, dateTo: string, workerId?: string): Promise<SellerPerformance> =>
+  invoke('get_seller_performance', { dateFrom, dateTo, workerId: workerId ?? null });
