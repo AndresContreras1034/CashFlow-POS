@@ -42,21 +42,29 @@ pub async fn init_db() -> Result<DbPool, sqlx::Error> {
 
     // Las migraciones no tienen reversa: antes de aplicar las pendientes sobre
     // una base existente se hace un backup. Si falla, no se migra.
-    if let Err(message) = super::pre_migration::backup_if_pending(&pool, &migrator).await {
-        tracing::error!(error = %message, "Backup previo a migrar fallido; no se migra");
-        return Err(sqlx::Error::Configuration(
-            format!(
-                "No se pudo crear el backup de seguridad previo a actualizar la base de datos, \
-                 así que no se aplicó ningún cambio. {message}"
-            )
-            .into(),
-        ));
-    }
+    let pre_backup = match super::pre_migration::backup_if_pending(&pool, &migrator).await {
+        Ok(backup) => backup,
+        Err(message) => {
+            tracing::error!(error = %message, "Backup previo a migrar fallido; no se migra");
+            return Err(sqlx::Error::Configuration(
+                format!(
+                    "No se pudo crear el backup de seguridad previo a actualizar la base de datos, \
+                     así que no se aplicó ningún cambio. {message}"
+                )
+                .into(),
+            ));
+        }
+    };
 
     tracing::info!("Ejecutando migraciones...");
     migrator.run(&pool).await?;
 
     tracing::info!(ok = true, "Migraciones aplicadas");
+
+    // Ya con el esquema nuevo: el respaldo previo entra al historial y se copia a la segunda carpeta.
+    if let Some(backup) = pre_backup {
+        super::pre_migration::register(&pool, &backup).await;
+    }
 
     Ok(pool)
 }

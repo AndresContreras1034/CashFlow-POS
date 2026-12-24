@@ -21,6 +21,7 @@ fn kind_label(kind: BackupKind) -> &'static str {
         BackupKind::CatchUp => "recuperado al arrancar",
         BackupKind::PreRestore => "previo a restauración",
         BackupKind::PreImport => "previo a importación",
+        BackupKind::PreMigration => "previo a actualizar la base",
     }
 }
 
@@ -152,6 +153,28 @@ pub async fn restore_check(pool: &PgPool, file: &str, error: Option<&str>) {
             changes: None,
             metadata: None,
             error_message: error.map(str::to_string),
+        },
+    )
+    .await;
+}
+
+/// Respaldo de seguridad previo a migrar la base (o la decisión de omitirlo).
+pub async fn pre_migration(pool: &PgPool, summary: String, pending: usize, skipped: bool) {
+    write(
+        pool,
+        NewAuditEvent {
+            correlation_id: Some(Uuid::new_v4()),
+            category: if skipped { AuditCategory::Error } else { AuditCategory::Business },
+            module: AuditModule::Backup,
+            action: if skipped { "pre_migration_skipped" } else { "pre_migration" }.to_string(),
+            outcome: if skipped { AuditOutcome::Failure } else { AuditOutcome::Success },
+            actor: None,
+            entity_type: Some("backup".to_string()),
+            entity_id: None,
+            summary,
+            changes: None,
+            metadata: Some(serde_json::json!({ "pending_migrations": pending })),
+            error_message: skipped.then(|| "Backup previo a migrar omitido por configuración".to_string()),
         },
     )
     .await;

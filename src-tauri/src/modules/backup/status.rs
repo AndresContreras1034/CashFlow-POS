@@ -26,6 +26,8 @@ pub struct BackupStatus {
     pub encrypt_enabled: bool,
     pub encryption_password_set: bool,
     pub running: bool,
+    /// Bytes que lleva escritos el volcado en curso (0 = aún no empieza o no hay).
+    pub progress_bytes: u64,
     pub last_success_at: Option<DateTime<Utc>>,
     pub hours_since_success: Option<i64>,
     pub days_since_success: Option<i64>,
@@ -126,6 +128,7 @@ pub async fn get(pool: &PgPool) -> Result<BackupStatus, AppError> {
         encrypt_enabled: settings.encrypt_enabled,
         encryption_password_set,
         running: service::is_running(),
+        progress_bytes: crate::modules::backup::pg_tools::DUMP_PROGRESS_BYTES.load(std::sync::atomic::Ordering::Relaxed),
         last_success_at: summary.last_success,
         hours_since_success: hours,
         days_since_success: hours.map(|h| h / 24),
@@ -140,7 +143,11 @@ pub async fn get(pool: &PgPool) -> Result<BackupStatus, AppError> {
         warn_after_days: settings.warn_after_days,
         critical_after_days: settings.critical_after_days,
         last_restore_check_at: restore_check.as_ref().map(|row| row.checked_at),
-        last_restore_check_ok: restore_check.as_ref().map(|row| row.ok),
+        // Una prueba inconclusa (tardó de más) no es un fallo del backup: se informa como «sin resultado».
+        last_restore_check_ok: restore_check.as_ref().and_then(|row| {
+            let inconclusive = row.error_message.as_deref().is_some_and(|m| m.starts_with(crate::modules::backup::verify::INCONCLUSIVE_PREFIX));
+            (!inconclusive).then_some(row.ok)
+        }),
         last_restore_check_error: restore_check.and_then(|row| row.error_message),
     })
 }

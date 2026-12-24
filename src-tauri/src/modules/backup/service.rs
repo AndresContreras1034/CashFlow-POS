@@ -25,7 +25,9 @@ use crate::modules::backup::{
     temp,
 };
 
+/// Piso del tiempo máximo del volcado; se le suma el tamaño de la base (5 MiB/s) hasta 4 h.
 const DUMP_TIMEOUT: Duration = Duration::from_secs(30 * 60);
+const DUMP_CAP: Duration = Duration::from_secs(4 * 60 * 60);
 const VERIFY_TIMEOUT: Duration = Duration::from_secs(5 * 60);
 const README_TEXT: &str = "\
 BACKUPS DE CASHFLOW POS
@@ -529,6 +531,8 @@ async fn execute(
         .map_err(|e| format!("No se pudo consultar la base de datos: {e}"))?;
     let tools = pg_tools::locate(settings.pg_bin_dir.as_deref(), info.major()).await?;
     let conn = ConnParams::from_env()?;
+    // Antes de gastar minutos de CPU y disco: ¿cabe? (solo bloquea si SE SABE que no cabe).
+    super::space::ensure(dir, &temp_dir, u64::try_from(info.size_bytes).unwrap_or(0), password.is_some()).await?;
 
     let stamp = Local::now().format("%Y-%m-%d_%H%M%S").to_string();
     let file_name = if password.is_some() {
@@ -554,6 +558,7 @@ async fn execute(
         &out_tmp,
         &final_path,
         password.as_deref(),
+        u64::try_from(info.size_bytes).unwrap_or(0),
     )
     .await
     {
@@ -595,15 +600,17 @@ async fn execute(
 
 /// dump -> verificar -> (cifrar -> verificar el cifrado -> borrar el claro) -> hash -> renombrar.
 /// El hash y el tamaño son los del archivo que queda en disco (y que se envía).
-async fn produce(
+pub(crate) async fn produce(
     tools: &PgTools,
     conn: &ConnParams,
     plain_tmp: &Path,
     out_tmp: &Path,
     final_path: &Path,
     password: Option<&str>,
+    db_bytes: u64,
 ) -> Result<(u64, String), String> {
-    pg_tools::dump(tools, conn, plain_tmp, DUMP_TIMEOUT).await?;
+    let dump_limit = pg_tools::scaled_timeout(DUMP_TIMEOUT, db_bytes, 5, DUMP_CAP);
+    pg_tools::dump(tools, conn, plain_tmp, dump_limit).await?;
     pg_tools::verify(tools, plain_tmp, VERIFY_TIMEOUT).await?;
 
     if let Some(password) = password {
