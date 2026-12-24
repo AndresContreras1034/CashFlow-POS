@@ -1602,10 +1602,14 @@ async fn linked_customer_id(
     else {
         return Ok(None);
     };
-    sqlx::query_scalar("SELECT id FROM customers WHERE id = $1")
-        .bind(id)
-        .fetch_optional(&mut **tx)
-        .await
+    // ADM-14: si ese cliente se fusionó en otro, la venta/visita va al que se conservó.
+    sqlx::query_scalar(
+        "SELECT COALESCE((SELECT m.kept_id FROM customer_merges m WHERE m.dropped_id = c.id), c.id)
+           FROM customers c WHERE c.id = $1",
+    )
+    .bind(id)
+    .fetch_optional(&mut **tx)
+    .await
 }
 
 /// Crea el cliente de una tienda nueva, o lo reutiliza si ya llegó antes.

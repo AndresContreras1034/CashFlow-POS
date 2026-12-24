@@ -758,6 +758,9 @@ pub fn run() {
             update_customer,
             preview_customer_import,
             apply_customer_import,
+            list_new_customers,
+            find_duplicate_customers,
+            merge_customers,
             set_customer_active,
             // =================================================
             // Suppliers
