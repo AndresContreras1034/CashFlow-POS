@@ -202,7 +202,7 @@ export const VariantPresentations: React.FC<Props> = ({ variant, onChanged }) =>
   return (
     <section className="var-pres" aria-labelledby={`var-pres-title-${variant.id}`}>
       <div className="var-pres-head">
-        <h3 id={`var-pres-title-${variant.id}`} className="var-pres-title">¿Viene en cajas o paquetes?</h3>
+        <h3 id={`var-pres-title-${variant.id}`} className="var-pres-title">Cajas y paquetes de esta variante</h3>
         <div className="var-pres-add">
           <button type="button" className="btn btn-ghost" onClick={() => openNew('caja')}>+ Caja</button>
           <button type="button" className="btn btn-ghost" onClick={() => openNew('media')}
@@ -214,7 +214,7 @@ export const VariantPresentations: React.FC<Props> = ({ variant, onChanged }) =>
         </div>
       </div>
       <p className="form-hint">
-        El inventario siempre se cuenta en unidades. La caja solo dice cuántas unidades trae.
+        El inventario siempre se cuenta en unidades. La caja solo dice cuántas unidades trae (ejemplo: «Caja ×12» = 12 unidades).
         Si ya se vendió o se envió a los celulares no se pueden cambiar sus unidades: crea otra y desactiva esta.
       </p>
 
