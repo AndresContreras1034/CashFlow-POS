@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { CustomerDetail } from '../../components/customers/CustomerDetail';
+import { CustomerImportDialog } from '../../components/customers/CustomerImportDialog';
 import { CustomerForm } from '../../components/customers/CustomerForm';
 import { UnifyMunicipalities } from '../../components/customers/UnifyMunicipalities';
 import { CustomersMap } from '../../components/customers/CustomersMap';
@@ -10,6 +11,7 @@ import { listCustomers } from '../../services/customers.service';
 import type { PaginatedResponse } from '../../types';
 import type { CustomerOverview } from '../../types/customers';
 import { errorMessage } from '../../utils/audit';
+import { resultMessage } from '../../utils/customerImport';
 import { formatDate, formatMoney } from '../../utils/format';
 import './Customers.css';
 import { EmptyState } from '../../components/ui/EmptyState';
@@ -22,6 +24,7 @@ type Dialog =
   | { kind: 'none' }
   | { kind: 'create' }
   | { kind: 'unify' }
+  | { kind: 'import' }
   | { kind: 'detail'; id: number }
   | { kind: 'edit'; customer: CustomerOverview };
 
@@ -104,6 +107,9 @@ export default function Customers() {
           <p className="customers-subtitle">Directorio y compras por cliente</p>
         </div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <button type="button" className="customers-btn" onClick={() => setDialog({ kind: 'import' })}>
+            Importar tiendas
+          </button>
           <button type="button" className="customers-btn" onClick={() => setDialog({ kind: 'unify' })}>
             Unificar municipios
           </button>
@@ -320,6 +326,13 @@ export default function Customers() {
             }}
           />
         </Modal>
+      )}
+
+      {dialog.kind === 'import' && (
+        <CustomerImportDialog
+          onClose={closeDialog}
+          onApplied={outcome => { refresh(); notify(resultMessage(outcome)); }}
+        />
       )}
 
       {dialog.kind === 'unify' && (
