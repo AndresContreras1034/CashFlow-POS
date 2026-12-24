@@ -13,7 +13,7 @@
 /* ── Header ── */
 
 .cash-page > h1 {
-  font-size: 22px;
+  font-size: 1.375rem;
   font-weight: 700;
   color: var(--text-primary);
   line-height: 1.2;
@@ -31,7 +31,7 @@
 
 .cash-card h2 {
   margin: 0 0 16px;
-  font-size: 15px;
+  font-size: 0.9375rem;
   font-weight: 650;
   color: var(--text-primary);
 }
@@ -43,7 +43,7 @@
   align-items: center;
   justify-content: center;
   color: var(--text-muted);
-  font-size: 14px;
+  font-size: 0.875rem;
 }
 
 /* ── Error ── */
@@ -54,7 +54,7 @@
   border: 1px solid var(--stock-out-dim);
   border-radius: var(--radius);
   color: var(--danger);
-  font-size: 13.5px;
+  font-size: 0.8438rem;
 }
 
 /* ── Cash summary ── */
@@ -85,7 +85,7 @@
 
 .cash-label {
   color: var(--text-muted);
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.06em;
@@ -93,7 +93,7 @@
 
 .cash-value {
   color: var(--text-primary);
-  font-size: 18px;
+  font-size: 1.125rem;
   font-weight: 700;
 }
 
@@ -112,7 +112,7 @@
 .cash-meta {
   margin: 16px 0;
   color: var(--text-muted);
-  font-size: 12.5px;
+  font-size: 0.7813rem;
 }
 
 /* ── Forms ── */
@@ -139,7 +139,7 @@
 
 .form-field label {
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: 0.75rem;
   font-weight: 600;
 }
 
@@ -151,7 +151,7 @@
   border-radius: var(--radius-sm);
   color: var(--text-primary);
   font-family: var(--font-sans);
-  font-size: 13.5px;
+  font-size: 0.8438rem;
   padding: 8px 12px;
   outline: none;
   transition:
@@ -188,7 +188,7 @@ select.form-input option {
   padding: 8px 18px;
   border-radius: var(--radius-sm);
   font-family: var(--font-sans);
-  font-size: 13.5px;
+  font-size: 0.8438rem;
   font-weight: 600;
   cursor: pointer;
   border: none;
@@ -240,13 +240,13 @@ select.form-input option {
 .cash-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 13.5px;
+  font-size: 0.8438rem;
 }
 
 .cash-table thead th {
   background: var(--bg-elevated);
   color: var(--text-muted);
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.06em;
@@ -281,7 +281,7 @@ select.form-input option {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-size: 12.5px;
+  font-size: 0.7813rem;
   font-weight: 600;
 }
 
@@ -331,7 +331,7 @@ select.form-input option {
   }
 
   .cash-form-row .form-field {
-    min-width: 180px;
+    min-width: 11.25rem;
   }
 }
 
@@ -358,7 +358,7 @@ select.form-input option {
   }
 
   .cash-table {
-    min-width: 650px;
+    min-width: 40.625rem;
   }
 
   .cash-card:has(.cash-table) {
@@ -407,7 +407,7 @@ select.form-input option {
     border: 1px solid var(--warning);
     border-radius: var(--radius);
     color: var(--warning);
-    font-size: 13.5px;
+    font-size: 0.8438rem;
   }
 
   @container app-content (max-width: 600px) {
@@ -424,3 +424,23 @@ select.form-input option {
       flex: 1;
     }
   }
+/* =========================================================
+   CELULAR VERTICAL: movimientos del turno como tarjetas apiladas (sin consultas de contenedor ni anchos fijos)
+   ========================================================= */
+html.is-mobile-app .cash-card:has(.cash-table) { overflow-x: visible; }
+html.is-mobile-app .cash-table { display: block; width: 100%; min-width: 0; }
+html.is-mobile-app .cash-table thead { display: none; }
+html.is-mobile-app .cash-table tbody { display: grid; gap: 0.5rem; }
+html.is-mobile-app .cash-table tbody tr {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); min-width: 0;
+  border: 1px solid var(--border-subtle); border-radius: var(--radius-sm);
+}
+html.is-mobile-app .cash-table tbody td {
+  display: flex; flex-direction: column; min-width: 0; padding: 0.5rem; border: 0;
+  text-align: left; overflow-wrap: anywhere; white-space: normal;
+}
+html.is-mobile-app .cash-table tbody td:nth-child(4),
+html.is-mobile-app .cash-table tbody td:nth-child(1) { grid-column: 1 / -1; }
+html.is-mobile-app .cash-table tbody td::before {
+  content: attr(data-label); color: var(--text-muted); font-size: 0.6875rem; font-weight: 650; text-transform: uppercase;
+}

@@ -107,7 +107,7 @@
   display: grid;
   width: 100%;
   min-height: 62px;
-  grid-template-columns: minmax(0, 1fr) auto 36px;
+  grid-template-columns: minmax(0, 1fr) auto 2.25rem;
   align-items: center;
   gap: 10px;
   padding: 10px 10px 10px 13px;
@@ -134,7 +134,7 @@
 .mobile-layout .sales-catalog-add {
   display: grid;
   width: 36px;
-  height: 36px;
+  height: 2.25rem;
   place-items: center;
   border-radius: 50%;
   background: var(--accent-dim);
@@ -307,7 +307,7 @@
 .mobile-layout .sales-history-modal-header .sales-history-modal-actions { width: 100%; }
 .mobile-layout .sales-history-modal-actions .btn-primary { flex: 1; }
 .mobile-layout .sales-history-pdf-orientation { flex: 0 0 auto; }
-.mobile-layout .sales-history-pdf-orientation .form-input { width: 112px; min-height: 44px; }
+.mobile-layout .sales-history-pdf-orientation .form-input { width: 7rem; min-height: 44px; }
 
 /* La vista de tarjetas del listado no aplica a la tabla de productos del detalle. */
 .mobile-layout .sales-history-page--worker .sales-history-modal .sales-history-table {
@@ -397,7 +397,7 @@
 /* La foto genérica no aporta en pantallas pequeñas. */
 .mobile-layout .inv-page .product-avatar:has(.product-img-placeholder) { display: none; }
 
-.mobile-layout .sales-page .sales-mobile-cart .sales-quantity-controls .sales-qty-input { width: 60px; text-align: center; }
+.mobile-layout .sales-page .sales-mobile-cart .sales-quantity-controls .sales-qty-input { width: 3.75rem; text-align: center; }
 .mobile-layout .sales-page .sales-mobile-cart .sales-table td[data-label="Subtotal"] { white-space: nowrap; overflow-wrap: normal; }
 
 .mobile-layout .inv-page .inv-pagination { box-sizing: border-box; width: 100%; min-width: 0; }
@@ -440,7 +440,7 @@
   color: #fff;
 }
 
-.mobile-layout .mobile-layout__logo { width: 44px; height: 38px; flex-basis: 44px; border-radius: 9px; object-fit: cover; }
+.mobile-layout .mobile-layout__logo { width: 2.75rem; height: 2.375rem; flex-basis: 2.75rem; border-radius: 9px; object-fit: cover; }
 .mobile-layout .mobile-layout__brand { font-size: 0.9375rem; }
 .mobile-layout .mobile-layout__brand small { color: rgba(255, 255, 255, .8); font-size: 0.875rem; font-weight: 500; letter-spacing: 0; }
 .mobile-layout .mobile-layout__home:focus-visible { outline-color: #fff; }
@@ -448,7 +448,7 @@
 .mobile-layout__user {
   display: grid;
   width: 36px;
-  height: 36px;
+  height: 2.25rem;
   flex: 0 0 36px;
   place-items: center;
   border-radius: 50%;
@@ -465,7 +465,7 @@
   box-shadow: 0 -1px 0 var(--border-subtle), 0 -8px 24px rgba(33, 23, 21, .05);
 }
 
-.mobile-layout .mobile-layout__tab-icon { width: 46px; height: 29px; border-radius: 15px; }
+.mobile-layout .mobile-layout__tab-icon { width: 2.875rem; height: 1.8125rem; border-radius: 15px; }
 .mobile-layout .mobile-layout__tab-icon svg { width: 21px; height: 21px; }
 
 /* ---------- Títulos ---------- */
@@ -561,7 +561,7 @@
 
 .mobile-layout .m-list a {
   display: grid;
-  grid-template-columns: 42px minmax(0, 1fr) auto;
+  grid-template-columns: 2.625rem minmax(0, 1fr) auto;
   align-items: center;
   gap: 13px;
   padding: 14px 16px;
@@ -577,8 +577,8 @@
 
 .mobile-layout .m-list-icon {
   display: grid;
-  width: 42px;
-  height: 42px;
+  width: 2.625rem;
+  height: 2.625rem;
   place-items: center;
   border-radius: 13px;
   background: var(--accent-dim);
@@ -601,7 +601,7 @@
 
 .mobile-layout .sales-page .sales-catalog button {
   min-height: 68px;
-  grid-template-columns: 44px minmax(0, 1fr) auto 34px;
+  grid-template-columns: 2.75rem minmax(0, 1fr) auto 2.125rem;
   gap: 12px;
   padding: 11px 12px;
   border: 1.5px solid transparent;
@@ -610,12 +610,12 @@
 }
 
 .mobile-layout .sales-page .sales-catalog button.is-in-cart { border-color: var(--accent); background: #FFF6F6; }
-.mobile-layout .sales-catalog-add { width: 34px; height: 34px; }
+.mobile-layout .sales-catalog-add { width: 34px; height: 2.125rem; }
 
 .mobile-layout .m-avatar {
   display: grid;
-  width: 44px;
-  height: 44px;
+  width: 2.75rem;
+  height: 2.75rem;
   place-items: center;
   border-radius: 13px;
   background: #FDE7E7;
@@ -692,7 +692,7 @@
 
 /* El precio baja: al lado, el nombre del producto quedaba en una columna mínima. */
 @media (max-width: 420px) {
-  .mobile-layout .sales-page .sales-catalog button { grid-template-columns: 44px minmax(0, 1fr) 34px; row-gap: 4px; }
+  .mobile-layout .sales-page .sales-catalog button { grid-template-columns: 2.75rem minmax(0, 1fr) 2.125rem; row-gap: 4px; }
   .mobile-layout .sales-page .sales-catalog button > .m-avatar { grid-area: 1 / 1 / span 2; }
   .mobile-layout .sales-page .sales-catalog-info { grid-area: 1 / 2; }
   .mobile-layout .sales-page .sales-catalog-price { grid-area: 2 / 2; justify-self: start; }
@@ -755,9 +755,9 @@
     --mobile-tabs-height: calc(48px + env(safe-area-inset-bottom));
   }
 
-  .mobile-layout .mobile-layout__logo { width: 36px; height: 32px; flex-basis: 36px; }
+  .mobile-layout .mobile-layout__logo { width: 36px; height: 2rem; flex-basis: 36px; }
   .mobile-layout .mobile-layout__brand small { display: none; }
-  .mobile-layout .mobile-layout__user { width: 32px; height: 32px; flex-basis: 32px; }
+  .mobile-layout .mobile-layout__user { width: 32px; height: 2rem; flex-basis: 32px; }
   .mobile-layout .mobile-layout__tabs { padding-top: 2px; }
   .mobile-layout .mobile-layout__tab { min-height: 44px; gap: 1px; }
   .mobile-layout .mobile-layout__tab-icon { width: 38px; height: 24px; }
@@ -767,7 +767,7 @@
 /* ---------- Carrito compacto y cobro en un toque ---------- */
 .mobile-layout .sales-page .sales-mobile-cart .sales-table tbody tr { margin-bottom: 8px; padding: 10px 12px; row-gap: 6px; }
 .mobile-layout .sales-page .sales-mobile-cart .sales-quantity-controls .btn,
-.mobile-layout .sales-page .sales-mobile-cart .sales-quantity-controls .sales-qty-input { min-height: 40px; height: 40px; }
+.mobile-layout .sales-page .sales-mobile-cart .sales-quantity-controls .sales-qty-input { min-height: 40px; height: 2.5rem; }
 .mobile-layout .sales-page .sales-methods { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 8px; }
 .mobile-layout .sales-page .sales-methods button { min-height: 48px; border: 1.5px solid var(--border); border-radius: 12px; background: var(--bg-surface); color: var(--text-secondary); font: inherit; font-size: 0.875rem; font-weight: 650; }
 .mobile-layout .sales-page .sales-methods button[aria-pressed="true"] { border-color: var(--accent); background: var(--accent); color: #fff; }

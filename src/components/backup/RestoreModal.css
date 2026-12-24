@@ -26,7 +26,7 @@
   margin: 0;
   padding-left: 18px;
   color: var(--text-secondary);
-  font-size: 13px;
+  font-size: 0.8125rem;
   line-height: 1.7;
   overflow-wrap: anywhere;
 }
@@ -47,7 +47,7 @@
   border-radius: var(--radius-sm);
   background: var(--danger-dim);
   color: var(--danger);
-  font-size: 13px;
+  font-size: 0.8125rem;
   overflow-wrap: anywhere;
 }
 
@@ -60,7 +60,7 @@
 }
 
 .restore-modal .form-label {
-  font-size: 12px;
+  font-size: 0.75rem;
   font-weight: 600;
   color: var(--text-secondary);
   text-transform: uppercase;
@@ -74,7 +74,7 @@
   border-radius: var(--radius-sm);
   color: var(--text-primary);
   font-family: var(--font-sans);
-  font-size: 13.5px;
+  font-size: 0.8438rem;
   padding: 9px 12px;
   outline: none;
   transition: border-color var(--transition), box-shadow var(--transition);
@@ -101,7 +101,7 @@
   border: none;
   border-radius: var(--radius-sm);
   font-family: var(--font-sans);
-  font-size: 13.5px;
+  font-size: 0.8438rem;
   font-weight: 600;
   cursor: pointer;
   transition: background var(--transition), opacity var(--transition);
@@ -134,7 +134,7 @@
 
 .restore-modal .settings-hint {
   color: var(--text-muted);
-  font-size: 12px;
+  font-size: 0.75rem;
   line-height: 1.5;
 }
 
@@ -144,7 +144,7 @@
   border-radius: var(--radius-sm);
   background: var(--warning-dim);
   color: var(--text-primary);
-  font-size: 12.5px;
+  font-size: 0.7813rem;
   line-height: 1.5;
 }
 

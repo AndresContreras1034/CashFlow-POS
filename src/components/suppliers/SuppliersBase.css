@@ -7,7 +7,7 @@
   background: var(--bg-elevated);
   color: var(--text-primary);
   font-family: var(--font-sans);
-  font-size: 14px;
+  font-size: 0.875rem;
   outline: none;
   transition: border-color var(--transition);
 }
@@ -27,7 +27,7 @@
   background: transparent;
   color: var(--text-secondary);
   font-family: var(--font-sans);
-  font-size: 13.5px;
+  font-size: 0.8438rem;
   font-weight: 600;
   cursor: pointer;
   transition: background var(--transition), color var(--transition), opacity var(--transition);
@@ -46,7 +46,7 @@
   border-radius: 999px;
   background: var(--bg-hover);
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: 0.75rem;
   font-weight: 700;
 }
 .suppliers-badge-ok { background: var(--success-dim); color: var(--success); }

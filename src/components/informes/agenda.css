@@ -33,7 +33,7 @@
   border: 1px solid var(--border); border-radius: var(--ui-radius-card); background: var(--bg-surface); color: inherit; font: inherit; cursor: pointer;
 }
 .agenda-check:disabled { opacity: .55; cursor: not-allowed; }
-.agenda-check__box { flex: none; width: 28px; height: 28px; display: grid; place-items: center; border: 2px solid var(--border); border-radius: 8px; font-weight: 800; color: #fff; }
+.agenda-check__box { flex: none; width: 28px; height: 1.75rem; display: grid; place-items: center; border: 2px solid var(--border); border-radius: 8px; font-weight: 800; color: #fff; }
 .agenda-check[aria-checked='true'] .agenda-check__box { background: var(--success); border-color: var(--success); }
 .agenda-badge { flex: none; padding: 4px 8px; border-radius: 999px; font-size: var(--fs-xs); font-weight: 700; background: var(--warning-dim); color: var(--warning); }
 .agenda-badge--done { background: var(--success-dim); color: var(--success); }
