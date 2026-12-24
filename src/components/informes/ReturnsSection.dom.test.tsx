@@ -24,6 +24,9 @@ import {
 } from '../../services/mobileApp.service';
 import { ReturnsSection } from './ReturnsSection';
 
+// Pantalla pesada en jsdom: con la maquina cargada 5 s no alcanzan (fallo por tiempo, no por logica).
+vi.setConfig({ testTimeout: 20000 });
+
 setupDom();
 
 const stores = [{ id: 'T1', name: 'La Esquina', address: 'Calle 1', municipality: 'Cota', coordinates: [4.8, -74.1] as [number, number] }];
