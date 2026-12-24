@@ -17,6 +17,8 @@ use serde::Serialize;
 use sqlx::PgPool;
 use tauri::State;
 
+use super::dto::DateRange;
+use super::summary::{self, ATTRIBUTED_CTE};
 use crate::db::DbPool;
 use crate::errors::app_error::AppError;
 
@@ -62,21 +64,21 @@ pub struct SellerPerformance {
     pub sellers: Vec<SellerRow>,
 }
 
-#[derive(Clone, sqlx::FromRow)]
-struct SalesAgg {
-    worker_id: String,
-    sales: i64,
-    tickets: i64,
-    credit: i64,
-    discounts: i64,
-    days: i64,
-    wd1: i64,
-    wd2: i64,
-    wd3: i64,
-    wd4: i64,
-    wd5: i64,
-    wd6: i64,
-    wd7: i64,
+#[derive(Clone, Debug, PartialEq, Eq, sqlx::FromRow)]
+pub struct SalesAgg {
+    pub worker_id: String,
+    pub sales: i64,
+    pub tickets: i64,
+    pub credit: i64,
+    pub discounts: i64,
+    pub days: i64,
+    pub wd1: i64,
+    pub wd2: i64,
+    pub wd3: i64,
+    pub wd4: i64,
+    pub wd5: i64,
+    pub wd6: i64,
+    pub wd7: i64,
 }
 
 impl SalesAgg {
@@ -97,31 +99,32 @@ fn average(sales: i64, tickets: i64) -> i64 {
     }
 }
 
-/// Condición común: ventas completadas, sin cortesía, del rango en el día del negocio.
-const RANGE_WHERE: &str = "s.status = 'completed' AND s.courtesy_reason IS NULL
-           AND s.created_at >= ($1::DATE::TIMESTAMP AT TIME ZONE cfg.timezone) - INTERVAL '1 day'
-           AND s.created_at <  (($2::DATE + 1)::TIMESTAMP AT TIME ZONE cfg.timezone) + INTERVAL '1 day'
-           AND lt.t::DATE BETWEEN $1 AND $2";
-
-/// Ventas de quienes tienen vendedor: se parte de las ventas atribuidas (pocas), no de todas.
-fn attributed_sql() -> String {
-    format!(
-        "WITH attributed AS (
-             SELECT DISTINCT i.sale_id, x.worker_id
-               FROM imported_workday_sales i
-               JOIN workday_sales_imports x ON x.device_id = i.device_id AND x.export_id = i.source_export_id
-              WHERE ($3::TEXT IS NULL OR x.worker_id = $3)
-         ), base AS (
-             SELECT a.worker_id, s.total, s.discount,
-                    GREATEST(s.total - COALESCE(p.paid, 0), 0)::BIGINT AS credit,
-                    lt.t::DATE AS day,
-                    EXTRACT(ISODOW FROM lt.t)::INT AS dow
-               FROM attributed a
-               JOIN sales s ON s.id = a.sale_id
-               CROSS JOIN (SELECT timezone FROM app_settings WHERE id = 1) cfg
+/// Cálculo DIRECTO sobre las ventas (la fuente de verdad). Una fila por vendedor y la fila `''`
+/// (ventas sin vendedor). Los rangos largos leen del resumen diario, que debe dar lo mismo.
+pub async fn sales_direct(pool: &PgPool, timezone: &str, from: NaiveDate, to: NaiveDate, worker_id: Option<&str>) -> Result<Vec<SalesAgg>, sqlx::Error> {
+    let sql = format!(
+        "WITH cfg AS (SELECT $4::TEXT AS timezone),
+         {ATTRIBUTED_CTE},
+         sel AS (
+             SELECT s.id, s.total, s.discount, lt.t::DATE AS day, EXTRACT(ISODOW FROM lt.t)::INT AS dow
+               FROM sales s CROSS JOIN cfg
                CROSS JOIN LATERAL (SELECT s.created_at AT TIME ZONE cfg.timezone AS t) lt
-               LEFT JOIN LATERAL (SELECT SUM(amount)::BIGINT AS paid FROM sale_payments WHERE sale_id = s.id) p ON TRUE
-              WHERE {RANGE_WHERE}
+              WHERE s.status = 'completed' AND s.courtesy_reason IS NULL
+                AND s.created_at >= ($1::DATE::TIMESTAMP AT TIME ZONE cfg.timezone) - INTERVAL '1 day'
+                AND s.created_at <  (($2::DATE + 1)::TIMESTAMP AT TIME ZONE cfg.timezone) + INTERVAL '1 day'
+                AND lt.t::DATE BETWEEN $1 AND $2
+         ), bounds AS (SELECT MIN(id) AS lo, MAX(id) AS hi FROM sel),
+         paid AS (
+             SELECT sp.sale_id, SUM(sp.amount)::BIGINT AS paid
+               FROM sale_payments sp, bounds
+              WHERE sp.sale_id BETWEEN bounds.lo AND bounds.hi
+              GROUP BY sp.sale_id
+         ), base AS (
+             SELECT COALESCE(a.worker_id, '') AS worker_id, sel.total, sel.discount, sel.day, sel.dow,
+                    GREATEST(sel.total - COALESCE(paid.paid, 0), 0)::BIGINT AS credit
+               FROM sel
+               LEFT JOIN attributed a ON a.sale_id = sel.id
+               LEFT JOIN paid ON paid.sale_id = sel.id
          )
          SELECT b.worker_id,
                 COALESCE(SUM(b.total), 0)::BIGINT AS sales,
@@ -137,57 +140,63 @@ fn attributed_sql() -> String {
                 COALESCE(SUM(b.total) FILTER (WHERE b.dow = 6), 0)::BIGINT AS wd6,
                 COALESCE(SUM(b.total) FILTER (WHERE b.dow = 7), 0)::BIGINT AS wd7
            FROM base b
+          WHERE ($3::TEXT IS NULL OR b.worker_id = $3)
           GROUP BY b.worker_id"
-    )
+    );
+    sqlx::query_as(&sql).bind(from).bind(to).bind(worker_id).bind(timezone).fetch_all(pool).await
 }
 
-/// Todo el negocio en una sola pasada. «Sin vendedor» = todo − lo atribuido (no se cruza cada venta).
-fn everything_sql() -> String {
-    format!(
-        "WITH base AS (
-             SELECT s.total, s.discount,
-                    GREATEST(s.total - COALESCE(p.paid, 0), 0)::BIGINT AS credit,
-                    EXTRACT(ISODOW FROM lt.t)::INT AS dow
-               FROM sales s
-               CROSS JOIN (SELECT timezone FROM app_settings WHERE id = 1) cfg
-               CROSS JOIN LATERAL (SELECT s.created_at AT TIME ZONE cfg.timezone AS t) lt
-               LEFT JOIN LATERAL (SELECT SUM(amount)::BIGINT AS paid FROM sale_payments WHERE sale_id = s.id) p ON TRUE
-              WHERE {RANGE_WHERE}
-         )
-         SELECT '' AS worker_id,
-                COALESCE(SUM(b.total), 0)::BIGINT AS sales,
-                COUNT(*)::BIGINT AS tickets,
-                COALESCE(SUM(b.credit), 0)::BIGINT AS credit,
-                COALESCE(SUM(b.discount), 0)::BIGINT AS discounts,
-                0::BIGINT AS days,
-                COALESCE(SUM(b.total) FILTER (WHERE b.dow = 1), 0)::BIGINT AS wd1,
-                COALESCE(SUM(b.total) FILTER (WHERE b.dow = 2), 0)::BIGINT AS wd2,
-                COALESCE(SUM(b.total) FILTER (WHERE b.dow = 3), 0)::BIGINT AS wd3,
-                COALESCE(SUM(b.total) FILTER (WHERE b.dow = 4), 0)::BIGINT AS wd4,
-                COALESCE(SUM(b.total) FILTER (WHERE b.dow = 5), 0)::BIGINT AS wd5,
-                COALESCE(SUM(b.total) FILTER (WHERE b.dow = 6), 0)::BIGINT AS wd6,
-                COALESCE(SUM(b.total) FILTER (WHERE b.dow = 7), 0)::BIGINT AS wd7
-           FROM base b"
-    )
+/// Lo mismo, leído del resumen diario por vendedor (después de recalcular los días sucios del rango).
+pub async fn sales_from_summary(pool: &PgPool, timezone: &str, from: NaiveDate, to: NaiveDate, worker_id: Option<&str>) -> Result<Vec<SalesAgg>, sqlx::Error> {
+    summary::refresh(pool, timezone, Some(&DateRange { from, to })).await?;
+    let sql = "SELECT worker_id,
+                COALESCE(SUM(sales_total), 0)::BIGINT AS sales,
+                COALESCE(SUM(tickets), 0)::BIGINT AS tickets,
+                COALESCE(SUM(credit_total), 0)::BIGINT AS credit,
+                COALESCE(SUM(discount_total), 0)::BIGINT AS discounts,
+                (COUNT(DISTINCT day) FILTER (WHERE tickets > 0))::BIGINT AS days,
+                COALESCE(SUM(sales_total) FILTER (WHERE EXTRACT(ISODOW FROM day) = 1), 0)::BIGINT AS wd1,
+                COALESCE(SUM(sales_total) FILTER (WHERE EXTRACT(ISODOW FROM day) = 2), 0)::BIGINT AS wd2,
+                COALESCE(SUM(sales_total) FILTER (WHERE EXTRACT(ISODOW FROM day) = 3), 0)::BIGINT AS wd3,
+                COALESCE(SUM(sales_total) FILTER (WHERE EXTRACT(ISODOW FROM day) = 4), 0)::BIGINT AS wd4,
+                COALESCE(SUM(sales_total) FILTER (WHERE EXTRACT(ISODOW FROM day) = 5), 0)::BIGINT AS wd5,
+                COALESCE(SUM(sales_total) FILTER (WHERE EXTRACT(ISODOW FROM day) = 6), 0)::BIGINT AS wd6,
+                COALESCE(SUM(sales_total) FILTER (WHERE EXTRACT(ISODOW FROM day) = 7), 0)::BIGINT AS wd7
+           FROM sales_daily_seller
+          WHERE day BETWEEN $1 AND $2 AND ($3::TEXT IS NULL OR worker_id = $3)
+          GROUP BY worker_id
+         HAVING SUM(tickets) > 0";
+    sqlx::query_as(sql).bind(from).bind(to).bind(worker_id).fetch_all(pool).await
 }
 
-/// Resta lo atribuido del total del negocio: lo que queda es «Sin vendedor (PC)».
-fn unattributed(everything: SalesAgg, named: &[SalesAgg]) -> Option<SalesAgg> {
-    let mut rest = everything;
-    for agg in named {
-        rest.sales -= agg.sales;
-        rest.tickets -= agg.tickets;
-        rest.credit -= agg.credit;
-        rest.discounts -= agg.discounts;
-        rest.wd1 -= agg.wd1;
-        rest.wd2 -= agg.wd2;
-        rest.wd3 -= agg.wd3;
-        rest.wd4 -= agg.wd4;
-        rest.wd5 -= agg.wd5;
-        rest.wd6 -= agg.wd6;
-        rest.wd7 -= agg.wd7;
-    }
-    (rest.tickets > 0).then_some(rest)
+/// Devoluciones confirmadas del rango por vendedor de la venta original (`''` = sin vendedor). Directo.
+pub async fn returns_direct(pool: &PgPool, timezone: &str, from: NaiveDate, to: NaiveDate, worker_id: Option<&str>) -> Result<Vec<(String, i64)>, sqlx::Error> {
+    let sql = format!(
+        "WITH cfg AS (SELECT $4::TEXT AS timezone), {ATTRIBUTED_CTE}
+         SELECT COALESCE(a.worker_id, ''), COALESCE(SUM(ri.value), 0)::BIGINT
+           FROM sale_returns r
+           CROSS JOIN cfg
+           JOIN sales s ON s.id = r.sale_id AND s.status = 'completed'
+           JOIN sale_return_items ri ON ri.return_id = r.id
+           LEFT JOIN attributed a ON a.sale_id = r.sale_id
+          WHERE r.status = 'confirmed'
+            AND (r.created_at AT TIME ZONE cfg.timezone)::DATE BETWEEN $1 AND $2
+            AND ($3::TEXT IS NULL OR COALESCE(a.worker_id, '') = $3)
+          GROUP BY 1"
+    );
+    sqlx::query_as(&sql).bind(from).bind(to).bind(worker_id).bind(timezone).fetch_all(pool).await
+}
+
+pub async fn returns_from_summary(pool: &PgPool, from: NaiveDate, to: NaiveDate, worker_id: Option<&str>) -> Result<Vec<(String, i64)>, sqlx::Error> {
+    sqlx::query_as(
+        "SELECT worker_id, COALESCE(SUM(value), 0)::BIGINT FROM sales_daily_returns
+          WHERE day BETWEEN $1 AND $2 AND ($3::TEXT IS NULL OR worker_id = $3) GROUP BY worker_id",
+    )
+    .bind(from)
+    .bind(to)
+    .bind(worker_id)
+    .fetch_all(pool)
+    .await
 }
 
 pub async fn seller_performance(
@@ -202,40 +211,14 @@ pub async fn seller_performance(
     if (date_to - date_from).num_days() > MAX_RANGE_DAYS {
         return Err(AppError::Validation("El rango es demasiado largo para este reporte".into()));
     }
-    let named_filter = worker_id.filter(|id| !id.is_empty());
-    let mut sales: Vec<SalesAgg> = sqlx::query_as(&attributed_sql()).bind(date_from).bind(date_to).bind(named_filter).fetch_all(pool).await?;
-    if worker_id.is_none() || worker_id == Some(NO_SELLER_ID) {
-        // El filtro «sin vendedor» necesita a todos los atribuidos para restarlos.
-        let named = if named_filter.is_none() && worker_id.is_some() {
-            sqlx::query_as(&attributed_sql()).bind(date_from).bind(date_to).bind(None::<&str>).fetch_all(pool).await?
-        } else {
-            std::mem::take(&mut sales)
-        };
-            let everything: SalesAgg = sqlx::query_as(&everything_sql()).bind(date_from).bind(date_to).bind(None::<&str>).fetch_one(pool).await?;
-        sales = if worker_id.is_none() { named.clone() } else { Vec::new() };
-        if let Some(rest) = unattributed(everything, &named) {
-            sales.push(rest);
-        }
-    }
-
-    let returns: Vec<(String, i64)> = sqlx::query_as(
-        "SELECT x.worker_id, COALESCE(SUM(r.total_value), 0)::BIGINT
-           FROM sale_returns r
-           JOIN sales s ON s.id = r.sale_id AND s.status = 'completed'
-           CROSS JOIN (SELECT timezone FROM app_settings WHERE id = 1) cfg
-           JOIN (SELECT DISTINCT i.sale_id, x.worker_id FROM imported_workday_sales i
-                   JOIN workday_sales_imports x ON x.device_id = i.device_id AND x.export_id = i.source_export_id) x
-             ON x.sale_id = r.sale_id
-          WHERE r.status = 'confirmed'
-            AND (r.created_at AT TIME ZONE cfg.timezone)::DATE BETWEEN $1 AND $2
-            AND ($3::TEXT IS NULL OR x.worker_id = $3)
-          GROUP BY x.worker_id",
-    )
-    .bind(date_from)
-    .bind(date_to)
-    .bind(worker_id)
-    .fetch_all(pool)
-    .await?;
+    let timezone: String = sqlx::query_scalar("SELECT timezone FROM app_settings WHERE id = 1").fetch_one(pool).await?;
+    let (sales, returns) = if summary::should_use_summary(&DateRange { from: date_from, to: date_to }) {
+        let sales = sales_from_summary(pool, &timezone, date_from, date_to, worker_id).await?;
+        (sales, returns_from_summary(pool, date_from, date_to, worker_id).await?)
+    } else {
+        let sales = sales_direct(pool, &timezone, date_from, date_to, worker_id).await?;
+        (sales, returns_direct(pool, &timezone, date_from, date_to, worker_id).await?)
+    };
 
     let visits: Vec<(String, i64, i64)> = sqlx::query_as(
         "SELECT v.worker_id, COUNT(*)::BIGINT, (COUNT(*) FILTER (WHERE v.outcome = 'invoiced'))::BIGINT
