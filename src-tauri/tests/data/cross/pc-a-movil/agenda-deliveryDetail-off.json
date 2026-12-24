@@ -1,0 +1,85 @@
+{
+  "capabilities": {
+    "fiados": 1,
+    "regret": 1,
+    "relayAutoLink": 1,
+    "returnAttribution": 1,
+    "saleEdits": 1
+  },
+  "role": "deliverer",
+  "updatedAt": "2026-12-23T08:00:00Z",
+  "version": 1,
+  "weeks": {
+    "1": [],
+    "2": [
+      {
+        "amountDue": 90000,
+        "id": "06efbe69-bfcd-5474-9ad1-92291db784f4",
+        "kind": "delivery",
+        "position": 1,
+        "saleId": "1",
+        "saleRef": "#1",
+        "storeId": "1",
+        "storeName": "Tienda La Esperanza"
+      },
+      {
+        "amountDue": 90000,
+        "id": "9b1ca0f3-f28e-5180-ae2e-a99bdc376ac3",
+        "kind": "delivery",
+        "position": 2,
+        "saleId": "6",
+        "saleRef": "#6",
+        "storeId": "1",
+        "storeName": "Tienda La Esperanza"
+      },
+      {
+        "amountDue": 90000,
+        "id": "8cc91935-042d-586e-9789-d3c73a943f34",
+        "kind": "delivery",
+        "position": 3,
+        "saleId": "2",
+        "saleRef": "#2",
+        "storeId": "2",
+        "storeName": "Tienda Sin Mapa"
+      },
+      {
+        "amountDue": 90000,
+        "id": "fe36e5e9-fc1c-5fff-95d8-cc393bb66f47",
+        "kind": "delivery",
+        "position": 4,
+        "saleId": "3",
+        "saleRef": "#3",
+        "storeId": "3",
+        "storeName": "Tienda Sin Datos"
+      }
+    ],
+    "3": [
+      {
+        "amountDue": 90000,
+        "id": "231c1bc3-a1e3-54ac-8bc3-c71fab2e43da",
+        "kind": "delivery",
+        "position": 1,
+        "saleId": "4",
+        "saleRef": "#4",
+        "storeId": "1",
+        "storeName": "Tienda La Esperanza"
+      }
+    ],
+    "4": [],
+    "5": [],
+    "6": [
+      {
+        "amountDue": 90000,
+        "id": "abb3fae3-b36e-5811-9b18-bcec16b986c2",
+        "kind": "delivery",
+        "position": 1,
+        "saleId": "5",
+        "saleRef": "#5",
+        "storeId": "2",
+        "storeName": "Tienda Sin Mapa"
+      }
+    ],
+    "7": []
+  },
+  "workerId": "w1"
+}

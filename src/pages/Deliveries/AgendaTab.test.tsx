@@ -84,3 +84,30 @@ describe('Agregar tiendas al día (R-2)', () => {
     expect(html(day())).not.toContain('Agregar tiendas al día');
   });
 });
+
+describe('qué hace cada día (ROL-02)', () => {
+  const withRole = (d: AgendaDay, v = view()) =>
+    renderToString(<DayCard day={d} view={v} busy={false} onSave={() => {}} onCopy={() => {}} onRole={() => {}} />);
+
+  it('ofrece vendedor, entregador y ambos; los de reparto exigen vínculo', () => {
+    const out = withRole(day());
+    expect(out).toContain('Hoy trabaja como');
+    expect(out).toContain('Como siempre (Vendedor)');
+    expect(out).toMatch(/<option value="deliverer" disabled="">Entregador<\/option>/);
+    const linked = withRole(day(), view({ driver_id: 3 }));
+    expect(linked).toContain('Como siempre (Entregador)');
+    expect(linked).not.toMatch(/<option value="deliverer" disabled/);
+  });
+
+  it('muestra el aviso cuando el rol no cuadra con las entregas', () => {
+    const out = withRole(
+      day({ deliveries: [{ sale_id: 1, date: '2026-12-21', store_id: 1, store_name: 'T', sale_ref: '#1', amount_due: 0, route_name: 'N', result_status: null }] }),
+      view({ driver_id: 3, day_roles: { '1': 'seller' } }),
+    );
+    expect(out).toContain('Vendedor con 1 entrega');
+  });
+
+  it('sin onRole (pantallas viejas) no aparece el selector', () => {
+    expect(html(day())).not.toContain('Hoy trabaja como');
+  });
+});

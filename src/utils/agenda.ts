@@ -1,5 +1,5 @@
 /** Utilidades de la agenda semanal por trabajador (sin acceso a datos). */
-import type { AgendaDay, AgendaEntry, AgendaItemInput, DeliveryReason, DeliveryResult } from '../services/agenda.service';
+import type { AgendaDay, AgendaEntry, AgendaItemInput, AgendaView, DayRole, DeliveryReason, DeliveryResult } from '../services/agenda.service';
 
 export const MAX_TASK_LENGTH = 300;
 
@@ -51,10 +51,52 @@ export function summarizeDay(day: AgendaDay): string {
 }
 
 /** Estado legible de una entrega: entregada, no entregada (con motivo) o pendiente. */
-export function resultLabel(result: Pick<DeliveryResult, 'status' | 'reason'> | null | undefined): string {
+export function resultLabel(result: Pick<DeliveryResult, 'status' | 'reason' | 'partial'> | null | undefined): string {
   if (!result) return 'Pendiente';
-  if (result.status === 'delivered') return 'Entregada';
+  if (result.status === 'delivered') return result.partial ? 'Entrega parcial' : 'Entregada';
   return result.reason ? `No entregada: ${REASON_LABELS[result.reason] ?? 'otro motivo'}` : 'No entregada';
+}
+
+/** Cantidad en milésimas como texto: «3» o «2,5». */
+export const milliText = (milli: number): string => {
+  const whole = Math.trunc(milli / 1000);
+  const rest = Math.abs(milli % 1000);
+  return rest === 0 ? String(whole) : `${whole},${String(rest).padStart(3, '0').replace(/0+$/, '')}`;
+};
+
+/** Renglones que faltaron en una entrega parcial: «Faltó: 1 Arroz; 2,5 Aceite». Vacío si no es parcial. */
+export function partialMissing(result: Pick<DeliveryResult, 'partial' | 'partial_items'> | null | undefined): string {
+  if (!result?.partial || !result.partial_items) return '';
+  const missing = result.partial_items
+    .filter(line => line.delivered_milli < line.ordered_milli)
+    .map(line => `${milliText(line.ordered_milli - line.delivered_milli)} ${line.name}`);
+  return missing.length > 0 ? `Faltó: ${missing.join('; ')}` : '';
+}
+
+export const DAY_ROLE_LABELS: Record<string, string> = {
+  seller: 'Vendedor', deliverer: 'Entregador', both: 'Ambos', '': 'Como siempre',
+};
+
+/** Rol que se ve en un día: el guardado o el de siempre (entregador si está vinculado a un entregador). */
+export function effectiveDayRole(view: Pick<AgendaView, 'day_roles' | 'driver_id' | 'worker_id'>, weekday: number): DayRole {
+  const stored = view.day_roles?.[String(weekday)];
+  if (stored) return stored;
+  return view.worker_id && view.driver_id != null ? 'deliverer' : 'seller';
+}
+
+/** Avisos de un día: el rol no cuadra con lo programado (solo avisa, nunca bloquea). */
+export function dayRoleWarnings(
+  view: Pick<AgendaView, 'day_roles' | 'driver_id' | 'worker_id'>,
+  day: Pick<AgendaDay, 'weekday' | 'deliveries'>,
+): string[] {
+  const role = effectiveDayRole(view, day.weekday);
+  const out: string[] = [];
+  if ((role === 'deliverer' || role === 'both') && view.driver_id == null) out.push('Entregador sin vínculo');
+  if (role === 'deliverer' && day.deliveries.length === 0) out.push('Entregador sin entregas programadas');
+  if (role === 'seller' && day.deliveries.length > 0) {
+    out.push(`Vendedor con ${day.deliveries.length} ${day.deliveries.length === 1 ? 'entrega' : 'entregas'}`);
+  }
+  return out;
 }
 
 export const resultTone = (result: Pick<DeliveryResult, 'status'> | null | undefined): 'ok' | 'bad' | 'wait' =>

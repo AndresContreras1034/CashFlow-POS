@@ -1,6 +1,7 @@
 use chrono::{Local, NaiveDate};
 use tauri::State;
 
+use super::day_roles::{self, DayRoleSaved};
 use super::plan::AgendaItemInput;
 use super::rejections::{self, DeliveryResultRejection};
 use super::service::{self, AgendaOverview, AgendaView, DeliveryResultView};
@@ -35,6 +36,35 @@ pub async fn save_agenda_day(
     service::save_day(&pool, &worker_id, weekday, items).await.map_err(|e| e.to_string())?;
     publish_soon(&pool, "agenda");
     Ok(())
+}
+
+/// ROL-02: qué hace una persona un día (`seller`, `deliverer`, `both`; `None` = como siempre).
+#[tauri::command]
+pub async fn set_worker_day_role(
+    pool: State<'_, DbPool>,
+    worker_id: String,
+    weekday: i16,
+    role: Option<String>,
+) -> Result<DayRoleSaved, String> {
+    // Entregas ya programadas ese día de la semana (aviso si se pone «vendedor»).
+    let upcoming: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM sales s
+           JOIN delivery_routes r ON r.id = s.delivery_route_id
+           JOIN agenda_driver_links l ON l.driver_id = r.driver_id AND l.worker_id = $1
+          WHERE s.status = 'completed' AND s.delivery_date >= CURRENT_DATE
+            AND s.delivery_date < CURRENT_DATE + 7
+            AND EXTRACT(ISODOW FROM s.delivery_date)::int = $2",
+    )
+    .bind(&worker_id)
+    .bind(i32::from(weekday))
+    .fetch_one(&*pool)
+    .await
+    .unwrap_or(0);
+    let saved = day_roles::set_day_role(&pool, &worker_id, weekday, role.as_deref(), |_| upcoming)
+        .await
+        .map_err(|e| e.to_string())?;
+    publish_soon(&pool, "agenda");
+    Ok(saved)
 }
 
 #[tauri::command]
