@@ -25,7 +25,9 @@ use crate::modules::backup::{
     temp,
 };
 
+/// Piso del tiempo máximo del volcado; se le suma el tamaño de la base (5 MiB/s) hasta 4 h.
 const DUMP_TIMEOUT: Duration = Duration::from_secs(30 * 60);
+const DUMP_CAP: Duration = Duration::from_secs(4 * 60 * 60);
 const VERIFY_TIMEOUT: Duration = Duration::from_secs(5 * 60);
 const README_TEXT: &str = "\
 BACKUPS DE CASHFLOW POS
@@ -554,6 +556,7 @@ async fn execute(
         &out_tmp,
         &final_path,
         password.as_deref(),
+        u64::try_from(info.size_bytes).unwrap_or(0),
     )
     .await
     {
@@ -602,8 +605,10 @@ async fn produce(
     out_tmp: &Path,
     final_path: &Path,
     password: Option<&str>,
+    db_bytes: u64,
 ) -> Result<(u64, String), String> {
-    pg_tools::dump(tools, conn, plain_tmp, DUMP_TIMEOUT).await?;
+    let dump_limit = pg_tools::scaled_timeout(DUMP_TIMEOUT, db_bytes, 5, DUMP_CAP);
+    pg_tools::dump(tools, conn, plain_tmp, dump_limit).await?;
     pg_tools::verify(tools, plain_tmp, VERIFY_TIMEOUT).await?;
 
     if let Some(password) = password {

@@ -232,6 +232,84 @@ pub async fn locate(custom_dir: Option<&str>, server_major: u32) -> Result<PgToo
     }
 }
 
+/// Si el archivo del volcado no crece en este tiempo, se da por colgado (disco, bloqueo o antivirus).
+pub const DUMP_STALL: Duration = Duration::from_secs(5 * 60);
+const WATCH_TICK: Duration = Duration::from_secs(5);
+
+/// Bytes escritos por el volcado en curso (0 si no hay ninguno): lo lee quien quiera mostrar avance.
+pub static DUMP_PROGRESS_BYTES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// Tope proporcional al tamaño: `base` + bytes / (`mib_per_sec` MiB/s), sin pasar de `cap`.
+pub fn scaled_timeout(base: Duration, bytes: u64, mib_per_sec: u64, cap: Duration) -> Duration {
+    let extra = bytes / (mib_per_sec.max(1) * 1024 * 1024);
+    (base + Duration::from_secs(extra)).min(cap)
+}
+
+fn file_len(path: &Path) -> u64 {
+    std::fs::metadata(path).map(|m| m.len()).unwrap_or(0)
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum Stop {
+    TimedOut,
+    Stalled,
+}
+
+/// ¿Hay que cortar? Pasar del tope total, o no crecer el archivo durante `stall`.
+fn verdict(elapsed: Duration, since_growth: Duration, timeout: Duration, stall: Duration) -> Option<Stop> {
+    if elapsed > timeout {
+        Some(Stop::TimedOut)
+    } else if since_growth > stall {
+        Some(Stop::Stalled)
+    } else {
+        None
+    }
+}
+
+/// Espera al proceso vigilándolo: lo mata si pasa del tope total o si `watch` (el archivo que escribe)
+/// deja de crecer. Mientras crezca sigue vivo hasta el tope, que es proporcional al tamaño de la base.
+async fn supervise(
+    child: tokio::process::Child,
+    watch: Option<&Path>,
+    timeout: Duration,
+    stall: Duration,
+    tick: Duration,
+    what: &str,
+) -> Result<std::process::Output, String> {
+    // Si salimos antes de que termine, `wait` se descarta y kill_on_drop mata el proceso.
+    let wait = child.wait_with_output();
+    tokio::pin!(wait);
+    let started = std::time::Instant::now();
+    let mut last_size = 0u64;
+    let mut last_growth = std::time::Instant::now();
+    let mut ticker = tokio::time::interval(tick);
+    let result = loop {
+        tokio::select! {
+            output = &mut wait => break output.map_err(|e| format!("{what} falló al ejecutarse: {e}")),
+            _ = ticker.tick() => {
+                if let Some(path) = watch {
+                    let size = file_len(path);
+                    if size > last_size {
+                        last_size = size;
+                        last_growth = std::time::Instant::now();
+                        DUMP_PROGRESS_BYTES.store(size, std::sync::atomic::Ordering::Relaxed);
+                    }
+                }
+                let since = if watch.is_some() { last_growth.elapsed() } else { Duration::ZERO };
+                match verdict(started.elapsed(), since, timeout, stall) {
+                    Some(Stop::TimedOut) => break Err(format!("{what} superó el tiempo máximo ({} min) y se canceló", timeout.as_secs() / 60)),
+                    Some(Stop::Stalled) => break Err(format!("{what} lleva {} min sin avanzar (disco, bloqueo o antivirus) y se canceló", stall.as_secs() / 60)),
+                    None => {}
+                }
+            }
+        }
+    };
+    if watch.is_some() {
+        DUMP_PROGRESS_BYTES.store(0, std::sync::atomic::Ordering::Relaxed);
+    }
+    result
+}
+
 /// Genera el dump en formato custom (comprimido, restaurable con pg_restore).
 /// La contraseña viaja por PGPASSWORD, nunca en la línea de comandos.
 pub async fn dump(
@@ -262,16 +340,7 @@ pub async fn dump(
         .spawn()
         .map_err(|e| format!("No se pudo iniciar pg_dump: {e}"))?;
 
-    // Si vence el plazo, el future se descarta y kill_on_drop mata el proceso.
-    let output = tokio::time::timeout(timeout, child.wait_with_output())
-        .await
-        .map_err(|_| {
-            format!(
-                "pg_dump superó el tiempo máximo ({} min) y se canceló",
-                timeout.as_secs() / 60
-            )
-        })?
-        .map_err(|e| format!("pg_dump falló al ejecutarse: {e}"))?;
+    let output = supervise(child, Some(out_file), timeout, DUMP_STALL, WATCH_TICK, "pg_dump").await?;
 
     if !output.status.success() {
         return Err(format!(
@@ -290,6 +359,7 @@ pub async fn dump(
 ///
 /// `timeout` aplica a cada paso.
 pub async fn verify(tools: &PgTools, file: &Path, timeout: Duration) -> Result<(), String> {
+    let timeout = scaled_timeout(timeout, file_len(file), 20, Duration::from_secs(60 * 60));
     run_reader(tools, &["--list"], file, timeout, "el índice").await?;
     run_reader(tools, &["--file=-"], file, timeout, "el contenido completo").await
 }
@@ -353,6 +423,7 @@ pub async fn list(tools: &PgTools, file: &Path, timeout: Duration) -> Result<Str
     let mut cmd = command(&tools.pg_restore);
     cmd.arg("--list").arg(file);
     cmd.stdout(Stdio::piped()).stderr(Stdio::piped());
+    let timeout = scaled_timeout(timeout, file_len(file), 50, Duration::from_secs(30 * 60));
 
     let child = cmd
         .spawn()
@@ -399,6 +470,8 @@ pub async fn restore(
     cmd.arg(file);
     apply_env(&mut cmd, conn);
     cmd.stdout(Stdio::null()).stderr(Stdio::piped());
+    // Restaurar recarga y reconstruye índices: ~1 MiB/s del archivo comprimido sobre el piso, tope 6 h.
+    let timeout = scaled_timeout(timeout, file_len(file), 1, Duration::from_secs(6 * 60 * 60));
 
     let child = cmd
         .spawn()
@@ -469,5 +542,105 @@ mod tests {
     #[test]
     fn database_url_requires_database_name() {
         assert!(ConnParams::from_database_url("postgres://u:p@localhost:5432").is_err());
+    }
+}
+
+#[cfg(test)]
+mod watchdog_tests {
+    use super::*;
+
+    const MIB: u64 = 1024 * 1024;
+
+    #[test]
+    fn the_limit_grows_with_the_size_and_has_a_ceiling() {
+        let base = Duration::from_secs(30 * 60);
+        let cap = Duration::from_secs(4 * 3600);
+        assert_eq!(scaled_timeout(base, 0, 5, cap), base);
+        assert_eq!(scaled_timeout(base, 3000 * MIB, 5, cap), base + Duration::from_secs(600));
+        assert_eq!(scaled_timeout(base, 10_000_000 * MIB, 5, cap), cap);
+        // Nunca baja del piso aunque la velocidad sea absurda.
+        assert_eq!(scaled_timeout(base, MIB, 0, cap), base + Duration::from_secs(1));
+    }
+
+    #[test]
+    fn verdict_cuts_on_total_time_or_on_no_growth_only() {
+        let (timeout, stall) = (Duration::from_secs(600), Duration::from_secs(300));
+        assert_eq!(verdict(Duration::from_secs(100), Duration::from_secs(10), timeout, stall), None);
+        assert_eq!(verdict(Duration::from_secs(601), Duration::from_secs(1), timeout, stall), Some(Stop::TimedOut));
+        assert_eq!(verdict(Duration::from_secs(400), Duration::from_secs(301), timeout, stall), Some(Stop::Stalled));
+        // Un volcado grande que sigue creciendo no se corta por llevar mucho tiempo mientras esté dentro del tope.
+        assert_eq!(verdict(Duration::from_secs(590), Duration::from_secs(2), timeout, stall), None);
+    }
+
+    /// Proceso que no escribe nada y no termina en un rato.
+    fn sleeper() -> Command {
+        #[cfg(windows)]
+        {
+            let mut cmd = Command::new("ping");
+            cmd.args(["-n", "30", "127.0.0.1"]);
+            cmd
+        }
+        #[cfg(not(windows))]
+        {
+            let mut cmd = Command::new("sleep");
+            cmd.arg("30");
+            cmd
+        }
+    }
+
+    #[tokio::test]
+    async fn a_dump_that_stops_growing_is_cut_with_a_clear_reason() {
+        let dir = std::env::temp_dir().join(format!("cf_stall_{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("a.dump");
+        std::fs::write(&file, b"x").unwrap();
+        let mut cmd = sleeper();
+        cmd.stdout(Stdio::null()).stderr(Stdio::piped()).kill_on_drop(true);
+        let child = cmd.spawn().unwrap();
+        let started = std::time::Instant::now();
+        let error = supervise(child, Some(&file), Duration::from_secs(25), Duration::from_millis(400), Duration::from_millis(100), "pg_dump")
+            .await
+            .unwrap_err();
+        assert!(error.contains("sin avanzar"), "{error}");
+        assert!(started.elapsed() < Duration::from_secs(10), "se cortó por falta de avance, no por el tope");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn a_process_over_the_total_limit_is_cut() {
+        let mut cmd = sleeper();
+        cmd.stdout(Stdio::null()).stderr(Stdio::piped()).kill_on_drop(true);
+        let child = cmd.spawn().unwrap();
+        let error = supervise(child, None, Duration::from_millis(300), Duration::from_secs(60), Duration::from_millis(100), "pg_restore")
+            .await
+            .unwrap_err();
+        assert!(error.contains("tiempo máximo"), "{error}");
+    }
+
+    #[tokio::test]
+    async fn a_growing_file_keeps_the_process_alive_until_it_ends() {
+        let dir = std::env::temp_dir().join(format!("cf_grow_{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("b.dump");
+        std::fs::write(&file, b"x").unwrap();
+        let writer_path = file.clone();
+        let writer = tokio::spawn(async move {
+            for i in 0..12u8 {
+                tokio::time::sleep(Duration::from_millis(100)).await;
+                std::fs::write(&writer_path, vec![b'x'; 10 + usize::from(i)]).unwrap();
+            }
+        });
+        let mut cmd = sleeper();
+        cmd.stdout(Stdio::null()).stderr(Stdio::piped()).kill_on_drop(true);
+        let child = cmd.spawn().unwrap();
+        // El archivo crece ~1,2 s; el piso de «sin avance» es 600 ms: no debe cortar mientras crece.
+        let result = tokio::time::timeout(
+            Duration::from_millis(1000),
+            supervise(child, Some(&file), Duration::from_secs(25), Duration::from_millis(600), Duration::from_millis(100), "pg_dump"),
+        )
+        .await;
+        assert!(result.is_err(), "sigue vivo (nuestro timeout externo venció primero)");
+        writer.await.unwrap();
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

@@ -26,6 +26,7 @@ use crate::modules::backup::{
 };
 
 const DUMP_TIMEOUT: Duration = Duration::from_secs(30 * 60);
+const DUMP_CAP: Duration = Duration::from_secs(4 * 60 * 60);
 const VERIFY_TIMEOUT: Duration = Duration::from_secs(5 * 60);
 const FILE_PREFIX: &str = "cashflow_premigracion_";
 const KEEP: usize = 5;
@@ -131,6 +132,10 @@ pub async fn backup_if_pending(
         .await
         .map_err(|e| format!("No se pudo consultar la versión de PostgreSQL: {e}"))?;
     let major = (version_num / 10_000).max(0) as u32;
+    let db_bytes: i64 = sqlx::query_scalar("SELECT pg_database_size(current_database())")
+        .fetch_one(pool)
+        .await
+        .unwrap_or(0);
     let tools = pg_tools::locate(pg_bin_dir.as_deref(), major).await?;
     let conn = pg_tools::ConnParams::from_env()?;
 
@@ -163,6 +168,7 @@ pub async fn backup_if_pending(
         &out_tmp,
         &final_path,
         password.as_deref(),
+        u64::try_from(db_bytes).unwrap_or(0),
     )
     .await;
     if let Err(e) = result {
@@ -183,8 +189,10 @@ async fn produce(
     out_tmp: &Path,
     final_path: &Path,
     password: Option<&str>,
+    db_bytes: u64,
 ) -> Result<(), String> {
-    pg_tools::dump(tools, conn, plain_tmp, DUMP_TIMEOUT).await?;
+    let dump_limit = pg_tools::scaled_timeout(DUMP_TIMEOUT, db_bytes, 5, DUMP_CAP);
+    pg_tools::dump(tools, conn, plain_tmp, dump_limit).await?;
     pg_tools::verify(tools, plain_tmp, VERIFY_TIMEOUT).await?;
 
     if let Some(password) = password {
