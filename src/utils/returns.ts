@@ -76,3 +76,19 @@ export function returnsToCsv(rows: SaleReturn[], decimals: number): string {
   ]);
   return toCsv(CSV_HEADERS, body);
 }
+
+/**
+ * Aviso cuando la devolución se REGISTRÓ otro día distinto al de su fecha («registrada el AAAA-MM-DD»), o ''.
+ * Los reportes y la nómina cuentan el día en que se registró; la lista muestra la fecha que se eligió.
+ */
+export function registeredOnNote(returnDate: string, createdAt: string, timeZone: string): string {
+  const moment = new Date(createdAt);
+  if (Number.isNaN(moment.getTime())) return '';
+  let registered: string;
+  try {
+    registered = new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(moment);
+  } catch {
+    return '';
+  }
+  return registered === returnDate ? '' : `registrada el ${registered}`;
+}
