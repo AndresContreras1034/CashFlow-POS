@@ -282,11 +282,21 @@ pub async fn dump(
     Ok(())
 }
 
-/// `pg_restore --list` lee todo el índice del archivo: si está corrupto o no
-/// es un dump válido, falla aquí.
+/// Verifica el respaldo en DOS pasos:
+///  1. `pg_restore --list` lee el índice (la tabla de contenido, al principio del archivo);
+///  2. una lectura COMPLETA: `pg_restore` sin base destino descomprime y recorre TODOS los bloques de
+///     datos y escribe el SQL a la nada. Un archivo con el cuerpo cortado o dañado pasa el paso 1 pero
+///     falla aquí (el índice no dice nada de si los datos están completos).
+///
+/// `timeout` aplica a cada paso.
 pub async fn verify(tools: &PgTools, file: &Path, timeout: Duration) -> Result<(), String> {
+    run_reader(tools, &["--list"], file, timeout, "el índice").await?;
+    run_reader(tools, &["--file=-"], file, timeout, "el contenido completo").await
+}
+
+async fn run_reader(tools: &PgTools, args: &[&str], file: &Path, timeout: Duration, what: &str) -> Result<(), String> {
     let mut cmd = command(&tools.pg_restore);
-    cmd.arg("--list").arg(file);
+    cmd.args(args).arg(file);
     cmd.stdout(Stdio::null()).stderr(Stdio::piped());
 
     let child = cmd
@@ -294,12 +304,12 @@ pub async fn verify(tools: &PgTools, file: &Path, timeout: Duration) -> Result<(
         .map_err(|e| format!("No se pudo iniciar pg_restore: {e}"))?;
     let output = tokio::time::timeout(timeout, child.wait_with_output())
         .await
-        .map_err(|_| "La verificación del backup tardó demasiado".to_string())?
+        .map_err(|_| format!("La verificación del backup ({what}) tardó demasiado"))?
         .map_err(|e| format!("pg_restore falló al ejecutarse: {e}"))?;
 
     if !output.status.success() {
         return Err(format!(
-            "El backup generado no pasó la verificación: {}",
+            "El backup generado no pasó la verificación ({what}): {}",
             tail(&output.stderr)
         ));
     }
