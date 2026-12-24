@@ -100,6 +100,10 @@ async fn off_the_agenda_is_byte_identical_and_declares_nothing(pool: PgPool) {
     let strip = |bytes: &[u8]| {
         let mut doc: serde_json::Value = serde_json::from_slice(bytes).unwrap();
         doc.as_object_mut().unwrap().remove("updatedAt");
+        // El rol por día ya viaja encendido en `outputs`; aquí solo se compara lo del detalle de entrega.
+        if let Some(caps) = doc.get_mut("capabilities").and_then(|c| c.as_object_mut()) {
+            caps.remove("rolePerDay");
+        }
         doc
     };
     assert_eq!(strip(&default_path.bytes), strip(&plain), "apagada = lo que publica `outputs` hoy");
