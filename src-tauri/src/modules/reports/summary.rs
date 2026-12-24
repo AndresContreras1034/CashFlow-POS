@@ -245,3 +245,19 @@ pub(super) async fn series(
         })
         .collect())
 }
+
+/// Calienta el resumen al arrancar, en segundo plano: no bloquea el arranque ni la pantalla y, si algo
+/// falla, solo queda en el log (las lecturas recalculan por su cuenta lo que haga falta).
+pub fn spawn_warm_up(pool: PgPool) {
+    tauri::async_runtime::spawn(async move {
+        let timezone: Result<String, sqlx::Error> =
+            sqlx::query_scalar("SELECT timezone FROM app_settings WHERE id = 1").fetch_one(&pool).await;
+        match timezone {
+            Ok(timezone) => match refresh(&pool, &timezone, None).await {
+                Ok(days) => tracing::info!(days, "Resumen diario de ventas calentado"),
+                Err(error) => tracing::warn!(%error, "No se pudo calentar el resumen diario de ventas"),
+            },
+            Err(error) => tracing::warn!(%error, "Resumen diario: no se pudo leer la zona horaria"),
+        }
+    });
+}
