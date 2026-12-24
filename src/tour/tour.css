@@ -1,5 +1,5 @@
 .driver-popover.cashflow-tour {
-  width: 380px;
+  width: 23.75rem;
   max-width: min(380px, calc(100vw - 32px));
   padding: 0;
   overflow: hidden;
@@ -91,7 +91,7 @@
   right: 10px;
   display: grid;
   width: 28px;
-  height: 28px;
+  height: 1.75rem;
   place-items: center;
   border-radius: var(--radius-sm, 6px);
   color: var(--text-secondary);
@@ -169,7 +169,7 @@
 }
 
 .driver-popover.cashflow-tour.is-intro {
-  width: 440px;
+  width: 27.5rem;
   text-align: center;
 }
 
@@ -261,7 +261,7 @@
 
 .tour-help-btn:hover .tour-help-btn__label,
 .tour-help-btn:focus-visible .tour-help-btn__label {
-  max-width: 120px;
+  max-width: 7.5rem;
   margin-left: 8px;
   opacity: 1;
 }
@@ -297,7 +297,7 @@ body.driver-active .tour-help-btn {
 }
 
 .tour-panel__hero-text p {
-  max-width: 460px;
+  max-width: 28.75rem;
   margin: 0;
   color: var(--text-secondary);
   font-size: 0.9rem;
@@ -372,7 +372,7 @@ body.driver-active .tour-help-btn {
 
 .tour-panel__grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(15.625rem, 1fr));
   gap: 12px;
 }
 
@@ -404,8 +404,8 @@ body.driver-active .tour-help-btn {
   display: grid;
   place-items: center;
   flex: none;
-  width: 42px;
-  height: 42px;
+  width: 2.625rem;
+  height: 2.625rem;
   border: 1px solid color-mix(in srgb, var(--accent) 20%, var(--border));
   border-radius: var(--radius, 8px);
   background: var(--accent-dim);

@@ -23,14 +23,14 @@
 }
 
 .st-title {
-  font-size: 22px;
+  font-size: 1.375rem;
   font-weight: 700;
   margin: 0;
 }
 
 .st-subtitle {
   margin-top: 4px;
-  font-size: 13px;
+  font-size: 0.8125rem;
   color: var(--text-muted, #667085);
 }
 
@@ -43,7 +43,7 @@
 
 .st-card {
   width: 100%;
-  max-width: 560px;
+  max-width: 35rem;
   padding: 20px;
   border: 1px solid var(--border, #d0d5dd);
   border-radius: var(--radius, 6px);
@@ -54,17 +54,17 @@
 }
 
 .st-result {
-  max-width: 640px;
+  max-width: 40rem;
 }
 
 .st-hint {
-  font-size: 13px;
+  font-size: 0.8125rem;
   color: var(--text-secondary, #667085);
 }
 
 .st-warn {
   padding: 10px 12px;
-  font-size: 13px;
+  font-size: 0.8125rem;
   color: var(--warning, #b7791f);
   background: var(--warning-dim, rgba(183, 121, 31, .1));
   border: 1px solid var(--warning-dim, rgba(183, 121, 31, .1));
@@ -75,7 +75,7 @@
   display: flex;
   flex-direction: column;
   gap: 4px;
-  font-size: 13px;
+  font-size: 0.8125rem;
 }
 
 .st-input {
@@ -97,7 +97,7 @@
 
 .st-summary {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(8.75rem, 1fr));
   gap: 10px;
 }
 
@@ -112,12 +112,12 @@
 }
 
 .st-stat span {
-  font-size: 12px;
+  font-size: 0.75rem;
   color: var(--text-muted, #667085);
 }
 
 .st-stat strong {
-  font-size: 20px;
+  font-size: 1.25rem;
 }
 
 .st-stat--warn {
@@ -126,7 +126,7 @@
 
 .st-progress-text {
   margin-bottom: 4px;
-  font-size: 13px;
+  font-size: 0.8125rem;
 }
 
 .st-progress-bar {
@@ -148,12 +148,12 @@
 
 .st-scan-ok {
   color: var(--success, #3f7d58);
-  font-size: 13px;
+  font-size: 0.8125rem;
 }
 
 .st-scan-err {
   color: var(--danger, #b54747);
-  font-size: 13px;
+  font-size: 0.8125rem;
 }
 
 .st-filters {
@@ -166,7 +166,7 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 13px;
+  font-size: 0.8125rem;
   white-space: nowrap;
 }
 
@@ -180,7 +180,7 @@
 .st-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 14px;
+  font-size: 0.875rem;
 }
 
 .st-table th,
@@ -191,7 +191,7 @@
 }
 
 .st-table th {
-  font-size: 12px;
+  font-size: 0.75rem;
   color: var(--text-muted, #667085);
 }
 
@@ -204,7 +204,7 @@
 }
 
 .st-count {
-  width: 90px;
+  width: 5.625rem;
   padding: 6px 8px;
   text-align: right;
   border: 1px solid var(--border, #d0d5dd);
@@ -226,7 +226,7 @@
 
 .st-flag {
   color: var(--warning, #b7791f);
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 
 .st-pagination {
@@ -234,7 +234,7 @@
   justify-content: space-between;
   align-items: center;
   gap: 10px;
-  font-size: 13px;
+  font-size: 0.8125rem;
 }
 
 .st-pagination > div {

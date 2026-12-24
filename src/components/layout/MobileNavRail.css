@@ -46,7 +46,7 @@
   font-size: 0.75rem;
 }
 
-.mobile-layout--side .mobile-layout__tabs .mobile-layout__tab-icon { width: 40px; height: 28px; border-radius: 14px; }
+.mobile-layout--side .mobile-layout__tabs .mobile-layout__tab-icon { width: 2.5rem; height: 1.75rem; border-radius: 14px; }
 .mobile-layout--side .mobile-layout__tabs .mobile-layout__tab-icon svg { width: 21px; height: 21px; }
 
 /* Pestaña activa clara: fondo, color y marca en el borde del riel. */

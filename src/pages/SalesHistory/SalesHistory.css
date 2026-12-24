@@ -4,7 +4,7 @@
 
 .sales-history-page {
   width: 100%;
-  max-width: 1400px;
+  max-width: 87.5rem;
   margin: 0 auto;
   padding: 28px 32px 40px;
   color: var(--text-primary);
@@ -12,7 +12,7 @@
 
 .sales-history-page h1 {
   margin: 0 0 24px;
-  font-size: 28px;
+  font-size: 1.75rem;
   font-weight: 700;
   letter-spacing: -0.02em;
 }
@@ -340,7 +340,7 @@
 
 .sales-history-modal-header h2 {
   margin: 0;
-  font-size: 22px;
+  font-size: 1.375rem;
   font-weight: 700;
   color: var(--text-primary);
 }
@@ -362,7 +362,7 @@
 }
 
 .sales-history-pdf-orientation .form-input {
-  width: 118px;
+  width: 7.375rem;
   min-height: 38px;
   padding: 7px 9px;
   font-size: var(--fs-sm);
@@ -532,7 +532,7 @@
   }
 
   .sales-history-page h1 {
-    font-size: 24px;
+    font-size: 1.5rem;
   }
 
   .sales-history-filters {
@@ -553,7 +553,7 @@
   }
 
   .sales-history-table {
-    min-width: 760px;
+    min-width: 47.5rem;
   }
 
   .sales-history-page--worker .sales-history-card {
@@ -602,7 +602,7 @@
   .sales-history-page--worker .sales-history-table td::before {
     content: attr(data-label);
     color: var(--text-muted);
-    font-size: 10px;
+    font-size: 0.625rem;
     font-weight: 650;
     text-transform: uppercase;
   }
@@ -620,7 +620,7 @@
   }
 
   .sales-history-pagination {
-    min-width: 760px;
+    min-width: 47.5rem;
   }
 
   .sales-history-page--worker .sales-history-pagination {
@@ -856,7 +856,7 @@
   position: absolute;
   top: 0;
   right: 0;
-  min-width: 44px;
+  min-width: 2.75rem;
   min-height: 44px;
   padding: 0;
   justify-content: center;

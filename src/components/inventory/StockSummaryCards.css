@@ -20,24 +20,24 @@
 }
 
 .stock-card-label {
-  font-size: 12px;
+  font-size: 0.75rem;
   color: var(--text-muted);
 }
 
 .stock-card-value {
-  font-size: 22px;
+  font-size: 1.375rem;
   font-weight: 700;
   color: var(--text-primary);
 }
 
 .stock-card-sub {
-  font-size: 12px;
+  font-size: 0.75rem;
   color: var(--text-muted);
 }
 
 .stock-card-warn {
   margin-top: 4px;
-  font-size: 12px;
+  font-size: 0.75rem;
   color: var(--warning);
 }
 

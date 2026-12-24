@@ -16,7 +16,7 @@
   justify-content: space-between;
   gap: 12px;
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 
 .reports-payment-heading span:first-child,
@@ -47,9 +47,9 @@
 
 .reports-heatmap {
   display: grid;
-  grid-template-columns: 32px repeat(24, minmax(18px, 1fr));
+  grid-template-columns: 2rem repeat(24, minmax(18px, 1fr));
   gap: 4px;
-  min-width: 620px;
+  min-width: 38.75rem;
 }
 
 .reports-heatmap-corner {
@@ -58,7 +58,7 @@
 
 .reports-heatmap-hour {
   color: var(--text-muted);
-  font-size: 9px;
+  font-size: 0.5625rem;
   text-align: center;
 }
 
@@ -69,7 +69,7 @@
 .reports-heatmap-day {
   align-self: center;
   color: var(--text-secondary);
-  font-size: 10px;
+  font-size: 0.625rem;
 }
 
 .reports-heat {
@@ -98,14 +98,14 @@
 .reports-heatmap-legend {
   margin: 12px 0 0;
   color: var(--text-muted);
-  font-size: 11px;
+  font-size: 0.6875rem;
 }
 
 .reports-empty {
   margin: 0;
   padding: 24px 8px;
   color: var(--text-muted);
-  font-size: 13px;
+  font-size: 0.8125rem;
   text-align: center;
 }
 
@@ -132,18 +132,18 @@
 .ai-advice-header h3 {
   margin: 0;
   color: var(--text-primary);
-  font-size: 15px;
+  font-size: 0.9375rem;
 }
 
 .ai-advice-header time {
   color: var(--text-muted);
-  font-size: 11px;
+  font-size: 0.6875rem;
 }
 
 .ai-advice-eyebrow {
   margin: 0 0 4px;
   color: var(--text-muted);
-  font-size: 9px;
+  font-size: 0.5625rem;
   font-weight: 700;
 }
 
@@ -157,7 +157,7 @@
 .ai-advice-item h4,
 .ai-advice-item p {
   margin: 0;
-  font-size: 12px;
+  font-size: 0.75rem;
   line-height: 1.5;
 }
 
@@ -179,7 +179,7 @@
 .ai-advice-empty p {
   margin: 0;
   color: var(--text-muted);
-  font-size: 12px;
+  font-size: 0.75rem;
   line-height: 1.5;
 }
 
@@ -212,7 +212,7 @@
   gap: 8px;
   margin: 0 0 12px;
   color: var(--text-secondary);
-  font-size: 13px;
+  font-size: 0.8125rem;
 }
 
 @container app-content (max-width: 760px) {

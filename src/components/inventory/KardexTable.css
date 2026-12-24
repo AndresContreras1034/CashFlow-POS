@@ -7,13 +7,13 @@
 .kardex-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 13px;
+  font-size: 0.8125rem;
 }
 
 .kardex-table thead th {
   background: var(--bg-elevated);
   color: var(--text-muted);
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.06em;
@@ -50,7 +50,7 @@
   display: inline-block;
   padding: 2px 8px;
   border-radius: 4px;
-  font-size: 11.5px;
+  font-size: 0.7188rem;
   font-weight: 600;
   white-space: nowrap;
 }
@@ -74,7 +74,7 @@
 .cell-date {
   color: var(--text-secondary);
   white-space: nowrap;
-  font-size: 12.5px;
+  font-size: 0.7813rem;
 }
 
 .cell-product {
@@ -90,13 +90,13 @@
 
 .product-attrs {
   color: var(--text-muted);
-  font-size: 11.5px;
+  font-size: 0.7188rem;
 }
 
 .cell-qty {
   text-align: right;
   font-weight: 700;
-  font-size: 13.5px;
+  font-size: 0.8438rem;
 }
 
 .cell-stock {
@@ -111,8 +111,8 @@
 
 .cell-notes {
   color: var(--text-muted);
-  font-size: 12.5px;
-  max-width: 180px;
+  font-size: 0.7813rem;
+  max-width: 11.25rem;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -120,12 +120,12 @@
 
 .cell-user {
   color: var(--text-muted);
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 
 .kardex-empty {
   padding: 48px 0;
   text-align: center;
   color: var(--text-muted);
-  font-size: 14px;
+  font-size: 0.875rem;
 }

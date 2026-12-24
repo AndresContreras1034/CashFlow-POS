@@ -14,27 +14,27 @@
   font-family: var(--font-sans);
   text-align: center;
 }
-.login-gate img { width: 110px; margin-top: auto; }
-.login-gate h1 { margin: 0; font-size: 22px; overflow-wrap: anywhere; }
-.login-gate p { margin: 0; color: var(--text-secondary); font-size: 14px; }
+.login-gate img { width: 6.875rem; margin-top: auto; }
+.login-gate h1 { margin: 0; font-size: 1.375rem; overflow-wrap: anywhere; }
+.login-gate p { margin: 0; color: var(--text-secondary); font-size: 0.875rem; }
 .login-gate__dots { display: flex; gap: 18px; padding: 14px 0 4px; }
 .login-gate__dots i { width: 16px; height: 16px; border: 2px solid var(--accent); border-radius: 50%; }
 .login-gate__dots i.is-on { background: var(--accent); }
 .login-gate p.login-gate__error { min-height: 20px; color: var(--danger); }
-.login-gate__pad { display: grid; grid-template-columns: repeat(3, 72px); gap: 14px 22px; }
+.login-gate__pad { display: grid; grid-template-columns: repeat(3, 4.5rem); gap: 14px 22px; }
 .login-gate__pad button {
-  display: grid; place-items: center; width: 72px; height: 72px; border: 1px solid var(--border); border-radius: 50%;
-  background: var(--bg-elevated); color: var(--text-primary); font: inherit; font-size: 26px;
+  display: grid; place-items: center; width: 4.5rem; height: 4.5rem; border: 1px solid var(--border); border-radius: 50%;
+  background: var(--bg-elevated); color: var(--text-primary); font: inherit; font-size: 1.625rem;
 }
 .login-gate__pad button:active { background: var(--accent); color: #fff; }
 .login-gate__pad button:disabled { opacity: .4; }
-.login-gate__forgot { position: relative; margin-top: auto; padding: 12px; color: var(--accent); font-size: 14px; font-weight: 650; }
+.login-gate__forgot { position: relative; margin-top: auto; padding: 12px; color: var(--accent); font-size: 0.875rem; font-weight: 650; }
 .login-gate__forgot input { position: absolute; width: 1px; height: 1px; opacity: 0; }
 
 @media (max-height: 640px) {
-  .login-gate img { width: 72px; }
-  .login-gate__pad { grid-template-columns: repeat(3, 60px); gap: 8px 18px; }
-  .login-gate__pad button { width: 60px; height: 60px; }
+  .login-gate img { width: 4.5rem; }
+  .login-gate__pad { grid-template-columns: repeat(3, 3.75rem); gap: 8px 18px; }
+  .login-gate__pad button { width: 3.75rem; height: 3.75rem; }
 }
 
 /* En horizontal el teclado va al lado: debajo, la mitad quedaba fuera de la pantalla. */
@@ -50,13 +50,13 @@
       calc(8px + env(safe-area-inset-bottom)) calc(24px + env(safe-area-inset-left));
   }
   .login-gate > * { grid-column: 1; justify-self: center; }
-  .login-gate img { width: 64px; margin-top: 0; }
+  .login-gate img { width: 4rem; margin-top: 0; }
   .login-gate__dots { padding: 8px 0 0; }
   .login-gate__pad {
     grid-column: 2;
     grid-row: 1 / span 8;
     align-self: center;
-    grid-template-columns: repeat(3, 60px);
+    grid-template-columns: repeat(3, 3.75rem);
     gap: 8px 16px;
   }
   .login-gate__forgot { margin-top: 0; padding: 6px; }

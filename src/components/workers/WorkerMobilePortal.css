@@ -35,8 +35,8 @@
 
 .worker-portal-avatar {
   display: grid;
-  width: 52px;
-  height: 52px;
+  width: 3.25rem;
+  height: 3.25rem;
   flex: 0 0 52px;
   place-items: center;
   border-radius: 50%;
@@ -312,14 +312,14 @@
 
 .worker-store-location-map {
   width: 100%;
-  height: 260px;
+  height: 16.25rem;
   grid-column: 1 / -1;
   border-radius: var(--radius-sm);
   overflow: hidden;
 }
 
 .worker-store-location-map.is-selectable {
-  height: 300px;
+  height: 18.75rem;
   cursor: crosshair;
 }
 
@@ -413,8 +413,8 @@
   position: absolute;
   top: -54px;
   right: -25px;
-  width: 170px;
-  height: 170px;
+  width: 10.625rem;
+  height: 10.625rem;
   border: 1px solid rgba(255, 255, 255, .12);
   border-radius: 50%;
   box-shadow: 0 0 0 24px rgba(255, 255, 255, .035), 0 0 0 48px rgba(255, 255, 255, .025);
@@ -424,9 +424,9 @@
 
 .worker-portal-avatar {
   z-index: 1;
-  width: 58px;
-  height: 58px;
-  flex-basis: 58px;
+  width: 3.625rem;
+  height: 3.625rem;
+  flex-basis: 3.625rem;
   border: 3px solid rgba(255, 255, 255, .3);
   background: var(--bg-surface);
   box-shadow: 0 4px 12px rgba(0, 0, 0, .14);
@@ -472,7 +472,7 @@
 
 .worker-portal-stats article {
   position: relative;
-  grid-template-columns: 38px minmax(0, 1fr);
+  grid-template-columns: 2.375rem minmax(0, 1fr);
   grid-template-rows: auto auto auto;
   align-items: center;
   gap: 1px 11px;
@@ -487,7 +487,7 @@
 .worker-portal-stats .worker-portal-stat-icon {
   display: grid;
   width: 38px;
-  height: 38px;
+  height: 2.375rem;
   grid-column: 1;
   grid-row: 1 / 4;
   place-items: center;
@@ -535,7 +535,7 @@
 .worker-portal-quick-action {
   display: grid;
   min-width: 0;
-  grid-template-columns: 38px minmax(0, 1fr) 16px;
+  grid-template-columns: 2.375rem minmax(0, 1fr) 16px;
   align-items: center;
   gap: 10px;
   padding: 14px;
@@ -567,7 +567,7 @@
 .worker-portal-quick-icon {
   display: grid;
   width: 38px;
-  height: 38px;
+  height: 2.375rem;
   place-items: center;
   border-radius: 12px;
   background: var(--accent);
@@ -641,8 +641,8 @@
 
 .worker-portal-stores-icon {
   display: grid;
-  width: 40px;
-  height: 40px;
+  width: 2.5rem;
+  height: 2.5rem;
   flex: 0 0 40px;
   place-items: center;
   border-radius: 12px;
@@ -654,7 +654,7 @@
 .worker-portal-stores-arrow {
   display: grid;
   width: 30px;
-  height: 30px;
+  height: 1.875rem;
   place-items: center;
   border-radius: 50%;
   background: var(--accent-dim);
@@ -673,7 +673,7 @@
   }
 
   .worker-portal-stats article {
-    grid-template-columns: 32px minmax(0, 1fr);
+    grid-template-columns: 2rem minmax(0, 1fr);
     gap: 1px 8px;
     min-height: 96px;
     padding: 12px 10px;
@@ -681,7 +681,7 @@
 
   .worker-portal-stats .worker-portal-stat-icon {
     width: 32px;
-    height: 32px;
+    height: 2rem;
     border-radius: 10px;
     font-size: 1.1875rem;
   }
@@ -699,14 +699,14 @@
   }
 
   .worker-portal-quick-action {
-    grid-template-columns: 32px minmax(0, 1fr) 12px;
+    grid-template-columns: 2rem minmax(0, 1fr) 12px;
     gap: 7px;
     padding: 11px 9px;
   }
 
   .worker-portal-quick-icon {
     width: 32px;
-    height: 32px;
+    height: 2rem;
     border-radius: 10px;
     font-size: 1.0625rem;
   }
@@ -871,7 +871,7 @@
 
 .worker-portal-route-stages li a {
   display: grid;
-  min-width: 54px;
+  min-width: 3.375rem;
   min-height: 38px;
   place-items: center;
   border: 1px solid var(--border);
@@ -1215,7 +1215,7 @@
 @media (max-height: 500px) {
   /* Un mapa más alto que la pantalla no dejaba desplazar la página. */
   .mobile-layout .worker-store-location-map {
-    height: 180px;
+    height: 11.25rem;
     height: max(160px, 45vh);
   }
 

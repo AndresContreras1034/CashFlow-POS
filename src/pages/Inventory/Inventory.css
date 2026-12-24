@@ -15,7 +15,7 @@
 }
 
 .inv-title {
-  font-size: 22px;
+  font-size: 1.375rem;
   font-weight: 700;
   color: var(--text-primary);
   line-height: 1.2;
@@ -46,7 +46,7 @@
 .low-stock-pills { display: flex; flex-wrap: wrap; gap: 6px; margin-left: 4px; }
 
 .low-pill {
-  font-size: 11.5px;
+  font-size: 0.7188rem;
   font-weight: 600;
   padding: 2px 8px;
   border-radius: 20px;
@@ -66,8 +66,8 @@
 .search-wrap {
   position: relative;
   flex: 1;
-  min-width: 200px;
-  max-width: 340px;
+  min-width: 12.5rem;
+  max-width: 21.25rem;
 }
 
 .search-icon {
@@ -208,7 +208,7 @@
 
 .product-avatar {
   width: 38px;
-  height: 38px;
+  height: 2.375rem;
   border-radius: var(--radius-sm);
   background: var(--bg-elevated);
   display: flex;
@@ -314,7 +314,7 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-size: 12.5px;
+  font-size: 0.7813rem;
   font-weight: 600;
 }
 .status-dot::before {
@@ -329,7 +329,7 @@
 .status-dot--inactive { color: var(--text-muted); }
 .status-dot--inactive::before { background: var(--text-muted); }
 
-.cell-actions { width: 40px; text-align: center; }
+.cell-actions { width: 2.5rem; text-align: center; }
 
 .action-btn {
   background: none;
@@ -385,7 +385,7 @@
 }
 
 .inv-pagination-page {
-  min-width: 96px;
+  min-width: 6rem;
   text-align: center;
   font-size: var(--fs-sm);
   color: var(--text-muted);
@@ -403,7 +403,7 @@
   color: var(--text-muted);
 }
 .inv-pagination-size .filter-select {
-  min-width: 72px;
+  min-width: 4.5rem;
   padding: 6px 28px 6px 10px;
   font-size: var(--fs-sm);
 }
@@ -457,7 +457,7 @@
     gap: 12px;
   }
 
-  .inv-title { font-size: 21px; }
+  .inv-title { font-size: 1.3125rem; }
   .inv-header-actions { width: 100%; }
   .inv-header-actions .inv-desktop-action { display: none; }
   .inv-header-actions .inv-new-product { width: 100%; min-height: 44px; justify-content: center; }
@@ -501,7 +501,7 @@
   .inv-row td::before {
     color: var(--text-muted);
     content: attr(data-label);
-    font-size: 10px;
+    font-size: 0.625rem;
     font-weight: 650;
     text-transform: uppercase;
     letter-spacing: .04em;
@@ -527,7 +527,7 @@
   }
   .inv-mobile-variant-cell::before { display: none !important; }
   .inv-mobile-variant-cell > p { margin: 0; padding: 12px; }
-  .action-btn { min-width: 44px; min-height: 44px; }
+  .action-btn { min-width: 2.75rem; min-height: 44px; }
   .inv-pagination { align-items: stretch; flex-direction: column; gap: 10px; }
   .inv-pagination-controls { justify-content: space-between; }
   .inv-pagination-controls .btn { min-height: 44px; }
@@ -541,7 +541,7 @@
   }
 
   .inv-title {
-    font-size: 28px;
+    font-size: 1.75rem;
     letter-spacing: -.04em;
   }
 

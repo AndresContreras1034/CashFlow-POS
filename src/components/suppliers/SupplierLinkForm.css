@@ -15,13 +15,13 @@
 }
 
 .supplier-link-variant-name {
-  font-size: 14px;
+  font-size: 0.875rem;
   font-weight: 600;
   color: var(--text-primary);
 }
 
 .supplier-link-variant-attrs {
-  font-size: 12.5px;
+  font-size: 0.7813rem;
   color: var(--text-muted);
 }
 
@@ -42,7 +42,7 @@
 }
 
 .supplier-link-field label {
-  font-size: 13px;
+  font-size: 0.8125rem;
   font-weight: 600;
   color: var(--text-secondary);
 }
@@ -52,7 +52,7 @@
   align-items: center;
   gap: 8px;
   cursor: pointer;
-  font-size: 13.5px;
+  font-size: 0.8438rem;
   font-weight: 600;
   color: var(--text-primary);
   user-select: none;
@@ -65,12 +65,12 @@
 }
 
 .supplier-link-field-hint {
-  font-size: 12px;
+  font-size: 0.75rem;
   color: var(--text-muted);
 }
 
 .supplier-link-field-error {
-  font-size: 12px;
+  font-size: 0.75rem;
   color: var(--danger);
 }
 
@@ -80,7 +80,7 @@
   border: 1px solid var(--danger);
   border-radius: var(--radius-sm);
   color: var(--danger);
-  font-size: 13px;
+  font-size: 0.8125rem;
 }
 
 .supplier-link-form-actions {
