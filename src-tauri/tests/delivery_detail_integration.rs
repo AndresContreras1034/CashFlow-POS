@@ -96,7 +96,13 @@ async fn off_the_agenda_is_byte_identical_and_declares_nothing(pool: PgPool) {
     delivery_sale(&pool, &w, w.near_store, "2026-12-22", &[(3, None)]).await;
     let (plain, doc) = beto(&pool, false).await;
     let default_path = publish::outputs(&pool, now()).await.unwrap().into_iter().find(|o| o.target == "agenda:beto").unwrap();
-    assert_eq!(default_path.bytes, plain, "apagada = lo que publica `outputs` hoy");
+    // `updatedAt` usa el reloj real: dos publicaciones seguidas pueden diferir en ese campo (flaky bajo carga).
+    let strip = |bytes: &[u8]| {
+        let mut doc: serde_json::Value = serde_json::from_slice(bytes).unwrap();
+        doc.as_object_mut().unwrap().remove("updatedAt");
+        doc
+    };
+    assert_eq!(strip(&default_path.bytes), strip(&plain), "apagada = lo que publica `outputs` hoy");
     let text = String::from_utf8(plain).unwrap();
     for key in ["deliveryDetail", "\"phone\"", "\"address\"", "\"latitude\"", "\"items\"", "lineId"] {
         assert!(!text.contains(key), "{key}");
