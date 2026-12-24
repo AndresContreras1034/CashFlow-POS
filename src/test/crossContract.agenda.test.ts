@@ -14,6 +14,8 @@ import { ALL_CAPABILITIES } from '../utils/pcCapabilities';
 import { reportBadge, rejectionText, wasRejectedOnImport } from '../utils/returnReports';
 import { runScenario, useDeterministicIds, type Scenario } from './crossScenario';
 
+/** Lo que el PC publica HOY: el relé automático va encendido por defecto; la venta fraccionada sigue apagada. */
+const PC_PUBLISHES = { ...ALL_CAPABILITIES, relayAutoLink: true };
 const DIR = new URL('./cross-fixtures/pc-a-movil/', import.meta.url);
 const read = (name: string) => readFileSync(new URL(name, DIR), 'utf8') as string;
 const idOf = (n: number) => `00000000-0000-4000-9000-${String(n).padStart(12, '0')}`;
@@ -52,7 +54,7 @@ describe('PC → celular: el parser real lee lo que el PC publica y el estado lo
 
   it('etapa 1: aplicada, superada, rechazos al importar (origin:import) y capacidades', async () => {
     const { agenda, applied } = await receive('1-aplicadas');
-    expect(agenda.capabilities).toEqual(ALL_CAPABILITIES);
+    expect(agenda.capabilities).toEqual(PC_PUBLISHES);
     expect(agenda.saleEditDecisions!.map(item => [item.status, item.saleLocalId, item.revision]).sort()).toEqual([
       ['applied', scenario.sales.S4.id, 2], ['applied', scenario.sales.S5.id, 1], ['superseded', scenario.sales.S4.id, 1],
     ].sort());
@@ -108,7 +110,7 @@ describe('PC → celular: el parser real lee lo que el PC publica y el estado lo
     await receive('3-decididas');
     expect((await editOf('S7-r1', 'S7')).decision).toBe('applied');
     const rejected = await editOf('S9-r1', 'S9');
-    expect(rejected).toMatchObject({ decision: 'rejected', decisionNote: 'Rechazada por andres: No la acordamos' });
+    expect(rejected).toMatchObject({ decision: 'rejected', decisionNote: 'Rechazada por el administrador: No la acordamos' });
     expect((await editOf('S8-r1', 'S8')).decision).toBe('en_revision');
     expect(await report(idOf(3))).toMatchObject({ validationStatus: 'accepted', link: 'linked', linkedSaleLocalId: scenario.sales.S8.id });
     // PC: gomitas 150, chocolatinas 184. Celular: S7 aplicada → ya no suma +7; no hay más ventas sin recibir de gomitas.
