@@ -186,6 +186,8 @@ export const Sidebar: React.FC = () => {
           <NavLink
             key={item.path}
             to={item.path}
+            // «Proveedores» no se marca activo en «Facturas de compra» (cuelga de su ruta).
+            end={item.path === '/suppliers'}
             className={({ isActive }) =>
               `sidebar-link ${isActive ? 'sidebar-link--active' : ''}`
             }
