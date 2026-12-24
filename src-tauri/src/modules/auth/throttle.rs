@@ -9,6 +9,8 @@ use std::time::{Duration, Instant};
 
 pub const MAX_FAILURES: u32 = 5;
 pub const LOCK_DURATION: Duration = Duration::from_secs(5 * 60);
+/// Nombres distintos que se recuerdan a la vez (cota de memoria).
+pub const MAX_TRACKED: usize = 1_000;
 
 #[derive(Debug, Default, Clone, Copy)]
 struct Attempts {
@@ -39,6 +41,14 @@ impl LoginThrottle {
 
     /// Cuenta un fallo; devuelve `true` si con él queda bloqueado.
     pub fn record_failure(&mut self, username: &str, now: Instant) -> bool {
+        // Cota de memoria: con muchos nombres distintos se descartan los bloqueos ya vencidos y, si aún
+        // sobran, las cuentas sin bloqueo vigente (nunca un bloqueo activo).
+        if self.attempts.len() >= MAX_TRACKED && !self.attempts.contains_key(username) {
+            self.attempts.retain(|_, entry| entry.locked_until.is_some_and(|until| until > now));
+            if self.attempts.len() >= MAX_TRACKED {
+                return false;
+            }
+        }
         let entry = self.attempts.entry(username.to_string()).or_default();
         entry.failures += 1;
         if entry.failures >= MAX_FAILURES {
@@ -84,6 +94,20 @@ mod tests {
         assert!(throttle.check("ana", t0 + LOCK_DURATION).is_ok());
         // Tras desbloquearse, el contador vuelve a empezar.
         assert!(!throttle.record_failure("ana", t0 + LOCK_DURATION));
+    }
+
+    #[test]
+    fn memory_is_bounded_and_active_locks_are_never_dropped() {
+        let mut throttle = LoginThrottle::default();
+        let t0 = Instant::now();
+        for _ in 0..MAX_FAILURES {
+            throttle.record_failure("bloqueado", t0);
+        }
+        for n in 0..MAX_TRACKED * 3 {
+            throttle.record_failure(&format!("probe-{n}"), t0);
+        }
+        assert!(throttle.attempts.len() <= MAX_TRACKED, "{}", throttle.attempts.len());
+        assert!(throttle.check("bloqueado", t0).is_err(), "un bloqueo vigente no se descarta");
     }
 
     #[test]
