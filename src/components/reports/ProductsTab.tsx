@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useMemo, type ReactNode } from 'react';
 import {
   Bar,
   BarChart,
@@ -8,7 +8,6 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import type { Category } from '../../types';
 import type {
   CategorySales,
   RankBy,
@@ -28,6 +27,9 @@ import { formatBps, formatDaysSinceSale, formatVariantAttributes } from '../../u
 import { buildProductsCsv } from '../../utils/reportExport';
 import { ReportCsvButton } from './ReportCsvButton';
 import { Spinner } from '../ui/Spinner';
+import { ReportLoading } from './ReportLoading';
+import { reportKey } from '../../services/reportCache';
+import { messageFromError, useReportQuery, type ReportQuery } from '../../hooks/useReportQuery';
 import './ProductsTab.css';
 import { remScale, CHART_TICK_FONT_SIZE } from '../../utils/remScale';
 
@@ -47,24 +49,8 @@ interface SectionState<T> {
   error: string | null;
 }
 
-function initialSection<T>(): SectionState<T> {
-  return { rows: null, loading: true, error: null };
-}
-
-function messageFromError(error: unknown): string {
-  return error instanceof Error
-    ? error.message
-    : typeof error === 'string'
-      ? error
-      : 'Error desconocido';
-}
-
-function sectionFromResult<T>(
-  result: PromiseSettledResult<T[]>,
-): SectionState<T> {
-  return result.status === 'fulfilled'
-    ? { rows: result.value, loading: false, error: null }
-    : { rows: null, loading: false, error: messageFromError(result.reason) };
+function sectionOf<T>(query: ReportQuery<T[]>): SectionState<T> {
+  return { rows: query.data, loading: query.loading, error: query.error };
 }
 
 function SectionStatus<T>({
@@ -79,12 +65,7 @@ function SectionStatus<T>({
   children: (rows: T[]) => ReactNode;
 }) {
   if (state.loading) {
-    return (
-      <div className="reports-loading reports-products-status" role="status">
-        <span className="reports-spinner" aria-hidden="true" />
-        Cargando…
-      </div>
-    );
+    return <ReportLoading className="reports-products-status" />;
   }
   if (state.error) {
     return (
@@ -128,81 +109,39 @@ export function ProductsTab({
   onProductLimitChange,
 }: ProductsTabProps) {
   const { settings } = useSettings();
-  const [categories, setCategories] = useState<Category[]>([]);
-  const [categoriesLoading, setCategoriesLoading] = useState(true);
-  const [categoriesError, setCategoriesError] = useState<string | null>(null);
-  const [categoryRetry, setCategoryRetry] = useState(0);
-  const [retry, setRetry] = useState(0);
-  const [topProducts, setTopProducts] = useState<SectionState<TopProduct>>(
-    initialSection<TopProduct>(),
-  );
-  const [categorySales, setCategorySales] = useState<SectionState<CategorySales>>(
-    initialSection<CategorySales>(),
-  );
-  const [staleProducts, setStaleProducts] = useState<SectionState<StaleProduct>>(
-    initialSection<StaleProduct>(),
-  );
   const selectedRangeDays =
     (Date.parse(`${filter.date_to}T00:00:00Z`) - Date.parse(`${filter.date_from}T00:00:00Z`))
       / 86_400_000 + 1;
+
+  // Cada sección pide solo lo suyo: cambiar «Ordenar por» ya no recalcula categorías ni sin movimiento.
+  const categoriesQuery = useReportQuery('categories', listCategories);
+  const categories = categoriesQuery.data ?? [];
+  const categoriesLoading = categoriesQuery.loading;
+  const categoriesError = categoriesQuery.error ? messageFromError(categoriesQuery.error) : null;
+  const range = useMemo(
+    () => ({ date_from: filter.date_from, date_to: filter.date_to }) as ReportFilter,
+    [filter.date_from, filter.date_to],
+  );
+  const topQuery = useReportQuery(
+    reportKey('top-products', { ...range, category_id: categoryId, rank_by: rankBy, limit: productLimit }),
+    () => getTopProducts({ ...range, category_id: categoryId, rank_by: rankBy, limit: productLimit }),
+  );
+  const categorySalesQuery = useReportQuery(
+    reportKey('sales-by-category', range),
+    () => getSalesByCategory(range),
+  );
+  const staleQuery = useReportQuery(
+    reportKey('stale-products', { ...range, category_id: categoryId, limit: productLimit }),
+    () => getStaleProducts({ ...range, category_id: categoryId, limit: productLimit }),
+  );
+  const topProducts = sectionOf<TopProduct>(topQuery);
+  const categorySales = sectionOf<CategorySales>(categorySalesQuery);
+  const staleProducts = sectionOf<StaleProduct>(staleQuery);
   const showWideRangeLoading = selectedRangeDays > 180 && topProducts.loading;
-
-  useEffect(() => {
-    let active = true;
-    setCategoriesLoading(true);
-    setCategoriesError(null);
-    listCategories()
-      .then(result => {
-        if (active) setCategories(result);
-      })
-      .catch(error => {
-        if (active) setCategoriesError(messageFromError(error));
-      })
-      .finally(() => {
-        if (active) setCategoriesLoading(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, [categoryRetry]);
-
-  useEffect(() => {
-    let active = true;
-    setTopProducts({ rows: null, loading: true, error: null });
-    setCategorySales({ rows: null, loading: true, error: null });
-    setStaleProducts({ rows: null, loading: true, error: null });
-
-    const shared: ReportFilter = {
-      date_from: filter.date_from,
-      date_to: filter.date_to,
-    };
-    const topFilter: ReportFilter = {
-      ...shared,
-      category_id: categoryId,
-      rank_by: rankBy,
-      limit: productLimit,
-    };
-    const staleFilter: ReportFilter = { ...shared, category_id: categoryId, limit: productLimit };
-
-    Promise.allSettled([
-      getTopProducts(topFilter),
-      getSalesByCategory(shared),
-      getStaleProducts(staleFilter),
-    ]).then(([topResult, categoriesResult, staleResult]) => {
-      if (!active) return;
-      setTopProducts(sectionFromResult(topResult));
-      setCategorySales(sectionFromResult(categoriesResult));
-      setStaleProducts(sectionFromResult(staleResult));
-    });
-
-    return () => {
-      active = false;
-    };
-  }, [filter.date_from, filter.date_to, categoryId, rankBy, productLimit, retry]);
 
   const money = (amount: number) =>
     formatMoney(amount, settings.currency, settings.currency_decimals);
-  const retrySections = () => setRetry(value => value + 1);
+  
 
   return (
     <div className="reports-products">
@@ -274,7 +213,7 @@ export function ProductsTab({
       {categoriesError && (
         <div className="reports-error" role="alert">
           <span>No se pudieron cargar las categorías: {categoriesError}</span>
-          <button type="button" onClick={() => setCategoryRetry(value => value + 1)}>
+          <button type="button" onClick={categoriesQuery.reload}>
             Reintentar
           </button>
         </div>
@@ -295,7 +234,7 @@ export function ProductsTab({
         )}
         <SectionStatus
           state={topProducts}
-          retry={retrySections}
+          retry={topQuery.reload}
           emptyText="No hay productos vendidos en el período seleccionado."
         >
           {rows => (
@@ -363,7 +302,7 @@ export function ProductsTab({
         </div>
         <SectionStatus
           state={categorySales}
-          retry={retrySections}
+          retry={categorySalesQuery.reload}
           emptyText="No hay ventas por categoría en el período seleccionado."
         >
           {rows => (
@@ -448,7 +387,7 @@ export function ProductsTab({
         </div>
         <SectionStatus
           state={staleProducts}
-          retry={retrySections}
+          retry={staleQuery.reload}
           emptyText="No hay productos con stock sin movimiento en este período."
         >
           {rows => {
