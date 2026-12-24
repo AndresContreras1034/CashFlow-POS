@@ -48,3 +48,16 @@ describe('formulario de variante: casilla «Caja»', () => {
     expect(html).toContain('value="2"');
   });
 });
+
+describe('formulario de variante: accesibilidad', () => {
+  it('cada etiqueta con «for» apunta a un control que existe y cada campo de texto tiene etiqueta', () => {
+    const html = renderToString(<VariantForm productId={1} variant={variant()} onSubmit={onSubmit} onCancel={noop} />);
+    const ids = new Set([...html.matchAll(/\sid="([^"]+)"/g)].map(match => match[1]));
+    const targets = [...html.matchAll(/<label[^>]*for="([^"]+)"/g)].map(match => match[1]);
+    expect(targets.length).toBeGreaterThanOrEqual(8);
+    for (const target of targets) expect(ids.has(target), target).toBe(true);
+    for (const id of ['variant-sku', 'variant-barcode', 'variant-price', 'variant-cost', 'variant-stock', 'variant-stock_min', 'variant-attributes', 'variant-allow-negative', 'variant-active']) {
+      expect(html, id).toContain(`for="${id}"`);
+    }
+  });
+});
