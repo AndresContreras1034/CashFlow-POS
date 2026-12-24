@@ -539,6 +539,10 @@ export interface StocktakeCountLineDto {
   sku: string | null;
   barcode: string | null;
   counted_stock: number | null;
+  /** Conteo exacto en milésimas (1 unidad = 1000). */
+  counted_stock_milli?: number | null;
+  /** Variante «Caja»: admite hasta 3 decimales. */
+  fractional?: boolean;
 }
 
 export interface StocktakeReviewLineDto {
@@ -552,6 +556,10 @@ export interface StocktakeReviewLineDto {
   counted_stock: number;
   difference: number;
   moved_during_count: boolean;
+  difference_milli?: number;
+  expected_stock_milli?: number;
+  counted_stock_milli?: number;
+  fractional?: boolean;
 }
 
 export interface StocktakeSummaryDto {
