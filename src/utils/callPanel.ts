@@ -77,7 +77,10 @@ export const contactActions = (
 export const isAllowedContactUrl = (url: string): boolean =>
   /^tel:\+?\d{7,15}$/.test(url) ||
   /^mailto:[^\s?]+(\?[^\s]*)?$/.test(url) ||
-  /^https:\/\/wa\.me\/\d{7,15}(\?text=[^\s]*)?$/.test(url);
+  /^https:\/\/wa\.me\/\d{7,15}(\?text=[^\s]*)?$/.test(url) ||
+  // QOE-10: «Abrir en Maps» de una entrega; solo estas dos formas exactas de Google Maps (coordenadas o dirección en texto).
+  /^https:\/\/www\.google\.com\/maps\/dir\/\?api=1&destination=-?\d{1,3}(\.\d+)?,-?\d{1,3}(\.\d+)?&travelmode=driving$/.test(url) ||
+  /^https:\/\/www\.google\.com\/maps\/search\/\?api=1&query=[A-Za-z0-9\-_.!~*'()%]{1,600}$/.test(url);
 
 export const buildRestockOrderMessage = (
   supplierName: string | null,

@@ -422,7 +422,7 @@ export function buildMobileWorkdays(
             { attribution: capabilities.returnAttribution },
           )),
         } : {}),
-        ...(chunkDeliveries.length > 0 ? { deliveryResults: chunkDeliveries.map(toExportDelivery) } : {}),
+        ...(chunkDeliveries.length > 0 ? { deliveryResults: chunkDeliveries.map(result => toExportDelivery(result, { partial: capabilities.deliveryDetail })) } : {}),
         // Aditivos y opcionales, dentro de lo que se firma: solo aparecen si hay fiados o ediciones.
         ...(creditSales.length > 0 ? { creditSales } : {}),
         ...(dayPayments.length > 0 ? { creditPayments: dayPayments.map(toExportCreditPayment) } : {}),

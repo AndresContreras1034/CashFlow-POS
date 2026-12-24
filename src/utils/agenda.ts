@@ -14,6 +14,17 @@ import type { SaleEditDecision } from '../types/workforce';
 export type AgendaRole = 'seller' | 'deliverer';
 export type AgendaKind = 'visit' | 'task' | 'delivery';
 
+/** Un renglón del pedido de una entrega (QOE-10, capacidad `deliveryDetail`). Cantidades enteras; las fracciones van en milésimas. */
+export interface AgendaLine {
+  lineId: string;
+  productId?: string;
+  name: string;
+  /** Unidades enteras del renglón (1..1 000 000; 0 solo si trae `quantityMilli`, p. ej. media unidad). */
+  quantity: number;
+  /** Exacto en milésimas; solo viaja si el pedido no es un número entero de unidades. */
+  quantityMilli?: number;
+}
+
 export interface AgendaEntry {
   id: string;
   kind: AgendaKind;
@@ -25,6 +36,18 @@ export interface AgendaEntry {
   /** Monto a cobrar, en centavos. */
   amountDue?: number;
   position: number;
+  /** QOE-10 (solo entregas, solo si el PC los publica): renglones del pedido. Ausente = no hay detalle. */
+  items?: AgendaLine[];
+  /** Cuántos renglones no se pudieron leer (se omitieron); con alguno el pedido no admite entrega parcial. */
+  itemsInvalid?: number;
+  /** El pedido tiene más renglones de los que caben: se muestra el aviso y no se admite entrega parcial. */
+  itemsTruncated?: true;
+  /** Teléfono ya limpio (`+` opcional y solo dígitos). */
+  phone?: string;
+  address?: string;
+  /** Siempre juntas: o vienen las dos o ninguna. */
+  latitude?: number;
+  longitude?: number;
 }
 
 export interface Agenda {
@@ -67,6 +90,12 @@ export const MAX_ENTRIES_PER_DAY = 200;
 export const MAX_ENTRIES_TOTAL = 1000;
 const LIMITS = { id: 64, storeId: 64, storeName: 120, text: 500, saleId: 64, saleRef: 60, workerId: 64 } as const;
 const MAX_AMOUNT = 1_000_000_000_000;
+/** Detalle de entrega (QOE-10). */
+export const MAX_ITEMS_PER_DELIVERY = 60;
+const MAX_LINE_QUANTITY = 1_000_000;
+const MAX_LINE_MILLI = 1_000_000_000;
+const LINE_LIMITS = { lineId: 64, productId: 64, name: 120 } as const;
+const MAX_ADDRESS = 200;
 const DAYS = ['1', '2', '3', '4', '5', '6', '7'] as const;
 const KINDS: readonly AgendaKind[] = ['visit', 'task', 'delivery'];
 
@@ -79,6 +108,66 @@ const text = (value: unknown, max: number): string | undefined =>
 const clean = (value: string): string => value.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim();
 
 export class AgendaError extends Error {}
+
+/** Un renglón del pedido; cualquier cosa rara = `null` (el renglón se omite, la entrega sigue). */
+function parseLine(raw: unknown): AgendaLine | null {
+  if (!isRecord(raw)) return null;
+  const lineId = text(raw.lineId, LINE_LIMITS.lineId);
+  const rawName = text(raw.name, LINE_LIMITS.name);
+  const name = rawName === undefined ? '' : clean(rawName);
+  if (!lineId || !name) return null;
+  const { quantity, quantityMilli, productId: rawProduct } = raw;
+  if (typeof quantity !== 'number' || !Number.isSafeInteger(quantity) || quantity < 0 || quantity > MAX_LINE_QUANTITY) return null;
+  const line: AgendaLine = { lineId, name, quantity };
+  const productId = text(rawProduct, LINE_LIMITS.productId);
+  if (productId) line.productId = productId;
+  if (quantityMilli !== undefined && quantityMilli !== null) {
+    if (typeof quantityMilli !== 'number' || !Number.isSafeInteger(quantityMilli) || quantityMilli < 1 || quantityMilli > MAX_LINE_MILLI) return null;
+    // Un número entero de unidades no necesita milésimas: se descarta el campo, la cantidad manda.
+    if (quantityMilli % 1000 !== 0) line.quantityMilli = quantityMilli;
+  }
+  // Cantidad entera 0 solo es posible con una fracción (p. ej. 0,5 kg): sin ella el renglón no dice nada.
+  if (quantity === 0 && line.quantityMilli === undefined) return null;
+  return line;
+}
+
+/** Teléfono de formato libre → `+` opcional y 7..20 dígitos; si no se puede, `undefined` (sin botón Llamar). */
+export function cleanPhone(value: unknown): string | undefined {
+  if (typeof value !== 'string' || value.length > 40) return undefined;
+  const digits = value.replace(/[\s\-().]/g, '');
+  return /^\+?\d{7,20}$/.test(digits) ? digits : undefined;
+}
+
+/** Campos de detalle de una entrega: todos opcionales; lo roto se descarta sin tumbar la entrada ni el resto. */
+function parseDeliveryDetail(raw: Record<string, unknown>, entry: AgendaEntry): void {
+  const phone = cleanPhone(raw.phone);
+  if (phone) entry.phone = phone;
+  const address = text(raw.address, MAX_ADDRESS);
+  if (address) entry.address = clean(address);
+  const { latitude, longitude } = raw;
+  if (typeof latitude === 'number' && typeof longitude === 'number' && Number.isFinite(latitude) && Number.isFinite(longitude)
+    && Math.abs(latitude) <= 90 && Math.abs(longitude) <= 180) {
+    entry.latitude = latitude;
+    entry.longitude = longitude;
+  }
+  if (Array.isArray(raw.items)) {
+    const lines: AgendaLine[] = [];
+    const seen = new Set<string>();
+    let invalid = 0;
+    const truncated = raw.itemsTruncated === true || raw.items.length > MAX_ITEMS_PER_DELIVERY;
+    for (const candidate of raw.items.slice(0, MAX_ITEMS_PER_DELIVERY)) {
+      const line = parseLine(candidate);
+      if (!line || seen.has(line.lineId)) { invalid += 1; continue; }
+      seen.add(line.lineId);
+      lines.push(line);
+    }
+    if (lines.length > 0) entry.items = lines;
+    if (invalid > 0) entry.itemsInvalid = invalid;
+    if (truncated) entry.itemsTruncated = true;
+  } else if (raw.itemsTruncated === true) {
+    entry.itemsTruncated = true;
+  }
+}
 
 function parseEntry(raw: unknown): AgendaEntry | null {
   if (!isRecord(raw)) return null;
@@ -107,6 +196,7 @@ function parseEntry(raw: unknown): AgendaEntry | null {
     if (kind === 'visit' && !entry.storeId && !entry.storeName) return null;
     if (kind === 'task' && !entry.text) return null;
     if (kind === 'delivery' && !entry.saleId) return null;
+    if (kind === 'delivery') parseDeliveryDetail(raw, entry);
     return entry;
   } catch {
     return null;

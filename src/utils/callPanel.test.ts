@@ -168,3 +168,23 @@ describe('splitItems / buildRestockOrderMessage', () => {
     );
   });
 });
+
+describe('isAllowedContactUrl: mapas de entrega (QOE-10)', () => {
+  it('acepta solo las dos formas exactas de Google Maps', () => {
+    expect(isAllowedContactUrl('https://www.google.com/maps/dir/?api=1&destination=4.609710,-74.081750&travelmode=driving')).toBe(true);
+    expect(isAllowedContactUrl('https://www.google.com/maps/search/?api=1&query=Calle%201%20%23%202-01')).toBe(true);
+  });
+  it('rechaza dominios parecidos, http, parámetros de más y espacios', () => {
+    for (const bad of [
+      'http://www.google.com/maps/dir/?api=1&destination=4.6,-74.0&travelmode=driving',
+      'https://www.google.com.evil.com/maps/dir/?api=1&destination=4.6,-74.0&travelmode=driving',
+      'https://evil.com/?u=https://www.google.com/maps/dir/?api=1&destination=4.6,-74.0&travelmode=driving',
+      'https://www.google.com/maps/dir/?api=1&destination=4.6,-74.0&travelmode=driving&x=1',
+      'https://www.google.com/maps/dir/?api=1&destination=abc&travelmode=driving',
+      'https://www.google.com/maps/search/?api=1&query=a b',
+      'https://www.google.com/maps/search/?api=1&query=a&b=c',
+      'https://www.google.com/maps/search/?api=1&query=',
+      'javascript:alert(1)',
+    ]) expect(isAllowedContactUrl(bad), bad).toBe(false);
+  });
+});

@@ -39,7 +39,7 @@ import type { Agenda } from '../utils/agenda';
 import {
   NO_EDIT_SENT_NOTICE, NO_FIADO_NOTICE, parseStoredCapabilities, type PcCapabilities, type StoredCapabilities,
 } from '../utils/pcCapabilities';
-import type { DeliveryResultRecord } from '../utils/deliveryResults';
+import type { DeliveryPartialItem, DeliveryResultRecord } from '../utils/deliveryResults';
 import { createCreditsApi } from './creditsDb';
 
 /** Coincide con `Database` de `@tauri-apps/plugin-sql`. */
@@ -520,14 +520,45 @@ const SCHEMA_V13 = [
   'ALTER TABLE customers ADD COLUMN business_type TEXT',
 ];
 
+/**
+ * 14: entrega parcial (QOE-10). SOLO columnas nuevas y opcionales en `delivery_results`: `partial` (1 = parcial) y
+ * `partial_items` (JSON `[{lineId, delivered, deliveredMilli?}]`). Las filas existentes quedan NULL = entrega completa,
+ * tal como eran; nada se reescribe. `ALTER TABLE ADD COLUMN` repetido por una migración cortada lo tolera `migrate`.
+ */
+const SCHEMA_V14 = [
+  'ALTER TABLE delivery_results ADD COLUMN partial INTEGER',
+  'ALTER TABLE delivery_results ADD COLUMN partial_items TEXT',
+];
+
 export const MIGRATIONS: readonly (readonly string[])[] = [
   SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5, SCHEMA_V6, SCHEMA_V7, SCHEMA_V8, SCHEMA_V9, SCHEMA_V10, SCHEMA_V11, SCHEMA_V12,
-  SCHEMA_V13,
+  SCHEMA_V13, SCHEMA_V14,
 ];
 
 interface DeliveryRow {
   id: string; worker_id: string; sale_id: string; entry_day: string; status: string; reason: string | null;
   note: string | null; at: string; collected: number | null; sent_export_id: string | null;
+  partial?: number | null; partial_items?: string | null;
+}
+
+/** Renglones de una entrega parcial guardados; JSON dañado o con formas raras = sin parcial (nunca lanza). */
+function parsePartialItems(text: string | null | undefined): DeliveryPartialItem[] | undefined {
+  if (!text) return undefined;
+  try {
+    const raw: unknown = JSON.parse(text);
+    if (!Array.isArray(raw) || raw.length === 0) return undefined;
+    const items: DeliveryPartialItem[] = [];
+    for (const item of raw) {
+      if (typeof item !== 'object' || item === null) return undefined;
+      const { lineId, delivered, deliveredMilli } = item as Record<string, unknown>;
+      if (typeof lineId !== 'string' || !Number.isSafeInteger(delivered) || (delivered as number) < 0) return undefined;
+      if (deliveredMilli !== undefined && (!Number.isSafeInteger(deliveredMilli) || (deliveredMilli as number) < 0)) return undefined;
+      items.push({ lineId, delivered: delivered as number, ...(deliveredMilli !== undefined ? { deliveredMilli: deliveredMilli as number } : {}) });
+    }
+    return items;
+  } catch {
+    return undefined;
+  }
 }
 
 const toDeliveryResult = (row: DeliveryRow): DeliveryResultRecord => ({
@@ -540,6 +571,7 @@ const toDeliveryResult = (row: DeliveryRow): DeliveryResultRecord => ({
   ...(row.note ? { note: row.note } : {}),
   at: row.at,
   ...(row.collected !== null ? { collected: row.collected } : {}),
+  ...(row.partial === 1 && parsePartialItems(row.partial_items) ? { partial: true as const, items: parsePartialItems(row.partial_items) } : {}),
   sentExportId: row.sent_export_id,
 });
 
@@ -1615,13 +1647,15 @@ export async function openMobileDb(db: SqlDb, peers: () => Advance[] = loadPeers
     );
     if (existing?.sent_export_id) throw new Error('Este resultado ya se envió a la oficina y no se puede cambiar.');
     await db.execute(
-      `INSERT INTO delivery_results (id, worker_id, sale_id, entry_day, status, reason, note, at, collected)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+      `INSERT INTO delivery_results (id, worker_id, sale_id, entry_day, status, reason, note, at, collected, partial, partial_items)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
        ON CONFLICT (id) DO UPDATE SET status = excluded.status, reason = excluded.reason, note = excluded.note,
-         at = excluded.at, collected = excluded.collected
+         at = excluded.at, collected = excluded.collected, partial = excluded.partial, partial_items = excluded.partial_items
        WHERE delivery_results.sent_export_id IS NULL`,
       [result.id, result.workerId, result.saleId, result.entryDay, result.status, result.reason ?? null,
-        result.note ?? null, result.at, result.collected ?? null],
+        result.note ?? null, result.at, result.collected ?? null,
+        result.status === 'delivered' && result.partial && result.items?.length ? 1 : null,
+        result.status === 'delivered' && result.partial && result.items?.length ? JSON.stringify(result.items) : null],
     );
   });
 
