@@ -174,6 +174,17 @@ async fn volume_sellers(pool: PgPool) {
     let t = std::time::Instant::now();
     seller_performance(&pool, to - chrono::Duration::days(1095), to, None).await.unwrap();
     println!("vendedores 3 años (1.ª lectura, recalcula todo): {} ms", t.elapsed().as_millis());
+    // Qué comprar con 157.000 ventas y 3.000 variantes (R2).
+    sqlx::query("INSERT INTO categories (name) VALUES ('cat')").execute(&pool).await.unwrap();
+    sqlx::query("INSERT INTO products (category_id, name) SELECT (SELECT MIN(id) FROM categories), 'p' || g FROM generate_series(1, 3000) g").execute(&pool).await.unwrap();
+    sqlx::query("INSERT INTO product_variants (product_id, attributes, price, cost, stock, stock_min) SELECT id, '{}'::jsonb, 9000, 500, id % 40, 0 FROM products").execute(&pool).await.unwrap();
+    sqlx::query("INSERT INTO sale_items (sale_id, variant_id, quantity, unit_price, unit_cost, discount, tax, subtotal) SELECT s.id, (SELECT MIN(id) FROM product_variants) + s.id % 3000, 1, 5000, 500, 0, 0, 5000 FROM sales s").execute(&pool).await.unwrap();
+    sqlx::query("ANALYZE").execute(&pool).await.unwrap();
+    for window in [14, 28, 56] {
+        let t = std::time::Instant::now();
+        let report = pos_lib::modules::reports::reorder::reorder_report(&pool, window, 14, None, None).await.unwrap();
+        println!("qué comprar ventana {window}: {} ms · {} productos", t.elapsed().as_millis(), report.products);
+    }
     for (label, days) in [("30 días", 30), ("12 meses", 365), ("3 años", 1095)] {
         let to = chrono::Utc::now().date_naive();
         let t = std::time::Instant::now();

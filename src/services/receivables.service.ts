@@ -117,3 +117,57 @@ export interface SellerPerformance {
 
 export const getSellerPerformance = (dateFrom: string, dateTo: string, workerId?: string): Promise<SellerPerformance> =>
   invoke('get_seller_performance', { dateFrom, dateTo, workerId: workerId ?? null });
+
+export type Urgency = 'red' | 'amber' | 'green';
+
+export interface ReorderLine {
+  variant_id: number;
+  product_name: string;
+  attributes: Record<string, string> | null;
+  category_name: string;
+  stock_milli: number;
+  stock_min: number;
+  incoming_milli: number;
+  sold_milli: number;
+  daily_milli: number;
+  coverage_days_x10: number;
+  lead_days: number;
+  suggested_qty: number;
+  cost: number;
+  estimated_cost: number;
+  cost_missing: boolean;
+  urgency: Urgency;
+  trend_changed: boolean;
+  recent_daily_milli: number;
+}
+
+export interface SupplierOrder {
+  supplier_id: number | null;
+  supplier_name: string;
+  lead_days: number;
+  lines: ReorderLine[];
+  estimated_cost: number;
+  urgent: number;
+}
+
+export interface ReorderReport {
+  today: string;
+  window_days: number;
+  target_days: number;
+  products: number;
+  estimated_cost: number;
+  stockout_before_arrival: number;
+  negative_stock: number;
+  suppliers: SupplierOrder[];
+  truncated: boolean;
+}
+
+export const getReorderReport = (
+  filter: { windowDays?: number; targetDays?: number; supplierId?: number | null; categoryId?: number | null } = {},
+): Promise<ReorderReport> =>
+  invoke('get_reorder_report', {
+    windowDays: filter.windowDays ?? 28,
+    targetDays: filter.targetDays ?? 14,
+    supplierId: filter.supplierId ?? null,
+    categoryId: filter.categoryId ?? null,
+  });
