@@ -138,3 +138,15 @@ export async function loadWeekBoard(weekStart: string): Promise<{
     absences: board.absences.map(item => `${item.worker_id}|${item.day}`),
   };
 }
+
+/** ADM-22: trabajador con ruta que no ha mandado nada al PC en las últimas N horas. */
+export interface SilentWorker {
+  worker_id: string;
+  name: string;
+  stores: number;
+  last_signal_at: string | null;
+  hours_silent: number | null;
+}
+
+export const listSilentWorkers = (hours = 48): Promise<SilentWorker[]> =>
+  invoke('list_silent_workers', { hours });
