@@ -78,6 +78,22 @@ pub async fn assign_route_store(
     Ok(())
 }
 
+/// ADM-13: reasigna varias tiendas de una vez (todas o ninguna).
+#[tauri::command]
+pub async fn assign_route_stores(
+    pool: State<'_, DbPool>,
+    customer_ids: Vec<i32>,
+    worker_id: Option<String>,
+) -> Result<service::BatchAssignResult, String> {
+    let result = service::assign_stores_batch(&pool, customer_ids, worker_id)
+        .await
+        .map_err(|e| e.to_string())?;
+    if result.moved > 0 {
+        crate::modules::drive_sync::publish::request_publish(&pool, "tiendas asignadas").await;
+    }
+    Ok(result)
+}
+
 #[tauri::command]
 pub async fn set_field_absence(
     pool: State<'_, DbPool>,

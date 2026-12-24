@@ -182,6 +182,17 @@ pub async fn receive_purchase_list(
         }
     }
 
+    let partial_receipts: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM purchase_receipts WHERE list_id = $1")
+        .bind(list_id)
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(AppError::from)?;
+    if partial_receipts > 0 {
+        return Err(AppError::validation(
+            "Esta lista ya tiene entregas parciales: registra lo que llegó con «Recibir entrega parcial»",
+        ));
+    }
+
     let items: Vec<(i32, i32, Option<i32>, String)> = sqlx::query_as(
         "SELECT i.id, i.variant_id, i.supplier_id, p.name
          FROM purchase_list_items i

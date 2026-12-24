@@ -135,3 +135,24 @@ export const exportInventory = (filePath: string): Promise<ExportSummaryDto> =>
 
 export const exportInventoryTemplate = (filePath: string): Promise<void> =>
   invoke('export_inventory_template', { filePath });
+/** ADM-15: variante inactiva (por sí misma o por su producto) que todavía tiene existencias. */
+export interface InactiveStockRow {
+  variant_id: number;
+  product_id: number;
+  product_name: string;
+  variant_label: string;
+  sku: string | null;
+  /** Milésimas (1 unidad = 1000); puede ser negativo. */
+  stock_milli: number;
+  cost: number;
+  /** stock × costo en centavos, entero exacto. */
+  value: number;
+  inactive_level: 'product' | 'variant';
+}
+
+export interface InactiveStockReport {
+  rows: InactiveStockRow[];
+  totals: { variants: number; immobilized_value: number; negative_variants: number };
+}
+
+export const listInactiveStock = (): Promise<InactiveStockReport> => invoke('list_inactive_stock');

@@ -74,6 +74,13 @@ export async function listRouteStores(): Promise<RouteStore[]> {
 export const assignRouteStore = (storeId: string, workerId: string | null): Promise<void> =>
   invoke('assign_route_store', { customerId: Number(storeId), workerId });
 
+/** ADM-13: reasigna varias tiendas de una vez (todas o ninguna). */
+export const assignRouteStores = (
+  storeIds: string[],
+  workerId: string | null,
+): Promise<{ moved: number; unchanged: number }> =>
+  invoke('assign_route_stores', { customerIds: storeIds.map(Number), workerId });
+
 export const setFieldAbsence = (workerId: string, day: string, absent: boolean): Promise<void> =>
   invoke('set_field_absence', { workerId, day, absent });
 
@@ -131,3 +138,15 @@ export async function loadWeekBoard(weekStart: string): Promise<{
     absences: board.absences.map(item => `${item.worker_id}|${item.day}`),
   };
 }
+
+/** ADM-22: trabajador con ruta que no ha mandado nada al PC en las últimas N horas. */
+export interface SilentWorker {
+  worker_id: string;
+  name: string;
+  stores: number;
+  last_signal_at: string | null;
+  hours_silent: number | null;
+}
+
+export const listSilentWorkers = (hours = 48): Promise<SilentWorker[]> =>
+  invoke('list_silent_workers', { hours });

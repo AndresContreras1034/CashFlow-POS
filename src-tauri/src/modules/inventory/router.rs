@@ -21,6 +21,7 @@ pub use super::handlers::{
     generate_internal_barcode,
     get_category,
     get_inventory_value,
+    list_inactive_stock,
     // Kardex
     get_kardex,
 

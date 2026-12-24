@@ -14,6 +14,7 @@ pub mod free_text;
 pub mod field_team;
 pub mod inventory;
 pub mod licensing;
+pub mod payments_calendar;
 pub mod payroll;
 pub mod presentations;
 pub mod reports;
