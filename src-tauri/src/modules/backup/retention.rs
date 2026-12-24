@@ -1,6 +1,7 @@
 //! Rotación: por cada bucket (día, semana ISO, mes) se conserva el backup más
 //! reciente, para los N buckets más recientes que tengan backups.
-//! El resultado es la unión de las tres políticas; el más nuevo nunca se borra.
+//! El resultado es la unión de las tres políticas; el más nuevo nunca se borra y
+//! tampoco la última copia que se probó restaurando (aunque la política la deje fuera).
 
 use std::collections::HashSet;
 use std::hash::Hash;
@@ -15,6 +16,8 @@ use crate::modules::backup::{metadata, models::BackupSettings, repository};
 pub struct Entry {
     pub id: i32,
     pub at: NaiveDateTime,
+    /// Una restauración de prueba la dio por buena y su archivo sigue en disco.
+    pub verified: bool,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -51,6 +54,11 @@ pub fn ids_to_delete(entries: &[Entry], policy: Policy) -> Vec<i32> {
     let mut keep: HashSet<i32> = HashSet::new();
     if let Some(newest) = sorted.first() {
         keep.insert(newest.id);
+    }
+    // La última copia probada (la más nueva con `verified`) nunca se borra: si la más nueva resulta mala,
+    // esa es la que salva el negocio.
+    if let Some(proven) = sorted.iter().find(|entry| entry.verified) {
+        keep.insert(proven.id);
     }
     keep_buckets(&sorted, policy.daily, |e| e.at.date(), &mut keep);
     keep_buckets(
@@ -97,13 +105,19 @@ pub async fn apply(
     backup_dir: &Path,
 ) -> Result<usize, sqlx::Error> {
     let candidates = repository::list_rotatable(pool).await?;
-    let entries: Vec<Entry> = candidates
-        .iter()
-        .map(|r| Entry {
+    let verified = repository::verified_ids(pool).await?;
+    let mut entries: Vec<Entry> = Vec::with_capacity(candidates.len());
+    for r in &candidates {
+        let on_disk = match &r.file_path {
+            Some(path) => tokio::fs::try_exists(path).await.unwrap_or(false),
+            None => false,
+        };
+        entries.push(Entry {
             id: r.id,
             at: r.started_at.with_timezone(&Local).naive_local(),
-        })
-        .collect();
+            verified: verified.contains(&r.id) && on_disk,
+        });
+    }
 
     let policy = Policy {
         daily: settings.keep_daily.max(1) as usize,
@@ -196,7 +210,34 @@ mod tests {
         Entry {
             id,
             at: at(month, day, hour),
+            verified: false,
         }
+    }
+
+    fn proven(mut e: Entry) -> Entry {
+        e.verified = true;
+        e
+    }
+
+    const ONE_DAY: Policy = Policy { daily: 1, weekly: 0, monthly: 0 };
+
+    #[test]
+    fn the_last_proven_copy_survives_even_if_the_policy_drops_it() {
+        // 1 está probado; 2 y 3 son más nuevos y aún sin probar; con «1 día» se borrarían 1 y 2.
+        let entries = vec![proven(entry(1, 10, 1, 9)), entry(2, 10, 2, 9), entry(3, 10, 3, 9)];
+        assert_eq!(ids_to_delete(&entries, ONE_DAY), vec![2]);
+    }
+
+    #[test]
+    fn only_the_newest_proven_is_protected_older_proven_can_go() {
+        let entries = vec![proven(entry(1, 10, 1, 9)), proven(entry(2, 10, 2, 9)), entry(3, 10, 3, 9)];
+        assert_eq!(ids_to_delete(&entries, ONE_DAY), vec![1]);
+    }
+
+    #[test]
+    fn without_any_proven_copy_behaviour_is_unchanged() {
+        let entries = vec![entry(1, 10, 1, 9), entry(2, 10, 2, 9)];
+        assert_eq!(ids_to_delete(&entries, ONE_DAY), vec![1]);
     }
 
     #[test]

@@ -67,8 +67,11 @@ async fn record(
     .bind(result.is_ok())
     .bind(result.as_ref().err())
     .execute(pool)
-    .await
-    .map(|_| ())
+    .await?;
+    if result.is_ok() {
+        repository::mark_verified(pool, backup_id).await?;
+    }
+    Ok(())
 }
 
 /// Hace la prueba si toca. Devuelve `true` si se hizo una (bien o mal).
