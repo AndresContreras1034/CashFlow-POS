@@ -1,6 +1,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import type {
   CreateFiadoInput,
+  CustomerPaymentPlan,
   FiadoDetail,
   FiadoFilter,
   FiadoList,
@@ -24,6 +25,14 @@ export const createFiado = (dto: CreateFiadoInput, today: string): Promise<numbe
 
 export const registerFiadoPayment = (fiadoId: number, dto: FiadoPaymentInput): Promise<number> =>
   invoke('register_fiado_payment', { fiadoId, dto });
+
+export const previewCustomerFiadoPayment = (customerId: number, amount: number): Promise<CustomerPaymentPlan> =>
+  invoke('preview_customer_fiado_payment', { customerId, amount });
+
+export const registerCustomerFiadoPayment = (
+  customerId: number,
+  dto: FiadoPaymentInput,
+): Promise<CustomerPaymentPlan> => invoke('register_customer_fiado_payment', { customerId, dto });
 
 export const voidFiadoPayment = (
   paymentId: number,

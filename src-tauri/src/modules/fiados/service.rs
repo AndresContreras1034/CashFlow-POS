@@ -422,6 +422,180 @@ pub async fn register_payment(pool: &PgPool, fiado_id: i64, dto: PaymentDto) -> 
     Ok(id)
 }
 
+// ---------------------------------------------------------------------------------------------
+// ADM-09 · Abono por cliente: se reparte al fiado más viejo primero
+// ---------------------------------------------------------------------------------------------
+
+#[derive(Debug, Deserialize)]
+pub struct CustomerPaymentDto {
+    pub amount: i64,
+    pub method: Option<String>,
+    pub note: Option<String>,
+    pub performed_by: Option<String>,
+}
+
+/// Qué le toca a cada fiado del cliente.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+pub struct PaymentAllocation {
+    pub fiado_id: i64,
+    pub credit_date: NaiveDate,
+    pub balance_before: i64,
+    pub applied: i64,
+    pub balance_after: i64,
+    /// Solo cuando se aplicó de verdad.
+    pub payment_id: Option<i64>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct CustomerPaymentPlan {
+    pub customer_id: i32,
+    pub customer_name: String,
+    /// Lo que debe el cliente en total (suma de los saldos de sus fiados activos).
+    pub total_balance: i64,
+    pub amount: i64,
+    pub allocations: Vec<PaymentAllocation>,
+    /// Lo que queda debiendo después del abono.
+    pub balance_after: i64,
+    pub applied: bool,
+}
+
+/// Reparte `amount` entre los saldos `(id, fecha, saldo)` ya ordenados del más viejo al más nuevo:
+/// cada fiado se salda por completo antes de pasar al siguiente y el ÚLTIMO fiado tocado absorbe el
+/// residuo, así que la suma de lo aplicado es exactamente `amount` (enteros, sin redondeo).
+pub fn allocate_oldest_first(balances: &[(i64, NaiveDate, i64)], amount: i64) -> Vec<(i64, i64)> {
+    let mut left = amount;
+    let mut out = Vec::new();
+    for (id, _, balance) in balances {
+        if left <= 0 {
+            break;
+        }
+        let take = (*balance).min(left);
+        if take > 0 {
+            out.push((*id, take));
+            left -= take;
+        }
+    }
+    out
+}
+
+async fn customer_balances(
+    tx: &mut Transaction<'_, Postgres>,
+    customer_id: i32,
+    lock: bool,
+) -> Result<Vec<(i64, NaiveDate, i64)>, AppError> {
+    // Más viejo primero (fecha del fiado y, si empatan, el que se creó antes).
+    let sql = format!(
+        "SELECT f.id, f.credit_date,
+                (f.total - COALESCE((SELECT SUM(amount) FROM fiado_payments p WHERE p.fiado_id = f.id AND p.status = 'active'), 0))::bigint
+           FROM fiados f
+          WHERE f.customer_id = $1 AND f.status = 'active'
+          ORDER BY f.credit_date, f.id{}",
+        if lock { " FOR UPDATE OF f" } else { "" }
+    );
+    let rows: Vec<(i64, NaiveDate, i64)> = sqlx::query_as(&sql).bind(customer_id).fetch_all(&mut **tx).await?;
+    Ok(rows.into_iter().filter(|(_, _, balance)| *balance > 0).collect())
+}
+
+fn plan_of(
+    customer_id: i32,
+    customer_name: String,
+    balances: &[(i64, NaiveDate, i64)],
+    amount: i64,
+    applied: bool,
+) -> Result<CustomerPaymentPlan, AppError> {
+    let total: i64 = balances.iter().map(|(_, _, b)| b).sum();
+    if total == 0 {
+        return Err(AppError::validation("El cliente no tiene fiados con saldo"));
+    }
+    if amount > total {
+        return Err(AppError::validation(&format!(
+            "El abono supera lo que debe el cliente (saldo total {total})"
+        )));
+    }
+    let shares = allocate_oldest_first(balances, amount);
+    let allocations = shares
+        .iter()
+        .map(|(id, take)| {
+            let (_, date, before) = balances.iter().find(|(b, _, _)| b == id).expect("el reparto sale de los saldos");
+            PaymentAllocation {
+                fiado_id: *id,
+                credit_date: *date,
+                balance_before: *before,
+                applied: *take,
+                balance_after: before - take,
+                payment_id: None,
+            }
+        })
+        .collect();
+    Ok(CustomerPaymentPlan { customer_id, customer_name, total_balance: total, amount, allocations, balance_after: total - amount, applied })
+}
+
+async fn customer_name(tx: &mut Transaction<'_, Postgres>, customer_id: i32) -> Result<String, AppError> {
+    sqlx::query_scalar("SELECT name FROM customers WHERE id = $1")
+        .bind(customer_id)
+        .fetch_optional(&mut **tx)
+        .await?
+        .ok_or_else(|| AppError::validation("El cliente no existe"))
+}
+
+/// Vista previa: cómo se repartiría el abono. No escribe nada.
+pub async fn preview_customer_payment(pool: &PgPool, customer_id: i32, amount: i64) -> Result<CustomerPaymentPlan, AppError> {
+    check_amount(amount)?;
+    let mut tx = pool.begin().await?;
+    let name = customer_name(&mut tx, customer_id).await?;
+    let balances = customer_balances(&mut tx, customer_id, false).await?;
+    tx.rollback().await?;
+    plan_of(customer_id, name, &balances, amount, false)
+}
+
+/// Aplica el abono del cliente: un abono por cada fiado tocado, todo en una transacción.
+pub async fn register_customer_payment(pool: &PgPool, customer_id: i32, dto: CustomerPaymentDto) -> Result<CustomerPaymentPlan, AppError> {
+    check_amount(dto.amount)?;
+    let method = dto.method.unwrap_or_else(|| "cash".to_string());
+    if !METHODS.contains(&method.as_str()) {
+        return Err(AppError::validation("Método de pago no válido"));
+    }
+    let note = clean_text(dto.note, "La nota", 270)?;
+    let actor = actor(dto.performed_by);
+    let mut tx = pool.begin().await?;
+    let name = customer_name(&mut tx, customer_id).await?;
+    // Con los fiados bloqueados: dos abonos a la vez no se pisan ni pasan del saldo.
+    let balances = customer_balances(&mut tx, customer_id, true).await?;
+    let mut plan = plan_of(customer_id, name, &balances, dto.amount, true)?;
+    let tag = match &note {
+        Some(text) => format!("Abono por cliente · {text}"),
+        None => "Abono por cliente".to_string(),
+    };
+    for allocation in &mut plan.allocations {
+        let id: i64 = sqlx::query_scalar(
+            "INSERT INTO fiado_payments (fiado_id, origin, amount, method, paid_at, received_by, note, created_by)
+             VALUES ($1, 'pc', $2, $3, NOW(), $4, $5, $4) RETURNING id",
+        )
+        .bind(allocation.fiado_id)
+        .bind(allocation.applied)
+        .bind(&method)
+        .bind(&actor)
+        .bind(&tag)
+        .fetch_one(&mut *tx)
+        .await?;
+        allocation.payment_id = Some(id);
+    }
+    audit(
+        &mut tx,
+        &actor,
+        "fiado.customer_payment",
+        ("customer", i64::from(customer_id)),
+        format!("Abono de {} a {} repartido en {} fiado(s)", dto.amount, plan.customer_name, plan.allocations.len()),
+        json!({
+            "amount": dto.amount, "method": method, "balance_after": plan.balance_after,
+            "allocations": plan.allocations.iter().map(|a| json!({ "fiado_id": a.fiado_id, "applied": a.applied, "payment_id": a.payment_id })).collect::<Vec<_>>(),
+        }),
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(plan)
+}
+
 pub async fn void_payment(pool: &PgPool, payment_id: i64, dto: VoidDto) -> Result<i64, AppError> {
     let reason = clean_text(Some(dto.reason), "El motivo", 200)?
         .ok_or_else(|| AppError::validation("Escribe el motivo de la anulación"))?;
@@ -505,4 +679,31 @@ pub async fn void(pool: &PgPool, fiado_id: i64, dto: VoidDto) -> Result<(), AppE
     .await?;
     tx.commit().await?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn d(day: u32) -> NaiveDate {
+        NaiveDate::from_ymd_opt(2026, 12, day).unwrap()
+    }
+
+    #[test]
+    fn the_oldest_is_paid_first_and_the_parts_add_up_exactly() {
+        let balances = [(1, d(1), 30_000), (2, d(5), 50_000), (3, d(9), 20_000)];
+        assert_eq!(allocate_oldest_first(&balances, 30_000), vec![(1, 30_000)]);
+        assert_eq!(allocate_oldest_first(&balances, 30_001), vec![(1, 30_000), (2, 1)]);
+        assert_eq!(allocate_oldest_first(&balances, 100_000), vec![(1, 30_000), (2, 50_000), (3, 20_000)]);
+        for amount in 1..=100_000_i64 {
+            let parts = allocate_oldest_first(&balances, amount);
+            assert_eq!(parts.iter().map(|(_, a)| a).sum::<i64>(), amount, "{amount}");
+            // Solo el último fiado tocado puede quedar a medias.
+            for (i, (id, take)) in parts.iter().enumerate() {
+                let balance = balances.iter().find(|(b, _, _)| b == id).unwrap().2;
+                assert!(i == parts.len() - 1 || *take == balance);
+            }
+        }
+        assert!(allocate_oldest_first(&balances, 0).is_empty());
+    }
 }
