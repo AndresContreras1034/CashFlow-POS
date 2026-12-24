@@ -122,7 +122,7 @@ pub async fn dormant_capital(
             products.push(row);
         }
     }
-    products.sort_by(|a, b| (std::cmp::Reverse(a.value), std::cmp::Reverse(a.days_idle), a.variant_id).cmp(&(std::cmp::Reverse(b.value), std::cmp::Reverse(b.days_idle), b.variant_id)));
+    products.sort_by_key(|a| (std::cmp::Reverse(a.value), std::cmp::Reverse(a.days_idle), a.variant_id));
     let truncated = products.len() > MAX_PRODUCTS;
     products.truncate(MAX_PRODUCTS);
     Ok(DormantCapital {
