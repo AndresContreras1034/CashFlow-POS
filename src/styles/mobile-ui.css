@@ -57,7 +57,7 @@ html.is-mobile-app .toast-dismiss { min-width: var(--tap-min); min-height: var(-
 /* Esqueletos y estados vacíos compartidos (componentes Skeleton y EmptyState). */
 .ui-skeleton { display: grid; gap: var(--space-2); padding: var(--space-3); }
 .ui-skeleton__row {
-  height: 64px;
+  height: 4rem;
   border-radius: var(--ui-radius-control);
   background: linear-gradient(90deg, var(--ui-skeleton-a) 25%, var(--ui-skeleton-b) 50%, var(--ui-skeleton-a) 75%);
   background-size: 200% 100%;

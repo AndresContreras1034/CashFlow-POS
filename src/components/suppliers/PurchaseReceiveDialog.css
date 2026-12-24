@@ -8,7 +8,7 @@
 .purchase-receive-intro {
   margin: 0;
   color: var(--text-secondary);
-  font-size: 13px;
+  font-size: 0.8125rem;
   line-height: 1.5;
 }
 
@@ -34,14 +34,14 @@
   border-bottom: 1px solid var(--border);
   background: var(--bg-elevated);
   color: var(--text-primary);
-  font-size: 14px;
+  font-size: 0.875rem;
 }
 
 .purchase-receive-table {
   width: 100%;
   border-collapse: collapse;
   text-align: left;
-  font-size: 12.5px;
+  font-size: 0.7813rem;
 }
 
 .purchase-receive-table th,
@@ -54,7 +54,7 @@
 .purchase-receive-table th {
   background: var(--bg-elevated);
   color: var(--text-secondary);
-  font-size: 10.5px;
+  font-size: 0.6563rem;
   letter-spacing: 0.03em;
   text-transform: uppercase;
 }
@@ -65,7 +65,7 @@
 
 .purchase-receive-product {
   display: block;
-  min-width: 130px;
+  min-width: 8.125rem;
   color: var(--text-primary);
   font-weight: 600;
 }
@@ -74,7 +74,7 @@
   display: block;
   margin-top: 3px;
   color: var(--text-muted);
-  font-size: 11.5px;
+  font-size: 0.7188rem;
 }
 
 .purchase-receive-quantity,
@@ -85,19 +85,19 @@
 }
 
 .purchase-receive-quantity {
-  width: 88px;
+  width: 5.5rem;
 }
 
 .purchase-receive-cost {
-  width: 150px;
+  width: 9.375rem;
 }
 
 .purchase-receive-field-error {
   display: block;
-  max-width: 190px;
+  max-width: 11.875rem;
   margin-top: 4px;
   color: var(--danger);
-  font-size: 11px;
+  font-size: 0.6875rem;
   white-space: normal;
 }
 
@@ -107,7 +107,7 @@
   border-radius: var(--radius-sm);
   background: var(--danger-dim);
   color: var(--danger);
-  font-size: 12.5px;
+  font-size: 0.7813rem;
 }
 
 .purchase-receive-summary {
@@ -119,7 +119,7 @@
   border-radius: var(--radius-sm);
   background: var(--bg-elevated);
   color: var(--text-secondary);
-  font-size: 13px;
+  font-size: 0.8125rem;
 }
 
 .purchase-receive-summary strong {
@@ -136,7 +136,7 @@
 
 .purchase-receive-confirm p {
   margin: 0 0 10px;
-  font-size: 13px;
+  font-size: 0.8125rem;
   line-height: 1.5;
 }
 
@@ -200,6 +200,6 @@
   }
 
   .purchase-receive-table {
-    min-width: 690px;
+    min-width: 43.125rem;
   }
 }

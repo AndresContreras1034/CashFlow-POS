@@ -1,18 +1,18 @@
 .auth-error {
   margin: 0;
   color: var(--danger, #c62828);
-  font-size: 14px;
+  font-size: 0.875rem;
 }
 
 .auth-pin-input {
   letter-spacing: 0.4em;
-  font-size: 20px;
+  font-size: 1.25rem;
   text-align: center;
 }
 
 .auth-user-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(8.125rem, 1fr));
   gap: 10px;
   max-height: 320px;
   overflow-y: auto;
@@ -47,7 +47,7 @@
 
 .auth-user-role {
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 
 .auth-authorize {
@@ -88,7 +88,7 @@
 
 .auth-user-menu-role {
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 
 .auth-user-menu-actions {
@@ -102,7 +102,7 @@
   background: none;
   border: none;
   color: var(--accent);
-  font-size: 13px;
+  font-size: 0.8125rem;
   cursor: pointer;
   text-decoration: underline;
 }
@@ -149,7 +149,7 @@
   display: flex;
   flex-direction: column;
   gap: 12px;
-  max-width: 360px;
+  max-width: 22.5rem;
 }
 
 .auth-new-user h3 {

@@ -23,7 +23,7 @@
 }
 
 .form-label {
-  font-size: 12.5px;
+  font-size: 0.7813rem;
   font-weight: 600;
   color: var(--text-secondary);
   text-transform: uppercase;
@@ -40,7 +40,7 @@
   border-radius: var(--radius-sm);
   color: var(--text-primary);
   font-family: var(--font-sans);
-  font-size: 14px;
+  font-size: 0.875rem;
   padding: 8px 12px;
   transition: border-color var(--transition), box-shadow var(--transition);
   outline: none;
@@ -83,7 +83,7 @@
 }
 
 .form-error {
-  font-size: 12px;
+  font-size: 0.75rem;
   color: var(--danger);
   margin-top: 2px;
 }
@@ -133,7 +133,7 @@
 }
 
 .toggle-label {
-  font-size: 13.5px;
+  font-size: 0.8438rem;
   color: var(--text-secondary);
 }
 
@@ -154,7 +154,7 @@
   padding: 8px 18px;
   border-radius: var(--radius-sm);
   font-family: var(--font-sans);
-  font-size: 13.5px;
+  font-size: 0.8438rem;
   font-weight: 600;
   cursor: pointer;
   border: none;
@@ -198,7 +198,7 @@
 
 .form-hint {
   display: block;
-  font-size: 12px;
+  font-size: 0.75rem;
   color: var(--text-secondary, #888);
   margin-top: 4px;
 }
@@ -216,7 +216,7 @@
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-sm);
   color: var(--text-secondary);
-  font-size: 14px;
+  font-size: 0.875rem;
   line-height: 1.5;
 }
 
@@ -231,19 +231,19 @@
 .label-print-form .label-print-summary__name {
   color: var(--text-primary);
   font-weight: 650;
-  font-size: 15px;
+  font-size: 0.9375rem;
 }
 
 .label-print-form .label-print-summary__price {
   color: var(--text-primary);
-  font-size: 19px;
+  font-size: 1.1875rem;
   font-weight: 700;
   line-height: 1.3;
 }
 
 .label-print-form .label-print-summary__barcode {
   font-family: var(--font-mono, monospace);
-  font-size: 13px;
+  font-size: 0.8125rem;
   letter-spacing: 0.02em;
 }
 
