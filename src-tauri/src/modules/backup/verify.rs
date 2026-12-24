@@ -24,6 +24,31 @@ const RETRY_HOURS: i64 = 24;
 /// Solo se prueban backups recientes (los de los últimos 60 días).
 const MAX_AGE_HOURS: i32 = 24 * 60;
 
+/// Horas locales de la noche en las que la prueba corre sin esperar a que la tienda esté quieta.
+const NIGHT_START: u32 = 22;
+const NIGHT_END: u32 = 6;
+/// Sin ventas durante este tiempo, la tienda se considera quieta aunque sea de día.
+const QUIET_MINUTES: i64 = 60;
+/// Si la última prueba buena es más vieja que esto, se hace aunque haya movimiento (no dejar sin probar).
+const FORCE_AFTER_DAYS: i64 = 14;
+/// Marca de una prueba que no pudo terminar (tardó de más): no dice que el backup esté malo.
+pub const INCONCLUSIVE_PREFIX: &str = "INCONCLUSA: ";
+
+/// ¿Es buen momento? La prueba restaura la base completa y carga el disco: de noche, o cuando llevan una hora
+/// sin vender; y siempre si ya pasaron `FORCE_AFTER_DAYS` días sin una prueba buena.
+pub fn is_quiet_time(local_hour: u32, minutes_since_last_sale: Option<i64>, days_since_good_check: Option<i64>) -> bool {
+    if days_since_good_check.is_none_or(|days| days >= FORCE_AFTER_DAYS) {
+        return true;
+    }
+    let night = !(NIGHT_END..NIGHT_START).contains(&local_hour);
+    night || minutes_since_last_sale.is_none_or(|minutes| minutes >= QUIET_MINUTES)
+}
+
+/// Un tiempo agotado no es «el archivo está malo»: se anota como inconclusa.
+pub fn is_inconclusive(message: &str) -> bool {
+    message.contains("superó el tiempo máximo") || message.contains("tardó demasiado") || message.contains("sin avanzar")
+}
+
 /// Resultado de la última prueba: (cuándo, si salió bien).
 pub type LastCheck = Option<(DateTime<Utc>, bool)>;
 
@@ -84,6 +109,9 @@ pub async fn run_if_due(pool: &PgPool) -> Result<bool, AppError> {
     if !is_due(last.map(|row| (row.checked_at, row.ok)), Utc::now()) {
         return Ok(false);
     }
+    if !quiet_now(pool).await.map_err(AppError::from)? {
+        return Ok(false); // Hay movimiento en la tienda: se reintenta en el siguiente tick.
+    }
     let Some(backup) = repository::latest_success_within(pool, MAX_AGE_HOURS)
         .await
         .map_err(AppError::from)?
@@ -111,6 +139,8 @@ pub async fn run_if_due(pool: &PgPool) -> Result<bool, AppError> {
             tracing::error!(file = ?backup.file_name, error = %message, "Restauración de prueba FALLIDA")
         }
     }
+    // Un tiempo agotado se anota como inconclusa: no pinta de rojo «tu backup no sirve».
+    let outcome = outcome.map_err(|m| if is_inconclusive(&m) { format!("{INCONCLUSIVE_PREFIX}{m}") } else { m });
     record(pool, backup.id, backup.file_name.as_deref(), &outcome)
         .await
         .map_err(AppError::from)?;
@@ -121,6 +151,17 @@ pub async fn run_if_due(pool: &PgPool) -> Result<bool, AppError> {
     )
     .await;
     Ok(true)
+}
+
+async fn quiet_now(pool: &PgPool) -> Result<bool, sqlx::Error> {
+    let (hour, minutes, days): (i32, Option<i64>, Option<i64>) = sqlx::query_as(
+        "SELECT EXTRACT(HOUR FROM NOW() AT TIME ZONE (SELECT timezone FROM app_settings WHERE id = 1))::INT,
+                (SELECT (EXTRACT(EPOCH FROM NOW() - MAX(created_at)) / 60)::BIGINT FROM sales),
+                (SELECT (EXTRACT(EPOCH FROM NOW() - MAX(checked_at)) / 86400)::BIGINT FROM backup_restore_checks WHERE ok)",
+    )
+    .fetch_one(pool)
+    .await?;
+    Ok(is_quiet_time(u32::try_from(hour).unwrap_or(12), minutes, days))
 }
 
 async fn check_file(pool: &PgPool, path: PathBuf, encrypted: bool) -> Result<(), String> {
@@ -150,6 +191,34 @@ mod tests {
 
     fn ago(now: DateTime<Utc>, hours: i64) -> DateTime<Utc> {
         now - Duration::hours(hours)
+    }
+
+    #[test]
+    fn de_noche_o_sin_ventas_toca_y_en_hora_de_trabajo_con_ventas_espera() {
+        // Mediodía con una venta hace 5 minutos y una prueba buena de hace 7 días: espera.
+        assert!(!is_quiet_time(12, Some(5), Some(7)));
+        // La misma hora, pero llevan 2 horas sin vender: toca.
+        assert!(is_quiet_time(12, Some(120), Some(7)));
+        // De noche toca aunque acaben de vender.
+        assert!(is_quiet_time(23, Some(1), Some(7)));
+        assert!(is_quiet_time(3, Some(1), Some(7)));
+        assert!(!is_quiet_time(6, Some(1), Some(7)));
+        // Nunca vendió nada: no hay a quién molestar.
+        assert!(is_quiet_time(12, None, Some(7)));
+    }
+
+    #[test]
+    fn no_se_deja_sin_probar_por_mucho_tiempo_aunque_siempre_haya_movimiento() {
+        assert!(!is_quiet_time(12, Some(5), Some(13)));
+        assert!(is_quiet_time(12, Some(5), Some(14)));
+        assert!(is_quiet_time(12, Some(5), None)); // nunca se ha hecho una buena
+    }
+
+    #[test]
+    fn un_tiempo_agotado_es_inconcluso_un_archivo_malo_no() {
+        assert!(is_inconclusive("pg_restore superó el tiempo máximo (30 min) y se canceló"));
+        assert!(is_inconclusive("La verificación del backup (el índice) tardó demasiado"));
+        assert!(!is_inconclusive("pg_restore terminó con error: archivo cortado"));
     }
 
     #[test]
