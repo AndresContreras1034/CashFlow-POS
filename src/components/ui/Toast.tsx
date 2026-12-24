@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom';
 import React, { useEffect } from 'react';
 import './Toast.css';
 
@@ -28,8 +29,11 @@ export const Toast: React.FC<{ toast: ToastData; onDismiss: (id: string) => void
   );
 };
 
-export const ToastContainer: React.FC<{ toasts: ToastData[]; onDismiss: (id: string) => void }> = ({ toasts, onDismiss }) => (
-  <div className="toast-container">
-    {toasts.map(t => <Toast key={t.id} toast={t} onDismiss={onDismiss} />)}
-  </div>
-);
+export const ToastContainer: React.FC<{ toasts: ToastData[]; onDismiss: (id: string) => void }> = ({ toasts, onDismiss }) =>
+  // Portal bajo <body>: dentro de `.mobile-layout__main` (container-type) el `fixed` quedaba atrapado y se desplazaba con la pantalla.
+  createPortal(
+    <div className="toast-container">
+      {toasts.map(t => <Toast key={t.id} toast={t} onDismiss={onDismiss} />)}
+    </div>,
+    document.body,
+  );
