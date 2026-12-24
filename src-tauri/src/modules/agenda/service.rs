@@ -336,6 +336,11 @@ pub async fn publishable_template(pool: &PgPool) -> Result<Vec<(String, Template
         .collect())
 }
 
+/// (cliente, teléfono, dirección, latitud, longitud)
+type ContactRow = (i32, Option<String>, Option<String>, Option<f64>, Option<f64>);
+/// (venta, renglón, producto, nombre, atributos, milésimas)
+type LineRow = (i32, i32, Option<i32>, String, Option<String>, i64);
+
 /// Contacto, mapa y renglones de las entregas (QOE-10), en **dos** consultas para todas.
 /// Los renglones solo van para hoy y mañana; las demás entregas llevan contacto sin pedido.
 pub async fn delivery_details(
@@ -344,7 +349,7 @@ pub async fn delivery_details(
     today: NaiveDate,
 ) -> Result<HashMap<i32, DeliveryDetail>, AppError> {
     let stores: Vec<i32> = deliveries.iter().filter_map(|d| d.store_id).collect();
-    let contacts: Vec<(i32, Option<String>, Option<String>, Option<f64>, Option<f64>)> = sqlx::query_as(
+    let contacts: Vec<ContactRow> = sqlx::query_as(
         "SELECT c.id, c.phone, c.address,
                 COALESCE(c.latitude, w.latitude), COALESCE(c.longitude, w.longitude)
            FROM customers c
@@ -358,7 +363,7 @@ pub async fn delivery_details(
     .await?;
     let contacts: HashMap<i32, _> = contacts.into_iter().map(|c| (c.0, c)).collect();
     let near: Vec<i32> = deliveries.iter().filter(|d| d.date <= today + Duration::days(1)).map(|d| d.sale_id).collect();
-    let lines: Vec<(i32, i32, Option<i32>, String, Option<String>, i64)> = sqlx::query_as(
+    let lines: Vec<LineRow> = sqlx::query_as(
         "SELECT si.sale_id, si.id, v.product_id, p.name,
                 (SELECT string_agg(a.value, ', ' ORDER BY a.key)
                    FROM jsonb_each_text(v.attributes) a WHERE a.value <> ''),
