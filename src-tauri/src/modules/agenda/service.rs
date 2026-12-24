@@ -85,6 +85,8 @@ pub struct AgendaView {
     pub role: &'static str,
     /// ¿Se publica al celular? Un entregador sin trabajador vinculado no tiene celular.
     pub publishable: bool,
+    /// Rol de cada día (1..7 → seller|deliverer|both); sin fila = el rol de siempre.
+    pub day_roles: std::collections::BTreeMap<u8, &'static str>,
     pub days: Vec<AgendaDay>,
     pub assignable_stores: Vec<AssignableStore>,
 }
@@ -283,6 +285,10 @@ pub async fn get_agenda(
     Ok(AgendaView {
         publishable: worker_id.is_some(),
         role: if deliverer { "deliverer" } else { "seller" },
+        day_roles: match &worker_id {
+            Some(worker) => super::day_roles::list(pool, worker).await?,
+            None => Default::default(),
+        },
         worker_id,
         driver_id,
         name,
@@ -579,6 +585,14 @@ pub async fn link_driver(pool: &PgPool, driver_id: i32, worker_id: Option<String
         .await?;
     if exists.is_none() {
         return Err(AppError::not_found("El entregador no existe"));
+    }
+    // Quien deja de ser el trabajador de este entregador ya no puede repartir ningún día.
+    let previous: Option<String> = sqlx::query_scalar("SELECT worker_id FROM agenda_driver_links WHERE driver_id = $1")
+        .bind(driver_id)
+        .fetch_optional(&mut *tx)
+        .await?;
+    if let Some(previous) = previous.filter(|p| Some(p) != worker_id.as_ref()) {
+        super::day_roles::clear_delivery_roles(&mut tx, &previous).await?;
     }
     match &worker_id {
         None => {

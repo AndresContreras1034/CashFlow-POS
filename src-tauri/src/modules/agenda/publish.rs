@@ -4,7 +4,7 @@
 //! (igual que `Configuracion_*.json`). Se reescribe únicamente si cambió el
 //! contenido, y un PC o celular anterior simplemente no lo mira.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 use chrono::{Duration, NaiveDate, NaiveDateTime, Utc};
 use sqlx::PgPool;
@@ -20,6 +20,25 @@ use crate::modules::drive_sync::relay::auto::{self as relay_auto, RelayLink};
 use crate::modules::drive_sync::scanner::{sanitize_vendor_id, vendor_folder};
 
 pub const FILE_NAME: &str = "agenda.json";
+
+/// Lo que se publica además de lo de siempre: cada opción apagada deja el archivo byte a byte igual.
+#[derive(Debug, Clone, Default)]
+pub struct PublishOpts {
+    /// Contacto, mapa y renglones de las entregas (`deliveryDetail`).
+    pub delivery_detail: bool,
+    /// Rol de cada día (`rolePerDay` / `dayRoles`).
+    pub role_per_day: bool,
+}
+
+impl PublishOpts {
+    /// Las capacidades vigentes del PC.
+    pub fn current() -> Self {
+        Self {
+            delivery_detail: super::capabilities::delivery_detail_enabled(),
+            role_per_day: super::capabilities::role_per_day_enabled(),
+        }
+    }
+}
 
 /// El archivo de un trabajador. `None` si su ID no da una carpeta válida.
 pub fn agenda_output(
@@ -85,7 +104,7 @@ pub fn agenda_output_relay(
     relay: Option<RelayLink>,
     now: chrono::DateTime<Utc>,
 ) -> Option<Output> {
-    agenda_output_core(worker_id, role, template, deliveries, validations, edit_decisions, result_states, relay, super::capabilities::delivery_detail_enabled(), now)
+    agenda_output_core(worker_id, role, template, deliveries, validations, edit_decisions, result_states, relay, &PublishOpts::current(), &BTreeMap::new(), now)
 }
 
 /// Quita el detalle de pedidos (nunca las entregas) hasta que el archivo cabe: primero el de mañana
@@ -121,12 +140,19 @@ pub fn agenda_output_core(
     edit_decisions: Vec<SaleEditDecision>,
     result_states: Vec<DeliveryResultState>,
     relay: Option<RelayLink>,
-    delivery_detail: bool,
+    opts: &PublishOpts,
+    day_roles: &BTreeMap<u8, &'static str>,
     now: chrono::DateTime<Utc>,
 ) -> Option<Output> {
     let folder = sanitize_vendor_id(&vendor_folder(worker_id))?;
     let mut file = fit_detail(worker_id, role, now, template, deliveries);
-    file.capabilities.delivery_detail = u8::from(delivery_detail);
+    file.capabilities.delivery_detail = u8::from(opts.delivery_detail);
+    file.capabilities.role_per_day = u8::from(opts.role_per_day);
+    if opts.role_per_day && !day_roles.is_empty() {
+        // El `role` de la raíz es el de siempre para el celular viejo; el detalle va en `dayRoles`.
+        file.role = super::day_roles::base_role(role == "deliverer", day_roles);
+        file.day_roles = Some(day_roles.iter().map(|(day, role)| (day.to_string(), *role)).collect());
+    }
     file.return_validations = validations;
     file.sale_edit_decisions = edit_decisions;
     file.delivery_result_states = result_states;
@@ -151,7 +177,7 @@ pub async fn outputs(pool: &PgPool, now: NaiveDateTime) -> Result<Vec<Output>, A
 
 /// Igual que [`outputs`]; `relay_auto_link` decide si se publica la invitación del relé.
 pub async fn outputs_with(pool: &PgPool, now: NaiveDateTime, relay_auto_link: bool) -> Result<Vec<Output>, AppError> {
-    outputs_opts(pool, now, relay_auto_link, super::capabilities::delivery_detail_enabled()).await
+    outputs_full(pool, now, relay_auto_link, &PublishOpts::current()).await
 }
 
 /// Igual que [`outputs_with`]; `delivery_detail` decide si se publican renglones, contacto y mapa.
@@ -161,6 +187,18 @@ pub async fn outputs_opts(
     relay_auto_link: bool,
     delivery_detail: bool,
 ) -> Result<Vec<Output>, AppError> {
+    outputs_full(pool, now, relay_auto_link, &PublishOpts { delivery_detail, role_per_day: false }).await
+}
+
+/// Igual que [`outputs_with`], con todas las opciones explícitas (para probarlas encendidas).
+pub async fn outputs_full(
+    pool: &PgPool,
+    now: NaiveDateTime,
+    relay_auto_link: bool,
+    opts: &PublishOpts,
+) -> Result<Vec<Output>, AppError> {
+    let delivery_detail = opts.delivery_detail;
+    let mut all_roles = if opts.role_per_day { super::day_roles::list_all(pool).await? } else { BTreeMap::new() };
     let workers: Vec<(String, Option<i32>)> = sqlx::query_as(
         "SELECT w.id, l.driver_id FROM field_workers w
          LEFT JOIN agenda_driver_links l ON l.worker_id = w.id
@@ -208,7 +246,8 @@ pub async fn outputs_opts(
             edit_decisions,
             result_states,
             relay,
-            delivery_detail,
+            opts,
+            &all_roles.remove(&worker_id).unwrap_or_default(),
             stamp,
         ));
     }

@@ -253,6 +253,10 @@ pub struct AgendaFile {
     pub version: u8,
     pub worker_id: String,
     pub role: &'static str,
+    /// Rol de cada día (`"1"`..`"7"` → seller|deliverer|both). Solo con la capacidad `rolePerDay` y al
+    /// menos una fila: ausente, el archivo queda igual que antes.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub day_roles: Option<BTreeMap<String, &'static str>>,
     pub updated_at: String,
     pub weeks: BTreeMap<String, Vec<PublishedItem>>,
     /// Decisiones del administrador sobre las devoluciones que declaró este trabajador.
@@ -431,6 +435,7 @@ pub fn build_file(
         version: 1,
         worker_id: worker_id.to_string(),
         role,
+        day_roles: None,
         updated_at: updated_at.to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
         weeks,
         return_validations: Vec::new(),

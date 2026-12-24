@@ -634,6 +634,7 @@ pub fn run() {
             save_agenda_day,
             copy_agenda_day,
             link_agenda_driver,
+            set_worker_day_role,
             list_delivery_results,
             get_payroll_settings,
             save_payroll_settings,
