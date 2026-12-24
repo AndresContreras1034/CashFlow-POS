@@ -140,6 +140,9 @@ pub async fn void_sale(
             VoidSaleError::HasReturns => AppError::validation(
                 "La venta tiene devoluciones confirmadas; anúlalas primero para poder anular la venta",
             ),
+            VoidSaleError::HasCreditPayments => AppError::validation(
+                "Esta venta tiene abonos registrados: anúlalos primero en Fiados",
+            ),
         }))
 }
 
