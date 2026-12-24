@@ -25,3 +25,6 @@
   .action-spinner { animation: none; border-color: currentColor; border-radius: 0.2em; width: 0.6em; height: 0.6em; opacity: 0.7; }
   .action-msg--success, .action-msg--error { animation: none; }
 }
+
+.read-error { font-size: 0.85rem; color: var(--color-warning, #92400e); }
+.read-error__retry { background: none; border: 0; padding: 0; color: inherit; text-decoration: underline; cursor: pointer; font: inherit; }
