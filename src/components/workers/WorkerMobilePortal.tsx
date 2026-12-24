@@ -12,7 +12,8 @@ import type { NoSaleReason, VisitOutcome } from '../../types/workforce';
 import { getWorkerProfile } from '../../utils/workerProfile';
 import { saveJsonFile } from '../../utils/saveFile';
 import { isMobileApp } from '../../utils/mobileMode';
-import { useRouteOrder } from '../../hooks/useRouteOrder';
+import { useRouteScope } from '../../hooks/useRouteScope';
+import { RouteScopeToggle } from '../sales/RouteScopeToggle';
 import { orderByRoute } from '../../utils/routeOrder';
 import {
   getAssignedStores,
@@ -129,11 +130,12 @@ export default function WorkerMobilePortal() {
     () => buildGoogleMapsRouteSegments(assignedStores.filter(store => store.coordinates[0] !== 0 || store.coordinates[1] !== 0)),
     [assignedStores],
   );
-  const routeIds = useRouteOrder(worker.id);
+  const { routeIds, today: routeToday, scope: routeScope, noToday: noRouteToday, setScope: setRouteScope } = useRouteScope(worker.id, assignedStores);
+  const scopedStores = routeScope === 'today' ? routeToday : assignedStores;
   const visibleStores = useMemo(() => {
     const query = storeQuery.trim().toLocaleLowerCase('es');
     // Con agenda del día, «Mis tiendas» sigue el orden de la ruta; sin agenda, el de siempre.
-    return orderByRoute(assignedStores, routeIds).filter(store => {
+    return orderByRoute(scopedStores, routeIds).filter(store => {
       const matchesQuery = !query
         || `${store.name} ${store.address} ${store.municipality}`
           .toLocaleLowerCase('es')
@@ -141,7 +143,7 @@ export default function WorkerMobilePortal() {
       return matchesQuery
         && (municipalityFilter === 'Todas' || store.municipality === municipalityFilter);
     });
-  }, [assignedStores, municipalityFilter, storeQuery, routeIds]);
+  }, [scopedStores, municipalityFilter, storeQuery, routeIds]);
   const [selectedStoreId, setSelectedStoreId] = useState(assignedStores[0]?.id ?? '');
   const [reportDate, setReportDate] = useState(todayInBogota);
   const [outcome, setOutcome] = useState<Exclude<VisitOutcome, 'invoiced'> | ''>('');
@@ -560,6 +562,7 @@ export default function WorkerMobilePortal() {
                   </p>
                 </details>
               )}
+              <RouteScopeToggle scope={routeScope} todayCount={routeToday.length} allCount={assignedStores.length} noToday={noRouteToday} onChange={setRouteScope} />
               <label className="worker-portal-store-search">
                 <span aria-hidden="true">⌕</span>
                 <input
@@ -577,7 +580,7 @@ export default function WorkerMobilePortal() {
                   aria-pressed={onlyPending}
                   onClick={() => setOnlyPending(current => !current)}
                 >
-                  Pendientes · {assignedStores.length - visitedToday}
+                  Pendientes · {scopedStores.filter(store => visitStatus.get(store.id)?.tone === 'pending').length}
                 </button>
                 {['Todas', ...municipalities].map(municipality => (
                   <button
@@ -592,7 +595,7 @@ export default function WorkerMobilePortal() {
                 ))}
               </div>
               <p className="worker-portal-store-result-count" aria-live="polite">
-                Mostrando {shownStores.length} de {assignedStores.length}
+                Mostrando {shownStores.length} de {scopedStores.length}
               </p>
               {shownStores.length === 0 ? (
                 <div className="worker-portal-empty" role="status">
