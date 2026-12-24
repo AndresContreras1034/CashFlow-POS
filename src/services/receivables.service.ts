@@ -171,3 +171,121 @@ export const getReorderReport = (
     supplierId: filter.supplierId ?? null,
     categoryId: filter.categoryId ?? null,
   });
+
+export interface MixTotals {
+  sales: number;
+  tickets: number;
+  cash: number;
+  card: number;
+  transfer: number;
+  credit: number;
+}
+
+export interface PaymentMix {
+  date_from: string;
+  date_to: string;
+  totals: MixTotals;
+  overpaid: number;
+  credit_bps: number | null;
+  credit_change_bps: number | null;
+  collected: number;
+  collection_bps: number | null;
+  months: Array<{ month: string; totals: MixTotals; credit_bps: number | null }>;
+}
+
+export const getPaymentMix = (dateFrom: string, dateTo: string, workerId?: string): Promise<PaymentMix> =>
+  invoke('get_payment_mix', { dateFrom, dateTo, workerId: workerId ?? null });
+
+export interface ReturnsReport {
+  date_from: string;
+  date_to: string;
+  total_value: number;
+  total_tax: number;
+  total_units: number;
+  waste_value: number;
+  lost_cost: number;
+  waste_units_without_cost: number;
+  by_product: Array<{ variant_id: number; product_name: string; attributes: Record<string, string> | null; units: number; value: number; waste_units: number; sold_milli: number; rate_bps: number | null }>;
+  by_reason: Array<{ reason_code: string; units: number; value: number }>;
+  by_seller: Array<{ worker_id: string; worker_name: string; value: number; sales: number; rate_bps: number | null }>;
+}
+
+export const getReturnsReport = (dateFrom: string, dateTo: string, workerId?: string): Promise<ReturnsReport> =>
+  invoke('get_returns_report', { dateFrom, dateTo, workerId: workerId ?? null });
+
+export interface DiscountsReport {
+  date_from: string;
+  date_to: string;
+  total_discount: number;
+  total_subtotal: number;
+  discount_bps: number | null;
+  courtesy_count: number;
+  courtesy_value: number;
+  courtesy_cost: number;
+  rows: Array<{
+    worker_id: string; worker_name: string; tickets: number; subtotal: number; discount: number; discount_bps: number | null;
+    courtesy_count: number; courtesy_value: number; high: boolean;
+  }>;
+}
+
+export const getDiscountsReport = (dateFrom: string, dateTo: string): Promise<DiscountsReport> =>
+  invoke('get_discounts_report', { dateFrom, dateTo });
+
+export type AbcClass = 'A' | 'B' | 'C' | 'None';
+
+export interface ProfitRow {
+  variant_id: number;
+  product_name: string;
+  attributes: Record<string, string> | null;
+  category_name: string;
+  units_milli: number;
+  revenue: number;
+  profit: number;
+  costed_revenue: number;
+  uncosted_units_milli: number;
+  margin_bps: number | null;
+  profit_per_unit: number | null;
+  share_bps: number;
+  class: AbcClass;
+  avg_sold_cost: number | null;
+  cost_now: number;
+  cost_drift: number | null;
+  cost_drift_bps: number | null;
+  sells_much_earns_little: boolean;
+}
+
+export interface ProfitabilityReport {
+  date_from: string;
+  date_to: string;
+  total_revenue: number;
+  total_profit: number;
+  uncosted_units_milli: number;
+  class_a: number;
+  class_b: number;
+  class_c: number;
+  rows: ProfitRow[];
+  review_price: number[];
+  truncated: boolean;
+}
+
+export const getProfitability = (dateFrom: string, dateTo: string, categoryId?: number | null): Promise<ProfitabilityReport> =>
+  invoke('get_profitability', { dateFrom, dateTo, categoryId: categoryId ?? null });
+
+export interface WeekMetrics {
+  sales: number;
+  tickets: number;
+  profit: number;
+  credit: number;
+}
+
+export interface WeeklyComparison {
+  today: string;
+  weeks: Array<{ week_start: string; days: number; current: WeekMetrics; year_ago: WeekMetrics }>;
+  days: Array<{ weekday: number; date: string; this_week: WeekMetrics | null; last_week: WeekMetrics; year_ago: WeekMetrics }>;
+  vs_last_week_bps: number | null;
+  vs_year_ago_bps: number | null;
+  previous_week: WeekMetrics;
+  previous_year: WeekMetrics;
+}
+
+export const getWeeklyComparison = (): Promise<WeeklyComparison> => invoke('get_weekly_comparison');
