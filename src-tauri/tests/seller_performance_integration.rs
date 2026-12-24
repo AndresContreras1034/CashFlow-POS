@@ -48,16 +48,39 @@ async fn sale(pool: &PgPool, day: &str, total: i64, discount: i64, paid: i64, im
 }
 
 async fn ret(pool: &PgPool, sale: i32, day: &str, value: i64) {
-    sqlx::query(
+    let variant: i32 = match sqlx::query_scalar("SELECT id FROM product_variants LIMIT 1").fetch_optional(pool).await.unwrap() {
+        Some(id) => id,
+        None => {
+            let category: i32 = sqlx::query_scalar("INSERT INTO categories (name) VALUES ('c') RETURNING id").fetch_one(pool).await.unwrap();
+            let product: i32 = sqlx::query_scalar("INSERT INTO products (category_id, name) VALUES ($1, 'p') RETURNING id").bind(category).fetch_one(pool).await.unwrap();
+            sqlx::query_scalar("INSERT INTO product_variants (product_id, attributes, price, cost, stock, stock_min) VALUES ($1, '{}'::jsonb, 9000, 100, 5, 0) RETURNING id").bind(product).fetch_one(pool).await.unwrap()
+        }
+    };
+    let item: i32 = sqlx::query_scalar("INSERT INTO sale_items (sale_id, variant_id, quantity, unit_price, unit_cost, discount, tax, subtotal) VALUES ($1, $2, 1, $3, 50, 0, 0, $3) RETURNING id")
+        .bind(sale)
+        .bind(variant)
+        .bind(value)
+        .fetch_one(pool)
+        .await
+        .unwrap();
+    let id: i64 = sqlx::query_scalar(
         "INSERT INTO sale_returns (idempotency_key, sale_id, return_date, reason_code, total_value, total_tax, total_units, created_by, created_at)
-         VALUES (gen_random_uuid(), $1, $2::DATE, 'damaged', $3, 0, 1, 't', ($2::DATE + TIME '15:00') AT TIME ZONE (SELECT timezone FROM app_settings WHERE id = 1))",
+         VALUES (gen_random_uuid(), $1, $2::DATE, 'damaged', $3, 0, 1, 't', ($2::DATE + TIME '15:00') AT TIME ZONE (SELECT timezone FROM app_settings WHERE id = 1)) RETURNING id",
     )
     .bind(sale)
     .bind(day)
     .bind(value)
-    .execute(pool)
+    .fetch_one(pool)
     .await
     .unwrap();
+    sqlx::query("INSERT INTO sale_return_items (return_id, sale_item_id, variant_id, quantity, destination, value, tax) VALUES ($1, $2, $3, 1, 'restock', $4, 0)")
+        .bind(id)
+        .bind(item)
+        .bind(variant)
+        .bind(value)
+        .execute(pool)
+        .await
+        .unwrap();
 }
 
 #[sqlx::test(migrations = "./migrations")]
@@ -108,7 +131,7 @@ async fn sellers_are_attributed_once_and_match_payroll(pool: PgPool) {
     assert_eq!(beto.visits, 0);
     assert_eq!(beto.effectiveness_bps, None);
     let none = &report.sellers[2];
-    assert_eq!((none.worker_id.as_str(), none.sales, none.tickets, none.returns), ("", 3_000, 1, 0));
+    assert_eq!((none.worker_id.as_str(), none.sales, none.tickets, none.returns), ("", 3_000, 1, 300));
 
     // Cuadre con la nómina: sus devoluciones del período son las mismas.
     let mut conn = pool.acquire().await.unwrap();
@@ -147,6 +170,10 @@ async fn volume_sellers(pool: PgPool) {
     sqlx::query("INSERT INTO imported_workday_sales (device_id, source_sale_id, source_export_id, sale_id, source_invoice) SELECT 'dev', 's' || id, 'e' || (1 + id % 400), id, 's' || id FROM sales WHERE id % 4 = 0").execute(&pool).await.unwrap();
     sqlx::query("INSERT INTO sale_returns (idempotency_key, sale_id, return_date, reason_code, total_value, total_tax, total_units, created_by) SELECT gen_random_uuid(), id, CURRENT_DATE, 'damaged', 500, 0, 1, 't' FROM sales WHERE id % 40 = 0").execute(&pool).await.unwrap();
     sqlx::query("ANALYZE").execute(&pool).await.unwrap();
+    let to = chrono::Utc::now().date_naive();
+    let t = std::time::Instant::now();
+    seller_performance(&pool, to - chrono::Duration::days(1095), to, None).await.unwrap();
+    println!("vendedores 3 años (1.ª lectura, recalcula todo): {} ms", t.elapsed().as_millis());
     for (label, days) in [("30 días", 30), ("12 meses", 365), ("3 años", 1095)] {
         let to = chrono::Utc::now().date_naive();
         let t = std::time::Instant::now();
