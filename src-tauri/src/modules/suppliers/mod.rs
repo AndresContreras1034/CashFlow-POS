@@ -8,6 +8,7 @@ pub mod payables;
 pub mod purchase_commands;
 pub mod purchase_lists;
 pub mod receive;
+pub mod receive_partial;
 pub mod repository;
 pub mod restock;
 pub mod router;

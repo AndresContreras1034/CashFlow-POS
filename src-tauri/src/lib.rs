@@ -796,6 +796,8 @@ pub fn run() {
             update_purchase_list,
             set_purchase_list_status,
             receive_purchase_list,
+            receive_purchase_partial,
+            get_purchase_receiving,
             add_purchase_items,
             add_recommended_to_list,
             update_purchase_item,

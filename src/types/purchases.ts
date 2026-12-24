@@ -128,6 +128,35 @@ export interface CostChange {
   to: number;
 }
 
+/** ADM-12: lo que falta de un renglón tras entregas parciales. */
+export interface PendingLine {
+  item_id: number;
+  variant_id: number;
+  product_name: string;
+  ordered: number;
+  received: number;
+  pending: number;
+}
+
+export interface PurchaseReceipt {
+  id: number;
+  received_by: string;
+  received_at: string;
+  units: number;
+  total_cost: number;
+  closed_list: boolean;
+}
+
+export interface PartialReceiveResult {
+  list: PurchaseList;
+  receipt_id: number;
+  units: number;
+  total_cost: number;
+  cost_changes: CostChange[];
+  pending: PendingLine[];
+  closed: boolean;
+}
+
 export interface ReceiveResult {
   list: PurchaseList;
   received_lines: number;
