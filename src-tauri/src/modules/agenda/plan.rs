@@ -785,7 +785,7 @@ mod tests {
     fn sin_detalle_el_archivo_no_cambia_y_con_detalle_viaja_en_la_entrega() {
         let at = "2026-12-22T10:00:00Z".parse().unwrap();
         let plain = DeliveryEntry { sale_id: 9, weekday: 1, store_id: Some(4), store_name: Some("T4".into()), sale_ref: "#9".into(), amount_due: 100, detail: None };
-        let text = String::from_utf8(render(&build_file("ana", "deliverer", at, &[], &[plain.clone()])).0).unwrap();
+        let text = String::from_utf8(render(&build_file("ana", "deliverer", at, &[], std::slice::from_ref(&plain))).0).unwrap();
         for key in ["phone", "address", "latitude", "longitude", "items", "itemsTruncated"] {
             assert!(!text.contains(key), "{key} no debe aparecer sin detalle");
         }

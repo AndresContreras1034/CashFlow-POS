@@ -104,7 +104,7 @@ async fn import_inner(
         // después no cambia el registro). Solo se registra: ninguna otra tabla cambia.
         let partial_items = match &valid.partial {
             None => None,
-            Some(lines) => match partial_record(&mut *sp, valid.sale_id, lines).await {
+            Some(lines) => match partial_record(&mut sp, valid.sale_id, lines).await {
                 Ok(record) => Some(record),
                 Err(reason) => {
                     outcome.rejected.push((key, reason));
