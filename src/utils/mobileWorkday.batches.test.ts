@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import type { SaleDetail } from '../types';
 import { EXPORT_ID_PATTERN } from './relayClient';
+import { validateWorkday } from './workday';
 import { ALL_CAPABILITIES } from './pcCapabilities';
 import { buildMobileWorkdays, MAX_SALES_PER_WORKDAY, splitSalesInBatches, type MobileSale } from './mobileWorkday';
 import type { RouteStore } from './routeStores';
@@ -130,5 +131,41 @@ describe('partir un día grande en lotes', () => {
     const days = buildMobileWorkdays({ worker, sales: [...many(10), ...other], reports: [], stores: [store('a'), store('b'), store('c')], now });
     expect(days.map(day => day.sales.length)).toEqual([150, 10, 10]);
     expect(new Set(days.map(day => day.export_id)).size).toBe(3);
+  });
+});
+
+describe('límites del troceo (151 y 300 ventas) y esquema', () => {
+  const stores = [store('a'), store('b'), store('c')];
+  const build = (count: number) => buildMobileWorkdays({ worker, sales: many(count), reports: [], stores, now });
+
+  it('151 ventas: 150 + 1; la que sobra es la más nueva y conserva su id y su importe', () => {
+    const days = build(151);
+    expect(days.map(day => day.sales.length)).toEqual([150, 1]);
+    expect(days[1].sales[0].local_id).toBe(151);
+    expect(days[1].sales[0].id).toBe(`sale-${days[1].shift.id}-151`);
+    expect(days[1].sales[0].total).toBe(900);
+    expect(days[1].shift.id).toBe(`${days[0].shift.id}-p2`);
+  });
+
+  it('300 ventas: exactamente 150 + 150 (sin lote vacío) y el dinero suma igual que sin trocear', () => {
+    const days = build(300);
+    expect(days.map(day => day.sales.length)).toEqual([150, 150]);
+    expect(days.reduce((total, day) => total + (day.summary?.sales_total ?? 0), 0)).toBe(300 * 900);
+    expect(days.flatMap(day => day.sales).reduce((total, item) => total + item.total, 0)).toBe(300 * 900);
+  });
+
+  it.each([150, 151, 300, 301])('con %i ventas cada lote valida contra el mismo esquema que hoy (validateWorkday) y su JSON es estable', count => {
+    for (const day of build(count)) {
+      const copy = JSON.parse(JSON.stringify(day));
+      expect(() => validateWorkday(copy)).not.toThrow();
+      expect(copy).toEqual(day);
+      expect(day.sales.length).toBeLessThanOrEqual(MAX_SALES_PER_WORKDAY);
+    }
+  });
+
+  it('el lote único (≤150) no lleva sufijo y su export_id sale del shift.id', () => {
+    const [day] = build(40);
+    expect(day.export_id).toBe(`exp-${day.shift.id}`);
+    expect(day.shift.id).not.toMatch(/-p\d+$/);
   });
 });

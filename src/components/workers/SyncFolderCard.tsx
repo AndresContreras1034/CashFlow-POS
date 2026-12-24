@@ -169,7 +169,7 @@ export function SyncFolderCard({ version }: { version?: unknown }) {
         const times = state.rejectionTimes?.[item.exportId] ?? 1;
         return (
           <p key={item.exportId} className="worker-portal-message worker-portal-message--error" role="alert">
-            <strong>Rechazada por el PC: la jornada del {item.day}{times > 1 ? ` (${times} veces)` : ''}.</strong> {item.reason} {item.advice}
+            <strong>El PC rechazó esta jornada (la del {item.day}{times > 1 ? `, ${times} veces` : ''}):</strong> {item.reason} {item.advice}
             {times >= MAX_PC_REJECTIONS && <> Ya no se reenvía: muestra este aviso al administrador.</>}
           </p>
         );
