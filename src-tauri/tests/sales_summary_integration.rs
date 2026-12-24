@@ -244,6 +244,8 @@ async fn volume_157k_other_reports_timing(pool: PgPool) {
     time!("por categoría (resumen)", repo::fetch_sales_by_category(&pool, &range, TZ));
     time!("por método de pago", repo::fetch_sales_by_payment_method(&pool, &range, TZ));
     time!("mapa de calor", repo::fetch_sales_heatmap(&pool, &range, TZ));
+    time!("capital inmovilizado (1.ª, recalcula)", pos_lib::modules::reports::dormant::dormant_capital(&pool, None, 0, 61));
+    time!("capital inmovilizado", pos_lib::modules::reports::dormant::dormant_capital(&pool, None, 0, 61));
     time!("top productos (directo)", repo::fetch_top_products_direct(&pool, &range, TZ, None, 10, RankBy::Revenue));
     time!("top productos (resumen)", repo::fetch_top_products(&pool, &range, TZ, None, 10, RankBy::Revenue));
     time!("top productos por categoría (resumen)", repo::fetch_top_products(&pool, &range, TZ, Some(1), 10, RankBy::Profit));

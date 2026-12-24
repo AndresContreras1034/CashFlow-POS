@@ -648,6 +648,8 @@ pub fn run() {
             save_payroll_advance_reserve,
             get_payroll_due_notice,
             modules::payments_calendar::get_payments_calendar,
+            modules::reports::receivables::get_receivables_aging,
+            modules::reports::dormant::get_dormant_capital,
             modules::field_team::silent::list_silent_workers,
             get_payroll_preview,
             close_payroll,

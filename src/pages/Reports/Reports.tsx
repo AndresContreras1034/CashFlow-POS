@@ -41,6 +41,8 @@ const PayablesTab = lazy(() =>
   })),
 );
 
+const CollectionsView = lazy(() => import('./views/CollectionsView'));
+
 const PRESETS: Array<{ id: ReportRangePreset; label: string }> = [
   { id: 'last_7_days', label: 'Últimos 7 días' },
   { id: 'last_30_days', label: 'Últimos 30 días' },
@@ -83,7 +85,7 @@ export default function Reports() {
   const importTick = useImportTick();
   const [refreshTick, setRefreshTick] = useState(0);
   const dataKey = `${importTick}-${refreshTick}`;
-  const [activeTab, setActiveTab] = useState<'summary' | 'products' | 'inventory' | 'payables' | 'workers'>('summary');
+  const [activeTab, setActiveTab] = useState<'summary' | 'products' | 'inventory' | 'payables' | 'workers' | 'collections'>('summary');
   const [categoryId, setCategoryId] = useState<number | null>(null);
   const [rankBy, setRankBy] = useState<'units' | 'revenue' | 'profit'>('revenue');
   const [productLimit, setProductLimit] = useState(10);
@@ -279,10 +281,27 @@ export default function Reports() {
         >
           Trabajadores
         </button>
+        <button
+          type="button"
+          role="tab"
+          id="reports-tab-collections"
+          aria-selected={activeTab === 'collections'}
+          aria-controls="reports-panel-collections"
+          className={activeTab === 'collections' ? 'reports-tab--active' : ''}
+          onClick={() => setActiveTab('collections')}
+        >
+          Cobros y capital
+        </button>
       </div>
 
       {rangeError ? (
         <div className="reports-error" role="alert">{rangeError}</div>
+      ) : activeTab === 'collections' ? (
+        <div id="reports-panel-collections" role="tabpanel" aria-labelledby="reports-tab-collections" className="reports-tab-panel">
+          <Suspense fallback={<Skeleton label="Cargando cobros y capital" variant="blocks" rows={3} />}>
+            <CollectionsView />
+          </Suspense>
+        </div>
       ) : activeTab === 'summary' ? (
         <div
           id="reports-panel-summary"
