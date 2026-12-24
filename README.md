@@ -38,8 +38,8 @@ to the phones; and a municipality picker for customers (list of towns near Bogot
 used anywhere in these modules.** Sync can run over Google Drive, over the free relay
 (Cloudflare Workers + D1, see `../rele-render/README.md`), or both (default when the relay is
 configured). Design notes: `docs/CAJAS-PRESENTACIONES.md`, `docs/AGENDA-TRABAJADORES.md`,
-`docs/DECISIONES_NOMINA_REVISION.md`, `docs/SINCRONIZACION-DRIVE.md`. Migrations 061-070+ are
-not applied to any real database yet: **back up the database before opening a new version.**
+`docs/DECISIONES_NOMINA_REVISION.md`, `docs/SINCRONIZACION-DRIVE.md`. Migrations are applied automatically on startup (001 through 098 today):
+**back up the database before opening a new version.**
 
 The application includes working workflows for inventory, sales, cash management,
 customers, debts, suppliers, reports, stocktakes, backups, settings, auditing, licensing,
@@ -184,7 +184,7 @@ src/                         React application
   services/                  Tauri command clients
   utils/                     Frontend utilities
 src-tauri/
-  migrations/                PostgreSQL migrations (001 through 081 today)
+  migrations/                PostgreSQL migrations (001 through 098 today)
   src/db/                    Database connection and migration startup
   src/modules/               Domain modules
   src/logging.rs             Console and Developer Mode logging
@@ -231,7 +231,7 @@ npm install
 npm run tauri dev
 ```
 
-Las migraciones (`src-tauri/migrations`, hoy 001 a 081) se aplican solas al arrancar. **Haz un respaldo de la base antes de abrir una versión con migraciones nuevas.**
+Las migraciones (`src-tauri/migrations`, hoy 001 a 098) se aplican solas al arrancar. **Haz un respaldo de la base antes de abrir una versión con migraciones nuevas.**
 
 **Correr las pruebas**
 
