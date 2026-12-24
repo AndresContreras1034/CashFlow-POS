@@ -140,7 +140,11 @@ pub async fn get(pool: &PgPool) -> Result<BackupStatus, AppError> {
         warn_after_days: settings.warn_after_days,
         critical_after_days: settings.critical_after_days,
         last_restore_check_at: restore_check.as_ref().map(|row| row.checked_at),
-        last_restore_check_ok: restore_check.as_ref().map(|row| row.ok),
+        // Una prueba inconclusa (tardó de más) no es un fallo del backup: se informa como «sin resultado».
+        last_restore_check_ok: restore_check.as_ref().and_then(|row| {
+            let inconclusive = row.error_message.as_deref().is_some_and(|m| m.starts_with(crate::modules::backup::verify::INCONCLUSIVE_PREFIX));
+            (!inconclusive).then_some(row.ok)
+        }),
         last_restore_check_error: restore_check.and_then(|row| row.error_message),
     })
 }
