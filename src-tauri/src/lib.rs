@@ -680,6 +680,8 @@ pub fn run() {
             get_fiado,
             create_fiado,
             register_fiado_payment,
+            preview_customer_fiado_payment,
+            register_customer_fiado_payment,
             void_fiado_payment,
             void_fiado,
             list_rejected_fiado_imports,

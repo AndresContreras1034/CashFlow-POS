@@ -2,7 +2,7 @@ use chrono::NaiveDate;
 use tauri::State;
 
 use super::service::{
-    self, CreateFiadoDto, FiadoDetail, FiadoFilter, FiadoList, PaymentDto, RejectedImport, VoidDto,
+    self, CreateFiadoDto, CustomerPaymentDto, CustomerPaymentPlan, FiadoDetail, FiadoFilter, FiadoList, PaymentDto, RejectedImport, VoidDto,
 };
 use crate::db::DbPool;
 
@@ -49,6 +49,26 @@ pub async fn register_fiado_payment(
     service::register_payment(&pool, fiado_id, dto)
         .await
         .map_err(|e| e.to_string())
+}
+
+/// ADM-09: cómo se repartiría un abono del cliente (no escribe nada).
+#[tauri::command]
+pub async fn preview_customer_fiado_payment(
+    pool: State<'_, DbPool>,
+    customer_id: i32,
+    amount: i64,
+) -> Result<CustomerPaymentPlan, String> {
+    service::preview_customer_payment(&pool, customer_id, amount).await.map_err(|e| e.to_string())
+}
+
+/// ADM-09: abono por cliente, repartido al fiado más viejo primero.
+#[tauri::command]
+pub async fn register_customer_fiado_payment(
+    pool: State<'_, DbPool>,
+    customer_id: i32,
+    dto: CustomerPaymentDto,
+) -> Result<CustomerPaymentPlan, String> {
+    service::register_customer_payment(&pool, customer_id, dto).await.map_err(|e| e.to_string())
 }
 
 #[tauri::command]
