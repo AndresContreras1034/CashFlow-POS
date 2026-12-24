@@ -1,0 +1,246 @@
+//! PERF-04: resumen diario de ventas para los reportes de rango largo.
+//!
+//! El resumen (`sales_daily_summary`) guarda, por día local, los totales «crudos» que suman los KPIs
+//! y la serie. NO es fuente de verdad:
+//!  * cada día se calcula con el MISMO código que el cálculo directo (`fetch_raw_totals`), dentro de
+//!    una transacción con una sola foto de la base;
+//!  * los triggers de la migración 094 marcan «sucio» cualquier día cuyas ventas o renglones cambien
+//!    (importar, editar, anular, devolver, completar costos…) y aquí se recalculan ANTES de leer;
+//!  * si cambia la zona horaria, todo se reconstruye;
+//!  * `rebuild_all` lo borra y lo reconstruye desde las ventas cuando se quiera.
+//! Los rangos cortos (< `SUMMARY_MIN_DAYS` días) siguen leyendo directo: allí no hay nada que ganar.
+
+use chrono::NaiveDate;
+use sqlx::PgPool;
+
+use super::dto::{DateRange, TimeSeriesPoint};
+use super::repository::{fetch_raw_totals, ItemTotals, RawTotals, SalesTotals};
+
+/// Desde cuántos días (inclusive) un reporte lee del resumen.
+pub const SUMMARY_MIN_DAYS: i64 = 62;
+/// Días que se recalculan por vuelta.
+const BATCH: i64 = 500;
+
+pub fn should_use_summary(range: &DateRange) -> bool {
+    (range.to - range.from).num_days() + 1 >= SUMMARY_MIN_DAYS
+}
+
+/// Marca todos los días con ventas como pendientes (la zona horaria define el día) y vacía el resumen.
+async fn reset(pool: &PgPool, timezone: &str) -> Result<(), sqlx::Error> {
+    let mut tx = pool.begin().await?;
+    sqlx::query("DELETE FROM sales_daily_summary").execute(&mut *tx).await?;
+    sqlx::query("DELETE FROM sales_daily_dirty").execute(&mut *tx).await?;
+    sqlx::query(
+        "INSERT INTO sales_daily_dirty (day, stamp)
+         SELECT d, nextval('sales_summary_stamp')
+           FROM (SELECT DISTINCT (created_at AT TIME ZONE $1)::DATE AS d FROM sales) x",
+    )
+    .bind(timezone)
+    .execute(&mut *tx)
+    .await?;
+    sqlx::query(
+        "INSERT INTO sales_summary_meta (id, timezone) VALUES (1, $1)
+         ON CONFLICT (id) DO UPDATE SET timezone = EXCLUDED.timezone, built_at = NOW()",
+    )
+    .bind(timezone)
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await
+}
+
+/// Reconstruye el resumen completo desde las ventas (idempotente). Devuelve los días recalculados.
+pub async fn rebuild_all(pool: &PgPool, timezone: &str) -> Result<u64, sqlx::Error> {
+    reset(pool, timezone).await?;
+    refresh(pool, timezone, None).await
+}
+
+/// Recalcula los días sucios (los de `range`, o todos si es `None`). Devuelve cuántos recalculó.
+pub async fn refresh(pool: &PgPool, timezone: &str, range: Option<&DateRange>) -> Result<u64, sqlx::Error> {
+    let built: Option<String> = sqlx::query_scalar("SELECT timezone FROM sales_summary_meta WHERE id = 1")
+        .fetch_optional(pool)
+        .await?;
+    if built.as_deref() != Some(timezone) {
+        reset(pool, timezone).await?;
+    }
+    let (from, to) = match range {
+        Some(range) => (Some(range.from), Some(range.to)),
+        None => (None, None),
+    };
+    let mut done = 0u64;
+    loop {
+        let dirty: Vec<(NaiveDate, i64)> = sqlx::query_as(
+            "SELECT day, stamp FROM sales_daily_dirty
+              WHERE ($1::DATE IS NULL OR day >= $1) AND ($2::DATE IS NULL OR day <= $2)
+              ORDER BY day LIMIT $3",
+        )
+        .bind(from)
+        .bind(to)
+        .bind(BATCH)
+        .fetch_all(pool)
+        .await?;
+        if dirty.is_empty() {
+            return Ok(done);
+        }
+        for (day, stamp) in dirty {
+            recompute_day(pool, timezone, day).await?;
+            // Solo se limpia si nadie lo volvió a marcar mientras se calculaba.
+            sqlx::query("DELETE FROM sales_daily_dirty WHERE day = $1 AND stamp = $2")
+                .bind(day)
+                .bind(stamp)
+                .execute(pool)
+                .await?;
+            done += 1;
+        }
+    }
+}
+
+async fn recompute_day(pool: &PgPool, timezone: &str, day: NaiveDate) -> Result<(), sqlx::Error> {
+    let mut tx = pool.begin().await?;
+    sqlx::query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ WRITE").execute(&mut *tx).await?;
+    let raw = fetch_raw_totals(&mut tx, &DateRange { from: day, to: day }, timezone).await?;
+    let (s, i) = (&raw.sales, &raw.items);
+    let any_sale = s.tickets + s.cancelled_count + s.refunded_count + s.courtesy_count > 0 || i.units_sold_milli != 0;
+    if any_sale {
+        sqlx::query(
+            "INSERT INTO sales_daily_summary (day, tickets, gross_sales, discount_total, tax_total, cancelled_count,
+                 refunded_count, courtesy_count, courtesy_value, cogs, units_sold_milli, items_without_cost,
+                 courtesy_cost, cogs_costed_non_courtesy, uncosted_tickets, profit_base_net_sales)
+             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)
+             ON CONFLICT (day) DO UPDATE SET tickets = EXCLUDED.tickets, gross_sales = EXCLUDED.gross_sales,
+                 discount_total = EXCLUDED.discount_total, tax_total = EXCLUDED.tax_total,
+                 cancelled_count = EXCLUDED.cancelled_count, refunded_count = EXCLUDED.refunded_count,
+                 courtesy_count = EXCLUDED.courtesy_count, courtesy_value = EXCLUDED.courtesy_value,
+                 cogs = EXCLUDED.cogs, units_sold_milli = EXCLUDED.units_sold_milli,
+                 items_without_cost = EXCLUDED.items_without_cost, courtesy_cost = EXCLUDED.courtesy_cost,
+                 cogs_costed_non_courtesy = EXCLUDED.cogs_costed_non_courtesy,
+                 uncosted_tickets = EXCLUDED.uncosted_tickets, profit_base_net_sales = EXCLUDED.profit_base_net_sales",
+        )
+        .bind(day)
+        .bind(s.tickets)
+        .bind(s.gross_sales)
+        .bind(s.discount_total)
+        .bind(s.tax_total)
+        .bind(s.cancelled_count)
+        .bind(s.refunded_count)
+        .bind(s.courtesy_count)
+        .bind(s.courtesy_value)
+        .bind(i.cogs)
+        .bind(i.units_sold_milli)
+        .bind(i.items_without_cost)
+        .bind(i.courtesy_cost)
+        .bind(i.cogs_costed_non_courtesy)
+        .bind(i.uncosted_tickets)
+        .bind(i.profit_base_net_sales)
+        .execute(&mut *tx)
+        .await?;
+    } else {
+        sqlx::query("DELETE FROM sales_daily_summary WHERE day = $1").bind(day).execute(&mut *tx).await?;
+    }
+    tx.commit().await
+}
+
+#[derive(sqlx::FromRow)]
+struct SumRow {
+    tickets: i64,
+    gross_sales: i64,
+    discount_total: i64,
+    tax_total: i64,
+    cancelled_count: i64,
+    refunded_count: i64,
+    courtesy_count: i64,
+    courtesy_value: i64,
+    cogs: i64,
+    units_sold_milli: i64,
+    items_without_cost: i64,
+    courtesy_cost: i64,
+    cogs_costed_non_courtesy: i64,
+    uncosted_tickets: i64,
+    profit_base_net_sales: i64,
+}
+
+/// Totales del rango leídos del resumen (después de recalcular los días sucios del rango).
+pub(super) async fn raw_totals(pool: &PgPool, range: &DateRange, timezone: &str) -> Result<RawTotals, sqlx::Error> {
+    refresh(pool, timezone, Some(range)).await?;
+    let row: SumRow = sqlx::query_as(
+        "SELECT COALESCE(SUM(tickets),0)::BIGINT AS tickets, COALESCE(SUM(gross_sales),0)::BIGINT AS gross_sales,
+                COALESCE(SUM(discount_total),0)::BIGINT AS discount_total, COALESCE(SUM(tax_total),0)::BIGINT AS tax_total,
+                COALESCE(SUM(cancelled_count),0)::BIGINT AS cancelled_count, COALESCE(SUM(refunded_count),0)::BIGINT AS refunded_count,
+                COALESCE(SUM(courtesy_count),0)::BIGINT AS courtesy_count, COALESCE(SUM(courtesy_value),0)::BIGINT AS courtesy_value,
+                COALESCE(SUM(cogs),0)::BIGINT AS cogs, COALESCE(SUM(units_sold_milli),0)::BIGINT AS units_sold_milli,
+                COALESCE(SUM(items_without_cost),0)::BIGINT AS items_without_cost, COALESCE(SUM(courtesy_cost),0)::BIGINT AS courtesy_cost,
+                COALESCE(SUM(cogs_costed_non_courtesy),0)::BIGINT AS cogs_costed_non_courtesy,
+                COALESCE(SUM(uncosted_tickets),0)::BIGINT AS uncosted_tickets,
+                COALESCE(SUM(profit_base_net_sales),0)::BIGINT AS profit_base_net_sales
+           FROM sales_daily_summary WHERE day >= $1 AND day <= $2",
+    )
+    .bind(range.from)
+    .bind(range.to)
+    .fetch_one(pool)
+    .await?;
+    Ok(RawTotals {
+        sales: SalesTotals {
+            tickets: row.tickets,
+            gross_sales: row.gross_sales,
+            discount_total: row.discount_total,
+            tax_total: row.tax_total,
+            cancelled_count: row.cancelled_count,
+            refunded_count: row.refunded_count,
+            courtesy_count: row.courtesy_count,
+            courtesy_value: row.courtesy_value,
+        },
+        items: ItemTotals {
+            cogs: row.cogs,
+            // Igual que el cálculo directo: la suma en milésimas dividida entre 1000 (no la suma de divisiones).
+            units_sold: row.units_sold_milli / 1000,
+            units_sold_milli: row.units_sold_milli,
+            items_without_cost: row.items_without_cost,
+            courtesy_cost: row.courtesy_cost,
+            cogs_costed_non_courtesy: row.cogs_costed_non_courtesy,
+            uncosted_tickets: row.uncosted_tickets,
+            profit_base_net_sales: row.profit_base_net_sales,
+        },
+    })
+}
+
+#[derive(sqlx::FromRow)]
+struct BucketRow {
+    bucket: NaiveDate,
+    tickets: i64,
+    gross_sales: i64,
+    gross_profit: i64,
+}
+
+/// Serie por día/mes leída del resumen. Un período aparece solo si tuvo al menos un ticket que no es cortesía.
+pub(super) async fn series(
+    pool: &PgPool,
+    range: &DateRange,
+    timezone: &str,
+    granularity: &str,
+) -> Result<Vec<TimeSeriesPoint>, sqlx::Error> {
+    refresh(pool, timezone, Some(range)).await?;
+    let rows: Vec<BucketRow> = sqlx::query_as(
+        "SELECT DATE_TRUNC($3::TEXT, day::TIMESTAMP)::DATE AS bucket,
+                SUM(tickets)::BIGINT AS tickets,
+                SUM(gross_sales)::BIGINT AS gross_sales,
+                SUM(profit_base_net_sales - cogs_costed_non_courtesy)::BIGINT AS gross_profit
+           FROM sales_daily_summary
+          WHERE day >= $1 AND day <= $2
+          GROUP BY 1 HAVING SUM(tickets) > 0
+          ORDER BY 1 ASC",
+    )
+    .bind(range.from)
+    .bind(range.to)
+    .bind(granularity)
+    .fetch_all(pool)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(|row| TimeSeriesPoint {
+            bucket: row.bucket,
+            partial: false,
+            tickets: row.tickets,
+            gross_sales: row.gross_sales,
+            gross_profit: row.gross_profit,
+        })
+        .collect())
+}

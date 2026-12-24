@@ -223,27 +223,27 @@ use crate::{
 };
 
 #[derive(sqlx::FromRow)]
-struct SalesTotals {
-    tickets: i64,
-    gross_sales: i64,
-    discount_total: i64,
-    tax_total: i64,
-    cancelled_count: i64,
-    refunded_count: i64,
-    courtesy_count: i64,
-    courtesy_value: i64,
+pub(super) struct SalesTotals {
+    pub(super) tickets: i64,
+    pub(super) gross_sales: i64,
+    pub(super) discount_total: i64,
+    pub(super) tax_total: i64,
+    pub(super) cancelled_count: i64,
+    pub(super) refunded_count: i64,
+    pub(super) courtesy_count: i64,
+    pub(super) courtesy_value: i64,
 }
 
 #[derive(sqlx::FromRow)]
-struct ItemTotals {
-    cogs: i64,
-    units_sold: i64,
-    units_sold_milli: i64,
-    items_without_cost: i64,
-    courtesy_cost: i64,
-    cogs_costed_non_courtesy: i64,
-    uncosted_tickets: i64,
-    profit_base_net_sales: i64,
+pub(super) struct ItemTotals {
+    pub(super) cogs: i64,
+    pub(super) units_sold: i64,
+    pub(super) units_sold_milli: i64,
+    pub(super) items_without_cost: i64,
+    pub(super) courtesy_cost: i64,
+    pub(super) cogs_costed_non_courtesy: i64,
+    pub(super) uncosted_tickets: i64,
+    pub(super) profit_base_net_sales: i64,
 }
 
 #[derive(sqlx::FromRow)]
@@ -356,12 +356,42 @@ struct StockAlertRow {
     suggested_reorder: i64,
 }
 
+/// Totales «crudos» de un rango: lo que suman los KPIs antes de derivar márgenes y promedios.
+pub(super) struct RawTotals {
+    pub(super) sales: SalesTotals,
+    pub(super) items: ItemTotals,
+}
+
 pub async fn fetch_sales_kpis(
     pool: &PgPool,
     range: &DateRange,
     timezone: &str,
     currency_decimals: u8,
 ) -> Result<SalesKpis, sqlx::Error> {
+    if super::summary::should_use_summary(range) {
+        let raw = super::summary::raw_totals(pool, range, timezone).await?;
+        return Ok(assemble_kpis(raw, currency_decimals));
+    }
+    fetch_sales_kpis_direct(pool, range, timezone, currency_decimals).await
+}
+
+/// Cálculo directo sobre `sales`/`sale_items` (la fuente de verdad).
+pub async fn fetch_sales_kpis_direct(
+    pool: &PgPool,
+    range: &DateRange,
+    timezone: &str,
+    currency_decimals: u8,
+) -> Result<SalesKpis, sqlx::Error> {
+    let mut conn = pool.acquire().await?;
+    let raw = fetch_raw_totals(&mut conn, range, timezone).await?;
+    Ok(assemble_kpis(raw, currency_decimals))
+}
+
+pub(super) async fn fetch_raw_totals(
+    pool: &mut sqlx::PgConnection,
+    range: &DateRange,
+    timezone: &str,
+) -> Result<RawTotals, sqlx::Error> {
     let sales = sqlx::query_as!(
         SalesTotals,
         r#"SELECT
@@ -397,7 +427,7 @@ pub async fn fetch_sales_kpis(
         range.to,
         timezone
     )
-    .fetch_one(pool)
+    .fetch_one(&mut *pool)
     .await?;
 
     let items_query = format!(
@@ -436,16 +466,21 @@ pub async fn fetch_sales_kpis(
         .bind(range.from)
         .bind(range.to)
         .bind(timezone)
-        .fetch_one(pool)
+        .fetch_one(&mut *pool)
         .await?;
 
+    Ok(RawTotals { sales, items })
+}
+
+pub(super) fn assemble_kpis(raw: RawTotals, currency_decimals: u8) -> SalesKpis {
+    let RawTotals { sales, items } = raw;
     let net_sales = sales.gross_sales - sales.tax_total;
     let gross_profit =
         items.profit_base_net_sales - items.cogs_costed_non_courtesy - items.courtesy_cost;
     let avg_ticket =
         divide_to_currency(sales.gross_sales, sales.tickets, currency_decimals).unwrap_or_default();
 
-    Ok(SalesKpis {
+    SalesKpis {
         tickets: sales.tickets,
         gross_sales: sales.gross_sales,
         discount_total: sales.discount_total,
@@ -465,10 +500,23 @@ pub async fn fetch_sales_kpis(
         uncosted_tickets: items.uncosted_tickets,
         profit_base_net_sales: items.profit_base_net_sales,
         courtesy_value: sales.courtesy_value,
-    })
+    }
 }
 
 pub async fn fetch_sales_series(
+    pool: &PgPool,
+    range: &DateRange,
+    timezone: &str,
+    granularity: &str,
+) -> Result<Vec<TimeSeriesPoint>, sqlx::Error> {
+    if super::summary::should_use_summary(range) {
+        return super::summary::series(pool, range, timezone, granularity).await;
+    }
+    fetch_sales_series_direct(pool, range, timezone, granularity).await
+}
+
+/// Cálculo directo sobre `sales`/`sale_items` (la fuente de verdad).
+pub async fn fetch_sales_series_direct(
     pool: &PgPool,
     range: &DateRange,
     timezone: &str,
