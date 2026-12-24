@@ -26,7 +26,8 @@ describe('cobros y capital', () => {
     expect(html).toContain('Quién rinde');
     expect(html).toContain('Qué comprar');
     expect(html).toContain('Cómo te pagan');
-    expect(html.match(/Cargando…/g)?.length).toBe(5);
+    expect(html).toContain('Devoluciones: qué, por qué y de quién');
+    expect(html.match(/Cargando…/g)?.length).toBe(6);
   });
 
   it('el mensaje de cobro no trae jerga y el CSV lleva cada cubeta', () => {

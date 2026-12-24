@@ -195,3 +195,20 @@ export interface PaymentMix {
 
 export const getPaymentMix = (dateFrom: string, dateTo: string, workerId?: string): Promise<PaymentMix> =>
   invoke('get_payment_mix', { dateFrom, dateTo, workerId: workerId ?? null });
+
+export interface ReturnsReport {
+  date_from: string;
+  date_to: string;
+  total_value: number;
+  total_tax: number;
+  total_units: number;
+  waste_value: number;
+  lost_cost: number;
+  waste_units_without_cost: number;
+  by_product: Array<{ variant_id: number; product_name: string; attributes: Record<string, string> | null; units: number; value: number; waste_units: number; sold_milli: number; rate_bps: number | null }>;
+  by_reason: Array<{ reason_code: string; units: number; value: number }>;
+  by_seller: Array<{ worker_id: string; worker_name: string; value: number; sales: number; rate_bps: number | null }>;
+}
+
+export const getReturnsReport = (dateFrom: string, dateTo: string, workerId?: string): Promise<ReturnsReport> =>
+  invoke('get_returns_report', { dateFrom, dateTo, workerId: workerId ?? null });
