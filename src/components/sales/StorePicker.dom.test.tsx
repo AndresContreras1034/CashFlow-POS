@@ -78,6 +78,7 @@ describe('StorePicker con ruta (interacción real)', () => {
 
   it('con 6+ tiendas aparece el buscador y filtra al teclear (sin tildes ni mayúsculas)', async () => {
     const u = user();
+    routeOrder.ids = []; // sin ruta de hoy se ven todas (con ruta, «Hoy» filtra: ver RouteScope.dom.test)
     mount([...three, store('D', 'José Mario', 'Palmira'), store('E', 'Don Pepe'), store('F', 'La Esquina')]);
     const search = await screen.findByRole('searchbox', { name: 'Buscar tienda o dirección' });
     await u.type(search, 'jose');
