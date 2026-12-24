@@ -40,6 +40,9 @@ import { ALL_CAPABILITIES } from '../../utils/pcCapabilities';
 import { formatMoney } from '../../utils/format';
 import Sales from './Sales';
 
+// Pantalla pesada en jsdom: con la maquina cargada 5 s no alcanzan (fallo por tiempo, no por logica).
+vi.setConfig({ testTimeout: 20000 });
+
 setupDom();
 
 const variant = (id: number, name: string, price: number, extra: Record<string, unknown> = {}): VariantWithProduct => ({
