@@ -143,6 +143,16 @@ pub async fn export_inventory_snapshot(
         .map_err(|error| error.to_string())
 }
 
+/// ADM-11 fase 2: por celular, «el inventario incluye hasta la venta N de M».
+#[tauri::command]
+pub async fn get_applied_progress(
+    pool: State<'_, DbPool>,
+) -> Result<Vec<workday_import::DeviceProgress>, String> {
+    workday_import::applied_progress(&pool)
+        .await
+        .map_err(|error| error.to_string())
+}
+
 #[tauri::command]
 pub async fn create_sale(
     pool: State<'_, DbPool>,
