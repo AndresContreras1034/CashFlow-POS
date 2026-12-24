@@ -30,7 +30,7 @@ vi.mock('./useToday', () => ({ useToday: () => ({}) }));
 vi.mock('./MobileBackupCard', () => ({ MobileBackupCard: () => null }));
 vi.mock('./SyncDot', () => ({ SyncDot: () => null }));
 vi.mock('../informes/InformesTabs', () => ({ InformesTabs: () => null, parseInformesSection: () => 'visita' }));
-vi.mock('../informes/useAgendaRole', () => ({ useAgendaRole: () => 'seller' }));
+vi.mock('../informes/useTodayRole', () => ({ useTodayRole: () => 'seller' }));
 vi.mock('../../hooks/useRouteOrder', () => ({ useRouteOrder: () => [] }));
 vi.mock('../../utils/actionFeedback', async importOriginal => ({
   ...(await importOriginal<typeof import('../../utils/actionFeedback')>()), playFeedback: vi.fn(), primeFeedback: vi.fn(),

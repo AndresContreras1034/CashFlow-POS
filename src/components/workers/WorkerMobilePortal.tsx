@@ -54,7 +54,7 @@ import { WeekSection } from '../informes/WeekSection';
 import { SummarySection } from '../informes/SummarySection';
 import { TodaySection } from '../informes/TodaySection';
 import { AgendaSection } from '../informes/AgendaSection';
-import { useAgendaRole } from '../informes/useAgendaRole';
+import { useTodayRole } from '../informes/useTodayRole';
 import '../informes/informes.css';
 import './WorkerMobilePortal.css';
 
@@ -105,7 +105,9 @@ function todayInBogota(): string {
 export default function WorkerMobilePortal() {
   const { pathname } = useLocation();
   const [searchParams] = useSearchParams();
-  const agendaRole = useAgendaRole();
+  // ROL-04: el rol de HOY (con `rolePerDay` apagada = el `role` de la agenda de siempre). `both` ve todo: sin filtro de pestañas.
+  const todayRole = useTodayRole();
+  const agendaRole = todayRole === 'both' ? undefined : todayRole;
   const informesSection = parseInformesSection(searchParams.get('s'), agendaRole);
   const { assignments, stores, addStore } = useStoreAssignments();
   const { settings } = useSettings();
@@ -445,9 +447,10 @@ export default function WorkerMobilePortal() {
             <strong className="m-hero-total">{formatMoney(soldToday.total)}</strong>
             <p>{soldToday.count} venta(s)</p>
             <div className="m-hero-actions">
-              {agendaRole === 'deliverer'
+              {todayRole === 'deliverer'
                 ? <Link to="/worker-report?s=agenda" className="m-hero-primary">Mis entregas de hoy</Link>
                 : <Link to="/sales" className="m-hero-primary">+ Nueva venta</Link>}
+              {todayRole === 'both' && <Link to="/worker-report?s=agenda" className="m-hero-primary">Mis entregas de hoy</Link>}
             </div>
           </section>
           {staleCount > 0 && (
@@ -468,7 +471,7 @@ export default function WorkerMobilePortal() {
           <nav className="m-list" aria-label="Accesos rápidos">
             <Link to="/worker-report?s=agenda">
               <span className="m-list-icon m-list-icon--green" aria-hidden="true"><Icon name="check" /></span>
-              <span><strong>Agenda</strong><small>{agendaRole === 'deliverer' ? 'Tus entregas por día' : 'Lo que toca hoy y esta semana'}</small></span>
+              <span><strong>Agenda</strong><small>{todayRole === 'deliverer' ? 'Tus entregas por día' : 'Lo que toca hoy y esta semana'}</small></span>
               <b aria-hidden="true">›</b>
             </Link>
             {agendaRole !== 'deliverer' && (

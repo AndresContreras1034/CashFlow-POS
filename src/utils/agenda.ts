@@ -12,6 +12,8 @@ import { parseDeliveryResultStates, type DeliveryResultState } from './deliveryS
 import type { SaleEditDecision } from '../types/workforce';
 
 export type AgendaRole = 'seller' | 'deliverer';
+/** ROL-04: lo que hace la persona un día. `AgendaRole` (la etiqueta base de siempre) no se amplía. */
+export type DayRole = AgendaRole | 'both';
 export type AgendaKind = 'visit' | 'task' | 'delivery';
 
 /** Un renglón del pedido de una entrega (QOE-10, capacidad `deliveryDetail`). Cantidades enteras; las fracciones van en milésimas. */
@@ -55,6 +57,8 @@ export interface Agenda {
   workerId: string;
   role: AgendaRole;
   updatedAt: string;
+  /** ROL-04 (solo con la capacidad `rolePerDay`): rol de cada día '1'..'7'; el día que falta usa `role`. */
+  dayRoles?: Partial<Record<string, DayRole>>;
   /** '1' = lunes … '7' = domingo. */
   weeks: Record<string, AgendaEntry[]>;
   /** Decisiones del PC sobre devoluciones declaradas; se aplican a los informes y no se guardan con la agenda. */
@@ -106,6 +110,18 @@ const text = (value: unknown, max: number): string | undefined =>
 /** Quita caracteres de control (no se ve nada raro ni se cuelan saltos). */
 // eslint-disable-next-line no-control-regex
 const clean = (value: string): string => value.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim();
+
+/** `dayRoles` del PC: solo claves '1'..'7' con valor conocido; lo demás se ignora (nunca tumba la agenda). Nada válido = `undefined`. */
+function parseDayRoles(raw: unknown): Partial<Record<string, DayRole>> | undefined {
+  if (!isRecord(raw)) return undefined;
+  const roles: Partial<Record<string, DayRole>> = {};
+  for (const day of DAYS) {
+    if (!Object.prototype.hasOwnProperty.call(raw, day)) continue;
+    const value = raw[day];
+    if (value === 'seller' || value === 'deliverer' || value === 'both') roles[day] = value;
+  }
+  return Object.keys(roles).length > 0 ? roles : undefined;
+}
 
 export class AgendaError extends Error {}
 
@@ -259,8 +275,9 @@ export function parseAgenda(content: string, expectedWorkerId?: string): ParsedA
   const returnValidations = parseReturnValidations(raw.returnValidations);
   const saleEditDecisions = parseSaleEditDecisions(raw.saleEditDecisions);
   const deliveryStates = parseDeliveryResultStates(raw.deliveryResultStates);
+  const dayRoles = parseDayRoles(raw.dayRoles);
   return {
-    agenda: { version: 1, workerId, role: raw.role, updatedAt, weeks, ...(returnValidations.length > 0 ? { returnValidations } : {}),
+    agenda: { version: 1, workerId, role: raw.role, updatedAt, weeks, ...(dayRoles ? { dayRoles } : {}), ...(returnValidations.length > 0 ? { returnValidations } : {}),
       ...(saleEditDecisions.length > 0 ? { saleEditDecisions } : {}),
       ...(deliveryStates.states.length > 0 ? { deliveryResultStates: deliveryStates.states } : {}),
       ...(raw.capabilities !== undefined ? { capabilities: parseCapabilities(raw.capabilities) } : {}),

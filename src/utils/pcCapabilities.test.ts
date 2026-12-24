@@ -16,7 +16,7 @@ describe('parseCapabilities (tolerante: lo raro queda apagado)', () => {
     expect(parseCapabilities({ fiados: 1, saleEdits: 1, returnAttribution: 1, regret: 1 })).toEqual(ALL_CAPABILITIES);
   });
   it('solo algunas', () => {
-    expect(parseCapabilities({ fiados: 1, regret: 1 })).toEqual({ fiados: true, saleEdits: false, returnAttribution: false, regret: true, fractionalSales: false, relayAutoLink: false, deliveryDetail: false });
+    expect(parseCapabilities({ fiados: 1, regret: 1 })).toEqual({ fiados: true, saleEdits: false, returnAttribution: false, regret: true, fractionalSales: false, relayAutoLink: false, deliveryDetail: false, rolePerDay: false });
   });
   it('solo 1 o true encienden; "1", 2, 0, null, objetos y listas no', () => {
     expect(parseCapabilities({ fiados: true }).fiados).toBe(true);
@@ -27,7 +27,7 @@ describe('parseCapabilities (tolerante: lo raro queda apagado)', () => {
   it('claves desconocidas se ignoran y no se cuelan', () => {
     const parsed = parseCapabilities({ fiados: 1, futuro: 1, __proto__: { saleEdits: 1 } });
     expect(parsed).toEqual({ ...NO_CAPABILITIES, fiados: true });
-    expect(Object.keys(parsed)).toHaveLength(7);
+    expect(Object.keys(parsed)).toHaveLength(8);
   });
 });
 
@@ -49,7 +49,7 @@ describe('parseAgenda con capabilities', () => {
   });
   it('con el campo: se lee', () => {
     expect(parseAgenda(agendaText({ capabilities: { fiados: 1, saleEdits: 1 } })).agenda.capabilities)
-      .toEqual({ fiados: true, saleEdits: true, returnAttribution: false, regret: false, fractionalSales: false, relayAutoLink: false, deliveryDetail: false });
+      .toEqual({ fiados: true, saleEdits: true, returnAttribution: false, regret: false, fractionalSales: false, relayAutoLink: false, deliveryDetail: false, rolePerDay: false });
   });
   it('capabilities roto o de tipo raro NO tumba la agenda: queda todo apagado', () => {
     for (const bad of ['si', 5, [1], null, { fiados: 'x' }]) {
