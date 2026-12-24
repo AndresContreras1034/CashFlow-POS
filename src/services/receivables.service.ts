@@ -171,3 +171,27 @@ export const getReorderReport = (
     supplierId: filter.supplierId ?? null,
     categoryId: filter.categoryId ?? null,
   });
+
+export interface MixTotals {
+  sales: number;
+  tickets: number;
+  cash: number;
+  card: number;
+  transfer: number;
+  credit: number;
+}
+
+export interface PaymentMix {
+  date_from: string;
+  date_to: string;
+  totals: MixTotals;
+  overpaid: number;
+  credit_bps: number | null;
+  credit_change_bps: number | null;
+  collected: number;
+  collection_bps: number | null;
+  months: Array<{ month: string; totals: MixTotals; credit_bps: number | null }>;
+}
+
+export const getPaymentMix = (dateFrom: string, dateTo: string, workerId?: string): Promise<PaymentMix> =>
+  invoke('get_payment_mix', { dateFrom, dateTo, workerId: workerId ?? null });

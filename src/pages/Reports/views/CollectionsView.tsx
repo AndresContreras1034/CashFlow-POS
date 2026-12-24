@@ -23,6 +23,7 @@ import { formatAttributes, formatMoney } from '../../../utils/format';
 import { formatQty } from '../../../utils/quantity';
 import { Waiting, useReport } from './shared';
 import { ReorderReportView } from './ReorderView';
+import { PaymentMixReport } from './PaymentMixView';
 import { sellerInsights, sellersCsv, WEEKDAYS, worstIndex } from '../../../utils/sellerPerformance';
 import type { ReportFilter } from '../../../types/reports';
 
@@ -224,6 +225,7 @@ export default function CollectionsView({ filter }: { filter: ReportFilter }) {
   return (
     <>
       <SellerPerformanceReport filter={filter} />
+      <PaymentMixReport filter={filter} />
       <ReorderReportView />
       <FiadosAging />
       <DormantCapitalReport />
