@@ -550,6 +550,7 @@ pub fn run() {
             get_kardex,
             get_low_stock,
             get_inventory_value,
+            list_inactive_stock,
             get_product_stock_stats,
             // =================================================
             // Importación masiva de inventario
@@ -616,6 +617,7 @@ pub fn run() {
             list_phone_links,
             list_route_stores,
             assign_route_store,
+            assign_route_stores,
             set_field_absence,
             get_workday_board,
             get_worker_sales,
@@ -644,6 +646,8 @@ pub fn run() {
             save_payroll_cycle,
             save_payroll_advance_reserve,
             get_payroll_due_notice,
+            modules::payments_calendar::get_payments_calendar,
+            modules::field_team::silent::list_silent_workers,
             get_payroll_preview,
             close_payroll,
             list_payroll_settlements,
@@ -804,6 +808,8 @@ pub fn run() {
             update_purchase_list,
             set_purchase_list_status,
             receive_purchase_list,
+            receive_purchase_partial,
+            get_purchase_receiving,
             add_purchase_items,
             add_recommended_to_list,
             update_purchase_item,

@@ -16,6 +16,7 @@ import {
   type CuentasTab,
 } from '../../utils/cuentas';
 import { todayInTimeZone } from '../../utils/debts';
+import { PaymentsCalendarPanel } from '../../components/cuentas/PaymentsCalendarPanel';
 import { CuentasSummary, type CuentasTotals } from './CuentasSummary';
 import './Cuentas.css';
 
@@ -40,6 +41,7 @@ export default function Cuentas() {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [reload, setReload] = useState(0);
+  const [showCalendar, setShowCalendar] = useState(false);
   const request = useRef(0);
   const refreshSummary = useCallback(() => setReload(value => value + 1), []);
 
@@ -87,7 +89,11 @@ export default function Cuentas() {
         <p className="cuentas-subtitle">
           «Me deben» es lo que los clientes le deben al negocio; «Debo» es lo que el negocio debe pagar.
         </p>
+        <button type="button" className="cuentas-tab" aria-expanded={showCalendar} onClick={() => setShowCalendar(value => !value)}>
+          {showCalendar ? 'Ocultar calendario de pagos' : 'Calendario de pagos'}
+        </button>
       </header>
+      {showCalendar && <PaymentsCalendarPanel />}
 
       <CuentasSummary
         totals={totals}

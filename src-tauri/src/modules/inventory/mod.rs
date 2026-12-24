@@ -3,6 +3,7 @@ pub mod dto;
 pub mod export;
 pub mod handlers;
 pub mod import;
+pub mod inactive;
 pub mod kardex;
 pub mod label;
 pub mod models;
