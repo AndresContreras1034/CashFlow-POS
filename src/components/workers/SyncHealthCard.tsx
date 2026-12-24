@@ -3,7 +3,8 @@ import { ActionButton } from '../ui/ActionButton';
 import { listDeliveryResultRejections } from '../../services/deliveryResults.service';
 import { getRelayStatus, type RelayStatus } from '../../services/relay.service';
 import { listSaleEdits } from '../../services/saleEdits.service';
-import { listPendingSales, type InventorySnapshot, type PendingSale } from '../../services/workdayImport.service';
+import { getAppliedProgress, listPendingSales, type DeviceProgress, type InventorySnapshot, type PendingSale } from '../../services/workdayImport.service';
+import { appliedLines } from '../../utils/appliedProgress';
 import type { DriveScanOutcome, DriveStatus } from '../../services/driveSync.service';
 import type { WorkdayExport } from '../../types/workforce';
 import type { SyncState } from '../../utils/workdaySync';
@@ -17,9 +18,10 @@ interface Extra {
   pending: PendingSale[];
   results: { workerId: string }[];
   edits: { workerId: string | null }[];
+  applied: DeviceProgress[];
 }
 
-const NO_EXTRA: Extra = { relay: null, pending: [], results: [], edits: [] };
+const NO_EXTRA: Extra = { relay: null, pending: [], results: [], edits: [], applied: [] };
 
 export interface SyncHealthProps {
   drive: DriveStatus | null;
@@ -57,8 +59,8 @@ function RowView({ row, onGoTo }: { row: Row; onGoTo: (section: SyncSection) => 
 }
 
 /** Vista pura (se prueba sin Tauri). */
-export function SyncHealthView({ overview, onGoTo, onRefresh }: {
-  overview: Overview; onGoTo: (section: SyncSection) => void; onRefresh?: () => Promise<string>;
+export function SyncHealthView({ overview, onGoTo, onRefresh, appliedNotes = [] }: {
+  overview: Overview; onGoTo: (section: SyncSection) => void; onRefresh?: () => Promise<string>; appliedNotes?: string[];
 }) {
   const { storage } = overview;
   return (
@@ -84,6 +86,11 @@ export function SyncHealthView({ overview, onGoTo, onRefresh }: {
       )}
       <h3>Inventario</h3>
       <ul className="sync-health__rows"><RowView row={overview.inventory} onGoTo={onGoTo} /></ul>
+      {appliedNotes.length > 0 && (
+        <ul className="sync-health__caps" aria-label="Ventas incluidas en el inventario">
+          {appliedNotes.map(line => <li key={line}>{line}</li>)}
+        </ul>
+      )}
       <h3>Por vendedor</h3>
       {overview.workers.length === 0
         ? <p className="sync-health__note">No hay vendedores registrados.</p>
@@ -107,16 +114,18 @@ export function SyncHealthCard({ drive, inventory, workers, state, workdays, onG
   const [now, setNow] = useState(() => Date.now());
 
   const load = useCallback(async (relayActive: boolean) => {
-    const [relay, pending, results, edits] = await Promise.all([
+    const [relay, pending, results, edits, applied] = await Promise.all([
       relayActive ? getRelayStatus().catch(() => null) : Promise.resolve(null),
       listPendingSales().catch(() => [] as PendingSale[]),
       listDeliveryResultRejections(false).catch(() => []),
       listSaleEdits({ status: 'open', limit: 500 }).catch(() => []),
+      getAppliedProgress().catch(() => [] as DeviceProgress[]),
     ]);
     setExtra({
       relay, pending,
       results: results.map(item => ({ workerId: item.worker_id })),
       edits: edits.map(item => ({ workerId: item.worker_id })),
+      applied,
     });
     setNow(Date.now());
   }, []);
@@ -160,5 +169,7 @@ export function SyncHealthCard({ drive, inventory, workers, state, workdays, onG
     return 'Estado actualizado';
   };
 
-  return <SyncHealthView overview={overview} onGoTo={onGoTo} onRefresh={refresh} />;
+  const appliedNotes = useMemo(() => appliedLines(extra.applied, workers), [extra.applied, workers]);
+
+  return <SyncHealthView overview={overview} onGoTo={onGoTo} onRefresh={refresh} appliedNotes={appliedNotes} />;
 }

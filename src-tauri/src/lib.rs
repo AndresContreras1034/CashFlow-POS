@@ -607,6 +607,7 @@ pub fn run() {
             get_workday_sync_policy,
             set_workday_sync_policy,
             export_inventory_snapshot,
+            get_applied_progress,
             list_field_workers,
             save_field_worker,
             delete_field_worker,

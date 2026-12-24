@@ -184,3 +184,19 @@ export const setWorkdaySyncPolicy = (requireSignature: boolean): Promise<Workday
 export function getInventorySnapshot(): Promise<InventorySnapshot> {
   return invoke('export_inventory_snapshot');
 }
+
+/** ADM-11 fase 2: hasta qué venta de cada celular incluye ya el inventario (sin huecos). */
+export interface DeviceProgress {
+  device_id: string;
+  worker_id: string | null;
+  /** N: ventas 1..N todas aplicadas. */
+  applied_through: number;
+  /** M: la venta más alta que el PC conoce de ese celular. */
+  known_max: number;
+  /** Ventas conocidas por encima de N que aún no están aplicadas. */
+  not_applied: number;
+}
+
+export function getAppliedProgress(): Promise<DeviceProgress[]> {
+  return invoke<DeviceProgress[]>('get_applied_progress');
+}
