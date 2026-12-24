@@ -84,7 +84,7 @@ describe('formulario de variante: casilla «Caja» (interacción real)', () => {
     render(<VariantForm productId={7} onSubmit={vi.fn()} onCancel={() => undefined} />);
     await u.click(screen.getByRole('checkbox', { name: /^Caja/ }));
     expect(screen.queryByText(/hacen casi lo mismo/)).not.toBeInTheDocument();
-    await u.type(screen.getByLabelText(/Trae \(unidades\)/), '12');
+    await u.type(screen.getByLabelText(/¿Cuántas unidades trae\?/), '12');
     expect(screen.getByText(/hacen casi lo mismo/)).toBeInTheDocument();
   });
 
@@ -95,8 +95,8 @@ describe('formulario de variante: casilla «Caja» (interacción real)', () => {
     await fill(u);
     await u.clear(screen.getByPlaceholderText('Ej: 28000'));
     await u.type(screen.getByPlaceholderText('Ej: 28000'), '900');
-    await u.type(screen.getByLabelText(/Trae \(unidades\)/), '1a2');
-    expect(screen.getByLabelText(/Trae \(unidades\)/)).toHaveValue('12');
+    await u.type(screen.getByLabelText(/¿Cuántas unidades trae\?/), '1a2');
+    expect(screen.getByLabelText(/¿Cuántas unidades trae\?/)).toHaveValue('12');
     await u.click(screen.getByRole('button', { name: 'Crear variante' }));
     await waitFor(() => expect(onSubmit).toHaveBeenCalled());
     expect(onSubmit.mock.calls[0][1]).toEqual({ packUnits: 12 });
@@ -117,7 +117,7 @@ describe('formulario de variante: casilla «Caja» (interacción real)', () => {
     expect(screen.getByRole('checkbox', { name: /^Caja/ })).toBeChecked();
     const stock = screen.getByDisplayValue('2,5');
     expect(stock).toBeDisabled();
-    expect(screen.queryByLabelText(/Trae \(unidades\)/)).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/¿Cuántas unidades trae\?/)).not.toBeInTheDocument();
     expect(screen.getByText(/no se puede volver a unidades enteras/)).toBeInTheDocument();
   });
 
