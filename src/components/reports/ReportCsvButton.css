@@ -12,3 +12,13 @@
   color: var(--danger);
   font-size: 0.8125rem;
 }
+
+/* Impresión / PDF: solo el reporte marcado; el resto de la pantalla y los botones no salen. */
+@media print {
+  body.printing-report * { visibility: hidden !important; }
+  body.printing-report .print-report-target,
+  body.printing-report .print-report-target * { visibility: visible !important; }
+  body.printing-report .print-report-target { position: absolute; left: 0; top: 0; width: 100%; }
+  body.printing-report .reports-export,
+  body.printing-report .reports-export * { display: none !important; }
+}
