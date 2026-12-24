@@ -1,4 +1,5 @@
 import { playFeedback, primeFeedback } from '../../utils/actionFeedback';
+import { createPortal } from 'react-dom';
 import React, { useEffect, useState, useCallback, useMemo, useRef } from 'react';
 import { save } from '@tauri-apps/plugin-dialog';
 import type { Sale, SaleDetail, SaleFilterDto, SaleStatus, VoidSaleDto } from '../../types';
@@ -664,7 +665,8 @@ export default function SalesHistory() {
         />
       )}
 
-      {(selected || detailLoading) && (
+      {/* Mientras se edita, el detalle no se dibuja: un solo fondo oscuro y el editor siempre encima. */}
+      {(selected || detailLoading) && !editing && createPortal(
         <div className="sales-history-modal-backdrop" onClick={closeDetail}>
           <div className="sales-history-modal" onClick={(e) => e.stopPropagation()}>
             {detailLoading || !selected ? (
@@ -898,7 +900,7 @@ export default function SalesHistory() {
                   </div>
                 )}
 
-                <table className="sales-history-table">
+                <table className="sales-history-table sales-history-items">
                   <thead>
                     <tr>
                       <th>Variante</th>
@@ -911,7 +913,7 @@ export default function SalesHistory() {
                   <tbody>
                     {selected.items.map((item) => (
                       <tr key={item.id}>
-                        <td>
+                        <td data-label="Variante">
                           {selected.item_names.find((name) => name.item_id === item.id)?.product_name ??
                             `#${item.variant_id}`}
                           {(() => {
@@ -923,10 +925,10 @@ export default function SalesHistory() {
                             return text ? <div className="sales-history-meta">{text}</div> : null;
                           })()}
                         </td>
-                        <td>{item.quantity}</td>
-                        <td>{formatMoney(item.unit_price)}</td>
-                        <td>{formatMoney(item.discount)}</td>
-                        <td>{formatMoney(item.subtotal)}</td>
+                        <td data-label="Cant.">{item.quantity}</td>
+                        <td data-label="Precio unit.">{formatMoney(item.unit_price)}</td>
+                        <td data-label="Desc.">{formatMoney(item.discount)}</td>
+                        <td data-label="Subtotal">{formatMoney(item.subtotal)}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -992,7 +994,10 @@ export default function SalesHistory() {
               </>
             )}
           </div>
-        </div>
+        </div>,
+        // Fuera de .mobile-layout__main: ese contenedor (container-type) vuelve su "bloque contenedor" a todo
+        // `position: fixed` y la ventana quedaba recortada/sin alcanzar sus botones en vertical.
+        document.body,
       )}
     </div>
   );
