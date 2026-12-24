@@ -1,11 +1,5 @@
-import { lazy, Suspense, useEffect, useState } from 'react';
-import type {
-  DashboardKpis,
-  HeatmapCell,
-  PaymentMethodStat,
-  ReportFilter,
-  TimeSeriesPoint,
-} from '../../types/reports';
+import { lazy, memo, Suspense, useEffect, useMemo, useState } from 'react';
+import type { ReportFilter } from '../../types/reports';
 import type { AiSettings, CommercialContext } from '../../types/insights';
 import { useSettings } from '../../context/AppContext';
 import {
@@ -30,19 +24,32 @@ import { ReportCsvButton } from './ReportCsvButton';
 import { buildSummaryCsv } from '../../utils/reportExport';
 import { AiAdviceCard } from './AiAdviceCard';
 import { Skeleton } from '../ui/Skeleton';
+import { reportKey } from '../../services/reportCache';
+import { useReportQuery, type ReportQuery } from '../../hooks/useReportQuery';
+import { ReportLoading } from './ReportLoading';
 
 const SalesChart = lazy(() =>
   import('./SalesChart').then(module => ({
-    default: module.SalesChart,
+    default: memo(module.SalesChart),
   })),
 );
+const PaymentMethodChartMemo = memo(PaymentMethodChart);
+const SalesHeatmapMemo = memo(SalesHeatmap);
 
-interface ReportData {
-  dashboard: DashboardKpis;
-  series: TimeSeriesPoint[];
-  previousSeries: TimeSeriesPoint[];
-  paymentMethods: PaymentMethodStat[];
-  heatmap: HeatmapCell[];
+const TZ_ERROR = 'La zona horaria configurada no es válida. Corrígela en Ajustes';
+
+/** Cuerpo de una tarjeta: «Cargando…» (con tiempo si tarda), error con reintento, o el contenido. */
+function CardBody<T>({ query, children }: { query: ReportQuery<T>; children: (data: T) => React.ReactNode }) {
+  if (query.error) {
+    return (
+      <div className="reports-error" role="alert">
+        <span>{query.error}</span>
+        <button type="button" onClick={query.reload}>Reintentar</button>
+      </div>
+    );
+  }
+  if (query.data === null) return <ReportLoading />;
+  return <>{children(query.data)}</>;
 }
 
 interface DashboardTabProps {
@@ -104,10 +111,6 @@ function rangeFilter(range: { date_from: string; date_to: string }, filter: Repo
 export function DashboardTab({ filter }: DashboardTabProps) {
   const { settings } = useSettings();
   const today = todayInTimezone(settings.timezone);
-  const [data, setData] = useState<ReportData | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [retry, setRetry] = useState(0);
   const [commercialContext, setCommercialContext] = useState<CommercialContext | null>(null);
   const [aiSettings, setAiSettings] = useState<AiSettings | null>(null);
   const [aiSettingsLoading, setAiSettingsLoading] = useState(true);
@@ -145,59 +148,63 @@ export function DashboardTab({ filter }: DashboardTabProps) {
     };
   }, []);
 
-  useEffect(() => {
-    let active = true;
-    setLoading(true);
-    setError(null);
-    if (!today) {
-      setError('La zona horaria configurada no es válida. Corrígela en Ajustes');
-      setLoading(false);
-      return () => {
-        active = false;
-      };
-    }
+  const previousFilter = useMemo(() => {
+    if (!filter.compare_previous) return null;
+    const previousRange = getComparisonReportRange({
+      date_from: filter.date_from,
+      date_to: filter.date_to,
+    }, filter.compare_year_over_year ?? false);
+    return previousRange ? rangeFilter(previousRange, filter) : null;
+  }, [filter]);
 
-    const previousRange = filter.compare_previous
-      ? getComparisonReportRange({
-          date_from: filter.date_from,
-          date_to: filter.date_to,
-        }, filter.compare_year_over_year ?? false)
-      : null;
-    const previousFilter = previousRange ? rangeFilter(previousRange, filter) : null;
-
-    Promise.all([
-      getDashboardKpis(filter),
-      getSalesSeries(filter),
-      getSalesByPaymentMethod(filter),
-      getSalesHeatmap(filter),
-      previousFilter ? getSalesSeries(previousFilter) : Promise.resolve([]),
-    ])
-      .then(([dashboard, series, paymentMethods, heatmap, previousSeries]) => {
-        if (!active) return;
-        setData({ dashboard, series, paymentMethods, heatmap, previousSeries });
-      })
-      .catch(cause => {
-        if (!active) return;
-        setData(null);
-        setError(String(cause));
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
-
-    return () => {
-      active = false;
-    };
-  }, [
-    filter.date_from,
-    filter.date_to,
-    filter.granularity,
-    filter.compare_previous,
-    filter.compare_year_over_year,
-    settings.timezone,
-    today,
-    retry,
-  ]);
+  // Cada tarjeta pide solo lo suyo, en paralelo, y se pinta apenas llega. Solo los KPIs
+  // dependen de las casillas de comparación; el resto depende únicamente del rango.
+  const enabled = today !== null;
+  const rangeKey = `${filter.date_from}|${filter.date_to}`;
+  const kpisQuery = useReportQuery(
+    enabled ? reportKey('dash-kpis', {
+      from: filter.date_from,
+      to: filter.date_to,
+      prev: filter.compare_previous ?? false,
+      yoy: filter.compare_year_over_year ?? false,
+    }) : null,
+    () => getDashboardKpis(filter),
+    { keepPrevious: true },
+  );
+  const seriesQuery = useReportQuery(
+    enabled ? reportKey('dash-series', { range: rangeKey }) : null,
+    () => getSalesSeries(filter),
+    { keepPrevious: true },
+  );
+  const previousSeriesQuery = useReportQuery(
+    enabled && previousFilter
+      ? reportKey('dash-series', { range: `${previousFilter.date_from}|${previousFilter.date_to}` })
+      : null,
+    () => (previousFilter ? getSalesSeries(previousFilter) : Promise.resolve([])),
+    { keepPrevious: true },
+  );
+  const paymentsQuery = useReportQuery(
+    enabled ? reportKey('dash-payments', { range: rangeKey }) : null,
+    () => getSalesByPaymentMethod(filter),
+    { keepPrevious: true },
+  );
+  const heatmapQuery = useReportQuery(
+    enabled ? reportKey('dash-heatmap', { range: rangeKey }) : null,
+    () => getSalesHeatmap(filter),
+    { keepPrevious: true },
+  );
+  const data = kpisQuery.data ? { dashboard: kpisQuery.data } : null;
+  const loading = kpisQuery.loading;
+  const error = enabled ? kpisQuery.error : TZ_ERROR;
+  const retry = kpisQuery.reload;
+  const chartQuery: ReportQuery<{ series: NonNullable<typeof seriesQuery.data>; previous: NonNullable<typeof seriesQuery.data> }> = {
+    data: seriesQuery.data && (!previousFilter || previousSeriesQuery.data)
+      ? { series: seriesQuery.data, previous: previousFilter ? previousSeriesQuery.data ?? [] : [] }
+      : null,
+    loading: seriesQuery.loading || previousSeriesQuery.loading,
+    error: seriesQuery.error ?? previousSeriesQuery.error,
+    reload: () => { seriesQuery.reload(); if (previousFilter) previousSeriesQuery.reload(); },
+  };
 
   const current = data?.dashboard.current;
   const previous = data?.dashboard.previous;
@@ -275,29 +282,28 @@ export function DashboardTab({ filter }: DashboardTabProps) {
       {error && (
         <div className="reports-error" role="alert">
           <span>{error}</span>
-          <button type="button" onClick={() => setRetry(value => value + 1)}>
+          <button type="button" onClick={retry}>
             Reintentar
           </button>
         </div>
       )}
 
-      {loading && !data && (
-        <div className="reports-skeleton" role="status" aria-label="Cargando reportes">
-          <i /><i /><i /><i /><i /><i />
-          <i className="reports-skeleton-wide" />
-        </div>
-      )}
-
-      {data && current && (
+      {enabled && (
         <div
           className={loading ? 'reports-content reports-content--refreshing' : 'reports-content'}
           aria-busy={loading}
         >
-          {filter.compare_previous && !data.dashboard.previous && (
+          {!current && !kpisQuery.error && (
+            <div className="reports-skeleton" role="status" aria-label="Cargando reportes">
+              <i /><i /><i /><i /><i /><i />
+            </div>
+          )}
+          {data && filter.compare_previous && !data.dashboard.previous && (
             <p className="reports-warning" role="status">
               No se pudo calcular la comparación porque su rango queda fuera del límite de 732 días.
             </p>
           )}
+          {current && (
           <section className="reports-kpis" aria-label="Indicadores de ventas">
             {metricValues.map(metric => {
               const tone = deltaTone(metric.amount);
@@ -313,8 +319,9 @@ export function DashboardTab({ filter }: DashboardTabProps) {
               );
             })}
           </section>
+          )}
 
-          {(current.items_without_cost > 0 || current.uncosted_tickets > 0) && (
+          {current && (current.items_without_cost > 0 || current.uncosted_tickets > 0) && (
             <aside className="reports-warning" role="status">
               <strong>
                 {current.uncosted_tickets} tickets sin costo no entran en la utilidad
@@ -323,7 +330,7 @@ export function DashboardTab({ filter }: DashboardTabProps) {
             </aside>
           )}
 
-          {current.tickets === 0 && current.courtesy_count === 0 && (
+          {current && current.tickets === 0 && current.courtesy_count === 0 && (
             <div className="reports-empty-state">No hay ventas en el período seleccionado.</div>
           )}
 
@@ -337,16 +344,20 @@ export function DashboardTab({ filter }: DashboardTabProps) {
                 </p>
               </div>
             </div>
-            <Suspense fallback={<Skeleton label="Cargando gráfica" variant="blocks" rows={1} />}>
-              <SalesChart
-                data={data.series}
-                previousData={data.previousSeries}
-                comparePrevious={filter.compare_previous ?? false}
-                monthly={rangeDays > 92}
-                currency={settings.currency}
-                decimals={settings.currency_decimals}
-              />
-            </Suspense>
+            <CardBody query={chartQuery}>
+              {({ series, previous: previousSeries }) => (
+                <Suspense fallback={<Skeleton label="Cargando gráfica" variant="blocks" rows={1} />}>
+                  <SalesChart
+                    data={series}
+                    previousData={previousSeries}
+                    comparePrevious={filter.compare_previous ?? false}
+                    monthly={rangeDays > 92}
+                    currency={settings.currency}
+                    decimals={settings.currency_decimals}
+                  />
+                </Suspense>
+              )}
+            </CardBody>
           </section>
 
           <div className="reports-chart-grid">
@@ -357,11 +368,15 @@ export function DashboardTab({ filter }: DashboardTabProps) {
                   <p>Participación sobre el total vendido</p>
                 </div>
               </div>
-              <PaymentMethodChart
-                data={data.paymentMethods}
-                currency={settings.currency}
-                decimals={settings.currency_decimals}
-              />
+              <CardBody query={paymentsQuery}>
+                {paymentMethods => (
+                  <PaymentMethodChartMemo
+                    data={paymentMethods}
+                    currency={settings.currency}
+                    decimals={settings.currency_decimals}
+                  />
+                )}
+              </CardBody>
             </section>
             <section className="reports-panel">
               <div className="reports-panel-heading">
@@ -370,14 +385,19 @@ export function DashboardTab({ filter }: DashboardTabProps) {
                   <p>De lunes a domingo, hora local del negocio</p>
                 </div>
               </div>
-              <SalesHeatmap
-                cells={data.heatmap}
-                currency={settings.currency}
-                decimals={settings.currency_decimals}
-              />
+              <CardBody query={heatmapQuery}>
+                {cells => (
+                  <SalesHeatmapMemo
+                    cells={cells}
+                    currency={settings.currency}
+                    decimals={settings.currency_decimals}
+                  />
+                )}
+              </CardBody>
             </section>
           </div>
 
+          {current && (
           <section className="reports-summary" aria-label="Cortesías y estados">
             <div>
               <span>Costo de ventas</span>
@@ -404,6 +424,7 @@ export function DashboardTab({ filter }: DashboardTabProps) {
               <strong>{current.refunded_count}</strong>
             </div>
           </section>
+          )}
 
           <AiAdviceCard
             ctx={commercialContext}

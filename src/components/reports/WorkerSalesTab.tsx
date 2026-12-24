@@ -1,5 +1,7 @@
-import { useEffect, useMemo, useState } from 'react';
-import { getWorkerSales, type WorkerSalesRow } from '../../services/fieldTeam.service';
+import { useMemo, useState } from 'react';
+import { getWorkerSales } from '../../services/fieldTeam.service';
+import { useReportQuery } from '../../hooks/useReportQuery';
+import { ReportLoading } from './ReportLoading';
 import { errorMessage } from '../../utils/audit';
 import { formatMoney } from '../../utils/format';
 import { WorkerPerformanceChart } from './WorkerPerformanceChart';
@@ -9,17 +11,10 @@ const monthLabel = (month: string) => new Intl.DateTimeFormat('es-CO', { month: 
 
 /** Ventas recibidas de cada vendedor de ruta, por mes. */
 export function WorkerSalesTab() {
-  const [rows, setRows] = useState<WorkerSalesRow[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
-
-  useEffect(() => {
-    let active = true;
-    getWorkerSales(12)
-      .then(result => { if (active) setRows(result); })
-      .catch(cause => { if (active) setError(errorMessage(cause)); });
-    return () => { active = false; };
-  }, []);
+  const query = useReportQuery('worker-sales|12', () => getWorkerSales(12), { errorText: errorMessage });
+  const rows = query.data;
+  const error = query.error;
 
   const months = useMemo(() => [...new Set((rows ?? []).map(row => row.month))].sort(), [rows]);
   const trend = useMemo(() => months.map(month => ({
@@ -29,7 +24,7 @@ export function WorkerSalesTab() {
   })), [months, rows]);
 
   if (error) return <p className="reports-empty" role="alert">No se pudieron cargar las ventas por vendedor: {error}</p>;
-  if (rows === null) return <p className="reports-empty">Cargando ventas por vendedor…</p>;
+  if (rows === null) return <ReportLoading label="Cargando ventas por vendedor…" />;
   if (rows.length === 0) return <p className="reports-empty">Todavía no hay jornadas recibidas.</p>;
 
   const month = selected && months.includes(selected) ? selected : months[months.length - 1];
