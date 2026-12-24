@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { CustomerDetail } from '../../components/customers/CustomerDetail';
+import { CustomerDuplicatesDialog } from '../../components/customers/CustomerDuplicatesDialog';
 import { CustomerForm } from '../../components/customers/CustomerForm';
 import { UnifyMunicipalities } from '../../components/customers/UnifyMunicipalities';
 import { CustomersMap } from '../../components/customers/CustomersMap';
@@ -22,6 +23,7 @@ type Dialog =
   | { kind: 'none' }
   | { kind: 'create' }
   | { kind: 'unify' }
+  | { kind: 'duplicates' }
   | { kind: 'detail'; id: number }
   | { kind: 'edit'; customer: CustomerOverview };
 
@@ -104,6 +106,9 @@ export default function Customers() {
           <p className="customers-subtitle">Directorio y compras por cliente</p>
         </div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <button type="button" className="customers-btn" onClick={() => setDialog({ kind: 'duplicates' })}>
+            Revisar duplicados
+          </button>
           <button type="button" className="customers-btn" onClick={() => setDialog({ kind: 'unify' })}>
             Unificar municipios
           </button>
@@ -320,6 +325,13 @@ export default function Customers() {
             }}
           />
         </Modal>
+      )}
+
+      {dialog.kind === 'duplicates' && (
+        <CustomerDuplicatesDialog
+          onClose={closeDialog}
+          onMerged={message => { refresh(); notify(message); }}
+        />
       )}
 
       {dialog.kind === 'unify' && (
