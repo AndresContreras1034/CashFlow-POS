@@ -150,4 +150,36 @@ async fn history_marks_edited_returned_and_regretted_sales_and_filters_by_them(p
     assert_eq!(by_edit.total_amount, PRICE * 4);
     assert_eq!(service::list_sales(&pool, filter(Some(""))).await.unwrap().total, 4);
     assert!(service::list_sales(&pool, filter(Some("otra"))).await.is_err());
+
+    // Igualdad antes/después (auditoría de escala): el filtro reescrito devuelve EXACTAMENTE las mismas ventas
+    // que la consulta original con `CASE`, también con una devolución de dinero confirmada.
+    sqlx::query(
+        "INSERT INTO sale_returns (idempotency_key, sale_id, return_date, reason_code, total_value, total_tax, total_units, created_by)
+         VALUES (gen_random_uuid(), $1, CURRENT_DATE, 'damaged', 500, 0, 1, 't')",
+    )
+    .bind(plain)
+    .execute(&pool)
+    .await
+    .unwrap();
+    for mark in ["edited", "returns", "regret"] {
+        let reference: Vec<i32> = sqlx::query_scalar(
+            "SELECT id FROM sales WHERE CASE $1::TEXT
+               WHEN 'edited' THEN EXISTS (SELECT 1 FROM imported_workday_sales i WHERE i.sale_id = sales.id AND i.revision > 0)
+               WHEN 'returns' THEN
+                    EXISTS (SELECT 1 FROM seller_return_reports r WHERE r.sale_id = sales.id AND r.sale_link = 'linked' AND r.kind = 'return')
+                    OR EXISTS (SELECT 1 FROM sale_returns sr WHERE sr.sale_id = sales.id AND sr.status = 'confirmed')
+               WHEN 'regret' THEN EXISTS (SELECT 1 FROM seller_return_reports r WHERE r.sale_id = sales.id AND r.sale_link = 'linked' AND r.kind = 'regret')
+               ELSE TRUE END
+             ORDER BY id",
+        )
+        .bind(mark)
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+        let now = service::list_sales(&pool, filter(Some(mark))).await.unwrap();
+        assert_eq!(only(&now), reference, "filtro «{mark}»");
+        assert_eq!(now.total, reference.len() as i64, "total del filtro «{mark}»");
+    }
+    let by_return = service::list_sales(&pool, filter(Some("returns"))).await.unwrap();
+    assert_eq!(only(&by_return), { let mut v = vec![returned, plain]; v.sort(); v }, "informe vinculado + devolución de dinero");
 }
