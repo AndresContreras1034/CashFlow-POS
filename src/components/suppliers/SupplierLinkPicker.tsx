@@ -20,7 +20,7 @@ import {
   emptySelection,
   removeAll,
   removeOne,
-  searchBlockedReason,
+  requestBlockedReason,
   toggleSelection,
   variantLabel,
   type Selection,
@@ -70,11 +70,10 @@ export const SupplierLinkPicker: React.FC<SupplierLinkPickerProps> = ({
   const requestRef = useRef(0);
   const submittingRef = useRef(false);
 
-  const blockedReason = searchBlockedReason({
-    search: searchInput,
-    category_id: categoryId,
-    only_unassigned: onlyUnassigned,
-  });
+  const blockedReason = requestBlockedReason(
+    { search: searchInput, category_id: categoryId, only_unassigned: onlyUnassigned },
+    { search, category_id: categoryId, only_unassigned: onlyUnassigned },
+  );
   const filter = useMemo<LinkableFilterDto>(
     () => ({
       search: search || undefined,

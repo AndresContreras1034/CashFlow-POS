@@ -7,3 +7,4 @@ pub mod range;
 pub mod repository;
 pub mod router;
 pub mod service;
+pub mod summary;

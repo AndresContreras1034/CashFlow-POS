@@ -461,6 +461,7 @@ pub fn run() {
             }
             modules::drive_sync::service::spawn(handle.clone(), scheduler_pool.clone());
             modules::drive_sync::publish::spawn(scheduler_pool.clone());
+            modules::reports::summary::spawn_warm_up(scheduler_pool.clone());
             modules::backup::scheduler::spawn(handle.clone(), scheduler_pool);
 
             tauri::async_runtime::spawn(async move {
