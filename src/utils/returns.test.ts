@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { SaleReturn } from '../types/returns';
-import { deliveryLabel, parseQuantity, reasonNeedsNote, returnsToCsv } from './returns';
+import { deliveryLabel, parseQuantity, reasonNeedsNote, registeredOnNote, returnsToCsv } from './returns';
 
 const row = (patch: Partial<SaleReturn> = {}): SaleReturn => ({
   id: 7, sale_id: 12, customer_id: null, customer_name: 'Tienda "La 20"; centro',
@@ -49,6 +49,23 @@ describe('returnsToCsv', () => {
     expect(line).toContain("'=cmd");
     expect(line).toContain(';1235');
     expect(line).not.toContain(';197');
+  });
+});
+
+describe('registeredOnNote', () => {
+  it('no avisa si se registró el mismo día de la fecha de la devolución', () => {
+    expect(registeredOnNote('2026-12-20', '2026-12-20T15:00:00Z', 'America/Bogota')).toBe('');
+  });
+  it('avisa con la fecha de registro cuando es otro día', () => {
+    expect(registeredOnNote('2026-11-12', '2026-12-24T15:00:00Z', 'America/Bogota')).toBe('registrada el 2026-12-24');
+  });
+  it('usa la zona del negocio: las 02:00 UTC del 21 son el 20 en Bogotá', () => {
+    expect(registeredOnNote('2026-12-20', '2026-12-21T02:00:00Z', 'America/Bogota')).toBe('');
+    expect(registeredOnNote('2026-12-20', '2026-12-21T02:00:00Z', 'UTC')).toBe('registrada el 2026-12-21');
+  });
+  it('con datos inválidos no inventa un aviso', () => {
+    expect(registeredOnNote('2026-12-20', 'ayer', 'America/Bogota')).toBe('');
+    expect(registeredOnNote('2026-12-20', '2026-12-21T02:00:00Z', 'No/Existe')).toBe('');
   });
 });
 
