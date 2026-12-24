@@ -15,6 +15,8 @@ import type { Category, Stocktake, StocktakeCountLineDto, StocktakeReviewDto } f
 import { errorMessage } from '../../utils/audit';
 import { askConfirm } from '../../utils/confirm';
 import { actorField } from '../../utils/preferences';
+import { useAction, type ActionResult } from '../../hooks/useAction';
+import { ActionSpinner, ActionStatus } from '../ui/ActionButton';
 import { countedText, differenceText, lineLabel, parseCount, progressText } from '../../utils/stocktake';
 
 const PENDING_PAGE = 8;
@@ -30,7 +32,9 @@ export const StocktakePanel: React.FC<{ onApplied?: () => void }> = ({ onApplied
   const [amount, setAmount] = useState('');
   const [message, setMessage] = useState<string | null>(null);
   const [review, setReview] = useState<StocktakeReviewDto | null>(null);
-  const [busy, setBusy] = useState(false);
+  const act = useAction({ minPendingMs: 150 });
+  const busy = act.pending;
+  const [working, setWorking] = useState('');
   const codeRef = useRef<HTMLInputElement>(null);
 
   const fail = (cause: unknown) => setMessage(errorMessage(cause));
@@ -57,26 +61,23 @@ export const StocktakePanel: React.FC<{ onApplied?: () => void }> = ({ onApplied
     setMessage(null);
   };
 
-  const run = async (action: () => Promise<void>) => {
-    if (busy) return;
-    setBusy(true);
-    try {
-      await action();
-    } catch (cause) {
-      fail(cause);
-    } finally {
-      setBusy(false);
-    }
+  /** Un solo hilo de acciones: el runner ignora un segundo clic mientras hay una en curso; el error se ve junto a los botones. */
+  const run = (name: string, action: () => Promise<ActionResult>, errorPrefix?: string) => {
+    setWorking(name);
+    return act.run(action, { errorPrefix });
   };
+  const label = (name: string, text: string, pendingText: string) =>
+    busy && working === name ? <><ActionSpinner /> <span>{pendingText}</span></> : text;
 
-  const start = () => run(async () => {
+  const start = () => run('start', async () => {
     await startStocktake({ category_id: categoryId ? Number(categoryId) : null, ...actorField('created_by') });
     setReview(null);
     await refresh();
-  });
+    return 'Conteo empezado';
+  }, 'No se pudo empezar el conteo');
 
-  const scan = () => run(async () => {
-    if (!current || code.trim() === '') return;
+  const scan = () => run('scan', async () => {
+    if (!current || code.trim() === '') return 'Escribe o escanea un código';
     const found = await findStocktakeLineByCode(current.id, code.trim());
     setCode('');
     if (found.length === 0) {
@@ -89,59 +90,66 @@ export const StocktakePanel: React.FC<{ onApplied?: () => void }> = ({ onApplied
       pick(null);
       setMessage(`${found.length} productos con ese código: elige uno de la lista`);
     }
-  });
+    return 'Búsqueda lista';
+  }, 'No se pudo buscar el código');
 
-  const next = () => run(async () => {
+  const next = () => run('next', async () => {
     if (!current) return;
     const page = await listStocktakeLines(current.id, { only_pending: true, page: 1, page_size: 1 });
     pick(page.data[0] ?? null);
     if (page.data.length === 0) setMessage('No queda nada por contar. Puedes revisar el conteo.');
-  });
+    return page.data.length === 0 ? 'Nada por contar' : 'Siguiente listo';
+  }, 'No se pudo buscar el siguiente');
 
-  const save = () => run(async () => {
+  const save = () => run('save', async () => {
     if (!current || !active) return;
     const parsed = parseCount(amount, active.fractional === true);
     if (!parsed.ok) {
-      setMessage(parsed.message);
-      return;
+      throw new Error(parsed.message);
     }
     await setStocktakeCount(current.id, active.variant_id, parsed.milli);
     pick(null);
     await refresh();
     codeRef.current?.focus();
-  });
+    return 'Conteo guardado';
+  }, 'No se pudo guardar el conteo');
 
-  const plusOne = () => run(async () => {
+  const plusOne = () => run('plusOne', async () => {
     if (!current || !active) return;
     const total = await incrementStocktakeCount(current.id, active.variant_id);
     setAmount(String(total));
     await refresh();
-  });
+    return `Contado: ${total}`;
+  }, 'No se pudo sumar 1');
 
-  const openReview = () => run(async () => {
+  const openReview = () => run('openReview', async () => {
     if (current) setReview(await getStocktakeReview(current.id));
-  });
+    return 'Revisión lista';
+  }, 'No se pudo abrir la revisión');
 
-  const apply = () => run(async () => {
+  const apply = () => run('apply', async () => {
     if (!current || !review) return;
     const uncounted = review.summary.uncounted;
     const question = `Se ajustará el inventario según lo contado${uncounted > 0 ? ` (${uncounted} productos sin contar quedan igual)` : ''}. ¿Aplicar?`;
-    if (!(await askConfirm(question))) return;
+    if (!(await askConfirm(question))) return { message: 'Aplicación cancelada', silent: true };
     const result = await applyStocktake(current.id, actorField('created_by').created_by);
-    setMessage(`Listo: ${result.adjusted} ajustados, ${result.unchanged} sin cambio`);
     setReview(null);
     pick(null);
     await refresh();
     onApplied?.();
-  });
+    // (Antes se guardaba con setMessage, pero pick(null) lo borraba al instante: ahora sale junto al botón.)
+    return `Listo: ${result.adjusted} ajustados, ${result.unchanged} sin cambio`;
+  }, 'No se aplicó el conteo');
 
-  const cancel = () => run(async () => {
-    if (!current || !(await askConfirm('¿Cancelar el conteo? Se pierde lo contado y el inventario no cambia.'))) return;
+  const cancel = () => run('cancel', async () => {
+    if (!current) return;
+    if (!(await askConfirm('¿Cancelar el conteo? Se pierde lo contado y el inventario no cambia.'))) return { message: 'El conteo sigue abierto', silent: true };
     await cancelStocktake(current.id);
     setReview(null);
     pick(null);
     await refresh();
-  });
+    return 'Conteo cancelado';
+  }, 'No se pudo cancelar el conteo');
 
   if (current === undefined) return <p role="status">Cargando conteo…</p>;
 
@@ -156,7 +164,8 @@ export const StocktakePanel: React.FC<{ onApplied?: () => void }> = ({ onApplied
             {categories.map(category => <option key={category.id} value={category.id}>{category.name}</option>)}
           </select>
         </label>
-        <button type="button" className="btn btn-primary" disabled={busy} onClick={() => void start()}>Empezar conteo</button>
+        <button type="button" className="btn btn-primary" disabled={busy} onClick={() => void start()} aria-busy={busy && working === 'start'}>{label('start', 'Empezar conteo', 'Empezando…')}</button>
+        <ActionStatus state={act.state} message={act.message} banner />
         {message && <p role="status">{message}</p>}
       </section>
     );
@@ -186,7 +195,7 @@ export const StocktakePanel: React.FC<{ onApplied?: () => void }> = ({ onApplied
               ))}
             </tbody>
           </table>
-          <button type="button" className="btn btn-primary" disabled={busy} onClick={() => void apply()}>Aplicar ajustes</button>
+          <button type="button" className="btn btn-primary" disabled={busy} onClick={() => void apply()}>{label('apply', 'Aplicar ajustes', 'Aplicando…')}</button>
           <button type="button" className="btn" disabled={busy} onClick={() => setReview(null)}>Seguir contando</button>
         </div>
       ) : (
@@ -196,8 +205,8 @@ export const StocktakePanel: React.FC<{ onApplied?: () => void }> = ({ onApplied
               {'Escanea o escribe el código '}
               <input ref={codeRef} value={code} onChange={event => setCode(event.target.value)} autoFocus />
             </label>
-            <button type="submit" className="btn" disabled={busy}>Buscar</button>
-            <button type="button" className="btn" disabled={busy} onClick={() => void next()}>Siguiente sin contar</button>
+            <button type="submit" className="btn" disabled={busy}>{label('scan', 'Buscar', 'Buscando…')}</button>
+            <button type="button" className="btn" disabled={busy} onClick={() => void next()}>{label('next', 'Siguiente sin contar', 'Buscando…')}</button>
           </form>
 
           {active && (
@@ -211,8 +220,8 @@ export const StocktakePanel: React.FC<{ onApplied?: () => void }> = ({ onApplied
                   onChange={event => setAmount(event.target.value)}
                 />
               </label>
-              <button type="button" className="btn btn-primary" disabled={busy} onClick={() => void save()}>Guardar</button>
-              <button type="button" className="btn" disabled={busy || active.fractional === true} onClick={() => void plusOne()}>Sumar 1</button>
+              <button type="button" className="btn btn-primary" disabled={busy} onClick={() => void save()}>{label('save', 'Guardar', 'Guardando…')}</button>
+              <button type="button" className="btn" disabled={busy || active.fractional === true} onClick={() => void plusOne()}>{label('plusOne', 'Sumar 1', 'Sumando…')}</button>
               <button type="button" className="btn" disabled={busy} onClick={() => pick(null)}>Dejar</button>
             </div>
           )}
@@ -231,11 +240,12 @@ export const StocktakePanel: React.FC<{ onApplied?: () => void }> = ({ onApplied
           )}
 
           <button type="button" className="btn btn-primary" disabled={busy || current.counted_lines === 0} onClick={() => void openReview()}>
-            Revisar diferencias
+            {label('openReview', 'Revisar diferencias', 'Revisando…')}
           </button>
-          <button type="button" className="btn" disabled={busy} onClick={() => void cancel()}>Cancelar conteo</button>
+          <button type="button" className="btn" disabled={busy} onClick={() => void cancel()}>{label('cancel', 'Cancelar conteo', 'Cancelando…')}</button>
         </>
       )}
+      <ActionStatus state={act.state} message={act.message} banner />
       {message && <p role="status">{message}</p>}
     </section>
   );

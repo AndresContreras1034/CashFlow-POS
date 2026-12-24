@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { useAction } from '../../hooks/useAction';
+import { ActionSpinner, ActionStatus } from '../ui/ActionButton';
 import type { AiSettings, CommercialContext, StoredAdvice } from '../../types/insights';
 import {
   generateAiAdvice,
@@ -33,6 +35,7 @@ export function AiAdviceCard({
   const [generating, setGenerating] = useState(false);
   const [generationError, setGenerationError] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<'useful' | 'not_applicable' | null>(null);
+  const feedbackAction = useAction({ successHideMs: 3600000 });
   const initialGenerationStarted = useRef(false);
 
   useEffect(() => {
@@ -110,14 +113,13 @@ export function AiAdviceCard({
     storedAdvice,
   ]);
 
-  const submitFeedback = async (value: 'useful' | 'not_applicable') => {
-    if (!storedAdvice) return;
-    try {
+  const submitFeedback = (value: 'useful' | 'not_applicable') => {
+    if (!storedAdvice) return Promise.resolve(false);
+    return feedbackAction.run(async () => {
       await setAiFeedback(storedAdvice.id, value);
       setFeedback(value);
-    } catch {
-      setGenerationError('No se pudo guardar la valoración.');
-    }
+      return 'Gracias por valorar el consejo.';
+    }, { errorPrefix: 'No se pudo guardar la valoración' });
   };
 
   const breakEvenFor = (alias: string, kind: string) =>
@@ -201,13 +203,13 @@ export function AiAdviceCard({
       )}
       {storedAdvice && storedAdvice.content.advice.length > 0 && (
         <div className="ai-advice-feedback">
-          <button type="button" className="btn btn-ghost" disabled={feedback !== null} onClick={() => void submitFeedback('useful')}>
-            Útil
+          <button type="button" className="btn btn-ghost" disabled={feedback !== null || feedbackAction.pending} aria-busy={feedbackAction.pending} onClick={() => void submitFeedback('useful')}>
+            {feedbackAction.pending && <ActionSpinner />} Útil
           </button>
-          <button type="button" className="btn btn-ghost" disabled={feedback !== null} onClick={() => void submitFeedback('not_applicable')}>
+          <button type="button" className="btn btn-ghost" disabled={feedback !== null || feedbackAction.pending} aria-busy={feedbackAction.pending} onClick={() => void submitFeedback('not_applicable')}>
             No aplica
           </button>
-          {feedback && <span className="ai-advice-muted">Gracias por valorar el consejo.</span>}
+          <ActionStatus state={feedbackAction.state} message={feedbackAction.message} />
         </div>
       )}
     </section>

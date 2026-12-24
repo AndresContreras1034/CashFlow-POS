@@ -1,5 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Modal } from '../ui/Modal';
+import { ActionSpinner, ActionStatus } from '../ui/ActionButton';
+import { useAction } from '../../hooks/useAction';
 import { createCategory, listProducts, updateCategory } from '../../services/inventory.service';
 import type { Category } from '../../types';
 import './CategoryManager.css';
@@ -13,14 +15,12 @@ interface Props {
   onShow: (categoryId: number) => void;
 }
 
-const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
-
 export function CategoryManager({ categories, onClose, onChanged, onShow }: Props) {
   const [name, setName] = useState('');
   const [editing, setEditing] = useState<{ id: number; name: string } | null>(null);
   const [counts, setCounts] = useState<Record<number, number>>({});
-  const [saving, setSaving] = useState(false);
-  const [feedback, setFeedback] = useState<{ text: string; error: boolean } | null>(null);
+  const act = useAction();
+  const saving = act.pending;
 
   useEffect(() => {
     let cancelled = false;
@@ -33,21 +33,13 @@ export function CategoryManager({ categories, onClose, onChanged, onShow }: Prop
     return () => { cancelled = true; };
   }, [categories]);
 
-  const run = async (action: () => Promise<unknown>, success: string) => {
-    setSaving(true);
-    setFeedback(null);
-    try {
+  /** Un solo guardado a la vez (el runner ignora el doble clic); el resultado o el error se ven junto al botón. */
+  const run = (action: () => Promise<unknown>, success: string): Promise<boolean> =>
+    act.run(async () => {
       await action();
       await onChanged();
-      setFeedback({ text: success, error: false });
-      return true;
-    } catch (error) {
-      setFeedback({ text: messageOf(error), error: true });
-      return false;
-    } finally {
-      setSaving(false);
-    }
-  };
+      return success;
+    });
 
   const create = async (event: FormEvent) => {
     event.preventDefault();
@@ -74,13 +66,9 @@ export function CategoryManager({ categories, onClose, onChanged, onShow }: Prop
           placeholder="Nueva categoría, por ejemplo: Helados"
           aria-label="Nombre de la nueva categoría"
         />
-        <button type="submit" className="btn btn-primary" disabled={saving || !name.trim()}>Crear</button>
+        <button type="submit" className="btn btn-primary" disabled={saving || !name.trim()}>{saving ? <><ActionSpinner /> Guardando…</> : 'Crear'}</button>
       </form>
-      {feedback && (
-        <p className={feedback.error ? 'catm-feedback catm-feedback--error' : 'catm-feedback'} role="status">
-          {feedback.text}
-        </p>
-      )}
+      <ActionStatus state={act.state} message={act.message} banner />
       <ul className="catm-list">
         {categories.map(category => (
           <li key={category.id}>
@@ -93,7 +81,7 @@ export function CategoryManager({ categories, onClose, onChanged, onShow }: Prop
                   onChange={event => setEditing({ id: category.id, name: event.target.value })}
                   aria-label={`Nuevo nombre de ${category.name}`}
                 />
-                <button type="submit" className="btn btn-primary" disabled={saving || !editing.name.trim()}>Guardar</button>
+                <button type="submit" className="btn btn-primary" disabled={saving || !editing.name.trim()}>{saving ? <><ActionSpinner /> Guardando…</> : 'Guardar'}</button>
                 <button type="button" className="btn btn-ghost" onClick={() => setEditing(null)}>Cancelar</button>
               </form>
             ) : (

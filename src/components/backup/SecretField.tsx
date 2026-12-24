@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { runIfConfirmed } from '../../utils/confirm';
 import { ActionSpinner } from '../ui/ActionButton';
 
@@ -25,11 +25,17 @@ export const SecretField: React.FC<Props> = ({
   const [value, setValue] = useState('');
   const [busy, setBusy] = useState(false);
 
+  const running = useRef(false);
+
   const run = async (next: string | null) => {
+    // Enter repetido o doble clic: una sola llamada aunque aún no se haya repintado el botón.
+    if (running.current) return;
+    running.current = true;
     setBusy(true);
     try {
       if (await onSave(next)) setValue('');
     } finally {
+      running.current = false;
       setBusy(false);
     }
   };
