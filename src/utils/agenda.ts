@@ -51,10 +51,26 @@ export function summarizeDay(day: AgendaDay): string {
 }
 
 /** Estado legible de una entrega: entregada, no entregada (con motivo) o pendiente. */
-export function resultLabel(result: Pick<DeliveryResult, 'status' | 'reason'> | null | undefined): string {
+export function resultLabel(result: Pick<DeliveryResult, 'status' | 'reason' | 'partial'> | null | undefined): string {
   if (!result) return 'Pendiente';
-  if (result.status === 'delivered') return 'Entregada';
+  if (result.status === 'delivered') return result.partial ? 'Entrega parcial' : 'Entregada';
   return result.reason ? `No entregada: ${REASON_LABELS[result.reason] ?? 'otro motivo'}` : 'No entregada';
+}
+
+/** Cantidad en milésimas como texto: «3» o «2,5». */
+export const milliText = (milli: number): string => {
+  const whole = Math.trunc(milli / 1000);
+  const rest = Math.abs(milli % 1000);
+  return rest === 0 ? String(whole) : `${whole},${String(rest).padStart(3, '0').replace(/0+$/, '')}`;
+};
+
+/** Renglones que faltaron en una entrega parcial: «Faltó: 1 Arroz; 2,5 Aceite». Vacío si no es parcial. */
+export function partialMissing(result: Pick<DeliveryResult, 'partial' | 'partial_items'> | null | undefined): string {
+  if (!result?.partial || !result.partial_items) return '';
+  const missing = result.partial_items
+    .filter(line => line.delivered_milli < line.ordered_milli)
+    .map(line => `${milliText(line.ordered_milli - line.delivered_milli)} ${line.name}`);
+  return missing.length > 0 ? `Faltó: ${missing.join('; ')}` : '';
 }
 
 export const resultTone = (result: Pick<DeliveryResult, 'status'> | null | undefined): 'ok' | 'bad' | 'wait' =>

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { AgendaDay, AgendaEntry } from '../services/agenda.service';
-import { checkTask, reorder, resultLabel, resultTone, summarizeDay, toInput } from './agenda';
+import { checkTask, milliText, partialMissing, reorder, resultLabel, resultTone, summarizeDay, toInput } from './agenda';
 
 const entry = (kind: 'visit' | 'task', n: number): AgendaEntry => ({
   id: `id-${n}`, kind, store_id: kind === 'visit' ? n : null, store_name: null, text: kind === 'task' ? 't' : null, active: true,
@@ -43,3 +43,26 @@ describe('agenda', () => {
     expect(resultTone({ status: 'not_delivered' })).toBe('bad');
   });
 });
+
+describe('entrega parcial (QOE-10)', () => {
+  const lines = [
+    { lineId: '1', name: 'Arroz', ordered_milli: 3000, delivered_milli: 2000 },
+    { lineId: '2', name: 'Aceite', ordered_milli: 2500, delivered_milli: 0 },
+    { lineId: '3', name: 'Sal', ordered_milli: 1000, delivered_milli: 1000 },
+  ];
+
+  it('la etiqueta distingue parcial de completa', () => {
+    expect(resultLabel({ status: 'delivered', reason: null, partial: true })).toBe('Entrega parcial');
+    expect(resultLabel({ status: 'delivered', reason: null })).toBe('Entregada');
+  });
+
+  it('lista solo lo que faltó, con fracciones exactas', () => {
+    expect(partialMissing({ partial: true, partial_items: lines })).toBe('Faltó: 1 Arroz; 2,5 Aceite');
+    expect(partialMissing({ partial: false, partial_items: lines })).toBe('');
+    expect(partialMissing({ partial: true, partial_items: null })).toBe('');
+    expect(milliText(1500)).toBe('1,5');
+    expect(milliText(1050)).toBe('1,05');
+    expect(milliText(3000)).toBe('3');
+  });
+});
+

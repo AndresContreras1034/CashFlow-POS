@@ -13,6 +13,10 @@ pub const MAX_ITEMS_PER_DAY: usize = 200;
 pub const MAX_TEXT: usize = 300;
 pub const MAX_RESULTS_PER_WORKDAY: usize = 500;
 pub const MAX_NOTE: usize = 500;
+/// Renglones por entrega que viajan; con más se avisa (`itemsTruncated`) y no se permite el parcial.
+pub const MAX_DELIVERY_ITEMS: usize = 60;
+/// Tamaño máximo de `agenda.json` antes de quitar detalle de pedidos (el celular rechaza > 512 KB).
+pub const MAX_AGENDA_BYTES: usize = 400_000;
 pub const REASONS: [&str; 5] = ["closed", "absent", "rejected", "no_stock", "other"];
 
 // ───────────────────────── Un día de la plantilla ─────────────────────────
@@ -131,6 +135,83 @@ pub struct DeliveryEntry {
     pub sale_ref: String,
     /// Centavos por cobrar; `<= 0` no se publica.
     pub amount_due: i64,
+    /// Contacto y pedido (QOE-10); `None` = capacidad apagada o entrega lejana: no se escribe nada.
+    pub detail: Option<DeliveryDetail>,
+}
+
+/// Un renglón del pedido tal como lo ve el entregador.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct DeliveryItem {
+    /// `sale_items.id` como texto: clave estable del renglón (la usa la entrega parcial).
+    pub line_id: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub product_id: Option<String>,
+    pub name: String,
+    /// Unidades enteras (hacia arriba, igual que `sale_items.quantity`).
+    pub quantity: i64,
+    /// Exacto en milésimas; solo si el renglón tiene fracción.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub quantity_milli: Option<i64>,
+}
+
+impl DeliveryItem {
+    /// `milli` es `sale_items.quantity_milli` (siempre lleno: 082 lo rellena y un disparador lo mantiene).
+    pub fn new(line_id: i32, product_id: Option<i32>, name: &str, milli: i64) -> Option<Self> {
+        if milli <= 0 {
+            return None;
+        }
+        let quantity = (milli + 999) / 1000;
+        let name: String = name.trim().chars().take(120).collect();
+        (!name.is_empty() && quantity <= 1_000_000).then(|| Self {
+            line_id: line_id.to_string(),
+            product_id: product_id.map(|p| p.to_string()),
+            name,
+            quantity,
+            quantity_milli: (milli % 1000 != 0).then_some(milli),
+        })
+    }
+}
+
+/// Teléfono, dirección, coordenadas y renglones de una entrega (todo opcional).
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct DeliveryDetail {
+    pub phone: Option<String>,
+    pub address: Option<String>,
+    pub latitude: Option<f64>,
+    pub longitude: Option<f64>,
+    /// `None` = sin detalle de renglones (entrega lejana o recortada).
+    pub items: Option<Vec<DeliveryItem>>,
+    /// El pedido tiene más renglones que [`MAX_DELIVERY_ITEMS`].
+    pub items_truncated: bool,
+    /// 0 = entrega de hoy, 1 = de mañana (no viaja): decide qué detalle se quita primero si el archivo crece.
+    pub day_offset: u8,
+}
+
+impl DeliveryDetail {
+    /// Deja solo lo publicable: teléfono 7–20 caracteres, dirección ≤ 200, coordenadas en rango y
+    /// **ambas o ninguna**.
+    pub fn clean(mut self) -> Self {
+        self.phone = self.phone.map(|p| p.trim().to_string()).filter(|p| (7..=20).contains(&p.chars().count()));
+        self.address = self
+            .address
+            .map(|a| a.split_whitespace().collect::<Vec<_>>().join(" "))
+            .filter(|a| !a.is_empty())
+            .map(|a| a.chars().take(200).collect());
+        let valid = matches!((self.latitude, self.longitude), (Some(la), Some(lo))
+            if la.is_finite() && lo.is_finite() && (-90.0..=90.0).contains(&la) && (-180.0..=180.0).contains(&lo));
+        if !valid {
+            self.latitude = None;
+            self.longitude = None;
+        }
+        if let Some(items) = self.items.as_mut() {
+            if items.len() > MAX_DELIVERY_ITEMS {
+                items.truncate(MAX_DELIVERY_ITEMS);
+                self.items_truncated = true;
+            }
+        }
+        self
+    }
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -150,6 +231,19 @@ pub struct PublishedItem {
     pub sale_ref: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub amount_due: Option<i64>,
+    // ── Detalle de entrega (QOE-10): solo con la capacidad `deliveryDetail`; ausente = igual que siempre.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub phone: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub address: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub latitude: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub longitude: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub items: Option<Vec<DeliveryItem>>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub items_truncated: bool,
     pub position: i32,
 }
 
@@ -297,6 +391,12 @@ pub fn build_file(
             sale_id: Some(delivery.sale_id.to_string()),
             sale_ref: Some(delivery.sale_ref.clone()),
             amount_due: (delivery.amount_due > 0).then_some(delivery.amount_due),
+            phone: delivery.detail.as_ref().and_then(|d| d.phone.clone()),
+            address: delivery.detail.as_ref().and_then(|d| d.address.clone()),
+            latitude: delivery.detail.as_ref().and_then(|d| d.latitude),
+            longitude: delivery.detail.as_ref().and_then(|d| d.longitude),
+            items: delivery.detail.as_ref().and_then(|d| d.items.clone()),
+            items_truncated: delivery.detail.as_ref().is_some_and(|d| d.items_truncated),
             position: 0,
         });
     }
@@ -313,6 +413,12 @@ pub fn build_file(
             sale_id: None,
             sale_ref: None,
             amount_due: None,
+            phone: None,
+            address: None,
+            latitude: None,
+            longitude: None,
+            items: None,
+            items_truncated: false,
             position: 0,
         });
     }
@@ -356,6 +462,49 @@ pub struct ValidResult {
     pub note: Option<String>,
     pub at: DateTime<Utc>,
     pub collected: Option<i64>,
+    /// Entrega parcial (QOE-10): lo entregado por renglón. Solo con `status = delivered`.
+    pub partial: Option<Vec<PartialLine>>,
+}
+
+/// Lo entregado de un renglón del pedido, en milésimas (1 unidad = 1000).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PartialLine {
+    pub line_id: i32,
+    pub delivered_milli: i64,
+}
+
+fn parse_partial(obj: &serde_json::Map<String, Value>) -> Result<Option<Vec<PartialLine>>, String> {
+    if obj.get("partial").and_then(Value::as_bool) != Some(true) {
+        return Ok(None);
+    }
+    let invalid = || "Entrega parcial sin renglones válidos".to_string();
+    let list = obj.get("items").and_then(Value::as_array).filter(|l| !l.is_empty() && l.len() <= MAX_DELIVERY_ITEMS).ok_or_else(invalid)?;
+    let mut seen = HashSet::new();
+    let mut lines = Vec::with_capacity(list.len());
+    for raw in list {
+        let line = raw.as_object().ok_or_else(invalid)?;
+        let line_id = match line.get("lineId") {
+            Some(Value::String(s)) => s.trim().parse::<i32>().ok(),
+            Some(Value::Number(n)) => n.as_i64().and_then(|n| i32::try_from(n).ok()),
+            _ => None,
+        }
+        .filter(|id| *id > 0)
+        .ok_or_else(invalid)?;
+        let delivered_milli = match line.get("deliveredMilli").filter(|v| !v.is_null()) {
+            Some(v) => v.as_i64().filter(|n| (0..=1_000_000_000).contains(n)).ok_or_else(invalid)?,
+            None => line
+                .get("delivered")
+                .and_then(Value::as_i64)
+                .filter(|n| (0..=1_000_000).contains(n))
+                .ok_or_else(invalid)?
+                * 1000,
+        };
+        if !seen.insert(line_id) {
+            return Err("Renglón repetido en la entrega parcial".to_string());
+        }
+        lines.push(PartialLine { line_id, delivered_milli });
+    }
+    Ok(Some(lines))
 }
 
 /// Lista opcional `deliveryResults` de la jornada. `None`: la jornada no la trae.
@@ -425,7 +574,9 @@ pub fn validate_result(raw: &Value, now: DateTime<Utc>) -> Result<ValidResult, S
     };
     // Cobrar algo que no se entregó no tiene sentido: se descarta, no se rechaza el resultado.
     let (reason, collected) = if status == "delivered" { (None, collected) } else { (reason, None) };
-    Ok(ValidResult { id, sale_id, status, reason, note, at, collected })
+    // Solo una entrega puede ser parcial; con «no entregado» se descarta (como `collected`).
+    let partial = if status == "delivered" { parse_partial(obj)? } else { None };
+    Ok(ValidResult { id, sale_id, status, reason, note, at, collected, partial })
 }
 
 #[cfg(test)]
@@ -477,8 +628,8 @@ mod tests {
     fn el_archivo_tiene_siete_dias_entregas_primero_y_sin_datos_de_mas() {
         let at = "2026-12-22T10:00:00Z".parse().unwrap();
         let tpl = [entry(1, "visit", Some(4), 2), entry(1, "task", None, 1), entry(3, "visit", Some(4), 1)];
-        let del = [DeliveryEntry { sale_id: 9, weekday: 1, store_id: Some(4), store_name: Some("T4".into()), sale_ref: "#9".into(), amount_due: 12_500 },
-                   DeliveryEntry { sale_id: 10, weekday: 2, store_id: None, store_name: None, sale_ref: "#10".into(), amount_due: 0 }];
+        let del = [DeliveryEntry { sale_id: 9, weekday: 1, store_id: Some(4), store_name: Some("T4".into()), sale_ref: "#9".into(), amount_due: 12_500, detail: None },
+                   DeliveryEntry { sale_id: 10, weekday: 2, store_id: None, store_name: None, sale_ref: "#10".into(), amount_due: 0, detail: None }];
         let file = build_file("ana", "deliverer", at, &tpl, &del);
         assert_eq!(file.weeks.keys().cloned().collect::<Vec<_>>(), ["1", "2", "3", "4", "5", "6", "7"]);
         let monday = &file.weeks["1"];
@@ -555,6 +706,106 @@ mod tests {
         assert!(bad(|v| v["collected"] = json!(1.5)));
         assert!(bad(|v| v["note"] = json!("x".repeat(501))));
         assert!(validate_result(&json!("texto"), now()).is_err());
+    }
+
+    fn partial_raw() -> Value {
+        let mut v = raw();
+        v["partial"] = json!(true);
+        v["items"] = json!([{ "lineId": "9911", "delivered": 2 }, { "lineId": 9912, "delivered": 0, "deliveredMilli": 1500 }]);
+        v
+    }
+
+    #[test]
+    fn la_entrega_parcial_se_lee_y_se_valida() {
+        let ok = validate_result(&partial_raw(), now()).unwrap();
+        assert_eq!(
+            ok.partial,
+            Some(vec![PartialLine { line_id: 9911, delivered_milli: 2000 }, PartialLine { line_id: 9912, delivered_milli: 1500 }]),
+            "deliveredMilli manda sobre delivered"
+        );
+        // Sin `partial:true` los renglones se ignoran: es una entrega completa de siempre.
+        let mut full = partial_raw();
+        full["partial"] = json!(false);
+        assert_eq!(validate_result(&full, now()).unwrap().partial, None);
+        // No entregado: se descarta el parcial en vez de rechazar el resultado.
+        let mut not = partial_raw();
+        not["status"] = json!("not_delivered");
+        assert_eq!(validate_result(&not, now()).unwrap().partial, None);
+        let bad = |f: fn(&mut Value)| {
+            let mut v = partial_raw();
+            f(&mut v);
+            validate_result(&v, now()).unwrap_err()
+        };
+        assert!(bad(|v| v["items"] = json!([])).contains("sin renglones válidos"));
+        assert!(bad(|v| v.as_object_mut().unwrap().remove("items").map(|_| ()).unwrap()).contains("sin renglones válidos"));
+        assert!(bad(|v| v["items"] = json!([{ "lineId": "x", "delivered": 1 }])).contains("sin renglones válidos"));
+        assert!(bad(|v| v["items"] = json!([{ "lineId": "1", "delivered": -1 }])).contains("sin renglones válidos"));
+        assert!(bad(|v| v["items"] = json!([{ "lineId": "1", "delivered": 1.5 }])).contains("sin renglones válidos"));
+        assert!(bad(|v| v["items"] = json!([{ "lineId": "1", "delivered": 1 }, { "lineId": 1, "delivered": 2 }])).contains("repetido"));
+        let many: Vec<Value> = (1..=61).map(|i| json!({ "lineId": i.to_string(), "delivered": 0 })).collect();
+        let mut over = partial_raw();
+        over["items"] = Value::Array(many);
+        assert!(validate_result(&over, now()).is_err());
+    }
+
+    #[test]
+    fn el_detalle_se_limpia_y_solo_se_escribe_lo_valido() {
+        let item = |n: i32| DeliveryItem::new(n, Some(7), "Arroz", 3000).unwrap();
+        let detail = DeliveryDetail {
+            phone: Some("123".into()),
+            address: Some("  Calle 1  # 2-01,   Centro ".into()),
+            latitude: Some(4.6),
+            longitude: None,
+            items: Some((1..=61).map(item).collect()),
+            items_truncated: false,
+            day_offset: 0,
+        }
+        .clean();
+        assert_eq!(detail.phone, None, "teléfono corto no se publica");
+        assert_eq!(detail.address.as_deref(), Some("Calle 1 # 2-01, Centro"));
+        assert_eq!((detail.latitude, detail.longitude), (None, None), "coordenadas a medias no se publican");
+        assert_eq!(detail.items.as_ref().map(Vec::len), Some(60));
+        assert!(detail.items_truncated);
+        let both = DeliveryDetail { latitude: Some(4.6), longitude: Some(-74.1), ..Default::default() }.clean();
+        assert_eq!((both.latitude, both.longitude), (Some(4.6), Some(-74.1)));
+        assert_eq!(DeliveryDetail { latitude: Some(95.0), longitude: Some(0.0), ..Default::default() }.clean().latitude, None);
+    }
+
+    #[test]
+    fn un_renglon_trae_unidades_enteras_y_milesimas_solo_si_hay_fraccion() {
+        let whole = DeliveryItem::new(1, None, " Arroz ", 3000).unwrap();
+        assert_eq!((whole.quantity, whole.quantity_milli, whole.name.as_str()), (3, None, "Arroz"));
+        let frac = DeliveryItem::new(2, Some(5), "Aceite", 2500).unwrap();
+        assert_eq!((frac.quantity, frac.quantity_milli), (3, Some(2500)), "la cantidad entera sube, como sale en la venta");
+        assert!(DeliveryItem::new(3, None, "Algo", 0).is_none());
+        assert!(DeliveryItem::new(4, None, "   ", 1000).is_none());
+    }
+
+    #[test]
+    fn sin_detalle_el_archivo_no_cambia_y_con_detalle_viaja_en_la_entrega() {
+        let at = "2026-12-22T10:00:00Z".parse().unwrap();
+        let plain = DeliveryEntry { sale_id: 9, weekday: 1, store_id: Some(4), store_name: Some("T4".into()), sale_ref: "#9".into(), amount_due: 100, detail: None };
+        let text = String::from_utf8(render(&build_file("ana", "deliverer", at, &[], &[plain.clone()])).0).unwrap();
+        for key in ["phone", "address", "latitude", "longitude", "items", "itemsTruncated"] {
+            assert!(!text.contains(key), "{key} no debe aparecer sin detalle");
+        }
+        let detail = DeliveryDetail {
+            phone: Some("3000000001".into()),
+            address: Some("Calle 1".into()),
+            latitude: Some(4.60971),
+            longitude: Some(-74.08175),
+            items: Some(vec![DeliveryItem::new(9911, Some(47), "Arroz", 3000).unwrap(), DeliveryItem::new(9912, None, "Aceite", 2500).unwrap()]),
+            items_truncated: false,
+            day_offset: 0,
+        }
+        .clean();
+        let with = DeliveryEntry { detail: Some(detail), ..plain };
+        let json: Value = serde_json::from_slice(&render(&build_file("ana", "deliverer", at, &[], &[with])).0).unwrap();
+        let entry = &json["weeks"]["1"][0];
+        assert_eq!(entry["phone"], "3000000001");
+        assert_eq!(entry["latitude"], 4.60971);
+        assert_eq!(entry["items"][0], json!({ "lineId": "9911", "productId": "47", "name": "Arroz", "quantity": 3 }));
+        assert_eq!(entry["items"][1], json!({ "lineId": "9912", "name": "Aceite", "quantity": 3, "quantityMilli": 2500 }));
     }
 
     #[test]
