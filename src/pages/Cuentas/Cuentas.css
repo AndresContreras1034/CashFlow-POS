@@ -67,3 +67,16 @@
   .cuentas-summary { grid-template-columns: 1fr; }
   .cuentas-tabs { overflow-x: auto; }
 }
+
+/* Listas de fiados y deudas dentro de Cuentas: más aire y letra más grande (antes salían apretadas). */
+.cuentas-panel > .debts-page { gap: 1.125rem; }
+.cuentas-panel .debts-table { font-size: 0.9375rem; }
+.cuentas-panel .debts-table td,
+.cuentas-panel .debts-table th { padding: 0.875rem 1rem; vertical-align: middle; }
+.cuentas-panel .debts-table th { font-size: 0.8125rem; white-space: nowrap; }
+.cuentas-panel .debts-table tbody tr { min-height: 3.25rem; }
+.cuentas-panel .fiados-aging { gap: 0.75rem; }
+.cuentas-panel .fiados-aging-cell { padding: 0.75rem 1rem; font-size: 0.8125rem; }
+.cuentas-panel .fiados-aging-cell strong { font-size: 1.0625rem; }
+.cuentas-panel .fiados-toolbar { gap: 0.75rem; }
+.cuentas-panel .fiados-badge { padding: 0.1875rem 0.625rem; font-size: 0.75rem; }
