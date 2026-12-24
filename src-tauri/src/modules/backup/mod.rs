@@ -15,6 +15,7 @@ pub mod router;
 pub mod scheduler;
 pub mod secrets;
 pub mod service;
+pub mod space;
 pub mod status;
 pub mod task;
 pub mod temp;
