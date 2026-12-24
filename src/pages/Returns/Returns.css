@@ -126,3 +126,4 @@
 .returns-facts div { display: flex; flex-direction: column; }
 .returns-facts dt { color: var(--text-secondary); font-size: var(--text-xs); text-transform: uppercase; letter-spacing: 0.04em; }
 .returns-facts dd { margin: 0; }
+.returns-registered { color: var(--text-muted, #6b7280); }
