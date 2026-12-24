@@ -479,12 +479,31 @@ pub struct RelayStatus {
     pub store_kind: Option<String>,
     pub store_epoch: Option<String>,
     pub store_expires_at: Option<i64>,
+    /// Huella del relé registrado (id del PC + época del almacén) para que el dueño compruebe que es el suyo.
+    pub fingerprint: Option<String>,
     pub alerts: Vec<RelayAlert>,
+}
+
+/// `A1B2-C3D4-E5F6-0718 · 3F9A21BC`: 16 primeros dígitos del id del PC + 8 de la época del almacén.
+pub fn fingerprint_of(device_id: Option<&str>, epoch: Option<&str>) -> Option<String> {
+    let id = device_id?.trim();
+    if id.is_empty() {
+        return None;
+    }
+    let up: Vec<char> = id.to_uppercase().chars().take(16).collect();
+    let groups: Vec<String> = up.chunks(4).map(|c| c.iter().collect()).collect();
+    let mut out = groups.join("-");
+    if let Some(epoch) = epoch.map(str::trim).filter(|e| !e.is_empty()) {
+        out.push_str(" · ");
+        out.push_str(&epoch.to_uppercase().chars().take(8).collect::<String>());
+    }
+    Some(out)
 }
 
 pub fn status_of(row: Row, extras: &AlertExtras, now: DateTime<Utc>) -> RelayStatus {
     let today = now.with_timezone(&Local).date_naive();
     let alerts = compute_alerts(&row, extras, now);
+    let fingerprint = fingerprint_of(row.relay_device_id.as_deref(), row.relay_store_epoch.as_deref());
     RelayStatus {
         mode: row.mode().as_str().into(),
         enrolled: row.enrolled(),
@@ -496,6 +515,7 @@ pub fn status_of(row: Row, extras: &AlertExtras, now: DateTime<Utc>) -> RelaySta
         store_kind: row.relay_store_kind,
         store_epoch: row.relay_store_epoch,
         store_expires_at: row.relay_store_expires_at,
+        fingerprint,
         url: row.relay_url,
         default_url: DEFAULT_RELAY_URL.to_string(),
         alerts,
@@ -643,6 +663,17 @@ pub async fn save_url(pool: &PgPool, url: &str) -> Result<RelayStatus, AppError>
     status(pool).await
 }
 
+/// Mensaje claro para los rechazos propios del alta. `open_attempt`: se pidió el alta sin código.
+fn enroll_error(error: RelayError, open_attempt: bool) -> AppError {
+    if let RelayError::Http { code, message, .. } = &error {
+        // Un relé sin la bandera responde 400 «code requerido»: no está en modo sin clave.
+        if open_attempt && code == "bad_request" && message.to_lowercase().contains("code") {
+            return AppError::validation("Este relé no permite el alta sin clave: escribe el código de arranque del relé");
+        }
+    }
+    AppError::from(error)
+}
+
 /// Registra este PC en el relé con el código de arranque (solo la primera vez, o para recuperar
 /// el acceso si se perdió la clave). El código no se guarda en ningún sitio.
 pub async fn enroll(pool: &PgPool, store: Arc<dyn SecretStore>, url: String, bootstrap_code: String) -> Result<RelayStatus, AppError> {
@@ -650,10 +681,9 @@ pub async fn enroll(pool: &PgPool, store: Arc<dyn SecretStore>, url: String, boo
     if !valid_base_url(&url) {
         return Err(AppError::validation("La dirección del relé debe empezar por https:// (sin barra final)"));
     }
+    // Sin código = alta «sin clave»: solo la acepta un relé configurado así (FIRST_OFFICE_OPEN) y sin PC registrado.
     let code = bootstrap_code.trim().to_string();
-    if code.is_empty() {
-        return Err(AppError::validation("Escribe el código de arranque del relé"));
-    }
+    let open_attempt = code.is_empty();
     load_runtime(pool).await?;
     // Las claves se guardan ANTES de pedir el alta: si la respuesta se pierde, no se pierde la clave.
     let keys = match Keys::load(&*store)? {
@@ -667,15 +697,16 @@ pub async fn enroll(pool: &PgPool, store: Arc<dyn SecretStore>, url: String, boo
     let key = signing_key(&keys.ed);
     let public_key = key.verifying_key().to_bytes();
     let client = RelayClient::new(&url, key, runtime::global())?.as_user();
-    let body = json!({
-        "code": code,
+    let mut request = json!({
         "role": "office",
         "name": OFFICE_NAME,
         "public_key": b64(&public_key),
         "enc_public_key": b64(&envelope::public_of(&keys.current_x())),
-    })
-    .to_string()
-    .into_bytes();
+    });
+    if !open_attempt {
+        request["code"] = json!(code);
+    }
+    let body = request.to_string().into_bytes();
     let (device_id, epoch) = blocking(move || match client.call("POST", "/v1/devices", Some(&body), ReqKind::Other) {
         Ok(reply) => {
             let device = reply.json.get("device_id").and_then(Value::as_str).unwrap_or(&client.device_id).to_string();
@@ -688,7 +719,7 @@ pub async fn enroll(pool: &PgPool, store: Arc<dyn SecretStore>, url: String, boo
             let epoch = client.runtime().lock().unwrap_or_else(|p| p.into_inner()).store.as_ref().map(|s| s.epoch.clone());
             Ok((client.device_id.clone(), epoch))
         }
-        Err(error) => Err(AppError::from(error)),
+        Err(error) => Err(enroll_error(error, open_attempt)),
     })
     .await?;
     sqlx::query(

@@ -54,6 +54,8 @@ pub struct CreatedInvitation {
     pub worker_id: String,
     pub worker_name: String,
     pub expires_at: i64,
+    /// El relé la emitió sin caducidad (`expires_at` es una fecha lejana de relleno).
+    pub no_expiry: bool,
     pub max_uses: u32,
 }
 
@@ -66,6 +68,8 @@ pub struct Invitation {
     /// Enmascarado por el relé (`7K4M-****`): no sirve para vincular.
     pub code_masked: Option<String>,
     pub expires_at: i64,
+    /// Sin caducidad (el relé lo marca con `no_expiry`; `expires_at` es entonces solo relleno).
+    pub no_expiry: bool,
     pub max_uses: u32,
     pub uses: u32,
 }
@@ -85,6 +89,7 @@ fn parse_invitation(item: &Value) -> Option<Invitation> {
         worker_name: text("worker_name"),
         code_masked: text("code_masked").or_else(|| text("code_hint").map(|hint| format!("****-{hint}"))),
         expires_at: number(&["expires_at"])?,
+        no_expiry: item.get("no_expiry").and_then(Value::as_bool).unwrap_or(false),
         max_uses: max_uses as u32,
         uses: uses as u32,
     })
@@ -131,28 +136,60 @@ pub async fn create(
     ttl_days: Option<u32>,
     max_uses: Option<u32>,
 ) -> Result<CreatedInvitation, AppError> {
+    create_with(pool, store, worker_id, Validity::Days(ttl_days.unwrap_or(DEFAULT_TTL_DAYS)), max_uses).await
+}
+
+/// Cuánto dura una invitación.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Validity {
+    Days(u32),
+    /// Pide `ttl_minutes: 0` (sin caducidad). Un relé sin esa política responde 400: entonces se
+    /// vuelve a pedir con la vigencia de siempre (7 días).
+    Forever,
+}
+
+pub async fn create_with(
+    pool: &PgPool,
+    store: Arc<dyn SecretStore>,
+    worker_id: String,
+    validity: Validity,
+    max_uses: Option<u32>,
+) -> Result<CreatedInvitation, AppError> {
     let (worker_id, worker_name) = worker_of(pool, worker_id.trim()).await?;
     let session = require_session(pool, &*store).await?;
     let relay_url = super::config::settings(pool).await?.relay_url.unwrap_or_default();
-    let ttl_minutes = (i64::from(ttl_days.unwrap_or(DEFAULT_TTL_DAYS).max(1)) * 1440).min(MAX_TTL_MINUTES);
+    let requested_minutes = match validity {
+        Validity::Days(days) => (i64::from(days.max(1)) * 1440).min(MAX_TTL_MINUTES),
+        Validity::Forever => 0,
+    };
     let uses = max_uses.unwrap_or(DEFAULT_MAX_USES).clamp(1, 5);
-    let body = json!({
-        "worker_ref": worker_id,
-        "worker_name": worker_name,
-        "ttl_minutes": ttl_minutes,
-        "max_uses": uses,
-        "auto_approve": true,
-        "label": worker_name.chars().take(60).collect::<String>(),
-    })
-    .to_string()
-    .into_bytes();
+    let body_for = |ttl_minutes: i64| {
+        json!({
+            "worker_ref": worker_id,
+            "worker_name": worker_name,
+            "ttl_minutes": ttl_minutes,
+            "max_uses": uses,
+            "auto_approve": true,
+            "label": worker_name.chars().take(60).collect::<String>(),
+        })
+        .to_string()
+        .into_bytes()
+    };
+    let first = body_for(requested_minutes);
+    let fallback = body_for(DEFAULT_TTL_DAYS as i64 * 1440);
     let reply = blocking(move || {
-        session
-            .client
-            .call("POST", "/v1/enrollment-codes", Some(&body), ReqKind::Other)
-            .map_err(|error| explain(error, "crear el código de vinculación"))
+        let call = |body: &[u8]| session.client.call("POST", "/v1/enrollment-codes", Some(body), ReqKind::Other);
+        match call(&first) {
+            Ok(reply) => Ok(reply),
+            // El relé no tiene la política «sin caducidad»: se pide la vigencia de siempre.
+            Err(error) if requested_minutes == 0 && error.status() == Some(400) => call(&fallback),
+            Err(error) => Err(error),
+        }
+        .map_err(|error| explain(error, "crear el código de vinculación"))
     })
     .await?;
+    let no_expiry = reply.json.get("no_expiry").and_then(Value::as_bool).unwrap_or(false);
+    let ttl_minutes = if no_expiry { 0 } else { reply.json.get("ttl_seconds").and_then(Value::as_i64).map_or(requested_minutes.max(1), |s| s / 60) };
     let code = reply.json.get("code").and_then(Value::as_str).ok_or_else(|| AppError::internal("El relé no devolvió el código"))?.to_string();
     let id = reply.json.get("id").and_then(Value::as_str).map(str::to_string);
     // Un relé 1.1 ignora los campos nuevos y entrega un código común de 10 minutos: no sirve.
@@ -181,7 +218,11 @@ pub async fn create(
         "relay_invitation_created",
         AuditOutcome::Success,
         id.clone(),
-        format!("Código de vinculación creado para «{worker_name}» ({uses} celular(es), {} día(s))", ttl_minutes / 1440),
+        if no_expiry {
+            format!("Código de vinculación creado para «{worker_name}» ({uses} celular(es), sin caducidad)")
+        } else {
+            format!("Código de vinculación creado para «{worker_name}» ({uses} celular(es), {} día(s))", (ttl_minutes / 1440).max(1))
+        },
         None,
     )
     .await;
@@ -193,6 +234,7 @@ pub async fn create(
         worker_id,
         worker_name,
         expires_at,
+        no_expiry,
         max_uses: uses,
     })
 }

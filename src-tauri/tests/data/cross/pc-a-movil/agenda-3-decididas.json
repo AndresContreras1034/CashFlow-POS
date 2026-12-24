@@ -2,6 +2,7 @@
   "capabilities": {
     "fiados": 1,
     "regret": 1,
+    "relayAutoLink": 1,
     "returnAttribution": 1,
     "saleEdits": 1
   },
