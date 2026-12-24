@@ -88,6 +88,15 @@ describe('buildSyncOverview', () => {
     expect(row.summary).toContain('2 jornadas nuevas');
   });
 
+  it('explica en texto simple las jornadas por traer y las consultas del día', () => {
+    const drive_ = buildSyncOverview(base({ drive: drive({ ready: 2 }) })).channels[0];
+    expect(drive_.details.join('|')).toContain('«jornadas nuevas por traer»');
+    const rele = buildSyncOverview(base({ drive: drive({ relayActive: true }), relay: relay({ pollsToday: 5, pollCap: 2880 }) })).channels[1];
+    const text = rele.details.join('|');
+    expect(text).toContain('Consultas hoy: 5 de 2880');
+    expect(text).toContain('permite 2880 al día');
+  });
+
   it('Relé: ilegibles → rojo con texto claro', () => {
     const view = buildSyncOverview(base({ drive: drive({ transportMode: 'relay', relayActive: true, unreadable: 1 }), relay: relay() }));
     expect(view.channels[0].light).toBe('grey');
@@ -106,6 +115,8 @@ describe('buildSyncOverview', () => {
     expect(grave.channels[1].light).toBe('red');
     const info = buildSyncOverview(base({ drive: drive({ relayActive: true }), relay: relay({ alerts: [{ code: 'x', level: 'info', title: 'Celular nuevo', message: 'm' }] }) }));
     expect(info.channels[1].light).toBe('green');
+    expect(sinDato.details.join('|')).toContain('Por qué no hay dato');
+    expect(sinDato.details.join('|')).toContain('Qué hacer');
     const sinRele = buildSyncOverview(base({ drive: drive({ relayActive: true }), relay: null })).channels[1];
     expect(sinRele.details.join('|')).toContain(NOT_AVAILABLE);
   });
