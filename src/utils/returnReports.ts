@@ -112,7 +112,9 @@ export interface SaleOption {
   createdAt: string;
   total: number;
   /** `unitPrice` (centésimas por unidad entera) y `fractional` (variante «Caja» o línea vendida en fracción): solo los trae la venta real. */
-  lines: { productId: string; name: string; quantity: number; quantity_milli?: number; unitPrice?: number; fractional?: boolean }[];
+  lines: { productId: string; name: string; quantity: number; quantity_milli?: number; unitPrice?: number; fractional?: boolean;
+    /** Neto cobrado de la línea (tras el descuento global, IVA incl.; `netPerLine`). Ausente si los datos de la venta no cuadran. */
+    netValue?: number }[];
 }
 
 /** Milésimas de una línea (`quantity_milli` donde lo hay; `quantity × 1000` donde no). */
@@ -125,6 +127,11 @@ export interface ReturnLimit {
   fractional?: true;
   /** Precio por unidad entera (centésimas) de la venta; solo para mostrar el valor devuelto. */
   unitPrice?: number;
+  /** Neto cobrado del renglón y lo vendido (milésimas): con ellos el valor estimado sale igual que en el PC (`returnValue`). Solo con una línea por producto. */
+  net?: number;
+  soldMilli?: number;
+  /** Varias líneas del mismo producto con neto distinto: no hay valor estimado único. */
+  noEstimate?: true;
 }
 
 /**
@@ -135,15 +142,29 @@ export function returnableByProduct(
   sale: SaleOption, reports: readonly ReturnReportRecord[], ignoreId?: string,
 ): Map<string, ReturnLimit> {
   const result = new Map<string, ReturnLimit>();
+  const seen = new Map<string, number>();
   for (const line of sale.lines) {
     const entry = result.get(line.productId);
     const maxMilli = (entry?.maxMilli ?? 0) + milliOf(line);
+    const count = (seen.get(line.productId) ?? 0) + 1;
+    seen.set(line.productId, count);
+    // Un solo precio: si la misma variante se vendió a precios distintos, no se muestra valor (no se inventa).
+    const price = line.unitPrice !== undefined && (entry === undefined || entry.unitPrice === line.unitPrice) ? { unitPrice: line.unitPrice } : {};
+    // Con neto conocido (venta real) el valor se calcula como el PC; con varias líneas del mismo producto el neto no es
+    // único y no se estima nada (antes se mostraba precio × cantidad sin descuentos, que no coincide con el PC).
+    const exact = line.netValue === undefined ? {}
+      : count === 1 ? { net: line.netValue, soldMilli: milliOf(line) } : { noEstimate: true as const };
     result.set(line.productId, {
       name: line.name, max: Math.floor(maxMilli / QTY_SCALE), maxMilli,
       ...(entry?.fractional || line.fractional ? { fractional: true as const } : {}),
-      // Un solo precio: si la misma variante se vendió a precios distintos, no se muestra valor (no se inventa).
-      ...(line.unitPrice !== undefined && (entry === undefined || entry.unitPrice === line.unitPrice) ? { unitPrice: line.unitPrice } : {}),
+      ...price,
+      ...exact,
     });
+    if (count > 1 && (line.netValue !== undefined || entry?.net !== undefined)) {
+      const merged = result.get(line.productId)!;
+      delete merged.unitPrice; delete merged.net; delete merged.soldMilli;
+      merged.noEstimate = true;
+    }
   }
   for (const report of reports) {
     if (report.id === ignoreId || report.saleLocalId !== sale.saleLocalId || report.validationStatus === 'rejected') continue;
