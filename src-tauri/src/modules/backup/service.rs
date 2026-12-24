@@ -598,7 +598,7 @@ async fn execute(
 
 /// dump -> verificar -> (cifrar -> verificar el cifrado -> borrar el claro) -> hash -> renombrar.
 /// El hash y el tamaño son los del archivo que queda en disco (y que se envía).
-async fn produce(
+pub(crate) async fn produce(
     tools: &PgTools,
     conn: &ConnParams,
     plain_tmp: &Path,

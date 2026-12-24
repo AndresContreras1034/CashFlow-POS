@@ -14,20 +14,16 @@
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
 
 use chrono::Local;
 use sqlx::{migrate::Migrator, PgPool};
 
 use crate::modules::backup::{
-    crypto, pg_tools,
+    events, pg_tools, service,
     secrets::{self, Secret},
     temp,
 };
 
-const DUMP_TIMEOUT: Duration = Duration::from_secs(30 * 60);
-const DUMP_CAP: Duration = Duration::from_secs(4 * 60 * 60);
-const VERIFY_TIMEOUT: Duration = Duration::from_secs(5 * 60);
 const FILE_PREFIX: &str = "cashflow_premigracion_";
 const KEEP: usize = 5;
 const SKIP_ENV: &str = "CASHFLOW_SKIP_PREMIGRATION_BACKUP";
@@ -89,6 +85,14 @@ pub async fn backup_if_pending(
             pendientes = pending.len(),
             "Backup previo a migrar OMITIDO por {SKIP_ENV}=1"
         );
+        // Queda rastro: omitirlo quita la única red de seguridad de la migración.
+        events::pre_migration(
+            pool,
+            format!("Backup previo a migrar OMITIDO ({SKIP_ENV}=1) con {} migraciones pendientes", pending.len()),
+            pending.len(),
+            true,
+        )
+        .await;
         return Ok(None);
     }
 
@@ -161,7 +165,7 @@ pub async fn backup_if_pending(
         out_tmp.clone()
     };
 
-    let result = produce(
+    let result = service::produce(
         &tools,
         &conn,
         &plain_tmp,
@@ -171,52 +175,30 @@ pub async fn backup_if_pending(
         u64::try_from(db_bytes).unwrap_or(0),
     )
     .await;
-    if let Err(e) = result {
-        let _ = tokio::fs::remove_file(&plain_tmp).await;
-        let _ = tokio::fs::remove_file(&out_tmp).await;
-        return Err(e);
-    }
+    let (size, sha256) = match result {
+        Ok(done) => done,
+        Err(e) => {
+            let _ = tokio::fs::remove_file(&plain_tmp).await;
+            let _ = tokio::fs::remove_file(&out_tmp).await;
+            return Err(e);
+        }
+    };
 
     tracing::info!(file = %final_path.display(), "Backup previo a migrar creado");
+    events::pre_migration(
+        pool,
+        format!(
+            "Backup previo a migrar creado: {} ({} bytes, sha256 {})",
+            final_path.file_name().and_then(|n| n.to_str()).unwrap_or(""),
+            size,
+            sha256
+        ),
+        pending.len(),
+        false,
+    )
+    .await;
     rotate(&dir).await;
     Ok(Some(final_path))
-}
-
-async fn produce(
-    tools: &pg_tools::PgTools,
-    conn: &pg_tools::ConnParams,
-    plain_tmp: &Path,
-    out_tmp: &Path,
-    final_path: &Path,
-    password: Option<&str>,
-    db_bytes: u64,
-) -> Result<(), String> {
-    let dump_limit = pg_tools::scaled_timeout(DUMP_TIMEOUT, db_bytes, 5, DUMP_CAP);
-    pg_tools::dump(tools, conn, plain_tmp, dump_limit).await?;
-    pg_tools::verify(tools, plain_tmp, VERIFY_TIMEOUT).await?;
-
-    if let Some(password) = password {
-        crypto::encrypt_file(
-            plain_tmp.to_path_buf(),
-            out_tmp.to_path_buf(),
-            password.to_string(),
-        )
-        .await?;
-        crypto::verify_file(out_tmp.to_path_buf(), password.to_string()).await?;
-        let _ = tokio::fs::remove_file(plain_tmp).await;
-    }
-
-    let size = tokio::fs::metadata(out_tmp)
-        .await
-        .map_err(|e| format!("No se pudo leer el backup generado: {e}"))?
-        .len();
-    if size == 0 {
-        return Err("El backup generado está vacío".to_string());
-    }
-    tokio::fs::rename(out_tmp, final_path)
-        .await
-        .map_err(|e| format!("No se pudo finalizar el archivo de backup: {e}"))?;
-    Ok(())
 }
 
 /// Conserva los últimos `KEEP` backups previos a migrar y borra restos `.tmp`.
