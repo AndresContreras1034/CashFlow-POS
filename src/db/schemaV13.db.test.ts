@@ -24,7 +24,7 @@ describe('migración 13: contacto de la tienda', () => {
     await migrate(sql, MIGRATIONS.slice(0, 12));
     await sql.execute("INSERT INTO customers (id, name, address, city, latitude, longitude, created_by, created_at, phone) VALUES ('7', 'Tienda Vieja', 'Calle 1', 'Cali', 3.4, -76.5, 'w1', '2026-12-01T00:00:00Z', '+573001112233')");
     expect(await migrate(sql)).toBe(MIGRATIONS.length);
-    expect(await version(sql)).toBe(13);
+    expect(await version(sql)).toBe(14);
     const db = await openMobileDb(sql);
     expect(await db.listStores()).toEqual([
       { id: '7', name: 'Tienda Vieja', address: 'Calle 1', municipality: 'Cali', coordinates: [3.4, -76.5], phone: '+573001112233' },
@@ -37,7 +37,7 @@ describe('migración 13: contacto de la tienda', () => {
     const db = await openMobileDb(sql);
     await db.saveStore({ id: 'store-1', name: 'A', address: 'B', municipality: 'C', coordinates: [1, 2], phone: '+573142802480', contactName: 'Rosa' }, 'w1');
     await sql.execute('PRAGMA user_version = 12');
-    expect(await migrate(sql)).toBe(13);
+    expect(await migrate(sql)).toBe(14);
     expect((await db.listStores())[0].contactName).toBe('Rosa');
   });
 
