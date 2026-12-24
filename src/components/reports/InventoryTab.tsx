@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useMemo, type ReactNode } from 'react';
 import {
   Bar,
   BarChart,
@@ -8,12 +8,8 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import type { Category } from '../../types';
 import type {
-  InventoryTurnover,
-  InventoryValuation,
   ReportFilter,
-  StockAlert,
 } from '../../types/reports';
 import { useSettings } from '../../context/AppContext';
 import {
@@ -33,6 +29,9 @@ import {
 } from '../../utils/reportFormat';
 import { buildInventoryCsv } from '../../utils/reportExport';
 import { ReportCsvButton } from './ReportCsvButton';
+import { ReportLoading } from './ReportLoading';
+import { reportKey } from '../../services/reportCache';
+import { useReportQuery } from '../../hooks/useReportQuery';
 import './InventoryTab.css';
 import { remScale, CHART_TICK_FONT_SIZE } from '../../utils/remScale';
 
@@ -50,18 +49,6 @@ interface SectionState<T> {
   error: string | null;
 }
 
-function initialSection<T>(): SectionState<T> {
-  return { data: null, loading: true, error: null };
-}
-
-function messageFromError(error: unknown): string {
-  return error instanceof Error
-    ? error.message
-    : typeof error === 'string'
-      ? error
-      : 'Error desconocido';
-}
-
 function SectionStatus<T>({
   state,
   retry,
@@ -76,12 +63,7 @@ function SectionStatus<T>({
   children: (data: T) => ReactNode;
 }) {
   if (state.loading) {
-    return (
-      <div className="reports-loading reports-inventory-status" role="status">
-        <span className="reports-spinner" aria-hidden="true" />
-        Cargando…
-      </div>
-    );
+    return <ReportLoading className="reports-inventory-status" />;
   }
   if (state.error) {
     return (
@@ -115,99 +97,26 @@ export function InventoryTab({
   onAlertLimitChange,
 }: InventoryTabProps) {
   const { settings } = useSettings();
-  const [categories, setCategories] = useState<Category[]>([]);
-  const [categoriesLoading, setCategoriesLoading] = useState(true);
-  const [categoriesError, setCategoriesError] = useState<string | null>(null);
-  const [categoryRetry, setCategoryRetry] = useState(0);
-  const [valuationRetry, setValuationRetry] = useState(0);
-  const [turnoverRetry, setTurnoverRetry] = useState(0);
-  const [alertsRetry, setAlertsRetry] = useState(0);
-  const [valuation, setValuation] = useState<SectionState<InventoryValuation>>(
-    initialSection<InventoryValuation>(),
+  const categoriesQuery = useReportQuery('categories', listCategories);
+  const categories = categoriesQuery.data ?? [];
+  const categoriesLoading = categoriesQuery.loading;
+  const categoriesError = categoriesQuery.error;
+  const range = useMemo(
+    () => ({ date_from: filter.date_from, date_to: filter.date_to, category_id: categoryId }) as ReportFilter,
+    [filter.date_from, filter.date_to, categoryId],
   );
-  const [turnover, setTurnover] = useState<SectionState<InventoryTurnover>>(
-    initialSection<InventoryTurnover>(),
+  const valuation = useReportQuery(
+    reportKey('inv-valuation', range),
+    () => getInventoryValuation(range),
   );
-  const [alerts, setAlerts] = useState<SectionState<StockAlert[]>>(
-    initialSection<StockAlert[]>(),
+  const turnover = useReportQuery(
+    reportKey('inv-turnover', range),
+    () => getInventoryTurnover(range),
   );
-
-  useEffect(() => {
-    let active = true;
-    setCategoriesLoading(true);
-    setCategoriesError(null);
-    listCategories()
-      .then(result => {
-        if (active) setCategories(result);
-      })
-      .catch(error => {
-        if (active) setCategoriesError(messageFromError(error));
-      })
-      .finally(() => {
-        if (active) setCategoriesLoading(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, [categoryRetry]);
-
-  useEffect(() => {
-    let active = true;
-    setValuation({ data: null, loading: true, error: null });
-    getInventoryValuation({
-      date_from: filter.date_from,
-      date_to: filter.date_to,
-      category_id: categoryId,
-    })
-      .then(data => {
-        if (active) setValuation({ data, loading: false, error: null });
-      })
-      .catch(error => {
-        if (active) setValuation({ data: null, loading: false, error: messageFromError(error) });
-      });
-    return () => {
-      active = false;
-    };
-  }, [filter.date_from, filter.date_to, categoryId, valuationRetry]);
-
-  useEffect(() => {
-    let active = true;
-    setTurnover({ data: null, loading: true, error: null });
-    getInventoryTurnover({
-      date_from: filter.date_from,
-      date_to: filter.date_to,
-      category_id: categoryId,
-    })
-      .then(data => {
-        if (active) setTurnover({ data, loading: false, error: null });
-      })
-      .catch(error => {
-        if (active) setTurnover({ data: null, loading: false, error: messageFromError(error) });
-      });
-    return () => {
-      active = false;
-    };
-  }, [filter.date_from, filter.date_to, categoryId, turnoverRetry]);
-
-  useEffect(() => {
-    let active = true;
-    setAlerts({ data: null, loading: true, error: null });
-    getStockAlerts({
-      date_from: filter.date_from,
-      date_to: filter.date_to,
-      category_id: categoryId,
-      limit: alertLimit,
-    })
-      .then(data => {
-        if (active) setAlerts({ data, loading: false, error: null });
-      })
-      .catch(error => {
-        if (active) setAlerts({ data: null, loading: false, error: messageFromError(error) });
-      });
-    return () => {
-      active = false;
-    };
-  }, [filter.date_from, filter.date_to, categoryId, alertLimit, alertsRetry]);
+  const alerts = useReportQuery(
+    reportKey('inv-alerts', { ...range, limit: alertLimit }),
+    () => getStockAlerts({ ...range, limit: alertLimit }),
+  );
 
   const money = (amount: number) =>
     formatMoney(amount, settings.currency, settings.currency_decimals);
@@ -269,7 +178,7 @@ export function InventoryTab({
       {categoriesError && (
         <div className="reports-error" role="alert">
           <span>No se pudieron cargar las categorías: {categoriesError}</span>
-          <button type="button" onClick={() => setCategoryRetry(value => value + 1)}>
+          <button type="button" onClick={categoriesQuery.reload}>
             Reintentar
           </button>
         </div>
@@ -284,7 +193,7 @@ export function InventoryTab({
         </div>
         <SectionStatus
           state={valuation}
-          retry={() => setValuationRetry(value => value + 1)}
+          retry={valuation.reload}
           emptyText="No hay datos de inventario para mostrar."
         >
           {value => (
@@ -331,7 +240,7 @@ export function InventoryTab({
         </div>
         <SectionStatus
           state={valuation}
-          retry={() => setValuationRetry(value => value + 1)}
+          retry={valuation.reload}
           emptyText="No hay categorías con inventario."
           isEmpty={value => value.by_category.length === 0}
         >
@@ -429,7 +338,7 @@ export function InventoryTab({
         </div>
         <SectionStatus
           state={turnover}
-          retry={() => setTurnoverRetry(value => value + 1)}
+          retry={turnover.reload}
           emptyText="No hay datos de rotación para mostrar."
         >
           {value => (
@@ -478,7 +387,7 @@ export function InventoryTab({
         </div>
         <SectionStatus
           state={alerts}
-          retry={() => setAlertsRetry(value => value + 1)}
+          retry={alerts.reload}
           emptyText="No hay alertas de stock en esta categoría."
           isEmpty={rows => rows.length === 0}
         >

@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useMemo, type ReactNode } from 'react';
 import {
   Bar,
   BarChart,
@@ -12,10 +12,7 @@ import {
 import type {
   AgingBucket,
   PayablesByCategory,
-  PayablesSummary,
   ReportFilter,
-  TopCreditor,
-  UpcomingDue,
 } from '../../types/reports';
 import { useSettings } from '../../context/AppContext';
 import {
@@ -33,6 +30,9 @@ import {
 } from '../../utils/reportFormat';
 import { buildPayablesCsv } from '../../utils/reportExport';
 import { ReportCsvButton } from './ReportCsvButton';
+import { ReportLoading } from './ReportLoading';
+import { reportKey } from '../../services/reportCache';
+import { useReportQuery, type ReportQuery } from '../../hooks/useReportQuery';
 import './PayablesTab.css';
 import { remScale, CHART_TICK_FONT_SIZE } from '../../utils/remScale';
 
@@ -59,18 +59,6 @@ const AGING_COLORS = [
   'var(--text-secondary)',
 ];
 
-function initialSection<T>(): SectionState<T> {
-  return { data: null, loading: true, error: null };
-}
-
-function messageFromError(error: unknown): string {
-  return error instanceof Error
-    ? error.message
-    : typeof error === 'string'
-      ? error
-      : 'Error desconocido';
-}
-
 function SectionStatus<T>({
   state,
   retry,
@@ -85,12 +73,7 @@ function SectionStatus<T>({
   children: (data: T) => ReactNode;
 }) {
   if (state.loading) {
-    return (
-      <div className="reports-loading reports-payables-status" role="status">
-        <span className="reports-spinner" aria-hidden="true" />
-        Cargando…
-      </div>
-    );
+    return <ReportLoading className="reports-payables-status" />;
   }
   if (state.error) {
     return (
@@ -124,124 +107,35 @@ export function PayablesTab({
   onDueLimitChange,
 }: PayablesTabProps) {
   const { settings } = useSettings();
-  const [summaryRetry, setSummaryRetry] = useState(0);
-  const [categoryRetry, setCategoryRetry] = useState(0);
-  const [agingRetry, setAgingRetry] = useState(0);
-  const [creditorsRetry, setCreditorsRetry] = useState(0);
-  const [duesRetry, setDuesRetry] = useState(0);
-  const [summary, setSummary] = useState<SectionState<PayablesSummary>>(
-    initialSection<PayablesSummary>(),
+  const range = useMemo(
+    () => ({ date_from: filter.date_from, date_to: filter.date_to }) as ReportFilter,
+    [filter.date_from, filter.date_to],
   );
-  const [categories, setCategories] = useState<SectionState<PayablesByCategory[]>>(
-    initialSection<PayablesByCategory[]>(),
+  // Un solo pedido de resumen alimenta la tarjeta de resumen Y la de categorías (antes eran dos idénticos).
+  const summary = useReportQuery(reportKey('pay-summary', range), () => getPayablesSummary(range));
+  const categories: ReportQuery<PayablesByCategory[]> = {
+    data: summary.data ? summary.data.by_category : null,
+    loading: summary.loading,
+    error: summary.error,
+    reload: summary.reload,
+  };
+  const aging = useReportQuery(reportKey('pay-aging', range), () => getPayablesAging(range));
+  const creditors = useReportQuery(
+    reportKey('pay-creditors', { ...range, limit: creditorLimit }),
+    () => getTopCreditors({ ...range, limit: creditorLimit }),
   );
-  const [aging, setAging] = useState<SectionState<AgingBucket[]>>(
-    initialSection<AgingBucket[]>(),
+  const dues = useReportQuery(
+    reportKey('pay-dues', { ...range, limit: dueLimit }),
+    () => getUpcomingDues({ ...range, limit: dueLimit }),
   );
-  const [creditors, setCreditors] = useState<SectionState<TopCreditor[]>>(
-    initialSection<TopCreditor[]>(),
-  );
-  const [dues, setDues] = useState<SectionState<UpcomingDue[]>>(
-    initialSection<UpcomingDue[]>(),
-  );
-
-  useEffect(() => {
-    let active = true;
-    setSummary({ data: null, loading: true, error: null });
-    getPayablesSummary({
-      date_from: filter.date_from,
-      date_to: filter.date_to,
-    })
-      .then(data => {
-        if (active) setSummary({ data, loading: false, error: null });
-      })
-      .catch(error => {
-        if (active) setSummary({ data: null, loading: false, error: messageFromError(error) });
-      });
-    return () => {
-      active = false;
-    };
-  }, [filter.date_from, filter.date_to, summaryRetry]);
-
-  useEffect(() => {
-    let active = true;
-    setCategories({ data: null, loading: true, error: null });
-    getPayablesSummary({
-      date_from: filter.date_from,
-      date_to: filter.date_to,
-    })
-      .then(data => {
-        if (active) setCategories({ data: data.by_category, loading: false, error: null });
-      })
-      .catch(error => {
-        if (active) setCategories({ data: null, loading: false, error: messageFromError(error) });
-      });
-    return () => {
-      active = false;
-    };
-  }, [filter.date_from, filter.date_to, categoryRetry]);
-
-  useEffect(() => {
-    let active = true;
-    setAging({ data: null, loading: true, error: null });
-    getPayablesAging({
-      date_from: filter.date_from,
-      date_to: filter.date_to,
-    })
-      .then(data => {
-        if (active) setAging({ data, loading: false, error: null });
-      })
-      .catch(error => {
-        if (active) setAging({ data: null, loading: false, error: messageFromError(error) });
-      });
-    return () => {
-      active = false;
-    };
-  }, [filter.date_from, filter.date_to, agingRetry]);
-
-  useEffect(() => {
-    let active = true;
-    setCreditors({ data: null, loading: true, error: null });
-    getTopCreditors({
-      date_from: filter.date_from,
-      date_to: filter.date_to,
-      limit: creditorLimit,
-    })
-      .then(data => {
-        if (active) setCreditors({ data, loading: false, error: null });
-      })
-      .catch(error => {
-        if (active) setCreditors({ data: null, loading: false, error: messageFromError(error) });
-      });
-    return () => {
-      active = false;
-    };
-  }, [filter.date_from, filter.date_to, creditorLimit, creditorsRetry]);
-
-  useEffect(() => {
-    let active = true;
-    setDues({ data: null, loading: true, error: null });
-    getUpcomingDues({
-      date_from: filter.date_from,
-      date_to: filter.date_to,
-      limit: dueLimit,
-    })
-      .then(data => {
-        if (active) setDues({ data, loading: false, error: null });
-      })
-      .catch(error => {
-        if (active) setDues({ data: null, loading: false, error: messageFromError(error) });
-      });
-    return () => {
-      active = false;
-    };
-  }, [filter.date_from, filter.date_to, dueLimit, duesRetry]);
 
   const money = (amount: number) =>
     formatMoney(amount, settings.currency, settings.currency_decimals);
   const number = (value: number) => new Intl.NumberFormat('es-CO').format(value);
-  const sortedCategories = [...(categories.data ?? [])]
-    .sort((left, right) => right.balance_total - left.balance_total);
+  const sortedCategories = useMemo(
+    () => [...(categories.data ?? [])].sort((left, right) => right.balance_total - left.balance_total),
+    [categories.data],
+  );
 
   return (
     <div className="reports-payables">
@@ -304,7 +198,7 @@ export function PayablesTab({
         </div>
         <SectionStatus
           state={summary}
-          retry={() => setSummaryRetry(value => value + 1)}
+          retry={summary.reload}
           emptyText="No hay datos de obligaciones para mostrar."
         >
           {data => (
@@ -347,7 +241,7 @@ export function PayablesTab({
         </div>
         <SectionStatus
           state={aging}
-          retry={() => setAgingRetry(value => value + 1)}
+          retry={aging.reload}
           emptyText="No hay saldos pendientes para clasificar."
           isEmpty={rows => rows.every(row => row.count === 0)}
         >
@@ -422,7 +316,7 @@ export function PayablesTab({
         </div>
         <SectionStatus
           state={categories}
-          retry={() => setCategoryRetry(value => value + 1)}
+          retry={summary.reload}
           emptyText="No hay obligaciones activas por categoría."
           isEmpty={rows => rows.length === 0}
         >
@@ -457,7 +351,7 @@ export function PayablesTab({
         </div>
         <SectionStatus
           state={creditors}
-          retry={() => setCreditorsRetry(value => value + 1)}
+          retry={creditors.reload}
           emptyText="No hay acreedores con saldo pendiente."
           isEmpty={rows => rows.length === 0}
         >
@@ -495,7 +389,7 @@ export function PayablesTab({
         </div>
         <SectionStatus
           state={dues}
-          retry={() => setDuesRetry(value => value + 1)}
+          retry={dues.reload}
           emptyText="No hay vencimientos activos para mostrar."
           isEmpty={rows => rows.length === 0}
         >
