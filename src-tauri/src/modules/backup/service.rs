@@ -531,6 +531,8 @@ async fn execute(
         .map_err(|e| format!("No se pudo consultar la base de datos: {e}"))?;
     let tools = pg_tools::locate(settings.pg_bin_dir.as_deref(), info.major()).await?;
     let conn = ConnParams::from_env()?;
+    // Antes de gastar minutos de CPU y disco: ¿cabe? (solo bloquea si SE SABE que no cabe).
+    super::space::ensure(dir, &temp_dir, u64::try_from(info.size_bytes).unwrap_or(0), password.is_some()).await?;
 
     let stamp = Local::now().format("%Y-%m-%d_%H%M%S").to_string();
     let file_name = if password.is_some() {

@@ -206,6 +206,8 @@ pub async fn backup_if_pending(
         out_tmp.clone()
     };
 
+    let temp_root = temp::ensure_directory().await?;
+    crate::modules::backup::space::ensure(&dir, &temp_root, u64::try_from(db_bytes).unwrap_or(0), password.is_some()).await?;
     let started_at = chrono::Utc::now();
     let timer = std::time::Instant::now();
     let result = service::produce(
