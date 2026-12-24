@@ -4,22 +4,41 @@
 //! (igual que `Configuracion_*.json`). Se reescribe únicamente si cambió el
 //! contenido, y un PC o celular anterior simplemente no lo mira.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 use chrono::{Duration, NaiveDate, NaiveDateTime, Utc};
 use sqlx::PgPool;
 
 use super::plan::{
-    build_file, render, DeliveryEntry, DeliveryResultState, ReturnValidation, ReturnValidationItem, SaleEditDecision,
-    TemplateEntry,
+    build_file, render, AgendaFile, DeliveryEntry, DeliveryResultState, ReturnValidation, ReturnValidationItem, SaleEditDecision,
+    TemplateEntry, MAX_AGENDA_BYTES,
 };
-use super::service::{driver_deliveries, publishable_template, to_delivery_entry};
+use super::service::{delivery_details, driver_deliveries, publishable_template, to_delivery_entry};
 use crate::errors::app_error::AppError;
 use crate::modules::drive_sync::publish::{Output, DIR_CONFIGURACION};
 use crate::modules::drive_sync::relay::auto::{self as relay_auto, RelayLink};
 use crate::modules::drive_sync::scanner::{sanitize_vendor_id, vendor_folder};
 
 pub const FILE_NAME: &str = "agenda.json";
+
+/// Lo que se publica además de lo de siempre: cada opción apagada deja el archivo byte a byte igual.
+#[derive(Debug, Clone, Default)]
+pub struct PublishOpts {
+    /// Contacto, mapa y renglones de las entregas (`deliveryDetail`).
+    pub delivery_detail: bool,
+    /// Rol de cada día (`rolePerDay` / `dayRoles`).
+    pub role_per_day: bool,
+}
+
+impl PublishOpts {
+    /// Las capacidades vigentes del PC.
+    pub fn current() -> Self {
+        Self {
+            delivery_detail: super::capabilities::delivery_detail_enabled(),
+            role_per_day: super::capabilities::role_per_day_enabled(),
+        }
+    }
+}
 
 /// El archivo de un trabajador. `None` si su ID no da una carpeta válida.
 pub fn agenda_output(
@@ -85,8 +104,55 @@ pub fn agenda_output_relay(
     relay: Option<RelayLink>,
     now: chrono::DateTime<Utc>,
 ) -> Option<Output> {
+    agenda_output_core(worker_id, role, template, deliveries, validations, edit_decisions, result_states, relay, &PublishOpts::current(), &BTreeMap::new(), now)
+}
+
+/// Quita el detalle de pedidos (nunca las entregas) hasta que el archivo cabe: primero el de mañana
+/// y, si aún no basta, el de hoy, empezando por las paradas más lejanas de la ruta.
+fn fit_detail(worker_id: &str, role: &'static str, now: chrono::DateTime<Utc>, template: &[TemplateEntry], deliveries: &[DeliveryEntry]) -> AgendaFile {
+    let mut deliveries = deliveries.to_vec();
+    loop {
+        let file = build_file(worker_id, role, now, template, &deliveries);
+        if render(&file).0.len() <= MAX_AGENDA_BYTES {
+            return file;
+        }
+        let victim = deliveries
+            .iter()
+            .enumerate()
+            .filter(|(_, d)| d.detail.as_ref().is_some_and(|x| x.items.is_some()))
+            .max_by_key(|(i, d)| (d.detail.as_ref().map_or(0, |x| x.day_offset), *i))
+            .map(|(i, _)| i);
+        let Some(victim) = victim else { return file };
+        if let Some(detail) = deliveries[victim].detail.as_mut() {
+            detail.items = None;
+        }
+    }
+}
+
+/// Igual que [`agenda_output_relay`], con la capacidad `deliveryDetail` explícita (para probarla encendida).
+#[allow(clippy::too_many_arguments)]
+pub fn agenda_output_core(
+    worker_id: &str,
+    role: &'static str,
+    template: &[TemplateEntry],
+    deliveries: &[DeliveryEntry],
+    validations: Vec<ReturnValidation>,
+    edit_decisions: Vec<SaleEditDecision>,
+    result_states: Vec<DeliveryResultState>,
+    relay: Option<RelayLink>,
+    opts: &PublishOpts,
+    day_roles: &BTreeMap<u8, &'static str>,
+    now: chrono::DateTime<Utc>,
+) -> Option<Output> {
     let folder = sanitize_vendor_id(&vendor_folder(worker_id))?;
-    let mut file = build_file(worker_id, role, now, template, deliveries);
+    let mut file = fit_detail(worker_id, role, now, template, deliveries);
+    file.capabilities.delivery_detail = u8::from(opts.delivery_detail);
+    file.capabilities.role_per_day = u8::from(opts.role_per_day);
+    if opts.role_per_day && !day_roles.is_empty() {
+        // El `role` de la raíz es el de siempre para el celular viejo; el detalle va en `dayRoles`.
+        file.role = super::day_roles::base_role(role == "deliverer", day_roles);
+        file.day_roles = Some(day_roles.iter().map(|(day, role)| (day.to_string(), *role)).collect());
+    }
     file.return_validations = validations;
     file.sale_edit_decisions = edit_decisions;
     file.delivery_result_states = result_states;
@@ -111,6 +177,28 @@ pub async fn outputs(pool: &PgPool, now: NaiveDateTime) -> Result<Vec<Output>, A
 
 /// Igual que [`outputs`]; `relay_auto_link` decide si se publica la invitación del relé.
 pub async fn outputs_with(pool: &PgPool, now: NaiveDateTime, relay_auto_link: bool) -> Result<Vec<Output>, AppError> {
+    outputs_full(pool, now, relay_auto_link, &PublishOpts::current()).await
+}
+
+/// Igual que [`outputs_with`]; `delivery_detail` decide si se publican renglones, contacto y mapa.
+pub async fn outputs_opts(
+    pool: &PgPool,
+    now: NaiveDateTime,
+    relay_auto_link: bool,
+    delivery_detail: bool,
+) -> Result<Vec<Output>, AppError> {
+    outputs_full(pool, now, relay_auto_link, &PublishOpts { delivery_detail, role_per_day: false }).await
+}
+
+/// Igual que [`outputs_with`], con todas las opciones explícitas (para probarlas encendidas).
+pub async fn outputs_full(
+    pool: &PgPool,
+    now: NaiveDateTime,
+    relay_auto_link: bool,
+    opts: &PublishOpts,
+) -> Result<Vec<Output>, AppError> {
+    let delivery_detail = opts.delivery_detail;
+    let mut all_roles = if opts.role_per_day { super::day_roles::list_all(pool).await? } else { BTreeMap::new() };
     let workers: Vec<(String, Option<i32>)> = sqlx::query_as(
         "SELECT w.id, l.driver_id FROM field_workers w
          LEFT JOIN agenda_driver_links l ON l.worker_id = w.id
@@ -128,11 +216,19 @@ pub async fn outputs_with(pool: &PgPool, now: NaiveDateTime, relay_auto_link: bo
     for (worker_id, driver) in workers {
         let mut deliveries = Vec::new();
         if let Some(driver) = driver {
-            deliveries = driver_deliveries(pool, driver, today, today + Duration::days(6))
+            let pending: Vec<_> = driver_deliveries(pool, driver, today, today + Duration::days(6))
                 .await?
-                .iter()
+                .into_iter()
                 .filter(|d| d.result_status.as_deref() != Some("delivered"))
-                .map(to_delivery_entry)
+                .collect();
+            let mut details = if delivery_detail { delivery_details(pool, &pending, today).await? } else { Default::default() };
+            deliveries = pending
+                .iter()
+                .map(|d| {
+                    let mut entry = to_delivery_entry(d);
+                    entry.detail = details.remove(&d.sale_id);
+                    entry
+                })
                 .collect();
         }
         let own = templates.remove(&worker_id).unwrap_or_default();
@@ -141,7 +237,7 @@ pub async fn outputs_with(pool: &PgPool, now: NaiveDateTime, relay_auto_link: bo
             crate::modules::sales::sale_edits::decisions::sale_edit_decisions(pool, &worker_id, stamp).await?;
         let result_states = super::rejections::states_for_worker(pool, &worker_id, stamp).await?;
         let relay = if relay_auto_link { relay_auto::link_for(pool, &worker_id, stamp.timestamp()).await? } else { None };
-        out.extend(agenda_output_relay(
+        out.extend(agenda_output_core(
             &worker_id,
             if driver.is_some() { "deliverer" } else { "seller" },
             &own,
@@ -150,6 +246,8 @@ pub async fn outputs_with(pool: &PgPool, now: NaiveDateTime, relay_auto_link: bo
             edit_decisions,
             result_states,
             relay,
+            opts,
+            &all_roles.remove(&worker_id).unwrap_or_default(),
             stamp,
         ));
     }

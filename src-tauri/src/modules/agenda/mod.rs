@@ -3,6 +3,7 @@
 //! celular (`agenda.json`) y resultados de entrega que vuelven en la jornada.
 
 pub mod capabilities;
+pub mod day_roles;
 pub mod handlers;
 pub mod plan;
 pub mod publish;

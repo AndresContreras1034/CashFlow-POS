@@ -1,5 +1,5 @@
 import type { DeliveryResult } from '../../services/agenda.service';
-import { resultLabel, resultMoment, resultTone } from '../../utils/agenda';
+import { partialMissing, resultLabel, resultMoment, resultTone } from '../../utils/agenda';
 import { formatMoney } from '../../utils/format';
 
 /** Estado de una entrega en «Entregas de la semana»: entregada, no entregada (motivo) o pendiente. */
@@ -12,6 +12,7 @@ export function ResultBadge({ result }: { result: DeliveryResult | undefined }) 
         <small className="deliveries-note">
           {result.worker_name}{when && ` · ${when}`}
           {result.collected ? ` · cobró ${formatMoney(result.collected)}` : ''}
+          {result.partial && ` · ${partialMissing(result) || 'parcial'} (solo registro: no movió inventario ni deuda)`}
           {result.note ? ` · ${result.note}` : ''}
         </small>
       )}

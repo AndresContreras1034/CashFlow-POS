@@ -42,6 +42,25 @@ pub const fn relay_auto_link_enabled() -> bool {
     CAP_RELAY_AUTO_LINK == 1
 }
 
+/// Detalle de entrega (QOE-10): renglones del pedido, teléfono/dirección/mapa y entrega parcial.
+/// **Apagada**: no viaja en `capabilities` y `agenda.json` queda byte a byte igual. Encendida = el PC
+/// publica el detalle y sabe validar/guardar `partial` (el celular solo emite `partial` si la ve).
+pub const CAP_DELIVERY_DETAIL: u8 = 0;
+
+/// ¿Publica el PC el detalle de las entregas?
+pub const fn delivery_detail_enabled() -> bool {
+    CAP_DELIVERY_DETAIL == 1
+}
+
+/// Rol por día (ROL-01): una persona puede ser vendedor un día y entregador otro. **Apagada**: no viaja
+/// en `capabilities` ni se escribe `dayRoles`; `role` de la raíz queda como siempre.
+pub const CAP_ROLE_PER_DAY: u8 = 0;
+
+/// ¿Publica el PC el rol de cada día (`dayRoles`)?
+pub const fn role_per_day_enabled() -> bool {
+    CAP_ROLE_PER_DAY == 1
+}
+
 fn is_off(value: &u8) -> bool {
     *value == 0
 }
@@ -62,6 +81,12 @@ pub struct Capabilities {
     /// Solo se publica encendida (ausente = apagada para el celular).
     #[serde(skip_serializing_if = "is_off")]
     pub relay_auto_link: u8,
+    /// Solo se publica encendida (ausente = apagada para el celular).
+    #[serde(skip_serializing_if = "is_off")]
+    pub delivery_detail: u8,
+    /// Solo se publica encendida (ausente = apagada para el celular).
+    #[serde(skip_serializing_if = "is_off")]
+    pub role_per_day: u8,
 }
 
 /// Las capacidades vigentes de este PC (función única).
@@ -72,6 +97,8 @@ pub const fn current() -> Capabilities {
         return_attribution: CAP_RETURN_ATTRIBUTION,
         regret: CAP_REGRET,
         relay_auto_link: CAP_RELAY_AUTO_LINK,
+        delivery_detail: CAP_DELIVERY_DETAIL,
+        role_per_day: CAP_ROLE_PER_DAY,
     }
 }
 
@@ -86,6 +113,26 @@ mod tests {
             json,
             r#"{"fiados":1,"saleEdits":1,"returnAttribution":1,"regret":1,"relayAutoLink":1}"#
         );
+    }
+
+    #[test]
+    fn el_detalle_de_entrega_solo_viaja_encendido() {
+        let on = Capabilities { delivery_detail: 1, ..current() };
+        assert_eq!(
+            serde_json::to_string(&on).unwrap(),
+            r#"{"fiados":1,"saleEdits":1,"returnAttribution":1,"regret":1,"relayAutoLink":1,"deliveryDetail":1}"#
+        );
+        // Apagado: idéntico al objeto de siempre (la huella de la agenda no cambia).
+        assert_eq!(CAP_DELIVERY_DETAIL, 0, "no se enciende hasta que el celular lo entienda");
+        assert!(!serde_json::to_string(&current()).unwrap().contains("deliveryDetail"));
+    }
+
+    #[test]
+    fn el_rol_por_dia_solo_viaja_encendido() {
+        let on = Capabilities { role_per_day: 1, ..current() };
+        assert!(serde_json::to_string(&on).unwrap().ends_with(r#","rolePerDay":1}"#));
+        assert_eq!(CAP_ROLE_PER_DAY, 0, "no se enciende hasta que el celular lo entienda");
+        assert!(!serde_json::to_string(&current()).unwrap().contains("rolePerDay"));
     }
 
     #[test]

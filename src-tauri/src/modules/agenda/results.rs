@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sqlx::{Acquire, Postgres, Transaction};
 
-use super::plan::{extract_results, validate_result, MAX_RESULTS_PER_WORKDAY};
+use super::plan::{extract_results, validate_result, PartialLine, MAX_RESULTS_PER_WORKDAY};
 use super::rejections::{self, RejectedResult};
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -100,10 +100,23 @@ async fn import_inner(
                 continue;
             }
         };
+        // Entrega parcial: se compara con lo pedido AHORA y se guarda una copia (editar la venta
+        // después no cambia el registro). Solo se registra: ninguna otra tabla cambia.
+        let partial_items = match &valid.partial {
+            None => None,
+            Some(lines) => match partial_record(&mut sp, valid.sale_id, lines).await {
+                Ok(record) => Some(record),
+                Err(reason) => {
+                    outcome.rejected.push((key, reason));
+                    continue;
+                }
+            },
+        };
         let stored = sqlx::query(
             "INSERT INTO delivery_results
-                 (id, device_id, export_id, worker_id, worker_name, sale_id, status, reason, note, at, collected)
-             SELECT $1, $2, $3, $4, $5, s.id, $7, $8, $9, $10, $11
+                 (id, device_id, export_id, worker_id, worker_name, sale_id, status, reason, note, at, collected,
+                  partial, partial_items)
+             SELECT $1, $2, $3, $4, $5, s.id, $7, $8, $9, $10, $11, $12, $13
              FROM sales s WHERE s.id = $6 AND s.status = 'completed'
              ON CONFLICT (id) DO NOTHING",
         )
@@ -118,6 +131,8 @@ async fn import_inner(
         .bind(&valid.note)
         .bind(valid.at)
         .bind(valid.collected)
+        .bind(partial_items.is_some())
+        .bind(partial_items)
         .execute(&mut *sp)
         .await;
         match stored {
@@ -156,4 +171,73 @@ async fn import_inner(
         outcome.rejected.push(("#campo".into(), "No se pudo guardar los resultados de entrega".into()));
     }
     outcome
+}
+
+/// Lo pedido por renglón de una venta (id, nombre, milésimas).
+async fn ordered_lines(conn: &mut sqlx::PgConnection, sale_id: i32) -> Result<Vec<(i32, String, i64)>, sqlx::Error> {
+    sqlx::query_as(
+        "SELECT si.id, p.name, COALESCE(si.quantity_milli, si.quantity::BIGINT * 1000)
+           FROM sale_items si
+           JOIN product_variants v ON v.id = si.variant_id
+           JOIN products p ON p.id = v.product_id
+          WHERE si.sale_id = $1 ORDER BY si.id",
+    )
+    .bind(sale_id)
+    .fetch_all(conn)
+    .await
+}
+
+/// Valida una entrega parcial contra el pedido y arma `partial_items`
+/// (`[{lineId, name, ordered_milli, delivered_milli}]`, una por renglón de la venta).
+async fn partial_record(
+    conn: &mut sqlx::PgConnection,
+    sale_id: i32,
+    lines: &[PartialLine],
+) -> Result<serde_json::Value, String> {
+    let ordered = ordered_lines(conn, sale_id).await.map_err(|_| "No se pudo leer el pedido".to_string())?;
+    check_partial(&ordered, lines)
+}
+
+/// Parte pura de [`partial_record`] (se prueba sin base).
+pub fn check_partial(ordered: &[(i32, String, i64)], lines: &[PartialLine]) -> Result<serde_json::Value, String> {
+    for line in lines {
+        if !ordered.iter().any(|(id, _, _)| *id == line.line_id) {
+            return Err(format!("El pedido cambió: el renglón {} no existe", line.line_id));
+        }
+    }
+    let mut record = Vec::with_capacity(ordered.len());
+    let mut short = false;
+    for (id, name, ordered_milli) in ordered {
+        // Un renglón que el celular no menciona se da por entregado completo.
+        let delivered = lines.iter().find(|l| l.line_id == *id).map_or(*ordered_milli, |l| l.delivered_milli);
+        if delivered > *ordered_milli {
+            return Err("No se puede entregar más de lo pedido".to_string());
+        }
+        short |= delivered < *ordered_milli;
+        record.push(serde_json::json!({ "lineId": id.to_string(), "name": name, "ordered_milli": ordered_milli, "delivered_milli": delivered }));
+    }
+    if !short {
+        return Err("Parcial sin faltantes: usa «entregado» completo".to_string());
+    }
+    Ok(serde_json::Value::Array(record))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn ordered() -> Vec<(i32, String, i64)> {
+        vec![(1, "Arroz".into(), 3000), (2, "Aceite".into(), 2500)]
+    }
+
+    #[test]
+    fn el_parcial_se_compara_con_lo_pedido() {
+        let ok = check_partial(&ordered(), &[PartialLine { line_id: 1, delivered_milli: 2000 }]).unwrap();
+        assert_eq!(ok[0]["delivered_milli"], 2000);
+        assert_eq!(ok[1]["delivered_milli"], 2500, "lo no mencionado se da por entregado");
+        assert!(check_partial(&ordered(), &[PartialLine { line_id: 1, delivered_milli: 3001 }]).unwrap_err().contains("más de lo pedido"));
+        assert!(check_partial(&ordered(), &[PartialLine { line_id: 9, delivered_milli: 0 }]).unwrap_err().contains("no existe"));
+        let full = [PartialLine { line_id: 1, delivered_milli: 3000 }, PartialLine { line_id: 2, delivered_milli: 2500 }];
+        assert!(check_partial(&ordered(), &full).unwrap_err().contains("sin faltantes"));
+    }
 }
