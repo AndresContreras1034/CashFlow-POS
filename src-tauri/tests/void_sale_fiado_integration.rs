@@ -1,6 +1,6 @@
 //! Anular una venta del celular con fiado (revisión de dinero H1): sin abonos se anula el fiado con ella,
 //! con abonos se rechaza y no cambia nada, una venta de contado no cambia, y los saldos quedan cuadrados.
-#![allow(dead_code)]
+#![allow(dead_code, unused_imports)]
 
 //! de cerrar.
 
