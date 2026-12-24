@@ -23,6 +23,7 @@ describe('PC real → celular: agenda con deliveryDetail APAGADA (off)', () => {
   it('la capacidad no viaja y queda apagada; el rol y los días se leen como siempre', () => {
     expect('deliveryDetail' in raw.capabilities).toBe(false);
     expect(parsed.agenda.capabilities?.deliveryDetail).toBe(false);
+    expect(parsed.agenda.capabilities?.rolePerDay).toBe(false);
     expect(parsed.agenda.role).toBe('deliverer');
     expect(parsed.skipped).toBe(0);
     expect(parsed.trimmed).toBe(0);
