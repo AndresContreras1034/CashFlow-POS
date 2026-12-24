@@ -78,6 +78,14 @@ pub struct State {
     /// Entrega la clave pública de cada celular en `GET /v1/devices`.
     pub expose_public_key: bool,
     pub max_per_worker: usize,
+    /// `FIRST_OFFICE_OPEN`: el alta del PC no exige código mientras no haya PC activo («el primero gana»).
+    pub first_office_open: bool,
+    /// La ventana `FIRST_OFFICE_WINDOW_HOURS` ya venció.
+    pub open_window_closed: bool,
+    /// El reclamo atómico del primer PC ya se usó (una sola vez en la vida del relé).
+    pub office_claimed: bool,
+    /// `INVITE_TTL_HOURS=0`: las invitaciones aceptan `ttl_minutes: 0` (sin caducidad).
+    pub invite_no_expiry: bool,
     pub messages: Vec<Msg>,
     seq: i64,
     nonces: HashSet<(String, String)>,
@@ -110,7 +118,7 @@ fn error(status: u16, code: &str, message: &str) -> Reply {
 }
 
 impl State {
-    fn server_time(&self) -> i64 {
+    pub fn server_time(&self) -> i64 {
         now() + self.skew
     }
 
@@ -256,9 +264,38 @@ fn handle(shared: &Mutex<State>, method: &str, target: &str, headers: &[(String,
 
     match (method, path.as_str()) {
         ("POST", "/v1/devices") => {
-            let (Some(code), Some(role_wanted), Some(name)) = (text("code"), text("role"), text("name")) else {
+            let (Some(role_wanted), Some(name)) = (text("role"), text("name")) else {
                 return error(400, "bad_request", "faltan campos");
             };
+            let given_code = text("code").filter(|c| !c.is_empty());
+            let mut open_claim = false;
+            let code = match given_code {
+                Some(code) => code,
+                None if role_wanted == "office" && st.first_office_open => String::new(),
+                None if role_wanted == "office" => return error(400, "bad_request", "code requerido"),
+                None => return error(400, "bad_request", "faltan campos"),
+            };
+            // Modo abierto (contrato «sin clave»): decide el servidor en este orden.
+            if role_wanted == "office" && st.first_office_open && code != st.bootstrap {
+                if st.devices.iter().any(|d| d.id == device && d.role == "office" && d.status == "active") {
+                    return (200, json!({"device_id": device, "role": "office", "status": "active", "store_epoch": st.epoch, "server_time": st.server_time()}), vec![]);
+                }
+                let has_code = !code.is_empty();
+                if st.office().is_some() {
+                    return if has_code { error(403, "code_invalid", "código inválido") } else { error(409, "office_exists", "Ya hay un PC registrado en este relé") };
+                }
+                if st.open_window_closed {
+                    return if has_code { error(403, "code_invalid", "código inválido") } else { error(403, "open_window_closed", "La ventana de alta sin clave ya terminó") };
+                }
+                if st.devices.iter().any(|d| d.id == device) {
+                    return error(409, "device_exists", "ya registrado");
+                }
+                if st.office_claimed {
+                    return if has_code { error(403, "code_invalid", "código inválido") } else { error(409, "office_exists", "Ya hay un PC registrado en este relé") };
+                }
+                st.office_claimed = true;
+                open_claim = true;
+            }
             let normalized = code.replace(['-', ' '], "").to_uppercase();
             let at = st.server_time();
             let mut invitation: Option<Inv> = None;
@@ -292,7 +329,9 @@ fn handle(shared: &Mutex<State>, method: &str, target: &str, headers: &[(String,
                 if st.devices.iter().any(|d| d.id == device && d.status == "active") {
                     return error(409, "device_exists", "ya registrado");
                 }
-                if role_wanted == "office" {
+                if role_wanted == "office" && open_claim {
+                    // Alta sin clave: no hay secreto que consumir ni PC que sustituir.
+                } else if role_wanted == "office" {
                     if code != st.bootstrap {
                         return error(403, "code_invalid", "código inválido");
                     }
@@ -347,15 +386,17 @@ fn handle(shared: &Mutex<State>, method: &str, target: &str, headers: &[(String,
             let code: String = hex::encode(Sha256::digest(format!("{}{}", st.seq, st.codes.len() + st.devices.len() + st.invitations.len())))[..8].to_uppercase();
             let invite = !st.contract_11 && (json_body.get("worker_ref").is_some() || json_body.get("auto_approve").is_some());
             if invite {
-                let minutes = json_body.get("ttl_minutes").and_then(Value::as_i64).unwrap_or(10);
-                if !(1..=10080).contains(&minutes) {
+                let asked = json_body.get("ttl_minutes").and_then(Value::as_i64);
+                let forever = st.invite_no_expiry && matches!(asked, None | Some(0));
+                let minutes = if forever { 0 } else { asked.unwrap_or(10) };
+                if !forever && !(1..=10080).contains(&minutes) {
                     return error(400, "bad_request", "ttl_minutes fuera de rango");
                 }
                 let max_uses = json_body.get("max_uses").and_then(Value::as_i64).unwrap_or(1);
                 if !(1..=5).contains(&max_uses) {
                     return error(400, "bad_request", "max_uses fuera de rango");
                 }
-                let expires = st.server_time() + minutes * 60;
+                let expires = if forever { 253_402_300_799 } else { st.server_time() + minutes * 60 };
                 let id = format!("inv_{}", code[..6].to_lowercase());
                 st.invitations.push(Inv {
                     id: id.clone(),
@@ -367,7 +408,11 @@ fn handle(shared: &Mutex<State>, method: &str, target: &str, headers: &[(String,
                     uses: 0,
                     revoked: false,
                 });
-                return (201, json!({"id": id, "code": format!("{}-{}", &code[..4], &code[4..]), "expires_at": expires, "ttl_seconds": minutes * 60, "max_uses": max_uses, "auto_approve": true}), vec![]);
+                let mut reply = json!({"id": id, "code": format!("{}-{}", &code[..4], &code[4..]), "expires_at": expires, "ttl_seconds": minutes * 60, "max_uses": max_uses, "auto_approve": true});
+                if forever {
+                    reply["no_expiry"] = json!(true);
+                }
+                return (201, reply, vec![]);
             }
             let expires = st.server_time() + json_body.get("ttl_seconds").and_then(Value::as_i64).unwrap_or(600);
             st.codes.push((code.clone(), expires));
@@ -380,7 +425,8 @@ fn handle(shared: &Mutex<State>, method: &str, target: &str, headers: &[(String,
                 .iter()
                 .filter(|v| !v.revoked && v.expires_at > at && v.uses < v.max_uses)
                 .map(|v| json!({"id": v.id, "code_hint": &v.code[4..], "worker_ref": v.worker_ref, "worker_name": v.worker_name,
-                                "expires_at": v.expires_at, "max_uses": v.max_uses, "uses_left": v.max_uses - v.uses, "auto_approve": true}))
+                                "expires_at": v.expires_at, "max_uses": v.max_uses, "uses_left": v.max_uses - v.uses, "auto_approve": true,
+                                "no_expiry": v.expires_at == 253_402_300_799}))
                 .collect();
             (200, json!({"items": items}), vec![])
         }
@@ -502,6 +548,10 @@ impl FakeRelay {
             storage: (Some(1_000_000), 500_000_000),
             expose_public_key: false,
             max_per_worker: 3,
+            first_office_open: false,
+            open_window_closed: false,
+            office_claimed: false,
+            invite_no_expiry: false,
             messages: vec![],
             seq: 0,
             nonces: HashSet::new(),
