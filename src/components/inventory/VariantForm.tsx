@@ -181,8 +181,9 @@ export const VariantForm: React.FC<VariantFormProps> = ({
     <form className="product-form" onSubmit={handleSubmit} noValidate>
       <div className="form-row">
         <div className="form-field">
-          <label className="form-label">SKU</label>
+          <label className="form-label" htmlFor="variant-sku">SKU</label>
           <input
+            id="variant-sku"
             className="form-input"
             type="text"
             value={form.sku}
@@ -192,8 +193,11 @@ export const VariantForm: React.FC<VariantFormProps> = ({
         </div>
 
         <div className="form-field">
-          <label className="form-label">Código de barras</label>
+          <label className="form-label" htmlFor="variant-barcode">Código de barras</label>
           <input
+            id="variant-barcode"
+            aria-invalid={errors.barcode ? true : undefined}
+            aria-describedby={errors.barcode ? 'variant-barcode-error' : undefined}
             className={`form-input ${errors.barcode ? 'form-input--error' : ''}`}
             type="text"
             value={form.barcode}
@@ -210,14 +214,17 @@ export const VariantForm: React.FC<VariantFormProps> = ({
               {generating ? 'Generando…' : 'Generar código interno'}
             </button>
           )}
-          {errors.barcode && <span className="form-error">{errors.barcode}</span>}
+          {errors.barcode && <span className="form-error" id="variant-barcode-error" role="alert">{errors.barcode}</span>}
         </div>
       </div>
 
       <div className="form-row">
         <div className="form-field">
-          <label className="form-label">Precio ({MONEY_DEFAULTS.currency}) <span className="required">*</span></label>
+          <label className="form-label" htmlFor="variant-price">Precio ({MONEY_DEFAULTS.currency}) <span className="required">*</span></label>
           <input
+            id="variant-price"
+            aria-invalid={errors.price ? true : undefined}
+            aria-describedby={errors.price ? 'variant-price-error' : undefined}
             className={`form-input ${errors.price ? 'form-input--error' : ''}`}
             type="number"
             min="0"
@@ -227,12 +234,15 @@ export const VariantForm: React.FC<VariantFormProps> = ({
             placeholder="Ej: 28000"
           />
           {parseMoneyInput(form.price) !== null && <span className="form-hint">{pesosInWords(parseMoneyInput(form.price) ?? 0)}</span>}
-          {errors.price && <span className="form-error">{errors.price}</span>}
+          {errors.price && <span className="form-error" id="variant-price-error" role="alert">{errors.price}</span>}
         </div>
 
         <div className="form-field">
-          <label className="form-label">Costo ({MONEY_DEFAULTS.currency})</label>
+          <label className="form-label" htmlFor="variant-cost">Costo ({MONEY_DEFAULTS.currency})</label>
           <input
+            id="variant-cost"
+            aria-invalid={errors.cost ? true : undefined}
+            aria-describedby={errors.cost ? 'variant-cost-error' : undefined}
             className={`form-input ${errors.cost ? 'form-input--error' : ''}`}
             type="number"
             min="0"
@@ -242,13 +252,13 @@ export const VariantForm: React.FC<VariantFormProps> = ({
             placeholder="Ej: 15000"
           />
           {parseMoneyInput(form.cost) !== null && <span className="form-hint">{pesosInWords(parseMoneyInput(form.cost) ?? 0)}</span>}
-          {errors.cost && <span className="form-error">{errors.cost}</span>}
+          {errors.cost && <span className="form-error" id="variant-cost-error" role="alert">{errors.cost}</span>}
         </div>
       </div>
 
       <div className="form-field">
-        <label className="form-label">Margen</label>
-        <div className="form-static">{formatMargin(margin)}</div>
+        <span className="form-label" id="variant-margin-label">Margen</span>
+        <div className="form-static" role="status" aria-labelledby="variant-margin-label">{formatMargin(margin)}</div>
         {margin.kind === 'ok' && margin.percent < 0 && (
           <span className="form-hint">
             El costo es mayor al precio: esta variante se vendería con pérdida.
@@ -258,8 +268,11 @@ export const VariantForm: React.FC<VariantFormProps> = ({
 
       <div className="form-row">
         <div className="form-field">
-          <label className="form-label">Stock</label>
+          <label className="form-label" htmlFor="variant-stock">Stock</label>
           <input
+            id="variant-stock"
+            aria-invalid={errors.stock ? true : undefined}
+            aria-describedby={errors.stock ? 'variant-stock-error' : undefined}
             className={`form-input ${errors.stock ? 'form-input--error' : ''}`}
             type={form.fractional ? 'text' : 'number'}
             inputMode={form.fractional ? 'decimal' : undefined}
@@ -269,17 +282,20 @@ export const VariantForm: React.FC<VariantFormProps> = ({
             disabled={isEdit}
             placeholder="0"
           />
-          {errors.stock && <span className="form-error">{errors.stock}</span>}
+          {errors.stock && <span className="form-error" id="variant-stock-error" role="alert">{errors.stock}</span>}
           {isEdit && (
-            <span className="form-hint">
+            <span className="form-hint" id="variant-stock-hint">
               Para cambiar el stock usa Entrada, Salida o Ajuste.
             </span>
           )}
         </div>
 
         <div className="form-field">
-          <label className="form-label">Stock mínimo</label>
+          <label className="form-label" htmlFor="variant-stock_min">Stock mínimo</label>
           <input
+            id="variant-stock_min"
+            aria-invalid={errors.stock_min ? true : undefined}
+            aria-describedby={errors.stock_min ? 'variant-stock_min-error' : undefined}
             className={`form-input ${errors.stock_min ? 'form-input--error' : ''}`}
             type="number"
             min="0"
@@ -287,27 +303,30 @@ export const VariantForm: React.FC<VariantFormProps> = ({
             onChange={setValue('stock_min')}
             placeholder="5"
           />
-          {errors.stock_min && <span className="form-error">{errors.stock_min}</span>}
+          {errors.stock_min && <span className="form-error" id="variant-stock_min-error" role="alert">{errors.stock_min}</span>}
         </div>
       </div>
 
       <div className="form-field">
-        <label className="form-label">
+        <label className="form-label" htmlFor="variant-attributes">
           Atributos <span className="required">*</span>
         </label>
         <textarea
+          id="variant-attributes"
+          aria-invalid={errors.attributes ? true : undefined}
+          aria-describedby={errors.attributes ? 'variant-attributes-hint variant-attributes-error' : 'variant-attributes-hint'}
           className={`form-input form-textarea ${errors.attributes ? 'form-input--error' : ''}`}
           value={form.attributes}
           onChange={setValue('attributes')}
           placeholder={'Color: Azul\nTalla: M'}
           rows={4}
         />
-        <span className="form-hint">
+        <span className="form-hint" id="variant-attributes-hint">
           Cada variante del mismo producto necesita al menos un atributo que la distinga
           (talla, color, tamaño, presentación, etc.). Escribe "Clave: Valor" en cada línea,
           por ejemplo "Color: Azul". Si solo escribes el valor (ej. "Azul"), se guardará igual.
         </span>
-        {errors.attributes && <span className="form-error">{errors.attributes}</span>}
+        {errors.attributes && <span className="form-error" id="variant-attributes-error" role="alert">{errors.attributes}</span>}
       </div>
 
       {!isEdit && (
@@ -315,6 +334,8 @@ export const VariantForm: React.FC<VariantFormProps> = ({
           <label className="form-label" htmlFor="variant-pack-units">¿Viene en caja o paquete? ¿Cuántas unidades trae?</label>
           <input
             id="variant-pack-units"
+            aria-invalid={errors.pack_units ? true : undefined}
+            aria-describedby={errors.pack_units ? 'variant-pack-units-error' : undefined}
             className={`form-input ${errors.pack_units ? 'form-input--error' : ''}`}
             type="text"
             inputMode="numeric"
@@ -330,7 +351,7 @@ export const VariantForm: React.FC<VariantFormProps> = ({
             presentación «Caja ×12» (1 caja = 12 unidades). El inventario siempre se cuenta en unidades, no en cajas.
             Si el producto no viene en caja, déjalo vacío. Media caja y otras presentaciones se agregan después, al editar la variante.
           </span>
-          {errors.pack_units && <span className="form-error">{errors.pack_units}</span>}
+          {errors.pack_units && <span className="form-error" id="variant-pack-units-error" role="alert">{errors.pack_units}</span>}
         </div>
       )}
 
@@ -360,13 +381,14 @@ export const VariantForm: React.FC<VariantFormProps> = ({
             Ojo: «Caja» y «Trae (unidades)» hacen casi lo mismo. Usa solo una para no duplicar la presentación.
           </span>
         )}
-        {errors.fractional && <span className="form-error">{errors.fractional}</span>}
+        {errors.fractional && <span className="form-error" role="alert">{errors.fractional}</span>}
       </div>
 
       <div className="form-field form-field--inline">
-        <label className="form-label">Permitir stock negativo</label>
+        <label className="form-label" htmlFor="variant-allow-negative">Permitir stock negativo</label>
         <label className="toggle">
           <input
+            id="variant-allow-negative"
             type="checkbox"
             checked={form.allow_negative}
             onChange={e => setForm(prev => ({ ...prev, allow_negative: e.target.checked }))}
@@ -378,9 +400,10 @@ export const VariantForm: React.FC<VariantFormProps> = ({
 
       {isEdit && (
         <div className="form-field form-field--inline">
-          <label className="form-label">Estado</label>
+          <label className="form-label" htmlFor="variant-active">Estado</label>
           <label className="toggle">
             <input
+              id="variant-active"
               type="checkbox"
               checked={form.is_active}
               onChange={e => setForm(prev => ({ ...prev, is_active: e.target.checked }))}

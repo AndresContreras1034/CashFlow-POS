@@ -72,6 +72,16 @@ export const searchBlockedReason = (
   return null;
 };
 
+/**
+ * Motivo por el que NO se debe consultar todavía. Mira lo que la persona tiene escrito Y lo que de
+ * verdad se enviaría (el texto con retraso): al pasar de «a» a «ab» el texto con retraso sigue siendo
+ * «a» (o vacío) durante unos instantes, y consultar entonces traería el catálogo entero sin filtros.
+ */
+export const requestBlockedReason = (
+  typed: Pick<LinkableFilterDto, 'search' | 'category_id' | 'only_unassigned'>,
+  sent: Pick<LinkableFilterDto, 'search' | 'category_id' | 'only_unassigned'>,
+): string | null => searchBlockedReason(typed) ?? searchBlockedReason(sent);
+
 const noun = (count: number, singular: string, plural: string): string =>
   `${count} ${count === 1 ? singular : plural}`;
 
