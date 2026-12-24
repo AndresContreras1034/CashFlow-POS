@@ -5,10 +5,10 @@ import { ActionStatus } from '../../components/ui/ActionButton';
 import { useAction } from '../../hooks/useAction';
 import {
   copyAgendaDay, getAgendaOverview, getWorkerAgenda, linkAgendaDriver, saveAgendaDay,
-  type AgendaDay, type AgendaOverview, type AgendaView,
+  type AgendaDay, type AgendaOverview, type AgendaView, type DayRole, setWorkerDayRole,
 } from '../../services/agenda.service';
 import { WEEKDAYS, moveItem, weekdayLabel } from '../../utils/deliveries';
-import { checkTask, reorder, resultLabel, resultTone, summarizeDay, toInput } from '../../utils/agenda';
+import { DAY_ROLE_LABELS, checkTask, dayRoleWarnings, effectiveDayRole, reorder, resultLabel, resultTone, summarizeDay, toInput } from '../../utils/agenda';
 import { formatMoney } from '../../utils/format';
 import './Agenda.css';
 
@@ -157,6 +157,10 @@ export default function AgendaTab() {
               view={view}
               busy={busy}
               onSave={items => void saveDay(day, items)}
+              onRole={role => workerId && void run(async () => {
+                const saved = await setWorkerDayRole(workerId, day.weekday, role);
+                if (saved.warning) setError(saved.warning);
+              }, undefined, `${weekdayLabel(day.weekday)}: ${DAY_ROLE_LABELS[role ?? '']}`)}
               onCopy={(to, replace) => workerId && void run(() => copyAgendaDay(workerId, day.weekday, to, replace), undefined, 'Día copiado')}
             />
           ))}
@@ -166,12 +170,14 @@ export default function AgendaTab() {
   );
 }
 
-export function DayCard({ day, view, busy, onSave, onCopy }: {
+export function DayCard({ day, view, busy, onSave, onCopy, onRole }: {
   day: AgendaDay;
   view: AgendaView;
   busy: boolean;
   onSave: (items: ReturnType<typeof toInput>[]) => void;
   onCopy: (to: number, replace: boolean) => void;
+  /** Cambia el rol del día (`null` = como siempre). Sin esto no se muestra el selector. */
+  onRole?: (role: DayRole | null) => void;
 }) {
   const editable = view.publishable;
   const [store, setStore] = useState('');
@@ -200,6 +206,22 @@ export function DayCard({ day, view, busy, onSave, onCopy }: {
   return (
     <div className="deliveries-daycard agenda-day" aria-label={weekdayLabel(day.weekday)}>
       <h3>{weekdayLabel(day.weekday)}</h3>
+      {onRole && view.worker_id && (
+        <div className="agenda-dayrole">
+          <label>
+            Hoy trabaja como{' '}
+            <select className="form-input" aria-label={`Qué hace el ${weekdayLabel(day.weekday)}`} disabled={busy || !view.publishable}
+              value={view.day_roles?.[String(day.weekday)] ?? ''}
+              onChange={event => onRole((event.target.value || null) as DayRole | null)}>
+              <option value="">{`Como siempre (${DAY_ROLE_LABELS[effectiveDayRole({ ...view, day_roles: {} }, day.weekday)]})`}</option>
+              <option value="seller">Vendedor</option>
+              <option value="deliverer" disabled={view.driver_id == null}>Entregador</option>
+              <option value="both" disabled={view.driver_id == null}>Ambos</option>
+            </select>
+          </label>
+          {dayRoleWarnings(view, day).map(text => <span key={text} className="agenda-chip agenda-chip--wait" role="note">{text}</span>)}
+        </div>
+      )}
       <p className="deliveries-hint">{summarizeDay(day)}</p>
       {day.deliveries.length > 0 && (
         <ul className="agenda-list agenda-list--deliveries" aria-label="Entregas del día">
