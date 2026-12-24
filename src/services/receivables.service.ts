@@ -230,3 +230,43 @@ export interface DiscountsReport {
 
 export const getDiscountsReport = (dateFrom: string, dateTo: string): Promise<DiscountsReport> =>
   invoke('get_discounts_report', { dateFrom, dateTo });
+
+export type AbcClass = 'A' | 'B' | 'C' | 'None';
+
+export interface ProfitRow {
+  variant_id: number;
+  product_name: string;
+  attributes: Record<string, string> | null;
+  category_name: string;
+  units_milli: number;
+  revenue: number;
+  profit: number;
+  costed_revenue: number;
+  uncosted_units_milli: number;
+  margin_bps: number | null;
+  profit_per_unit: number | null;
+  share_bps: number;
+  class: AbcClass;
+  avg_sold_cost: number | null;
+  cost_now: number;
+  cost_drift: number | null;
+  cost_drift_bps: number | null;
+  sells_much_earns_little: boolean;
+}
+
+export interface ProfitabilityReport {
+  date_from: string;
+  date_to: string;
+  total_revenue: number;
+  total_profit: number;
+  uncosted_units_milli: number;
+  class_a: number;
+  class_b: number;
+  class_c: number;
+  rows: ProfitRow[];
+  review_price: number[];
+  truncated: boolean;
+}
+
+export const getProfitability = (dateFrom: string, dateTo: string, categoryId?: number | null): Promise<ProfitabilityReport> =>
+  invoke('get_profitability', { dateFrom, dateTo, categoryId: categoryId ?? null });

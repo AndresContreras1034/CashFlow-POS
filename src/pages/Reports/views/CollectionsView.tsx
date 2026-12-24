@@ -26,6 +26,7 @@ import { ReorderReportView } from './ReorderView';
 import { PaymentMixReport } from './PaymentMixView';
 import { ReturnsReportView } from './ReturnsView';
 import { DiscountsReportView } from './DiscountsView';
+import { ProfitabilityReportView } from './ProfitabilityView';
 import { sellerInsights, sellersCsv, WEEKDAYS, worstIndex } from '../../../utils/sellerPerformance';
 import type { ReportFilter } from '../../../types/reports';
 
@@ -230,6 +231,7 @@ export default function CollectionsView({ filter }: { filter: ReportFilter }) {
       <PaymentMixReport filter={filter} />
       <ReturnsReportView filter={filter} />
       <DiscountsReportView filter={filter} />
+      <ProfitabilityReportView filter={filter} />
       <ReorderReportView />
       <FiadosAging />
       <DormantCapitalReport />

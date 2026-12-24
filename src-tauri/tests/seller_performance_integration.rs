@@ -185,6 +185,23 @@ async fn volume_sellers(pool: PgPool) {
         let report = pos_lib::modules::reports::reorder::reorder_report(&pool, window, 14, None, None).await.unwrap();
         println!("qué comprar ventana {window}: {} ms · {} productos", t.elapsed().as_millis(), report.products);
     }
+    // Reportes sobre el resumen: la 1.ª lectura recalcula los días sucios (tras insertar renglones), la 2.ª es la de uso diario.
+    let to = chrono::Utc::now().date_naive();
+    let from = to - chrono::Duration::days(1095);
+    for pass in ["1.ª", "2.ª"] {
+        let t = std::time::Instant::now();
+        pos_lib::modules::reports::profitability::profitability(&pool, from, to, None).await.unwrap();
+        println!("rentabilidad 3 años ({pass}): {} ms", t.elapsed().as_millis());
+        let t = std::time::Instant::now();
+        pos_lib::modules::reports::payment_mix::payment_mix(&pool, from, to, None).await.unwrap();
+        println!("mezcla de pago 3 años ({pass}): {} ms", t.elapsed().as_millis());
+        let t = std::time::Instant::now();
+        pos_lib::modules::reports::returns_report::returns_report(&pool, from, to, None).await.unwrap();
+        println!("devoluciones 3 años ({pass}): {} ms", t.elapsed().as_millis());
+        let t = std::time::Instant::now();
+        pos_lib::modules::reports::discounts::discounts_report(&pool, from, to).await.unwrap();
+        println!("descuentos 3 años ({pass}): {} ms", t.elapsed().as_millis());
+    }
     for (label, days) in [("30 días", 30), ("12 meses", 365), ("3 años", 1095)] {
         let to = chrono::Utc::now().date_naive();
         let t = std::time::Instant::now();

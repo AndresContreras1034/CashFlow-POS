@@ -6,6 +6,7 @@ pub mod handlers;
 pub mod insights;
 pub mod inventory_days;
 pub mod payment_mix;
+pub mod profitability;
 pub mod range;
 pub mod receivables;
 pub mod reorder;
