@@ -749,6 +749,9 @@ pub fn run() {
             get_customer_names,
             create_customer,
             update_customer,
+            list_new_customers,
+            find_duplicate_customers,
+            merge_customers,
             set_customer_active,
             // =================================================
             // Suppliers

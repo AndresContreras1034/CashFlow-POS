@@ -13,6 +13,7 @@ use crate::modules::customers::{
         CreateCustomerDto, CustomerFilterDto, PaginatedResponse, SetCustomerActiveDto,
         UpdateCustomerDto,
     },
+    duplicates::{self, CustomerBrief, DuplicateReport, MergeDto, MergeResult},
     models::{Customer, CustomerName, CustomerOverview},
     service,
 };
@@ -114,4 +115,29 @@ pub async fn set_customer_active(
         )
         .await,
     )
+}
+
+/// ADM-14: clientes creados en los últimos días (los de la calle).
+#[tauri::command]
+pub async fn list_new_customers(pool: State<'_, DbPool>, days: i64) -> Result<Vec<CustomerBrief>, String> {
+    duplicates::list_new_customers(&pool, days).await.map_err(|error: AppError| error.to_string())
+}
+
+/// ADM-14: grupos de clientes que parecen el mismo negocio.
+#[tauri::command]
+pub async fn find_duplicate_customers(pool: State<'_, DbPool>, only_new_days: Option<i64>) -> Result<DuplicateReport, String> {
+    duplicates::find_duplicate_groups(&pool, only_new_days).await.map_err(|error: AppError| error.to_string())
+}
+
+/// ADM-14: fusiona un duplicado en el cliente que se conserva (todo se mueve; nada se borra).
+#[tauri::command]
+pub async fn merge_customers(pool: State<'_, DbPool>, dto: MergeDto) -> Result<MergeResult, String> {
+    let context = FailureContext {
+        module: AuditModule::Customers,
+        action: "merge_customers",
+        entity_type: Some("customer"),
+        entity_id: Some(dto.keep_id.to_string()),
+        actor: declared_actor(&dto.performed_by),
+    };
+    published(&pool, finish(&pool, context, duplicates::merge_customers(&pool, dto).await).await)
 }
