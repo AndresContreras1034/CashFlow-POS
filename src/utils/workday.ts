@@ -236,6 +236,9 @@ export function validateWorkday(raw: unknown): WorkdayValidation {
       if (customer.city !== undefined && !isNullableString(customer.city)) {
         errors.push(`${where}.city debe ser texto o null`);
       }
+      for (const key of ['contact_name', 'neighborhood', 'business_type']) {
+        if (customer[key] !== undefined && !isNullableString(customer[key])) errors.push(`${where}.${key} debe ser texto o null`);
+      }
       if (customer.location !== null && customer.location !== undefined && !isGeoPoint(customer.location)) {
         errors.push(`${where}.location no es válida`);
       }

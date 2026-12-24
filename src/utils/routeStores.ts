@@ -9,8 +9,17 @@ export interface RouteStore {
   osmUrl?: string;
   notes?: string;
   phone?: string;
+  /** Persona de contacto (opcional; solo tiendas creadas en el celular). */
+  contactName?: string;
+  /** Barrio o punto de referencia (opcional). */
+  neighborhood?: string;
+  /** Tipo de negocio (opcional). */
+  businessType?: string;
   approximate?: boolean;
 }
+
+/** Tipos de negocio para el alta de una tienda (opcional). */
+export const BUSINESS_TYPES = ['Tienda de barrio', 'Minimercado', 'Panadería', 'Cafetería o restaurante', 'Droguería', 'Otro'] as const;
 
 export type StoreAssignments = Record<string, string | null>;
 

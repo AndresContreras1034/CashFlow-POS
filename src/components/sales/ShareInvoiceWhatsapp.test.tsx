@@ -14,6 +14,7 @@ describe('ShareInvoiceWhatsapp', () => {
   it('muestra el botón y lo habilita en ventas completadas', () => {
     const html = renderToString(<ShareInvoiceWhatsapp sale={sale('completed')} />);
     expect(html).toContain('Compartir PDF por WhatsApp');
+    expect(html).toContain('Enviar factura por WhatsApp');
     expect(html).not.toContain('disabled');
   });
   it('lo deshabilita en ventas anuladas', () => {

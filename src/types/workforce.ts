@@ -41,6 +41,10 @@ export interface WorkdayCustomer {
   email: string | null;
   address: string | null;
   city?: string | null;
+  /** Aditivos y opcionales (TIENDA-01): un PC anterior los ignora. Solo aparecen si se capturaron. */
+  contact_name?: string;
+  neighborhood?: string;
+  business_type?: string;
   location: GeoPoint | null;
   created_by_worker_id: string;
 }

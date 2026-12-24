@@ -6,6 +6,10 @@
  * teléfono y se puede adjuntar), 2) abrir el chat del cliente con un mensaje.
  */
 
+import type { SaleDetail } from '../types';
+import { formatMoney } from './format';
+import { formatQty } from './quantity';
+
 const DIGITS_MIN = 8;
 const DIGITS_MAX = 15; // E.164
 
@@ -88,4 +92,57 @@ export function whatsappResultMessage(result: WhatsappShareResult): { ok: boolea
     case 'saved-open-failed':
       return { ok: false, text: `La factura quedó guardada (${result.fileName}), pero no se pudo abrir WhatsApp${result.error ? `: ${result.error}` : ''}. Compártela desde tus archivos.` };
   }
+}
+
+export const INVALID_PHONE_MESSAGE =
+  'El número no es válido. Escribe un celular colombiano de 10 dígitos que empiece por 3 (ej. 314 280 2480) o un número internacional con «+».';
+
+/** Valida lo que escribió la persona. `phone` = dígitos para wa.me; `stored` = «+57…» para guardarlo en la tienda. */
+export function parsePhoneInput(raw: string | null | undefined):
+  { ok: true; phone: string; stored: string } | { ok: false; error: string } {
+  const phone = normalizeWhatsappPhone(raw);
+  if (!phone) return { ok: false, error: INVALID_PHONE_MESSAGE };
+  return { ok: true, phone, stored: `+${phone}` };
+}
+
+const dateTime = new Intl.DateTimeFormat('es-CO', {
+  timeZone: 'America/Bogota', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false,
+});
+
+/**
+ * Texto de la factura para el chat. Los importes salen de lo que ya guardó la venta (cada línea se calculó con `lineAmount`
+ * al vender): aquí no se recalcula nada, solo se formatea con las mismas funciones de la pantalla.
+ */
+export function buildInvoiceText(
+  sale: SaleDetail, opts: { storeName?: string | null; business?: string | null } = {},
+): string {
+  const lines: string[] = [];
+  const title = opts.business?.trim();
+  lines.push(`${title ? `${title} · ` : ''}Factura #${sale.id}`);
+  lines.push(`Fecha: ${dateTime.format(new Date(sale.created_at)).replace(',', '')}`);
+  if (opts.storeName?.trim()) lines.push(`Tienda: ${opts.storeName.trim()}`);
+  lines.push('');
+  for (const item of sale.items) {
+    const info = sale.item_names.find(name => name.item_id === item.id);
+    const name = info?.product_name ?? `Producto ${item.variant_id}`;
+    const qty = formatQty(item.qty_milli ?? item.quantity * 1000);
+    lines.push(`• ${name}: ${qty} × ${formatMoney(item.unit_price)} = ${formatMoney(item.subtotal)}`);
+    if (item.discount > 0) lines.push(`   Descuento de la línea: -${formatMoney(item.discount)}`);
+  }
+  lines.push('');
+  lines.push(`Subtotal: ${formatMoney(sale.subtotal)}`);
+  if (sale.discount > 0) lines.push(`Descuento: -${formatMoney(sale.discount)}`);
+  if (sale.tax > 0) lines.push(`Impuestos: ${formatMoney(sale.tax)}`);
+  lines.push(`TOTAL: ${formatMoney(sale.total)}`);
+  const credit = sale.credit?.amount ?? 0;
+  const paid = sale.paid_amount ?? sale.payments.reduce((sum, payment) => sum + payment.amount, 0);
+  if (credit > 0) {
+    lines.push(`Pagado: ${formatMoney(paid)}`);
+    lines.push(`Fiado: ${formatMoney(credit)}`);
+    lines.push(`Saldo pendiente: ${formatMoney(credit)}`);
+  } else {
+    lines.push(`Pagado: ${formatMoney(paid)}`);
+  }
+  lines.push('', 'Gracias por tu compra.');
+  return lines.join('\n');
 }
