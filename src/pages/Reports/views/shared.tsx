@@ -1,3 +1,4 @@
+import './views.css';
 import { useEffect, useRef, useState } from 'react';
 import { errorMessage } from '../../../utils/audit';
 
