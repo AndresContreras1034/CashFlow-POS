@@ -8,6 +8,7 @@ import {
   emptySelection,
   removeAll,
   removeOne,
+  requestBlockedReason,
   searchBlockedReason,
   selectableItems,
   selectedIds,
@@ -88,6 +89,21 @@ describe('searchBlockedReason', () => {
     expect(searchBlockedReason({ search: 'sh' })).toBeNull();
     expect(searchBlockedReason({ category_id: 3 })).toBeNull();
     expect(searchBlockedReason({ only_unassigned: true })).toBeNull();
+  });
+});
+
+describe('requestBlockedReason', () => {
+  it('no consulta mientras el texto con retraso no alcanza las 2 letras (2.ª letra sin filtros)', () => {
+    // Ya escribió «ab», pero lo que se enviaría todavía es «a» o vacío: no se consulta.
+    expect(requestBlockedReason({ search: 'ab' }, { search: 'a' })).toBe('Escribe al menos 2 letras');
+    expect(requestBlockedReason({ search: 'ab' }, { search: '' })).toBe(
+      'Escribe al menos 2 letras o elige una categoría',
+    );
+    // Al borrar también: lo escrito manda.
+    expect(requestBlockedReason({ search: 'a' }, { search: 'ab' })).toBe('Escribe al menos 2 letras');
+    // Ya alcanzó el retraso: se consulta.
+    expect(requestBlockedReason({ search: 'ab' }, { search: 'ab' })).toBeNull();
+    expect(requestBlockedReason({ category_id: 2 }, { category_id: 2 })).toBeNull();
   });
 });
 
