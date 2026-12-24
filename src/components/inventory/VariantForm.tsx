@@ -312,7 +312,7 @@ export const VariantForm: React.FC<VariantFormProps> = ({
 
       {!isEdit && (
         <div className="form-field">
-          <label className="form-label" htmlFor="variant-pack-units">¿Viene en caja? Trae (unidades)</label>
+          <label className="form-label" htmlFor="variant-pack-units">¿Viene en caja o paquete? ¿Cuántas unidades trae?</label>
           <input
             id="variant-pack-units"
             className={`form-input ${errors.pack_units ? 'form-input--error' : ''}`}
@@ -323,11 +323,12 @@ export const VariantForm: React.FC<VariantFormProps> = ({
               setForm(prev => ({ ...prev, pack_units: e.target.value.replace(/\D/g, '') }));
               setErrors(prev => ({ ...prev, pack_units: '' }));
             }}
-            placeholder="Opcional. Ej: 12"
+            placeholder="Ej.: 12 (déjalo vacío si no viene en caja)"
           />
           <span className="form-hint">
-            Al guardar se crea la presentación «Caja ×N». El stock siempre se cuenta en unidades.
-            Media caja y otras se agregan después, al editar la variante.
+            Escribe cuántas unidades trae cada caja. Ejemplo: una caja de 12 gaseosas → escribe 12; al guardar queda la
+            presentación «Caja ×12» (1 caja = 12 unidades). El inventario siempre se cuenta en unidades, no en cajas.
+            Si el producto no viene en caja, déjalo vacío. Media caja y otras presentaciones se agregan después, al editar la variante.
           </span>
           {errors.pack_units && <span className="form-error">{errors.pack_units}</span>}
         </div>

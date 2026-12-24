@@ -7,6 +7,7 @@ export const NAVIGATION_SHORTCUTS = [
   { path: '/customers', label: 'Clientes' },
   { path: CUENTAS_PATH, label: CUENTAS_PAGE_NAME },
   { path: '/suppliers', label: 'Proveedores' },
+  { path: '/suppliers/purchases', label: 'Facturas de compra' },
   { path: '/workers', label: 'Trabajadores' },
   { path: '/deliveries', label: 'Entregas' },
   { path: '/reports', label: 'Reportes' },
