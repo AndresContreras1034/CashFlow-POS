@@ -382,6 +382,19 @@ fn build_workbook(
     })
 }
 
+/// Ruta de salida de una exportación: debe ser absoluta (siempre viene del diálogo de guardar; una relativa
+/// se resolvería contra la carpeta de trabajo del programa) y termina en `.xlsx`.
+fn xlsx_target(file_path: &str) -> Result<String, AppError> {
+    if !std::path::Path::new(file_path).is_absolute() {
+        return Err(AppError::validation("La ruta del archivo debe ser absoluta"));
+    }
+    let mut path = file_path.to_string();
+    if !path.to_lowercase().ends_with(".xlsx") {
+        path.push_str(".xlsx");
+    }
+    Ok(path)
+}
+
 pub async fn export_inventory(
     pool: &PgPool,
     file_path: &str,
@@ -393,10 +406,7 @@ pub async fn export_inventory(
         .await
         .map_err(AppError::from)?;
 
-    let mut path = file_path.to_string();
-    if !path.to_lowercase().ends_with(".xlsx") {
-        path.push_str(".xlsx");
-    }
+    let path = xlsx_target(file_path)?;
 
     tokio::task::spawn_blocking(move || build_workbook(&rows, &value, &path))
         .await
@@ -530,11 +540,26 @@ fn build_template(path: &str) -> Result<(), AppError> {
 }
 
 pub async fn export_template(file_path: &str) -> Result<(), AppError> {
-    let mut path = file_path.to_string();
-    if !path.to_lowercase().ends_with(".xlsx") {
-        path.push_str(".xlsx");
-    }
+    let path = xlsx_target(file_path)?;
     tokio::task::spawn_blocking(move || build_template(&path))
         .await
         .map_err(|error| AppError::internal(&format!("Falló la plantilla: {}", error)))?
+}
+
+#[cfg(test)]
+mod xlsx_target_tests {
+    use super::xlsx_target;
+
+    #[test]
+    fn requires_an_absolute_path_and_forces_the_extension() {
+        assert!(xlsx_target("inventario.xlsx").is_err());
+        assert!(xlsx_target("..\\afuera\\inventario").is_err());
+        #[cfg(windows)]
+        {
+            assert_eq!(xlsx_target("C:\\Users\\x\\inventario").unwrap(), "C:\\Users\\x\\inventario.xlsx");
+            assert_eq!(xlsx_target("C:\\Users\\x\\inventario.XLSX").unwrap(), "C:\\Users\\x\\inventario.XLSX");
+        }
+        #[cfg(not(windows))]
+        assert_eq!(xlsx_target("/tmp/inventario").unwrap(), "/tmp/inventario.xlsx");
+    }
 }
