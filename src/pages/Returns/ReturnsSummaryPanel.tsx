@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { save } from '@tauri-apps/plugin-dialog';
+import { ActionButton } from '../../components/ui/ActionButton';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { Skeleton } from '../../components/ui/Skeleton';
 import { useSettings } from '../../context/AppContext';
 import { saveReportCsv } from '../../services/reports.service';
 import { sellerReturnsSummary } from '../../services/sellerReports.service';
 import type { ReturnsSummary, ReturnsSummaryRow } from '../../types/sellerReports';
+import type { ActionResult } from '../../hooks/useAction';
 import { errorMessage } from '../../utils/audit';
 import { todayInTimeZone } from '../../utils/debts';
 import { fileName } from '../../utils/fileNames';
@@ -34,7 +36,6 @@ export function ReturnsSummaryPanel() {
   const [data, setData] = useState<ReturnsSummary | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
   const request = useRef(0);
   const invalid = !!from && !!to && from > to;
 
@@ -48,26 +49,22 @@ export function ReturnsSummaryPanel() {
       .finally(() => { if (id === request.current) setLoading(false); });
   }, [applied]);
 
-  const exportCsv = async (section: (typeof SECTIONS)[number]) => {
-    if (!data) return;
-    try {
-      const path = await save({
-        defaultPath: fileName('Devoluciones-vendedores', todayInTimeZone(settings.timezone), 'csv', section.key),
-        filters: [{ name: 'CSV', extensions: ['csv'] }],
-      });
-      if (!path) return;
-      await saveReportCsv(path, summaryToCsv(section.column, data[section.key], row => labelOf(section.key, row)));
-      setNotice('CSV guardado.');
-    } catch (cause) {
-      setError(errorMessage(cause));
-    }
+  /** Lanza si falla: el ActionButton muestra el motivo junto al botón (y suena). */
+  const exportCsv = async (section: (typeof SECTIONS)[number]): Promise<ActionResult> => {
+    if (!data) return { message: 'No hay datos para exportar', silent: true };
+    const path = await save({
+      defaultPath: fileName('Devoluciones-vendedores', todayInTimeZone(settings.timezone), 'csv', section.key),
+      filters: [{ name: 'CSV', extensions: ['csv'] }],
+    });
+    if (!path) return { message: 'Guardado cancelado', silent: true };
+    await saveReportCsv(path, summaryToCsv(section.column, data[section.key], row => labelOf(section.key, row)));
+    return 'CSV guardado.';
   };
 
   const total = data?.total;
   return (
     <section aria-label="Informe de devoluciones de vendedores">
       {error && <div className="returns-error" role="alert">{error}</div>}
-      {notice && <div className="returns-ok" role="status">{notice}</div>}
       <form className="returns-filters" onSubmit={e => { e.preventDefault(); if (!invalid) { setApplied({ from, to }); } }}>
         <div className="returns-field">
           <label htmlFor="rs-from">Desde</label>
@@ -110,7 +107,7 @@ export function ReturnsSummaryPanel() {
             <div className="returns-card" key={section.key} style={{ marginBottom: 'var(--space-4)' }}>
               <div className="seller-reports-actions" style={{ justifyContent: 'space-between' }}>
                 <h2 style={{ fontSize: 'var(--text-md)' }}>{section.title}</h2>
-                <button type="button" className="btn" onClick={() => void exportCsv(section)}>Exportar CSV</button>
+                <ActionButton className="btn" pendingLabel="Exportando…" errorPrefix="No se pudo guardar el CSV" action={() => exportCsv(section)}>Exportar CSV</ActionButton>
               </div>
               <table className="returns-table">
                 <thead>
