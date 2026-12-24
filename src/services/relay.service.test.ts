@@ -58,6 +58,8 @@ describe('relay.service', () => {
     expect(describeInvitationExpiry(at(3 * 3600 + 5), now)).toBe('Caduca en 3 h');
     expect(describeInvitationExpiry(at(90), now)).toBe('Caduca en 2 min');
     expect(describeInvitationExpiry(at(-5), now)).toBe('Caducó');
+    expect(describeInvitationExpiry(253_402_300_799, now)).toBe('No caduca (se puede revocar)');
+    expect(describeInvitationExpiry(at(60), now, true)).toBe('No caduca (se puede revocar)');
   });
 
   it('reconoce un código de vinculación pegado', () => {

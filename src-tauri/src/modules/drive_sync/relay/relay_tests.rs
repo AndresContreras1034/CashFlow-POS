@@ -33,6 +33,8 @@ async fn fresh() -> tokio::sync::MutexGuard<'static, ()> {
         r.devices_gap_override = Some(Duration::ZERO);
     });
     secret_store().delete().unwrap();
+    // La publicación no crea invitaciones sola (la capacidad está encendida): cada prueba lo pide si lo necesita.
+    auto::suspend_publishing_links(true);
     guard
 }
 
@@ -1513,9 +1515,9 @@ async fn rele_auto_publica_la_invitacion_en_la_agenda_y_se_retira_al_vincularse(
     // Apagada (capacidad en 0): la agenda no trae `relay` aunque haya invitación.
     assert_eq!(auto::ensure_links(&pool, secret_store(), now).await.unwrap(), 1);
     assert!(agenda_of(&pool, "w1", false).await.get("relay").is_none());
-    assert!(agenda_of(&pool, "w1", false).await["capabilities"].get("relayAutoLink").is_none());
-    // Encendida: `relay: { url, link_code }`, con el código canjeable.
+    // Encendida: `relay: { url, link_code }`, con el código canjeable; la capacidad viaja en 1.
     let agenda = agenda_of(&pool, "w1", true).await;
+    assert_eq!(agenda["capabilities"]["relayAutoLink"], 1);
     assert_eq!(agenda["relay"]["url"], relay.url.as_str());
     let link = agenda["relay"]["link_code"].as_str().unwrap().to_string();
     let (url, code, worker) = invitations::parse_link_code(&link).unwrap();
@@ -1554,4 +1556,126 @@ async fn rele_auto_una_invitacion_caducada_se_renueva_y_con_drive_solo_no_hace_n
     config::set_mode(&pool, Mode::Drive).await.unwrap();
     assert_eq!(auto::ensure_links(&pool, secret_store(), now).await.unwrap(), 0);
     assert!(agenda_of(&pool, "w1", true).await.get("relay").is_none());
+}
+
+// ───────────────────────── Relé «sin clave» (contrato CONTRATO-SIN-CLAVE) ─────────────────────────
+
+fn open_text(url: &str) -> String {
+    format!("RELAY_URL={url}\n")
+}
+
+fn open_relay() -> FakeRelay {
+    let relay = FakeRelay::start(BOOT);
+    relay.state.lock().unwrap().first_office_open = true;
+    relay
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn sin_clave_el_primer_pc_se_registra_solo_y_muestra_la_huella(pool: PgPool) {
+    let _gate = fresh().await;
+    let relay = open_relay();
+    assert_eq!(auto::auto_enroll(&pool, secret_store(), Some(&open_text(&relay.url))).await, AutoEnroll::Enrolled);
+    let status = config::status(&pool).await.unwrap();
+    assert!(status.enrolled && status.mode == "relay", "{status:?}");
+    let fingerprint = status.fingerprint.clone().expect("huella para que el dueño compruebe su relé");
+    let epoch = status.store_epoch.clone().unwrap();
+    assert!(fingerprint.starts_with(&status.device_id.clone().unwrap().to_uppercase()[..4]), "{fingerprint}");
+    assert!(fingerprint.ends_with(&epoch.to_uppercase().chars().take(8).collect::<String>()), "{fingerprint}");
+    // Segundo arranque: ya está dado de alta; no hay otra alta.
+    assert_eq!(auto::auto_enroll(&pool, secret_store(), Some(&open_text(&relay.url))).await, AutoEnroll::AlreadyEnrolled);
+    assert_eq!(relay.state.lock().unwrap().devices.iter().filter(|d| d.role == "office").count(), 1);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn sin_clave_un_segundo_pc_sin_aprobacion_es_rechazado(pool: PgPool) {
+    let _gate = fresh().await;
+    let relay = open_relay();
+    // Otro PC se adelantó (otra clave): este queda sin alta y se le pide el código.
+    relay.state.lock().unwrap().devices.push(super::fake_relay::Dev {
+        id: "aa".repeat(16), pk: [9; 32], enc: Some("x".into()), role: "office".into(), name: "Otro PC".into(), status: "active".into(), ..Default::default()
+    });
+    assert_eq!(auto::auto_enroll(&pool, secret_store(), Some(&open_text(&relay.url))).await, AutoEnroll::NeedsCode);
+    assert!(!config::status(&pool).await.unwrap().enrolled);
+    let error = config::enroll(&pool, secret_store(), relay.url.clone(), String::new()).await.unwrap_err().to_string();
+    assert!(error.contains("Ya hay un PC registrado") && error.contains("código de arranque"), "{error}");
+    // Con código de arranque equivocado: sigue rechazado; con el bueno entra (vía de siempre).
+    assert!(config::enroll(&pool, secret_store(), relay.url.clone(), "zzzz-zzzz-zzzz-zzzz-zzzz".into()).await.is_err());
+    assert!(config::enroll(&pool, secret_store(), relay.url.clone(), BOOT.into()).await.is_ok());
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn sin_clave_con_la_ventana_vencida_o_el_relé_cerrado_pide_el_codigo(pool: PgPool) {
+    let _gate = fresh().await;
+    let relay = open_relay();
+    relay.state.lock().unwrap().open_window_closed = true;
+    assert_eq!(auto::auto_enroll(&pool, secret_store(), Some(&open_text(&relay.url))).await, AutoEnroll::NeedsCode);
+    let error = config::enroll(&pool, secret_store(), relay.url.clone(), String::new()).await.unwrap_err().to_string();
+    assert!(error.contains("ventana") && error.contains("código de arranque"), "{error}");
+    // Un relé sin la bandera responde 400 «code requerido».
+    let closed = FakeRelay::start(BOOT);
+    assert_eq!(auto::auto_enroll(&pool, secret_store(), Some(&open_text(&closed.url))).await, AutoEnroll::NeedsCode);
+    let error = config::enroll(&pool, secret_store(), closed.url.clone(), String::new()).await.unwrap_err().to_string();
+    assert!(error.contains("no permite el alta sin clave"), "{error}");
+    assert!(!config::status(&pool).await.unwrap().enrolled);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn sin_clave_la_invitacion_no_caduca_se_canjea_meses_despues_y_se_revoca(pool: PgPool) {
+    let _gate = fresh().await;
+    seed_catalog(&pool).await;
+    let relay = open_relay();
+    relay.state.lock().unwrap().invite_no_expiry = true;
+    assert_eq!(auto::auto_enroll(&pool, secret_store(), Some(&open_text(&relay.url))).await, AutoEnroll::Enrolled);
+    let now = chrono::Utc::now().timestamp();
+    assert_eq!(auto::ensure_links(&pool, secret_store(), now).await.unwrap(), 1);
+    let (id, expires): (String, i64) = sqlx::query_as("SELECT invitation_id, expires_at FROM relay_auto_links").fetch_one(&pool).await.unwrap();
+    assert_eq!(expires, 253_402_300_799, "el relé la emitió sin caducidad");
+    let list = invitations::list(&pool, secret_store()).await.unwrap();
+    assert!(list.iter().any(|i| i.id == id && i.no_expiry));
+    let agenda = agenda_of(&pool, "w1", true).await;
+    let (_, code, _) = invitations::parse_link_code(agenda["relay"]["link_code"].as_str().unwrap()).unwrap();
+    // 200 días después el celular la canjea igual.
+    relay.state.lock().unwrap().skew = 200 * 86_400;
+    let (phone, key) = new_phone(&relay.url, 51);
+    phone_joins(&phone, &key, &code, "Celular de Andrés", None).await.unwrap();
+    // Agotada (1 uso): otro celular no entra.
+    let (phone2, key2) = new_phone(&relay.url, 52);
+    assert!(phone_joins(&phone2, &key2, &code, "Otro", None).await.is_err());
+    assert!(!audit_actions(&pool).await.contains(&code));
+
+    // Revocada desde el PC: ni siquiera un celular nuevo la canjea.
+    sqlx::query("DELETE FROM relay_auto_links").execute(&pool).await.unwrap();
+    sqlx::query("DELETE FROM relay_invited_devices").execute(&pool).await.unwrap();
+    let created = invitations::create_with(&pool, secret_store(), "w1".into(), invitations::Validity::Forever, Some(2)).await.unwrap();
+    assert!(created.no_expiry);
+    invitations::revoke(&pool, secret_store(), created.id.clone().unwrap()).await.unwrap();
+    let (phone3, key3) = new_phone(&relay.url, 53);
+    let refused = phone_joins(&phone3, &key3, &created.code, "Tarde", None).await.unwrap_err();
+    assert_eq!(refused.code(), Some("code_expired"));
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn un_rele_sin_politica_de_no_caducar_recibe_la_vigencia_de_siempre(pool: PgPool) {
+    let _gate = fresh().await;
+    seed_catalog(&pool).await;
+    let relay = setup(&pool, Mode::Relay).await;
+    let before = relay.state.lock().unwrap().server_time();
+    let created = invitations::create_with(&pool, secret_store(), "w1".into(), invitations::Validity::Forever, Some(1)).await.unwrap();
+    assert!(!created.no_expiry);
+    let days = (created.expires_at - before) / 86_400;
+    assert!((6..=7).contains(&days), "7 días: {days}");
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn con_la_capacidad_encendida_la_publicacion_prepara_la_invitacion_sin_caducidad(pool: PgPool) {
+    let _gate = fresh().await;
+    seed_catalog(&pool).await;
+    auto::suspend_publishing_links(false);
+    let relay = FakeRelay::start(BOOT);
+    relay.state.lock().unwrap().invite_no_expiry = true;
+    config::enroll(&pool, secret_store(), relay.url.clone(), BOOT.into()).await.unwrap();
+    let _ = service::scan_once(None, &pool).await;
+    let expires: Vec<i64> = sqlx::query_scalar("SELECT expires_at FROM relay_auto_links").fetch_all(&pool).await.unwrap();
+    auto::suspend_publishing_links(true);
+    assert_eq!(expires, vec![253_402_300_799]);
 }

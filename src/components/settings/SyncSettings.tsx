@@ -310,14 +310,15 @@ export function SyncSettings({ onToast }: Props) {
               className="form-input"
               type="password"
               autoComplete="off"
-              placeholder="El que pusiste en OFFICE_BOOTSTRAP_CODE"
+              placeholder="Déjalo vacío si el relé está abierto para el primer PC"
               value={bootstrap}
               onChange={event => setBootstrap(event.target.value)}
             />
-            <BusyButton busy={busy} name="enroll" idle="Registrar este PC" pending="Registrando…" className="btn btn-primary" disabled={bootstrap.trim() === '' || !effectiveUrl} onClick={() => void enroll()} />
+            <BusyButton busy={busy} name="enroll" idle="Registrar este PC" pending="Registrando…" className="btn btn-primary" disabled={!effectiveUrl} onClick={() => void enroll()} />
           </div>
           <span className="settings-hint">
-            Solo se usa esta vez y no se guarda. Cuando termine, borra esa variable en el servidor del relé.
+            Solo se usa esta vez y no se guarda. Si el relé está configurado para registrar al primer PC sin clave, déjalo vacío
+            y pulsa «Registrar este PC». Si ya hay un PC registrado en el relé, hace falta el código de arranque.
           </span>
         </div>
       )}
@@ -326,6 +327,9 @@ export function SyncSettings({ onToast }: Props) {
         <>
           <dl className="sync-facts">
             <div><dt>Este PC</dt><dd>Registrado ({status.deviceId?.slice(0, 8)}…)</dd></div>
+            {status.fingerprint && (
+              <div><dt>Huella del relé</dt><dd><code>{status.fingerprint}</code> · compárala con la del relé: si no es tu PC, avisa a soporte.</dd></div>
+            )}
             <div><dt>Última respuesta del relé</dt><dd>{when(status.lastOkAt)}</dd></div>
             <div><dt>Sondeos de hoy</dt><dd>{describeQuota(status)}</dd></div>
             <div><dt>Base del relé</dt><dd>{status.storeKind === 'memory' ? 'En memoria (se olvida al reiniciar)' : status.storeKind ?? '—'}{expiry ? ` · ${expiry}` : ''}</dd></div>
@@ -335,7 +339,7 @@ export function SyncSettings({ onToast }: Props) {
           <h3 className="sync-subtitle">Vincular un celular con un código</h3>
           <p className="settings-hint">
             Crea un código para el trabajador y pégalo en su celular. El celular queda vinculado solo, aunque este PC esté
-            apagado: no hay que aceptar nada. Sirve hasta para 3 celulares del mismo trabajador y dura 7 días.
+            apagado: no hay que aceptar nada. Sirve hasta para 3 celulares del mismo trabajador y, si el relé está configurado así, no caduca (puedes revocarlo cuando quieras; si no, dura 7 días).
           </p>
           <div className="settings-inline-field">
             <select
@@ -358,7 +362,7 @@ export function SyncSettings({ onToast }: Props) {
                 <button type="button" className="btn" onClick={() => setInvitation(null)}>Ocultar</button>
               </div>
               <small>
-                {describeInvitationExpiry(invitation.expiresAt, now)} · hasta {invitation.maxUses} celular(es). En el celular: Ajustes →
+                {describeInvitationExpiry(invitation.expiresAt, now, invitation.noExpiry)} · hasta {invitation.maxUses} celular(es). En el celular: Ajustes →
                 Vincular con código → pegar. Envíaselo por un medio privado (WhatsApp directo): quien lo tenga puede vincular un celular.
                 No se vuelve a mostrar; si lo pierdes, revócalo y crea otro.
               </small>
@@ -370,7 +374,7 @@ export function SyncSettings({ onToast }: Props) {
                 <li key={item.id}>
                   <div>
                     <strong>{item.workerName ?? item.workerId ?? 'Sin trabajador'}</strong>
-                    <small>{describeInvitationExpiry(item.expiresAt, now)} · usado {item.uses} de {item.maxUses}{item.codeMasked ? ` · ${item.codeMasked}` : ''}</small>
+                    <small>{describeInvitationExpiry(item.expiresAt, now, item.noExpiry)} · usado {item.uses} de {item.maxUses}{item.codeMasked ? ` · ${item.codeMasked}` : ''}</small>
                   </div>
                   <BusyButton busy={busy} name="revoke-invitation" idle="Revocar" pending="Revocando…" onClick={() => void cancelInvitation(item)} />
                 </li>

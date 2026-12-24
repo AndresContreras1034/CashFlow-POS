@@ -78,6 +78,8 @@ impl std::fmt::Display for RelayError {
                 "device_revoked" => write!(f, "El relé tiene revocado este PC. Regístralo de nuevo con el código de arranque."),
                 "bad_signature" => write!(f, "El relé rechazó la firma de este PC (clave distinta a la registrada)."),
                 "code_invalid" | "code_used" | "code_expired" => write!(f, "El código de arranque no es válido, ya se usó o caducó."),
+                "office_exists" => write!(f, "Ya hay un PC registrado en este relé. Para registrar otro hace falta el código de arranque."),
+                "open_window_closed" => write!(f, "La ventana de alta sin clave de este relé ya terminó. Hace falta el código de arranque."),
                 "enrollment_locked" => write!(f, "El relé bloqueó las altas por demasiados intentos fallidos; espera unos minutos."),
                 "quota_exhausted" => write!(f, "El relé agotó su cuota diaria y está en pausa; se reanuda solo (a medianoche UTC). Las jornadas esperan en los celulares."),
                 "device_limit" => write!(f, "Ese trabajador ya tiene el máximo de celulares activos (3). Revoca uno que no use y vuelve a vincular."),
