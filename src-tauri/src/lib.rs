@@ -646,6 +646,7 @@ pub fn run() {
             modules::reports::dormant::get_dormant_capital,
             modules::reports::sellers::get_seller_performance,
             modules::reports::reorder::get_reorder_report,
+            modules::reports::payment_mix::get_payment_mix,
             modules::field_team::silent::list_silent_workers,
             get_payroll_preview,
             close_payroll,
