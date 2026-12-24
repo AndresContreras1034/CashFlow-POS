@@ -453,6 +453,34 @@ pub async fn receive_purchase_list(
     .await
 }
 
+/// ADM-12: registra una entrega parcial (lo que llegó hoy); la lista sigue abierta con lo pendiente.
+#[tauri::command]
+pub async fn receive_purchase_partial(
+    pool: State<'_, DbPool>,
+    list_id: i32,
+    dto: super::receive_partial::PartialReceiveDto,
+) -> Result<super::receive_partial::PartialReceiveResult, String> {
+    let context = FailureContext {
+        module: AuditModule::Suppliers,
+        action: "purchase_list_receive_partial",
+        entity_type: Some("purchase_list"),
+        entity_id: Some(list_id.to_string()),
+        actor: declared_actor(&dto.updated_by),
+    };
+    finish(&pool, context, super::receive_partial::receive_partial(&pool, list_id, dto).await).await
+}
+
+/// Lo que falta de una lista y las entregas que ya llegaron.
+#[tauri::command]
+pub async fn get_purchase_receiving(
+    pool: State<'_, DbPool>,
+    list_id: i32,
+) -> Result<(Vec<super::receive_partial::PendingLine>, Vec<super::receive_partial::ReceiptView>), String> {
+    let pending = super::receive_partial::pending_lines(&pool, list_id).await.map_err(|e| e.to_string())?;
+    let receipts = super::receive_partial::list_receipts(&pool, list_id).await.map_err(|e| e.to_string())?;
+    Ok((pending, receipts))
+}
+
 #[tauri::command]
 pub async fn add_purchase_items(
     pool: State<'_, DbPool>,

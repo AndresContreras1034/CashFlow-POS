@@ -1,10 +1,12 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type {
   PurchaseItem,
+  PendingLine,
   PurchaseList,
+  PurchaseReceipt,
   ReceiveResult,
 } from '../../types/purchases';
-import { receivePurchaseList } from '../../services/purchases.service';
+import { getPurchaseReceiving, receivePurchaseList, receivePurchasePartial } from '../../services/purchases.service';
 import { errorMessage } from '../../utils/audit';
 import { formatAttributes, formatMoney, moneyStep } from '../../utils/format';
 import { actorField } from '../../utils/preferences';
@@ -35,6 +37,10 @@ export const PurchaseReceiveDialog: React.FC<PurchaseReceiveDialogProps> = ({
 }) => {
   const [rows, setRows] = useState<ReceiveRow[]>(() => initialReceiveRows(items, currencyDecimals));
   const [confirming, setConfirming] = useState(false);
+  // ADM-12: entregas parciales. Con entregas anteriores, solo se puede seguir por partes.
+  const [partial, setPartial] = useState(false);
+  const [pending, setPending] = useState<Map<number, PendingLine> | null>(null);
+  const [receipts, setReceipts] = useState<PurchaseReceipt[]>([]);
   const [saving, setSaving] = useState(false);
   const [serverError, setServerError] = useState<string | null>(null);
   const submittingRef = useRef(false);
@@ -43,6 +49,22 @@ export const PurchaseReceiveDialog: React.FC<PurchaseReceiveDialogProps> = ({
     [rows, currencyDecimals],
   );
   const groups = useMemo(() => groupBySupplier(items), [items]);
+
+  useEffect(() => {
+    let alive = true;
+    getPurchaseReceiving(list.id).then(([lines, done]) => {
+      if (!alive) return;
+      setReceipts(done);
+      setPending(new Map(lines.map(line => [line.item_id, line])));
+      if (done.length > 0) {
+        setPartial(true);
+        // Lo que falta, no lo pedido: cada renglón parte de su pendiente.
+        const left = new Map(lines.map(line => [line.item_id, line.pending]));
+        setRows(current => current.map(row => ({ ...row, quantity: String(left.get(row.itemId) ?? 0) })));
+      }
+    }).catch(() => undefined);
+    return () => { alive = false; };
+  }, [list.id]);
 
   const close = () => {
     if (!submittingRef.current) onClose();
@@ -53,12 +75,28 @@ export const PurchaseReceiveDialog: React.FC<PurchaseReceiveDialogProps> = ({
     setServerError(null);
   };
 
-  const confirm = async () => {
+  const confirm = async (closeList = false) => {
     if (submittingRef.current || validation.lines === null) return;
     submittingRef.current = true;
     setSaving(true);
     setServerError(null);
     try {
+      if (partial) {
+        const done = await receivePurchasePartial(list.id, {
+          lines: validation.lines.filter(line => line.quantity > 0),
+          close: closeList,
+          ...actorField('updated_by'),
+        });
+        onReceived({
+          list: done.list,
+          received_lines: validation.receivedLines,
+          skipped_lines: 0,
+          units: done.units,
+          total_cost: done.total_cost,
+          cost_changes: done.cost_changes,
+        });
+        return;
+      }
       const result = await receivePurchaseList(list.id, {
         lines: validation.lines,
         ...actorField('updated_by'),
@@ -85,6 +123,22 @@ export const PurchaseReceiveDialog: React.FC<PurchaseReceiveDialogProps> = ({
           El costo parte del costo actual del inventario: corrígelo con lo que pagaste.
         </p>
 
+        <label className="purchase-receive-partial">
+          <input
+            type="checkbox"
+            checked={partial}
+            disabled={saving || receipts.length > 0}
+            onChange={event => setPartial(event.target.checked)}
+          />
+          {' '}Es una entrega parcial: lo que no llegó queda pendiente y la lista sigue abierta
+        </label>
+        {receipts.length > 0 && (
+          <p className="purchase-receive-intro" role="note">
+            {`Esta lista ya tuvo ${receipts.length} ${receipts.length === 1 ? 'entrega' : 'entregas'}`}
+            {`: ${receipts.reduce((sum, receipt) => sum + receipt.units, 0)} unidades recibidas. La cantidad de cada producto parte de lo que falta.`}
+          </p>
+        )}
+
         {serverError && <div className="purchase-receive-error" role="alert">{serverError}</div>}
 
         <div className="purchase-receive-table-wrap">
@@ -99,7 +153,7 @@ export const PurchaseReceiveDialog: React.FC<PurchaseReceiveDialogProps> = ({
                   <tr>
                     <th scope="col">Producto</th>
                     <th className="suppliers-num" scope="col">Stock actual</th>
-                    <th className="suppliers-num" scope="col">Pedido</th>
+                    <th className="suppliers-num" scope="col">{pending ? 'Pedido (recibido)' : 'Pedido'}</th>
                     <th className="suppliers-num" scope="col">Recibido</th>
                     <th className="suppliers-num" scope="col">Costo unitario pagado</th>
                   </tr>
@@ -120,7 +174,7 @@ export const PurchaseReceiveDialog: React.FC<PurchaseReceiveDialogProps> = ({
                           )}
                         </td>
                         <td className="suppliers-num">{item.stock}</td>
-                        <td className="suppliers-num">{item.quantity}</td>
+                        <td className="suppliers-num">{pending?.has(item.item_id) && pending.get(item.item_id)!.received > 0 ? `${item.quantity} (${pending.get(item.item_id)!.received})` : item.quantity}</td>
                         <td>
                           <input
                             className="suppliers-input purchase-receive-quantity"
@@ -209,7 +263,15 @@ export const PurchaseReceiveDialog: React.FC<PurchaseReceiveDialogProps> = ({
                 className="suppliers-btn suppliers-btn-primary"
                 disabled={saving || validation.lines === null}
                 onClick={() => void confirm()}
-              >{saving ? 'Registrando…' : 'Confirmar recepción'}</button>
+              >{saving ? 'Registrando…' : partial ? 'Confirmar entrega parcial' : 'Confirmar recepción'}</button>
+              {partial && (
+                <button
+                  type="button"
+                  className="suppliers-btn"
+                  disabled={saving || validation.lines === null}
+                  onClick={() => void confirm(true)}
+                >Confirmar y cerrar (lo pendiente no llega)</button>
+              )}
             </div>
           </div>
         )}
