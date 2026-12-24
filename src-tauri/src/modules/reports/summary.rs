@@ -14,8 +14,11 @@
 use chrono::NaiveDate;
 use sqlx::PgPool;
 
-use super::dto::{DateRange, TimeSeriesPoint};
-use super::repository::{fetch_raw_totals, ItemTotals, RawTotals, SalesTotals};
+use super::dto::{DateRange, RankBy, TimeSeriesPoint};
+use super::repository::{
+    fetch_raw_totals, fetch_variant_totals, CategoryRankingRow, ItemTotals, ProductRankingRow, RawTotals,
+    SalesTotals,
+};
 
 /// Desde cuántos días (inclusive) un reporte lee del resumen.
 pub const SUMMARY_MIN_DAYS: i64 = 62;
@@ -30,6 +33,7 @@ pub fn should_use_summary(range: &DateRange) -> bool {
 async fn reset(pool: &PgPool, timezone: &str) -> Result<(), sqlx::Error> {
     let mut tx = pool.begin().await?;
     sqlx::query("DELETE FROM sales_daily_summary").execute(&mut *tx).await?;
+    sqlx::query("DELETE FROM sales_daily_variant").execute(&mut *tx).await?;
     sqlx::query("DELETE FROM sales_daily_dirty").execute(&mut *tx).await?;
     sqlx::query(
         "INSERT INTO sales_daily_dirty (day, stamp)
@@ -99,6 +103,33 @@ async fn recompute_day(pool: &PgPool, timezone: &str, day: NaiveDate) -> Result<
     let mut tx = pool.begin().await?;
     sqlx::query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ WRITE").execute(&mut *tx).await?;
     let raw = fetch_raw_totals(&mut tx, &DateRange { from: day, to: day }, timezone).await?;
+    let variants = fetch_variant_totals(&mut tx, &DateRange { from: day, to: day }, timezone).await?;
+    sqlx::query("DELETE FROM sales_daily_variant WHERE day = $1").bind(day).execute(&mut *tx).await?;
+    if !variants.is_empty() {
+        let ids: Vec<i32> = variants.iter().map(|v| v.variant_id).collect();
+        let units: Vec<i64> = variants.iter().map(|v| v.units_milli).collect();
+        let gross: Vec<i64> = variants.iter().map(|v| v.gross_revenue).collect();
+        let revenue: Vec<i64> = variants.iter().map(|v| v.revenue).collect();
+        let profit: Vec<String> = variants.iter().map(|v| v.profit.clone()).collect();
+        let costed: Vec<i64> = variants.iter().map(|v| v.costed_revenue).collect();
+        let uncosted: Vec<i64> = variants.iter().map(|v| v.uncosted_milli).collect();
+        sqlx::query(
+            "INSERT INTO sales_daily_variant (day, variant_id, units_milli, gross_revenue, revenue, profit, costed_revenue, uncosted_milli)
+             SELECT $1, v, u, g, r, p::NUMERIC, c, x
+               FROM UNNEST($2::INT[], $3::BIGINT[], $4::BIGINT[], $5::BIGINT[], $6::TEXT[], $7::BIGINT[], $8::BIGINT[])
+                    AS t(v, u, g, r, p, c, x)",
+        )
+        .bind(day)
+        .bind(&ids)
+        .bind(&units)
+        .bind(&gross)
+        .bind(&revenue)
+        .bind(&profit)
+        .bind(&costed)
+        .bind(&uncosted)
+        .execute(&mut *tx)
+        .await?;
+    }
     let (s, i) = (&raw.sales, &raw.items);
     let any_sale = s.tickets + s.cancelled_count + s.refunded_count + s.courtesy_count > 0 || i.units_sold_milli != 0;
     if any_sale {
@@ -244,6 +275,95 @@ pub(super) async fn series(
             gross_profit: row.gross_profit,
         })
         .collect())
+}
+
+/// «Más vendidos» leído del resumen por variante. Mismo orden, desempate y redondeo que el cálculo directo.
+pub(super) async fn product_rows(
+    pool: &PgPool,
+    range: &DateRange,
+    timezone: &str,
+    category_id: Option<i32>,
+    limit: i64,
+    rank_by: RankBy,
+) -> Result<Vec<ProductRankingRow>, sqlx::Error> {
+    refresh(pool, timezone, Some(range)).await?;
+    let order_by = match rank_by {
+        RankBy::Units => "units DESC, variant_id ASC",
+        RankBy::Revenue => "revenue DESC, variant_id ASC",
+        RankBy::Profit => "profit DESC, variant_id ASC",
+    };
+    let query = format!(
+        "WITH product_totals AS (
+             SELECT t.variant_id,
+                    COALESCE(SUM(t.units_milli), 0)::BIGINT / 1000 AS units,
+                    COALESCE(SUM(t.units_milli), 0)::BIGINT AS units_milli,
+                    COALESCE(SUM(t.gross_revenue), 0)::BIGINT AS gross_revenue,
+                    COALESCE(SUM(t.revenue), 0)::BIGINT AS revenue,
+                    COALESCE(SUM(t.profit), 0)::BIGINT AS profit,
+                    COALESCE(SUM(t.costed_revenue), 0)::BIGINT AS costed_revenue,
+                    COALESCE(SUM(t.uncosted_milli), 0)::BIGINT / 1000 AS uncosted_units
+               FROM sales_daily_variant t
+              WHERE t.day >= $1 AND t.day <= $2
+              GROUP BY t.variant_id
+         ), total_sales AS (
+             SELECT COALESCE(SUM(gross_sales), 0)::BIGINT AS amount
+               FROM sales_daily_summary WHERE day >= $1 AND day <= $2
+         )
+         SELECT p.id AS product_id, v.id AS variant_id, p.name AS product_name, v.attributes,
+                product_totals.units, product_totals.units_milli, product_totals.gross_revenue,
+                product_totals.revenue, product_totals.profit, product_totals.costed_revenue,
+                product_totals.uncosted_units, total_sales.amount AS total_sales
+           FROM product_totals
+           JOIN product_variants v ON v.id = product_totals.variant_id
+           JOIN products p ON p.id = v.product_id
+           CROSS JOIN total_sales
+          WHERE ($3::INT IS NULL OR p.category_id = $3)
+          ORDER BY {order_by}
+          LIMIT $4"
+    );
+    sqlx::query_as::<_, ProductRankingRow>(&query)
+        .bind(range.from)
+        .bind(range.to)
+        .bind(category_id)
+        .bind(limit)
+        .fetch_all(pool)
+        .await
+}
+
+/// «Ventas por categoría» leído del resumen por variante.
+pub(super) async fn category_rows(
+    pool: &PgPool,
+    range: &DateRange,
+    timezone: &str,
+) -> Result<Vec<CategoryRankingRow>, sqlx::Error> {
+    refresh(pool, timezone, Some(range)).await?;
+    sqlx::query_as::<_, CategoryRankingRow>(
+        "WITH category_totals AS (
+             SELECT c.id AS category_id, c.name AS category_name,
+                    COALESCE(SUM(t.units_milli), 0)::BIGINT / 1000 AS units,
+                    COALESCE(SUM(t.gross_revenue), 0)::BIGINT AS gross_revenue,
+                    COALESCE(SUM(t.revenue), 0)::BIGINT AS revenue,
+                    COALESCE(SUM(t.profit), 0)::BIGINT AS profit,
+                    COALESCE(SUM(t.costed_revenue), 0)::BIGINT AS costed_revenue,
+                    COALESCE(SUM(t.uncosted_milli), 0)::BIGINT / 1000 AS uncosted_units
+               FROM sales_daily_variant t
+               JOIN product_variants v ON v.id = t.variant_id
+               JOIN products p ON p.id = v.product_id
+               JOIN categories c ON c.id = p.category_id
+              WHERE t.day >= $1 AND t.day <= $2
+              GROUP BY c.id, c.name
+         ), total_sales AS (
+             SELECT COALESCE(SUM(gross_sales), 0)::BIGINT AS amount
+               FROM sales_daily_summary WHERE day >= $1 AND day <= $2
+         )
+         SELECT category_totals.*, total_sales.amount AS total_sales
+           FROM category_totals CROSS JOIN total_sales
+          ORDER BY revenue DESC, category_id ASC",
+    )
+    .bind(range.from)
+    .bind(range.to)
+    .fetch_all(pool)
+    .await
 }
 
 /// Calienta el resumen al arrancar, en segundo plano: no bloquea el arranque ni la pantalla y, si algo
