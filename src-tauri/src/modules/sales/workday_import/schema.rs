@@ -234,6 +234,13 @@ pub(super) struct WorkdayCustomer {
     pub(super) address: Option<String>,
     #[serde(default)]
     pub(super) city: Option<String>,
+    /// Opcionales (celular nuevo): quien atiende, barrio/referencia y tipo de negocio.
+    #[serde(default)]
+    pub(super) contact_name: Option<String>,
+    #[serde(default)]
+    pub(super) neighborhood: Option<String>,
+    #[serde(default)]
+    pub(super) business_type: Option<String>,
     pub(super) location: Option<GeoPoint>,
     pub(super) created_by_worker_id: String,
 }
@@ -330,8 +337,20 @@ pub(super) fn validate_workday_envelope(workday: &WorkdayEnvelope) -> Result<(),
             ("email", customer.email.as_deref()),
             ("address", customer.address.as_deref()),
             ("city", customer.city.as_deref()),
+            ("contact_name", customer.contact_name.as_deref()),
+            ("neighborhood", customer.neighborhood.as_deref()),
+            ("business_type", customer.business_type.as_deref()),
         ] {
             validate_optional_text(value, &format!("{path}.{field}"))?;
+        }
+        for (field, value) in [
+            ("contact_name", customer.contact_name.as_deref()),
+            ("neighborhood", customer.neighborhood.as_deref()),
+            ("business_type", customer.business_type.as_deref()),
+        ] {
+            if value.is_some_and(|text| text.trim().chars().count() > 150) {
+                return Err(format!("{path}.{field} supera 150 caracteres"));
+            }
         }
         if customer.document_type.is_some() != customer.document_number.is_some() {
             return Err(format!(
