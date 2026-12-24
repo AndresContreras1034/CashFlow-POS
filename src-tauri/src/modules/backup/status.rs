@@ -26,6 +26,8 @@ pub struct BackupStatus {
     pub encrypt_enabled: bool,
     pub encryption_password_set: bool,
     pub running: bool,
+    /// Bytes que lleva escritos el volcado en curso (0 = aún no empieza o no hay).
+    pub progress_bytes: u64,
     pub last_success_at: Option<DateTime<Utc>>,
     pub hours_since_success: Option<i64>,
     pub days_since_success: Option<i64>,
@@ -126,6 +128,7 @@ pub async fn get(pool: &PgPool) -> Result<BackupStatus, AppError> {
         encrypt_enabled: settings.encrypt_enabled,
         encryption_password_set,
         running: service::is_running(),
+        progress_bytes: crate::modules::backup::pg_tools::DUMP_PROGRESS_BYTES.load(std::sync::atomic::Ordering::Relaxed),
         last_success_at: summary.last_success,
         hours_since_success: hours,
         days_since_success: hours.map(|h| h / 24),

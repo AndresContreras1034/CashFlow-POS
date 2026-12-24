@@ -1,7 +1,7 @@
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useBackupStatus } from '../../hooks/useBackupStatus';
-import { formatAgo } from '../../utils/backup';
+import { backupRunningText, formatAgo } from '../../utils/backup';
 import './BackupStatusBadge.css';
 
 export const BackupStatusBadge: React.FC = () => {
@@ -10,7 +10,7 @@ export const BackupStatusBadge: React.FC = () => {
   if (!status) return null;
 
   const text = status.running
-    ? 'Backup en curso…'
+    ? backupRunningText(status.progress_bytes)
     : status.last_success_at
       ? `Backup ${formatAgo(status.hours_since_success)}`
       : 'Sin backups';

@@ -4,7 +4,7 @@ import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { notifyBackupChanged, useBackupStatus } from '../../hooks/useBackupStatus';
 import { runBackupNow } from '../../services/backup.service';
-import { errorText, needsBackupEncryptionSetup } from '../../utils/backup';
+import { backupRunningText, errorText, needsBackupEncryptionSetup } from '../../utils/backup';
 import { getOperatorOrNull } from '../../utils/preferences';
 import './BackupAlertBanner.css';
 
@@ -86,7 +86,7 @@ export const BackupAlertBanner: React.FC = () => {
           aria-busy={busy || status.running}
         >
           {(busy || status.running) && <ActionSpinner />}
-          <span>{busy || status.running ? 'Backup en curso…' : 'Hacer ahora'}</span>
+          <span>{busy || status.running ? backupRunningText(status.progress_bytes) : 'Hacer ahora'}</span>
         </button>
       )}
     </div>

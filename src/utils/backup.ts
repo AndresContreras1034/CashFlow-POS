@@ -53,3 +53,8 @@ export function needsBackupEncryptionSetup(
 export function isOneDrivePath(path: string): boolean {
   return path.toLowerCase().includes('onedrive');
 }
+
+/** «Respaldando… 120 MB» mientras el volcado escribe; «Backup en curso…» antes de que empiece. */
+export function backupRunningText(progressBytes: number): string {
+  return progressBytes > 0 ? `Respaldando… ${formatSize(progressBytes)}` : 'Backup en curso…';
+}
