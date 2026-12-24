@@ -749,6 +749,8 @@ pub fn run() {
             get_customer_names,
             create_customer,
             update_customer,
+            preview_customer_import,
+            apply_customer_import,
             set_customer_active,
             // =================================================
             // Suppliers
