@@ -121,6 +121,20 @@ export interface Overview {
   storage: StorageBar | null;
 }
 
+/** Explicaciones en lenguaje simple que acompañan a los números del panel «Canales». */
+export const HELP_READY =
+  'Qué es «jornadas nuevas por traer»: son los cierres de jornada que los celulares ya enviaron y el PC todavía no importa. '
+  + 'Se traen solas en cada revisión; si el número no baja, mira si el canal tiene errores o avisos.';
+
+export function helpPolls(cap: number): string {
+  return `Qué son las «consultas»: cada vez que el PC pregunta al relé si hay mensajes nuevos cuenta una. El relé permite ${cap} al día `
+    + '(una cada 30 segundos). Si se llega al tope el PC espera hasta mañana y las jornadas se traen más tarde, sin perderse.';
+}
+
+export const HELP_STORAGE =
+  'Por qué no hay dato: el relé no informó cuánto espacio usa (relé de una versión anterior o sin respuesta reciente). '
+  + 'No afecta la sincronización. Qué hacer: pídele a soporte que actualice el relé; mientras tanto no necesitas hacer nada.';
+
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 export function minutesSince(iso: string | null, now: number): number | null {
@@ -164,6 +178,7 @@ function driveRow(drive: DriveInput | null, now: number): Row {
   const details = [
     `Último ciclo: ${agoText(minutes)}`,
     `Nuevas por traer: ${drive.ready} · Con error: ${drive.errors} · Procesadas: ${drive.processed} · Rechazadas (cuarentena): ${drive.rejected}`,
+    HELP_READY,
   ];
   const lights: Light[] = [cycleLight(minutes)];
   if (drive.lastError) { lights.push('red'); details.push(`Último error: ${drive.lastError}`); }
@@ -185,6 +200,7 @@ function relayRow(drive: DriveInput | null, relay: RelayInput | null, now: numbe
   const details = [
     `Último ciclo: ${agoText(minutes)}`,
     `Nuevas por traer: ${drive!.ready} · Con error: ${drive!.errors}`,
+    HELP_READY,
     `Mensajes ilegibles (no se pudieron abrir): ${drive!.unreadable}`,
   ];
   const lights: Light[] = [cycleLight(minutes)];
@@ -198,6 +214,7 @@ function relayRow(drive: DriveInput | null, relay: RelayInput | null, now: numbe
     if (relay.lastError) { lights.push('amber'); details.push(`Último error: ${relay.lastError}`); }
     if (relay.pollCap > 0) {
       details.push(`Consultas hoy: ${relay.pollsToday} de ${relay.pollCap}`);
+      details.push(helpPolls(relay.pollCap));
       if (relay.pollsToday / relay.pollCap >= 0.8) lights.push('amber');
     }
     for (const alert of relay.alerts) {
@@ -207,7 +224,10 @@ function relayRow(drive: DriveInput | null, relay: RelayInput | null, now: numbe
     }
     const bar = storageBar(relay);
     if (bar?.critical) lights.push('red'); else if (bar?.warn) lights.push('amber');
-    if (!bar) details.push(`Almacenamiento del relé: ${NOT_AVAILABLE}`);
+    if (!bar) {
+      details.push(`Almacenamiento del relé: ${NOT_AVAILABLE}`);
+      details.push(HELP_STORAGE);
+    }
   }
   const light = worstLight(lights);
   const summary = drive!.unreadable > 0
