@@ -8,6 +8,7 @@ pub mod payment_mix;
 pub mod range;
 pub mod receivables;
 pub mod reorder;
+pub mod returns_report;
 pub mod sellers;
 pub mod repository;
 pub mod router;
