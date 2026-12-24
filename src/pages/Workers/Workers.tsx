@@ -25,6 +25,9 @@ import {
 import type { RouteStore } from '../../utils/routes';
 import { dayKey, EMPTY_SYNC_STATE, type SyncState } from '../../utils/workdaySync';
 import { SilentWorkersNotice } from '../../components/workers/SilentWorkersNotice';
+import { useRead } from '../../hooks/useRead';
+import { counterText, lastValue, READ_ERROR_TEXT } from '../../utils/readState';
+import { ReadError } from '../../components/ui/ReadError';
 import './Workers.css';
 
 const EMPTY_FORM = { id: '', name: '', role: '', is_active: true };
@@ -67,8 +70,13 @@ export default function Workers() {
     if (wanted) setActiveSection(wanted);
   }, [location.search, location.key]);
   // Ediciones de ventas que esperan decisión del administrador (contador de la pestaña).
-  const [openEdits, setOpenEdits] = useState(0);
-  useEffect(() => { void countOpenSaleEdits().then(setOpenEdits).catch(() => undefined); }, [activeSection]);
+  // Si no se puede leer, la pestaña lo dice («?») en vez de mostrar 0 como si todo estuviera resuelto.
+  const { state: openEditsRead, retry: retryOpenEdits } = useRead(countOpenSaleEdits, [activeSection]);
+  // El panel de ediciones informa su cuenta al cambiar: esa cifra manda sobre la lectura inicial.
+  const [liveEdits, setOpenEdits] = useState<number | null>(null);
+  const openEditsLabel = liveEdits !== null
+    ? (liveEdits > 0 ? ` (${liveEdits})` : '')
+    : (openEditsRead.status === 'error' || (lastValue(openEditsRead) ?? 0) > 0 ? ` (${counterText(openEditsRead)})` : '');
   const [salesView, setSalesView] = useState<SalesView>({ date: null, workerId: null });
   const [storeFilter, setStoreFilter] = useState<StoreFilter>('all');
   const [form, setForm] = useState(EMPTY_FORM);
@@ -79,11 +87,15 @@ export default function Workers() {
   const workers = useMemo(() => team.filter(worker => worker.is_active), [team]);
   const workdays = syncState.imported;
   const [phones, setPhones] = useState<PhoneLink[]>([]);
+  const [phonesFailed, setPhonesFailed] = useState(false);
   // El estado y la ubicación de cada celular se releen mientras se ven el equipo o el mapa.
   useEffect(() => {
     if (activeSection !== 'stores' && activeSection !== 'team') return;
     // Cada 30 s (antes 10) y solo con la ventana a la vista: la ubicación del celular es dato de soporte, no del día a día.
-    const load = () => { if (!document.hidden) void listPhoneLinks().then(setPhones).catch(() => undefined); };
+    const load = () => {
+      if (document.hidden) return;
+      void listPhoneLinks().then(list => { setPhones(list); setPhonesFailed(false); }).catch(() => setPhonesFailed(true));
+    };
     load();
     const timer = window.setInterval(load, PHONES_REFRESH_MS);
     return () => window.clearInterval(timer);
@@ -206,7 +218,7 @@ export default function Workers() {
           aria-pressed={activeSection === 'saleEdits'}
           onClick={() => setActiveSection('saleEdits')}
         >
-          Ediciones de ventas{openEdits > 0 ? ` (${openEdits})` : ''}
+          Ediciones de ventas{openEditsLabel}
         </button>
         <button
           type="button"
@@ -284,6 +296,10 @@ export default function Workers() {
         </>
       )}
 
+      {openEditsRead.status === 'error' && liveEdits === null && <ReadError state={openEditsRead} label="las ediciones pendientes" onRetry={retryOpenEdits} />}
+      {phonesFailed && (activeSection === 'team' || activeSection === 'stores') && (
+        <span className="read-error" role="status">{READ_ERROR_TEXT} el estado de los celulares; se muestra lo último que se vio.</span>
+      )}
       {activeSection === 'saleEdits' && <SaleEditsPanel onOpenChange={setOpenEdits} />}
 
       {activeSection === 'team' && (
