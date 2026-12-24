@@ -270,6 +270,7 @@ async fn prices_are_checked_against_the_inventory_sent_to_the_phone(pool: PgPool
     assert_eq!(report.price_warnings.len(), 1);
     assert_eq!(report.price_warnings[0].expected_price, Some(PRICE + 1000));
     assert_eq!(report.price_warnings[0].received_price, PRICE);
+    assert!(report.price_warnings[0].product_name.as_deref().is_some_and(|name| !name.is_empty()), "el aviso trae el nombre del producto, no solo el código de barras");
 }
 
 /// Un vendedor creado solo porque su celular dejó un Perfil_<ID>.json (register_phone) y un

@@ -32,6 +32,7 @@ import { RestockPanel } from './RestockPanel';
 import { saleEditCountsByExport } from '../../services/saleEdits.service';
 import type { ExportEditCounts } from '../../types/saleEdits';
 import { needsAttention } from '../../utils/saleEdits';
+import { priceProduct } from '../../utils/priceWarning';
 import { buildRestockRows, summarizeRestock, type RestockRow, type RestockSummary } from '../../utils/restockOrder';
 import './WorkdaySync.css';
 import './SaleEditsPanel.css';
@@ -230,10 +231,11 @@ export function WorkdaySync({ workers, registeredIds, workdays, state, onReload,
   };
 
   const describePrice = (warning: PriceWarning, reference: string | null) => {
+    const product = priceProduct(warning);
     const against = PRICE_REFERENCE_LABEL[reference ?? ''] ?? 'el precio de referencia';
     return warning.expected_price === null
-      ? `Factura ${warning.source_invoice}: ${warning.barcode} no estaba en ${against}; se vendió a ${formatMoney(warning.received_price)}.`
-      : `Factura ${warning.source_invoice}: ${warning.barcode} × ${warning.quantity} a ${formatMoney(warning.received_price)}; según ${against} era ${formatMoney(warning.expected_price)}.`;
+      ? `Factura ${warning.source_invoice}: ${product} no estaba en ${against}; se vendió a ${formatMoney(warning.received_price)}.`
+      : `Factura ${warning.source_invoice}: ${product} × ${warning.quantity} a ${formatMoney(warning.received_price)}; según ${against} era ${formatMoney(warning.expected_price)}.`;
   };
 
   const describeUnits = (warning: UnitsWarning) =>

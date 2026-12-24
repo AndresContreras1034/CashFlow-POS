@@ -29,6 +29,8 @@ import './Workers.css';
 const EMPTY_FORM = { id: '', name: '', role: '', is_active: true };
 type WorkersSection = 'sync' | 'pending' | 'saleEdits' | 'team' | 'stores' | 'consolidated' | 'weekly' | 'payroll';
 
+const PHONES_REFRESH_MS = 30_000;
+
 export default function Workers() {
   const [team, setTeam] = useState<FieldWorker[]>([]);
   const [stores, setStores] = useState<RouteStore[]>([]);
@@ -79,9 +81,10 @@ export default function Workers() {
   // El estado y la ubicación de cada celular se releen mientras se ven el equipo o el mapa.
   useEffect(() => {
     if (activeSection !== 'stores' && activeSection !== 'team') return;
-    const load = () => void listPhoneLinks().then(setPhones).catch(() => undefined);
+    // Cada 30 s (antes 10) y solo con la ventana a la vista: la ubicación del celular es dato de soporte, no del día a día.
+    const load = () => { if (!document.hidden) void listPhoneLinks().then(setPhones).catch(() => undefined); };
     load();
-    const timer = window.setInterval(load, 10_000);
+    const timer = window.setInterval(load, PHONES_REFRESH_MS);
     return () => window.clearInterval(timer);
   }, [activeSection]);
 
