@@ -3,11 +3,13 @@
 //! 1. **Alta sola del PC.** Si al arrancar existe `RELAY_BOOTSTRAP_CODE` en
 //!    `%APPDATA%\com.toonk.pos\.env` (y opcionalmente `RELAY_URL`) y el PC aún no está dado de alta,
 //!    se registra en el relé. Tras el alta el código se ignora (y se avisa que puede borrarse del
-//!    archivo y del relé). Sin código, todo sigue por Drive como hoy.
+//!    archivo y del relé). **Sin código pero con `RELAY_URL`** se intenta el alta «sin clave»: solo
+//!    la acepta un relé configurado así (`FIRST_OFFICE_OPEN`) y todavía sin PC; si no, se avisa y
+//!    se sigue por Drive. Sin ninguno de los dos, todo sigue por Drive como hoy.
 //! 2. **Invitación por trabajador.** Con el relé activo, cada trabajador activo sin celular
-//!    vinculado recibe una invitación (7 días, 1 celular) que se publica en su `agenda.json`
-//!    (`relay: { url, link_code }`). No se repite mientras siga vigente ni cuando el celular ya
-//!    se vinculó.
+//!    vinculado recibe una invitación sin caducidad (1 celular; si el relé no tiene esa política,
+//!    7 días) que se publica en su `agenda.json` (`relay: { url, link_code }`). No se repite
+//!    mientras siga vigente ni cuando el celular ya se vinculó; se revoca desde el PC.
 //!
 //! El código de arranque y los códigos de vinculación NUNCA se escriben en registros ni auditoría.
 
@@ -24,8 +26,6 @@ use crate::errors::app_error::AppError;
 
 pub const ENV_CODE: &str = "RELAY_BOOTSTRAP_CODE";
 pub const ENV_URL: &str = "RELAY_URL";
-/// Vigencia de la invitación automática.
-pub const LINK_DAYS: u32 = 7;
 /// Un trabajador, un celular.
 pub const LINK_USES: u32 = 1;
 
@@ -33,22 +33,29 @@ pub const LINK_USES: u32 = 1;
 #[derive(Clone, PartialEq, Eq)]
 pub struct Bootstrap {
     pub url: String,
-    code: String,
+    /// `None` = alta sin clave (solo hay `RELAY_URL`).
+    code: Option<String>,
 }
 
 impl Bootstrap {
+    /// Código de arranque; vacío si el alta es sin clave.
     pub fn code(&self) -> &str {
-        &self.code
+        self.code.as_deref().unwrap_or("")
+    }
+
+    pub fn is_open(&self) -> bool {
+        self.code.is_none()
     }
 }
 
 impl fmt::Debug for Bootstrap {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("Bootstrap").field("url", &self.url).field("code", &"«oculto»").finish()
+        f.debug_struct("Bootstrap").field("url", &self.url).field("code", &self.code.as_ref().map(|_| "«oculto»")).finish()
     }
 }
 
-/// Lee `RELAY_BOOTSTRAP_CODE` (y `RELAY_URL`) de un texto estilo `.env`. `None` si no hay código.
+/// Lee `RELAY_BOOTSTRAP_CODE` (y `RELAY_URL`) de un texto estilo `.env`. Solo con `RELAY_URL` (sin
+/// código) pide el alta sin clave. `None` si no hay ninguno de los dos.
 pub fn parse_env(text: &str) -> Option<Bootstrap> {
     let (mut code, mut url) = (None, None);
     for line in text.lines() {
@@ -64,7 +71,10 @@ pub fn parse_env(text: &str) -> Option<Bootstrap> {
             _ => {}
         }
     }
-    code.map(|code| Bootstrap { url: url.unwrap_or_else(|| DEFAULT_RELAY_URL.to_string()), code })
+    if code.is_none() && url.is_none() {
+        return None;
+    }
+    Some(Bootstrap { url: url.unwrap_or_else(|| DEFAULT_RELAY_URL.to_string()), code })
 }
 
 /// `%APPDATA%\com.toonk.pos\.env`.
@@ -79,6 +89,9 @@ pub enum AutoEnroll {
     /// El PC ya estaba dado de alta: el código se ignora.
     AlreadyEnrolled,
     Enrolled,
+    /// El relé pide el código de arranque (ya tiene un PC, la ventana sin clave terminó o no está en
+    /// ese modo): hay que escribirlo a mano en Ajustes.
+    NeedsCode,
     /// El relé no respondió o rechazó el alta (se reintenta en el próximo arranque).
     Failed,
 }
@@ -97,10 +110,18 @@ pub async fn auto_enroll(pool: &PgPool, store: Arc<dyn SecretStore>, env_text: O
     }
     match config::enroll(pool, store, boot.url.clone(), boot.code().to_string()).await {
         Ok(_) => {
-            tracing::info!(
-                "Relé automático: este PC ya está dado de alta. Puedes borrar {ENV_CODE} del archivo .env y revocar ese código en el relé."
-            );
+            if boot.is_open() {
+                tracing::info!("Relé automático: este PC quedó registrado sin clave. Revisa la huella del relé en Ajustes.");
+            } else {
+                tracing::info!(
+                    "Relé automático: este PC ya está dado de alta. Puedes borrar {ENV_CODE} del archivo .env y revocar ese código en el relé."
+                );
+            }
             AutoEnroll::Enrolled
+        }
+        Err(error) if boot.is_open() && needs_code(&error) => {
+            tracing::warn!("Relé automático: el relé pide el código de arranque; escríbelo en Ajustes → Sincronización.");
+            AutoEnroll::NeedsCode
         }
         Err(error) => {
             // El mensaje del relé no lleva el código; aun así solo se registra el error, nunca `boot`.
@@ -110,10 +131,28 @@ pub async fn auto_enroll(pool: &PgPool, store: Arc<dyn SecretStore>, env_text: O
     }
 }
 
+/// ¿El rechazo del alta sin clave significa «hace falta el código»?
+fn needs_code(error: &AppError) -> bool {
+    let text = error.to_string();
+    text.contains("código de arranque")
+}
+
 /// Al abrir la aplicación: lee el `.env` y da de alta el PC si corresponde.
 pub async fn startup(pool: &PgPool) {
     let text = env_path().and_then(|path| std::fs::read_to_string(path).ok());
     auto_enroll(pool, super::sync::secret_store(), text.as_deref()).await;
+}
+
+static SUSPENDED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Solo para pruebas: con `true`, la publicación no prepara invitaciones por su cuenta (así una prueba
+/// que no trata de invitaciones no encuentra las que se crean solas). En producción nunca se llama.
+pub fn suspend_publishing_links(suspended: bool) {
+    SUSPENDED.store(suspended, std::sync::atomic::Ordering::SeqCst);
+}
+
+pub fn publishing_links_suspended() -> bool {
+    SUSPENDED.load(std::sync::atomic::Ordering::SeqCst)
 }
 
 /// Lo que se publica en la agenda de un trabajador.
@@ -150,7 +189,7 @@ pub async fn ensure_links(pool: &PgPool, store: Arc<dyn SecretStore>, now_ts: i6
     .await?;
     let mut created = 0;
     for worker_id in pending {
-        match invitations::create(pool, store.clone(), worker_id.clone(), Some(LINK_DAYS), Some(LINK_USES)).await {
+        match invitations::create_with(pool, store.clone(), worker_id.clone(), invitations::Validity::Forever, Some(LINK_USES)).await {
             Ok(invitation) => {
                 sqlx::query(
                     "INSERT INTO relay_auto_links (worker_id, invitation_id, link_code, expires_at) VALUES ($1, $2, $3, $4)
@@ -210,7 +249,11 @@ mod tests {
     #[test]
     fn sin_codigo_o_con_codigo_vacio_no_hay_alta() {
         assert!(parse_env("").is_none());
-        assert!(parse_env("RELAY_BOOTSTRAP_CODE=\nRELAY_URL=https://x.y").is_none());
+        assert!(parse_env("RELAY_BOOTSTRAP_CODE=\n").is_none());
+        // Solo la dirección: alta sin clave.
+        let open = parse_env("RELAY_BOOTSTRAP_CODE=\nRELAY_URL=https://x.y").unwrap();
+        assert!(open.is_open());
+        assert_eq!(open.code(), "");
         assert!(parse_env("NADA=1").is_none());
     }
 

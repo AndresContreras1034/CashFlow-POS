@@ -30,6 +30,8 @@ export interface RelayStatus {
   storeKind: string | null;
   storeEpoch: string | null;
   storeExpiresAt: number | null;
+  /** Huella del relé registrado (id del PC · época del almacén): el dueño comprueba que es el suyo. */
+  fingerprint?: string | null;
   alerts: RelayAlert[];
   /** Pendiente de backend: aún no lo entrega `relay_status`. Si llega, la pantalla «Estado de sincronización» lo usa. */
   storageUsedRatio?: number | null;
@@ -73,6 +75,8 @@ export interface CreatedInvitation {
   workerName: string;
   /** Segundos Unix. */
   expiresAt: number;
+  /** Sin caducidad (`expiresAt` es solo relleno). */
+  noExpiry?: boolean;
   maxUses: number;
 }
 
@@ -83,6 +87,7 @@ export interface RelayInvitation {
   /** Enmascarado: no sirve para vincular. */
   codeMasked: string | null;
   expiresAt: number;
+  noExpiry?: boolean;
   maxUses: number;
   uses: number;
 }
@@ -164,7 +169,9 @@ export function minutesLeft(code: Pick<IssuedCode, 'expiresAt'>, now: Date = new
 }
 
 /** «Caduca en 6 d 4 h», «caduca en 3 h», «caducó». */
-export function describeInvitationExpiry(expiresAt: number, now: Date = new Date()): string {
+export function describeInvitationExpiry(expiresAt: number, now: Date = new Date(), noExpiry = false): string {
+  // 9999-12-31: el relé usa esa fecha de relleno cuando no caduca.
+  if (noExpiry || expiresAt >= 253_402_300_799) return 'No caduca (se puede revocar)';
   const seconds = expiresAt - Math.floor(now.getTime() / 1000);
   if (seconds <= 0) return 'Caducó';
   const hours = Math.floor(seconds / 3600);

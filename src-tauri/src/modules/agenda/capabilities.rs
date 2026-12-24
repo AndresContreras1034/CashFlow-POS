@@ -32,10 +32,10 @@ pub const CAP_REGRET: u8 = 1;
 /// se rechaza (esa venta, no la jornada). Se enciende —y se publica— en F-13.
 pub const CAP_FRACTIONAL_SALES: u8 = 0;
 
-/// Vinculación automática del celular por el relé (`relay` en la agenda): **apagada** hasta que el
-/// celular que la canjea esté integrado. Apagada no viaja en `capabilities` (la huella no cambia) ni
-/// se publica `relay`. Se enciende aquí, en un solo lugar.
-pub const CAP_RELAY_AUTO_LINK: u8 = 0;
+/// Vinculación automática del celular por el relé (`relay` en la agenda): **encendida** (decisión del
+/// dueño: nada de claves a mano). Apagada no viajaría en `capabilities` ni se publicaría `relay`;
+/// se apaga aquí, en un solo lugar.
+pub const CAP_RELAY_AUTO_LINK: u8 = 1;
 
 /// ¿Publica el PC la invitación del relé en la agenda de cada trabajador?
 pub const fn relay_auto_link_enabled() -> bool {
@@ -84,7 +84,7 @@ mod tests {
         let json = serde_json::to_string(&current()).unwrap();
         assert_eq!(
             json,
-            r#"{"fiados":1,"saleEdits":1,"returnAttribution":1,"regret":1}"#
+            r#"{"fiados":1,"saleEdits":1,"returnAttribution":1,"regret":1,"relayAutoLink":1}"#
         );
     }
 
@@ -92,6 +92,8 @@ mod tests {
     fn la_capacidad_del_rele_solo_viaja_encendida() {
         let on = Capabilities { relay_auto_link: 1, ..current() };
         assert!(serde_json::to_string(&on).unwrap().ends_with(r#","relayAutoLink":1}"#));
-        assert!(!serde_json::to_string(&current()).unwrap().contains("relayAutoLink"));
+        // Apagada no viaja: la huella de la agenda queda como antes de la capacidad.
+        let off = Capabilities { relay_auto_link: 0, ..current() };
+        assert!(!serde_json::to_string(&off).unwrap().contains("relayAutoLink"));
     }
 }
