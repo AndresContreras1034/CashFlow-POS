@@ -213,6 +213,7 @@ pub struct MergeResult {
     pub filled: Vec<&'static str>,
 }
 
+#[allow(clippy::field_reassign_with_default)]
 pub async fn merge_customers(pool: &PgPool, dto: MergeDto) -> Result<MergeResult, AppError> {
     let (keep, drop) = (dto.keep_id, dto.drop_id);
     if keep == drop {
