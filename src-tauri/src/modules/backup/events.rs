@@ -21,6 +21,7 @@ fn kind_label(kind: BackupKind) -> &'static str {
         BackupKind::CatchUp => "recuperado al arrancar",
         BackupKind::PreRestore => "previo a restauración",
         BackupKind::PreImport => "previo a importación",
+        BackupKind::PreMigration => "previo a actualizar la base",
     }
 }
 

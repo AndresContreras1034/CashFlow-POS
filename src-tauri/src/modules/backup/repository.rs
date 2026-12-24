@@ -199,7 +199,7 @@ pub async fn list_pre_rotatable(pool: &PgPool) -> Result<Vec<BackupRecord>, sqlx
         "SELECT * FROM backup_history
          WHERE status = 'success'
            AND file_deleted_at IS NULL
-           AND kind IN ('pre_restore', 'pre_import')
+           AND kind IN ('pre_restore', 'pre_import', 'pre_migration')
          ORDER BY started_at DESC, id DESC",
     )
     .fetch_all(pool)
