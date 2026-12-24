@@ -15,6 +15,7 @@ import { isMobileApp } from '../../utils/mobileMode';
 import { useRouteOrder } from '../../hooks/useRouteOrder';
 import { orderByRoute } from '../../utils/routeOrder';
 import {
+  BUSINESS_TYPES,
   getAssignedStores,
   type RouteStore,
 } from '../../utils/routeStores';
@@ -26,6 +27,7 @@ import {
   type WorkerStoreReport,
 } from '../../utils/workerStoreReports';
 import { formatMoney } from '../../utils/format';
+import { parsePhoneInput } from '../../utils/whatsappShare';
 import { buildGoogleMapsRouteSegments } from '../../utils/googleMapsRoute';
 import { WorkerStoreLocationMap } from './WorkerStoreLocationMap';
 import { useToday } from './useToday';
@@ -156,6 +158,10 @@ export default function WorkerMobilePortal() {
   const [newStoreMunicipality, setNewStoreMunicipality] = useState('');
   const [newStoreMunicipalityOther, setNewStoreMunicipalityOther] = useState('');
   const [newStoreCoordinates, setNewStoreCoordinates] = useState<[number, number]>([4.59, -74.49]);
+  const [newStorePhone, setNewStorePhone] = useState('');
+  const [newStoreContact, setNewStoreContact] = useState('');
+  const [newStoreNeighborhood, setNewStoreNeighborhood] = useState('');
+  const [newStoreType, setNewStoreType] = useState('');
   const [newStoreLocationMarked, setNewStoreLocationMarked] = useState(false);
   const [createStoreError, setCreateStoreError] = useState<string | null>(null);
   const selectNewStoreLocation = useCallback((coordinates: [number, number]) => {
@@ -332,7 +338,11 @@ export default function WorkerMobilePortal() {
     const address = newStoreAddress.trim();
     const municipality = municipioFinal(newStoreMunicipality, newStoreMunicipalityOther);
     if (!name || !address) throw new Error('Completa el nombre y la dirección.');
+    const phone = parsePhoneInput(newStorePhone);
+    if (!phone.ok) throw new Error(newStorePhone.trim() ? phone.error : 'Escribe el teléfono del cliente (obligatorio).');
     if (!newStoreLocationMarked) throw new Error('Marca la ubicación de la tienda en el mapa.');
+    const contactName = newStoreContact.trim();
+    const neighborhood = newStoreNeighborhood.trim();
 
     newStoreIdRef.current ??= `store-${newIdempotencyKey()}`;
     const store: RouteStore = {
@@ -341,6 +351,10 @@ export default function WorkerMobilePortal() {
       address,
       municipality,
       coordinates: newStoreCoordinates,
+      phone: phone.stored,
+      ...(contactName ? { contactName } : {}),
+      ...(neighborhood ? { neighborhood } : {}),
+      ...(newStoreType ? { businessType: newStoreType } : {}),
     };
     try {
       await addStore(store, worker.id);
@@ -352,6 +366,10 @@ export default function WorkerMobilePortal() {
     setCreateStoreOpen(false);
     setNewStoreName('');
     setNewStoreAddress('');
+    setNewStorePhone('');
+    setNewStoreContact('');
+    setNewStoreNeighborhood('');
+    setNewStoreType('');
     writeStored(CLAVE_ULTIMO_MUNICIPIO, municipality);
     setNewStoreMunicipality('');
     setNewStoreMunicipalityOther('');
@@ -688,6 +706,42 @@ export default function WorkerMobilePortal() {
                     maxLength={160}
                     required
                   />
+                </label>
+                <label>
+                  <span>Teléfono del cliente (WhatsApp)</span>
+                  <input
+                    type="tel"
+                    inputMode="tel"
+                    autoComplete="tel"
+                    placeholder="314 280 2480"
+                    value={newStorePhone}
+                    onChange={event => setNewStorePhone(event.target.value)}
+                    maxLength={40}
+                    aria-required="true"
+                  />
+                </label>
+                <label>
+                  <span>Nombre del contacto (opcional)</span>
+                  <input
+                    value={newStoreContact}
+                    onChange={event => setNewStoreContact(event.target.value)}
+                    maxLength={100}
+                  />
+                </label>
+                <label>
+                  <span>Barrio o punto de referencia (opcional)</span>
+                  <input
+                    value={newStoreNeighborhood}
+                    onChange={event => setNewStoreNeighborhood(event.target.value)}
+                    maxLength={120}
+                  />
+                </label>
+                <label>
+                  <span>Tipo de negocio (opcional)</span>
+                  <select value={newStoreType} onChange={event => setNewStoreType(event.target.value)}>
+                    <option value="">Sin especificar</option>
+                    {BUSINESS_TYPES.map(type => <option key={type} value={type}>{type}</option>)}
+                  </select>
                 </label>
                 <label>
                   <span>Municipio</span>

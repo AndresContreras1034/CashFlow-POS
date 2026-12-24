@@ -508,8 +508,20 @@ const SCHEMA_V12 = [
    ) WHERE json_extract(data, '$.credit.amount') > 0`,
 ];
 
+/**
+ * 13: datos de contacto de la tienda (TIENDA-01). SOLO columnas nuevas y opcionales en `customers`: nombre del contacto, barrio o
+ * punto de referencia y tipo de negocio. Ningún dato existente cambia y los respaldos anteriores se restauran igual
+ * (`ALTER TABLE ADD COLUMN` repetido por una migración cortada lo tolera `migrate`). El teléfono ya existía (`phone`).
+ */
+const SCHEMA_V13 = [
+  'ALTER TABLE customers ADD COLUMN contact_name TEXT',
+  'ALTER TABLE customers ADD COLUMN neighborhood TEXT',
+  'ALTER TABLE customers ADD COLUMN business_type TEXT',
+];
+
 export const MIGRATIONS: readonly (readonly string[])[] = [
   SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5, SCHEMA_V6, SCHEMA_V7, SCHEMA_V8, SCHEMA_V9, SCHEMA_V10, SCHEMA_V11, SCHEMA_V12,
+  SCHEMA_V13,
 ];
 
 interface DeliveryRow {
@@ -1297,8 +1309,9 @@ export async function openMobileDb(db: SqlDb, peers: () => Advance[] = loadPeers
     const rows = await db.select<{
       id: string; name: string; address: string | null; city: string | null;
       latitude: number; longitude: number; notes: string | null; phone: string | null;
+      contact_name: string | null; neighborhood: string | null; business_type: string | null;
     }[]>(
-      `SELECT id, name, address, city, latitude, longitude, notes, phone
+      `SELECT id, name, address, city, latitude, longitude, notes, phone, contact_name, neighborhood, business_type
        FROM customers WHERE is_active = 1 ORDER BY created_at, name`,
     );
     return rows.map(row => ({
@@ -1309,6 +1322,9 @@ export async function openMobileDb(db: SqlDb, peers: () => Advance[] = loadPeers
       coordinates: [row.latitude, row.longitude],
       ...(row.notes ? { notes: row.notes } : {}),
       ...(row.phone ? { phone: row.phone } : {}),
+      ...(row.contact_name ? { contactName: row.contact_name } : {}),
+      ...(row.neighborhood ? { neighborhood: row.neighborhood } : {}),
+      ...(row.business_type ? { businessType: row.business_type } : {}),
     }));
   }
 
@@ -1317,12 +1333,19 @@ export async function openMobileDb(db: SqlDb, peers: () => Advance[] = loadPeers
 
   async function saveStoreNow(store: RouteStore, workerId: string, now: Date): Promise<void> {
     await db.execute(
-      `INSERT INTO customers (id, name, address, city, latitude, longitude, created_by, created_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+      `INSERT INTO customers (id, name, address, city, latitude, longitude, created_by, created_at,
+                              phone, contact_name, neighborhood, business_type)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
        ON CONFLICT (id) DO UPDATE SET name = excluded.name, address = excluded.address,
-         city = excluded.city, latitude = excluded.latitude, longitude = excluded.longitude`,
+         city = excluded.city, latitude = excluded.latitude, longitude = excluded.longitude,
+         phone = COALESCE(excluded.phone, customers.phone),
+         contact_name = COALESCE(excluded.contact_name, customers.contact_name),
+         neighborhood = COALESCE(excluded.neighborhood, customers.neighborhood),
+         business_type = COALESCE(excluded.business_type, customers.business_type)`,
       [store.id, store.name, store.address, store.municipality,
-        store.coordinates[0], store.coordinates[1], workerId, now.toISOString()],
+        store.coordinates[0], store.coordinates[1], workerId, now.toISOString(),
+        store.phone?.trim() || null, store.contactName?.trim() || null,
+        store.neighborhood?.trim() || null, store.businessType?.trim() || null],
     );
   }
 

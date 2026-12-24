@@ -81,8 +81,8 @@ describe('migración 11 desde V10 con datos', () => {
     const editsBefore = await sql.select<Row[]>('SELECT * FROM sale_edits ORDER BY id');
 
     const db = await openMobileDb(sql, () => []);
-    expect(await version(sql)).toBe(12);
-    expect(MIGRATIONS.length).toBe(12);
+    expect(await version(sql)).toBe(13);
+    expect(MIGRATIONS.length).toBe(13);
     expect(await dump(sql)).toEqual(before);
 
     // Ediciones: mismas filas + stock_delta_milli = Δ × 1000, `stock_delta` intacto.
@@ -110,11 +110,11 @@ describe('migración 11 desde V10 con datos', () => {
     const once = { stock: await stockOf(sql), edits: await sql.select<Row[]>('SELECT * FROM sale_edits ORDER BY id'), user: await dump(sql) };
     // Migración cortada antes de subir user_version: migrate vuelve a correr V11 completa (el ALTER repetido se tolera).
     await sql.execute('PRAGMA user_version = 10');
-    expect(await migrate(sql)).toBe(12);
+    expect(await migrate(sql)).toBe(13);
     await sql.execute('PRAGMA user_version = 10');
     await migrate(sql);
     expect({ stock: await stockOf(sql), edits: await sql.select<Row[]>('SELECT * FROM sale_edits ORDER BY id'), user: await dump(sql) }).toEqual(once);
-    expect(await version(sql)).toBe(12);
+    expect(await version(sql)).toBe(13);
   });
 
   it('un error de ALTER que no es «columna repetida» no se traga', async () => {
@@ -248,12 +248,12 @@ describe('respaldos V10 ↔ V11', () => {
     expect(await stockOf(target)).toEqual(await stockOf(source));
   });
 
-  it('el respaldo de una V11 trae stock_delta_milli y se restaura idéntico; uno de V13 se rechaza', async () => {
+  it('el respaldo de una V11 trae stock_delta_milli y se restaura idéntico; uno de V14 se rechaza', async () => {
     const source = memoryDb();
     await seedV10(source);
     const sdb = await openMobileDb(source, () => []);
     const backup = JSON.parse(JSON.stringify(await sdb.exportBackup(NOW, 'w1')));
-    expect(backup.schema_version).toBe(12);
+    expect(backup.schema_version).toBe(13);
     expect(backup.sale_edits[0]).toHaveProperty('stock_delta_milli');
     const target = memoryDb();
     await (await openMobileDb(target, () => [])).restoreBackup(backup, 'w1');
@@ -262,6 +262,6 @@ describe('respaldos V10 ↔ V11', () => {
     // La tabla aplanada se rehace al restaurar, con las columnas nuevas.
     expect(await target.select('SELECT barcode, fractional, stock_milli FROM snapshot_products ORDER BY barcode'))
       .toEqual(await source.select('SELECT barcode, fractional, stock_milli FROM snapshot_products ORDER BY barcode'));
-    expect(() => parseMobileBackup({ ...backup, schema_version: 13 })).toThrow('más nueva');
+    expect(() => parseMobileBackup({ ...backup, schema_version: 14 })).toThrow('más nueva');
   });
 });
