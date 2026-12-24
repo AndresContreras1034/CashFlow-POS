@@ -2,6 +2,7 @@ import { renderToString } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import type { AgendaDay, AgendaView } from '../../services/agenda.service';
 import { DayCard } from './AgendaTab';
+import type { RouteStore } from '../../utils/routes';
 import { ResultBadge } from './ResultBadge';
 
 const view = (over: Partial<AgendaView> = {}): AgendaView => ({
@@ -59,5 +60,27 @@ describe('agenda por día', () => {
     const failed = renderToString(<ResultBadge result={{ sale_id: 1, status: 'not_delivered', reason: 'closed', note: '<b>x</b>', at: '2026-12-22T15:30:00Z', collected: null, worker_name: 'Beto' }} />);
     expect(failed).toContain('No entregada: Tienda cerrada');
     expect(failed).not.toContain('<b>x</b>');
+  });
+});
+
+describe('Agregar tiendas al día (R-2)', () => {
+  const store = (id: number, workerId: string | null): RouteStore =>
+    ({ id: String(id), name: `T${id}`, address: '', municipality: 'Girardot', coordinates: null, workerId });
+  const withPicker = (stores: RouteStore[]) => renderToString(
+    <DayCard day={day()} view={view()} busy={false} onSave={() => {}} onCopy={() => {}} onAddStores={() => {}} allStores={stores} />,
+  );
+
+  it('ofrece el botón cuando hay tiendas propias o libres', () => {
+    expect(withPicker([store(1, 'ana'), store(2, 'luis')])).toContain('Agregar tiendas al día…');
+  });
+
+  it('sin tiendas por agregar (solo de otro trabajador) lo dice y lo deshabilita', () => {
+    const out = withPicker([store(2, 'luis')]);
+    expect(out).toContain('No hay tiendas por agregar');
+    expect(out).toContain('disabled');
+  });
+
+  it('sin la nueva función el día se ve como antes', () => {
+    expect(html(day())).not.toContain('Agregar tiendas al día');
   });
 });
