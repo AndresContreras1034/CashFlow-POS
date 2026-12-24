@@ -8,6 +8,7 @@
 //!    (importar, editar, anular, devolver, completar costos…) y aquí se recalculan ANTES de leer;
 //!  * si cambia la zona horaria, todo se reconstruye;
 //!  * `rebuild_all` lo borra y lo reconstruye desde las ventas cuando se quiera.
+//!
 //! Los rangos cortos (< `SUMMARY_MIN_DAYS` días) siguen leyendo directo: allí no hay nada que ganar.
 
 use chrono::NaiveDate;
