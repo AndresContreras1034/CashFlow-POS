@@ -5,7 +5,7 @@
 //! * H-06 · la misma visita en dos jornadas es una sola fila.
 //! * H-07 · todo camino que mueve existencias en el PC pide publicar el inventario.
 
-use chrono::{NaiveDate, Utc};
+use chrono::Utc;
 use pos_lib::modules::agenda::{publish as agenda_publish, rejections};
 use pos_lib::modules::drive_sync::publish::stock_requests;
 use pos_lib::modules::returns::{
@@ -295,7 +295,7 @@ fn return_dto(sale_id: i32, sale_item_id: i32) -> CreateReturnDto {
         route_id: None,
         deliverer_id: None,
         deliverer_name: None,
-        return_date: NaiveDate::from_ymd_opt(2026, 12, 22).unwrap(),
+        return_date: chrono::Utc::now().date_naive(),
         reason_code: ReturnReason::Damaged,
         reason_note: None,
         items: vec![ReturnItemDto { sale_item_id, quantity: 1, destination: ReturnDestination::Restock }],
