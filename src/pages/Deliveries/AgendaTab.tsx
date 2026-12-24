@@ -7,6 +7,11 @@ import {
   copyAgendaDay, getAgendaOverview, getWorkerAgenda, linkAgendaDriver, saveAgendaDay,
   type AgendaDay, type AgendaOverview, type AgendaView,
 } from '../../services/agenda.service';
+import { assignRouteStore, listRouteStores } from '../../services/fieldTeam.service';
+import type { RouteStore } from '../../utils/routes';
+import {
+  addableStores, addSummary, filterAddable, municipalitiesOf, planAddStores, type AddableStore,
+} from '../../utils/agendaStores';
 import { WEEKDAYS, moveItem, weekdayLabel } from '../../utils/deliveries';
 import { checkTask, reorder, resultLabel, resultTone, summarizeDay, toInput } from '../../utils/agenda';
 import { formatMoney } from '../../utils/format';
@@ -65,6 +70,23 @@ export default function AgendaTab() {
   const workerId = view?.worker_id ?? null;
   const saveDay = (day: AgendaDay, items: ReturnType<typeof toInput>[]) =>
     workerId ? run(() => saveAgendaDay(workerId, day.weekday, items)) : Promise.resolve();
+
+  const [allStores, setAllStores] = useState<RouteStore[]>([]);
+  useEffect(() => { listRouteStores().then(setAllStores).catch(() => setAllStores([])); }, [subject]);
+
+  /** «Asignar y agregar»: primero asigna las libres (la agenda lo exige), luego guarda el día de una vez. */
+  const addStores = (day: AgendaDay, ids: string[], toAssign: string[]) => {
+    if (!workerId) return;
+    void run(async () => {
+      for (const id of toAssign) await assignRouteStore(id, workerId);
+      const next = [
+        ...day.items.map(toInput),
+        ...ids.map(id => ({ id: null, kind: 'visit' as const, store_id: Number(id), text: null, active: true })),
+      ];
+      await saveAgendaDay(workerId, day.weekday, next);
+      listRouteStores().then(setAllStores).catch(() => undefined);
+    }, undefined, addSummary(ids.length, toAssign.length));
+  };
 
   const linkedDriver = overview?.workers.find(w => w.id === workerId)?.driver_id ?? null;
   const freeDrivers = useMemo(
@@ -157,6 +179,8 @@ export default function AgendaTab() {
               view={view}
               busy={busy}
               onSave={items => void saveDay(day, items)}
+              allStores={allStores}
+              onAddStores={addStores}
               onCopy={(to, replace) => workerId && void run(() => copyAgendaDay(workerId, day.weekday, to, replace), undefined, 'Día copiado')}
             />
           ))}
@@ -166,12 +190,15 @@ export default function AgendaTab() {
   );
 }
 
-export function DayCard({ day, view, busy, onSave, onCopy }: {
+export function DayCard({ day, view, busy, onSave, onCopy, onAddStores, allStores }: {
   day: AgendaDay;
   view: AgendaView;
   busy: boolean;
   onSave: (items: ReturnType<typeof toInput>[]) => void;
   onCopy: (to: number, replace: boolean) => void;
+  /** Asigna (si hace falta) y agrega las tiendas al día en un solo paso. */
+  onAddStores?: (day: AgendaDay, storeIds: string[], toAssign: string[]) => void;
+  allStores?: readonly RouteStore[];
 }) {
   const editable = view.publishable;
   const [store, setStore] = useState('');
@@ -267,6 +294,13 @@ export function DayCard({ day, view, busy, onSave, onCopy }: {
             <button type="button" className="btn" disabled={busy} onClick={addTask}>＋ Pendiente</button>
           </div>
           {taskError && <p className="form-error" role="alert">{taskError}</p>}
+          {onAddStores && allStores && view.worker_id && (
+            <AddStoresPicker
+              day={day} busy={busy} workerId={view.worker_id} stores={allStores}
+              usedStoreIds={new Set(day.items.map(item => item.store_id).filter((id): id is number => id !== null))}
+              onAdd={onAddStores}
+            />
+          )}
           {day.items.length > 0 && (
             <div className="deliveries-actions">
               <select className="form-input" aria-label={`Copiar el ${weekdayLabel(day.weekday)} a`} value={copyTo}
@@ -283,6 +317,81 @@ export function DayCard({ day, view, busy, onSave, onCopy }: {
           )}
         </div>
       )}
+    </div>
+  );
+}
+
+/** Selector múltiple de tiendas para un día: búsqueda + municipio, todo en memoria (≤ cientos de tiendas). */
+export function AddStoresPicker({ day, busy, workerId, stores, usedStoreIds, onAdd }: {
+  day: AgendaDay;
+  busy: boolean;
+  workerId: string;
+  stores: readonly RouteStore[];
+  usedStoreIds: ReadonlySet<number>;
+  onAdd: (day: AgendaDay, storeIds: string[], toAssign: string[]) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState('');
+  const [municipality, setMunicipality] = useState('');
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const all = useMemo(() => addableStores(stores, workerId, usedStoreIds), [stores, workerId, usedStoreIds]);
+  const shown = useMemo(() => filterAddable(all, query, municipality), [all, query, municipality]);
+  const municipalities = useMemo(() => municipalitiesOf(all), [all]);
+  const label = weekdayLabel(day.weekday);
+
+  if (!open) {
+    return (
+      <div className="deliveries-actions">
+        <button type="button" className="btn" disabled={busy || all.length === 0} onClick={() => setOpen(true)}>
+          {all.length === 0 ? 'No hay tiendas por agregar' : 'Agregar tiendas al día…'}
+        </button>
+      </div>
+    );
+  }
+  const toggle = (item: AddableStore) => setSelected(current => {
+    const next = new Set(current);
+    if (!next.delete(item.store.id)) next.add(item.store.id);
+    return next;
+  });
+  const submit = () => {
+    const plan = planAddStores(all, selected);
+    if (plan.toVisit.length === 0) return;
+    onAdd(day, plan.toVisit.map(String), plan.toAssign);
+    setSelected(new Set());
+    setOpen(false);
+  };
+  return (
+    <div className="agenda-add-stores" role="group" aria-label={`Agregar tiendas al ${label}`}>
+      <p className="deliveries-hint">
+        Las tiendas «sin trabajador» se asignan a este trabajador al agregarlas. Las de otro trabajador no aparecen:
+        se cambian en Trabajadores.
+      </p>
+      <div className="deliveries-actions">
+        <input className="form-input" aria-label="Buscar tienda" placeholder="Buscar por nombre o dirección" value={query}
+          onChange={e => setQuery(e.target.value)} />
+        <select className="form-input" aria-label="Filtrar por municipio" value={municipality} onChange={e => setMunicipality(e.target.value)}>
+          <option value="">Todos los municipios</option>
+          {municipalities.map(m => <option key={m} value={m}>{m}</option>)}
+        </select>
+      </div>
+      <ul className="agenda-list" aria-label="Tiendas por agregar">
+        {shown.map(item => (
+          <li key={item.store.id}>
+            <label className="deliveries-inline">
+              <input type="checkbox" checked={selected.has(item.store.id)} onChange={() => toggle(item)} />
+              {' '}{item.store.name}
+              <small> · {item.store.municipality}{item.owner === 'free' ? ' · sin trabajador' : ''}</small>
+            </label>
+          </li>
+        ))}
+        {shown.length === 0 && <li><small>Ninguna tienda coincide.</small></li>}
+      </ul>
+      <div className="deliveries-actions">
+        <button type="button" className="btn" disabled={busy || selected.size === 0} onClick={submit}>
+          Agregar {selected.size > 0 ? `${selected.size} ` : ''}al {label.toLowerCase()}
+        </button>
+        <button type="button" className="btn" onClick={() => { setOpen(false); setSelected(new Set()); }}>Cancelar</button>
+      </div>
     </div>
   );
 }
