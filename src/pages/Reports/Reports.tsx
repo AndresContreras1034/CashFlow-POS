@@ -290,7 +290,7 @@ export default function Reports() {
           className={activeTab === 'collections' ? 'reports-tab--active' : ''}
           onClick={() => setActiveTab('collections')}
         >
-          Cobros y capital
+          Decisiones del negocio
         </button>
       </div>
 
@@ -298,7 +298,7 @@ export default function Reports() {
         <div className="reports-error" role="alert">{rangeError}</div>
       ) : activeTab === 'collections' ? (
         <div id="reports-panel-collections" role="tabpanel" aria-labelledby="reports-tab-collections" className="reports-tab-panel">
-          <Suspense fallback={<Skeleton label="Cargando cobros y capital" variant="blocks" rows={3} />}>
+          <Suspense fallback={<Skeleton label="Cargando decisiones del negocio" variant="blocks" rows={3} />}>
             <CollectionsView filter={filter} />
           </Suspense>
         </div>
