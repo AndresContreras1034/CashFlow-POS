@@ -18,6 +18,7 @@ use crate::{
     types::money::tax_included_in,
 };
 
+mod applied;
 mod cash;
 mod dismissed;
 mod edit_support;
@@ -29,6 +30,7 @@ mod snapshot;
 use crate::modules::seller_reports::import::{
     import_from_payload, ReportSource, ReturnReportsOutcome,
 };
+pub use applied::{applied_progress, snapshot_field_with, DeviceProgress, APPLIED_THROUGH_ENABLED};
 pub use cash::{list_workday_cash, WorkdayCashRow};
 pub(crate) use edit_support::{plan_edit, EditPlan, PlanError, PlannedLine};
 pub use error::WorkdayImportError;

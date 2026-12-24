@@ -28,6 +28,10 @@ pub struct InventorySnapshot {
     pub partial_shift_ids: Vec<String>,
     /// Las ventas que quedaron fuera; el celular las sigue restando.
     pub unapplied_sale_ids: Vec<String>,
+    /// ADM-11 fase 2 (aditivo, capacidad APAGADA): por celular, hasta qué venta (número local) incluye ya este
+    /// inventario sin huecos. Ausente = como siempre.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub applied_through: Option<std::collections::BTreeMap<String, i64>>,
     pub products: Vec<SnapshotProduct>,
     /// Informativo: cuántas de las filas de `products` son presentaciones (cajas).
     /// Sin presentaciones no se emite, así el archivo queda igual que antes.
@@ -193,6 +197,7 @@ pub async fn inventory_snapshot(pool: &PgPool) -> Result<InventorySnapshot, sqlx
     .await?;
     let presentation_rows = products.iter().filter(|p| p.units.is_some()).count() as i64;
     let presentations = (presentation_rows > 0).then_some(presentation_rows);
+    let applied_through = super::applied::snapshot_field_in(&mut tx).await?;
     let snapshot_id = record_snapshot_prices(&mut tx, &products).await?;
     tx.commit().await?;
     Ok(InventorySnapshot {
@@ -204,6 +209,7 @@ pub async fn inventory_snapshot(pool: &PgPool) -> Result<InventorySnapshot, sqlx
         applied_before,
         partial_shift_ids,
         unapplied_sale_ids,
+        applied_through,
         products,
         presentations,
         skipped_without_barcode,
