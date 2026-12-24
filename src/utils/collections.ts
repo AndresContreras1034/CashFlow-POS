@@ -1,4 +1,12 @@
-import type { DormantCapital, Risk, StoreReceivable } from '../services/receivables.service';
+import type {
+  DormantCapital,
+  ReorderLine,
+  ReorderReport,
+  Risk,
+  StoreReceivable,
+  SupplierOrder,
+  Urgency,
+} from '../services/receivables.service';
 import { formatCsvAmount, type CsvCell } from './csv';
 import { formatAttributes, formatMoney } from './format';
 import { formatQty } from './quantity';
@@ -46,5 +54,47 @@ export function dormantCsv(report: DormantCapital, decimals: number): ReportCsv 
       formatCsvAmount(product.value, decimals), product.days_idle, product.last_sale ?? '', product.last_entry ?? '',
       product.cost_missing ? 'Sí' : '',
     ]),
+  };
+}
+
+
+export const URGENCY_LABEL: Record<Urgency, string> = { red: 'Urgente', amber: 'Pronto', green: 'Con tiempo' };
+
+/** «5,2 días» o «Agotado». Cobertura en décimas de día. */
+export const coverageText = (x10: number): string =>
+  x10 <= 0 ? 'Agotado' : `${new Intl.NumberFormat('es-CO', { maximumFractionDigits: 1 }).format(x10 / 10)} días`;
+
+export const lineName = (line: ReorderLine): string => {
+  const attributes = line.attributes ? formatAttributes(line.attributes) : '';
+  return attributes ? `${line.product_name} (${attributes})` : line.product_name;
+};
+
+/** Lo que se le dice al usuario en la tarjeta de arriba: qué pedir y cuánto se agota antes de que llegue. */
+export const reorderHeadline = (report: ReorderReport, decimals: number): string => {
+  if (report.products === 0) return 'Hoy no hace falta pedir nada.';
+  const urgent = report.stockout_before_arrival;
+  const noun = report.products === 1 ? 'producto' : 'productos';
+  const base = `Hoy conviene pedir ${report.products} ${noun} por ${formatMoney(report.estimated_cost, undefined, decimals)}`;
+  return urgent > 0
+    ? `${base}; ${urgent} ${urgent === 1 ? 'se agota' : 'se agotan'} antes de que llegue el pedido.`
+    : `${base}.`;
+};
+
+/** Pedido de un proveedor, listo para llamar o para pegar en WhatsApp. */
+export const orderMessage = (order: SupplierOrder): string =>
+  [`Pedido para ${order.supplier_name}:`, ...order.lines.map(line => `- ${lineName(line)}: ${line.suggested_qty}`)].join('\n');
+
+export function reorderCsv(report: ReorderReport, decimals: number): ReportCsv {
+  return {
+    filename: `que-comprar-${report.today}.csv`,
+    headers: ['Proveedor', 'Producto', 'Categoría', 'Existencia', 'Vende por día', 'Alcanza para', 'Plazo (días)', 'En camino', 'Pedir', 'Costo', 'Total estimado', 'Urgencia', 'Sin costo'],
+    rows: report.suppliers.flatMap(order =>
+      order.lines.map((line): CsvCell[] => [
+        order.supplier_name, lineName(line), line.category_name, formatQty(Math.max(line.stock_milli, 0)), formatQty(line.daily_milli),
+        coverageText(line.coverage_days_x10), line.lead_days, formatQty(line.incoming_milli), line.suggested_qty,
+        formatCsvAmount(line.cost, decimals), formatCsvAmount(line.estimated_cost, decimals), URGENCY_LABEL[line.urgency],
+        line.cost_missing ? 'Sí' : '',
+      ]),
+    ),
   };
 }
