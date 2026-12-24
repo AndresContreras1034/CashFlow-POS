@@ -71,6 +71,8 @@ export const summarize = (rows: FiadoRow[]): FiadoTotals => {
 
 export interface DebtorGroup {
   key: string;
+  /** `null` si la tienda del celular aún no está vinculada a un cliente (no se le puede abonar por cliente). */
+  customerId: number | null;
   name: string;
   municipality: string;
   balance: number;
@@ -86,6 +88,7 @@ export const groupByDebtor = (rows: FiadoRow[], extras: readonly string[] = []):
     const key = row.customer_id != null ? `c${row.customer_id}` : `s${row.store_name.toLowerCase()}`;
     const group = groups.get(key) ?? {
       key,
+      customerId: row.customer_id ?? null,
       name: debtorName(row),
       municipality: municipalityOf(row, extras),
       balance: 0,
