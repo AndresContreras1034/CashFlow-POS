@@ -1,0 +1,5 @@
+[
+  { "id": "0d7c1f2e-0000-4000-8000-00000000abcd", "saleId": "4821", "status": "delivered", "partial": true,
+    "items": [ {"lineId":"9911","delivered":2}, {"lineId":"9912","delivered":0} ],
+    "note": "Faltó: 1 Arroz 500 g (caja x24); 2,5 Aceite 1 L", "at": "2026-12-24T15:02:11Z", "collected": 12000000 }
+]

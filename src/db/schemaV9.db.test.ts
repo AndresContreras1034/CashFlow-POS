@@ -118,7 +118,7 @@ describe('migración 9: índices y medios de pago', () => {
 
     const db = await openMobileDb(sql);
     expect(await version(sql)).toBe(MIGRATIONS.length);
-    expect(MIGRATIONS.length).toBe(13);
+    expect(MIGRATIONS.length).toBe(14);
 
     // Las ventas no se tocan; el stock es idéntico, fila por fila.
     expect(await sql.select<unknown[]>('SELECT * FROM sales ORDER BY id')).toEqual(beforeSales);
