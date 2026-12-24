@@ -6,7 +6,10 @@
   align-items: center;
   justify-content: center;
   z-index: 1000;
-  padding: 24px;
+  /* Al ir en un portal bajo <body>, deja de ser descendiente de `.mobile-layout__main`: se conserva el contenedor
+     `app-content` para que las consultas `@container app-content` del contenido sigan aplicando. */
+  container: app-content / inline-size;
+  padding: 1.5rem;
   animation: fadeIn 120ms ease;
 }
 
@@ -21,6 +24,7 @@
   flex-direction: column;
   animation: slideUp 150ms ease;
   max-height: 90vh;
+  max-height: 90dvh;
   overflow: hidden;
 }
 
@@ -38,15 +42,20 @@
   flex-shrink: 0;
 }
 
-.modal-title { font-size: 16px; font-weight: 700; color: var(--text-primary); }
+.modal-title { min-width: 0; overflow-wrap: anywhere; font-size: 1rem; font-weight: 700; color: var(--text-primary); }
 
 .modal-close {
   background: none;
   border: none;
   color: var(--text-muted);
-  font-size: 22px;
+  font-size: 1.375rem;
   cursor: pointer;
   line-height: 1;
+  display: inline-grid;
+  flex: 0 0 auto;
+  place-items: center;
+  min-width: 2.75rem;
+  min-height: 2.75rem;
   padding: 0 4px;
   transition: color var(--transition);
 }

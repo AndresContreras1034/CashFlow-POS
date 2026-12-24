@@ -347,8 +347,8 @@ export default function Cash() {
                 <tbody>
                   {movements.map((m) => (
                     <tr key={m.id}>
-                      <td>{new Date(m.created_at).toLocaleString('es-CO')}</td>
-                      <td>
+                      <td data-label="Fecha">{new Date(m.created_at).toLocaleString('es-CO')}</td>
+                      <td data-label="Tipo">
                         <span
                           className={
                             m.movement_type.includes('in') ? 'cash-in' : 'cash-out'
@@ -360,8 +360,8 @@ export default function Cash() {
                           {m.movement_type === 'sale_out' && 'Venta (devolución)'}
                         </span>
                       </td>
-                      <td>{formatMoney(m.amount)}</td>
-                      <td>{m.notes ?? '—'}</td>
+                      <td data-label="Monto">{formatMoney(m.amount)}</td>
+                      <td data-label="Notas">{m.notes ?? '—'}</td>
                     </tr>
                   ))}
                 </tbody>
