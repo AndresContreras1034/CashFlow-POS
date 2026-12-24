@@ -1,5 +1,6 @@
 import { playFeedback, primeFeedback } from '../../utils/actionFeedback';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import type { SaleDetail, VariantWithProduct } from '../../types';
 import type { SaleEditReason } from '../../types/workforce';
 import { searchVariants } from '../../services/inventory.service';
@@ -49,6 +50,9 @@ export default function SaleEditor({ sale, onClose, onSaved }: Props) {
   const [results, setResults] = useState<VariantWithProduct[]>([]);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+  // El foco entra a la ventana (teclado/lector); no se mueve a un campo para no abrir el teclado sin pedirlo.
+  useEffect(() => { panelRef.current?.focus(); }, []);
 
   useEffect(() => {
     const text = query.trim();
@@ -136,9 +140,10 @@ export default function SaleEditor({ sale, onClose, onSaved }: Props) {
   }
 
   const left = MAX_REVISIONS - (sale.revision ?? 0);
-  return (
-    <div className="sale-editor-backdrop" role="dialog" aria-label={`Editar venta #${sale.id}`}>
-      <div className="sale-editor">
+  // Portal bajo <body>: dentro de .mobile-layout__main (container-type) `position: fixed` queda atrapado y detrás de otras capas.
+  return createPortal(
+    <div className="sale-editor-backdrop" role="dialog" aria-modal="true" aria-label={`Editar venta #${sale.id}`}>
+      <div className="sale-editor" ref={panelRef} tabIndex={-1}>
         <header className="sale-editor-header">
           <h2>Editar venta #{sale.id}</h2>
           <button className="btn" type="button" onClick={onClose} disabled={saving} aria-label="Cerrar">✕</button>
@@ -252,6 +257,7 @@ export default function SaleEditor({ sale, onClose, onSaved }: Props) {
           <button className="btn" type="button" onClick={onClose} disabled={saving}>Cancelar</button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
