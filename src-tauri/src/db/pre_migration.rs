@@ -52,12 +52,53 @@ pub(crate) fn files_to_remove(names: &[String], keep: usize) -> Vec<String> {
     finals.into_iter().take(excess).cloned().collect()
 }
 
+/// Lo que quedó del respaldo previo a migrar, para registrarlo en el historial cuando ya hay esquema nuevo.
+#[derive(Debug, Clone)]
+pub struct PreBackup {
+    pub path: PathBuf,
+    pub size_bytes: u64,
+    pub sha256: String,
+    pub started_at: chrono::DateTime<chrono::Utc>,
+    pub duration_ms: i64,
+    /// Última migración aplicada ANTES de migrar (la versión que contiene el respaldo).
+    pub last_migration: i64,
+    pub encrypted: bool,
+    pub pg_server_version: String,
+}
+
+/// Registra el respaldo previo en `backup_history` (kind `pre_migration`) y lo copia a la segunda carpeta.
+/// Se llama DESPUÉS de migrar: antes el historial aún no admite ese tipo. Un fallo aquí solo se avisa;
+/// el respaldo ya existe como archivo y la migración ya se hizo.
+pub async fn register(pool: &PgPool, backup: &PreBackup) {
+    let record = crate::modules::backup::repository::insert_success(
+        pool,
+        crate::modules::backup::repository::SuccessData {
+            kind: crate::modules::backup::models::BackupKind::PreMigration,
+            started_at: backup.started_at,
+            duration_ms: backup.duration_ms,
+            file_name: backup.path.file_name().and_then(|n| n.to_str()).unwrap_or_default().to_string(),
+            file_path: backup.path.to_string_lossy().into_owned(),
+            size_bytes: i64::try_from(backup.size_bytes).unwrap_or(i64::MAX),
+            sha256: backup.sha256.clone(),
+            pg_server_version: backup.pg_server_version.clone(),
+            last_migration: backup.last_migration,
+            created_by: "sistema".to_string(),
+            encrypted: backup.encrypted,
+        },
+    )
+    .await;
+    match record {
+        Ok(record) => crate::modules::backup::mirror::after_success(pool, &record).await,
+        Err(error) => tracing::warn!(%error, "No se pudo registrar el backup previo a migrar en el historial"),
+    }
+}
+
 /// Hace el backup si hay migraciones pendientes sobre una base ya existente.
 /// Devuelve la ruta del archivo, o `None` si no hacía falta.
 pub async fn backup_if_pending(
     pool: &PgPool,
     migrator: &Migrator,
-) -> Result<Option<PathBuf>, String> {
+) -> Result<Option<PreBackup>, String> {
     let has_table: bool = sqlx::query_scalar("SELECT to_regclass('_sqlx_migrations') IS NOT NULL")
         .fetch_one(pool)
         .await
@@ -165,6 +206,8 @@ pub async fn backup_if_pending(
         out_tmp.clone()
     };
 
+    let started_at = chrono::Utc::now();
+    let timer = std::time::Instant::now();
     let result = service::produce(
         &tools,
         &conn,
@@ -198,7 +241,20 @@ pub async fn backup_if_pending(
     )
     .await;
     rotate(&dir).await;
-    Ok(Some(final_path))
+    let pg_server_version: String = sqlx::query_scalar("SELECT current_setting('server_version')")
+        .fetch_one(pool)
+        .await
+        .unwrap_or_default();
+    Ok(Some(PreBackup {
+        path: final_path,
+        size_bytes: size,
+        sha256,
+        started_at,
+        duration_ms: i64::try_from(timer.elapsed().as_millis()).unwrap_or(i64::MAX),
+        last_migration: last_applied,
+        encrypted: password.is_some(),
+        pg_server_version,
+    }))
 }
 
 /// Conserva los últimos `KEEP` backups previos a migrar y borra restos `.tmp`.

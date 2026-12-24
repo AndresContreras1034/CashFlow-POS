@@ -66,7 +66,7 @@ export interface BackupStatus {
   last_restore_check_error: string | null;
 }
 
-export type BackupKind = 'manual' | 'scheduled' | 'catchup' | 'pre_restore' | 'pre_import';
+export type BackupKind = 'manual' | 'scheduled' | 'catchup' | 'pre_restore' | 'pre_import' | 'pre_migration';
 
 export interface BackupRecord {
   id: number;

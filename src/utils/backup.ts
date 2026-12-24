@@ -19,6 +19,7 @@ export const BACKUP_KIND_LABELS: Record<string, string> = {
   catchup: 'Recuperado al arrancar',
   pre_restore: 'Previo a restauración',
   pre_import: 'Previo a importación',
+  pre_migration: 'Previo a actualizar la base',
 };
 
 export function errorText(error: unknown, fallback: string): string {
