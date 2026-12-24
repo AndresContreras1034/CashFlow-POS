@@ -640,6 +640,9 @@ pub fn run() {
             preview_payroll_proration,
             list_payroll_profiles,
             save_payroll_profile,
+            save_payroll_cycle,
+            save_payroll_advance_reserve,
+            get_payroll_due_notice,
             get_payroll_preview,
             close_payroll,
             list_payroll_settlements,
@@ -751,6 +754,9 @@ pub fn run() {
             get_customer_names,
             create_customer,
             update_customer,
+            list_new_customers,
+            find_duplicate_customers,
+            merge_customers,
             set_customer_active,
             // =================================================
             // Suppliers
