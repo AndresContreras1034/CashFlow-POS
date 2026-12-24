@@ -3,6 +3,7 @@ import {
   formatAgo,
   formatDuration,
   formatSize,
+  backupRunningText,
   hasDay,
   isOneDrivePath,
   needsBackupEncryptionSetup,
@@ -56,5 +57,12 @@ describe('backup utils', () => {
   it('recognizes OneDrive destinations case-insensitively', () => {
     expect(isOneDrivePath('C:\\Users\\Ana\\OneDrive - Empresa\\Backups')).toBe(true);
     expect(isOneDrivePath('D:\\Backups')).toBe(false);
+  });
+});
+
+describe('backupRunningText', () => {
+  it('muestra los MB escritos y, antes de empezar, el texto de siempre', () => {
+    expect(backupRunningText(0)).toBe('Backup en curso…');
+    expect(backupRunningText(120 * 1024 * 1024)).toMatch(/^Respaldando… 120/);
   });
 });
