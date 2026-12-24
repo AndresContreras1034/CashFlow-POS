@@ -30,3 +30,42 @@ export const setCustomerActive = (
   id: number,
   dto: SetCustomerActiveDto,
 ): Promise<Customer> => invoke('set_customer_active', { id, dto });
+
+export type CustomerImportStatus = 'new' | 'existing' | 'duplicate' | 'invalid';
+
+export interface CustomerImportRow {
+  line: number;
+  name: string;
+  address: string | null;
+  phone: string | null;
+  status: CustomerImportStatus;
+  error: string | null;
+}
+
+export interface CustomerImportPreview {
+  rows: CustomerImportRow[];
+  new_customers: number;
+  existing_customers: number;
+  duplicate_rows: number;
+  error_rows: number;
+  can_apply: boolean;
+}
+
+export interface CustomerImportResult {
+  applied: boolean;
+  created: number;
+  skipped: number;
+  preview: CustomerImportPreview;
+}
+
+export interface CustomerImportInput {
+  text: string;
+  default_municipality?: string | null;
+  created_by?: string | null;
+}
+
+export const previewCustomerImport = (dto: CustomerImportInput): Promise<CustomerImportPreview> =>
+  invoke('preview_customer_import', { dto });
+
+export const applyCustomerImport = (dto: CustomerImportInput): Promise<CustomerImportResult> =>
+  invoke('apply_customer_import', { dto });

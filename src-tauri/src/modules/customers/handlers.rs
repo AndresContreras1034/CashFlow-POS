@@ -13,6 +13,7 @@ use crate::modules::customers::{
         CreateCustomerDto, CustomerFilterDto, PaginatedResponse, SetCustomerActiveDto,
         UpdateCustomerDto,
     },
+    import::{self, CustomerImportDto, ImportPreview, ImportResult},
     models::{Customer, CustomerName, CustomerOverview},
     service,
 };
@@ -114,4 +115,31 @@ pub async fn set_customer_active(
         )
         .await,
     )
+}
+
+/// Vista previa del alta masiva de tiendas (no escribe nada).
+#[tauri::command]
+pub async fn preview_customer_import(
+    pool: State<'_, DbPool>,
+    dto: CustomerImportDto,
+) -> Result<ImportPreview, String> {
+    import::preview_customer_import(&pool, dto)
+        .await
+        .map_err(|error: AppError| error.to_string())
+}
+
+/// Aplica el alta masiva en una sola transacción (todo o nada, idempotente).
+#[tauri::command]
+pub async fn apply_customer_import(
+    pool: State<'_, DbPool>,
+    dto: CustomerImportDto,
+) -> Result<ImportResult, String> {
+    let context = FailureContext {
+        module: AuditModule::Customers,
+        action: "import_customers",
+        entity_type: Some("customer_import"),
+        entity_id: None,
+        actor: declared_actor(&dto.created_by),
+    };
+    published(&pool, finish(&pool, context, import::apply_customer_import(&pool, dto).await).await)
 }

@@ -86,7 +86,7 @@ pub struct ImportResult {
 // Lectura del texto (pura, con pruebas unitarias)
 // ---------------------------------------------------------------------------------------------
 
-fn fold(text: &str) -> String {
+pub(crate) fn fold(text: &str) -> String {
     text.trim()
         .to_lowercase()
         .chars()
@@ -102,7 +102,7 @@ fn fold(text: &str) -> String {
         .collect()
 }
 
-fn detect_delimiter(text: &str) -> char {
+pub(crate) fn detect_delimiter(text: &str) -> char {
     let sample: String = text
         .lines()
         .find(|line| !line.trim().is_empty())
@@ -116,7 +116,7 @@ fn detect_delimiter(text: &str) -> char {
 }
 
 /// Divide una línea respetando comillas dobles (`""` dentro de comillas = una comilla).
-fn split_line(line: &str, delimiter: char) -> Vec<String> {
+pub(crate) fn split_line(line: &str, delimiter: char) -> Vec<String> {
     let mut cells = Vec::new();
     let mut current = String::new();
     let mut quoted = false;
