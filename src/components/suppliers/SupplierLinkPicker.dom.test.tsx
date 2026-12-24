@@ -57,10 +57,10 @@ describe('buscador proveedor↔producto (interacción real)', () => {
     expect(screen.getByRole('checkbox', { name: /Gomitas/ })).toBeDisabled();
   });
 
-  // DEFECTO REAL (documentado, no corregido aquí): SupplierLinkPicker.tsx calcula `blockedReason` con el texto
-  // CRUDO (searchInput) pero `filter.search` usa el texto con retraso (useDebounce, 300 ms). Al escribir la 2.ª letra
-  // se lanza una consulta SIN ningún filtro (search/category/only_unassigned indefinidos) antes de la de «ch».
-  it.fails('DEFECTO: al escribir 2 letras NO debería salir una consulta sin ningún filtro durante la espera', async () => {
+  // Defecto corregido (feat/pc-ts-pulido): SupplierLinkPicker calculaba `blockedReason` con el texto CRUDO pero `filter.search`
+  // usaba el texto con retraso (useDebounce, 300 ms): al escribir la 2.ª letra salía una consulta SIN ningún filtro.
+  // Ahora bloquea si lo escrito O lo enviado es inválido; esta prueba lo vigila.
+  it('al escribir 2 letras NO debería salir una consulta sin ningún filtro durante la espera', async () => {
     const u = user();
     mount();
     await u.type(searchBox(), 'ch');
