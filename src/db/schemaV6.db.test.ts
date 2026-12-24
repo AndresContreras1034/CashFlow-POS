@@ -187,10 +187,10 @@ describe('respaldos de V5 restaurados en V6', () => {
     expect(await dumpSales(target)).toEqual(await dumpSales(source));
   });
 
-  it('un respaldo de una versión más nueva (13) se sigue rechazando', async () => {
+  it('un respaldo de una versión más nueva (14) se sigue rechazando', async () => {
     const db = await openMobileDb(memoryDb());
-    await expect(restore(db, await compress(db, undefined, 13))).rejects.toThrow('más nueva');
-    expect(() => parseMobileBackup({ type: 'mobile_backup', schema_version: 13 })).toThrow('más nueva');
+    await expect(restore(db, await compress(db, undefined, 14))).rejects.toThrow('más nueva');
+    expect(() => parseMobileBackup({ type: 'mobile_backup', schema_version: 14 })).toThrow('más nueva');
   });
 });
 

@@ -235,11 +235,13 @@ describe('resumen de jornadas enviadas', { timeout: 120_000 }, () => {
     const old = memoryDb();
     await migrate(old, MIGRATIONS.slice(0, 2));
     for (const table of DATA_TABLES) {
+      // El esquema viejo aún no tiene las columnas de migraciones posteriores (p. ej. las de contacto de la tienda en V13).
+      const known = new Set((await old.select<{ name: string }[]>(`PRAGMA table_info(${table})`)).map(column => column.name));
       for (const row of await source.select<Record<string, unknown>[]>(`SELECT * FROM ${table}`)) {
-        const columns = Object.keys(row);
+        const columns = Object.keys(row).filter(column => known.has(column));
         await old.execute(
           `INSERT INTO ${table} (${columns.join()}) VALUES (${columns.map((_, i) => `$${i + 1}`).join()})`,
-          Object.values(row),
+          columns.map(column => row[column]),
         );
       }
     }
