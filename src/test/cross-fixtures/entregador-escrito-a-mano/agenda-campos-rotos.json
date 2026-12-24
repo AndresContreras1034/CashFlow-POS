@@ -1,0 +1,16 @@
+{
+  "version": 1, "workerId": "w1", "role": "deliverer", "updatedAt": "2026-12-23T08:00:00-05:00",
+  "capabilities": {"deliveryDetail": 1},
+  "weeks": {
+    "4": [
+      { "id": "a1", "kind": "delivery", "saleId": "1", "position": 1, "phone": 3000000001, "address": 42, "latitude": "4.6", "longitude": -74.08,
+        "items": "no-es-lista" },
+      { "id": "a2", "kind": "delivery", "saleId": "2", "position": 2, "phone": "abc", "latitude": 95, "longitude": -74.08,
+        "items": [ 7, null, { "lineId": "1" }, { "lineId": "2", "name": "Sin cantidad" },
+                   { "lineId": "3", "name": "Cantidad negativa", "quantity": -1 }, { "lineId": "4", "name": "Decimal", "quantity": 1.5 },
+                   { "lineId": "5", "name": "Milli malo", "quantity": 1, "quantityMilli": "x" },
+                   { "lineId": "6", "name": "Bueno", "quantity": 2 }, { "lineId": "6", "name": "Repetido", "quantity": 9 } ] },
+      { "id": "a3", "kind": "delivery", "saleId": "3", "position": 3, "latitude": 4.6, "items": [] , "extraDesconocido": {"x": 1}}
+    ]
+  }
+}
