@@ -47,3 +47,5 @@ etapa2.diff
 *.bak
 *.zip
 out.txt
+
+*.tsbuildinfo
