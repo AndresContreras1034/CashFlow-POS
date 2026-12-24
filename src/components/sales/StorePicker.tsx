@@ -2,7 +2,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { leaveStore, listReports, listSales } from '../../services/mobileApp.service';
 import { arrive, currentVisit, departedStoreIds, setNoSaleReason } from '../../utils/visitLog';
 import type { NoSaleReason } from '../../types/workforce';
-import { useRouteOrder } from '../../hooks/useRouteOrder';
+import { useRouteScope } from '../../hooks/useRouteScope';
+import { RouteScopeToggle } from './RouteScopeToggle';
 import { nextRouteStore } from '../../utils/routeOrder';
 import { clockTime } from '../../utils/workday';
 import { bogotaIso } from '../../utils/mobileWorkday';
@@ -36,7 +37,7 @@ export function StorePicker({ stores, workerId, onSelect }: Props) {
   const [query, setQuery] = useState('');
   const [municipality, setMunicipality] = useState('');
   const debts = useStoreDebts();
-  const routeIds = useRouteOrder(workerId);
+  const { routeIds, today, scope, noToday, setScope } = useRouteScope(workerId, stores);
   // Tiendas de las que ya se salió hoy (con o sin venta): «siguiente negocio» las salta.
   const [departedTick, setDepartedTick] = useState(0);
   const [reasonAsk, setReasonAsk] = useState<{ storeId: string; arrivedAt: string; name: string } | null>(null);
@@ -97,9 +98,11 @@ export function StorePicker({ stores, workerId, onSelect }: Props) {
     () => [...new Set(stores.map(store => store.municipality).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'es')),
     [stores],
   );
+  const todayIds = useMemo(() => new Set(today.map(store => store.id)), [today]);
+  const scoped = scope === 'today' ? today : stores;
   const shown = useMemo(
-    () => pickStores(stores, { query, municipality, visited, routeIds }),
-    [stores, query, municipality, visited, routeIds],
+    () => pickStores(stores, { query, municipality, visited, routeIds, onlyIds: scope === 'today' ? todayIds : undefined }),
+    [stores, query, municipality, visited, routeIds, scope, todayIds],
   );
   const next = useMemo(() => {
     const attended = new Set([...visited, ...departedStoreIds(colombiaDay(Date.now()), colombiaDay)]);
@@ -107,7 +110,7 @@ export function StorePicker({ stores, workerId, onSelect }: Props) {
     // departedTick fuerza releer el registro de visitas tras «Ya salí».
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stores, routeIds, visited, open, departedTick]);
-  const done = stores.filter(store => visited.has(store.id)).length;
+  const done = scoped.filter(store => visited.has(store.id)).length;
 
   return (
     <>
@@ -154,6 +157,7 @@ export function StorePicker({ stores, workerId, onSelect }: Props) {
         />
       )}
       {!open && leftNotice && <p className="sales-where-count" role="status"><span aria-hidden="true">✓ </span>{leftNotice}</p>}
+      <RouteScopeToggle scope={scope} todayCount={today.length} allCount={stores.length} noToday={noToday} onChange={setScope} />
       {stores.length >= SEARCH_FROM && (
         <div className="sales-where-tools">
           <input
@@ -176,7 +180,7 @@ export function StorePicker({ stores, workerId, onSelect }: Props) {
         </div>
       )}
       <p className="sales-where-count" aria-live="polite">
-        {shown.length === stores.length ? `${stores.length} tiendas` : `${shown.length} de ${stores.length}`}
+        {shown.length === scoped.length ? `${scoped.length} tiendas` : `${shown.length} de ${scoped.length}`}
         {done > 0 && ` · ${done} atendidas hoy`}
       </p>
       <ul className="sales-where-list">
