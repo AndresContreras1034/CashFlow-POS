@@ -6,9 +6,10 @@ import { describe, expect, it } from 'vitest';
 import { lineGross } from './cart';
 import {
   addReturnMilli, chipReturn, commitReturnText, firstReturnMilli, isDecimalReturn, itemMilli, limitMilli, setItemMilli,
-  stepReturn, toReturnLine, type ReturnItem,
+  estimateReturnAmount, stepReturn, toReturnLine, type ReturnItem,
 } from './returnFraction';
 import { qtyErrorMessage } from './qtyMessages';
+import { allocateProportionally, netPerLine } from './returnNet';
 import { returnableByProduct, validateReturnDraft, type ReturnLimit, type ReturnReportRecord, type SaleOption } from './returnReports';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -167,5 +168,82 @@ describe('devolución fraccionaria: campo decimal con tope en milésimas', () =>
         else expect(itemMilli(result.item), caso.id).toBe(second);
       }
     }
+  });
+});
+
+describe('valor estimado = el del PC (return_amounts_milli)', () => {
+  // Venta del PC: 0,75 de $311.200 (31.120.000 centésimas) = $233.400; descuento global $5.400 → neto $228.000.
+  const PRICE = 31_120_000;
+  const sale = (extra: Partial<SaleOption['lines'][number]> = {}): SaleOption => {
+    const gross = 23_340_000;
+    const nets = netPerLine({ discount: 540_000, total: gross - 540_000 }, [{ discount: 0, subtotal: gross }])!;
+    return { saleLocalId: 9, createdAt: '', total: gross - 540_000, lines: [{ productId: 'Q', name: 'Queso', quantity: 1, quantity_milli: 750, unitPrice: PRICE, netValue: nets[0], fractional: true, ...extra }] };
+  };
+  const lim = (reports: ReturnReportRecord[] = []) => returnableByProduct(sale(), reports).get('Q')!;
+
+  it('0,25 de una venta de 0,75 con descuento global vale $76.000 (no $77.800)', () => {
+    expect(estimateReturnAmount(item(1, 250), lim(), 0)).toBe(7_600_000);
+    // El cálculo viejo (precio × cantidad, sin descuento) daba 77.800.
+    expect(lineGross(toReturnLine(item(1, 250), lim(), 0, 0))).toBe(7_780_000);
+  });
+
+  it('tres partes (0,25 + 0,25 + 0,25) suman EXACTAMENTE lo cobrado, con cualquier decimal de moneda', () => {
+    for (const decimals of [0, 1, 2]) {
+      let value = 0;
+      const reports: ReturnReportRecord[] = [];
+      for (let part = 0; part < 3; part += 1) {
+        const limit = lim(reports);
+        expect(limit.maxMilli).toBe(750 - 250 * part);
+        value += estimateReturnAmount(item(1, 250), limit, decimals)!;
+        reports.push({ id: `r${part}`, saleLocalId: 9, items: [{ productId: 'Q', name: 'Queso', quantity: 1, quantity_milli: 250 }] } as unknown as ReturnReportRecord);
+      }
+      expect(value, `decimales ${decimals}`).toBe(22_800_000);
+    }
+  });
+
+  it('tres partes desiguales (0,1 + 0,333 + 0,317) suman el todo', () => {
+    const parts = [100, 333, 317];
+    let value = 0;
+    const reports: ReturnReportRecord[] = [];
+    parts.forEach((milli, index) => {
+      value += estimateReturnAmount(item(1, milli), lim(reports), 0)!;
+      reports.push({ id: `r${index}`, saleLocalId: 9, items: [{ productId: 'Q', name: 'Queso', quantity: 1, quantity_milli: milli }] } as unknown as ReturnReportRecord);
+    });
+    expect(value).toBe(22_800_000);
+  });
+
+  it('devolver todo vale exactamente el neto de la línea', () => {
+    expect(estimateReturnAmount(item(1, 750), lim(), 0)).toBe(22_800_000);
+  });
+
+  it('varias líneas del mismo producto: no se inventa un valor', () => {
+    const base = sale().lines[0];
+    const two: SaleOption = { ...sale(), lines: [base, { ...base, quantity_milli: 500 }] };
+    const limit = returnableByProduct(two, []).get('Q')!;
+    expect(limit.noEstimate).toBe(true);
+    expect(estimateReturnAmount(item(1, 250), limit, 0)).toBeNull();
+  });
+
+  it('sin neto (venta antigua) usa precio × cantidad; sin precio, nada', () => {
+    expect(estimateReturnAmount(item(1, 250), limit(750), 0)).toBe(lineGross(toReturnLine(item(1, 250), limit(750), 0, 0)));
+    expect(estimateReturnAmount(item(1, 250), { ...limit(750), unitPrice: undefined }, 0)).toBeNull();
+  });
+});
+
+describe('netPerLine (espejo de net_per_line del PC)', () => {
+  it('sin descuento global el neto es el subtotal', () => {
+    expect(netPerLine({ discount: 500, total: 3000 }, [{ discount: 500, subtotal: 2000 }, { discount: 0, subtotal: 1000 }])).toEqual([2000, 1000]);
+  });
+  it('el global se reparte como la venta (vector de calc.rs: 9999 y 1 con 100 → 9899 y 1)', () => {
+    expect(netPerLine({ discount: 100, total: 9900 }, [{ discount: 0, subtotal: 9999 }, { discount: 0, subtotal: 1 }])).toEqual([9899, 1]);
+  });
+  it('descuento incoherente o total que no cuadra → null', () => {
+    expect(netPerLine({ discount: 100, total: 1500 }, [{ discount: 500, subtotal: 2000 }])).toBeNull();
+    expect(netPerLine({ discount: 0, total: 1 }, [{ discount: 0, subtotal: 2000 }])).toBeNull();
+  });
+  it('el reparto suma exacto y da el resto a los mayores residuos', () => {
+    const shares = allocateProportionally(10, [1, 1, 1]);
+    expect(shares).toEqual([4, 3, 3]);
+    expect(allocateProportionally(0, [1, 2])).toEqual([0, 0]);
   });
 });

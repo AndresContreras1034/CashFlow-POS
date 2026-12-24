@@ -15,7 +15,8 @@ import { formatMoney, minorToInput, parseMoneyInput } from '../../utils/format';
 import { colombiaDay } from '../../utils/liveDay';
 import { isMobileApp } from '../../utils/mobileMode';
 import { NO_FIADO_NOTICE } from '../../utils/pcCapabilities';
-import { matchesQuery } from '../../utils/storePicker';
+import { matchesQuery, storeSearchText } from '../../utils/storePicker';
+import type { RouteStore } from '../../utils/routeStores';
 import { getWorkerProfile } from '../../utils/workerProfile';
 import '../../components/informes/informes.css';
 import './Fiados.css';
@@ -110,8 +111,10 @@ function CreditDetail({ row, canPay, today, onPay }: {
 }
 
 /** Pantalla sin estado propio de datos: la usa la página y las pruebas. */
-export function FiadosView({ rows, storeName, canPay, today, filter, onFilter, openId, onOpen, onPay }: {
-  rows: CreditRow[]; storeName: (storeId: string | null) => string; canPay: boolean; today: string;
+export function FiadosView({ rows, storeName, storeText, canPay, today, filter, onFilter, openId, onOpen, onPay }: {
+  rows: CreditRow[]; storeName: (storeId: string | null) => string;
+  /** Texto donde se busca (nombre, teléfono, barrio…); sin él se busca solo por el nombre. */
+  storeText?: (storeId: string | null) => string; canPay: boolean; today: string;
   filter: CreditFilter; onFilter: (filter: CreditFilter) => void; openId: string | null; onOpen: (creditId: string | null) => void;
   onPay: Parameters<typeof PaymentForm>[0]['onPay'];
 }) {
@@ -121,7 +124,7 @@ export function FiadosView({ rows, storeName, canPay, today, filter, onFilter, o
   }), [rows]);
   const [search, setSearch] = useState('');
   const allGroups: StoreCredits[] = useMemo(() => groupCreditsByStore(filterCredits(rows, filter)), [rows, filter]);
-  const groups = useMemo(() => allGroups.filter(group => matchesQuery(storeName(group.storeId), search)), [allGroups, search, storeName]);
+  const groups = useMemo(() => allGroups.filter(group => matchesQuery((storeText ?? storeName)(group.storeId), search)), [allGroups, search, storeName, storeText]);
   return (
     <div className="informes-stack fiados-page">
       <h1 className="fiados-title">Fiados</h1>
@@ -143,8 +146,8 @@ export function FiadosView({ rows, storeName, canPay, today, filter, onFilter, o
         <input
           type="search"
           className="form-input fiados-search"
-          placeholder="Buscar tienda"
-          aria-label="Buscar tienda"
+          placeholder="Buscar por tienda, teléfono o barrio"
+          aria-label="Buscar tienda, teléfono o barrio"
           value={search}
           onChange={event => setSearch(event.target.value)}
         />
@@ -194,7 +197,7 @@ export function FiadosView({ rows, storeName, canPay, today, filter, onFilter, o
 export default function Fiados() {
   const canPay = useCapabilities().fiados;
   const [rows, setRows] = useState<CreditRow[] | null>(null);
-  const [names, setNames] = useState<Map<string, string>>(new Map());
+  const [stores, setStores] = useState<Map<string, RouteStore>>(new Map());
   const [filter, setFilter] = useState<CreditFilter>('open');
   const [openId, setOpenId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -212,7 +215,7 @@ export default function Fiados() {
     if (!isMobileApp()) return undefined;
     void load();
     listStores(getWorkerProfile().id)
-      .then(stores => setNames(new Map(stores.map(store => [store.id, store.name]))))
+      .then(list => setStores(new Map(list.map(store => [store.id, store]))))
       .catch(() => undefined);
     globalThis.addEventListener(CREDITS_CHANGED, load);
     globalThis.addEventListener(ACTIVITY_EVENT, load);
@@ -228,7 +231,8 @@ export default function Fiados() {
   return (
     <FiadosView
       rows={rows}
-      storeName={id => (id ? names.get(id) : undefined) ?? 'Tienda eliminada'}
+      storeName={id => (id ? stores.get(id)?.name : undefined) ?? 'Tienda eliminada'}
+      storeText={id => { const store = id ? stores.get(id) : undefined; return store ? storeSearchText(store) : 'Tienda eliminada'; }}
       canPay={canPay}
       today={today}
       filter={filter}

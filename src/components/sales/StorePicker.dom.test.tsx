@@ -80,7 +80,7 @@ describe('StorePicker con ruta (interacción real)', () => {
     const u = user();
     routeOrder.ids = []; // sin ruta de hoy se ven todas (con ruta, «Hoy» filtra: ver RouteScope.dom.test)
     mount([...three, store('D', 'José Mario', 'Palmira'), store('E', 'Don Pepe'), store('F', 'La Esquina')]);
-    const search = await screen.findByRole('searchbox', { name: 'Buscar tienda o dirección' });
+    const search = await screen.findByRole('searchbox', { name: 'Buscar tienda, teléfono o barrio' });
     await u.type(search, 'jose');
     expect(screen.getByText('1 de 6')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /José Mario/ })).toBeInTheDocument();

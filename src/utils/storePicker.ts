@@ -11,6 +11,14 @@ export const matchesQuery = (text: string, query: string): boolean => {
   return words.every(word => haystack.includes(word));
 };
 
+/**
+ * Texto en el que se busca una tienda: nombre, dirección, municipio, barrio, contacto y teléfono.
+ * El teléfono entra también solo con dígitos, así «3001234567» encuentra «300 123 4567» y «(300) 123-4567».
+ */
+export const storeSearchText = (store: Pick<RouteStore, 'name' | 'address' | 'municipality' | 'neighborhood' | 'contactName' | 'phone'>): string =>
+  [store.name, store.address, store.municipality, store.neighborhood, store.contactName, store.phone, store.phone?.replace(/\D/g, '')]
+    .filter(Boolean).join(' ');
+
 /** Todas las palabras deben aparecer; las tiendas ya atendidas hoy quedan al final. */
 export function pickStores(
   stores: RouteStore[],
@@ -27,7 +35,7 @@ export function pickStores(
     .filter(store => {
       if (onlyIds && !onlyIds.has(store.id)) return false;
       if (municipality && store.municipality !== municipality) return false;
-      const text = plain(`${store.name} ${store.address} ${store.municipality}`);
+      const text = plain(storeSearchText(store));
       return words.every(word => text.includes(word));
     })
     .sort((a, b) => Number(visited.has(a.id)) - Number(visited.has(b.id)));

@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
 import { QuantityFieldView } from '../sales/QuantityField';
 import { formatQty } from '../../utils/quantity';
+import { formatMoney } from '../../utils/format';
 import type { ReturnLimit } from '../../utils/returnReports';
 import {
-  chipReturn, commitReturnText, itemMilli, stepReturn, toReturnLine, type ReturnFieldResult, type ReturnItem,
+  chipReturn, commitReturnText, estimateReturnAmount, itemMilli, stepReturn, toReturnLine, type ReturnFieldResult, type ReturnItem,
 } from '../../utils/returnFraction';
 
 /**
@@ -27,12 +28,14 @@ export function ReturnQuantityField({ item, index, limit, decimals, onChange }: 
     return `Cantidad a devolver: ${result.text}`;
   };
 
+  const estimate = estimateReturnAmount(item, limit, decimals);
   return (
     <QuantityFieldView
       line={toReturnLine(item, limit, decimals, index)}
       text={text}
       error={error}
-      hideAmount={limit?.unitPrice === undefined}
+      hideAmount={estimate === null}
+      amountLabel={estimate === null || limit?.net === undefined ? undefined : `${formatQty(milli)} → valor estimado ${formatMoney(estimate)}`}
       onText={value => { setText(value); setError(null); }}
       onCommit={() => { settle(commitReturnText(item, limit, decimals, index, text)); }}
       onStep={delta => settle(stepReturn(item, limit, decimals, index, delta))}
