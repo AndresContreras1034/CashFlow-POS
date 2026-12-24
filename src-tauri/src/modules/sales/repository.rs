@@ -50,6 +50,8 @@ pub enum VoidSaleError {
     NotFound,
     NotCompleted(SaleStatus),
     HasReturns,
+    /// El fiado de la venta ya tiene abonos vigentes: primero hay que anularlos en Fiados.
+    HasCreditPayments,
 }
 
 pub enum AssignCustomerError {
@@ -588,6 +590,25 @@ pub async fn void_sale(
         return Err(VoidSaleError::HasReturns);
     }
 
+    // Fiado de la venta (venta del celular a crédito): con abonos vigentes no se anula (primero se anulan
+    // en Fiados); sin abonos se anula con la venta, en esta misma transacción.
+    let credits: Vec<(i64, i64, String, i64)> = sqlx::query_as(
+        "SELECT f.id, f.total, f.store_name,
+                (SELECT COUNT(*) FROM fiado_payments p WHERE p.fiado_id = f.id AND p.status = 'active')
+           FROM fiados f
+           JOIN imported_workday_sales iw
+             ON iw.device_id = f.device_id AND iw.source_sale_id = f.source_sale_id
+          WHERE iw.sale_id = $1 AND f.status = 'active'
+          ORDER BY f.id
+            FOR UPDATE OF f",
+    )
+    .bind(id)
+    .fetch_all(&mut *tx)
+    .await?;
+    if credits.iter().any(|(_, _, _, payments)| *payments > 0) {
+        return Err(VoidSaleError::HasCreditPayments);
+    }
+
     let cash_net = sqlx::query_scalar::<_, i64>(
         "SELECT COALESCE(SUM(amount), 0)::BIGINT FROM sale_payments \
          WHERE sale_id = $1 AND method = 'cash'",
@@ -660,6 +681,36 @@ pub async fn void_sale(
     .await?;
     if updated.rows_affected() != 1 {
         return Err(VoidSaleError::NotCompleted(status));
+    }
+
+    for (fiado_id, total, store, _) in &credits {
+        sqlx::query(
+            "UPDATE fiados SET status = 'voided', voided_at = NOW(), void_reason = $2, voided_by = $3
+              WHERE id = $1 AND status = 'active'",
+        )
+        .bind(fiado_id)
+        .bind(format!("Venta #{id} anulada"))
+        .bind(movement_actor)
+        .execute(&mut *tx)
+        .await?;
+        audit_repo::insert_event(
+            &mut tx,
+            NewAuditEvent {
+                correlation_id: None,
+                category: AuditCategory::Business,
+                module: AuditModule::Debts,
+                action: "fiado.void".to_string(),
+                outcome: AuditOutcome::Success,
+                actor: declared_actor(&dto.performed_by),
+                entity_type: Some("fiado".to_string()),
+                entity_id: Some(fiado_id.to_string()),
+                summary: format!("Fiado #{fiado_id} de {store} anulado porque la venta #{id} se anuló"),
+                changes: None,
+                metadata: Some(json!({ "sale_id": id, "total": total, "reason": "venta anulada" })),
+                error_message: None,
+            },
+        )
+        .await?;
     }
 
     let action = match dto.target_status {

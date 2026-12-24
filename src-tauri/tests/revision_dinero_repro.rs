@@ -205,51 +205,6 @@ async fn line(pool: &PgPool, kind: PeriodKind, on: &str, worker: &str) -> servic
 }
 
 
-// ───────────────────────────── H1: venta anulada con fiado activo ─────────────────────────────
-
-/// Anular una venta del celular que tiene fiado ACTIVO no toca el fiado: sigue en «cuentas por cobrar»
-/// (y en los saldos de la tienda) por una venta que ya no existe. Esperado: o se rechaza la anulación
-/// mientras haya fiado, o el fiado se anula con ella.
-#[sqlx::test(migrations = "./migrations")]
-#[ignore = "H1: defecto — el fiado de una venta anulada sigue activo"]
-async fn h1_voided_sale_leaves_its_credit_receivable(pool: PgPool) {
-    use pos_lib::modules::fiados::service as fiados;
-    use pos_lib::modules::sales::{dto::VoidSaleDto, models::SaleStatus, service as sales_service};
-    seed(&pool).await;
-    sell(&pool, "w1", "2026-12-10", "10:00", 2).await;
-    let (sale_id, _) = sale_of(&pool, "w1", "2026-12-10").await;
-    let source_sale: String = sqlx::query_scalar("SELECT source_sale_id FROM imported_workday_sales WHERE sale_id = $1")
-        .bind(sale_id)
-        .fetch_one(&pool)
-        .await
-        .unwrap();
-    // El fiado que el celular manda junto con la venta (se inserta como lo deja la importación).
-    sqlx::query(
-        "INSERT INTO fiados (origin, device_id, source_credit_id, worker_id, worker_name, store_name, source_sale_id,
-                             credit_date, due_date, total)
-         VALUES ('movil', 'movil-w1', 'c-1', 'w1', 'Vendedor w1', 'Tienda de w1', $1, '2026-12-10', '2026-12-20', $2)",
-    )
-    .bind(&source_sale)
-    .bind(PRICE * 2)
-    .execute(&pool)
-    .await
-    .unwrap();
-    let today = day("2026-12-24");
-    assert_eq!(fiados::totals(&pool, today).await.unwrap().balance, PRICE * 2);
-
-    let voided = sales_service::void_sale(
-        &pool,
-        sale_id,
-        VoidSaleDto { target_status: SaleStatus::Cancelled, reason: "error".into(), performed_by: None },
-    )
-    .await;
-    let still_owed = fiados::totals(&pool, today).await.unwrap().balance;
-    assert!(
-        voided.is_err() || still_owed == 0,
-        "la venta quedó anulada pero la tienda sigue debiendo {still_owed} por ella"
-    );
-}
-
 // ─────────────── H2: devolución anulada DESPUÉS de liquidar: la comisión descontada no se repone ───────────────
 
 /// La devolución resta de la comisión del período en que se REGISTRA. Si se liquida ese período y después
