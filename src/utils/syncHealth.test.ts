@@ -162,6 +162,14 @@ describe('buildSyncOverview', () => {
     expect(byName.summary).toContain('1 venta por resolver');
   });
 
+  it('Vendedor: si no se pudo leer algo, no dice «Al día» y explica qué falta', () => {
+    const [row] = buildSyncOverview(base({ unread: ['ventas por resolver'] })).workers;
+    expect(row.light).toBe('amber');
+    expect(row.summary).toBe('No se pudo comprobar si tiene algo pendiente.');
+    expect(row.details.join(' ')).toContain('No se pudo leer: ventas por resolver');
+    expect(buildSyncOverview(base()).workers[0].summary).toBe('Al día.');
+  });
+
   it('Titular cuenta filas con problema', () => {
     const view = buildSyncOverview(base({ drive: drive({ lastError: 'x' }), workers: [{ id: 'V001', name: 'Ana' }, { id: 'V002', name: 'Beto' }] }));
     expect(view.light).toBe('red');

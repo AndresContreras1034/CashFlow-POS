@@ -54,7 +54,7 @@ async fn make(pool: &PgPool, customer_id: i32, amount: i64, due: Option<NaiveDat
 }
 
 fn pay(amount: i64) -> PaymentDto {
-    PaymentDto { amount, method: None, note: None, performed_by: Some("andres".into()) }
+    PaymentDto { amount, method: None, note: None, performed_by: Some("andres".into()), idempotency_key: None }
 }
 
 #[sqlx::test(migrations = "./migrations")]

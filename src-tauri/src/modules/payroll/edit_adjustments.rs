@@ -16,6 +16,9 @@
 //!   y marcado «no cuenta», sin descontar ni pagar nada.
 //! * Sin comisión (`receives_commission = false`) el ajuste no se consume: sigue pendiente.
 //! * Como el resto de la base, la parte negativa no puede dejar la base de comisión por debajo de 0.
+//!
+//! El mismo camino repone lo descontado por una DEVOLUCIÓN ANULADA cuando su período ya estaba
+//! liquidado (`payroll_return_adjustments`, migración 100): ver [`register_voided_return`].
 
 use chrono::NaiveDate;
 use serde::{Deserialize, Serialize};
@@ -28,10 +31,20 @@ use crate::modules::audit::{
 };
 use crate::modules::auth::session;
 
+fn edit_kind() -> String {
+    "edit".to_string()
+}
+
 /// Un ajuste (pendiente o ya liquidado) tal como se muestra en la liquidación y en el CSV/PDF.
 #[derive(Debug, Clone, Serialize, Deserialize, sqlx::FromRow)]
 pub struct EditAdjustmentItem {
+    /// `edit` (venta editada) o `return_void` (devolución anulada). El `id` es único dentro de su tipo.
+    #[serde(default = "edit_kind")]
+    pub kind: String,
     pub id: i64,
+    /// Devolución anulada que se repone (solo `return_void`; ahí `edit_id` va vacío).
+    #[serde(default)]
+    pub return_id: Option<i64>,
     pub sale_id: i32,
     /// Factura/id de la venta del celular, para referenciarla.
     pub invoice: Option<String>,
@@ -45,11 +58,18 @@ pub struct EditAdjustmentItem {
     pub counted: bool,
 }
 
-const ITEM_SELECT: &str = "SELECT a.id, a.sale_id,
+/// Los dos tipos de ajuste, uno por fila. Se filtra por fuera (`a.worker_id`, `a.settlement_id`…).
+const ITEM_SELECT: &str = "SELECT a.kind, a.id, a.return_id, a.sale_id,
         (SELECT i.source_invoice FROM imported_workday_sales i WHERE i.sale_id = a.sale_id LIMIT 1) AS invoice,
         a.edit_id, a.revision, a.delta, a.applied_on,
         (s.status = 'completed') AS counted
-   FROM payroll_edit_adjustments a
+   FROM (SELECT 'edit' AS kind, id, NULL::BIGINT AS return_id, sale_id, edit_id::TEXT AS edit_id, revision,
+                delta, applied_on, worker_id, settlement_id
+           FROM payroll_edit_adjustments
+          UNION ALL
+         SELECT 'return_void', id, return_id, sale_id, '', 0,
+                delta, applied_on, worker_id, settlement_id
+           FROM payroll_return_adjustments WHERE delta <> 0) a
    JOIN sales s ON s.id = a.sale_id";
 
 /// Suma de lo que cuenta (ventas completadas).
@@ -66,7 +86,7 @@ pub async fn pending_for_worker(
     sqlx::query_as(&format!(
         "{ITEM_SELECT}
           WHERE a.worker_id = $1 AND a.settlement_id IS NULL AND a.applied_on <= $2
-          ORDER BY a.applied_on, a.id"
+          ORDER BY a.applied_on, a.kind, a.id"
     ))
     .bind(worker_id)
     .bind(up_to)
@@ -80,7 +100,7 @@ pub async fn of_settlement(
     settlement_id: i64,
 ) -> Result<Vec<EditAdjustmentItem>, sqlx::Error> {
     sqlx::query_as(&format!(
-        "{ITEM_SELECT} WHERE a.settlement_id = $1 ORDER BY a.applied_on, a.id"
+        "{ITEM_SELECT} WHERE a.settlement_id = $1 ORDER BY a.applied_on, a.kind, a.id"
     ))
     .bind(settlement_id)
     .fetch_all(&mut *conn)
@@ -89,23 +109,116 @@ pub async fn of_settlement(
 
 /// Bloquea los ajustes pendientes (el cierre y el registro no se pisan).
 pub async fn lock_pending(conn: &mut PgConnection) -> Result<(), sqlx::Error> {
-    sqlx::query("SELECT id FROM payroll_edit_adjustments WHERE settlement_id IS NULL FOR UPDATE")
-        .fetch_all(&mut *conn)
-        .await?;
+    for table in ["payroll_edit_adjustments", "payroll_return_adjustments"] {
+        sqlx::query(&format!("SELECT id FROM {table} WHERE settlement_id IS NULL FOR UPDATE"))
+            .fetch_all(&mut *conn)
+            .await?;
+    }
     Ok(())
 }
 
 /// Ata los ajustes (que contaron) a la liquidación recién creada.
-pub async fn settle(conn: &mut PgConnection, ids: &[i64], settlement_id: i64) -> Result<(), sqlx::Error> {
-    if ids.is_empty() {
-        return Ok(());
+pub async fn settle(conn: &mut PgConnection, items: &[&EditAdjustmentItem], settlement_id: i64) -> Result<(), sqlx::Error> {
+    for (kind, table) in [("edit", "payroll_edit_adjustments"), ("return_void", "payroll_return_adjustments")] {
+        let ids: Vec<i64> = items.iter().filter(|i| i.kind == kind).map(|i| i.id).collect();
+        if ids.is_empty() {
+            continue;
+        }
+        sqlx::query(&format!("UPDATE {table} SET settlement_id = $2 WHERE id = ANY($1) AND settlement_id IS NULL"))
+            .bind(ids)
+            .bind(settlement_id)
+            .execute(&mut *conn)
+            .await?;
     }
-    sqlx::query("UPDATE payroll_edit_adjustments SET settlement_id = $2 WHERE id = ANY($1) AND settlement_id IS NULL")
-        .bind(ids)
-        .bind(settlement_id)
-        .execute(&mut *conn)
-        .await?;
     Ok(())
+}
+
+/// Lo que una devolución de `value` bajó DE VERDAD la base de comisión de su liquidación. `raw` es
+/// ventas − devoluciones + ajustes sin el piso de 0; `restored`, el valor de las otras devoluciones de
+/// esa liquidación que ya se anularon. Con el piso, reponer el valor completo pagaría de más. Pura.
+pub fn effective_deduction(raw: i64, restored: i64, value: i64) -> i64 {
+    let before = raw.saturating_add(restored);
+    before.saturating_add(value).max(0) - before.max(0)
+}
+
+/// Impide que un período se cierre mientras se anula una devolución (y al revés): sin esto, un cierre
+/// simultáneo podría descontarla sin que la anulación llegue a verlo. También pone en fila dos anulaciones
+/// a la vez: la segunda necesita ver lo que repuso la primera. Llamar al empezar a anular.
+pub async fn block_closing(conn: &mut PgConnection) -> Result<(), sqlx::Error> {
+    sqlx::query("LOCK TABLE payroll_settlements IN SHARE ROW EXCLUSIVE MODE").execute(&mut *conn).await?;
+    Ok(())
+}
+
+/// Registra lo que hay que reponerle al vendedor por una devolución RECIÉN ANULADA que ya se le había
+/// descontado en una liquidación cerrada. Devuelve la suma pendiente creada (0 si no corresponde: su
+/// período sigue abierto, se registró después del cierre, no cobraba comisión o no bajó nada la base).
+pub async fn register_voided_return(tx: &mut Transaction<'_, Postgres>, return_id: i64) -> Result<i64, sqlx::Error> {
+    // Misma atribución y misma fecha (la del registro) con que la nómina la descontó.
+    let deductions: Vec<(i64, String, i32, i64, i64, i64, NaiveDate)> = sqlx::query_as(
+        "SELECT st.id, st.worker_id, r.sale_id, r.total_value,
+                st.sales_total - st.returns_total + st.edit_adjustments_total,
+                (SELECT COALESCE(SUM(a.return_value), 0) FROM payroll_return_adjustments a
+                  WHERE a.source_settlement_id = st.id)::BIGINT,
+                (NOW() AT TIME ZONE cfg.timezone)::DATE
+           FROM sale_returns r
+           JOIN sales s ON s.id = r.sale_id AND s.status = 'completed'
+           CROSS JOIN (SELECT timezone FROM app_settings WHERE id = 1) cfg
+           JOIN payroll_settlements st
+             ON (r.created_at AT TIME ZONE cfg.timezone)::DATE BETWEEN st.period_start AND st.period_end
+            AND r.created_at <= st.closed_at AND st.receives_commission
+          WHERE r.id = $1 AND r.status = 'voided'
+            AND EXISTS (SELECT 1 FROM imported_workday_sales i
+                          JOIN workday_sales_imports x
+                            ON x.device_id = i.device_id AND x.export_id = i.source_export_id
+                         WHERE i.sale_id = r.sale_id AND x.worker_id = st.worker_id)
+          ORDER BY st.id",
+    )
+    .bind(return_id)
+    .fetch_all(&mut **tx)
+    .await?;
+    let mut total = 0;
+    for (settlement_id, worker, sale_id, value, raw, restored, today) in deductions {
+        let delta = effective_deduction(raw, restored, value);
+        // Con delta 0 también se guarda: la siguiente anulación de esa liquidación necesita saberlo.
+        let id: Option<i64> = sqlx::query_scalar(
+            "INSERT INTO payroll_return_adjustments
+                 (worker_id, return_id, sale_id, source_settlement_id, return_value, delta, applied_on)
+             VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT (return_id, worker_id) DO NOTHING RETURNING id",
+        )
+        .bind(&worker)
+        .bind(return_id)
+        .bind(sale_id)
+        .bind(settlement_id)
+        .bind(value)
+        .bind(delta)
+        .bind(today)
+        .fetch_optional(&mut **tx)
+        .await?;
+        let Some(id) = id else { continue };
+        total += delta;
+        audit_repository::insert_event(
+            tx,
+            NewAuditEvent {
+                correlation_id: None,
+                category: AuditCategory::Business,
+                module: AuditModule::Sales,
+                action: "payroll.return_adjustment".into(),
+                outcome: AuditOutcome::Success,
+                actor: session::current_actor(),
+                entity_type: Some("payroll_return_adjustment".into()),
+                entity_id: Some(id.to_string()),
+                summary: format!("Ajuste de nómina por anular la devolución #{return_id}, ya liquidada: {delta} pendiente de {worker}"),
+                changes: None,
+                metadata: Some(json!({
+                    "worker_id": worker, "return_id": return_id, "sale_id": sale_id,
+                    "source_settlement_id": settlement_id, "return_value": value, "delta": delta,
+                })),
+                error_message: None,
+            },
+        )
+        .await?;
+    }
+    Ok(total)
 }
 
 #[derive(sqlx::FromRow)]
@@ -251,4 +364,21 @@ pub async fn register_applied_edit(
     )
     .await?;
     Ok(true)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::effective_deduction;
+
+    #[test]
+    fn solo_se_repone_lo_que_de_verdad_se_desconto() {
+        // Vendió 100, devolvió 30: la base bajó los 30.
+        assert_eq!(effective_deduction(70, 0, 30), 30);
+        // Vendió 100, devolvió 130 (base 0): anularla deja la base en 100, no en 130.
+        assert_eq!(effective_deduction(-30, 0, 130), 100);
+        // Vendió 100, devolvió 80 y 80 (base 0). Anular las dos repone 100 en total, en cualquier orden.
+        assert_eq!((effective_deduction(-60, 0, 80), effective_deduction(-60, 80, 80)), (20, 80));
+        // Anular la que quedó por debajo del piso no repone nada.
+        assert_eq!(effective_deduction(-60, 0, 50), 0);
+    }
 }

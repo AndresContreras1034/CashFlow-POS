@@ -95,8 +95,10 @@ async fn concurrent_scan_increments_are_atomic(pool: PgPool) {
         stocktake_service::increment_count(&pool, stocktake_id, variant_id),
         stocktake_service::increment_count(&pool, stocktake_id, variant_id),
     );
-    assert_eq!(first.unwrap(), 1);
-    assert_eq!(second.unwrap(), 2);
+    // Cuál termina primero no está garantizado; lo que importa es que ninguno pise al otro.
+    let mut counts = [first.unwrap(), second.unwrap()];
+    counts.sort_unstable();
+    assert_eq!(counts, [1, 2]);
 }
 
 // ───────────────────────── F-4: conteo físico en milésimas ─────────────────────────

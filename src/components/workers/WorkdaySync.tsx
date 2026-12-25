@@ -107,10 +107,11 @@ export function WorkdaySync({ workers, registeredIds, workdays, state, onReload,
   const [inventory, setInventory] = useState<InventorySnapshot | null>(null);
   // Ediciones de ventas por jornada: qué se editó, qué quedó en revisión o rechazado.
   const [editCounts, setEditCounts] = useState<Map<string, ExportEditCounts>>(new Map());
+  const [editCountsFailed, setEditCountsFailed] = useState(false);
   useEffect(() => {
     void saleEditCountsByExport()
-      .then(list => setEditCounts(new Map(list.map(item => [`${item.device_id}|${item.export_id}`, item]))))
-      .catch(() => undefined);
+      .then(list => { setEditCounts(new Map(list.map(item => [`${item.device_id}|${item.export_id}`, item]))); setEditCountsFailed(false); })
+      .catch(() => setEditCountsFailed(true));
   }, [workdays]);
   const loadInventory = useCallback(async () => {
     try {
@@ -509,6 +510,7 @@ export function WorkdaySync({ workers, registeredIds, workdays, state, onReload,
               </select>
             </label>
           </header>
+          {editCountsFailed && <p className="read-error" role="status">No se pudo leer las ediciones de cada jornada; las marcas de edición pueden faltar.</p>}
           {logPage.rows.length === 0 ? <p className="sync-empty">Este vendedor no tiene jornadas recibidas.</p> : (
             <ul className="sync-list">
               {logPage.rows.map(({ workday, receipt }) => (

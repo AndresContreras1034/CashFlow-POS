@@ -43,6 +43,9 @@ export const PurchaseReceiveDialog: React.FC<PurchaseReceiveDialogProps> = ({
   const [receipts, setReceipts] = useState<PurchaseReceipt[]>([]);
   const [saving, setSaving] = useState(false);
   const [serverError, setServerError] = useState<string | null>(null);
+  // Aparte de `serverError`, que se borra al escribir: mientras no se sepa qué ya llegó, no se puede recibir.
+  const [checkError, setCheckError] = useState<string | null>(null);
+  const [checkRound, setCheckRound] = useState(0);
   const submittingRef = useRef(false);
   const validation = useMemo(
     () => validateReceive(rows, currencyDecimals),
@@ -52,6 +55,7 @@ export const PurchaseReceiveDialog: React.FC<PurchaseReceiveDialogProps> = ({
 
   useEffect(() => {
     let alive = true;
+    setCheckError(null);
     getPurchaseReceiving(list.id).then(([lines, done]) => {
       if (!alive) return;
       setReceipts(done);
@@ -62,9 +66,12 @@ export const PurchaseReceiveDialog: React.FC<PurchaseReceiveDialogProps> = ({
         const left = new Map(lines.map(line => [line.item_id, line.pending]));
         setRows(current => current.map(row => ({ ...row, quantity: String(left.get(row.itemId) ?? 0) })));
       }
-    }).catch(() => undefined);
+    }).catch(cause => {
+      // Sin saber qué ya llegó, el diálogo ofrecería recibir todo otra vez: se avisa en vez de callar.
+      if (alive) setCheckError(errorMessage(cause));
+    });
     return () => { alive = false; };
-  }, [list.id]);
+  }, [list.id, checkRound]);
 
   const close = () => {
     if (!submittingRef.current) onClose();
@@ -76,7 +83,7 @@ export const PurchaseReceiveDialog: React.FC<PurchaseReceiveDialogProps> = ({
   };
 
   const confirm = async (closeList = false) => {
-    if (submittingRef.current || validation.lines === null) return;
+    if (submittingRef.current || pending === null || validation.lines === null) return;
     submittingRef.current = true;
     setSaving(true);
     setServerError(null);
@@ -139,6 +146,12 @@ export const PurchaseReceiveDialog: React.FC<PurchaseReceiveDialogProps> = ({
           </p>
         )}
 
+        {checkError && (
+          <div className="purchase-receive-error" role="alert">
+            No se pudo comprobar lo que ya recibiste de esta lista, y sin eso no se puede registrar. ({checkError}){' '}
+            <button type="button" className="suppliers-btn" onClick={() => setCheckRound(round => round + 1)}>Reintentar</button>
+          </div>
+        )}
         {serverError && <div className="purchase-receive-error" role="alert">{serverError}</div>}
 
         <div className="purchase-receive-table-wrap">
@@ -285,9 +298,9 @@ export const PurchaseReceiveDialog: React.FC<PurchaseReceiveDialogProps> = ({
               <button
                 type="button"
                 className="suppliers-btn suppliers-btn-primary"
-                disabled={saving || validation.lines === null}
+                disabled={saving || pending === null || validation.lines === null}
                 onClick={() => setConfirming(true)}
-              >Revisar</button>
+              >{pending === null && !checkError ? 'Comprobando…' : 'Revisar'}</button>
             </>
           ) : (
             <button type="button" className="suppliers-btn" disabled={saving} onClick={close}>

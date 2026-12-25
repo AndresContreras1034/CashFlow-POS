@@ -79,3 +79,42 @@ async fn progress_per_phone_gaps_rejections_and_the_field_stays_off(pool: PgPool
     let on = snapshot_field_with(&mut connection, true).await.unwrap().unwrap();
     assert_eq!((on["d1"], on["d2"], on["d3"]), (2, 3, 0));
 }
+
+/// ESC-03 (lado PC): `open_credit_sale_ids` lista solo los fiados con saldo y viaja únicamente con la capacidad.
+#[sqlx::test(migrations = "./migrations")]
+async fn open_credit_sale_ids_only_for_debts_with_balance(pool: PgPool) {
+    use pos_lib::modules::sales::workday_import::open_credit_field_with;
+    for (credit, sale, total, paid, status) in [
+        ("c1", "d1-1", 5_000_i64, 0_i64, "active"),   // debe todo
+        ("c2", "d1-2", 5_000, 2_000, "active"),        // abono parcial: sigue abierta
+        ("c3", "d1-3", 5_000, 5_000, "active"),        // pagada: se puede archivar
+        ("c4", "d1-4", 5_000, 0, "voided"),            // anulada: no debe nada
+    ] {
+        let id: i64 = sqlx::query_scalar(
+            "INSERT INTO fiados (origin, device_id, source_credit_id, store_name, source_sale_id, credit_date, total, status, voided_at)
+             VALUES ('movil', 'd1', $1, 'Tienda', $2, DATE '2026-12-20', $3, $4, CASE WHEN $4 = 'voided' THEN NOW() END) RETURNING id",
+        )
+        .bind(credit)
+        .bind(sale)
+        .bind(total)
+        .bind(status)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        if paid > 0 {
+            sqlx::query("INSERT INTO fiado_payments (fiado_id, origin, amount, paid_at) VALUES ($1, 'pc', $2, NOW())")
+                .bind(id)
+                .bind(paid)
+                .execute(&pool)
+                .await
+                .unwrap();
+        }
+    }
+    let mut connection = pool.acquire().await.unwrap();
+    assert!(open_credit_field_with(&mut connection, false).await.unwrap().is_none());
+    let ids = open_credit_field_with(&mut connection, true).await.unwrap().unwrap();
+    assert_eq!(ids, vec!["d1-1".to_string(), "d1-2".to_string()]);
+    let snapshot = inventory_snapshot(&pool).await.unwrap();
+    assert!(snapshot.open_credit_sale_ids.is_none());
+    assert!(!serde_json::to_string(&snapshot).unwrap().contains("open_credit_sale_ids"));
+}
