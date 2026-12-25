@@ -23,6 +23,7 @@ use crate::modules::audit::{
 use crate::modules::inventory::{
     dto::StockOutMilliDto, models::MovementType, repository as inventory_repo,
 };
+use crate::modules::payroll::edit_adjustments;
 
 pub enum ReturnError {
     Db(sqlx::Error),
@@ -566,6 +567,7 @@ pub async fn void_return(
     dto: VoidReturnDto,
 ) -> Result<ReturnDetail, ReturnError> {
     let mut tx = pool.begin().await?;
+    edit_adjustments::block_closing(&mut tx).await?;
 
     let head: Option<(String, i32, bool)> = sqlx::query_as(
         "SELECT status, sale_id, stock_from_report FROM sale_returns WHERE id = $1 FOR UPDATE",
@@ -647,6 +649,8 @@ pub async fn void_return(
     if updated.rows_affected() != 1 {
         return Err(ReturnError::AlreadyVoided);
     }
+    // Si ya se le había descontado al vendedor en una liquidación cerrada, se le repone en la próxima.
+    let payroll_restored = edit_adjustments::register_voided_return(&mut tx, id).await?;
     // El informe vuelve a poder tener su devolución de dinero.
     sqlx::query(
         "UPDATE seller_return_reports r SET sale_return_id = NULL
@@ -673,6 +677,7 @@ pub async fn void_return(
             metadata: Some(json!({
                 "sale_id": sale_id,
                 "reason": dto.reason.trim(),
+                "payroll_restored": payroll_restored,
                 "units_reverted": items.iter().map(|item| i64::from(ceil_units(item.1))).sum::<i64>(),
             })),
             error_message: None,
