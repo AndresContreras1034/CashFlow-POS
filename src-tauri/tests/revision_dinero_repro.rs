@@ -226,6 +226,8 @@ async fn h2_voiding_a_settled_return_gives_the_commission_back(pool: PgPool) {
         .await
         .unwrap();
 
+    // El ajuste se registra HOY; se fija en diciembre para que la prueba no dependa del calendario.
+    sqlx::query("UPDATE payroll_return_adjustments SET applied_on = '2026-12-05'").execute(&pool).await.unwrap();
     // La devolución nunca existió: la comisión justa es 10 % de 4.200.000 = 420.000.
     let december = line(&pool, PeriodKind::Monthly, "2026-12-15", "w1").await;
     let paid_or_owed = closed.created[0].commission_amount + december.commission_amount;

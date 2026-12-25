@@ -48,7 +48,8 @@ pantallas cuyo fin es avisar. Propuesta: un helper `quietly(promise, setLoadErro
 
 **25-12, hecho:** «Estado de sincronización» ya no dice «Al día» si no pudo leer ventas por resolver, entregas o
 ediciones; Fiados e Informes de devolución avisan si no leyeron los rechazados; el contador «Devoluciones por validar»
-muestra «?». Siguen en silencio: `SyncStatusBadge`, `SyncSettings`, `DriveSyncPanel`, `AgendaTab`, `WorkdayRouteSummary`.
+muestra «?». También la insignia de la barra (se congelaba en «hace un momento»), los celulares y códigos
+de Ajustes, y las tiendas de Agenda. Siguen en silencio, sin riesgo: `DriveSyncPanel` (aviso de firma) y `WorkdayRouteSummary` (mapa).
 
 ### Mensajes técnicos al usuario
 `error.message` / `String(error)` se muestran en 10 sitios (backup, actualizaciones, IA, licencia, sincronización,
