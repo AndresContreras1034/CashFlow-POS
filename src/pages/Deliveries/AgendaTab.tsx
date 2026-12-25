@@ -72,7 +72,11 @@ export default function AgendaTab() {
     workerId ? run(() => saveAgendaDay(workerId, day.weekday, items)) : Promise.resolve();
 
   const [allStores, setAllStores] = useState<RouteStore[]>([]);
-  useEffect(() => { listRouteStores().then(setAllStores).catch(() => setAllStores([])); }, [subject]);
+  const [storesFailed, setStoresFailed] = useState(false);
+  const loadStores = useCallback(() => {
+    listRouteStores().then(list => { setAllStores(list); setStoresFailed(false); }).catch(() => setStoresFailed(true));
+  }, []);
+  useEffect(() => { loadStores(); }, [subject, loadStores]);
 
   /** «Asignar y agregar»: primero asigna las libres (la agenda lo exige), luego guarda el día de una vez. */
   const addStores = (day: AgendaDay, ids: string[], toAssign: string[]) => {
@@ -84,7 +88,7 @@ export default function AgendaTab() {
         ...ids.map(id => ({ id: null, kind: 'visit' as const, store_id: Number(id), text: null, active: true })),
       ];
       await saveAgendaDay(workerId, day.weekday, next);
-      listRouteStores().then(setAllStores).catch(() => undefined);
+      loadStores();
     }, undefined, addSummary(ids.length, toAssign.length));
   };
 
@@ -105,6 +109,12 @@ export default function AgendaTab() {
         celular en la siguiente sincronización con Drive.
       </p>
       {error && <p className="form-error" role="alert">{error}</p>}
+      {storesFailed && (
+        <p className="form-error" role="alert">
+          No se pudo leer la lista de tiendas: «Agregar tiendas al día» puede salir vacía o incompleta.{' '}
+          <button type="button" className="btn" onClick={loadStores}>Reintentar</button>
+        </p>
+      )}
       <ActionStatus state={act.state} message={act.message} banner pendingText="Guardando…" />
       {nobody && (
         <EmptyState
