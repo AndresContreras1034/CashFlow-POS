@@ -62,7 +62,10 @@ export const PurchaseReceiveDialog: React.FC<PurchaseReceiveDialogProps> = ({
         const left = new Map(lines.map(line => [line.item_id, line.pending]));
         setRows(current => current.map(row => ({ ...row, quantity: String(left.get(row.itemId) ?? 0) })));
       }
-    }).catch(() => undefined);
+    }).catch(cause => {
+      // Sin saber qué ya llegó, el diálogo ofrecería recibir todo otra vez: se avisa en vez de callar.
+      if (alive) setServerError(`No se pudo comprobar lo que ya recibiste de esta lista. Cierra y vuelve a abrir antes de recibir. (${errorMessage(cause)})`);
+    });
     return () => { alive = false; };
   }, [list.id]);
 
