@@ -52,13 +52,15 @@ describe('pestaña Pago al personal', () => {
       credit_pending: 500_000,
       edit_adjustments: [
         { id: 1, sale_id: 12, invoice: 'F-118', edit_id: 'e5b0c3a1-2222', revision: 2, delta: -601_998, applied_on: '2026-11-03', counted: true },
+        { id: 1, kind: 'return_void', return_id: 7, sale_id: 14, invoice: 'F-120', edit_id: '', revision: 0, delta: 300, applied_on: '2026-11-03', counted: true },
         { id: 2, sale_id: 13, invoice: null, edit_id: 'zzz', revision: 1, delta: 100, applied_on: '2026-11-03', counted: false },
       ],
     });
     const html = renderToString(<PayrollView preview={preview([adjusted])} notices={[]} />);
-    expect(html).toContain('Ajustes por edición');
+    expect(html).toContain('Ajustes de períodos liquidados');
     expect(html).toContain('F-118');
     expect(html).toContain('edición e5b0c3a1 rev. 2');
+    expect(html).toContain('F-120 · devolución #7 anulada');
     expect(html).toContain('venta anulada, no cuenta');
     expect(html).toContain('de lo cual fiado pendiente');
     const calm = renderToString(<PayrollView preview={preview([line()])} notices={[]} />);

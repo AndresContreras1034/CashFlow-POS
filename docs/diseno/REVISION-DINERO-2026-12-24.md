@@ -38,6 +38,9 @@ Alcance leído completo: `payroll/calc.rs`, `payroll/service.rs` (cálculo, cier
 - Arreglo propuesto (M): al anular una devolución cuya fecha de registro cae en un período ya liquidado del vendedor,
   crear un ajuste pendiente positivo (mismo mecanismo y tabla que P4b, `delta = +valor`, con la nota «devolución #N
   anulada»). **Cambia dinero de nómina futura → requiere tu OK.**
+  **Corregido (25-12, migración 100, con OK del dueño):** se repone en la primera liquidación que se cierre después, con el
+  porcentaje de ESE período (igual que las ediciones) y solo por lo que de verdad bajó la base (que nunca baja de 0). No
+  recalcula devoluciones anuladas antes de esta versión.
 
 ### H3 · MEDIA · Una devolución cae en meses distintos según dónde se mire
 - Pantalla «Devoluciones» (`returns/repository.rs:721-780`, filtro `return_date`, la fecha que escribe quien registra)

@@ -107,7 +107,8 @@ export function ReturnDetailModal({ id, onClose, onChanged }: Props) {
               <div className="returns-void">
                 <p className="returns-muted">
                   Se revertirá el stock repuesto por esta devolución. Si esos productos ya salieron
-                  del stock, no se podrá anular.
+                  del stock, no se podrá anular. Si ya se le había descontado al vendedor en una nómina cerrada,
+                  esa nómina no cambia: se le repone en la próxima que cierres.
                 </p>
                 <label htmlFor="ret-void-reason">Motivo de la anulación</label>
                 <input id="ret-void-reason" className="form-input" maxLength={200} value={reason}
