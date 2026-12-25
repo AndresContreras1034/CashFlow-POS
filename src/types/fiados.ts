@@ -77,6 +77,8 @@ export interface FiadoPaymentInput {
   method: 'cash' | 'transfer' | 'card';
   note?: string;
   performed_by?: string;
+  /** Una por orden: un reintento con la misma clave no cobra dos veces. */
+  idempotency_key: string;
 }
 
 export interface CustomerPaymentAllocation {

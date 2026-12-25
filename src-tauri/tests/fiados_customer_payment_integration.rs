@@ -25,7 +25,7 @@ async fn fiado(pool: &PgPool, customer_id: i32, amount: i64, credit_day: u32) ->
 }
 
 fn pay(amount: i64) -> CustomerPaymentDto {
-    CustomerPaymentDto { amount, method: None, note: None, performed_by: Some("andres".into()) }
+    CustomerPaymentDto { amount, method: None, note: None, performed_by: Some("andres".into()), idempotency_key: None }
 }
 
 async fn balance(pool: &PgPool, id: i64) -> i64 {
@@ -89,7 +89,7 @@ async fn other_customers_voided_fiados_and_paid_ones_are_left_alone(pool: PgPool
     let voided = fiado(&pool, a, 90_000, 1).await;
     service::void(&pool, voided, VoidDto { reason: "error".into(), performed_by: None }).await.unwrap();
     let settled = fiado(&pool, a, 10_000, 2).await;
-    service::register_payment(&pool, settled, PaymentDto { amount: 10_000, method: None, note: None, performed_by: None }).await.unwrap();
+    service::register_payment(&pool, settled, PaymentDto { amount: 10_000, method: None, note: None, performed_by: None, idempotency_key: None }).await.unwrap();
     let live = fiado(&pool, a, 8_000, 3).await;
     let other = fiado(&pool, b, 8_000, 1).await;
     let plan = service::register_customer_payment(&pool, a, pay(8_000)).await.unwrap();

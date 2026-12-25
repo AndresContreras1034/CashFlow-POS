@@ -36,6 +36,7 @@ import {
 } from '../../utils/fiados';
 import { formatMoney, minorToInput, moneyStep, parseMoneyInput } from '../../utils/format';
 import { cargarExtras } from '../../utils/municipios';
+import { createOrderKey } from '../../utils/orderKey';
 import { actorField } from '../../utils/preferences';
 import '../Debts/Debts.css';
 import '../../components/debts/DebtSummaryCards.css';
@@ -355,6 +356,7 @@ function FiadoModal({ id, today, decimals, onClose, onChanged }: DetailProps) {
   const [reason, setReason] = useState('');
   const act = useAction();
   const busy = act.pending;
+  const [order] = useState(() => createOrderKey());
 
   const load = useCallback(() => {
     getFiado(id, today).then(setDetail).catch(cause => setError(errorMessage(cause)));
@@ -377,7 +379,11 @@ function FiadoModal({ id, today, decimals, onClose, onChanged }: DetailProps) {
     if (minor == null || minor <= 0) return setError('Escribe un importe válido.');
     if (minor > detail.balance) return setError('El abono supera el saldo del fiado.');
     void run(async () => {
-      await registerFiadoPayment(id, { amount: minor, method, note: note.trim() || undefined, ...actorField('performed_by') });
+      await registerFiadoPayment(id, {
+        amount: minor, method, note: note.trim() || undefined, ...actorField('performed_by'),
+        idempotency_key: order.keyFor(id, minor, method),
+      });
+      order.done();
       setAmount('');
       setNote('');
     }, `Abono de ${formatMoney(minor)} registrado`, 'No se pudo registrar el abono');
