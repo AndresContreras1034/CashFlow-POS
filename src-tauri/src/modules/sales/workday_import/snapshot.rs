@@ -32,6 +32,10 @@ pub struct InventorySnapshot {
     /// inventario sin huecos. Ausente = como siempre.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub applied_through: Option<std::collections::BTreeMap<String, i64>>,
+    /// ESC-03 (aditivo, capacidad APAGADA): ventas del celular (`source_sale_id`) cuyo fiado aún tiene saldo; el
+    /// celular no debe archivarlas. Ausente = como siempre.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub open_credit_sale_ids: Option<Vec<String>>,
     pub products: Vec<SnapshotProduct>,
     /// Informativo: cuántas de las filas de `products` son presentaciones (cajas).
     /// Sin presentaciones no se emite, así el archivo queda igual que antes.
@@ -198,6 +202,7 @@ pub async fn inventory_snapshot(pool: &PgPool) -> Result<InventorySnapshot, sqlx
     let presentation_rows = products.iter().filter(|p| p.units.is_some()).count() as i64;
     let presentations = (presentation_rows > 0).then_some(presentation_rows);
     let applied_through = super::applied::snapshot_field_in(&mut tx).await?;
+    let open_credit_sale_ids = super::open_credit::snapshot_field_with(&mut tx, super::open_credit::OPEN_CREDIT_ENABLED).await?;
     let snapshot_id = record_snapshot_prices(&mut tx, &products).await?;
     tx.commit().await?;
     Ok(InventorySnapshot {
@@ -210,6 +215,7 @@ pub async fn inventory_snapshot(pool: &PgPool) -> Result<InventorySnapshot, sqlx
         partial_shift_ids,
         unapplied_sale_ids,
         applied_through,
+        open_credit_sale_ids,
         products,
         presentations,
         skipped_without_barcode,
