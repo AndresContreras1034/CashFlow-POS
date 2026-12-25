@@ -55,6 +55,8 @@ Alcance leído completo: `payroll/calc.rs`, `payroll/service.rs` (cálculo, cier
 - **H4 · MEDIA · Abono sin clave de idempotencia** (`fiados/service.rs:375-424`): reintentar la misma orden registra
   DOS abonos (cada uno ≤ saldo, así que pasan). La pantalla bloquea el doble clic, pero un reintento de red/comando
   no. Arreglo (M): `idempotency_key` en `fiado_payments` (migración) igual que ventas y devoluciones.
+  **Corregido (25-12, migración 099):** la clave va en `fiado_payment_requests`, porque un abono por cliente crea
+  varios abonos con una sola orden. Pruebas: `fiados_payment_idempotency_integration.rs`.
 - **H5 · INFO · Venta anulada DESPUÉS de liquidar**: la comisión ya pagada no se recupera (el diseño dice que el
   negocio absorbe). Es regla de negocio; si se quiere recuperar habría que ajustar con signo negativo (hoy el ajuste
   solo existe para ediciones).

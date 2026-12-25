@@ -4,6 +4,7 @@ use chrono::{DateTime, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use sqlx::{PgPool, Postgres, Transaction};
+use uuid::Uuid;
 
 use crate::errors::app_error::AppError;
 use crate::modules::audit::{
@@ -109,6 +110,9 @@ pub struct PaymentDto {
     pub method: Option<String>,
     pub note: Option<String>,
     pub performed_by: Option<String>,
+    /// Una por orden: repetirla devuelve el primer resultado en vez de cobrar otra vez.
+    #[serde(default)]
+    pub idempotency_key: Option<Uuid>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -372,6 +376,56 @@ pub async fn create(pool: &PgPool, dto: CreateFiadoDto, today: NaiveDate) -> Res
     Ok(id)
 }
 
+/// Orden de abono tal como la pidió la pantalla; identifica un reintento.
+struct PaymentRequest<'a> {
+    key: Uuid,
+    kind: &'a str,
+    target_id: i64,
+    amount: i64,
+    method: &'a str,
+}
+
+/// Aparta la clave de la orden. `Some` = ya se aplicó antes: se devuelve aquel resultado y no se
+/// escribe nada. Dos envíos simultáneos con la misma clave: el segundo espera aquí al primero.
+async fn claim_request(tx: &mut Transaction<'_, Postgres>, request: &PaymentRequest<'_>) -> Result<Option<serde_json::Value>, AppError> {
+    let inserted = sqlx::query(
+        "INSERT INTO fiado_payment_requests (idempotency_key, kind, target_id, amount, method)
+         VALUES ($1, $2, $3, $4, $5) ON CONFLICT (idempotency_key) DO NOTHING",
+    )
+    .bind(request.key)
+    .bind(request.kind)
+    .bind(request.target_id)
+    .bind(request.amount)
+    .bind(request.method)
+    .execute(&mut **tx)
+    .await?;
+    if inserted.rows_affected() == 1 {
+        return Ok(None);
+    }
+    let (kind, target_id, amount, method, result): (String, i64, i64, String, Option<serde_json::Value>) = sqlx::query_as(
+        "SELECT kind, target_id, amount, method, result FROM fiado_payment_requests WHERE idempotency_key = $1",
+    )
+    .bind(request.key)
+    .fetch_one(&mut **tx)
+    .await?;
+    if (kind.as_str(), target_id, amount, method.as_str()) != (request.kind, request.target_id, request.amount, request.method) {
+        return Err(AppError::conflict(
+            "Esta solicitud ya se envió con datos distintos. Cierra el abono, revisa el saldo e inténtalo de nuevo",
+        ));
+    }
+    result.map(Some).ok_or_else(|| AppError::conflict("El abono ya se envió. Revisa el saldo antes de repetirlo"))
+}
+
+/// Guarda lo que se respondió, en la misma transacción que el abono.
+async fn finish_request(tx: &mut Transaction<'_, Postgres>, key: Uuid, result: serde_json::Value) -> Result<(), AppError> {
+    sqlx::query("UPDATE fiado_payment_requests SET result = $2 WHERE idempotency_key = $1")
+        .bind(key)
+        .bind(result)
+        .execute(&mut **tx)
+        .await?;
+    Ok(())
+}
+
 pub async fn register_payment(pool: &PgPool, fiado_id: i64, dto: PaymentDto) -> Result<i64, AppError> {
     check_amount(dto.amount)?;
     let method = dto.method.unwrap_or_else(|| "cash".to_string());
@@ -381,6 +435,13 @@ pub async fn register_payment(pool: &PgPool, fiado_id: i64, dto: PaymentDto) -> 
     let note = clean_text(dto.note, "La nota", 300)?;
     let actor = actor(dto.performed_by);
     let mut tx = pool.begin().await?;
+    if let Some(key) = dto.idempotency_key {
+        let request = PaymentRequest { key, kind: "fiado", target_id: fiado_id, amount: dto.amount, method: &method };
+        if let Some(previous) = claim_request(&mut tx, &request).await? {
+            tx.rollback().await?;
+            return serde_json::from_value(previous).map_err(|_| AppError::conflict("El abono ya se envió. Revisa el saldo antes de repetirlo"));
+        }
+    }
     let head: Option<(i64, String, String, i64)> = sqlx::query_as(
         "SELECT total, status, store_name,
                 COALESCE((SELECT SUM(amount) FROM fiado_payments WHERE fiado_id = fiados.id AND status = 'active'), 0)::bigint
@@ -418,6 +479,9 @@ pub async fn register_payment(pool: &PgPool, fiado_id: i64, dto: PaymentDto) -> 
         json!({ "payment_id": id, "amount": dto.amount, "method": method, "balance_after": total - paid - dto.amount }),
     )
     .await?;
+    if let Some(key) = dto.idempotency_key {
+        finish_request(&mut tx, key, json!(id)).await?;
+    }
     tx.commit().await?;
     Ok(id)
 }
@@ -432,10 +496,13 @@ pub struct CustomerPaymentDto {
     pub method: Option<String>,
     pub note: Option<String>,
     pub performed_by: Option<String>,
+    /// Una por orden: repetirla devuelve el primer resultado en vez de cobrar otra vez.
+    #[serde(default)]
+    pub idempotency_key: Option<Uuid>,
 }
 
 /// Qué le toca a cada fiado del cliente.
-#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct PaymentAllocation {
     pub fiado_id: i64,
     pub credit_date: NaiveDate,
@@ -446,7 +513,7 @@ pub struct PaymentAllocation {
     pub payment_id: Option<i64>,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CustomerPaymentPlan {
     pub customer_id: i32,
     pub customer_name: String,
@@ -558,6 +625,13 @@ pub async fn register_customer_payment(pool: &PgPool, customer_id: i32, dto: Cus
     let note = clean_text(dto.note, "La nota", 270)?;
     let actor = actor(dto.performed_by);
     let mut tx = pool.begin().await?;
+    if let Some(key) = dto.idempotency_key {
+        let request = PaymentRequest { key, kind: "customer", target_id: i64::from(customer_id), amount: dto.amount, method: &method };
+        if let Some(previous) = claim_request(&mut tx, &request).await? {
+            tx.rollback().await?;
+            return serde_json::from_value(previous).map_err(|_| AppError::conflict("El abono ya se envió. Revisa el saldo antes de repetirlo"));
+        }
+    }
     let name = customer_name(&mut tx, customer_id).await?;
     // Con los fiados bloqueados: dos abonos a la vez no se pisan ni pasan del saldo.
     let balances = customer_balances(&mut tx, customer_id, true).await?;
@@ -592,6 +666,9 @@ pub async fn register_customer_payment(pool: &PgPool, customer_id: i32, dto: Cus
         }),
     )
     .await?;
+    if let Some(key) = dto.idempotency_key {
+        finish_request(&mut tx, key, json!(plan)).await?;
+    }
     tx.commit().await?;
     Ok(plan)
 }
