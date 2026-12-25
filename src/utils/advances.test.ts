@@ -42,7 +42,7 @@ describe('avances', () => {
     const result = await exchangeAdvances(folderWith(files), 'a', [], { now: NOW, retryDelayMs: -1 });
     expect(Object.keys(files).sort()).toEqual(['Avance_a.json', 'Avance_b.json']);
     expect(result).toEqual({ changed: true, peers: 1 });
-    expect(loadPeers().map(peer => peer.worker_id)).toEqual(['b']);
+    expect(loadPeers(NOW.getTime()).map(peer => peer.worker_id)).toEqual(['b']);
   });
 
   it('si no puede publicar el propio, igual lee los demás y avisa', async () => {
@@ -50,7 +50,7 @@ describe('avances', () => {
     folder.write = async () => { throw new Error('sin permiso'); };
     const result = await exchangeAdvances(folder, 'a', [], { now: NOW, retryDelayMs: -1 });
     expect(result.writeError).toEqual(new Error('sin permiso'));
-    expect(loadPeers()).toHaveLength(1);
+    expect(loadPeers(NOW.getTime())).toHaveLength(1);
   });
 
   it('un archivo a medias conserva lo anterior y uno viejo se descarta', async () => {
@@ -58,10 +58,10 @@ describe('avances', () => {
     await exchangeAdvances(folderWith(files), 'a', [], { now: NOW, retryDelayMs: -1 });
     files['Avance_b.json'] = '{"format":';
     await exchangeAdvances(folderWith(files), 'a', [], { now: NOW, retryDelayMs: -1 });
-    expect(loadPeers()).toHaveLength(1);
+    expect(loadPeers(NOW.getTime())).toHaveLength(1);
     const later = new Date(NOW.getTime() + 8 * 86_400_000);
     await exchangeAdvances(folderWith(files), 'a', [], { now: later, retryDelayMs: -1 });
-    expect(loadPeers()).toEqual([]);
+    expect(loadPeers(later.getTime())).toEqual([]);
   });
 });
 
