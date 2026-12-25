@@ -243,7 +243,7 @@ pub async fn backup_if_pending(
     )
     .await;
     rotate(&dir).await;
-    let pg_server_version: String = sqlx::query_scalar("SELECT current_setting('server_version')")
+    let pg_server_version: String = sqlx::query_scalar("SELECT split_part(current_setting('server_version'), ' ', 1)")
         .fetch_one(pool)
         .await
         .unwrap_or_default();

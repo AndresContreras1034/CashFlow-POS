@@ -236,7 +236,7 @@ pub async fn mark_file_deleted(pool: &PgPool, id: i32) -> Result<(), sqlx::Error
 pub async fn db_info(pool: &PgPool) -> Result<DbInfo, sqlx::Error> {
     let (server_version, server_version_num, database, size_bytes): (String, i32, String, i64) =
         sqlx::query_as(
-            "SELECT current_setting('server_version'),
+            "SELECT split_part(current_setting('server_version'), ' ', 1),
                     current_setting('server_version_num')::int,
                     current_database()::text,
                     pg_database_size(current_database())",
