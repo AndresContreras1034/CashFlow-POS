@@ -243,14 +243,15 @@ describe('editar una venta YA enviada (camino 2)', () => {
 
   it('fiado: editar una venta enviada a mixta lleva el fiado con id estable', async () => {
     const sale = await sell(2);
+    const dueDate = new Date(Date.now() + 7 * 86_400_000).toISOString().slice(0, 10);
     await close();
     await db.editSale(sale.id, {
-      items: [{ variant_id: variant, quantity: 2 }], paid_amount: 340000, credit: { amount: 500000, due_date: '2026-12-30' }, reason: 'payment',
+      items: [{ variant_id: variant, quantity: 2 }], paid_amount: 340000, credit: { amount: 500000, due_date: dueDate }, reason: 'payment',
     }, worker.id, NOW);
     const [day] = (await close()).filter(item => item.saleEdits);
     expect(day.saleEdits![0]).toMatchObject({
       sale: { total: PRICE * 2, payments: [{ method: 'cash', amount: 340000 }] },
-      credit: { amount: 500000, dueDate: '2026-12-30' },
+      credit: { amount: 500000, dueDate },
     });
     expect(day.saleEdits![0].credit!.id).toMatch(/\S/);
   });
