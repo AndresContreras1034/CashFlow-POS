@@ -13,6 +13,7 @@ import { errorMessage } from '../../utils/audit';
 import { askConfirm } from '../../utils/confirm';
 import { formatMoney, parseMoneyInput } from '../../utils/format';
 import {
+  adjustmentReference,
   bpsToPercentText, closeWarnings, commissionOnCreditText, dayAfter, dayBefore, lineState, parsePercentToBps, payrollCsv, payrollCsvReport, payrollNotices,
   payrollPeriodLabel, PERIOD_LABELS, PRORATION_METHOD_LABELS, settlementsCsv, type PayrollPreview, type PayrollProfile,
   type PayrollSettings, type PeriodKind, type ProrationMethod, type ProrationPreview, type Settlement,
@@ -72,7 +73,7 @@ export function PayrollView({ preview, notices }: ViewProps) {
                 <th scope="col">Ventas</th>
                 <th scope="col">Total ventas</th>
                 <th scope="col">Devoluciones</th>
-                <th scope="col">Ajustes por edición</th>
+                <th scope="col">Ajustes de períodos liquidados</th>
                 <th scope="col">Comisión %</th>
                 <th scope="col">Comisión</th>
                 <th scope="col">Total a pagar</th>
@@ -95,8 +96,8 @@ export function PayrollView({ preview, notices }: ViewProps) {
                   <td className="payroll-adjustments">
                     {line.edit_adjustments_total !== 0 ? <b>{signedMoney(line.edit_adjustments_total, money)}</b> : money(0)}
                     {line.edit_adjustments.map(item => (
-                      <small key={item.id} className={item.counted ? undefined : 'payroll-adjustments--skipped'}>
-                        {`${item.invoice ?? `venta #${item.sale_id}`} · edición ${item.edit_id.slice(0, 8)} rev. ${item.revision}: ${signedMoney(item.delta, money)}${item.counted ? '' : ' (venta anulada, no cuenta)'}`}
+                      <small key={`${item.kind ?? 'edit'}-${item.id}`} className={item.counted ? undefined : 'payroll-adjustments--skipped'}>
+                        {`${item.invoice ?? `venta #${item.sale_id}`} · ${adjustmentReference(item, 8)}: ${signedMoney(item.delta, money)}${item.counted ? '' : ' (venta anulada, no cuenta)'}`}
                       </small>
                     ))}
                   </td>

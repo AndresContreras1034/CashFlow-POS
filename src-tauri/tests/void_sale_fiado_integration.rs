@@ -295,7 +295,7 @@ async fn a_fiado_with_payments_blocks_the_void_and_nothing_changes(pool: PgPool)
     fiados::register_payment(
         &pool,
         fiado,
-        fiados::PaymentDto { amount: 100_000, method: None, note: None, performed_by: Some("andres".into()) },
+        fiados::PaymentDto { amount: 100_000, method: None, note: None, performed_by: Some("andres".into()), idempotency_key: None },
     )
     .await
     .unwrap();

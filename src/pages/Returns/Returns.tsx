@@ -82,7 +82,8 @@ export default function Returns() {
   const [notice, setNotice] = useState<string | null>(null);
   const request = useRef(0);
   const [tab, setTab] = useState<'devoluciones' | 'informes' | 'resumen'>('devoluciones');
-  const [pendingReports, setPendingReports] = useState(0);
+  // `null` = no se pudo contar: se muestra «?», no se oculta como si no hubiera nada.
+  const [pendingReports, setPendingReports] = useState<number | null>(0);
 
   useEffect(() => {
     listRoutesForReturns().then(setRoutes).catch(cause => setError(errorMessage(cause)));
@@ -102,7 +103,7 @@ export default function Returns() {
   const refresh = useCallback(() => setReload(value => value + 1), []);
 
   useEffect(() => {
-    countPendingSellerReturnReports().then(setPendingReports).catch(() => setPendingReports(0));
+    countPendingSellerReturnReports().then(setPendingReports).catch(() => setPendingReports(null));
   }, []);
 
   const tabsBar = (
@@ -112,7 +113,10 @@ export default function Returns() {
       <button type="button" role="tab" className="returns-tab" aria-selected={tab === 'informes'}
         onClick={() => setTab('informes')}>
         Devoluciones por validar
-        {pendingReports > 0 && (
+        {pendingReports === null && (
+          <span className="returns-tab-count" aria-label="No se pudo contar cuántas faltan por validar" title="No se pudo contar cuántas faltan por validar">?</span>
+        )}
+        {pendingReports !== null && pendingReports > 0 && (
           <span className="returns-tab-count" aria-label={`${pendingReports} por validar`}>{pendingReports}</span>
         )}
       </button>

@@ -134,10 +134,10 @@ describe('exportación', () => {
     });
     const data = preview([adjusted]);
     const notices = payrollNotices(data, {});
-    expect(notices.some(text => text.includes('1 ajuste por edición no cuenta porque la venta fue anulada'))).toBe(true);
+    expect(notices.some(text => text.includes('1 ajuste no cuenta porque la venta fue anulada'))).toBe(true);
     const csv = payrollCsv(data, notices);
     const rows = csv.split('\r\n');
-    expect(rows[0]).toContain(';Ajustes por edición;Fiado pendiente (informativo)');
+    expect(rows[0]).toContain(';Ajustes de períodos liquidados;Fiado pendiente (informativo)');
     expect(rows[1].endsWith(';-6020;3000')).toBe(true);
     expect(csv).toContain('Ajuste por edición: F-118 (venta #12), edición e1 rev. 2, registrada 2026-11-03: -6020');
     expect(csv).toContain('F-119 (venta #13), edición e9 rev. 1, registrada 2026-11-04: +5000 (venta anulada: no cuenta)');

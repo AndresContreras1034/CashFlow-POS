@@ -20,6 +20,9 @@ import {
 } from '../../services/fiados.service';
 import { saveReportCsv } from '../../services/reports.service';
 import type { FiadoDetail, FiadoList, FiadoRow, RejectedFiadoImport } from '../../types/fiados';
+import { ReadError } from '../../components/ui/ReadError';
+import { useRead } from '../../hooks/useRead';
+import { lastValue } from '../../utils/readState';
 import { errorMessage } from '../../utils/audit';
 import { todayInTimeZone, formatDay } from '../../utils/debts';
 import { fileName } from '../../utils/fileNames';
@@ -36,6 +39,7 @@ import {
 } from '../../utils/fiados';
 import { formatMoney, minorToInput, moneyStep, parseMoneyInput } from '../../utils/format';
 import { cargarExtras } from '../../utils/municipios';
+import { createOrderKey } from '../../utils/orderKey';
 import { actorField } from '../../utils/preferences';
 import '../Debts/Debts.css';
 import '../../components/debts/DebtSummaryCards.css';
@@ -72,11 +76,12 @@ export default function Fiados({ onChanged }: FiadosProps = {}) {
   const [view, setView] = useState<View>('fiados');
   const [result, setResult] = useState<FiadoList | null>(null);
   const [summaryRows, setSummaryRows] = useState<FiadoRow[]>([]);
-  const [rejected, setRejected] = useState<RejectedFiadoImport[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [reload, setReload] = useState(0);
+  const rejectedRead = useRead(listRejectedFiadoImports, [reload]);
+  const rejected: RejectedFiadoImport[] = lastValue(rejectedRead.state) ?? [];
   const [openId, setOpenId] = useState<number | null>(null);
   const [creating, setCreating] = useState(false);
   const [payingGroup, setPayingGroup] = useState<{ customerId: number; name: string; balance: number } | null>(null);
@@ -103,7 +108,6 @@ export default function Fiados({ onChanged }: FiadosProps = {}) {
       })
       .catch(cause => { if (id === request.current) setError(errorMessage(cause)); })
       .finally(() => { if (id === request.current) setLoading(false); });
-    listRejectedFiadoImports().then(setRejected).catch(() => setRejected([]));
   }, [status, search, workerId, today, reload]);
 
   const municipalities = useMemo(
@@ -293,6 +297,7 @@ export default function Fiados({ onChanged }: FiadosProps = {}) {
         </div>
       )}
 
+      <ReadError state={rejectedRead.state} label="los fiados y abonos rechazados al importar" onRetry={rejectedRead.retry} />
       {rejected.length > 0 && (
         <details>
           <summary>{rejected.length} fiado(s) o abono(s) del celular rechazados al importar</summary>
@@ -355,6 +360,7 @@ function FiadoModal({ id, today, decimals, onClose, onChanged }: DetailProps) {
   const [reason, setReason] = useState('');
   const act = useAction();
   const busy = act.pending;
+  const [order] = useState(() => createOrderKey());
 
   const load = useCallback(() => {
     getFiado(id, today).then(setDetail).catch(cause => setError(errorMessage(cause)));
@@ -377,7 +383,11 @@ function FiadoModal({ id, today, decimals, onClose, onChanged }: DetailProps) {
     if (minor == null || minor <= 0) return setError('Escribe un importe válido.');
     if (minor > detail.balance) return setError('El abono supera el saldo del fiado.');
     void run(async () => {
-      await registerFiadoPayment(id, { amount: minor, method, note: note.trim() || undefined, ...actorField('performed_by') });
+      await registerFiadoPayment(id, {
+        amount: minor, method, note: note.trim() || undefined, ...actorField('performed_by'),
+        idempotency_key: order.keyFor(id, minor, method),
+      });
+      order.done();
       setAmount('');
       setNote('');
     }, `Abono de ${formatMoney(minor)} registrado`, 'No se pudo registrar el abono');

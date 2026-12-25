@@ -78,6 +78,9 @@ describe('dinero: un doble clic = una sola llamada (y el error se ve junto al bo
     expect(playSound).toHaveBeenCalledWith('error');
     await u.click(screen.getByRole('button', { name: 'Registrar abono' }));
     await waitFor(() => expect(fiados.registerCustomerFiadoPayment).toHaveBeenCalledTimes(2));
+    const [first, retry] = vi.mocked(fiados.registerCustomerFiadoPayment).mock.calls.map(([, dto]) => dto.idempotency_key);
+    expect(first).toBeTruthy();
+    expect(retry).toBe(first);
   });
 
   it('Fusionar duplicados: doble clic fusiona UNA vez', async () => {

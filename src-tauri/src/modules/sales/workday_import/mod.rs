@@ -23,6 +23,7 @@ mod cash;
 mod dismissed;
 mod edit_support;
 mod error;
+mod open_credit;
 mod pending;
 mod schema;
 mod snapshot;
@@ -30,6 +31,7 @@ mod snapshot;
 use crate::modules::seller_reports::import::{
     import_from_payload, ReportSource, ReturnReportsOutcome,
 };
+pub use open_credit::{open_credit_sale_ids, snapshot_field_with as open_credit_field_with, OPEN_CREDIT_ENABLED};
 pub use applied::{applied_progress, snapshot_field_with, DeviceProgress, APPLIED_THROUGH_ENABLED};
 pub use cash::{list_workday_cash, WorkdayCashRow};
 pub(crate) use edit_support::{plan_edit, EditPlan, PlanError, PlannedLine};

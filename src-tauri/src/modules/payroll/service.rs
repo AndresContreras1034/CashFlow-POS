@@ -782,7 +782,7 @@ async fn build_lines(
             continue;
         }
         let returns_total = devoluciones_del_periodo(conn, &p.worker_id, start, end).await?;
-        // Ajustes por ediciones de ventas de períodos ya liquidados (P4b). Con liquidación cerrada
+        // Ajustes de períodos ya liquidados: ventas editadas (P4b) y devoluciones anuladas (H2). Con liquidación cerrada
         // manda lo guardado en ella; si no, lo pendiente registrado hasta el fin del período. Sin
         // comisión no se consumen: siguen pendientes.
         let (adjustment_items, adjustments_total) = match &snapshot {
@@ -1081,7 +1081,6 @@ pub async fn close_period(
         } else {
             Vec::new()
         };
-        let settled_ids: Vec<i64> = counted_items.iter().map(|i| i.id).collect();
         let saved: Settlement = sqlx::query_as(&format!(
             "INSERT INTO payroll_settlements
                 (worker_id, worker_name, period_kind, period_start, period_end, currency_decimals,
@@ -1126,7 +1125,7 @@ pub async fn close_period(
         .bind(line.advance_reserve)
         .fetch_one(&mut *tx)
         .await?;
-        edit_adjustments::settle(&mut tx, &settled_ids, saved.id).await?;
+        edit_adjustments::settle(&mut tx, &counted_items, saved.id).await?;
         audit_repository::insert_event(
             &mut tx,
             payroll_event(
