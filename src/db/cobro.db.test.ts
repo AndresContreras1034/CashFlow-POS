@@ -50,9 +50,11 @@ describe('createSale con cobro simplificado', () => {
 
   it('todo fiado', async () => {
     const { sell } = await setup();
-    const sale = await sell({ payment_mode: 'credit', paid_amount: 0, credit: { amount: TOTAL, due_date: '2026-12-29' } }, 'k2');
+    // Relativa: la venta se crea con el reloj real y un fiado no puede vencer antes.
+    const dueDate = new Date(Date.now() + 7 * 86_400_000).toISOString().slice(0, 10);
+    const sale = await sell({ payment_mode: 'credit', paid_amount: 0, credit: { amount: TOTAL, due_date: dueDate } }, 'k2');
     expect(sale.payments).toEqual([]);
-    expect(sale.credit).toMatchObject({ amount: TOTAL, due_date: '2026-12-29' });
+    expect(sale.credit).toMatchObject({ amount: TOTAL, due_date: dueDate });
     expect(sale.credit!.id).toMatch(/^[0-9a-f-]{36}$/);
   });
 
