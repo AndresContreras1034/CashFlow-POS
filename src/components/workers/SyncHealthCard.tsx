@@ -19,9 +19,11 @@ interface Extra {
   results: { workerId: string }[];
   edits: { workerId: string | null }[];
   applied: DeviceProgress[];
+  /** Lecturas que fallaron en la última revisión. */
+  unread: string[];
 }
 
-const NO_EXTRA: Extra = { relay: null, pending: [], results: [], edits: [], applied: [] };
+const NO_EXTRA: Extra = { relay: null, pending: [], results: [], edits: [], applied: [], unread: [] };
 
 export interface SyncHealthProps {
   drive: DriveStatus | null;
@@ -118,11 +120,14 @@ export function SyncHealthCard({ drive, inventory, workers, state, workdays, onG
   const [now, setNow] = useState(() => Date.now());
 
   const load = useCallback(async (relayActive: boolean) => {
+    const unread: string[] = [];
+    const read = <T,>(promise: Promise<T[]>, label: string): Promise<T[]> =>
+      promise.catch(() => { unread.push(label); return []; });
     const [relay, pending, results, edits, applied] = await Promise.all([
       relayActive ? getRelayStatus().catch(() => null) : Promise.resolve(null),
-      listPendingSales().catch(() => [] as PendingSale[]),
-      listDeliveryResultRejections(false).catch(() => []),
-      listSaleEdits({ status: 'open', limit: 500 }).catch(() => []),
+      read(listPendingSales(), 'ventas por resolver'),
+      read(listDeliveryResultRejections(false), 'resultados de entrega'),
+      read(listSaleEdits({ status: 'open', limit: 500 }), 'ediciones de ventas'),
       getAppliedProgress().catch(() => [] as DeviceProgress[]),
     ]);
     setExtra({
@@ -130,6 +135,7 @@ export function SyncHealthCard({ drive, inventory, workers, state, workdays, onG
       results: results.map(item => ({ workerId: item.worker_id })),
       edits: edits.map(item => ({ workerId: item.worker_id })),
       applied,
+      unread,
     });
     setNow(Date.now());
   }, []);
@@ -160,6 +166,7 @@ export function SyncHealthCard({ drive, inventory, workers, state, workdays, onG
       })),
       deliveryRejections: extra.results,
       openEdits: extra.edits,
+      unread: extra.unread,
       // Ningún comando entrega hoy las capacidades que declara el PC a la pantalla: «no disponible».
       capabilities: null,
     };

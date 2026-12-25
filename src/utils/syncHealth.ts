@@ -87,6 +87,8 @@ export interface OverviewInput {
   openEdits: { workerId: string | null }[];
   /** Lo que declara el PC; `null` = no se pudo leer (no hay comando que lo entregue a la pantalla). */
   capabilities: Record<string, number> | null;
+  /** Lo que no se pudo leer («ventas por resolver»…). Con algo aquí, un vendedor no puede salir «Al día». */
+  unread?: string[];
 }
 
 export interface Row {
@@ -315,6 +317,10 @@ function workerRows(input: OverviewInput): Row[] {
     const gap = last ? workdaysBetween(last, input.today) : null;
     if (last === null) lights.push('amber');
     else if (gap !== null && gap > WORKDAY_GAP_DAYS) { lights.push('amber'); details.push(`Van ${plural(gap, 'día laborable', 'días laborables')} sin jornada.`); }
+    // Un cero que en realidad es «no se pudo leer» no es una buena noticia.
+    const unread = input.unread ?? [];
+    const unknown = lights.length === 0 && unread.length > 0;
+    if (unread.length > 0) { lights.push('amber'); details.push(`No se pudo leer: ${unread.join(', ')}. Estos números pueden estar incompletos.`); }
     const light = lights.length === 0 ? 'green' : worstLight(lights);
     const todo: string[] = [];
     if (pending.length > 0) todo.push(`${plural(pending.length, 'venta', 'ventas')} por resolver`);
@@ -322,8 +328,9 @@ function workerRows(input: OverviewInput): Row[] {
     if (edits > 0) todo.push(`${plural(edits, 'edición', 'ediciones')} por decidir`);
     const summary = todo.length > 0 ? todo.join(' · ')
       : last === null ? 'Sin jornadas recibidas todavía.'
+      : unknown ? 'No se pudo comprobar si tiene algo pendiente.'
       : light === 'green' ? 'Al día.' : 'Hace días que no llega su jornada.';
-    const section: SyncSection | undefined = pending.length > 0 || results > 0 ? 'pending' : edits > 0 ? 'saleEdits' : light !== 'green' ? 'sync' : undefined;
+    const section: SyncSection | undefined = pending.length > 0 || results > 0 ? 'pending' : edits > 0 ? 'saleEdits' : light !== 'green' && !unknown ? 'sync' : undefined;
     const labels: Record<SyncSection, string> = { pending: 'Ir a Ventas por resolver', saleEdits: 'Ir a Ediciones de ventas', sync: 'Ir a Recepción de jornadas' };
     return { key: `worker:${worker.id}`, label: worker.name, light, summary, details, goTo: section ? { section, label: labels[section] } : undefined };
   });

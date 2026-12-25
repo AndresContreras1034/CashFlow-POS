@@ -20,6 +20,9 @@ import {
 } from '../../services/fiados.service';
 import { saveReportCsv } from '../../services/reports.service';
 import type { FiadoDetail, FiadoList, FiadoRow, RejectedFiadoImport } from '../../types/fiados';
+import { ReadError } from '../../components/ui/ReadError';
+import { useRead } from '../../hooks/useRead';
+import { lastValue } from '../../utils/readState';
 import { errorMessage } from '../../utils/audit';
 import { todayInTimeZone, formatDay } from '../../utils/debts';
 import { fileName } from '../../utils/fileNames';
@@ -73,11 +76,12 @@ export default function Fiados({ onChanged }: FiadosProps = {}) {
   const [view, setView] = useState<View>('fiados');
   const [result, setResult] = useState<FiadoList | null>(null);
   const [summaryRows, setSummaryRows] = useState<FiadoRow[]>([]);
-  const [rejected, setRejected] = useState<RejectedFiadoImport[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [reload, setReload] = useState(0);
+  const rejectedRead = useRead(listRejectedFiadoImports, [reload]);
+  const rejected: RejectedFiadoImport[] = lastValue(rejectedRead.state) ?? [];
   const [openId, setOpenId] = useState<number | null>(null);
   const [creating, setCreating] = useState(false);
   const [payingGroup, setPayingGroup] = useState<{ customerId: number; name: string; balance: number } | null>(null);
@@ -104,7 +108,6 @@ export default function Fiados({ onChanged }: FiadosProps = {}) {
       })
       .catch(cause => { if (id === request.current) setError(errorMessage(cause)); })
       .finally(() => { if (id === request.current) setLoading(false); });
-    listRejectedFiadoImports().then(setRejected).catch(() => setRejected([]));
   }, [status, search, workerId, today, reload]);
 
   const municipalities = useMemo(
@@ -294,6 +297,7 @@ export default function Fiados({ onChanged }: FiadosProps = {}) {
         </div>
       )}
 
+      <ReadError state={rejectedRead.state} label="los fiados y abonos rechazados al importar" onRetry={rejectedRead.retry} />
       {rejected.length > 0 && (
         <details>
           <summary>{rejected.length} fiado(s) o abono(s) del celular rechazados al importar</summary>
