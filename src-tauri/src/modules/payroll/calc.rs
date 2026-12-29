@@ -497,8 +497,8 @@ pub fn formula_text(input: &LineInput, result: &LineResult) -> String {
     let commission = if input.receives_commission {
         let adjustments = match input.edit_adjustments {
             0 => String::new(),
-            a if a > 0 => format!(" + ajustes por ediciones de ventas ya liquidadas {}", m(a)),
-            a => format!(" − ajustes por ediciones de ventas ya liquidadas {}", m(-a)),
+            a if a > 0 => format!(" + ajustes de períodos ya liquidados {}", m(a)),
+            a => format!(" − ajustes de períodos ya liquidados {}", m(-a)),
         };
         let base = format!(
             "comisión {} % × (ventas {} − devoluciones registradas en el período {}{adjustments}, sin bajar de 0) = {}",
@@ -689,11 +689,11 @@ mod tests {
         // Base 1.050.000,01 → 1,5 % = 15.750,00015 → redondea una sola vez.
         assert_eq!(up.commission_base, 105_000_001);
         assert_eq!(up.commission_amount, commission_amount(105_000_001, 150, 0));
-        assert!(formula_text(&r, &up).contains("+ ajustes por ediciones de ventas ya liquidadas"));
+        assert!(formula_text(&r, &up).contains("+ ajustes de períodos ya liquidados"));
         r.edit_adjustments = -30_000_000;
         let down = compute_line(&r);
         assert_eq!(down.commission_base, 70_000_000);
-        assert!(formula_text(&r, &down).contains("− ajustes por ediciones de ventas ya liquidadas"));
+        assert!(formula_text(&r, &down).contains("− ajustes de períodos ya liquidados"));
         r.edit_adjustments = -500_000_000;
         assert_eq!(compute_line(&r).commission_base, 0);
         // Sin ajustes la fórmula es la de siempre.

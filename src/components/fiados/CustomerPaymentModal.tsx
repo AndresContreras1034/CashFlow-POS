@@ -5,6 +5,7 @@ import { previewCustomerFiadoPayment, registerCustomerFiadoPayment } from '../..
 import type { CustomerPaymentPlan } from '../../types/fiados';
 import { formatDay } from '../../utils/debts';
 import { formatMoney, minorToInput, parseMoneyInput } from '../../utils/format';
+import { createOrderKey } from '../../utils/orderKey';
 import { actorField } from '../../utils/preferences';
 
 interface Props {
@@ -32,6 +33,7 @@ export function CustomerPaymentModal({ customerId, customerName, balance, decima
   const [plan, setPlan] = useState<CustomerPaymentPlan | null>(null);
   const [seen, setSeen] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [order] = useState(() => createOrderKey());
 
   const minor = parseMoneyInput(amount, decimals);
   const valid = minor != null && minor > 0;
@@ -50,7 +52,9 @@ export function CustomerPaymentModal({ customerId, customerName, balance, decima
     if (!valid || minor == null) throw new Error('Escribe un importe válido.');
     const done = await registerCustomerFiadoPayment(customerId, {
       amount: minor, method, note: note.trim() || undefined, ...actorField('performed_by'),
+      idempotency_key: order.keyFor(customerId, minor, method),
     });
+    order.done();
     setPlan(done);
     onApplied(done);
     return `Abono de ${formatMoney(done.amount)} registrado en ${done.allocations.length} fiado(s)`;

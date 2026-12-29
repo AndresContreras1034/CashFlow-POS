@@ -25,6 +25,9 @@ import type {
   SellerReportList,
   ValidationStatus,
 } from '../../types/sellerReports';
+import { ReadError } from '../../components/ui/ReadError';
+import { useRead } from '../../hooks/useRead';
+import { lastValue } from '../../utils/readState';
 import { errorMessage } from '../../utils/audit';
 import { sellerReasonLabel } from '../../utils/returns';
 import {
@@ -87,13 +90,14 @@ export function SellerReportsPanel({ onPendingChange, onReturnCreated }: Props) 
   const [applied, setApplied] = useState<Applied>(EMPTY);
   const [page, setPage] = useState(1);
   const [result, setResult] = useState<SellerReportList | null>(null);
-  const [rejected, setRejected] = useState<RejectedSellerReport[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [reload, setReload] = useState(0);
   const [openId, setOpenId] = useState<number | null>(null);
   const [creatingFor, setCreatingFor] = useState<SellerReport | null>(null);
+  const rejectedRead = useRead(listRejectedSellerReturnReports, [reload]);
+  const rejected: RejectedSellerReport[] = lastValue(rejectedRead.state) ?? [];
   const request = useRef(0);
   const [selected, setSelected] = useState<ReadonlySet<number>>(new Set());
 
@@ -109,7 +113,6 @@ export function SellerReportsPanel({ onPendingChange, onReturnCreated }: Props) 
       })
       .catch(cause => { if (id === request.current) setError(errorMessage(cause)); })
       .finally(() => { if (id === request.current) setLoading(false); });
-    listRejectedSellerReturnReports().then(setRejected).catch(() => setRejected([]));
   }, [applied, page, reload, onPendingChange]);
 
   const refresh = useCallback(() => setReload(value => value + 1), []);
@@ -338,6 +341,7 @@ export function SellerReportsPanel({ onPendingChange, onReturnCreated }: Props) 
         )}
       </div>
 
+      <ReadError state={rejectedRead.state} label="los informes rechazados al importar" onRetry={rejectedRead.retry} />
       {rejected.length > 0 && (
         <details className="seller-reports-rejected">
           <summary>{rejected.length} informe(s) rechazados al importar</summary>

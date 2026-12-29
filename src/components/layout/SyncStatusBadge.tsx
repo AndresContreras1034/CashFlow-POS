@@ -17,19 +17,33 @@ const ago = (minutes: number): string => {
 export function SyncStatusBadge() {
   const [status, setStatus] = useState<DriveStatus | null>(null);
   const [alerts, setAlerts] = useState<RelayAlert[]>([]);
+  // Lecturas seguidas que fallaron. Además redibuja: sin esto «hace un momento» se quedaba congelado.
+  const [failures, setFailures] = useState(0);
   const navigate = useNavigate();
   useEffect(() => {
     const load = () => void getDriveStatus()
       .then(next => {
         setStatus(next);
+        setFailures(0);
         if (next.relayActive) void getRelayStatus().then(relay => setAlerts(relay.alerts)).catch(() => undefined);
         else setAlerts([]);
       })
-      .catch(() => undefined);
+      .catch(() => setFailures(count => count + 1));
     load();
     const timer = window.setInterval(load, EVERY_MS);
     return () => window.clearInterval(timer);
   }, []);
+  // Un fallo suelto no alarma (la base puede estar ocupada); dos seguidos ya son un minuto a ciegas.
+  const blind = failures >= 2;
+  if (!status && blind) {
+    return (
+      <button type="button" className="backup-badge-btn backup-badge-btn--notice" onClick={() => navigate('/workers')}
+        title="El PC no pudo leer el estado de la sincronización. Se vuelve a intentar cada 30 segundos.">
+        <span className="backup-badge-dot" aria-hidden="true" />
+        No se pudo leer la sincronización
+      </button>
+    );
+  }
   if (!status || !isDriveActive(status)) return null;
 
   const last = Math.max(0, ...[status.lastCheckAt, status.lastPublishAt].map(value => (value ? Date.parse(value) : 0)));
@@ -40,7 +54,7 @@ export function SyncStatusBadge() {
   // Lo que se muestra junto al estado: lo más grave primero; una novedad (info) también se ve, sin pintar de rojo.
   const headline = sortAlerts(alerts)[0] ?? null;
   const level = status.lastError || status.lastPublishError || relayCritical || minutes === null || minutes > 60
-    ? 'critical' : relayWarning || minutes > 15 ? 'notice' : 'ok';
+    ? 'critical' : relayWarning || blind || minutes > 15 ? 'notice' : 'ok';
 
   return (
     <button
@@ -51,6 +65,7 @@ export function SyncStatusBadge() {
     >
       <span className="backup-badge-dot" aria-hidden="true" />
       {minutes === null ? 'Sin sincronizar' : `Sincronizado ${ago(minutes)}`}
+      {blind ? ' · no se pudo actualizar' : ''}
       {status.relayActive && headline ? ` · ${headline.title}` : ''}
     </button>
   );

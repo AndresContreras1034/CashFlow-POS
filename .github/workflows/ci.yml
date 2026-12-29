@@ -2,6 +2,10 @@ name: CI
 
 on:
   push:
+    # Esta rama solo avanza al mismo commit que la de integración, que ya lo prueba: no se paga dos veces.
+    branches-ignore: [desktop-dulceria]
+    # Solo documentos: no hay nada que compilar.
+    paths-ignore: ['**/*.md']
   pull_request:
     branches: [main]
   workflow_dispatch:

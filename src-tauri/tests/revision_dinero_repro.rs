@@ -1,5 +1,5 @@
 //! REVISIÓN DE DINERO (2026-12-24): reproducciones de los hallazgos de docs/diseno/REVISION-DINERO-2026-12-24.md.
-//! Todas son `#[ignore]` (no entran a la suite): cada una afirma el comportamiento ESPERADO y por eso FALLA
+//! Las `#[ignore]` no entran a la suite: cada una afirma el comportamiento ESPERADO y por eso FALLA
 //! hoy si el defecto es real. Correr: node scripts/probar-bd.mjs --test revision_dinero_repro -- --ignored --nocapture
 #![allow(dead_code)]
 
@@ -205,15 +205,13 @@ async fn line(pool: &PgPool, kind: PeriodKind, on: &str, worker: &str) -> servic
 }
 
 
-// ─────────────── H2: devolución anulada DESPUÉS de liquidar: la comisión descontada no se repone ───────────────
+// ─────────────── H2 (corregido, migración 100): devolución anulada DESPUÉS de liquidar ───────────────
 
 /// La devolución resta de la comisión del período en que se REGISTRA. Si se liquida ese período y después
-/// se anula la devolución (error de captura), nada repone lo descontado: ni la liquidación (inmutable) ni
-/// un ajuste pendiente (como sí existe para las ediciones de ventas). Esperado: lo pagado entre los dos
+/// se anula la devolución (error de captura), un ajuste pendiente repone lo descontado: lo pagado entre los dos
 /// períodos suma la comisión sobre lo realmente vendido neto.
 #[sqlx::test(migrations = "./migrations")]
-#[ignore = "H2: defecto — anular una devolución ya liquidada no repone la comisión descontada"]
-async fn h2_voiding_a_settled_return_never_gives_the_commission_back(pool: PgPool) {
+async fn h2_voiding_a_settled_return_gives_the_commission_back(pool: PgPool) {
     seed(&pool).await;
     sell(&pool, "w1", "2026-11-10", "10:00", 10).await; // 4.200.000
     profile(&pool, "w1", 0, "monthly", true, Some(1_000)).await; // 10 %
@@ -228,10 +226,91 @@ async fn h2_voiding_a_settled_return_never_gives_the_commission_back(pool: PgPoo
         .await
         .unwrap();
 
+    // El ajuste se registra HOY; se fija en diciembre para que la prueba no dependa del calendario.
+    sqlx::query("UPDATE payroll_return_adjustments SET applied_on = '2026-12-05'").execute(&pool).await.unwrap();
     // La devolución nunca existió: la comisión justa es 10 % de 4.200.000 = 420.000.
     let december = line(&pool, PeriodKind::Monthly, "2026-12-15", "w1").await;
     let paid_or_owed = closed.created[0].commission_amount + december.commission_amount;
     assert_eq!(paid_or_owed, 420_000, "se descontaron 210.000 por una devolución anulada y no se repusieron");
+}
+
+async fn void(pool: &PgPool, id: i64) {
+    returns_service::void_return(pool, id, VoidReturnDto { reason: "Error de captura".into(), performed_by: None }).await.unwrap();
+}
+
+async fn close(pool: &PgPool, on: &str) -> service::CloseResult {
+    service::close_period(pool, PeriodKind::Monthly, day(on), vec!["w1".into()], vec![]).await.unwrap()
+}
+
+async fn adjustments(pool: &PgPool) -> Vec<(i64, i64, Option<i64>)> {
+    sqlx::query_as("SELECT return_id, delta, settlement_id FROM payroll_return_adjustments ORDER BY id").fetch_all(pool).await.unwrap()
+}
+
+/// El período siguiente lo paga UNA vez, la liquidación vieja no cambia y el siguiente a ese queda limpio.
+#[sqlx::test(migrations = "./migrations")]
+async fn h2_the_adjustment_is_paid_once_and_the_closed_settlement_stays(pool: PgPool) {
+    seed(&pool).await;
+    sell(&pool, "w1", "2026-08-10", "10:00", 10).await;
+    profile(&pool, "w1", 0, "monthly", true, Some(1_000)).await;
+    let (sale_id, item_id) = sale_of(&pool, "w1", "2026-08-10").await;
+    let id = give_back(&pool, sale_id, item_id, 5, "2026-08-20").await;
+    let august = close(&pool, "2026-08-15").await.created.remove(0);
+    void(&pool, id).await;
+    sqlx::query("UPDATE payroll_return_adjustments SET applied_on = '2026-09-05'").execute(&pool).await.unwrap();
+
+    let september = close(&pool, "2026-09-15").await.created.remove(0);
+    assert_eq!((september.edit_adjustments_total, september.commission_amount), (5 * PRICE, 210_000));
+    assert_eq!(september.edit_adjustments[0]["kind"], "return_void");
+    assert_eq!(september.edit_adjustments[0]["return_id"], id);
+    assert_eq!(adjustments(&pool).await, vec![(id, 5 * PRICE, Some(september.id))]);
+    let october = line(&pool, PeriodKind::Monthly, "2026-10-15", "w1").await;
+    assert_eq!((october.edit_adjustments_total, october.commission_amount), (0, 0), "no se paga dos veces");
+    let shown = line(&pool, PeriodKind::Monthly, "2026-08-15", "w1").await;
+    assert_eq!((shown.returns_total, shown.commission_amount), (august.returns_total, august.commission_amount));
+    assert!(sqlx::query("DELETE FROM payroll_return_adjustments").execute(&pool).await.is_err());
+}
+
+/// Período abierto: la devolución anulada simplemente deja de restar; un ajuste además la pagaría dos veces.
+#[sqlx::test(migrations = "./migrations")]
+async fn h2_an_open_period_or_a_worker_without_commission_gets_no_adjustment(pool: PgPool) {
+    seed(&pool).await;
+    sell(&pool, "w1", "2026-11-10", "10:00", 10).await;
+    profile(&pool, "w1", 0, "monthly", true, Some(1_000)).await;
+    let (sale_id, item_id) = sale_of(&pool, "w1", "2026-11-10").await;
+    let id = give_back(&pool, sale_id, item_id, 5, "2026-11-20").await;
+    void(&pool, id).await;
+    assert!(adjustments(&pool).await.is_empty());
+    assert_eq!(close(&pool, "2026-11-15").await.created[0].commission_amount, 420_000);
+    // Registrada cuando noviembre ya estaba cerrado: esa liquidación nunca la descontó.
+    let late = give_back_now(&pool, sale_id, item_id, 1, "2026-11-25").await;
+    void(&pool, late).await;
+    assert!(adjustments(&pool).await.is_empty());
+
+    sell(&pool, "w2", "2026-11-11", "10:00", 10).await;
+    profile(&pool, "w2", 1_000_000, "monthly", false, None).await;
+    let (sale_id, item_id) = sale_of(&pool, "w2", "2026-11-11").await;
+    let id = give_back(&pool, sale_id, item_id, 5, "2026-11-20").await;
+    service::close_period(&pool, PeriodKind::Monthly, day("2026-11-15"), vec!["w2".into()], vec![]).await.unwrap();
+    void(&pool, id).await;
+    assert!(adjustments(&pool).await.is_empty(), "sin comisión no se le había descontado nada");
+}
+
+/// En octubre vendió 2 y le devolvieron 7 de una venta de septiembre: la base quedó en 0, no en −5. Anular las
+/// dos devoluciones repone 2 (lo que perdió), no 7.
+#[sqlx::test(migrations = "./migrations")]
+async fn h2_with_the_base_at_zero_only_what_was_really_lost_comes_back(pool: PgPool) {
+    seed(&pool).await;
+    sell(&pool, "w1", "2026-09-10", "10:00", 10).await;
+    sell(&pool, "w1", "2026-10-10", "10:00", 2).await;
+    profile(&pool, "w1", 0, "monthly", true, Some(1_000)).await;
+    let (sale_id, item_id) = sale_of(&pool, "w1", "2026-09-10").await;
+    let a = give_back(&pool, sale_id, item_id, 4, "2026-10-20").await;
+    let b = give_back(&pool, sale_id, item_id, 3, "2026-10-21").await;
+    assert_eq!(close(&pool, "2026-10-15").await.created[0].commission_base, 0);
+    // A la vez: la segunda tiene que ver lo que repuso la primera.
+    tokio::join!(void(&pool, a), void(&pool, b));
+    let restored: i64 = adjustments(&pool).await.iter().map(|(_, delta, _)| delta).sum();
+    assert_eq!(restored, 2 * PRICE);
 }
 
 // ─────────────── H3: la fecha de una devolución cuenta distinto en la pantalla y en reportes/nómina ───────────────

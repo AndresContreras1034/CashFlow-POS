@@ -37,14 +37,19 @@ real está en la pantalla: varios `.catch(() => undefined)` que callan un fallo.
 tragaba el error y el diálogo quedaba como en una primera entrega: cantidades completas, riesgo de recibir dos
 veces. Ahora muestra en el aviso rojo: «No se pudo comprobar lo que ya recibiste de esta lista. Cierra y vuelve a
 abrir antes de recibir.» No cambia ninguna cuenta ni el flujo normal.
-(Pendiente de decidir, es lógica de dinero/stock: que el botón «Recibir» quede deshabilitado mientras `pending` sea
-`null` con ese error. No lo toqué.)
+**25-12:** el aviso se borraba al escribir una cantidad. Ahora queda fijo, con «Reintentar», y «Revisar» está
+bloqueado hasta saber qué ya llegó. (El backend ya rechazaba recibir de más: era solo la pantalla.)
 
 ### O1 (sin arreglar) — avisos de apoyo que fallan en silencio
 Los contadores y alertas de Equipo/Sincronización (ediciones abiertas, estado de Drive, teléfonos vinculados,
 trabajadores callados) fallan sin decir nada: quien mira ve «0» o nada y puede creer que todo está bien, justo en las
 pantallas cuyo fin es avisar. Propuesta: un helper `quietly(promise, setLoadError)` que muestre una línea discreta
 «No se pudo actualizar este aviso» y conserve el último valor. Se deja para decidir porque toca 10 archivos.
+
+**25-12, hecho:** «Estado de sincronización» ya no dice «Al día» si no pudo leer ventas por resolver, entregas o
+ediciones; Fiados e Informes de devolución avisan si no leyeron los rechazados; el contador «Devoluciones por validar»
+muestra «?». También la insignia de la barra (se congelaba en «hace un momento»), los celulares y códigos
+de Ajustes, y las tiendas de Agenda. Siguen en silencio, sin riesgo: `DriveSyncPanel` (aviso de firma) y `WorkdayRouteSummary` (mapa).
 
 ### Mensajes técnicos al usuario
 `error.message` / `String(error)` se muestran en 10 sitios (backup, actualizaciones, IA, licencia, sincronización,

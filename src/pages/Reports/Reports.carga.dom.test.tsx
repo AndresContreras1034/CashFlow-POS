@@ -206,7 +206,7 @@ describe('Reportes: consultas al abrir y al cambiar de pestaña', () => {
     expect(screen.queryByText(/Este rango es largo/)).not.toBeInTheDocument();
     await u.click(screen.getByRole('button', { name: 'Últimos 12 meses' }));
     expect(screen.queryByText(/Este rango es largo/)).not.toBeInTheDocument();
-    fireEvent.change(screen.getByLabelText('Desde'), { target: { value: '2025-01-01' } });
+    fireEvent.change(screen.getByLabelText('Desde'), { target: { value: new Date(Date.now() - 500 * 86_400_000).toISOString().slice(0, 10) } });
     const aviso = await screen.findByText(/Este rango es largo/);
     expect(aviso.textContent).toMatch(/puede tardar/);
     await u.click(within(aviso).getByRole('button', { name: /Quitar comparación/ }));

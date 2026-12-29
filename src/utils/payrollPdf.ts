@@ -118,7 +118,7 @@ export function createPayrollPdf(
     ensureRoom(10);
     pdf.setFont('helvetica', 'bold');
     pdf.setFontSize(9);
-    pdf.text('Ajustes por edición de ventas de períodos ya liquidados', margin, y);
+    pdf.text('Ajustes de períodos ya liquidados (ventas editadas y devoluciones anuladas)', margin, y);
     y += 4.5;
     pdf.setFont('helvetica', 'normal');
     pdf.setFontSize(8.5);
