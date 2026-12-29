@@ -47,6 +47,9 @@ const MODES: { id: TransportMode; hint: string }[] = [
 export function SyncSettings({ onToast }: Props) {
   const [status, setStatus] = useState<RelayStatus | null>(null);
   const [phones, setPhones] = useState<RelayPhone[]>([]);
+  const [phonesFailed, setPhonesFailed] = useState(false);
+  const [invitationsFailed, setInvitationsFailed] = useState(false);
+  const [readRound, setReadRound] = useState(0);
   const [url, setUrl] = useState(DEFAULT_RELAY_URL);
   const [workers, setWorkers] = useState<FieldWorker[]>([]);
   const [workerId, setWorkerId] = useState('');
@@ -93,8 +96,8 @@ export function SyncSettings({ onToast }: Props) {
       setPhones([]);
       return;
     }
-    void getRelayPhones().then(setPhones).catch(() => undefined);
-  }, [status?.enrolled, status?.deviceId]);
+    void getRelayPhones().then(list => { setPhones(list); setPhonesFailed(false); }).catch(() => setPhonesFailed(true));
+  }, [status?.enrolled, status?.deviceId, readRound]);
 
   useEffect(() => {
     if (!status?.enrolled) {
@@ -106,8 +109,8 @@ export function SyncSettings({ onToast }: Props) {
       setWorkers(active);
       setWorkerId(current => current || active[0]?.id || '');
     }).catch(() => undefined);
-    void listInvitations().then(setInvitations).catch(() => undefined);
-  }, [status?.enrolled, status?.deviceId]);
+    void listInvitations().then(list => { setInvitations(list); setInvitationsFailed(false); }).catch(() => setInvitationsFailed(true));
+  }, [status?.enrolled, status?.deviceId, readRound]);
 
   /** Una acción del relé: mientras corre, todo queda deshabilitado; al terminar dice qué pasó (y suena). */
   const run = async (name: string, action: () => Promise<string | void>, failure = 'No se pudo completar') => {
@@ -368,6 +371,12 @@ export function SyncSettings({ onToast }: Props) {
               </small>
             </div>
           )}
+          {invitationsFailed && (
+            <p className="settings-hint" role="status">
+              No se pudieron leer los códigos vigentes: puede haber alguno activo que no se ve aquí.{' '}
+              <button type="button" className="btn" onClick={() => setReadRound(round => round + 1)}>Reintentar</button>
+            </p>
+          )}
           {invitations.length > 0 && (
             <ul className="sync-phones" aria-label="Códigos de vinculación vigentes">
               {invitations.map(item => (
@@ -405,7 +414,12 @@ export function SyncSettings({ onToast }: Props) {
               <button type="button" className="btn" onClick={() => setIssued(null)}>Ocultar</button>
             </div>
           )}
-          {phones.length === 0 ? (
+          {phonesFailed ? (
+            <p className="settings-hint" role="status">
+              No se pudo leer qué celulares están vinculados.{' '}
+              <button type="button" className="btn" onClick={() => setReadRound(round => round + 1)}>Reintentar</button>
+            </p>
+          ) : phones.length === 0 ? (
             <p className="settings-hint">Todavía no hay celulares registrados en el relé.</p>
           ) : (
             <ul className="sync-phones">

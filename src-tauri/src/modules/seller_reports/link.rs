@@ -14,7 +14,8 @@ use sqlx::PgConnection;
 
 use crate::errors::app_error::AppError;
 
-/// Días que un informe espera a su venta antes de pasar a «venta no encontrada».
+/// Días que un informe espera a su venta antes de pasar a «venta no encontrada». Cuentan desde que el
+/// PC lo RECIBIÓ: con la fecha del celular, uno que pasó un mes sin sincronizar llegaba ya vencido.
 pub const PENDING_DAYS: i64 = 30;
 /// Diferencia máxima aceptada entre la hora declarada y la de la venta (segundos).
 const CREATED_AT_TOLERANCE_SECS: i64 = 2;
@@ -214,7 +215,7 @@ pub async fn link_pending(
     device_id: Option<&str>,
 ) -> Result<LinkSummary, sqlx::Error> {
     let rows: Vec<PendingRow> = sqlx::query_as(
-        "SELECT id, device_id, store_id, sale_local_id, sale_created_at, sale_total, reported_at
+        "SELECT id, device_id, store_id, sale_local_id, sale_created_at, sale_total, received_at
            FROM seller_return_reports
           WHERE sale_local_id IS NOT NULL
             AND (sale_link = 'pending'
@@ -227,7 +228,7 @@ pub async fn link_pending(
     .await?;
     let mut summary = LinkSummary::default();
     let limit = Utc::now() - chrono::Duration::days(PENDING_DAYS);
-    for (id, device, store, local, created, total, reported_at) in rows {
+    for (id, device, store, local, created, total, received_at) in rows {
         let claim = Claim {
             device_id: &device,
             store_id: store.as_deref(),
@@ -236,7 +237,7 @@ pub async fn link_pending(
             sale_total: total,
         };
         match resolve(conn, &claim).await? {
-            Link::Pending if reported_at < limit => {
+            Link::Pending if received_at < limit => {
                 sqlx::query("UPDATE seller_return_reports SET sale_link = 'none' WHERE id = $1")
                     .bind(id)
                     .execute(&mut *conn)

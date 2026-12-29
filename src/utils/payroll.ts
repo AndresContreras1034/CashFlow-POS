@@ -123,6 +123,9 @@ export interface EditAdjustment {
   invoice: string | null;
   /** Última edición que compone el ajuste (id del celular) y su revisión. */
   edit_id: string;
+  /** `return_void`: repone una devolución anulada cuyo período ya se había liquidado. Sin dato = edición. */
+  kind?: 'edit' | 'return_void';
+  return_id?: number | null;
   revision: number;
   delta: number;
   /** Día en que se registró el ajuste. */
@@ -282,7 +285,7 @@ export function payrollNotices(preview: PayrollPreview, missing: Record<string, 
     if (line.settlement) continue;
     const skipped = line.edit_adjustments.filter(item => !item.counted);
     if (skipped.length > 0) {
-      notices.push(`${line.name}: ${skipped.length} ${skipped.length === 1 ? 'ajuste por edición no cuenta' : 'ajustes por edición no cuentan'} porque la venta fue anulada.`);
+      notices.push(`${line.name}: ${skipped.length} ${skipped.length === 1 ? 'ajuste no cuenta' : 'ajustes no cuentan'} porque la venta fue anulada.`);
     }
     if (!line.receives_commission && line.edit_adjustments.length > 0) {
       notices.push(`${line.name}: tiene ajustes por edición pendientes, pero no recibe comisión: no se aplican.`);
@@ -334,15 +337,22 @@ export function closeWarnings(checks: CloseChecks): string[] {
 export const PAYROLL_HEADERS = [
   'Persona', 'Cargo', 'Sueldo base configurado', 'Período del sueldo', 'Sueldo del período', 'Ventas (cant.)', 'Ventas (total)',
   'Devoluciones', 'Base de comisión', 'Comisión %', 'Comisión', 'Total a pagar', 'Estado',
-  'Ajustes por edición', 'Fiado pendiente (informativo)',
+  'Ajustes de períodos liquidados', 'Fiado pendiente (informativo)',
 ];
 
 const signed = (value: number, money: (v: number) => string) => (value > 0 ? `+${money(value)}` : money(value));
 
+/** Referencia corta de un ajuste: la edición, o la devolución anulada que se repone. */
+export function adjustmentReference(item: EditAdjustment, editChars?: number): string {
+  if (item.kind === 'return_void') return `devolución #${item.return_id ?? '?'} anulada`;
+  return `edición ${editChars ? item.edit_id.slice(0, editChars) : item.edit_id} rev. ${item.revision}`;
+}
+
 /** Texto de un ajuste con su venta y edición de referencia (para el CSV y el PDF). */
 export function adjustmentText(item: EditAdjustment, money: (value: number) => string): string {
   const sale = item.invoice ? `${item.invoice} (venta #${item.sale_id})` : `venta #${item.sale_id}`;
-  return `Ajuste por edición: ${sale}, edición ${item.edit_id} rev. ${item.revision}, registrada ${item.applied_on}: ${signed(item.delta, money)}${item.counted ? '' : ' (venta anulada: no cuenta)'}`;
+  const title = item.kind === 'return_void' ? 'Ajuste por devolución anulada' : 'Ajuste por edición';
+  return `${title}: ${sale}, ${adjustmentReference(item)}, registrada ${item.applied_on}: ${signed(item.delta, money)}${item.counted ? '' : ' (venta anulada: no cuenta)'}`;
 }
 
 export function lineState(line: PayrollLine): string {
@@ -389,7 +399,7 @@ export const payrollCsv = (preview: PayrollPreview, notices: string[]): string =
 
 export const SETTLEMENT_HEADERS = [
   'Persona', 'Desde', 'Hasta', 'Sueldo del período', 'Ventas (cant.)', 'Ventas (total)', 'Devoluciones', 'Comisión %',
-  'Comisión', 'Total a pagar', 'Cerrada', 'Pagada el', 'Nota de pago', 'Fórmula', 'Ajustes por edición',
+  'Comisión', 'Total a pagar', 'Cerrada', 'Pagada el', 'Nota de pago', 'Fórmula', 'Ajustes de períodos liquidados',
 ];
 
 export function settlementsCsv(items: Settlement[]): string {

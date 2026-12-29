@@ -307,7 +307,7 @@ async fn closed_period_edit_goes_to_the_next_open_period_and_never_rewrites_the_
     assert_eq!(item.invoice.as_deref(), Some("F-118"), "referencia a la venta");
     // Base = 3 unidades − 6 unidades → negativa → 0 (la comisión nunca es negativa).
     assert_eq!(oct.commission_base, 0);
-    assert!(oct.formula.contains("− ajustes por ediciones de ventas ya liquidadas"), "{}", oct.formula);
+    assert!(oct.formula.contains("− ajustes de períodos ya liquidados"), "{}", oct.formula);
     // Septiembre (cerrada) no muestra ajustes: nada se le añade.
     assert_eq!(line(&pool, "2026-09-15", "w1").await.edit_adjustments_total, 0);
 }
@@ -339,7 +339,7 @@ async fn closing_the_next_period_includes_the_adjustment_once_and_never_duplicat
     assert_eq!(oct.commission_base, expected_base);
     assert_eq!(oct.commission_amount, preview.commission_amount);
     assert_eq!(oct.total_pay, preview.total_pay);
-    assert!(oct.formula.contains("ajustes por ediciones de ventas ya liquidadas"), "{}", oct.formula);
+    assert!(oct.formula.contains("ajustes de períodos ya liquidados"), "{}", oct.formula);
     let detail = oct.edit_adjustments.as_array().unwrap();
     assert_eq!(detail.len(), 1);
     assert_eq!((detail[0]["sale_id"].as_i64(), detail[0]["delta"].as_i64(), detail[0]["edit_id"].as_str()),

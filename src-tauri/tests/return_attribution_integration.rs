@@ -225,7 +225,15 @@ async fn pending_report_links_itself_when_its_sale_arrives_and_expires_after_30_
     assert_eq!(get(&pool, R1).await.sale_link, "pending");
 
     // El informe R2 espera hace más de 30 días.
-    sqlx::query("UPDATE seller_return_reports SET reported_at = NOW() - INTERVAL '31 days' WHERE report_id = $1::uuid")
+    // Un informe VIEJO en el celular pero recién recibido (un mes sin sincronizar) todavía espera a su venta.
+    sqlx::query("UPDATE seller_return_reports SET reported_at = NOW() - INTERVAL '40 days' WHERE report_id = $1::uuid")
+        .bind(R2)
+        .execute(&pool)
+        .await
+        .unwrap();
+    service::list(&pool, ReportFilter::default()).await.unwrap();
+    assert_eq!(get(&pool, R2).await.sale_link, "pending", "el plazo cuenta desde que llegó al PC");
+    sqlx::query("UPDATE seller_return_reports SET received_at = NOW() - INTERVAL '31 days' WHERE report_id = $1::uuid")
         .bind(R2)
         .execute(&pool)
         .await

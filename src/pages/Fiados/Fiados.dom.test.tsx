@@ -61,6 +61,15 @@ describe('pantalla Fiados (interacción real)', () => {
     expect(abonado.textContent).toMatch(/\$\s400/);
   });
 
+  it('si no se pudieron leer los rechazados, lo dice y deja reintentar (no parece que no haya)', async () => {
+    vi.mocked(listRejectedFiadoImports).mockRejectedValueOnce(new Error('sin base'));
+    const u = user();
+    render(<Fiados />);
+    expect(await screen.findByText(/No se pudo leer los fiados y abonos rechazados/)).toBeInTheDocument();
+    await u.click(screen.getByRole('button', { name: 'Reintentar' }));
+    await waitFor(() => expect(screen.queryByText(/No se pudo leer/)).not.toBeInTheDocument());
+  });
+
   it('buscar por nombre pide al servidor ese término, pero los totales siguen sin filtro', async () => {
     const u = user();
     render(<Fiados />);
