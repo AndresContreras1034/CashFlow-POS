@@ -1218,21 +1218,21 @@ async fn varias_republicaciones_en_la_ventana_son_un_mensaje_y_el_ultimo_estado_
     assert!(first.len() >= 3, "agenda, configuración e inventario salen al activar ({})", first.len());
     assert_eq!(live(&relay, &ana, "config").len(), 1);
 
-    // Cinco cambios seguidos del nombre del negocio, cada uno con su republicación: ninguno sale (ventana de 3 min).
+    // Cinco cambios seguidos del nombre del negocio, cada uno con su republicación: ninguno sale (ventana de 5 min).
     for n in 1..=5 {
         sqlx::query("UPDATE app_settings SET business_name = $1 WHERE id = 1").bind(format!("Dulces {n}")).execute(&pool).await.unwrap();
         let report = publish::publish_all(&pool, "prueba").await.unwrap();
         assert!(report.errors.is_empty(), "{report:?}");
         assert!(report.published.is_empty(), "dentro de la ventana no se publica: {report:?}");
         assert_eq!(report.deferred, 1, "{report:?}");
-        assert!(report.retry_in_secs.is_some_and(|s| (1..=180).contains(&s)), "{report:?}");
+        assert!(report.retry_in_secs.is_some_and(|s| (1..=crate::modules::drive_sync::relay::publish::MIN_GAP_SECS as u64).contains(&s)), "{report:?}");
     }
     assert_eq!(relay.down_messages(&ana).len(), first.len(), "ningún mensaje nuevo en el relé");
     let pending: bool = sqlx::query_scalar("SELECT publish_pending FROM drive_sync_settings WHERE id = 1").fetch_one(&pool).await.unwrap();
     assert!(pending, "lo que espera su ventana queda pendiente para el ciclo de fondo");
 
     // Al abrirse la ventana sale UN mensaje con el ÚLTIMO estado; el anterior queda reemplazado.
-    age_targets(&pool, 4 * 60).await;
+    age_targets(&pool, 6 * 60).await;
     let report = publish::publish_all(&pool, "prueba").await.unwrap();
     assert_eq!((report.published.len(), report.deferred), (1, 0), "{report:?}");
     assert_eq!(relay.down_messages(&ana).len(), first.len() + 1);
@@ -1244,7 +1244,7 @@ async fn varias_republicaciones_en_la_ventana_son_un_mensaje_y_el_ultimo_estado_
     assert_eq!(replaced, 1);
 
     // Sin cambios no hay nada más; un cambio posterior vuelve a salir en SU ventana (no antes).
-    age_targets(&pool, 4 * 60).await;
+    age_targets(&pool, 6 * 60).await;
     assert!(publish::publish_all(&pool, "prueba").await.unwrap().published.is_empty());
     sqlx::query("UPDATE app_settings SET business_name = 'Dulces 6' WHERE id = 1").execute(&pool).await.unwrap();
     let report = publish::publish_all(&pool, "prueba").await.unwrap();
@@ -1253,7 +1253,7 @@ async fn varias_republicaciones_en_la_ventana_son_un_mensaje_y_el_ultimo_estado_
     assert_eq!(publish::publish_all(&pool, "prueba").await.unwrap().deferred, 1);
     // Reintentar con el mismo contenido dentro de la misma ventana usa el mismo export_id (idempotente).
     let now = chrono::Utc::now().timestamp();
-    assert_eq!(super::publish::window_start(now), super::publish::window_start(now - now.rem_euclid(180) + 1));
+    assert_eq!(super::publish::window_start(now), super::publish::window_start(now - now.rem_euclid(300) + 1));
 }
 
 #[sqlx::test(migrations = "./migrations")]

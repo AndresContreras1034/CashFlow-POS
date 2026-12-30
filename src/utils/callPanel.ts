@@ -77,7 +77,9 @@ export const contactActions = (
 export const isAllowedContactUrl = (url: string): boolean =>
   /^tel:\+?\d{7,15}$/.test(url) ||
   /^mailto:[^\s?]+(\?[^\s]*)?$/.test(url) ||
-  /^https:\/\/wa\.me\/\d{7,15}(\?text=[^\s]*)?$/.test(url);
+  /^https:\/\/wa\.me\/\d{7,15}(\?text=[^\s]*)?$/.test(url) ||
+  // Sin número: WhatsApp pregunta a quién enviarlo.
+  /^https:\/\/wa\.me\/\?text=[^\s]+$/.test(url);
 
 export const buildRestockOrderMessage = (
   supplierName: string | null,

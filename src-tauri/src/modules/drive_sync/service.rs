@@ -687,7 +687,7 @@ pub async fn ack(pool: &PgPool, acks: Vec<DriveAck>) -> Result<Vec<AckResult>, A
 }
 
 const STARTUP_DELAY: std::time::Duration = std::time::Duration::from_secs(30);
-const INTERVAL: std::time::Duration = std::time::Duration::from_secs(30);
+const INTERVAL: std::time::Duration = std::time::Duration::from_secs(60);
 
 /// Tarea de fondo: arranque +30 s y luego cada 30 s.
 pub fn spawn(app: tauri::AppHandle, pool: PgPool) {

@@ -11,6 +11,7 @@ import { formatMoney } from '../../utils/format';
 import { getWorkerRouteColor, storesOf, type RouteStore } from '../../utils/routes';
 import { consolidate, formatPercent } from '../../utils/workday';
 import { addDays, buildCoverage, workdayDate, type SyncState } from '../../utils/workdaySync';
+import { LinkPhoneButton } from './LinkPhoneButton';
 import './TeamCards.css';
 
 interface Props {
@@ -176,6 +177,7 @@ export function TeamCards({ workers, workdays, state, stores, phones, onChanged,
                 Ver sus tiendas
               </button>
               <button type="button" className="workers-button" onClick={() => onEdit(worker.id)}>Editar</button>
+              <LinkPhoneButton workerId={worker.id} workerName={worker.name} />
               <details className="team-more">
                 <summary className="workers-button" aria-label={`Más acciones de ${worker.name}`}>Más ⋯</summary>
                 <div>
