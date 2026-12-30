@@ -39,7 +39,7 @@ Otro usuario con sesion puede restablecerla en Ajustes -> Usuarios. Si nadie pue
 
 ```bat
 set CASHFLOW_NEW_PASSWORD=UNA_CONTRASENA_NUEVA
-"C:\Program Files\CashFlow POS\CashFlow POS.exe" --recover-access NOMBRE_DE_USUARIO
+"%LOCALAPPDATA%\CashFlow POS\pos.exe" --recover-access NOMBRE_DE_USUARIO
 set CASHFLOW_NEW_PASSWORD=
 ```
 

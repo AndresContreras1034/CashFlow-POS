@@ -270,6 +270,11 @@ export function WorkdaySync({ workers, registeredIds, workdays, state, onReload,
           notes.push(...(report.units_warnings ?? []).map(warning => `${label} · ${describeUnits(warning)}`));
           notes.push(...(report.credit?.warnings ?? []).map(([, id, text]) => `${label} · fiado ${id}: ${text}`));
         }
+        // Un abono o fiado que no se pudo registrar es plata que el vendedor tiene: no puede pasar sin aviso.
+        if (!report.replayed) {
+          failures.push(...(report.credit?.rejected ?? []).map(([kind, id, reason]) =>
+            `${label}: ${kind === 'payment' ? 'abono NO registrado (revisa el dinero con el vendedor)' : 'fiado NO registrado'} ${id}: ${reason}`));
+        }
         failures.push(...report.rejected.map(item =>
           `${label}: ${item.reason}${item.retryable ? '' : ' (dato inválido en el archivo: corrígelo en el celular)'}`));
       } catch (cause) {

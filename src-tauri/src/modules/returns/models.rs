@@ -65,6 +65,8 @@ pub struct SaleReturn {
     pub voided_at: Option<DateTime<Utc>>,
     pub void_reason: Option<String>,
     pub voided_by: Option<String>,
+    /// Parte del valor que bajó la deuda de la venta fiada; el resto es lo que hay que entregar en dinero.
+    pub credit_applied: i64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, FromRow)]

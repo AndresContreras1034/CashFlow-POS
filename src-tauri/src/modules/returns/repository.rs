@@ -105,7 +105,7 @@ const RETURN_SELECT: &str = r#"
     SELECT r.id, r.sale_id, s.customer_id, c.name AS customer_name, r.route_id,
            r.deliverer_id, r.deliverer_name, r.return_date, r.reason_code, r.reason_note,
            r.status, r.total_value, r.total_tax, r.total_units, r.created_by, r.created_at,
-           r.voided_at, r.void_reason, r.voided_by
+           r.voided_at, r.void_reason, r.voided_by, r.credit_applied
     FROM sale_returns r
     JOIN sales s ON s.id = r.sale_id
     LEFT JOIN customers c ON c.id = s.customer_id
