@@ -15,7 +15,7 @@ pub async fn open_credit_sale_ids(connection: &mut PgConnection) -> Result<Vec<S
            FROM fiados f
            LEFT JOIN LATERAL (SELECT COALESCE(SUM(amount), 0) AS paid FROM fiado_payments
                                WHERE fiado_id = f.id AND status = 'active') p ON TRUE
-          WHERE f.source_sale_id IS NOT NULL AND f.status = 'active' AND f.total - p.paid > 0
+          WHERE f.source_sale_id IS NOT NULL AND f.status = 'active' AND f.total - f.returned - p.paid > 0
           GROUP BY f.source_sale_id
           ORDER BY f.source_sale_id",
     )

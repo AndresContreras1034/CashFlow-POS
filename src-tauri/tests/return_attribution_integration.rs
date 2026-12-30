@@ -304,7 +304,7 @@ async fn returns_cannot_exceed_what_was_sold_minus_what_was_already_returned(poo
     let items = service::get(&pool, second).await.unwrap().items.0;
     let adjusted = ValidateDto {
         decision: "adjusted".into(),
-        items: vec![validation::ItemQty { item_id: items[0].id.unwrap(), accepted_qty: 4, accepted_qty_milli: None }],
+        items: vec![validation::ItemQty { item_id: items[0].id.unwrap(), accepted_qty: 4, accepted_qty_milli: None, discard: false }],
         note: Some("Solo quedaban 4".into()),
         ..Default::default()
     };
@@ -526,4 +526,96 @@ async fn reports_rejected_on_import_reach_the_phone(pool: PgPool) {
     assert!(published.iter().all(|v| v.report_id != R1));
     // Otro trabajador no ve el rechazo.
     assert!(return_validations(&pool, "w2", chrono::Utc::now()).await.unwrap().is_empty());
+}
+
+fn manual_return(sale_id: i32, item_id: i32, quantity: i32) -> pos_lib::modules::returns::dto::CreateReturnDto {
+    pos_lib::modules::returns::dto::CreateReturnDto {
+        idempotency_key: uuid::Uuid::new_v4(),
+        sale_id,
+        route_id: None,
+        deliverer_id: None,
+        deliverer_name: None,
+        return_date: chrono::Utc::now().date_naive(),
+        reason_code: pos_lib::modules::returns::models::ReturnReason::Damaged,
+        reason_note: None,
+        items: vec![pos_lib::modules::returns::dto::ReturnItemDto {
+            sale_item_id: item_id,
+            quantity,
+            quantity_milli: None,
+            destination: pos_lib::modules::returns::models::ReturnDestination::Restock,
+        }],
+        created_by: Some("andres".into()),
+    }
+}
+
+async fn item_of(pool: &PgPool, sale_id: i32) -> i32 {
+    sqlx::query_scalar("SELECT id FROM sale_items WHERE sale_id = $1").bind(sale_id).fetch_one(pool).await.unwrap()
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn a_manual_return_cannot_restock_what_a_report_already_restocked(pool: PgPool) {
+    let gom = seed(&pool).await;
+    import_workday_sales(
+        &pool,
+        workday("exp-1", vec![sale("sale-shift-w1-1-118", 118)], vec![report(R1, "damaged", &gomitas(7), Some(118))]),
+    )
+    .await
+    .unwrap();
+    validation::validate(&pool, pk(&pool, R1).await, accept()).await.unwrap();
+    assert_eq!(stock(&pool, gom).await, 97);
+    let sale_id = sale_pk(&pool, 118).await;
+    let item = item_of(&pool, sale_id).await;
+    let error = returns_service::create_return(&pool, manual_return(sale_id, item, 4)).await.unwrap_err().to_string();
+    assert!(error.contains("ya volvió"), "{error}");
+    assert_eq!(stock(&pool, gom).await, 97);
+    // Lo que no estaba en el informe sí se puede devolver a mano.
+    returns_service::create_return(&pool, manual_return(sale_id, item, 3)).await.unwrap();
+    assert_eq!(stock(&pool, gom).await, 100);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn discarded_goods_never_go_back_to_stock(pool: PgPool) {
+    let gom = seed(&pool).await;
+    import_workday_sales(
+        &pool,
+        workday("exp-1", vec![sale("sale-shift-w1-1-118", 118)], vec![report(R1, "damaged", &gomitas(4), Some(118))]),
+    )
+    .await
+    .unwrap();
+    let id = pk(&pool, R1).await;
+    let items = service::get(&pool, id).await.unwrap().items.0;
+    let dto = ValidateDto {
+        items: vec![validation::ItemQty { item_id: items[0].id.unwrap(), accepted_qty: 4, accepted_qty_milli: None, discard: true }],
+        ..accept()
+    };
+    validation::validate(&pool, id, dto).await.unwrap();
+    assert_eq!(stock(&pool, gom).await, 90);
+    money::return_money(&pool, id, MoneyReturnDto::default()).await.unwrap();
+    assert_eq!(stock(&pool, gom).await, 90, "devolver el dinero tampoco repone lo dañado");
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn returning_goods_sold_on_credit_lowers_the_debt_and_voiding_restores_it(pool: PgPool) {
+    seed(&pool).await;
+    let mut credit_sale = sale("sale-shift-w1-1-118", 118);
+    credit_sale["payments"] = json!([{ "method": "cash", "amount": TOTAL - 600_000 }]);
+    let mut file = workday("exp-1", vec![credit_sale], vec![]);
+    file["creditSales"] = json!([{ "id": "c-1", "saleId": "sale-shift-w1-1-118", "storeId": "TDA:5",
+        "storeName": "Tienda La Esquina", "date": "2026-12-22", "amount": 600_000 }]);
+    import_workday_sales(&pool, file).await.unwrap();
+    let debt = || async {
+        sqlx::query_as::<_, (i64, i64)>("SELECT total, returned FROM fiados").fetch_one(&pool).await.unwrap()
+    };
+    let sale_id = sale_pk(&pool, 118).await;
+    let item = item_of(&pool, sale_id).await;
+
+    let first = returns_service::create_return(&pool, manual_return(sale_id, item, 4)).await.unwrap();
+    assert_eq!(debt().await, (600_000, 400_000));
+    // La segunda devolución supera lo que se debe: la deuda queda en cero, no en negativo.
+    returns_service::create_return(&pool, manual_return(sale_id, item, 4)).await.unwrap();
+    assert_eq!(debt().await, (600_000, 600_000));
+    returns_service::void_return(&pool, first.header.id, VoidReturnDto { reason: "Error".into(), performed_by: None })
+        .await
+        .unwrap();
+    assert_eq!(debt().await, (600_000, 200_000));
 }

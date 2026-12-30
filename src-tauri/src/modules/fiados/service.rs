@@ -45,6 +45,8 @@ pub struct FiadoRow {
     pub due_date: Option<NaiveDate>,
     pub total: i64,
     pub paid: i64,
+    /// Descontado por devoluciones de mercancía.
+    pub returned: i64,
     pub balance: i64,
     pub last_payment_at: Option<DateTime<Utc>>,
     pub payments_count: i64,
@@ -165,10 +167,10 @@ const ROW_SQL: &str = "SELECT f.id, f.origin, f.customer_id, c.name AS customer_
         c.address AS customer_address, f.store_name, f.worker_id, f.worker_name,
         f.credit_date, f.due_date, f.total,
         COALESCE(p.paid, 0)::bigint AS paid,
-        (f.total - COALESCE(p.paid, 0))::bigint AS balance,
+        f.returned, (f.total - f.returned - COALESCE(p.paid, 0))::bigint AS balance,
         p.last_at AS last_payment_at, COALESCE(p.n, 0)::bigint AS payments_count,
         CASE WHEN f.status = 'voided' THEN 'voided'
-             WHEN f.total - COALESCE(p.paid, 0) <= 0 THEN 'paid'
+             WHEN f.total - f.returned - COALESCE(p.paid, 0) <= 0 THEN 'paid'
              WHEN f.due_date IS NOT NULL AND f.due_date < $1 THEN 'overdue'
              ELSE 'open' END AS status,
         ($1::date - f.credit_date)::int AS days_old,
@@ -443,7 +445,7 @@ pub async fn register_payment(pool: &PgPool, fiado_id: i64, dto: PaymentDto) -> 
         }
     }
     let head: Option<(i64, String, String, i64)> = sqlx::query_as(
-        "SELECT total, status, store_name,
+        "SELECT total - returned, status, store_name,
                 COALESCE((SELECT SUM(amount) FROM fiado_payments WHERE fiado_id = fiados.id AND status = 'active'), 0)::bigint
            FROM fiados WHERE id = $1 FOR UPDATE",
     )
@@ -553,7 +555,7 @@ async fn customer_balances(
     // Más viejo primero (fecha del fiado y, si empatan, el que se creó antes).
     let sql = format!(
         "SELECT f.id, f.credit_date,
-                (f.total - COALESCE((SELECT SUM(amount) FROM fiado_payments p WHERE p.fiado_id = f.id AND p.status = 'active'), 0))::bigint
+                (f.total - f.returned - COALESCE((SELECT SUM(amount) FROM fiado_payments p WHERE p.fiado_id = f.id AND p.status = 'active'), 0))::bigint
            FROM fiados f
           WHERE f.customer_id = $1 AND f.status = 'active'
           ORDER BY f.credit_date, f.id{}",

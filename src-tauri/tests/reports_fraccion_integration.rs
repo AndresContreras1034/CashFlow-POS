@@ -212,7 +212,7 @@ async fn la_agenda_publica_lo_aceptado_exacto_solo_si_hay_fraccion(pool: PgPool)
         .unwrap();
     let adjusted = ValidateDto {
         decision: "adjusted".into(),
-        items: vec![ItemQty { item_id, accepted_qty: 0, accepted_qty_milli: Some(250) }],
+        items: vec![ItemQty { item_id, accepted_qty: 0, accepted_qty_milli: Some(250), discard: false }],
         note: Some("Solo 0,25".into()),
         performed_by: Some("andres".into()),
         ..Default::default()

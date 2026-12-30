@@ -646,7 +646,7 @@ async fn credit_pending_by_worker(
 ) -> Result<HashMap<String, i64>, AppError> {
     let rows: Vec<(String, i64)> = sqlx::query_as(
         "SELECT a.worker_id,
-                COALESCE(SUM(GREATEST(f.total - COALESCE(p.paid, 0), 0)), 0)::BIGINT
+                COALESCE(SUM(GREATEST(f.total - f.returned - COALESCE(p.paid, 0), 0)), 0)::BIGINT
          FROM (SELECT DISTINCT i.sale_id, i.device_id, i.source_sale_id, x.worker_id
                FROM imported_workday_sales i
                JOIN workday_sales_imports x
