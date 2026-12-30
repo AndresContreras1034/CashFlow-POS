@@ -29,6 +29,8 @@ export interface SaleReturn {
   voided_at: string | null;
   void_reason: string | null;
   voided_by: string | null;
+  /** Parte que bajó la deuda del fiado (centésimas). */
+  credit_applied?: number;
 }
 
 export interface SaleReturnItem {

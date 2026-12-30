@@ -64,7 +64,7 @@ anterior y muestra un aviso.
 
    ```bat
    set CASHFLOW_BACKUP_PASSWORD=TU_CONTRASEÑA_DE_CIFRADO
-   "C:\Program Files\CashFlow POS\CashFlow POS.exe" --decrypt-backup "cashflow_2026-12-13_080000.dump.enc" "recuperado.dump"
+   "%LOCALAPPDATA%\CashFlow POS\pos.exe" --decrypt-backup "cashflow_2026-12-13_080000.dump.enc" "recuperado.dump"
    set CASHFLOW_BACKUP_PASSWORD=
    ```
 

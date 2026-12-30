@@ -316,7 +316,12 @@ pub async fn evaluate(
             .bind(f.id)
             .fetch_one(&mut **tx)
             .await?;
-            (total, paid)
+            // Lo devuelto ya bajó la deuda: el fiado nuevo no puede quedar por debajo de eso más lo abonado.
+            let returned: i64 = sqlx::query_scalar("SELECT returned FROM fiados WHERE id = $1")
+                .bind(f.id)
+                .fetch_one(&mut **tx)
+                .await?;
+            (total, paid + returned)
         }
         None => (0, 0),
     };
@@ -324,7 +329,7 @@ pub async fn evaluate(
     if new_credit > 0 && new_credit < paid_in {
         return Ok(Verdict::of(
             "rejected",
-            format!("El fiado nuevo ({new_credit}) es menor que lo ya abonado ({paid_in}): no se aplica"),
+            format!("El fiado nuevo ({new_credit}) es menor que lo ya abonado o devuelto ({paid_in}): no se aplica"),
         )
         .for_sale(sale_id));
     }
@@ -607,7 +612,7 @@ pub async fn evaluate(
         return Ok(Verdict {
             status: "en_revision",
             note: Some(format!(
-                "El fiado ya tiene abonos ({paid_in}): no se puede quitar. Rechaza la edición o anula los abonos primero"
+                "El fiado ya tiene abonos o devoluciones ({paid_in}): no se puede quitar. Rechaza la edición o anúlalos primero"
             )),
             ..verdict
         });
