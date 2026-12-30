@@ -36,10 +36,13 @@ async fn pending_migrations_get_a_verified_backup_and_an_audit_trail() {
     // Simula una migración pendiente: la última deja de figurar como aplicada.
     let last: i64 = sqlx::query_scalar("SELECT MAX(version) FROM _sqlx_migrations").fetch_one(&pool).await.unwrap();
     sqlx::query("DELETE FROM _sqlx_migrations WHERE version = $1").bind(last).execute(&pool).await.unwrap();
+    // La versión que debe quedar anotada es la última que SIGUE aplicada (no `last - 1`: puede haber huecos
+    // en la numeración, como el de la 101).
+    let still_applied: i64 = sqlx::query_scalar("SELECT MAX(version) FROM _sqlx_migrations").fetch_one(&pool).await.unwrap();
 
     let pre = backup_if_pending(&pool, &migrator).await.unwrap().expect("hay una migración pendiente: se respalda");
     let file = pre.path.clone();
-    assert_eq!(pre.last_migration, last - 1, "queda anotada la versión que contiene el respaldo");
+    assert_eq!(pre.last_migration, still_applied, "queda anotada la versión que contiene el respaldo");
     assert!(file.is_file());
     let name = file.file_name().unwrap().to_string_lossy().into_owned();
     assert!(name.starts_with("cashflow_premigracion_v") && name.ends_with(".dump"), "{name}");
