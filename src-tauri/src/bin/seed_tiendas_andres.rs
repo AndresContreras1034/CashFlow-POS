@@ -34,6 +34,9 @@ const DRIVER_NAME: &str = "Demo · Andres entregador";
 const ROUTE_TUE: &str = "Demo · Martes Andres";
 const ROUTE_THU: &str = "Demo · Jueves Andres";
 const ACTOR: &str = "seed-demo";
+
+/// Una fila de `worker_agenda_items`: id, tipo, tienda, texto y si está activa.
+type AgendaRow = (Uuid, String, Option<i32>, Option<String>, bool);
 /// Clave base de idempotencia de las ventas demo (los 4 últimos bytes = índice de tienda).
 const SALE_KEY_BASE: u128 = 0x5eed_da7a_0000_4000_8000_0000_0000_0000;
 
@@ -144,7 +147,7 @@ async fn driver_id(pool: &PgPool) -> Res<Option<i32>> {
 
 /// Visitas actuales de un día como entradas editables (para no perder lo que ya tiene el trabajador).
 async fn current_day(pool: &PgPool, worker: &str, weekday: i16) -> Res<Vec<AgendaItemInput>> {
-    let rows: Vec<(Uuid, String, Option<i32>, Option<String>, bool)> = sqlx::query_as(
+    let rows: Vec<AgendaRow> = sqlx::query_as(
         "SELECT id, kind, store_id, text, active FROM worker_agenda_items
          WHERE worker_id = $1 AND weekday = $2 ORDER BY position, id",
     )
