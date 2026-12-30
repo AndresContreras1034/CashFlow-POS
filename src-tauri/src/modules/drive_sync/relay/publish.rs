@@ -36,7 +36,7 @@ pub const ENCRYPT_DOWN: bool = false;
 /// Cada publicación crea un mensaje `down` que cuenta contra los `MAX_DOWN_PER_DAY` (200) del relé
 /// aunque el siguiente lo reemplace (contrato 1.3-a). Un cambio que llega durante la espera no se
 /// pierde: queda pendiente y sale en la siguiente ventana (siempre el ÚLTIMO estado).
-pub const MIN_GAP_SECS: i64 = 5 * 60;
+pub const MIN_GAP_SECS: i64 = 3 * 60;
 /// Solo se publica a celulares «activos»: los que hablaron con el relé en los últimos N días.
 pub const ACTIVE_DAYS: i64 = 14;
 /// Presupuesto propio de mensajes `down` por celular en 24 h, por debajo del tope de 200 del relé
