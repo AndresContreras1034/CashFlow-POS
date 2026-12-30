@@ -69,6 +69,9 @@ pub struct ItemQty {
     /// Cantidad aceptada exacta en milésimas (línea fraccionaria); manda sobre `accepted_qty`.
     #[serde(default)]
     pub accepted_qty_milli: Option<i64>,
+    /// Mercancía dañada o vencida: se acepta, pero no vuelve al inventario vendible.
+    #[serde(default)]
+    pub discard: bool,
 }
 
 impl ItemQty {
@@ -347,7 +350,14 @@ pub async fn validate(pool: &PgPool, id: i64, dto: ValidateDto) -> Result<Seller
     let mut movements = Vec::new();
     for (index, (line, qty)) in lines.iter().zip(&accepted).enumerate() {
         let resolved = resolved_lines[index];
-        if *qty > 0 {
+        let discard = *qty > 0 && dto.items.iter().any(|r| r.item_id == line.0 && r.discard);
+        if discard {
+            sqlx::query("UPDATE seller_return_report_items SET discarded = TRUE WHERE id = $1")
+                .bind(line.0)
+                .execute(&mut *tx)
+                .await?;
+        }
+        if *qty > 0 && !discard {
             let Some((variant_id, units_per)) = resolved else {
                 return Err(AppError::validation(&format!(
                     "«{}» no existe en el inventario: pon su cantidad en 0 o créalo antes de validar",
