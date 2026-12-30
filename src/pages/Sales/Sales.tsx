@@ -37,6 +37,8 @@ import {
   type CartLine,
 } from '../../utils/cart';
 import { QuantityField } from '../../components/sales/QuantityField';
+import { IntQuantityInput } from '../../components/sales/IntQuantityInput';
+import { loadCartDraft, saveCartDraft } from '../../utils/cartDraft';
 import { formatQty } from '../../utils/quantity';
 import { PC_NO_FRACTIONS, qtyErrorMessage } from '../../utils/qtyMessages';
 import { stockText, usesDecimalField } from '../../utils/quantityField';
@@ -90,6 +92,8 @@ export default function Sales() {
     [stores, assignments],
   );
   const [selectedStoreId, setSelectedStoreId] = useState('');
+  // La tienda del pedido a medio armar: se vuelve a elegir cuando cargan las tiendas, una sola vez.
+  const draftStoreRef = useRef(phone ? loadCartDraft().storeId : undefined);
   // «Seguir en esta tienda» (feria/mostrador): tras vender no se vuelve al selector de tienda.
   const [stayInStore, setStayInStore] = useState(() => readStayInStore(colombiaDay(Date.now())));
   const storeDebts = useStoreDebts();
@@ -111,7 +115,8 @@ export default function Sales() {
   const [catalog, setCatalog] = useState<VariantWithProduct[]>([]);
   const [searchLoading, setSearchLoading] = useState(false);
   const [searchedQuery, setSearchedQuery] = useState('');
-  const [cart, setCart] = useState<CartLine[]>([]);
+  // Celular: el pedido a medio armar sobrevive al botón Atrás y a cambiar de pestaña.
+  const [cart, setCart] = useState<CartLine[]>(() => (phone ? loadCartDraft().cart : []));
   const cartQuantities = useMemo(
     () => new Map(cart.map(line => [line.variant_id, line.quantity])),
     [cart],
@@ -125,7 +130,7 @@ export default function Sales() {
   const [notice, setNotice] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [heldSales, setHeldSales] = useState<HeldSale[]>([]);
-  const [customer, setCustomer] = useState<CustomerRef | null>(null);
+  const [customer, setCustomer] = useState<CustomerRef | null>(() => (phone ? loadCartDraft().customer : null));
   const [heldReviewPending, setHeldReviewPending] = useState(false);
   const [heldReviewAcknowledged, setHeldReviewAcknowledged] = useState(false);
   const [heldReviewChanges, setHeldReviewChanges] = useState<string[]>([]);
@@ -164,6 +169,10 @@ export default function Sales() {
   const cashInputRef = useRef<HTMLInputElement>(null);
   const confirmButtonRef = useRef<HTMLButtonElement>(null);
   const clearTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => {
+    if (phone) saveCartDraft({ cart, customer, storeId: selectedStoreId || draftStoreRef.current });
+  }, [phone, cart, customer, selectedStoreId]);
+
   const attemptRef = useRef<{ fingerprint: string; key: string } | null>(null);
   const searchRequestRef = useRef(0);
   const submittingRef = useRef(false);
@@ -220,10 +229,13 @@ export default function Sales() {
   }, [catalog]); // solo al llegar productos nuevos
 
   useEffect(() => {
+    const saved = draftStoreRef.current;
+    const restore = assignedStores.some(store => store.id === saved) ? saved! : '';
+    if (restore) draftStoreRef.current = undefined;
     setSelectedStoreId(current =>
       assignedStores.some(store => store.id === current)
         ? current
-        : '',
+        : restore,
     );
   }, [assignedStores]);
 
@@ -1159,14 +1171,10 @@ export default function Sales() {
                     <div className="sales-quantity-controls">
                       <button type="button" className="btn" aria-label="Disminuir cantidad"
                         onClick={() => updateQuantity(line.variant_id, line.quantity - 1)}>−</button>
-                      <input
+                      <IntQuantityInput
                         className="form-input sales-qty-input"
-                        type="number"
-                        min={1}
                         value={line.quantity}
-                        onChange={(e) =>
-                          updateQuantity(line.variant_id, parseInt(e.target.value || '1', 10))
-                        }
+                        onValue={(quantity) => updateQuantity(line.variant_id, quantity)}
                       />
                       <button type="button" className="btn" aria-label="Aumentar cantidad"
                         onClick={() => updateQuantity(line.variant_id, line.quantity + 1)}>+</button>

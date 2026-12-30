@@ -16,6 +16,7 @@ export function actAsAndroid(): void {
 export function setupDom(): void {
   beforeEach(() => {
     globalThis.localStorage.clear();
+    globalThis.sessionStorage?.clear();
     document.documentElement.removeAttribute('style');
     document.documentElement.className = '';
     if (!window.matchMedia) {

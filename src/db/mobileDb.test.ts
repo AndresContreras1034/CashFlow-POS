@@ -355,6 +355,28 @@ describe('base de datos del celular', () => {
       expect(await fresh.restoreBackup(old, worker.id)).toMatchObject({ sales: 1 });
     });
 
+    it('el respaldo lleva devoluciones y entregas sin enviar', async () => {
+      await sql.execute(
+        "INSERT INTO return_reports (id, worker_id, created_at, report_date, store_name, reason, items) VALUES ('r1','w1','2026-12-30T10:00:00Z','2026-12-30','Tienda','damaged','[]')",
+      );
+      await sql.execute(
+        "INSERT INTO delivery_results (id, worker_id, sale_id, entry_day, status, at) VALUES ('d1','w1','s1','2026-12-30','delivered','2026-12-30T10:00:00Z')",
+      );
+      const backup = JSON.parse(JSON.stringify(await db.exportBackup()));
+      const target = memoryDb();
+      await (await openMobileDb(target)).restoreBackup(backup);
+      expect(await target.select('SELECT id FROM return_reports')).toEqual([{ id: 'r1' }]);
+      expect(await target.select('SELECT id FROM delivery_results')).toEqual([{ id: 'd1' }]);
+    });
+
+    it('restaura aunque al vincular ya hayan llegado las tiendas del PC', async () => {
+      await sell(1);
+      const backup = JSON.parse(JSON.stringify(await db.exportBackup()));
+      const fresh = await openMobileDb(memoryDb());
+      await fresh.applyInventory({ ...inventory(10), route_stores: [{ customer_id: 1, worker_id: 'w1', name: 'Tienda 1', address: 'Calle 1, Tena', latitude: 4.65, longitude: -74.39 }] }, 'w1');
+      await expect(fresh.restoreBackup(backup)).resolves.toMatchObject({ sales: 1 });
+    });
+
     it('no restaura sobre un celular con ventas', async () => {
       await sell(1);
       const backup = await db.exportBackup();

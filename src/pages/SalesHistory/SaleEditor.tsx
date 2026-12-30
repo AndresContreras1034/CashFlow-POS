@@ -13,6 +13,7 @@ import { useCapabilities } from '../../hooks/useCapabilities';
 import { NO_FIADO_NOTICE } from '../../utils/pcCapabilities';
 import { isFractionalItem } from '../../utils/fractionalWire';
 import { formatQty } from '../../utils/quantity';
+import { IntQuantityInput } from '../../components/sales/IntQuantityInput';
 import './SaleEditor.css';
 
 /**
@@ -161,8 +162,8 @@ export default function SaleEditor({ sale, onClose, onSaved }: Props) {
                   onClick={() => setQuantity(line.variant_id, line.quantity - 1)} disabled={saving || line.quantity <= 1 || line.qty_milli !== undefined}>−</button>
                 {line.qty_milli !== undefined
                   ? <input type="text" readOnly aria-label={`Cantidad de ${line.name} (fraccionaria, no se cambia aquí)`} value={formatQty(line.qty_milli)} />
-                  : <input type="number" min={1} inputMode="numeric" aria-label={`Cantidad de ${line.name}`} value={line.quantity}
-                    onChange={event => setQuantity(line.variant_id, Math.floor(Number(event.target.value)) || 1)} disabled={saving} />}
+                  : <IntQuantityInput aria-label={`Cantidad de ${line.name}`} value={line.quantity}
+                    onValue={quantity => setQuantity(line.variant_id, quantity)} disabled={saving} />}
                 <button type="button" className="btn" aria-label={`Más ${line.name}`}
                   onClick={() => setQuantity(line.variant_id, line.quantity + 1)} disabled={saving || line.qty_milli !== undefined}>+</button>
               </span>
