@@ -210,7 +210,10 @@ async fn known_state(pool: &PgPool, sha: &str, relative_path: &str) -> Result<Op
     let known: Option<(String,)> = sqlx::query_as(
         "SELECT state FROM drive_sync_files
          WHERE sha256 = $1 AND (state = 'processed'
-             OR (relative_path = $2 AND state IN ('ready', 'error'))) LIMIT 1",
+             OR (relative_path = $2 AND state IN ('ready', 'error')))
+         -- La fila de ESTA ruta manda sobre la de otra copia con la misma huella (Drive + relé): una copia
+         -- aún pendiente no se borra porque la otra ya figure procesada.
+         ORDER BY (relative_path = $2) DESC, relative_path LIMIT 1",
     )
     .bind(sha)
     .bind(relative_path)
@@ -794,6 +797,20 @@ mod tests {
         assert!(unique_name(&bad, "procesadas/v/2026-12", "J.json", "abcdef0123").is_err());
         let dead = RemoteScriptTransport::new("http://127.0.0.1:1/exec", KEY).unwrap();
         assert!(unique_name(&dead, "procesadas/v/2026-12", "J.json", "abcdef0123").is_err());
+    }
+
+    #[sqlx::test(migrations = "./migrations")]
+    async fn la_fila_pendiente_de_una_ruta_manda_sobre_la_copia_ya_procesada(pool: PgPool) {
+        for (path, state) in [("jornadas/a/relay.json", "processed"), ("jornadas/a/drive.json", "error")] {
+            sqlx::query("INSERT INTO drive_sync_files (relative_path, sha256, state) VALUES ($1, 'h', $2)")
+                .bind(path)
+                .bind(state)
+                .execute(&pool)
+                .await
+                .unwrap();
+        }
+        assert_eq!(known_state(&pool, "h", "jornadas/a/drive.json").await.unwrap().as_deref(), Some("error"));
+        assert_eq!(known_state(&pool, "h", "jornadas/a/otra.json").await.unwrap().as_deref(), Some("processed"));
     }
 
     #[sqlx::test(migrations = "./migrations")]

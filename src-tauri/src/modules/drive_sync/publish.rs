@@ -155,6 +155,15 @@ pub fn stamp_snapshot(value: &mut Value, seq: i64, at: chrono::DateTime<chrono::
     }
 }
 
+/// El inventario con sus marcas (`base_id`, `snapshot_seq`, `generated_at`): el mismo para lo que se
+/// publica y para el archivo que se descarga a mano.
+pub async fn stamped_inventory(pool: &PgPool) -> Result<Value, AppError> {
+    let snapshot = crate::modules::sales::workday_import::inventory_snapshot(pool).await?;
+    let mut value = serde_json::to_value(&snapshot).map_err(|e| AppError::Internal(e.to_string()))?;
+    stamp_snapshot(&mut value, next_snapshot_seq(pool).await?, chrono::Utc::now());
+    Ok(value)
+}
+
 fn pretty(value: &Value) -> Vec<u8> {
     serde_json::to_vec_pretty(value).unwrap_or_default()
 }
@@ -427,9 +436,7 @@ pub async fn publish_all(pool: &PgPool, reason: &str) -> Result<PublishReport, A
     }
     let result = async {
         drive_configured(pool).await?;
-        let snapshot = crate::modules::sales::workday_import::inventory_snapshot(pool).await?;
-        let mut value = serde_json::to_value(&snapshot).map_err(|e| AppError::Internal(e.to_string()))?;
-        stamp_snapshot(&mut value, next_snapshot_seq(pool).await?, chrono::Utc::now());
+        let value = stamped_inventory(pool).await?;
         let workers = load_workers(pool).await?;
         let now = Local::now().naive_local();
         let mut outputs = build_outputs(&value, &workers, &load_business(pool).await?, now);

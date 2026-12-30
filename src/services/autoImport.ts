@@ -2,11 +2,12 @@
 import type { WorkdayExport } from '../types/workforce';
 import type { ReceptionEntry } from '../utils/receptionSummary';
 import { previewImport } from '../utils/workday';
+import { OTHER_DATABASE_REASON } from '../utils/baseIdentity';
 import { unwrapSignedFiles } from '../utils/workdaySignature';
 import { expandBundles, workdayDate } from '../utils/workdaySync';
 import {
   ackDriveFiles, buildAcks, fetchDriveFiles, resultOfError, resultOfReport, scanDriveNow, toImportFiles,
-  type ExportResult,
+  unresolvedExports, type ExportResult,
 } from './driveSync.service';
 import { listFieldWorkers, loadWorkdayBoard } from './fieldTeam.service';
 import {
@@ -42,9 +43,13 @@ async function run(scan: boolean): Promise<AutoImportResult> {
   const { files, signedByExportId } = unwrapSignedFiles(expandBundles(toImportFiles(driveFiles)));
   const preview = previewImport(files, board.imported, inventory.products, {
     registeredWorkerIds: team.map(worker => worker.id),
+    baseId: inventory.base_id,
   });
+  // Un rechazo por ser de otra base de datos no puede pasar en silencio.
+  result.problems.push(...preview.items
+    .filter(item => item.reason === OTHER_DATABASE_REASON)
+    .map(item => `${item.workday?.worker.name ?? item.fileName}: ${OTHER_DATABASE_REASON}`));
   const outcomes = new Map<string, ExportResult>();
-  const blockedFiles: string[] = [];
   for (const workday of preview.accepted) {
     const payload: WorkdayExport | ReturnType<typeof signedByExportId.get> = signedByExportId.get(workday.export_id) ?? workday;
     try {
@@ -55,7 +60,6 @@ async function run(scan: boolean): Promise<AutoImportResult> {
       // Uno ya vinculado con la misma clave sigue importando solo.
       if (!inspection.accepted) {
         result.blocked.push({ exportId: workday.export_id, workerName: workday.worker.name, date: workdayDate(workday), inspection });
-        blockedFiles.push(...preview.items.filter(item => item.workday?.export_id === workday.export_id).map(item => item.fileName));
         continue;
       }
       const report = await importWorkdaySales(payload!);
@@ -73,9 +77,8 @@ async function run(scan: boolean): Promise<AutoImportResult> {
       result.problems.push(`${workday.worker.name}: ${String(cause)}`);
     }
   }
-  // Un archivo con algo sin aceptar se queda en Drive para la siguiente vuelta.
-  const decided = driveFiles.filter(file => !blockedFiles.some(name => name.startsWith(file.fileName)));
-  const acks = buildAcks(decided, preview.items, outcomes);
+  // Un archivo con algo sin aceptar (sin resultado) se queda para la siguiente vuelta: `buildAcks` no lo confirma.
+  const acks = buildAcks(driveFiles, preview.items, outcomes, await unresolvedExports(preview.items));
   if (acks.length > 0) await ackDriveFiles(acks);
   if (outcomes.size > 0) globalThis.dispatchEvent(new Event(WORKDAYS_IMPORTED));
   return result;

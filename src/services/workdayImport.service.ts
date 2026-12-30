@@ -132,11 +132,13 @@ export interface InventorySnapshot {
   schema_version: 1;
   /** El celular lo devuelve como `catalog_snapshot_id` en cada jornada. */
   snapshot_id?: string;
+  /** Identidad permanente de la base; el celular la devuelve como `base_id`. */
+  base_id?: string;
   generated_on: string;
   applied_shift_ids: string[];
   products: (CatalogEntry & { price: number })[];
   skipped_without_barcode: number;
-  /** Solo vienen en el archivo ya publicado (H-08); el inventario en vivo no los trae. */
+  /** Orden del inventario (H-08). */
   snapshot_seq?: number;
   generated_at?: string;
   /** Tiendas asignadas; el celular toma las de su vendedor. */

@@ -12,6 +12,9 @@ pub struct InventorySnapshot {
     #[serde(rename = "type")]
     pub kind: &'static str,
     pub schema_version: u8,
+    /// Identidad permanente de esta base (migración 102). El celular la devuelve como `base_id` en sus
+    /// jornadas; una jornada con otra identidad no se importa.
+    pub base_id: String,
     /// El celular lo devuelve como `catalog_snapshot_id` en cada jornada,
     /// para revisar los precios contra exactamente esta lista.
     pub snapshot_id: uuid::Uuid,
@@ -110,6 +113,9 @@ pub async fn inventory_snapshot(pool: &PgPool) -> Result<InventorySnapshot, sqlx
         sqlx::query_scalar("SELECT to_char(NOW() AT TIME ZONE 'America/Bogota', 'YYYY-MM-DD')")
             .fetch_one(&mut *tx)
             .await?;
+    let base_id: String = sqlx::query_scalar("SELECT base_id::TEXT FROM database_identity WHERE id = 1")
+        .fetch_one(&mut *tx)
+        .await?;
     let applied_shift_ids: Vec<String> = sqlx::query_scalar(
         "SELECT shift_id FROM workday_sales_imports
          WHERE jsonb_array_length(COALESCE(result->'rejected', '[]'::JSONB)) = 0
@@ -208,6 +214,7 @@ pub async fn inventory_snapshot(pool: &PgPool) -> Result<InventorySnapshot, sqlx
     Ok(InventorySnapshot {
         kind: "inventory_snapshot",
         schema_version: 1,
+        base_id,
         snapshot_id,
         generated_on,
         applied_shift_ids,

@@ -262,6 +262,26 @@ pub async fn dismiss_sale(
     })?)
     .execute(&mut *tx)
     .await?;
+    // Una jornada recibida antes de esta corrección pudo dejar el fiado de una venta que nunca entró:
+    // al descartarla no puede quedar esa deuda. Con abonos ya recibidos NO se toca (es dinero cobrado):
+    // queda para anularlo o revisarlo a mano.
+    let voided_fiados = sqlx::query(
+        "UPDATE fiados f
+            SET status = 'voided', voided_at = NOW(), voided_by = $4,
+                void_reason = left('Venta móvil descartada: ' || $3, 200)
+          WHERE f.device_id = $1 AND f.source_sale_id = $2 AND f.status = 'active'
+            AND NOT EXISTS (SELECT 1 FROM imported_workday_sales s
+                             WHERE s.device_id = $1 AND s.source_sale_id = $2)
+            AND NOT EXISTS (SELECT 1 FROM fiado_payments p
+                             WHERE p.fiado_id = f.id AND p.status = 'active')",
+    )
+    .bind(device_id)
+    .bind(source_sale_id)
+    .bind(reason)
+    .bind(&actor)
+    .execute(&mut *tx)
+    .await?
+    .rows_affected();
     audit_repository::insert_event(
         &mut tx,
         NewAuditEvent {
@@ -279,6 +299,7 @@ pub async fn dismiss_sale(
                 "device_id": device_id,
                 "export_id": export_id,
                 "reason": reason,
+                "voided_fiados": voided_fiados,
             })),
             error_message: None,
         },

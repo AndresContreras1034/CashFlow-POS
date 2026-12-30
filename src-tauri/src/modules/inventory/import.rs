@@ -394,6 +394,9 @@ struct Lookups {
     skus: HashSet<String>,
     /// Códigos de barras existentes (más los aceptados durante la validación).
     barcodes: HashSet<String>,
+    /// Códigos exactos (barras O SKU) ya ocupados: un código de barras no puede ser el SKU de otra
+    /// variante ni al revés (migración 102).
+    codes: HashSet<String>,
     /// nombre de categoría normalizado -> id
     categories: HashMap<String, i32>,
     /// nombre de producto normalizado -> id
@@ -445,6 +448,30 @@ async fn load_lookups(conn: &mut PgConnection, rows: &[&ParsedRow]) -> Result<Lo
         barcodes.extend(found);
     }
 
+    let code_list: Vec<String> = rows
+        .iter()
+        .flat_map(|row| [row.sku.as_deref(), row.barcode.as_deref()])
+        .flatten()
+        .map(|code| code.trim().to_string())
+        .collect::<HashSet<_>>()
+        .into_iter()
+        .collect();
+    let mut codes = HashSet::new();
+    if !code_list.is_empty() {
+        let found: Vec<String> = sqlx::query_scalar(
+            "SELECT btrim(barcode, E' \\t\\r\\n') FROM product_variants
+              WHERE barcode IS NOT NULL AND btrim(barcode, E' \\t\\r\\n') = ANY($1)
+             UNION
+             SELECT btrim(sku, E' \\t\\r\\n') FROM product_variants
+              WHERE sku IS NOT NULL AND btrim(sku, E' \\t\\r\\n') = ANY($1)",
+        )
+        .bind(&code_list)
+        .fetch_all(&mut *conn)
+        .await
+        .map_err(AppError::from)?;
+        codes.extend(found);
+    }
+
     let mut categories = HashMap::new();
     let category_rows: Vec<(i32, String)> =
         sqlx::query_as("SELECT id, LOWER(TRIM(name)) FROM categories ORDER BY id")
@@ -491,6 +518,7 @@ async fn load_lookups(conn: &mut PgConnection, rows: &[&ParsedRow]) -> Result<Lo
     Ok(Lookups {
         skus,
         barcodes,
+        codes,
         categories,
         products,
         variant_attrs,
@@ -608,7 +636,7 @@ async fn run_import(
 
         // -- SKU duplicado (en BD o en filas anteriores del archivo): se omite --
         if let Some(sku) = &row.sku {
-            if lookups.skus.contains(&sku.to_lowercase()) {
+            if lookups.skus.contains(&sku.to_lowercase()) || lookups.codes.contains(sku.trim()) {
                 skipped += 1;
                 result_rows.push(ImportRowResult {
                     row_number: row.row_number,
@@ -623,7 +651,7 @@ async fn run_import(
 
         // -- Código de barras duplicado: requiere corregir los datos --
         if let Some(barcode) = &row.barcode {
-            if lookups.barcodes.contains(barcode) {
+            if lookups.barcodes.contains(barcode) || lookups.codes.contains(barcode.trim()) {
                 errors += 1;
                 result_rows.push(ImportRowResult {
                     row_number: row.row_number,
@@ -689,9 +717,11 @@ async fn run_import(
             .insert((product_key.clone(), attributes_id));
         if let Some(sku) = &row.sku {
             lookups.skus.insert(sku.to_lowercase());
+            lookups.codes.insert(sku.trim().to_string());
         }
         if let Some(barcode) = &row.barcode {
             lookups.barcodes.insert(barcode.clone());
+            lookups.codes.insert(barcode.trim().to_string());
         }
 
         new_variants += 1;

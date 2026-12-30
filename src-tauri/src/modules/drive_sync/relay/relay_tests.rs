@@ -1679,3 +1679,36 @@ async fn con_la_capacidad_encendida_la_publicacion_prepara_la_invitacion_sin_cad
     auto::suspend_publishing_links(true);
     assert_eq!(expires, vec![253_402_300_799]);
 }
+
+#[sqlx::test(migrations = "./migrations")]
+async fn un_rechazo_definitivo_avisa_al_celular_antes_de_confirmar(pool: PgPool) {
+    let _gate = fresh().await;
+    seed_catalog(&pool).await;
+    let relay = setup(&pool, Mode::Relay).await;
+    let phone = relay.add_phone("Andrés", Some("w1"), None);
+    let body = serde_json::to_string(&workday("exp-w1-r", 1)).unwrap();
+    // El id del mensaje en el relé no tiene por qué ser el de la jornada: el aviso cita el de la jornada.
+    let message = relay.phone_sends(&phone, "workday", "envio-1", &body, false);
+    service::scan_once(None, &pool).await.unwrap();
+    let files = service::fetch_new(&pool).await.unwrap();
+
+    ack(&pool, &files[0], "rejected").await;
+    assert_eq!(relay.status_of(&message).as_deref(), Some("acked"));
+    let notices = live(&relay, &phone, "notice");
+    assert_eq!(notices.len(), 1, "{notices:?}");
+    let notice: Value = serde_json::from_str(&notices[0].body).unwrap();
+    assert_eq!(notice, json!({ "type": "workday_rejected", "export_id": "exp-w1-r", "reason": "motivo de prueba" }));
+    assert!(notices[0].export_id.starts_with(&format!("notice-{message}-")));
+    assert!(!notices[0].encrypted);
+}
+
+#[test]
+fn el_aviso_de_rechazo_saca_el_motivo_de_la_nota_y_lo_recorta() {
+    use super::transport::rejection_notice;
+    let note = "Archivo: a.json\nRechazado: 2026-12-30 10:00\nMotivo: Esta jornada es de otra base de datos\n";
+    let notice: Value = serde_json::from_str(&rejection_notice("exp-1", note.as_bytes())).unwrap();
+    assert_eq!(notice["reason"], "Esta jornada es de otra base de datos");
+    assert_eq!(notice["export_id"], "exp-1");
+    let long: Value = serde_json::from_str(&rejection_notice("e", format!("Motivo: {}", "x".repeat(900)).as_bytes())).unwrap();
+    assert_eq!(long["reason"].as_str().unwrap().len(), 300);
+}

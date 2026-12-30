@@ -355,6 +355,9 @@ async fn process_workday(
     if schema_version != 1 {
         return Err(WorkdayImportError::UnsupportedVersion(schema_version));
     }
+    // Antes de escribir nada: una jornada hecha con el inventario de OTRA base no entra (ni ventas, ni
+    // fiados, ni visitas, ni devoluciones).
+    check_base_identity(pool, &payload).await?;
     let envelope: WorkdayEnvelope = serde_json::from_value(payload.clone())
         .map_err(|error| format!("El JSON no cumple el esquema WorkdayExport v1: {error}"))?;
     validate_workday_envelope(&envelope)?;
@@ -406,7 +409,7 @@ async fn process_workday(
         .and_then(Value::as_array)
         .ok_or_else(|| "sales falta o no es una lista".to_string())?;
 
-    let canonical_payload = serde_json::to_vec(&payload)
+    let canonical_payload = serde_json::to_vec(&without_base_id(&payload))
         .map_err(|error| WorkdayImportError::InvalidFile(format!("JSON inválido: {error}")))?;
     let payload_sha256 =
         stored_sha256.unwrap_or_else(|| hex::encode(Sha256::digest(canonical_payload)));
@@ -529,19 +532,6 @@ async fn process_workday(
     )
     .await?;
 
-    // Fiados del celular: igual que los informes, uno inválido no frena la jornada.
-    let credit = crate::modules::fiados::import::import_from_payload(
-        &mut tx,
-        &crate::modules::fiados::import::Source {
-            device_id: &device_id,
-            export_id: &export_id,
-            worker_id: &worker_id,
-            worker_name: &worker_name,
-        },
-        &payload,
-    )
-    .await;
-
     let (tax_rate_bps, currency_decimals): (i32, i16) =
         sqlx::query_as("SELECT tax_rate_bps, currency_decimals FROM app_settings WHERE id = 1")
             .fetch_one(&mut *tx)
@@ -561,7 +551,7 @@ async fn process_workday(
         units_warnings: Vec::new(),
         negative_stock: Vec::new(),
         return_reports,
-        credit,
+        credit: Default::default(),
         sale_edits: Default::default(),
         delivery_results,
     };
@@ -726,6 +716,23 @@ async fn process_workday(
         }
     }
 
+    // Fiados del celular: DESPUÉS de las ventas, para no crear deuda de una venta que quedó fuera (al
+    // reintentarla la jornada se vuelve a leer y el fiado entra una sola vez; los abonos que lleguen antes
+    // esperan como «fiado no recibido»). Uno inválido no frena la jornada.
+    let withheld = sales_without_record(&mut tx, &device_id, &export_id, &report).await?;
+    report.credit = crate::modules::fiados::import::import_from_payload(
+        &mut tx,
+        &crate::modules::fiados::import::Source {
+            device_id: &device_id,
+            export_id: &export_id,
+            worker_id: &worker_id,
+            worker_name: &worker_name,
+        },
+        &payload,
+        &withheld,
+    )
+    .await;
+
     // Informes que esperaban su venta (de esta o de una jornada anterior): ya puede enlazarse.
     crate::modules::seller_reports::link::link_pending(&mut tx, Some(&device_id)).await?;
 
@@ -792,6 +799,81 @@ async fn process_workday(
     .await?;
     tx.commit().await?;
     Ok(report)
+}
+
+/// `base_id` (opcional, migración 102): ausente, `null` o vacío se acepta como siempre; presente y
+/// distinto al de esta base rechaza el archivo completo. En un archivo firmado va dentro de `payload`,
+/// así que la firma lo cubre.
+async fn check_base_identity(pool: &PgPool, payload: &Value) -> Result<(), WorkdayImportError> {
+    let claimed = match payload.get("base_id") {
+        None | Some(Value::Null) => return Ok(()),
+        Some(Value::String(text)) if text.trim().is_empty() => return Ok(()),
+        Some(value) => value.as_str().map(str::trim).unwrap_or_default(),
+    };
+    let own: String = sqlx::query_scalar("SELECT base_id::TEXT FROM database_identity WHERE id = 1")
+        .fetch_one(pool)
+        .await?;
+    if claimed.eq_ignore_ascii_case(&own) {
+        Ok(())
+    } else {
+        Err(WorkdayImportError::OtherDatabase)
+    }
+}
+
+/// La huella que identifica el contenido de una jornada no cuenta `base_id`: un celular que se actualiza
+/// y reenvía la misma jornada (ahora con `base_id`) no es «el mismo export_id con otro contenido».
+/// Conserva el orden de las claves.
+fn without_base_id(payload: &Value) -> Value {
+    match payload.as_object() {
+        Some(map) if map.contains_key("base_id") => Value::Object(
+            map.iter()
+                .filter(|(key, _)| key.as_str() != "base_id")
+                .map(|(key, value)| (key.clone(), value.clone()))
+                .collect(),
+        ),
+        _ => payload.clone(),
+    }
+}
+
+/// Ventas que NO quedaron en el PC: su fiado no se guarda (no hay deuda sin venta). Incluye las
+/// rechazadas o descartadas de esta jornada y de otras del mismo celular; nunca una que sí entró.
+async fn sales_without_record(
+    tx: &mut Transaction<'_, Postgres>,
+    device_id: &str,
+    export_id: &str,
+    report: &WorkdaySalesImportReport,
+) -> Result<HashSet<String>, sqlx::Error> {
+    let mut candidates: Vec<String> = sqlx::query_scalar(
+        "SELECT r.sale->>'source_sale_id'
+           FROM workday_sales_imports i
+          CROSS JOIN LATERAL jsonb_array_elements(COALESCE(i.result->'rejected', '[]'::JSONB)) AS r(sale)
+          WHERE i.device_id = $1 AND i.export_id <> $2 AND r.sale->>'source_sale_id' IS NOT NULL
+         UNION
+         SELECT source_sale_id FROM workday_sale_dismissals WHERE device_id = $1 AND export_id <> $2",
+    )
+    .bind(device_id)
+    .bind(export_id)
+    .fetch_all(&mut **tx)
+    .await?;
+    candidates.extend(report.rejected.iter().map(|item| item.source_sale_id.clone()));
+    candidates.extend(
+        report
+            .skipped
+            .iter()
+            .filter(|item| !item.reason.starts_with(ALREADY_RECEIVED))
+            .map(|item| item.source_sale_id.clone()),
+    );
+    let recorded: HashSet<String> = sqlx::query_scalar(
+        "SELECT source_sale_id FROM imported_workday_sales
+          WHERE device_id = $1 AND source_sale_id = ANY($2)",
+    )
+    .bind(device_id)
+    .bind(&candidates)
+    .fetch_all(&mut **tx)
+    .await?
+    .into_iter()
+    .collect();
+    Ok(candidates.into_iter().filter(|id| !recorded.contains(id)).collect())
 }
 
 /// Un vendedor nuevo queda registrado con el nombre que trae su celular. El
