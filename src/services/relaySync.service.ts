@@ -52,6 +52,9 @@ export const RELAY_TIMING = {
   officeKeyEvery: 24 * 3_600_000,
   /** Cada cuánto se pregunta por un envío que aún no está `acked`. */
   verifyEvery: 30_000,
+  /** Con el PC apagado las jornadas se acumulan: a las que llevan rato se les pregunta mucho menos. */
+  verifyOldEvery: 10 * 60_000,
+  oldAfter: 5 * 60_000,
   /** Tras un error definitivo (4xx) se vuelve a probar mucho más tarde. */
   definitiveRetry: 30 * 60_000,
 };
@@ -215,7 +218,8 @@ async function buildContent(exportId: string): Promise<string> {
 async function sendItem(client: RelayClient, item: QueueItem, result: FlushResult, force: boolean): Promise<void> {
   let current = item;
   if (current.relay) {
-    if (!force && runtime.now() - current.relay.checkedAt < RELAY_TIMING.verifyEvery) { result.skipped += 1; return; }
+    const every = runtime.now() - current.relay.sentAt < RELAY_TIMING.oldAfter ? RELAY_TIMING.verifyEvery : RELAY_TIMING.verifyOldEvery;
+    if (!force && runtime.now() - current.relay.checkedAt < every) { result.skipped += 1; return; }
     const remote = await client.outbox(item.exportId);
     if (remote?.status === 'acked') { settleRelay(item.exportId); return; }
     if (remote) {
