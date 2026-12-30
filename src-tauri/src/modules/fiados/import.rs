@@ -428,7 +428,7 @@ async fn apply_payment(
     }
     // El fiado se bloquea mientras se suma lo abonado.
     let fiado: Option<(i64, i64, String)> = sqlx::query_as(
-        "SELECT id, total, status FROM fiados
+        "SELECT id, total - returned, status FROM fiados
           WHERE device_id = $1 AND source_credit_id = $2 FOR UPDATE",
     )
     .bind(device_id)

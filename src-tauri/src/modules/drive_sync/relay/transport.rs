@@ -28,8 +28,8 @@ pub const FILE_PREFIX: &str = "relay_";
 const PAGE_LIMIT: u32 = 200;
 const MAX_PAGES: usize = 5;
 const DEVICES_EVERY: Duration = Duration::from_secs(600);
-/// Con invitaciones vigentes se pregunta por celulares nuevos cada minuto.
-const DEVICES_WATCHING: Duration = Duration::from_secs(60);
+/// Con invitaciones vigentes se pregunta por celulares nuevos cada dos minutos.
+const DEVICES_WATCHING: Duration = Duration::from_secs(120);
 /// Si un celular nuevo aparece entre dos refrescos, la lista se vuelve a pedir, pero no más seguido.
 const DEVICES_MIN_GAP: Duration = Duration::from_secs(10);
 

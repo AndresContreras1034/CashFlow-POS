@@ -203,6 +203,10 @@ pub async fn locate(custom_dir: Option<&str>, server_major: u32) -> Result<PgToo
     }
 
     let mut dirs: Vec<PathBuf> = Vec::new();
+    // El PostgreSQL que trae el instalador.
+    if let Some(dir) = crate::db::embedded::bin_dir() {
+        dirs.push(dir.to_path_buf());
+    }
     if let Some(dir) = std::env::var_os("PG_BIN_DIR") {
         dirs.push(PathBuf::from(dir));
     }

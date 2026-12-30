@@ -337,7 +337,7 @@ pub fn merge_env_file(existing: &str, database_url: &str) -> String {
     text
 }
 
-fn write_env_file(path: &Path, database_url: &str) -> Result<(), String> {
+pub(super) fn write_env_file(path: &Path, database_url: &str) -> Result<(), String> {
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent)
             .map_err(|error| format!("No se pudo crear la carpeta de configuración: {error}"))?;

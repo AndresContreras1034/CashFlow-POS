@@ -119,7 +119,7 @@ export interface ReturnSuggestion {
 export interface ValidateSellerReportInput {
   decision: 'accepted' | 'adjusted' | 'rejected';
   /** Solo con `adjusted`: unidades aceptadas por línea. */
-  items?: { item_id: number; accepted_qty: number }[];
+  items?: { item_id: number; accepted_qty: number; discard?: boolean }[];
   note?: string;
   performed_by?: string;
   /** «Aceptar sin venta»: exige nota; no levanta el tope por venta. */

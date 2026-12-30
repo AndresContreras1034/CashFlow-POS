@@ -152,7 +152,7 @@ pub async fn build(pool: &PgPool, days: i64) -> Result<PaymentsCalendar, AppErro
     // Fiados por cobrar: lo vencido en UNA fila; lo que vence en la ventana, una fila por día.
     let fiados: Vec<(NaiveDate, i64, i64)> = sqlx::query_as(
         "SELECT x.due_date, COUNT(*)::BIGINT, COALESCE(SUM(x.balance), 0)::BIGINT FROM (
-            SELECT f.due_date, f.total - COALESCE(p.paid, 0) AS balance
+            SELECT f.due_date, f.total - f.returned - COALESCE(p.paid, 0) AS balance
               FROM fiados f
               LEFT JOIN LATERAL (SELECT SUM(amount) AS paid FROM fiado_payments
                                   WHERE fiado_id = f.id AND status = 'active') p ON TRUE

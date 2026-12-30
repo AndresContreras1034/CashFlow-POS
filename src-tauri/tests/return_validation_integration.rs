@@ -116,7 +116,7 @@ async fn adjusting_and_rejecting(pool: PgPool) {
     let items = service::get(&pool, r1).await.unwrap().items.0;
 
     // Ajustar exige nota, un cambio real y cantidades dentro de lo declarado.
-    let qty = |c: i32, g: i32| vec![ItemQty { item_id: items[0].id.unwrap(), accepted_qty: c, accepted_qty_milli: None }, ItemQty { item_id: items[1].id.unwrap(), accepted_qty: g, accepted_qty_milli: None }];
+    let qty = |c: i32, g: i32| vec![ItemQty { item_id: items[0].id.unwrap(), accepted_qty: c, accepted_qty_milli: None, discard: false }, ItemQty { item_id: items[1].id.unwrap(), accepted_qty: g, accepted_qty_milli: None, discard: false }];
     assert!(validation::validate(&pool, r1, dto("adjusted", qty(2, 2), None)).await.is_err());
     assert!(validation::validate(&pool, r1, dto("adjusted", qty(4, 2), Some("igual"))).await.is_err());
     assert!(validation::validate(&pool, r1, dto("adjusted", qty(5, 2), Some("de más"))).await.is_err());
@@ -154,7 +154,7 @@ async fn an_unknown_product_blocks_acceptance_but_not_a_zero_quantity(pool: PgPo
     assert_eq!(stock(&pool, known).await, 0);
     let items = service::get(&pool, id).await.unwrap().items.0;
     let ghost = items.iter().find(|i| i.name == "Producto fantasma").unwrap().id.unwrap();
-    let ok = validation::validate(&pool, id, dto("adjusted", vec![ItemQty { item_id: ghost, accepted_qty: 0, accepted_qty_milli: None }], Some("No es nuestro"))).await.unwrap();
+    let ok = validation::validate(&pool, id, dto("adjusted", vec![ItemQty { item_id: ghost, accepted_qty: 0, accepted_qty_milli: None, discard: false }], Some("No es nuestro"))).await.unwrap();
     assert_eq!(ok.validation_status, "adjusted");
     assert_eq!(stock(&pool, known).await, 1);
 }

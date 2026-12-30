@@ -412,6 +412,7 @@ function FiadoModal({ id, today, decimals, onClose, onChanged }: DetailProps) {
           <div className="fiados-detail-head">
             <div>Total<strong className="tabular">{formatMoney(detail.total)}</strong></div>
             <div>Abonado<strong className="tabular">{formatMoney(detail.paid)}</strong></div>
+            {!!detail.returned && <div>Devuelto<strong className="tabular">{formatMoney(detail.returned)}</strong></div>}
             <div>Saldo<strong className="tabular">{formatMoney(detail.balance)}</strong></div>
             <div>Estado<Badge row={detail} /></div>
           </div>

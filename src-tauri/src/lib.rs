@@ -129,6 +129,16 @@ fn load_runtime_environment_from(config_file: &std::path::Path) -> Result<(), St
     ))
 }
 
+struct StopDatabaseOnCleanup;
+
+impl tauri::Resource for StopDatabaseOnCleanup {}
+
+impl Drop for StopDatabaseOnCleanup {
+    fn drop(&mut self) {
+        db::embedded::stop();
+    }
+}
+
 /// Fija el tipo del manejador generado para poder envolverlo con el control
 /// de sesión.
 fn typed_handler<F>(handler: F) -> F
@@ -160,6 +170,7 @@ pub fn run_scheduled_backup() -> i32 {
         tracing::error!("{error}");
         return 2;
     }
+    let _database = db::embedded::headless();
     let Some(documents) = dirs::document_dir() else {
         tracing::error!("No se pudo ubicar la carpeta Documentos");
         return 2;
@@ -246,6 +257,7 @@ pub fn run_recover_access(args: &[String]) -> i32 {
         eprintln!("{error}");
         return 2;
     }
+    let _database = db::embedded::headless();
     let runtime = match tokio::runtime::Runtime::new() {
         Ok(runtime) => runtime,
         Err(error) => {
@@ -402,12 +414,35 @@ pub fn run() {
 
             // Sin conexión utilizable la app no se cierra: abre el asistente
             // de conexión (db::setup) en lugar de pedir editar el .env.
-            let connection = match load_runtime_environment(&handle) {
+            db::embedded::init(handle.path().resource_dir().ok());
+            // El actualizador y el reinicio liberan los recursos antes de seguir: se apaga la base.
+            app.resources_table().add(StopDatabaseOnCleanup);
+            let loaded = load_runtime_environment(&handle);
+            // PC nuevo: la base que trae el instalador se crea sola.
+            let loaded = match (loaded, handle.path().app_config_dir()) {
+                (Err(error), Ok(dir)) => {
+                    match tauri::async_runtime::block_on(db::embedded::provision(dir.join(".env"))) {
+                        Ok(true) => Ok(()),
+                        Ok(false) => Err(error),
+                        Err(failure) => {
+                            tracing::error!("{failure}");
+                            Err(failure)
+                        }
+                    }
+                }
+                (loaded, _) => loaded,
+            };
+            let connection = match loaded {
                 Err(error) => {
                     tracing::warn!("{error}");
                     Err(db::setup::ConnectionProblem::not_configured())
                 }
-                Ok(()) => tauri::async_runtime::block_on(db::setup::probe_configured()),
+                Ok(()) => {
+                    if let Err(error) = db::embedded::start_if_configured() {
+                        tracing::error!("{error}");
+                    }
+                    tauri::async_runtime::block_on(db::setup::probe_configured())
+                }
             };
             if let Err(problem) = connection {
                 db::setup::enter_setup_mode(problem);
@@ -440,6 +475,10 @@ pub fn run() {
                     return Err(error.into());
                 }
             };
+            // Primera vez: usuario «admin», clave «admin» (pedido del dueño).
+            if let Err(error) = tauri::async_runtime::block_on(modules::auth::handlers::ensure_default_admin(&pool)) {
+                tracing::error!(error = %error, "No se pudo crear el usuario inicial");
+            }
             let health_pool = pool.clone();
             let scheduler_pool = pool.clone();
             if !handle.manage(pool) {
@@ -909,6 +948,11 @@ pub fn run() {
         // =====================================================
         // Ejecutar aplicación
         // =====================================================
-        .run(tauri::generate_context!())
-        .expect("Error al iniciar la aplicación Tauri");
+        .build(tauri::generate_context!())
+        .expect("Error al iniciar la aplicación Tauri")
+        .run(|_, event| {
+            if let tauri::RunEvent::Exit = event {
+                db::embedded::stop();
+            }
+        });
 }

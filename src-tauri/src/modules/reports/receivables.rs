@@ -133,7 +133,7 @@ pub async fn aging(
     let today: NaiveDate = sqlx::query_scalar("SELECT debt_today()").fetch_one(pool).await?;
     let rows: Vec<GroupRow> = sqlx::query_as(
         "WITH f AS (
-             SELECT f.id, f.customer_id, f.store_name, f.worker_id, f.worker_name, f.credit_date, f.due_date, f.total,
+             SELECT f.id, f.customer_id, f.store_name, f.worker_id, f.worker_name, f.credit_date, f.due_date, f.total - f.returned AS total,
                     COALESCE(f.customer_id::TEXT, 'k:' || COALESCE(f.store_key, f.store_name)) AS gkey,
                     COALESCE(p.paid, 0)::BIGINT AS paid,
                     ($1::DATE - f.credit_date) AS age
@@ -215,7 +215,7 @@ pub async fn aging(
     // Conteos por cubeta (fiados con saldo, no tiendas).
     let counted: Vec<(i64, i64)> = sqlx::query_as(
         "WITH f AS (
-             SELECT f.total - COALESCE(p.paid, 0) AS balance, ($1::DATE - f.credit_date) AS age
+             SELECT f.total - f.returned - COALESCE(p.paid, 0) AS balance, ($1::DATE - f.credit_date) AS age
                FROM fiados f
                LEFT JOIN LATERAL (SELECT SUM(amount) AS paid FROM fiado_payments WHERE fiado_id = f.id AND status = 'active') p ON TRUE
               WHERE f.status = 'active' AND ($2::TEXT IS NULL OR f.worker_id = $2)
@@ -235,7 +235,7 @@ pub async fn aging(
     let overdue_count: i64 = sqlx::query_scalar(
         "SELECT COUNT(*)::BIGINT FROM fiados f
           WHERE f.status = 'active' AND f.due_date < $1 AND ($2::TEXT IS NULL OR f.worker_id = $2)
-            AND f.total - COALESCE((SELECT SUM(amount) FROM fiado_payments WHERE fiado_id = f.id AND status = 'active'), 0) > 0",
+            AND f.total - f.returned - COALESCE((SELECT SUM(amount) FROM fiado_payments WHERE fiado_id = f.id AND status = 'active'), 0) > 0",
     )
     .bind(today)
     .bind(worker_id)

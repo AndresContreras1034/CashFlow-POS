@@ -74,6 +74,7 @@ export default function Returns() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [reload, setReload] = useState(0);
+  const [refundNote, setRefundNote] = useState<string | null>(null);
   const [routes, setRoutes] = useState<OptionsResult>(EMPTY_OPTIONS);
   const [deliverers, setDeliverers] = useState<OptionsResult>(EMPTY_OPTIONS);
   const [creating, setCreating] = useState(false);
@@ -223,6 +224,13 @@ export default function Returns() {
 
   return (
     <div className="returns-page">
+      {refundNote && (
+        <div className="returns-suggestion" role="alert">
+          <strong>{refundNote}</strong>
+          <button type="button" className="btn" onClick={() => setRefundNote(null)}>Entendido</button>
+        </div>
+      )}
+
       <header className="returns-header">
         <h1>Devoluciones</h1>
         <div className="returns-header-actions">
@@ -372,7 +380,15 @@ export default function Returns() {
       {creating && (
         <NewReturnModal
           onClose={() => setCreating(false)}
-          onCreated={() => { setCreating(false); refresh(); }}
+          onCreated={created => {
+            setCreating(false);
+            const off = created?.credit_applied ?? 0;
+            // Venta fiada: entregar todo en efectivo además de bajar la deuda sería pagar dos veces.
+            setRefundNote(created && off > 0
+              ? `Venta fiada: se descontaron ${formatMoney(off)} de la deuda. Dinero a devolver al cliente: ${formatMoney(created.total_value - off)}.`
+              : null);
+            refresh();
+          }}
         />
       )}
       {openId !== null && (

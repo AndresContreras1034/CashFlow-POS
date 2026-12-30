@@ -8,6 +8,9 @@
 //!
 //! Todo pasa por los servicios del propio PC (auditoría, resumen diario, stock) y no toca nada que no
 //! sea «Demo · ». Cada paso es atómico y repetible; un fallo a medias se arregla repitiendo el comando.
+// Script de datos de demostración: las tuplas largas de sus consultas son locales.
+#![allow(clippy::type_complexity)]
+
 use std::path::PathBuf;
 
 use chrono::{Datelike, Duration, Local, NaiveDate};

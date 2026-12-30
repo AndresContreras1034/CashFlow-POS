@@ -105,7 +105,7 @@ const RETURN_SELECT: &str = r#"
     SELECT r.id, r.sale_id, s.customer_id, c.name AS customer_name, r.route_id,
            r.deliverer_id, r.deliverer_name, r.return_date, r.reason_code, r.reason_note,
            r.status, r.total_value, r.total_tax, r.total_units, r.created_by, r.created_at,
-           r.voided_at, r.void_reason, r.voided_by
+           r.voided_at, r.void_reason, r.voided_by, r.credit_applied
     FROM sale_returns r
     JOIN sales s ON s.id = r.sale_id
     LEFT JOIN customers c ON c.id = s.customer_id
@@ -306,6 +306,100 @@ pub async fn create_return_from_report(
     create_return_with(pool, dto, Some(report_id)).await
 }
 
+/// Lo que un informe del vendedor ya devolvió al inventario no puede devolverse otra vez a mano.
+async fn check_not_already_in_reports(conn: &mut PgConnection, plan: &Plan) -> Result<(), ReturnError> {
+    let mut asked: HashMap<i32, i64> = HashMap::new();
+    for line in &plan.lines {
+        *asked.entry(line.variant_id).or_insert(0) += line.quantity_milli;
+    }
+    for (variant, quantity) in asked {
+        let sold: i64 = sqlx::query_scalar(
+            "SELECT COALESCE(SUM(quantity_milli), 0)::bigint FROM sale_items WHERE sale_id = $1 AND variant_id = $2",
+        )
+        .bind(plan.sale_id)
+        .bind(variant)
+        .fetch_one(&mut *conn)
+        .await?;
+        let used = crate::modules::seller_reports::validation::already_returned(&mut *conn, plan.sale_id, variant, 0)
+            .await
+            .map_err(|error| ReturnError::SaleNotReturnable(error.to_string()))?;
+        if used + quantity > sold {
+            return Err(ReturnError::SaleNotReturnable(
+                "Parte de esta mercancía ya volvió con un informe del vendedor. Usa «Registrar devolución de dinero» en ese informe".to_string(),
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// La mercancía devuelta se descuenta de lo que el cliente aún debe de esa venta (nunca más que el
+/// saldo: lo ya pagado se devuelve como dinero).
+async fn apply_to_credit(conn: &mut PgConnection, return_id: i64, sale_id: i32, value: i64) -> Result<(), ReturnError> {
+    let fiados: Vec<(i64, i64)> = sqlx::query_as(
+        "SELECT f.id,
+                (f.total - f.returned - COALESCE((SELECT SUM(amount) FROM fiado_payments p
+                                                   WHERE p.fiado_id = f.id AND p.status = 'active'), 0))::bigint
+           FROM fiados f
+           JOIN imported_workday_sales iw
+             ON iw.device_id = f.device_id AND iw.source_sale_id = f.source_sale_id
+          WHERE iw.sale_id = $1 AND f.status = 'active'
+          ORDER BY f.id
+            FOR UPDATE OF f",
+    )
+    .bind(sale_id)
+    .fetch_all(&mut *conn)
+    .await?;
+    let mut left = value;
+    for (fiado_id, balance) in fiados {
+        let take = balance.min(left).max(0);
+        if take == 0 {
+            continue;
+        }
+        sqlx::query("UPDATE fiados SET returned = returned + $2 WHERE id = $1")
+            .bind(fiado_id)
+            .bind(take)
+            .execute(&mut *conn)
+            .await?;
+        left -= take;
+    }
+    sqlx::query("UPDATE sale_returns SET credit_applied = $2 WHERE id = $1")
+        .bind(return_id)
+        .bind(value - left)
+        .execute(&mut *conn)
+        .await?;
+    Ok(())
+}
+
+/// Al anular una devolución la deuda descontada vuelve.
+async fn restore_credit(conn: &mut PgConnection, return_id: i64, sale_id: i32) -> Result<(), ReturnError> {
+    let mut left: i64 = sqlx::query_scalar("SELECT credit_applied FROM sale_returns WHERE id = $1")
+        .bind(return_id)
+        .fetch_one(&mut *conn)
+        .await?;
+    let fiados: Vec<(i64, i64)> = sqlx::query_as(
+        "SELECT f.id, f.returned
+           FROM fiados f
+           JOIN imported_workday_sales iw
+             ON iw.device_id = f.device_id AND iw.source_sale_id = f.source_sale_id
+          WHERE iw.sale_id = $1 AND f.returned > 0
+          ORDER BY f.id
+            FOR UPDATE OF f",
+    )
+    .bind(sale_id)
+    .fetch_all(&mut *conn)
+    .await?;
+    for (fiado_id, returned) in fiados {
+        let take = returned.min(left);
+        sqlx::query("UPDATE fiados SET returned = returned - $2 WHERE id = $1")
+            .bind(fiado_id)
+            .bind(take)
+            .execute(&mut *conn)
+            .await?;
+        left -= take;
+    }
+    Ok(())
+}
+
 /// Datos del informe validado que origina una devolución de dinero.
 struct ReportOrigin {
     id: i64,
@@ -346,6 +440,9 @@ async fn create_return_with(
         None => None,
     };
     let stock_from_report = origin.as_ref().is_some_and(|o| o.stock_applied);
+    if origin.is_none() {
+        check_not_already_in_reports(&mut tx, &plan).await?;
+    }
 
     if let Some(route_id) = dto.route_id {
         let exists: Option<i32> = sqlx::query_scalar("SELECT id FROM delivery_routes WHERE id = $1")
@@ -445,6 +542,8 @@ async fn create_return_with(
         }
     }
 
+    apply_to_credit(&mut tx, return_id, plan.sale_id, plan.total_value).await?;
+
     if let Some(origin) = &origin {
         sqlx::query(
             "UPDATE sale_returns SET source_report_id = $2, stock_from_report = $3 WHERE id = $1",
@@ -515,8 +614,11 @@ async fn check_report_origin(
     // (validation_status, stock_applied, sale_return_id, sale_id, sale_link)
     type OriginRow = (String, bool, Option<i64>, Option<i32>, String);
     let head: Option<OriginRow> = sqlx::query_as(
-        "SELECT validation_status, stock_applied, sale_return_id, sale_id, sale_link
-           FROM seller_return_reports WHERE id = $1 FOR UPDATE",
+        "SELECT validation_status,
+                stock_applied OR EXISTS (SELECT 1 FROM seller_return_report_items i
+                                          WHERE i.report_pk = r.id AND i.discarded),
+                sale_return_id, sale_id, sale_link
+           FROM seller_return_reports r WHERE id = $1 FOR UPDATE",
     )
     .bind(report_id)
     .fetch_optional(&mut *conn)
@@ -649,6 +751,7 @@ pub async fn void_return(
     if updated.rows_affected() != 1 {
         return Err(ReturnError::AlreadyVoided);
     }
+    restore_credit(&mut tx, id, sale_id).await?;
     // Si ya se le había descontado al vendedor en una liquidación cerrada, se le repone en la próxima.
     let payroll_restored = edit_adjustments::register_voided_return(&mut tx, id).await?;
     // El informe vuelve a poder tener su devolución de dinero.

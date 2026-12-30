@@ -24,7 +24,7 @@ export interface WorkdayImportReport {
   /** Productos de este archivo que quedaron con existencias negativas. */
   negative_stock: { barcode: string; name: string; stock: number }[];
   /** Fiados y abonos de la jornada. `warnings`: avisos que no rechazan nada (p. ej. «vencimiento inválido ignorado»). */
-  credit?: { warnings?: [string, string, string][] };
+  credit?: { warnings?: [string, string, string][]; rejected?: [string, string, string][] };
   /** Ediciones de ventas que traía la jornada. Ausente si no trajo ninguna. */
   sale_edits?: {
     received: number; applied: number; en_revision: number; rejected: number; orphan: number;

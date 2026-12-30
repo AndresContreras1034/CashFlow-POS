@@ -407,6 +407,9 @@ function ReportDetailModal({ report, onClose, onCreateReturn, onResolved }: Deta
   const [qty, setQty] = useState<Record<number, string>>(() =>
     Object.fromEntries(report.items.map(item => [item.id ?? 0, String(item.quantity)])));
 
+  // Dañado o vencido: se acepta pero no vuelve al inventario.
+  const [discard, setDiscard] = useState<Record<number, boolean>>({});
+
   const entered = report.items.map(item => {
     const value = Number(qty[item.id ?? 0]);
     return { item, value, valid: Number.isInteger(value) && value >= 0 && value <= item.quantity };
@@ -414,6 +417,8 @@ function ReportDetailModal({ report, onClose, onCreateReturn, onResolved }: Deta
   const allValid = entered.every(line => line.valid);
   const changed = entered.some(line => line.value !== line.item.quantity);
   const total = entered.reduce((sum, line) => sum + (line.valid ? line.value : 0), 0);
+  const restock = entered.reduce((sum, line) => sum + (line.valid && !discard[line.item.id ?? 0] ? line.value : 0), 0);
+  const discarding = entered.some(line => discard[line.item.id ?? 0] && line.value > 0);
   const blockedByUnknown = entered.some(line => line.valid && line.value > 0 && line.item.variant_id == null);
   const decision: 'accepted' | 'adjusted' = changed ? 'adjusted' : 'accepted';
   // Declaró una venta que no está vinculada: hay que vincularla o confirmar «Aceptar sin venta».
@@ -441,15 +446,18 @@ function ReportDetailModal({ report, onClose, onCreateReturn, onResolved }: Deta
 
   const accept = () => run('accept', () => validateSellerReturnReport(report.id, {
     decision,
-    items: decision === 'adjusted'
-      ? entered.map(line => ({ item_id: line.item.id ?? 0, accepted_qty: line.value }))
+    items: decision === 'adjusted' || discarding
+      ? entered.map(line => ({
+        item_id: line.item.id ?? 0, accepted_qty: line.value,
+        ...(discard[line.item.id ?? 0] ? { discard: true } : {}),
+      }))
       : undefined,
     note: note.trim() || undefined,
     accept_without_sale: confirmNeeded && withoutSale ? true : undefined,
     ...actorField('performed_by'),
   }), decision === 'adjusted'
-    ? `Devolución ajustada: ${total} unidades volvieron al inventario.`
-    : `Devolución aceptada: ${total} unidades volvieron al inventario.`);
+    ? `Devolución ajustada: ${restock} unidades volvieron al inventario.`
+    : `Devolución aceptada: ${restock} unidades volvieron al inventario.`);
 
   const reject = () => run('reject', () => validateSellerReturnReport(report.id, {
     decision: 'rejected', note: note.trim(), ...actorField('performed_by'),
@@ -527,6 +535,14 @@ function ReportDetailModal({ report, onClose, onCreateReturn, onResolved }: Deta
                       aria-invalid={!valid} value={qty[item.id ?? 0]}
                       onChange={e => setQty({ ...qty, [item.id ?? 0]: e.target.value })} />
                   ) : (item.accepted_qty ?? '—')}
+                  {pending && (
+                    <label className="returns-muted" style={{ display: 'block' }}>
+                      <input type="checkbox" checked={discard[item.id ?? 0] ?? false}
+                        aria-label={`Dañado o vencido: ${item.name}`}
+                        onChange={e => setDiscard({ ...discard, [item.id ?? 0]: e.target.checked })} />
+                      {' '}Dañado
+                    </label>
+                  )}
                 </td>
               </tr>
             ))}
@@ -579,7 +595,7 @@ function ReportDetailModal({ report, onClose, onCreateReturn, onResolved }: Deta
                 disabled={saving || !allValid || total === 0 || blockedByUnknown || (changed && !note.trim()) || unconfirmed}
                 aria-busy={doing === 'accept'} onClick={() => void accept()}>
                 <Working active={doing === 'accept'} label={changed ? 'Ajustando…' : 'Aceptando…'}>
-                  {changed ? `Ajustar y reponer ${total} unidades` : `Aceptar y reponer ${total} unidades`}
+                  {changed ? `Ajustar y reponer ${restock} unidades` : `Aceptar y reponer ${restock} unidades`}
                 </Working>
               </button>
               <button type="button" className="btn" disabled={saving || !note.trim()} aria-busy={doing === 'reject'}

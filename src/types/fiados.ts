@@ -13,6 +13,8 @@ export interface FiadoRow {
   due_date: string | null;
   total: number;
   paid: number;
+  /** Devoluciones que ya bajaron la deuda (centésimas). */
+  returned?: number;
   balance: number;
   last_payment_at: string | null;
   payments_count: number;

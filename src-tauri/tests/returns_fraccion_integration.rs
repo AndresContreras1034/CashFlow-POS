@@ -304,7 +304,7 @@ async fn ajustar_un_informe_a_una_fraccion_y_el_tope_por_venta(pool: PgPool) {
         .unwrap();
     let adjusted = ValidateDto {
         decision: "adjusted".into(),
-        items: vec![ItemQty { item_id, accepted_qty: 0, accepted_qty_milli: Some(300) }],
+        items: vec![ItemQty { item_id, accepted_qty: 0, accepted_qty_milli: Some(300), discard: false }],
         note: Some("Solo 0,3".into()),
         performed_by: Some("andres".into()),
         ..Default::default()
