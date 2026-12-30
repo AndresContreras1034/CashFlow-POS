@@ -82,6 +82,9 @@ export function createCreditsApi(deps: {
       if (!(await getCapabilities()).capabilities.fiados) throw new Error(NO_FIADO_NOTICE);
       const row = (await listCredits(now)).find(credit => credit.creditId === input.creditId);
       if (!row) throw new Error('No se encontró ese fiado.');
+      if ((await db.select<unknown[]>("SELECT 1 FROM set_aside WHERE kind = 'sale' AND ref = $1", [row.saleId])).length > 0) {
+        throw new Error('Este fiado es de la base anterior del PC: anota el abono en el PC.');
+      }
       const error = creditPaymentError(input, row, bogotaDate(now));
       if (error) throw new Error(error);
       const record: CreditPaymentRecord = {
@@ -90,7 +93,7 @@ export function createCreditsApi(deps: {
         saleId: row.saleId,
         workerId,
         amount: input.amount,
-        method: 'cash',
+        method: input.method ?? 'cash',
         paidAt: paidAtFor(input.date, now),
         ...(input.note?.trim() ? { note: input.note.trim() } : {}),
         createdAt: now.toISOString(),
@@ -98,8 +101,8 @@ export function createCreditsApi(deps: {
       };
       await db.execute(
         `INSERT INTO credit_payments (id, credit_id, sale_id, worker_id, amount, method, paid_at, note, created_at)
-         VALUES ($1, $2, $3, $4, $5, 'cash', $6, $7, $8)`,
-        [record.id, record.creditId, record.saleId, record.workerId, record.amount, record.paidAt, record.note ?? null, record.createdAt],
+         VALUES ($1, $2, $3, $4, $5, $9, $6, $7, $8)`,
+        [record.id, record.creditId, record.saleId, record.workerId, record.amount, record.paidAt, record.note ?? null, record.createdAt, record.method],
       );
       const [saved] = await db.select<PaymentRow[]>('SELECT * FROM credit_payments WHERE id = $1', [record.id]);
       return toPayment(saved);
@@ -112,7 +115,9 @@ export function createCreditsApi(deps: {
   async function exportablePayments(exportingSales: readonly SaleDetail[]): Promise<CreditPaymentRecord[]> {
     if (!(await getCapabilities()).capabilities.fiados) return [];
     const pending = (await db.select<PaymentRow[]>(
-      'SELECT * FROM credit_payments WHERE sent_export_id IS NULL ORDER BY local_id',
+      `SELECT * FROM credit_payments WHERE sent_export_id IS NULL
+         AND id NOT IN (SELECT ref FROM set_aside WHERE kind = 'payment')
+         AND sale_id NOT IN (SELECT ref FROM set_aside WHERE kind = 'sale') ORDER BY local_id`,
     )).map(toPayment);
     if (pending.length === 0) return [];
     const salesById = new Map<number, SaleDetail>();

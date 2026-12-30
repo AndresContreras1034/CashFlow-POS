@@ -307,7 +307,7 @@ describe('aplicar inventario en lote', () => {
       { barcode: 'E', name: 'Caja de A', stock: 2, price: 500, base_barcode: 'A', units: 6 },
     ]));
     expect(first).toEqual({
-      generatedOn: '2026-12-22', updated: 2, received: 5, withoutPrice: ['Sin precio nuevo', 'Precio negativo', 'Precio decimal'],
+      generatedOn: '2026-12-22', updated: 2, received: 5, duplicated: [], withoutPrice: ['Sin precio nuevo', 'Precio negativo', 'Precio decimal'],
     });
     expect(await sql.select('SELECT barcode, name, price FROM products ORDER BY barcode'))
       .toEqual([{ barcode: 'A', name: 'Uno', price: 100 }, { barcode: 'E', name: 'Caja de A', price: 500 }]);
@@ -370,7 +370,7 @@ describe('migración 7', () => {
 
     const db = await openMobileDb(sql, () => []);
     expect((await sql.select<{ user_version: number }[]>('PRAGMA user_version'))[0].user_version).toBe(MIGRATIONS.length);
-    expect(MIGRATIONS.length).toBe(14);
+    expect(MIGRATIONS.length).toBe(15);
     expect(await flat(sql)).toEqual([
       { barcode: 'A', stock: 10, base_barcode: null, units: null },
       { barcode: 'B', stock: 3, base_barcode: 'A', units: 6 },

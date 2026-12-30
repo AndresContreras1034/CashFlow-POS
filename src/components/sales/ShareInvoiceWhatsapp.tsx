@@ -11,6 +11,8 @@ import { formatMoney } from '../../utils/format';
 import { saveFile } from '../../utils/saveFile';
 import { createSalesHistoryInvoice, storeAsCustomer } from '../../utils/salesHistoryInvoice';
 import { openExternal } from '../../utils/openExternal';
+import { listCredits } from '../../services/mobileApp.service';
+import { debtByStore } from '../../utils/storeDebt';
 import {
   buildInvoiceMessage, buildInvoiceText, buildWhatsappUrl, parsePhoneInput, shareInvoiceViaWhatsapp, whatsappResultMessage,
 } from '../../utils/whatsappShare';
@@ -18,6 +20,16 @@ import { getWorkerProfile } from '../../utils/workerProfile';
 import { createWorkdayInvoicesPdf } from '../../utils/workdayInvoicePdf';
 
 const MAX_PDF_BYTES = 20 * 1024 * 1024;
+
+/** Deuda total de la tienda; si no se puede leer, la factura sale sin ese dato. */
+async function storeDebtTotal(storeId: string | null | undefined): Promise<number | undefined> {
+  if (!storeId) return undefined;
+  try {
+    return debtByStore(await listCredits()).get(storeId)?.balance || undefined;
+  } catch {
+    return undefined;
+  }
+}
 
 /** Botón «Compartir PDF por WhatsApp» del detalle de una venta (solo celular). */
 export function ShareInvoiceWhatsapp({ sale }: { sale: SaleDetail }) {
@@ -54,7 +66,7 @@ export function ShareInvoiceWhatsapp({ sale }: { sale: SaleDetail }) {
       }
       setPhoneError(null);
       const settings = await getSettings();
-      const text = buildInvoiceText(sale, { storeName: store?.name ?? customer?.name ?? null, business: settings.business_name || null });
+      const text = buildInvoiceText(sale, { storeName: store?.name ?? customer?.name ?? null, business: settings.business_name || null, totalDebt: await storeDebtTotal(sale.store_id) });
       const opened = await openExternal(buildWhatsappUrl(parsed.phone, text));
       if (!opened.ok) throw new Error(`No se pudo abrir WhatsApp: ${opened.error}`);
       const typedNew = typed.trim() !== '' && parsed.stored !== known;
@@ -81,7 +93,11 @@ export function ShareInvoiceWhatsapp({ sale }: { sale: SaleDetail }) {
       const customer = sale.customer_id !== null
         ? await getCustomer(sale.customer_id)
         : store ? storeAsCustomer(store) : null;
-      const invoice = createSalesHistoryInvoice(sale, customer, getWorkerProfile().name);
+      const debt = await storeDebtTotal(sale.store_id);
+      const invoice = createSalesHistoryInvoice(
+        debt ? { ...sale, notes: [sale.notes, `Deuda total de la tienda a hoy: ${formatMoney(debt)}`].filter(Boolean).join(' · ') } : sale,
+        customer, getWorkerProfile().name,
+      );
       const settings = await getSettings();
       const pdf = createWorkdayInvoicesPdf([invoice], 'portrait', settings);
       const blob = pdf.output('blob');

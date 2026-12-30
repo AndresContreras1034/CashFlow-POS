@@ -41,6 +41,7 @@ import {
 } from '../utils/pcCapabilities';
 import type { DeliveryPartialItem, DeliveryResultRecord } from '../utils/deliveryResults';
 import { createCreditsApi } from './creditsDb';
+import { OlderInventoryError, snapshotBaseOf } from '../utils/inventoryBase';
 
 /** Coincide con `Database` de `@tauri-apps/plugin-sql`. */
 export interface SqlDb {
@@ -530,9 +531,77 @@ const SCHEMA_V14 = [
   'ALTER TABLE delivery_results ADD COLUMN partial_items TEXT',
 ];
 
+/**
+ * 15: identidad de la base del PC e importación atómica. Solo agrega tablas y un disparador: ningún dato existente cambia y
+ * los respaldos de V14 se restauran igual (sin estas tablas).
+ *  - `base_state`: `base_id`, `snapshot_seq` y `generated_at` del último inventario aplicado, y las bases retiradas.
+ *  - `set_aside`: lo que era de una base anterior del PC. Nada se borra: solo deja de restar stock y de enviarse.
+ *  - `inventory_inbox`: una sola sentencia (INSERT) dispara TODA la importación (productos, tiendas, apartado de la base
+ *    anterior e inventario). Sin transacciones en el plugin, es la forma de que sea todo o nada. Queda siempre vacía.
+ */
+const setAsideOnSwitch = (kind: string, ref: string, from: string) =>
+  `INSERT OR IGNORE INTO set_aside (kind, ref, base_id, at)
+     SELECT '${kind}', ${ref}, json_extract(NEW.data, '$.switch_from'), json_extract(NEW.data, '$.now')
+     FROM ${from} WHERE json_extract(NEW.data, '$.switch_from') IS NOT NULL;`;
+
+const SCHEMA_V15 = [
+  'CREATE TABLE IF NOT EXISTS base_state (key TEXT PRIMARY KEY, value TEXT NOT NULL)',
+  `CREATE TABLE IF NOT EXISTS set_aside (
+     kind TEXT NOT NULL,
+     ref NOT NULL,
+     base_id TEXT NOT NULL,
+     at TEXT NOT NULL,
+     PRIMARY KEY (kind, ref)
+   )`,
+  'CREATE TABLE IF NOT EXISTS inventory_inbox (id INTEGER PRIMARY KEY, data TEXT NOT NULL)',
+  'DROP TRIGGER IF EXISTS inventory_inbox_apply',
+  `CREATE TRIGGER inventory_inbox_apply AFTER INSERT ON inventory_inbox BEGIN
+     ${setAsideOnSwitch('sale', 'id', 'sales')}
+     ${setAsideOnSwitch('edit', 'id', 'sale_edits')}
+     ${setAsideOnSwitch('return', 'id', 'return_reports')}
+     ${setAsideOnSwitch('payment', 'id', 'credit_payments')}
+     ${setAsideOnSwitch('delivery', 'id', 'delivery_results')}
+     ${setAsideOnSwitch('visit', "report_date || ':' || customer_id || ':' || submitted_at", 'visits')}
+     ${setAsideOnSwitch('shift', 'shift_id', 'shifts')}
+
+     INSERT INTO products (barcode, name, price)
+       SELECT json_extract(j.value, '$.barcode'), json_extract(j.value, '$.name'), json_extract(j.value, '$.price')
+       FROM json_each(NEW.data, '$.priced') j WHERE true
+       ON CONFLICT (barcode) DO UPDATE SET name = excluded.name, price = excluded.price;
+
+     UPDATE customers SET is_active = 0
+       WHERE json_type(NEW.data, '$.route') = 'array' AND id <> '' AND id NOT GLOB '*[^0-9]*';
+     INSERT INTO customers (id, name, address, city, latitude, longitude, created_by, created_at, notes, phone)
+       SELECT json_extract(r.value, '$.id'), json_extract(r.value, '$.name'), json_extract(r.value, '$.address'),
+              json_extract(r.value, '$.city'), json_extract(r.value, '$.latitude'), json_extract(r.value, '$.longitude'),
+              json_extract(NEW.data, '$.worker_id'), json_extract(NEW.data, '$.now'),
+              json_extract(r.value, '$.notes'), json_extract(r.value, '$.phone')
+       FROM json_each(NEW.data, '$.route') r WHERE json_type(r.value) = 'object'
+       ON CONFLICT (id) DO UPDATE SET name = excluded.name, address = excluded.address,
+         city = excluded.city, latitude = excluded.latitude, longitude = excluded.longitude,
+         notes = excluded.notes, phone = COALESCE(excluded.phone, customers.phone), is_active = 1;
+
+     DELETE FROM base_state WHERE json_extract(NEW.data, '$.switch_from') IS NOT NULL AND key IN ('snapshot_seq', 'generated_at');
+     DELETE FROM base_state WHERE key = 'retired:' || json_extract(NEW.data, '$.base_id');
+     INSERT OR REPLACE INTO base_state (key, value)
+       SELECT 'retired:' || json_extract(NEW.data, '$.switch_from'), json_extract(NEW.data, '$.retired')
+       WHERE json_extract(NEW.data, '$.switch_from') IS NOT NULL;
+     INSERT OR REPLACE INTO base_state (key, value)
+       SELECT 'base_id', json_extract(NEW.data, '$.base_id') WHERE json_extract(NEW.data, '$.base_id') IS NOT NULL;
+     INSERT OR REPLACE INTO base_state (key, value)
+       SELECT 'snapshot_seq', json_extract(NEW.data, '$.seq') WHERE json_extract(NEW.data, '$.seq') IS NOT NULL;
+     INSERT OR REPLACE INTO base_state (key, value)
+       SELECT 'generated_at', json_extract(NEW.data, '$.generated_at') WHERE json_extract(NEW.data, '$.generated_at') IS NOT NULL;
+
+     INSERT INTO snapshots (payload) VALUES (json_extract(NEW.data, '$.snapshot'));
+     DELETE FROM snapshots WHERE id NOT IN (SELECT id FROM snapshots ORDER BY id DESC LIMIT 3);
+     DELETE FROM inventory_inbox WHERE id = NEW.id;
+   END`,
+];
+
 export const MIGRATIONS: readonly (readonly string[])[] = [
   SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5, SCHEMA_V6, SCHEMA_V7, SCHEMA_V8, SCHEMA_V9, SCHEMA_V10, SCHEMA_V11, SCHEMA_V12,
-  SCHEMA_V13, SCHEMA_V14,
+  SCHEMA_V13, SCHEMA_V14, SCHEMA_V15,
 ];
 
 interface DeliveryRow {
@@ -610,9 +679,11 @@ const toReturnReport = (row: ReturnRow): ReturnReportRecord => ({
   ...(row.linked_sale_local_id != null ? { linkedSaleLocalId: row.linked_sale_local_id } : {}),
 });
 
-/** Ventas sin enviar. Con el índice no hace falta leer las demás ventas. */
+/** Referencias apartadas por cambio de base del PC (`set_aside`). */
+const setAsideRefs = (kind: string) => `(SELECT ref FROM set_aside WHERE kind = '${kind}')`;
+/** Ventas sin enviar (sin las de una base anterior del PC). Con el índice no hace falta leer las demás ventas. */
 const UNSENT_IDS = `SELECT id FROM sales INDEXED BY sales_day
-  WHERE id NOT IN (SELECT sale_id FROM sent_sales)`;
+  WHERE id NOT IN (SELECT sale_id FROM sent_sales) AND id NOT IN ${setAsideRefs('sale')}`;
 /**
  * H-09: id de jornada sin su sufijo de lote (`-p2`, `-p3`…). `col` es una columna o expresión SQL.
  */
@@ -702,12 +773,15 @@ export interface MobileBackup {
   sale_edits?: Record<string, unknown>[];
   /** Esquema 8. Falta en los respaldos anteriores: se restaura vacío. */
   credit_payments?: Record<string, unknown>[];
+  /** Esquema 15 (identidad de la base del PC). Faltan en los respaldos anteriores: se restauran vacías. */
+  base_state?: Record<string, unknown>[];
+  set_aside?: Record<string, unknown>[];
 }
 
 /** Orden de inserción: padres antes que hijos (visits referencia customers). */
-const BACKUP_TABLES = ['products', 'sales', 'snapshots', 'exports', 'customers', 'visits', 'sale_edits', 'credit_payments'] as const;
+const BACKUP_TABLES = ['products', 'sales', 'snapshots', 'exports', 'customers', 'visits', 'sale_edits', 'credit_payments', 'base_state', 'set_aside'] as const;
 /** Tablas que un respaldo anterior puede no traer (se restauran vacías). */
-const OPTIONAL_BACKUP_TABLES: readonly string[] = ['sale_edits', 'credit_payments'];
+const OPTIONAL_BACKUP_TABLES: readonly string[] = ['sale_edits', 'credit_payments', 'base_state', 'set_aside'];
 type BackupTable = (typeof BACKUP_TABLES)[number];
 
 /**
@@ -736,11 +810,13 @@ export const PRODUCTS_WITH_STOCK = `
     UNION ALL
     SELECT sale_id FROM sent_sales WHERE shift_id NOT IN (SELECT shift_id FROM applied)
       AND shift_id NOT IN (SELECT shift_id FROM partial)
+      AND sale_id NOT IN ${setAsideRefs('sale')}
     UNION ALL
     -- Jornada recibida, pero esta venta en concreto no se descontó.
     SELECT sale_id FROM sent_sales
     WHERE shift_id IN (SELECT shift_id FROM partial)
       AND 'sale-' || shift_id || '-' || sale_id IN (SELECT sale_key FROM unapplied)
+      AND sale_id NOT IN ${setAsideRefs('sale')}
   ),
   -- Ediciones de ventas YA enviadas: el PC conoce la última aplicada (de una jornada que ya recibió);
   -- lo que cambió después (sin enviar, sin recibir, rechazada o en revisión) sigue restando como Δ.
@@ -760,6 +836,7 @@ export const PRODUCTS_WITH_STOCK = `
     FROM sale_edits e, json_each(e.stock_delta_milli) d
     WHERE (e.sent_export_id IS NULL OR e.sent_export_id <> '${INLINE_EDIT}')
       AND e.sale_id NOT IN (SELECT id FROM uncounted)
+      AND e.id NOT IN ${setAsideRefs('edit')}
       AND e.revision > COALESCE((SELECT k.revision FROM known k WHERE k.sale_id = e.sale_id), 0)
   ),
   pending AS MATERIALIZED (
@@ -823,6 +900,17 @@ export const PRODUCTS_WITH_STOCK = `
   FROM calc
   ORDER BY name`;
 
+export interface AppliedInventory {
+  generatedOn: string;
+  updated: number;
+  received: number;
+  withoutPrice: string[];
+  /** Códigos de barras repetidos en el inventario (`código: nombre / nombre`). */
+  duplicated: string[];
+  /** El PC cambió de base: ventas sin enviar que se apartaron y jornadas que ya no se envían. */
+  baseSwitch?: { unsentSales: number; exportIds: string[] };
+}
+
 export interface SalesPageQuery {
   status?: string | null;
   createdBy?: string | null;
@@ -871,7 +959,8 @@ export const ADVANCE_SALES = `
   )
   SELECT s.id, m.shift_id, s.data
   FROM sales s LEFT JOIN sent_sales m ON m.sale_id = s.id
-  WHERE s.id IN (SELECT id FROM candidates) AND json_extract(s.data, '$.status') = 'completed' AND (
+  WHERE s.id IN (SELECT id FROM candidates) AND s.id NOT IN ${setAsideRefs('sale')}
+    AND json_extract(s.data, '$.status') = 'completed' AND (
     m.shift_id IS NULL
     OR julianday(json_extract(s.data, '$.created_at')) >= julianday($1)
     OR m.shift_id NOT IN (
@@ -994,6 +1083,19 @@ export async function openMobileDb(db: SqlDb, peers: () => Advance[] = loadPeers
 
   const wasSent = async (id: number) =>
     (await db.select<{ sale_id: number }[]>('SELECT sale_id FROM sent_sales WHERE sale_id = $1', [id])).length > 0;
+
+  const isSetAside = async (kind: string, ref: number | string) =>
+    (await db.select<unknown[]>('SELECT 1 FROM set_aside WHERE kind = $1 AND ref = $2', [kind, ref])).length > 0;
+
+  const baseState = async (): Promise<Map<string, string>> => new Map(
+    (await db.select<{ key: string; value: string }[]>('SELECT key, value FROM base_state'))
+      .map(row => [row.key, String(row.value)]),
+  );
+
+  /** Jornadas (`export_id`) de una base anterior del PC: ya no se envían ni se reenvían. */
+  const setAsideExportIds = async (): Promise<string[]> => (await db.select<{ export_id: string }[]>(
+    `SELECT export_id FROM shifts WHERE shift_id IN ${setAsideRefs('shift')}`,
+  )).map(row => row.export_id);
 
   const restoreInProgress = async () =>
     (await db.select<{ value: string }[]>('SELECT value FROM meta WHERE key = $1', [RESTORE_MARKER])).length > 0;
@@ -1206,7 +1308,7 @@ export async function openMobileDb(db: SqlDb, peers: () => Advance[] = loadPeers
   /** Ediciones de ventas ya enviadas que todavía no viajan en ninguna jornada. */
   async function pendingSaleEdits(): Promise<SaleEditRecord[]> {
     const rows = await db.select<EditRow[]>(
-      'SELECT * FROM sale_edits WHERE sent_export_id IS NULL ORDER BY edited_at, revision',
+      `SELECT * FROM sale_edits WHERE sent_export_id IS NULL AND id NOT IN ${setAsideRefs('edit')} ORDER BY edited_at, revision`,
     );
     return withSaleInfo(rows);
   }
@@ -1233,6 +1335,7 @@ export async function openMobileDb(db: SqlDb, peers: () => Advance[] = loadPeers
     const sale = await getSale(id);
     const blocked = blockedReason(sale);
     if (blocked) throw new Error(blocked);
+    if (await isSetAside('sale', id)) throw new Error('Esta venta es de la base anterior del PC: ya no se puede editar.');
     const sent = await wasSent(id);
     const editedAt = now.toISOString();
     const caps = (await getCapabilities()).capabilities;
@@ -1440,7 +1543,7 @@ export async function openMobileDb(db: SqlDb, peers: () => Advance[] = loadPeers
   /** Los que todavía no viajan en ninguna jornada. */
   async function pendingReturnReports(): Promise<ReturnReportRecord[]> {
     const rows = await db.select<ReturnRow[]>(
-      'SELECT * FROM return_reports WHERE sent_export_id IS NULL ORDER BY created_at',
+      `SELECT * FROM return_reports WHERE sent_export_id IS NULL AND id NOT IN ${setAsideRefs('return')} ORDER BY created_at`,
     );
     return rows.map(toReturnReport);
   }
@@ -1451,6 +1554,9 @@ export async function openMobileDb(db: SqlDb, peers: () => Advance[] = loadPeers
       'SELECT sent_export_id FROM return_reports WHERE id = $1', [report.id],
     );
     if (existing?.sent_export_id) throw new Error('Este informe ya se envió a la oficina y no se puede cambiar.');
+    if (await isSetAside('return', report.id) || (report.saleLocalId != null && await isSetAside('sale', report.saleLocalId))) {
+      throw new Error('Esto es de la base anterior del PC y ya no se envía: haz un informe nuevo sin esa venta.');
+    }
     await db.execute(
       `INSERT INTO return_reports (id, worker_id, created_at, report_date, store_id, store_name, reason, note, items,
          kind, sale_local_id, sale_invoice, sale_created_at, sale_total)
@@ -1473,7 +1579,7 @@ export async function openMobileDb(db: SqlDb, peers: () => Advance[] = loadPeers
     const rows = await db.select<{ id: number; data: string }[]>(
       `SELECT id, data FROM sales
        WHERE json_extract(data, '$.store_id') = $1 AND json_extract(data, '$.status') = 'completed'
-         AND json_extract(data, '$.created_at') >= $2
+         AND json_extract(data, '$.created_at') >= $2 AND id NOT IN ${setAsideRefs('sale')}
        ORDER BY id DESC LIMIT 100`,
       [storeId, since],
     );
@@ -1637,7 +1743,9 @@ export async function openMobileDb(db: SqlDb, peers: () => Advance[] = loadPeers
   }
 
   async function pendingDeliveryResults(): Promise<DeliveryResultRecord[]> {
-    const rows = await db.select<DeliveryRow[]>(`${DELIVERY_SELECT} WHERE sent_export_id IS NULL ORDER BY at`);
+    const rows = await db.select<DeliveryRow[]>(
+      `${DELIVERY_SELECT} WHERE sent_export_id IS NULL AND id NOT IN ${setAsideRefs('delivery')} ORDER BY at`,
+    );
     return rows.map(toDeliveryResult);
   }
 
@@ -1646,6 +1754,8 @@ export async function openMobileDb(db: SqlDb, peers: () => Advance[] = loadPeers
       'SELECT sent_export_id FROM delivery_results WHERE id = $1', [result.id],
     );
     if (existing?.sent_export_id) throw new Error('Este resultado ya se envió a la oficina y no se puede cambiar.');
+    // Marcarlo otra vez es una acción nueva, ya con la base actual del PC: vuelve a viajar.
+    await db.execute("DELETE FROM set_aside WHERE kind = 'delivery' AND ref = $1", [result.id]);
     await db.execute(
       `INSERT INTO delivery_results (id, worker_id, sale_id, entry_day, status, reason, note, at, collected, partial, partial_items)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
@@ -1665,7 +1775,8 @@ export async function openMobileDb(db: SqlDb, peers: () => Advance[] = loadPeers
     const rows = await db.select<{ day: string; store_id: string | null; sales: number; total: number; unsent: number }[]>(
       `SELECT ${day} AS day, json_extract(data, '$.store_id') AS store_id, COUNT(*) AS sales,
               COALESCE(SUM(json_extract(data, '$.total')), 0) AS total,
-              SUM(CASE WHEN id NOT IN (SELECT sale_id FROM sent_sales) THEN 1 ELSE 0 END) AS unsent
+              SUM(CASE WHEN id NOT IN (SELECT sale_id FROM sent_sales) AND id NOT IN ${setAsideRefs('sale')}
+                       THEN 1 ELSE 0 END) AS unsent
        FROM sales
        WHERE json_extract(data, '$.status') = 'completed' AND ${day} >= $1 AND ${day} <= $2
        GROUP BY 1, 2`,
@@ -1692,7 +1803,8 @@ export async function openMobileDb(db: SqlDb, peers: () => Advance[] = loadPeers
       `SELECT id, data FROM sales WHERE id IN (${UNSENT_IDS}) ORDER BY id DESC`,
     );
     const rows = await db.select<{ key: string }[]>(
-      'SELECT key FROM sent_reports WHERE key IN (SELECT value FROM json_each($1))',
+      `SELECT key FROM sent_reports WHERE key IN (SELECT value FROM json_each($1))
+       UNION SELECT ref FROM set_aside WHERE kind = 'visit' AND ref IN (SELECT value FROM json_each($1))`,
       [JSON.stringify(reports.map(reportKey))],
     );
     const sentReports = new Set(rows.map(row => row.key));
@@ -1724,7 +1836,7 @@ export async function openMobileDb(db: SqlDb, peers: () => Advance[] = loadPeers
   async function unconfirmedExports(): Promise<WorkdayExport[]> {
     const rows = await db.select<{ workday: string }[]>(
       `${WORKDAY_JSON}
-       WHERE s.shift_id NOT IN (${APPLIED_SHIFTS})
+       WHERE s.shift_id NOT IN (${APPLIED_SHIFTS}) AND s.shift_id NOT IN ${setAsideRefs('shift')}
        ORDER BY s.export_row, s.position`,
     );
     return rows.map(row => JSON.parse(row.workday) as WorkdayExport);
@@ -1846,6 +1958,7 @@ export async function openMobileDb(db: SqlDb, peers: () => Advance[] = loadPeers
       saleEdits,
       creditPayments,
       capabilities,
+      baseId: (await baseState()).get('base_id'),
     });
     if (workdays.length === 0) throw new Error('No hay ventas ni visitas nuevas para enviar.');
     if (workdays.some(workday => (workday.saleEdits?.length ?? 0) > MAX_EDITS_PER_WORKDAY)) {
@@ -1887,8 +2000,32 @@ export async function openMobileDb(db: SqlDb, peers: () => Advance[] = loadPeers
   async function applyInventoryNow(
     raw: unknown,
     workerId?: string,
-  ): Promise<{ generatedOn: string; updated: number; received: number; withoutPrice: string[] }> {
+  ): Promise<AppliedInventory> {
     const snapshot = parseInventorySnapshot(raw);
+    const state = await baseState();
+    const current = state.get('base_id');
+    const base = snapshotBaseOf(snapshot);
+    const seq = Number.isSafeInteger(snapshot.snapshot_seq) && snapshot.snapshot_seq! > 0 ? snapshot.snapshot_seq! : null;
+    const storedSeq = Number(state.get('snapshot_seq') ?? 0);
+    const generatedAt = typeof snapshot.generated_at === 'string' && !Number.isNaN(Date.parse(snapshot.generated_at))
+      ? snapshot.generated_at : null;
+    const switching = base !== null && current !== undefined && base !== current;
+    const hasSnapshot = (await db.select<unknown[]>('SELECT 1 FROM snapshots LIMIT 1')).length > 0;
+    if (switching) {
+      // Volver a una base ya retirada solo con un inventario posterior: un archivo viejo que quedó en Drive no la revive.
+      const retired = state.get(`retired:${base}`);
+      if (retired !== undefined) {
+        const before = JSON.parse(retired) as { seq?: number };
+        const lastAt = state.get('generated_at');
+        const newer = generatedAt !== null && lastAt !== undefined
+          ? Date.parse(generatedAt) > Date.parse(lastAt)
+          : seq !== null && seq > (before.seq ?? 0);
+        if (!newer) throw new OlderInventoryError();
+      }
+    } else if (hasSnapshot && seq !== null && seq < storedSeq) {
+      throw new OlderInventoryError();
+    }
+
     // Los códigos que ya existen (solo ellos pueden seguir sin precio).
     const known = new Set(
       (await db.select<{ barcode: string }[]>('SELECT barcode FROM products')).map(product => product.barcode),
@@ -1896,7 +2033,16 @@ export async function openMobileDb(db: SqlDb, peers: () => Advance[] = loadPeers
     const withoutPrice: string[] = [];
     const priced: { barcode: string; name: string; price: number }[] = [];
     let updated = 0;
+    // Un código repetido no se mezcla en silencio: vale la primera aparición (como en el stock) y se informa.
+    const first = new Map<string, string>();
+    const repeated = new Map<string, string[]>();
     for (const entry of snapshot.products) {
+      const seen = first.get(entry.barcode);
+      if (seen !== undefined) {
+        repeated.set(entry.barcode, [...(repeated.get(entry.barcode) ?? [seen]), entry.name]);
+        continue;
+      }
+      first.set(entry.barcode, entry.name);
       const price = (entry as { price?: unknown }).price;
       const hasPrice = typeof price === 'number' && Number.isSafeInteger(price) && price >= 0;
       if (hasPrice) {
@@ -1907,52 +2053,49 @@ export async function openMobileDb(db: SqlDb, peers: () => Advance[] = loadPeers
       }
       updated += 1;
     }
-    // Una sola sentencia para todo el lote (antes, una por producto y cada una con su fsync).
-    if (priced.length > 0) {
-      await db.execute(
-        `INSERT INTO products (barcode, name, price)
-         SELECT json_extract(j.value, '$.barcode'), json_extract(j.value, '$.name'), json_extract(j.value, '$.price')
-         FROM json_each($1) j WHERE true
-         ON CONFLICT (barcode) DO UPDATE SET name = excluded.name, price = excluded.price`,
-        [JSON.stringify(priced)],
-      );
-    }
+    const duplicated = [...repeated].map(([barcode, names]) => `${barcode}: ${names.join(' / ')}`);
+
     // Las tiendas de los demás vendedores no se guardan en este celular.
     const { route_stores: routeStores, ...stored } = snapshot;
-    if (workerId && Array.isArray(routeStores)) await applyRoute(routeStores, workerId);
-    await db.execute('INSERT INTO snapshots (payload) VALUES ($1)', [JSON.stringify(stored)]);
-    // Solo se usa el último: sin esto cada inventario recibido se quedaba para siempre.
-    // Las ventas y visitas viven en sus propias tablas y no se tocan.
-    await db.execute(
-      'DELETE FROM snapshots WHERE id NOT IN (SELECT id FROM snapshots ORDER BY id DESC LIMIT 3)',
-    );
-    return { generatedOn: snapshot.generated_on, updated, received: snapshot.products.length, withoutPrice };
+    const route = workerId && Array.isArray(routeStores) ? routeRows(routeStores, workerId) : null;
+    let baseSwitch: AppliedInventory['baseSwitch'];
+    if (switching) {
+      const [row] = await db.select<{ total: number }[]>(
+        `SELECT COUNT(*) AS total FROM sales WHERE id IN (${UNSENT_IDS}) AND json_extract(data, '$.status') = 'completed'`,
+      );
+      baseSwitch = { unsentSales: row?.total ?? 0, exportIds: [] };
+    }
+    // Una sola sentencia: el disparador `inventory_inbox_apply` hace toda la importación, o no hace nada.
+    await db.execute('INSERT INTO inventory_inbox (data) VALUES ($1)', [JSON.stringify({
+      snapshot: stored, priced, route, worker_id: workerId ?? null, now: new Date().toISOString(),
+      base_id: base, seq, generated_at: generatedAt,
+      switch_from: switching ? current : null,
+      retired: switching ? JSON.stringify({ seq: storedSeq }) : null,
+    })]);
+    if (baseSwitch) baseSwitch.exportIds = await setAsideExportIds();
+    return {
+      generatedOn: snapshot.generated_on, updated, received: snapshot.products.length, withoutPrice, duplicated,
+      ...(baseSwitch ? { baseSwitch } : {}),
+    };
   }
 
   /**
-   * Deja las tiendas del PC como están hoy. Las del PC se identifican por el
-   * número de cliente; las creadas en el celular (`store-…`) no se tocan.
+   * Las tiendas del PC como están hoy. Las del PC se identifican por el número de cliente; las creadas en el
+   * celular (`store-…`) no se tocan.
    */
-  async function applyRoute(all: SnapshotStore[], workerId: string): Promise<void> {
-    const mine = all.filter(store => store?.worker_id === workerId
-      && Number.isSafeInteger(store.customer_id) && typeof store.name === 'string' && store.name.trim());
-    await db.execute(
-      "UPDATE customers SET is_active = 0 WHERE id <> '' AND id NOT GLOB '*[^0-9]*'",
-    );
-    for (const store of mine) {
-      // El PC guarda «dirección, municipio» en un solo campo.
-      const parts = (store.address ?? '').split(',').map(part => part.trim()).filter(Boolean);
-      const city = parts.length > 1 ? parts.pop()! : '';
-      await db.execute(
-        `INSERT INTO customers (id, name, address, city, latitude, longitude, created_by, created_at, notes, phone)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
-         ON CONFLICT (id) DO UPDATE SET name = excluded.name, address = excluded.address,
-           city = excluded.city, latitude = excluded.latitude, longitude = excluded.longitude,
-           notes = excluded.notes, phone = excluded.phone, is_active = 1`,
-        [String(store.customer_id), store.name.trim(), parts.join(', '), city,
-          store.latitude ?? 0, store.longitude ?? 0, workerId, new Date().toISOString(), store.notes?.trim() || null, store.phone?.trim() || null],
-      );
-    }
+  function routeRows(all: SnapshotStore[], workerId: string) {
+    return all.filter(store => store?.worker_id === workerId
+      && Number.isSafeInteger(store.customer_id) && typeof store.name === 'string' && store.name.trim())
+      .map(store => {
+        // El PC guarda «dirección, municipio» en un solo campo.
+        const parts = (store.address ?? '').split(',').map(part => part.trim()).filter(Boolean);
+        const city = parts.length > 1 ? parts.pop()! : '';
+        return {
+          id: String(store.customer_id), name: store.name.trim(), address: parts.join(', '), city,
+          latitude: store.latitude ?? 0, longitude: store.longitude ?? 0,
+          notes: store.notes?.trim() || null, phone: store.phone?.trim() || null,
+        };
+      });
   }
 
   /** Las filas de cada tabla, por páginas: nunca está todo el respaldo en memoria. */
@@ -2005,8 +2148,11 @@ export async function openMobileDb(db: SqlDb, peers: () => Advance[] = loadPeers
   /** Restaura un respaldo en formato anterior, ya leído. */
   const restoreBackup = async (raw: unknown, workerId?: string) => {
     const backup = parseMobileBackup(raw, schemaVersion);
-    const { products, sales, snapshots, exports, customers, visits, sale_edits, credit_payments, ...header } = backup;
-    const tables = { products, sales, snapshots, exports, customers, visits, sale_edits: sale_edits ?? [], credit_payments: credit_payments ?? [] };
+    const { products, sales, snapshots, exports, customers, visits, sale_edits, credit_payments, base_state, set_aside, ...header } = backup;
+    const tables = {
+      products, sales, snapshots, exports, customers, visits, sale_edits: sale_edits ?? [], credit_payments: credit_payments ?? [],
+      base_state: base_state ?? [], set_aside: set_aside ?? [],
+    };
     return restoreFrom({
       header,
       async *rows() {
@@ -2197,7 +2343,7 @@ export async function openMobileDb(db: SqlDb, peers: () => Advance[] = loadPeers
   return {
     ...credits,
     listPresentations, exportBackup, streamBackup, restoreBackup, restoreFrom, isRestoreIncomplete,
-    advanceSales, listProducts, listSales, listSalesPage, getSale, createSale, voidSale,
+    setAsideExportIds, advanceSales, listProducts, listSales, listSalesPage, getSale, createSale, voidSale,
     pendingWork, lastExport, unconfirmedExports, listExports, getExport, workerIdConflict, rememberWorkerId, closeWorkday, applyInventory, latestSnapshotId,
     listStores, saveStore, listReports, countReports, saveReports,
     listReturnReports, pendingReturnReports, saveReturnReport, deleteReturnReport, salesByDayStore,
@@ -2212,6 +2358,7 @@ const BATCH_CHARS = 400_000;
 /** Filas que se leen de una vez al hacer el respaldo. */
 const PAGE_ROWS: Record<BackupTable, number> = {
   products: 500, sales: 200, snapshots: 5, exports: 20, customers: 500, visits: 1000, sale_edits: 500, credit_payments: 500,
+  base_state: 100, set_aside: 1000,
 };
 const rowChars = (row: Record<string, unknown>) =>
   Object.values(row).reduce<number>((sum, value) => sum + String(value).length, 0);

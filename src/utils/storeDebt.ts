@@ -93,7 +93,7 @@ const inFlight = new Map<string, Promise<StoreAbonoResult>>();
  */
 export function payStoreDebt(
   deps: StoreDebtDeps,
-  input: { storeId: string; amount: number; date?: string; note?: string },
+  input: { storeId: string; amount: number; date?: string; note?: string; method?: 'cash' | 'transfer' },
 ): Promise<StoreAbonoResult> {
   const key = JSON.stringify([input.storeId, input.amount, input.date ?? '', input.note ?? '']);
   const running = inFlight.get(key);
@@ -105,7 +105,7 @@ export function payStoreDebt(
     const applied: AbonoPart[] = [];
     for (const part of parts) {
       try {
-        await deps.registerPayment({ creditId: part.creditId, amount: part.amount, date: input.date, note: input.note });
+        await deps.registerPayment({ creditId: part.creditId, amount: part.amount, date: input.date, note: input.note, method: input.method });
       } catch (cause) {
         const reason = cause instanceof Error ? cause.message : String(cause);
         if (applied.length === 0) throw new Error(reason);

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { connectRelay, forgetRelay, relayIsConfigured, setTransport, testRelayConnection } from '../../services/relaySync.service';
 import { syncCycle } from '../../services/driveSync.service';
-import { loadQueue, loadSyncState } from '../../utils/driveSync';
+import { loadQueue, loadSyncState, SYNC_STATE_CHANGED } from '../../utils/driveSync';
 import { isMobileApp } from '../../utils/mobileMode';
 import { ActionButton } from '../ui/ActionButton';
 import type { ActionResult } from '../../utils/actionRunner';
@@ -10,6 +10,7 @@ import { workdayKeyFingerprint } from '../../utils/signedWorkday';
 import { relayAlerts } from '../../utils/syncAlerts';
 import { LinkCodeForm } from './LinkCodeForm';
 import { useSyncAlerts } from './SyncAlerts';
+import { tapSyncTitle, useAdvancedSync } from './advancedSync';
 
 const when = (iso: string | null) =>
   iso ? new Date(iso).toLocaleString('es-CO', { dateStyle: 'medium', timeStyle: 'short' }) : 'Nunca';
@@ -26,6 +27,7 @@ export function SyncTransportCard() {
   const [code, setCode] = useState('');
   const [fingerprint, setFingerprint] = useState<string | null>(null);
   const alerts = useSyncAlerts();
+  const advanced = useAdvancedSync();
 
   const reload = useCallback(() => {
     setState(loadRelayState());
@@ -33,7 +35,11 @@ export function SyncTransportCard() {
   }, []);
   useEffect(() => {
     globalThis.addEventListener(RELAY_STATE_CHANGED, reload);
-    return () => globalThis.removeEventListener(RELAY_STATE_CHANGED, reload);
+    globalThis.addEventListener(SYNC_STATE_CHANGED, reload);
+    return () => {
+      globalThis.removeEventListener(RELAY_STATE_CHANGED, reload);
+      globalThis.removeEventListener(SYNC_STATE_CHANGED, reload);
+    };
   }, [reload]);
   // La huella ya no hace falta para vincular: se muestra solo como dato.
   useEffect(() => {
@@ -63,24 +69,52 @@ export function SyncTransportCard() {
   return (
     <section className="worker-portal-card worker-portal-transfer">
       <div className="worker-portal-section-heading">
-        <h2>Sincronización</h2>
-        <span>{label}</span>
+        <h2 onClick={tapSyncTitle}>Sincronización</h2>
+        {advanced && <span>{label}</span>}
       </div>
       {texts.filter(alert => alert.id !== 'unlinked').map(alert => (
         <p key={alert.id} className={`worker-portal-message${alert.tone === 'bad' ? ' worker-portal-message--error' : ''}`} role={alert.tone === 'bad' ? 'alert' : 'status'}>{alert.text}</p>
       ))}
-      {(!configured || stopped) && (
+      {!advanced && (
+        <>
+          <p>{stopped ? 'Este celular dejó de estar conectado.'
+            : configured || driveConnected ? 'Este celular está conectado. Todo se envía y se recibe solo.'
+              : 'Este celular no está conectado todavía.'}</p>
+          {(configured || driveConnected) && (
+            <ul className="worker-portal-sync-status">
+              <li>Pendientes por enviar: {pending}</li>
+              {configured && !driveConnected && state.lastError && <li role="alert">{state.lastError}</li>}
+            </ul>
+          )}
+          {(configured || driveConnected) && !stopped && (
+            <ActionButton
+              className="worker-portal-primary"
+              label="Sincronizar ahora"
+              pendingLabel="Sincronizando…"
+              disabled={busy}
+              feedbackOptions={track}
+              onAction={act(async () => {
+                const { upload } = await syncCycle(true);
+                if (upload?.failed.length) return { message: `No se pudo enviar todo: ${upload.failed[0].error} Queda guardado y se reintenta solo.`, failed: true };
+                const sent = upload?.uploaded.length ?? 0;
+                return sent > 0 ? `Sincronizado: ${sent} envío(s) nuevo(s).` : 'Sincronizado. No había nada pendiente por enviar.';
+              })}
+            />
+          )}
+        </>
+      )}
+      {((!configured && (advanced || !driveConnected)) || stopped) && (
         <LinkCodeForm
           title={stopped ? 'Pega aquí un código de vinculación nuevo' : 'Pega aquí tu código de vinculación'}
           cta={stopped ? 'Volver a vincular' : 'Vincular este celular'}
         />
       )}
-      <p>
+      {advanced && <p>
         {configured
           ? <>Relé vinculado: <strong>{host}</strong>{state.workerName ? <> · trabajador <strong>{state.workerName}</strong></> : null}.</>
           : driveConnected ? 'Se envía y se recibe por Drive (lo habitual).' : 'Este celular no está vinculado todavía.'}
-      </p>
-      {configured && (
+      </p>}
+      {advanced && configured && (
         <>
           <div role="group" aria-label="Por dónde viaja la información" className="worker-portal-transport-choice">
             {(['both', 'drive', 'relay'] as const).map(option => (
@@ -146,7 +180,7 @@ export function SyncTransportCard() {
           />
         </>
       )}
-      <details>
+      {advanced && <details>
         <summary>Vincular con un código de alta de 8 letras</summary>
         <label>
           <span>Dirección del relé (https://…)</span>
@@ -169,8 +203,8 @@ export function SyncTransportCard() {
             return 'Vinculado. Se envía por Drive y por el relé.';
           })}
         />
-      </details>
-      {fingerprint && <p className="worker-portal-hint">Huella de este celular (solo como dato; ya no hace falta compararla): {fingerprint}</p>}
+      </details>}
+      {advanced && fingerprint && <p className="worker-portal-hint">Huella de este celular (solo como dato; ya no hace falta compararla): {fingerprint}</p>}
     </section>
   );
 }

@@ -36,11 +36,12 @@ const dayLabel = (day: string) => {
 
 /** Formulario de abono: monto (tope = saldo), fecha y nota. El botón es la primitiva de feedback. */
 export function PaymentForm({ row, today, onPay }: {
-  row: CreditRow; today: string; onPay: (input: { creditId: string; amount: number; date: string; note: string }) => Promise<void>;
+  row: CreditRow; today: string; onPay: (input: { creditId: string; amount: number; date: string; note: string; method?: 'cash' | 'transfer' }) => Promise<void>;
 }) {
   const [amount, setAmount] = useState('');
   const [date, setDate] = useState(today);
   const [note, setNote] = useState('');
+  const [method, setMethod] = useState<'cash' | 'transfer'>('cash');
   const parsed = amount.trim() === '' ? null : parseMoneyInput(amount);
   const problem = amount.trim() === ''
     ? null
@@ -52,6 +53,13 @@ export function PaymentForm({ row, today, onPay }: {
         <input inputMode="numeric" value={amount} onChange={event => setAmount(event.target.value)} placeholder="0" />
       </label>
       <button type="button" className="informes-link" onClick={() => setAmount(minorToInput(row.balance))}>Abonar todo el saldo</button>
+      <label className="informes-field">
+        <span>Cómo pagó</span>
+        <select value={method} onChange={event => setMethod(event.target.value as 'cash' | 'transfer')}>
+          <option value="cash">Efectivo</option>
+          <option value="transfer">Transferencia (Nequi, banco)</option>
+        </select>
+      </label>
       <details className="fiados-more">
         <summary>Más opciones (fecha: {date === today ? 'hoy' : dayLabel(date)}, nota)</summary>
         <label className="informes-field">
@@ -71,8 +79,8 @@ export function PaymentForm({ row, today, onPay }: {
         disabled={parsed === null || Boolean(problem)}
         onAction={async () => {
           if (parsed === null) throw new Error('Escribe el valor del abono.');
-          await onPay({ creditId: row.creditId, amount: parsed, date, note });
-          setAmount(''); setNote('');
+          await onPay({ creditId: row.creditId, amount: parsed, date, note, ...(method === 'cash' ? {} : { method }) });
+          setAmount(''); setNote(''); setMethod('cash');
           return `Abono de ${formatMoney(parsed)} registrado.`;
         }}
       />

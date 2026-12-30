@@ -83,7 +83,10 @@ export function WorkerDayPanel({ worker, reports, stores, onSummary }: Props) {
       const missing = result.withoutPrice.length > 0
         ? ` Sin precio, no se agregaron: ${result.withoutPrice.join(', ')}.`
         : '';
-      return `Inventario del ${result.generatedOn} aplicado a ${result.updated} producto(s).${missing}`;
+      const repeated = result.duplicated.length > 0
+        ? ` Códigos de barras repetidos (solo quedó el primero): ${result.duplicated.join('; ')}.`
+        : '';
+      return `Inventario del ${result.generatedOn} aplicado a ${result.updated} producto(s).${missing}${repeated}`;
     });
   };
 

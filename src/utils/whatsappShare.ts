@@ -114,7 +114,7 @@ const dateTime = new Intl.DateTimeFormat('es-CO', {
  * al vender): aquí no se recalcula nada, solo se formatea con las mismas funciones de la pantalla.
  */
 export function buildInvoiceText(
-  sale: SaleDetail, opts: { storeName?: string | null; business?: string | null } = {},
+  sale: SaleDetail, opts: { storeName?: string | null; business?: string | null; totalDebt?: number } = {},
 ): string {
   const lines: string[] = [];
   const title = opts.business?.trim();
@@ -139,10 +139,11 @@ export function buildInvoiceText(
   if (credit > 0) {
     lines.push(`Pagado: ${formatMoney(paid)}`);
     lines.push(`Fiado: ${formatMoney(credit)}`);
-    lines.push(`Saldo pendiente: ${formatMoney(credit)}`);
+    if (!opts.totalDebt) lines.push(`Saldo pendiente: ${formatMoney(credit)}`);
   } else {
     lines.push(`Pagado: ${formatMoney(paid)}`);
   }
+  if (opts.totalDebt) lines.push(`Deuda total de la tienda a hoy: ${formatMoney(opts.totalDebt)}`);
   lines.push('', 'Gracias por tu compra.');
   return lines.join('\n');
 }

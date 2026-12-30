@@ -28,6 +28,7 @@ import { UNDO_REASON, undoBlockedText, undoVerdict, type UndoVerdict } from '../
 import type { DeliveryResultRecord } from '../utils/deliveryResults';
 import type { CreditPaymentInput } from '../utils/credits';
 import { buildInventoryRows, classifyStock, countStates, matchesFilter, searchRows, sortRows, type InventoryRow, type StockCounts, type StockFilterValue } from '../utils/inventoryView';
+import { loadQueue, loadSyncState, patchSyncState, recordAppliedBase, saveQueue } from '../utils/driveSync';
 import { depart, markDeparturesSent, pendingDepartures, readVisits } from '../utils/visitLog';
 
 const LOW_STOCK = 5;
@@ -606,8 +607,44 @@ export async function advanceSales() {
 /** Se emite cuando llega una ruta nueva, para volver a leer las tiendas. */
 export const STORES_CHANGED = 'cashflow:stores';
 
+/** Saca de la cola y de los avisos lo que es de una base anterior del PC (queda en el historial). */
+export async function dropSetAsideFromQueue(exportIds?: readonly string[]): Promise<void> {
+  const gone = new Set(exportIds ?? await (await db()).setAsideExportIds());
+  if (gone.size === 0) return;
+  const queue = loadQueue();
+  if (queue.some(item => gone.has(item.exportId))) saveQueue(queue.filter(item => !gone.has(item.exportId)));
+  const { rejections } = loadSyncState();
+  if (rejections.some(item => gone.has(item.exportId))) {
+    patchSyncState({ rejections: rejections.filter(item => !gone.has(item.exportId)) });
+  }
+}
+
+/** Un rechazo que llegó por el relé se olvida cuando el inventario del PC ya incluye esa jornada. */
+async function forgetConfirmedRejections(): Promise<void> {
+  const { rejections } = loadSyncState();
+  if (!rejections.some(item => item.source === 'relay')) return;
+  const open = new Set((await unconfirmedWorkdays()).map(workday => workday.export_id));
+  patchSyncState({ rejections: rejections.filter(item => item.source !== 'relay' || open.has(item.exportId)) });
+}
+
 export async function applyInventory(raw: unknown) {
   const result = await (await db()).applyInventory(raw, getWorkerProfile().id);
+  recordAppliedBase(raw);
+  if (result.baseSwitch) {
+    await dropSetAsideFromQueue(result.baseSwitch.exportIds);
+    // Las salidas de tienda ya anotadas eran de la base anterior: no vuelven a enviarse.
+    markDeparturesSent(pendingDepartures());
+    const { unsentSales } = result.baseSwitch;
+    notify(unsentSales > 0
+      ? `El PC cambió de base de datos. ${unsentSales} venta(s) sin enviar de la base anterior quedaron guardadas en este celular y ya no se enviarán. Revísalas en el Historial y avisa al administrador.`
+      : 'El PC cambió de base de datos. No había ventas sin enviar; el historial anterior sigue guardado en este celular.', 'warn');
+  }
+  if (result.duplicated.length > 0) {
+    const shown = result.duplicated.slice(0, 3).join('; ');
+    const more = result.duplicated.length > 3 ? ` y ${result.duplicated.length - 3} más` : '';
+    notify(`El inventario trae códigos de barras repetidos (solo quedó el primero de cada uno). Pide al administrador que los corrija en el PC: ${shown}${more}.`, 'warn');
+  }
+  await forgetConfirmedRejections();
   refreshProducts();
   globalThis.dispatchEvent?.(new Event(STORES_CHANGED));
   return result;

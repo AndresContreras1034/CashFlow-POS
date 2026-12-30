@@ -24,7 +24,7 @@ import { SEND_DEBOUNCE_MS, clearActivity, isHeld, noteActivity, sealDueAt, type 
 import { driveOn, relayOn } from '../utils/transport';
 import { relayFlush, relayPull } from './relaySync.service';
 import {
-  advanceSales, saveAgenda, closeWorkday, getPendingSummary, getSale, listReports, listSales, listStores, applyInventory, claimWorkerId, currentSnapshotId, getWorkdayExport, refreshProducts, unconfirmedWorkdays,
+  advanceSales, saveAgenda, closeWorkday, getPendingSummary, getSale, listReports, listSales, listStores, applyInventory, claimWorkerId, dropSetAsideFromQueue, currentSnapshotId, getWorkdayExport, refreshProducts, unconfirmedWorkdays,
 } from './mobileApp.service';
 
 type Call = <T>(command: string, args?: Record<string, unknown>) => Promise<T>;
@@ -411,6 +411,12 @@ export function sendPending(options: { immediate?: boolean } = {}): Promise<Flus
       // solo con el botón «Reenviar», y con un límite. Lo demás sin confirmar sí se repite (repetir no duplica).
       const known = loadSyncState();
       const rejected = new Set([...known.rejections.map(item => item.exportId), ...Object.keys(known.rejectionTimes ?? {})]);
+      // Lo de una base anterior del PC no sale (por si la app se cerró justo al cambiar de base).
+      try {
+        await dropSetAsideFromQueue();
+      } catch {
+        // Sin poder leer la base no se envía menos: lo cerrado de la base anterior ya se sacó al cambiar.
+      }
       saveQueue((await unconfirmedWorkdays()).filter(workday => !rejected.has(workday.export_id)).reduce(enqueueOne, loadQueue()));
       resent = true;
     }
@@ -520,6 +526,13 @@ export function syncAdvances(shared?: SyncFolder, options: { skipIfJustPublished
   return run;
 }
 
+/** El inventario que bajó Drive quedó atrás: el otro camino aplicó uno posterior mientras terminaba la vuelta. */
+function superseded(result: PullResult): boolean {
+  const { lastBaseId, lastSnapshotSeq } = loadSyncState();
+  if (result.baseId && lastBaseId && result.baseId !== lastBaseId) return true;
+  return result.snapshotSeq !== undefined && typeof lastSnapshotSeq === 'number' && result.snapshotSeq < lastSnapshotSeq;
+}
+
 /** Al abrir la app: toma el inventario y la configuración más recientes de la carpeta. */
 export async function downloadUpdates(shared?: SyncFolder): Promise<PullResult | null> {
   if (!isMobileApp() || !driveOn()) return null;
@@ -531,6 +544,7 @@ export async function downloadUpdates(shared?: SyncFolder): Promise<PullResult |
       lastInventoryKey: () => loadSyncState().lastInventoryKey,
       lastInventoryName: () => loadSyncState().lastInventoryName,
       lastSnapshotSeq: () => loadSyncState().lastSnapshotSeq ?? null,
+      lastBaseId: () => loadSyncState().lastBaseId ?? null,
       currentSnapshotId,
       applyInventory,
       applySetup: text => {
@@ -558,7 +572,8 @@ export async function downloadUpdates(shared?: SyncFolder): Promise<PullResult |
       lastDownloadError: failure,
       ...(failure ? {} : { lastSyncOkAt: new Date().toISOString() }),
       ...(result.snapshotId && result.inventory !== 'error' ? { lastDownloadSnapshotId: result.snapshotId } : {}),
-      ...(result.inventory === 'applied' && result.inventoryName ? {
+      // Si mientras tanto el relé aplicó uno más nuevo, lo que se muestra sigue siendo lo de ese.
+      ...(result.inventory === 'applied' && result.inventoryName && !superseded(result) ? {
         lastInventoryName: result.inventoryName,
         lastInventoryKey: result.inventoryKey ?? null,
         lastInventoryAppliedAt: new Date().toISOString(),
@@ -566,7 +581,9 @@ export async function downloadUpdates(shared?: SyncFolder): Promise<PullResult |
         lastInventoryProducts: result.inventoryProducts ?? null,
       } : {}),
     });
-    if (result.inventory === 'applied' && result.snapshotSeq !== undefined) recordSnapshotSeq('drive', { snapshot_seq: result.snapshotSeq });
+    if (result.inventory === 'applied' && result.snapshotSeq !== undefined && !superseded(result)) {
+      recordSnapshotSeq('drive', { snapshot_seq: result.snapshotSeq });
+    }
     if (result.inventory === 'applied') notify('Llegó inventario nuevo del PC.');
     return result;
   } catch (cause) {
@@ -584,7 +601,11 @@ export async function checkRejections(shared?: SyncFolder): Promise<void> {
     const before = loadSyncState();
     const known = new Set(before.rejections.map(item => item.exportId));
     const open = await unconfirmedWorkdays();
-    const rejections = await readRejections(folder, open);
+    const fromDrive = await readRejections(folder, open);
+    // Los que avisó el relé no tienen nota en Drive: se conservan mientras la jornada siga sin confirmar.
+    const rejections = [...fromDrive, ...loadSyncState().rejections.filter(item => item.source === 'relay'
+      && open.some(workday => workday.export_id === item.exportId)
+      && !fromDrive.some(other => other.exportId === item.exportId))];
     // Cuántas veces el PC rechazó cada jornada (cada rechazo nuevo suma); lo ya confirmado se olvida.
     const times: Record<string, number> = {};
     for (const workday of open) {
@@ -601,7 +622,12 @@ export async function checkRejections(shared?: SyncFolder): Promise<void> {
 /** Después de que el administrador vincula el celular: vuelve a subir lo rechazado. */
 export async function resendRejected(): Promise<number> {
   const state = loadSyncState();
-  const ids = new Set(state.rejections.map(item => item.exportId));
+  // El relé descarta un reenvío del mismo identificador: lo que él rechazó solo puede volver a salir por Drive.
+  const resendable = state.rejections.filter(item => driveOn() || item.source !== 'relay');
+  if (state.rejections.length > 0 && resendable.length === 0) {
+    throw new Error('El PC ya recibió esta jornada y la rechazó: no se puede reenviar desde aquí. Muestra el motivo al administrador.');
+  }
+  const ids = new Set(resendable.map(item => item.exportId));
   // H-11: tras `MAX_PC_REJECTIONS` rechazos de la misma jornada ya no se reenvía (el PC guardaría otra copia cada vez).
   const allowed = new Set([...ids].filter(id => (state.rejectionTimes?.[id] ?? 1) < MAX_PC_REJECTIONS));
   if (ids.size > 0 && allowed.size === 0) {
@@ -609,6 +635,7 @@ export async function resendRejected(): Promise<number> {
   }
   const workdays = (await unconfirmedWorkdays()).filter(workday => allowed.has(workday.export_id));
   saveQueue(workdays.reduce(enqueueOne, loadQueue()));
+  patchSyncState({ rejections: loadSyncState().rejections.filter(item => !(item.source === 'relay' && allowed.has(item.exportId))) });
   const result = await uploadPending(true);
   await checkRejections();
   return result?.uploaded.length ?? 0;

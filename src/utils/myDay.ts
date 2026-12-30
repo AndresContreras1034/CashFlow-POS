@@ -52,7 +52,7 @@ export function buildMyDay(
     credit: summary.credit,
     abonosCount: todays.length,
     abonosTotal,
-    expectedCash: summary.collected + abonosTotal,
+    expectedCash: summary.collected + todays.filter(payment => payment.method !== 'transfer').reduce((sum, payment) => sum + payment.amount, 0),
     pending: { ...pending, abonos: payments.filter(payment => payment.sentExportId === null).length },
   };
 }
