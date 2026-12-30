@@ -13,6 +13,7 @@ vi.mock('./driveSync.service', () => ({
   resultOfReport: vi.fn(() => ({})),
   scanDriveNow: vi.fn(),
   toImportFiles: vi.fn(() => []),
+  unresolvedExports: vi.fn(async () => new Set()),
 }));
 vi.mock('./fieldTeam.service', () => ({
   listFieldWorkers: vi.fn(async () => [{ id: 'w1', is_active: true }]),

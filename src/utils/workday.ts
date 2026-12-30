@@ -1,5 +1,6 @@
 import { similarWorkerId } from './workerSetup';
 import type { PaymentMethod } from '../types';
+import { OTHER_DATABASE_REASON } from './baseIdentity';
 import type {
   CatalogEntry,
   ConsolidatedStats,
@@ -715,6 +716,16 @@ export interface ImportOptions {
   knownWorkerIds?: string[];
   /** Todos los registrados, también los de baja: para avisar de un ID casi igual. */
   registeredWorkerIds?: string[];
+  /** Identidad de esta base de datos (`base_id` del inventario). */
+  baseId?: string;
+}
+
+/** `base_id` ausente o vacío se acepta; presente y distinto, no. El PC (Rust) lo vuelve a comprobar. */
+function isFromOtherDatabase(raw: unknown, baseId: string | undefined): boolean {
+  const claimed = (raw as { base_id?: unknown } | null | undefined)?.base_id;
+  if (!baseId || claimed === undefined || claimed === null) return false;
+  if (typeof claimed !== 'string') return true;
+  return claimed.trim() !== '' && claimed.trim().toLowerCase() !== baseId.toLowerCase();
 }
 
 export function previewImport(
@@ -735,6 +746,9 @@ export function previewImport(
     }
     const { errors, warnings, workday } = validateWorkday(file.raw);
     if (!workday) return { ...base, status: 'invalid', reason: 'No pasó la validación', errors, warnings };
+    if (isFromOtherDatabase(file.raw, options.baseId)) {
+      return { ...base, workday, status: 'invalid', reason: OTHER_DATABASE_REASON, errors, warnings };
+    }
     if (options.expectedWorkerId && workday.worker.id !== options.expectedWorkerId) {
       return {
         ...base,

@@ -2,7 +2,7 @@ import { invoke } from '@tauri-apps/api/core';
 import type { ImportFile } from '../utils/workday';
 import type { ImportPreviewItem } from '../types/workforce';
 import type { WorkdayImportReport } from './workdayImport.service';
-import { isWorkdayReceived } from './workdayImport.service';
+import { isWorkdayReceived, listPendingSales } from './workdayImport.service';
 
 /** Evento que emite el escáner de fondo con la cantidad de archivos pendientes. */
 export const DRIVE_NEW_EVENT = 'drive-sync:new';
@@ -130,8 +130,8 @@ export const resultOfReport = (report: WorkdayImportReport): ExportResult =>
     ? { kind: 'received' }
     : { kind: 'error', reason: 'Quedaron ventas por resolver; el archivo se reintenta' };
 
-/** Rechazo definitivo: archivo inválido, firma rechazada o export_id reutilizado. */
-const DEFINITIVE_CODES = ['JOR-ARCHIVO', 'JOR-FIRMA', 'JOR-DUPLICADA'];
+/** Rechazo definitivo: archivo inválido, firma rechazada, export_id reutilizado u otra base de datos. */
+const DEFINITIVE_CODES = ['JOR-ARCHIVO', 'JOR-FIRMA', 'JOR-DUPLICADA', 'JOR-BASE'];
 
 export function resultOfError(cause: unknown): ExportResult {
   const message = cause instanceof Error ? cause.message : String(cause);
@@ -145,33 +145,76 @@ const belongsTo = (itemFileName: string, file: DriveFile): boolean => {
   return itemFileName === label || itemFileName.startsWith(`${label} (`);
 };
 
+type AckItem = Pick<ImportPreviewItem, 'fileName' | 'status' | 'errors' | 'reason' | 'workday'>;
+
+/** La jornada de la misma tanda por la que `item` salió como repetida (p. ej. la copia de Drive y la del relé). */
+function originalOf(item: AckItem, items: AckItem[]): AckItem | undefined {
+  const copy = item.workday;
+  if (!copy) return undefined;
+  const sales = new Set((copy.sales ?? []).map(sale => sale.id));
+  return items.find(other => other.status === 'ready' && other.workday != null && (
+    other.workday.export_id === copy.export_id
+    || other.workday.shift.id === copy.shift.id
+    || (other.workday.sales ?? []).some(sale => sales.has(sale.id))
+  ));
+}
+
+/** Clave de una jornada con ventas que aún se pueden arreglar (ver `buildAcks`). */
+export const unresolvedKey = (deviceId: string, exportId: string): string => `${deviceId}|${exportId}`;
+
+/**
+ * De las jornadas repetidas, las que ya se recibieron pero tienen ventas por resolver. Solo consulta si hay
+ * alguna repetida. Si la consulta falla, el error sube: no se confirma nada a ciegas.
+ */
+export async function unresolvedExports(items: Pick<ImportPreviewItem, 'status'>[]): Promise<Set<string>> {
+  if (!items.some(item => item.status === 'duplicate')) return new Set();
+  const pending = await listPendingSales();
+  return new Set(pending.filter(sale => sale.retryable).map(sale => unresolvedKey(sale.device_id, sale.export_id)));
+}
+
 /**
  * Decide qué se le confirma a la carpeta por cada archivo. Un archivo sin
  * decisión (p. ej. cancelaste la vista previa) no recibe confirmación.
  * Si algo es reintentable el archivo queda; si todo es rechazo definitivo se
  * aparta; si llegó alguna jornada y el resto se rechazó, se da por procesado.
+ * Una copia repetida corre la misma suerte que su original: si el original falló
+ * o sigue sin decidir, la copia no se confirma (confirmarla daría la jornada por
+ * recibida). `unresolved`: jornadas ya recibidas con ventas por resolver.
  */
 export function buildAcks(
   files: DriveFile[],
-  items: Pick<ImportPreviewItem, 'fileName' | 'status' | 'errors' | 'reason' | 'workday'>[],
+  items: AckItem[],
   results: ReadonlyMap<string, ExportResult>,
+  unresolved: ReadonlySet<string> = new Set(),
 ): DriveAck[] {
   const acks: DriveAck[] = [];
   for (const file of files) {
     const decided: ExportResult[] = [];
     const exportIds: string[] = [];
+    let undecided = false;
     for (const item of items.filter(candidate => belongsTo(candidate.fileName, file))) {
       if (item.status === 'duplicate') {
-        decided.push({ kind: 'received' });
+        const original = originalOf(item, items);
+        const copy = item.workday;
+        if (original?.workday) {
+          const result = results.get(original.workday.export_id);
+          if (result) decided.push(result);
+          else undecided = true;
+        } else if (copy && unresolved.has(unresolvedKey(copy.source?.device_id ?? '', copy.export_id))) {
+          decided.push({ kind: 'error', reason: 'Quedaron ventas por resolver; el archivo se reintenta' });
+        } else {
+          decided.push({ kind: 'received' });
+        }
       } else if (item.status === 'invalid') {
         decided.push({ kind: 'rejected', reason: [item.reason, ...item.errors].filter(Boolean).join('; ') || 'Archivo no válido' });
       } else if (item.workday) {
         const result = results.get(item.workday.export_id);
         if (result) decided.push(result);
+        else undecided = true;
         exportIds.push(item.workday.export_id);
       }
     }
-    if (decided.length === 0) continue;
+    if (undecided || decided.length === 0) continue;
     const base = { relativePath: file.relativePath, sha256: file.sha256, exportIds };
     const errors = decided.filter(result => result.kind === 'error');
     if (errors.length > 0) {

@@ -11,6 +11,8 @@ import {
 } from '../../services/relay.service';
 import { ActionSpinner, ActionStatus } from '../ui/ActionButton';
 import { useAction } from '../../hooks/useAction';
+import { getDriveStatus, isDriveActive, pendingDriveFiles, publishDriveNow, scanDriveNow, describePublish, type DriveStatus } from '../../services/driveSync.service';
+import { plainSyncError, useSyncAdvanced } from '../../utils/syncAdvanced';
 import './SyncSettings.css';
 
 interface Props {
@@ -45,6 +47,8 @@ const MODES: { id: TransportMode; hint: string }[] = [
  * primera vez, no se guarda y se borra del campo al terminar.
  */
 export function SyncSettings({ onToast }: Props) {
+  const { advanced, onTitleClick } = useSyncAdvanced();
+  const [drive, setDrive] = useState<DriveStatus | null>(null);
   const [status, setStatus] = useState<RelayStatus | null>(null);
   const [phones, setPhones] = useState<RelayPhone[]>([]);
   const [phonesFailed, setPhonesFailed] = useState(false);
@@ -84,6 +88,12 @@ export function SyncSettings({ onToast }: Props) {
     }, 15_000);
     return () => window.clearInterval(timer);
   }, [refresh]);
+
+  // Vista del tendero: estado y pendientes (la vista avanzada no los necesita).
+  useEffect(() => {
+    if (advanced) return;
+    void getDriveStatus().then(setDrive).catch(() => undefined);
+  }, [advanced]);
 
   useEffect(() => {
     if (!issued) return;
@@ -233,9 +243,58 @@ export function SyncSettings({ onToast }: Props) {
   const dismissEpoch = () => run('epoch', async () => { setStatus(await dismissRelayEpochAlert()); return 'Aviso atendido'; });
   const dismissJoined = () => run('joined', async () => { setStatus(await dismissJoinedPhones()); return 'Aviso atendido'; });
 
+  const syncNow = () => run('sync', async () => {
+    const report = await publishDriveNow();
+    const next = await scanDriveNow();
+    setDrive(next);
+    await refresh();
+    const waiting = pendingDriveFiles(next);
+    return `${describePublish(report)} ${waiting > 0 ? `Hay ${waiting} jornada(s) nueva(s) en Trabajadores.` : 'Sin jornadas nuevas de los celulares.'}`;
+  }, 'No se pudo sincronizar');
+
   const alerts = status ? sortAlerts(status.alerts) : [];
   const expiry = status ? describeExpiry(status, now) : null;
   const remaining = issued ? minutesLeft(issued, now) : 0;
+
+  const alertList = alerts.length > 0 && (
+    <ul className="sync-alerts" aria-label="Alertas del relé">
+      {alerts.map(alert => (
+        <li key={alert.code} className={`sync-alert sync-alert--${alert.level}`} role={alert.level === 'critical' ? 'alert' : 'status'}>
+          <strong>{alert.title || (alert.level === 'critical' ? 'Atención' : 'Aviso')}</strong>
+          <span>{alert.message}</span>
+          {alert.code === 'phone_joined' && (
+            <BusyButton busy={busy} name="joined" idle="Entendido" pending="Guardando…" onClick={() => void dismissJoined()} />
+          )}
+          {alert.code === 'epoch_changed' && (
+            <BusyButton busy={busy} name="epoch" idle="Entendido" pending="Guardando…" onClick={() => void dismissEpoch()} />
+          )}
+        </li>
+      ))}
+    </ul>
+  );
+
+  if (!advanced) {
+    const configured = isDriveActive(drive) || status?.enrolled === true;
+    const failure = status?.lastError ?? drive?.lastError ?? drive?.lastPublishError;
+    const pending = pendingDriveFiles(drive);
+    return (
+      <section className="settings-section sync-settings" aria-label="Sincronización con los celulares">
+        <h2 className="settings-section-title" onClick={onTitleClick}>Sincronización</h2>
+        <p className="settings-hint">
+          {configured
+            ? 'La sincronización con los celulares está activa.'
+            : 'La sincronización con los celulares todavía no está configurada. Llama a quien te instaló el programa.'}
+        </p>
+        <p className="settings-hint">Jornadas pendientes por traer: {pending}{pending > 0 ? ' (se traen en Trabajadores)' : ''}</p>
+        <ActionStatus state={act.state} message={act.message} banner />
+        {alertList}
+        {failure && <p className="sync-field-error" role="alert">{plainSyncError(failure)}</p>}
+        <div className="sync-row">
+          <BusyButton busy={busy} name="sync" idle="Sincronizar ahora" pending="Sincronizando…" className="btn btn-primary" disabled={!configured} onClick={() => void syncNow()} />
+        </div>
+      </section>
+    );
+  }
 
   return (
     <section className="settings-section sync-settings" aria-label="Sincronización con los celulares">
@@ -247,22 +306,7 @@ export function SyncSettings({ onToast }: Props) {
 
       <ActionStatus state={act.state} message={act.message} banner />
 
-      {alerts.length > 0 && (
-        <ul className="sync-alerts" aria-label="Alertas del relé">
-          {alerts.map(alert => (
-            <li key={alert.code} className={`sync-alert sync-alert--${alert.level}`} role={alert.level === 'critical' ? 'alert' : 'status'}>
-              <strong>{alert.title || (alert.level === 'critical' ? 'Atención' : 'Aviso')}</strong>
-              <span>{alert.message}</span>
-              {alert.code === 'phone_joined' && (
-                <BusyButton busy={busy} name="joined" idle="Entendido" pending="Guardando…" onClick={() => void dismissJoined()} />
-              )}
-              {alert.code === 'epoch_changed' && (
-                <BusyButton busy={busy} name="epoch" idle="Entendido" pending="Guardando…" onClick={() => void dismissEpoch()} />
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
+      {alertList}
 
       <fieldset className="sync-modes" disabled={busy !== null}>
         <legend>Transporte</legend>

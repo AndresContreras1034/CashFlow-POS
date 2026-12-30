@@ -363,6 +363,27 @@ async fn carry_over_snapshot_seq(pool: &PgPool, db: &mut PgConnection) -> Result
     Ok(())
 }
 
+/// La identidad de la base (migración 102) viaja en el respaldo. Un respaldo ANTERIOR a la 102 recibiría
+/// una nueva al migrarse y los celulares ya enlazados quedarían rechazados: se conserva la de la base
+/// que estaba en uso.
+async fn carry_over_identity(pool: &PgPool, db: &mut PgConnection, had_identity: bool) -> Result<(), String> {
+    if had_identity {
+        return Ok(());
+    }
+    let live: Option<Uuid> = sqlx::query_scalar("SELECT base_id FROM database_identity WHERE id = 1")
+        .fetch_optional(pool)
+        .await
+        .map_err(|error| format!("No se pudo leer la identidad de la base: {error}"))?;
+    if let Some(live) = live {
+        sqlx::query("UPDATE database_identity SET base_id = $1 WHERE id = 1")
+            .bind(live)
+            .execute(&mut *db)
+            .await
+            .map_err(|error| format!("No se pudo conservar la identidad de la base: {error}"))?;
+    }
+    Ok(())
+}
+
 async fn raise_snapshot_seq(db: &mut PgConnection, floor: i64) -> Result<(), String> {
     sqlx::query("UPDATE drive_sync_settings SET snapshot_seq = GREATEST(snapshot_seq, $1) WHERE id = 1")
         .bind(floor)
@@ -608,6 +629,10 @@ async fn build_and_swap(
         (Some(backup), None)
     };
 
+    let had_identity: bool = sqlx::query_scalar("SELECT to_regclass('database_identity') IS NOT NULL")
+        .fetch_one(&mut connection)
+        .await
+        .map_err(|e| format!("No se pudo revisar la base restaurada: {e}"))?;
     connection
         .close()
         .await
@@ -628,6 +653,7 @@ async fn build_and_swap(
     let mut connection = open(&conn, &fresh).await?;
     let different_machine = carry_over_license(&pool, &mut connection).await?;
     carry_over_snapshot_seq(&pool, &mut connection).await?;
+    carry_over_identity(&pool, &mut connection, had_identity).await?;
     let mut adjusted = adjust_restored_settings(&mut connection).await?;
     adjusted.different_machine = different_machine;
     if let Some(warning) = pre_restore_warning {
@@ -989,6 +1015,21 @@ mod tests {
             .any(|warning| warning.contains("cashflow_restore_test_verify_abcdef01")));
         drop_scratch(&pool, &recent).await.unwrap();
         drop_scratch(&pool, &legacy_unmarked).await.unwrap();
+    }
+
+    #[sqlx::test(migrations = "./migrations")]
+    async fn a_backup_without_identity_keeps_the_live_one(pool: PgPool) {
+        let live: Uuid = sqlx::query_scalar("SELECT base_id FROM database_identity").fetch_one(&pool).await.unwrap();
+        let mut db = pool.acquire().await.unwrap();
+        let mut tx = sqlx::Connection::begin(&mut *db).await.unwrap();
+        sqlx::query("UPDATE database_identity SET base_id = gen_random_uuid()").execute(&mut *tx).await.unwrap();
+        // `pool` lee la base en uso (sin confirmar el cambio); la conexión es la «restaurada».
+        carry_over_identity(&pool, &mut tx, true).await.unwrap();
+        let kept: Uuid = sqlx::query_scalar("SELECT base_id FROM database_identity").fetch_one(&mut *tx).await.unwrap();
+        assert_ne!(kept, live, "un respaldo con identidad conserva la suya");
+        carry_over_identity(&pool, &mut tx, false).await.unwrap();
+        let carried: Uuid = sqlx::query_scalar("SELECT base_id FROM database_identity").fetch_one(&mut *tx).await.unwrap();
+        assert_eq!(carried, live);
     }
 
     #[sqlx::test(migrations = "./migrations")]

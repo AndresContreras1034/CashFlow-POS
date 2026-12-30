@@ -6,6 +6,7 @@ import {
 } from '../../services/driveSync.service';
 import { ActionButton, ActionStatus } from '../ui/ActionButton';
 import { useAction } from '../../hooks/useAction';
+import { plainSyncError, useSyncAdvanced } from '../../utils/syncAdvanced';
 import { getWorkdaySyncPolicy, setWorkdaySyncPolicy, type WorkdaySyncPolicy } from '../../services/workdayImport.service';
 
 interface Props {
@@ -20,6 +21,7 @@ const when = (iso: string) => new Date(iso).toLocaleString('es-CO', { dateStyle:
 
 /** Conexión directa con Google Drive: configuración, estado y «Traer de Drive». */
 export function DriveSyncPanel({ status, busy, onChange, onScan, onLoad }: Props) {
+  const { advanced, onTitleClick } = useSyncAdvanced();
   const [policy, setPolicy] = useState<WorkdaySyncPolicy | null>(null);
   const active = isDriveActive(status);
   const remoteActive = status?.remoteUrl != null;
@@ -86,6 +88,33 @@ export function DriveSyncPanel({ status, busy, onChange, onScan, onLoad }: Props
       return daily ? `Se publicará cada día a las ${time}` : 'Publicación diaria desactivada';
     });
   };
+
+  if (!advanced) {
+    const problem = status?.lastError ?? status?.lastPublishError;
+    return (
+      <section className="sync-card" aria-label="Sincronización con los celulares">
+        <header>
+          <div>
+            <h2 onClick={onTitleClick}>Sincronización con los celulares</h2>
+            <p>
+              {active
+                ? `Activa. ${status?.lastCheckAt ? `Último chequeo: ${when(status.lastCheckAt)}` : 'Aún sin chequear'}`
+                : 'Todavía no está configurada. Llama a quien te instaló el programa.'}
+            </p>
+          </div>
+        </header>
+        {problem && <p className="sync-warning">{plainSyncError(problem)}</p>}
+        {active && (
+          <div className="sync-actions">
+            <ActionButton className="workers-button workers-button--primary" disabled={busy || pending === 0} action={onLoad} pendingLabel="Trayendo…" errorPrefix="No se pudo traer las jornadas">
+              Traer jornadas ({pending} nueva{pending === 1 ? '' : 's'})
+            </ActionButton>
+            <ActionButton className="workers-button" disabled={busy} action={syncNow} pendingLabel="Sincronizando…" errorPrefix="No se pudo sincronizar">Sincronizar ahora</ActionButton>
+          </div>
+        )}
+      </section>
+    );
+  }
 
   return (
     <section className="sync-card" aria-label="Sincronización con Google Drive">

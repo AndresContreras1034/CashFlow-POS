@@ -50,6 +50,14 @@ async fn drop_unique(pool: &PgPool, constraint: &str) {
         .unwrap();
 }
 
+/// La migración 102 tampoco deja repetir un código entre variantes: para simular datos viejos se apaga.
+async fn allow_legacy_duplicates(pool: &PgPool) {
+    sqlx::query("ALTER TABLE product_variants DISABLE TRIGGER trg_variant_code_unique_across")
+        .execute(pool)
+        .await
+        .unwrap();
+}
+
 /// Una jornada con una sola venta de 1 unidad del código dado. `tag` hace únicos
 /// el export, el turno y la venta para poder importar varias en el mismo test.
 fn workday(tag: &str, code: &str) -> Value {
@@ -115,6 +123,7 @@ async fn sku_wins_over_the_id_of_another_variant(pool: PgPool) {
 
 #[sqlx::test(migrations = "./migrations")]
 async fn barcode_wins_over_a_sku_of_another_variant(pool: PgPool) {
+    allow_legacy_duplicates(&pool).await;
     let p = product(&pool).await;
     let _by_sku = variant(&pool, p, None, Some("COD-77")).await;
     let by_barcode = variant(&pool, p, Some("COD-77"), None).await;
@@ -133,6 +142,7 @@ async fn the_id_is_used_only_when_no_barcode_or_sku_matches(pool: PgPool) {
 #[sqlx::test(migrations = "./migrations")]
 async fn two_variants_with_the_same_barcode_stay_ambiguous(pool: PgPool) {
     drop_unique(&pool, "product_variants_barcode_key").await;
+    allow_legacy_duplicates(&pool).await;
     let p = product(&pool).await;
     variant(&pool, p, Some("7700000000004"), None).await;
     variant(&pool, p, Some("7700000000004"), None).await;
@@ -149,6 +159,7 @@ async fn two_variants_with_the_same_barcode_stay_ambiguous(pool: PgPool) {
 #[sqlx::test(migrations = "./migrations")]
 async fn two_variants_with_the_same_sku_stay_ambiguous(pool: PgPool) {
     drop_unique(&pool, "product_variants_sku_key").await;
+    allow_legacy_duplicates(&pool).await;
     let p = product(&pool).await;
     variant(&pool, p, None, Some("SKU-DUP")).await;
     variant(&pool, p, None, Some("SKU-DUP")).await;

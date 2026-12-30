@@ -242,6 +242,9 @@ async fn el_inventario_lleva_su_marca_monotonica_y_la_marca_no_cuenta_como_cambi
     let at1 = chrono::DateTime::parse_from_rfc3339(first["generated_at"].as_str().expect("generated_at")).unwrap();
     assert!(seq1 > 1_700_000_000_000, "arranca en milisegundos del reloj: {seq1}");
     assert_eq!(read("general").await["snapshot_seq"], first["snapshot_seq"]);
+    // Identidad de la base (101): va en el inventario de cada vendedor.
+    assert_eq!(first["base_id"].as_str().map(str::len), Some(36));
+    assert_eq!(read("general").await["base_id"], first["base_id"]);
 
     // Sin cambios de contenido no se republica (la marca nueva no cuenta como cambio) y el archivo sigue igual.
     assert!(publish::publish_all(&pool, "prueba").await.unwrap().published.is_empty());

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { MOCK_INITIAL_WORKDAYS } from '../utils/testing/workdayFixtures';
 import {
-  buildAcks, describePublish, describeRemoteTest, isDriveActive, isValidPublishTime, pendingDriveFiles, resultOfError, resultOfReport, toImportFiles,
+  buildAcks, unresolvedKey, describePublish, describeRemoteTest, isDriveActive, isValidPublishTime, pendingDriveFiles, resultOfError, resultOfReport, toImportFiles,
   type DriveFile, type DriveStatus, type ExportResult,
 } from './driveSync.service';
 import type { WorkdayImportReport } from './workdayImport.service';
@@ -101,5 +101,38 @@ describe('driveSync.service', () => {
   it('describe la prueba de conexión sin datos técnicos', () => {
     expect(describeRemoteTest({ files: 0 })).toContain('Todavía no hay archivos');
     expect(describeRemoteTest({ files: 4 })).toContain('4 archivo(s)');
+  });
+});
+
+describe('copias de la misma jornada (Drive y relé)', () => {
+  const key = workday.export_id;
+  const files = [file('a.json'), file('relay_b.json')];
+  const items = [item('v1/a.json', 'ready'), item('v1/relay_b.json', 'duplicate', { workday })];
+
+  it('si la original falla o queda con ventas por resolver, la copia no se confirma como recibida', () => {
+    const acks = buildAcks(files, items, new Map<string, ExportResult>([[key, { kind: 'error', reason: 'bd' }]]));
+    expect(acks.map(ack => ack.outcome)).toEqual(['error', 'error']);
+  });
+
+  it('sin decisión sobre la original (celular sin aceptar) no se confirma ninguna', () => {
+    expect(buildAcks(files, items, new Map())).toEqual([]);
+  });
+
+  it('original recibida: las dos se procesan; rechazada: las dos se apartan', () => {
+    const ok = buildAcks(files, items, new Map<string, ExportResult>([[key, { kind: 'received' }]]));
+    expect(ok.map(ack => ack.outcome)).toEqual(['processed', 'processed']);
+    const no = buildAcks(files, items, new Map<string, ExportResult>([[key, { kind: 'rejected', reason: 'x' }]]));
+    expect(no.map(ack => ack.outcome)).toEqual(['rejected', 'rejected']);
+  });
+
+  it('ya recibida en otra vuelta pero con ventas por resolver: se queda', () => {
+    const later = [item('v1/a.json', 'duplicate', { workday })];
+    const pending = new Set([unresolvedKey(workday.source.device_id, key)]);
+    expect(buildAcks([files[0]], later, new Map(), pending)[0].outcome).toBe('error');
+    expect(buildAcks([files[0]], later, new Map())[0].outcome).toBe('processed');
+  });
+
+  it('JOR-BASE es un rechazo definitivo', () => {
+    expect(resultOfError('Esta jornada es de otra base de datos (código JOR-BASE)').kind).toBe('rejected');
   });
 });

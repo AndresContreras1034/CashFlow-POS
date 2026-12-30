@@ -11,7 +11,7 @@ use crate::modules::sales::{
     dto::{AssignSaleCustomerDto, CreateSaleDto, SaleFilterDto, SaleListResponse, VoidSaleDto},
     models::SaleDetail,
     service, workday_devices,
-    workday_import::{self, InventorySnapshot, WorkdaySalesImportReport},
+    workday_import::{self, WorkdaySalesImportReport},
 };
 
 #[tauri::command]
@@ -137,8 +137,8 @@ pub async fn set_workday_sync_policy(
 #[tauri::command]
 pub async fn export_inventory_snapshot(
     pool: State<'_, DbPool>,
-) -> Result<InventorySnapshot, String> {
-    workday_import::inventory_snapshot(&pool)
+) -> Result<serde_json::Value, String> {
+    crate::modules::drive_sync::publish::stamped_inventory(&pool)
         .await
         .map_err(|error| error.to_string())
 }

@@ -18,7 +18,7 @@ import { SyncHealthCard } from './SyncHealthCard';
 import type { SyncSection } from '../../utils/syncHealth';
 import {
   ackDriveFiles, buildAcks, fetchDriveFiles, resultOfError, resultOfReport,
-  toImportFiles, type DriveFile, type DriveScanOutcome, type DriveStatus, type ExportResult,
+  toImportFiles, unresolvedExports, type DriveFile, type DriveScanOutcome, type DriveStatus, type ExportResult,
 } from '../../services/driveSync.service';
 import type { ImportPreview, WorkerProfile } from '../../types/workforce';
 import { formatMoney } from '../../utils/format';
@@ -185,7 +185,7 @@ export function WorkdaySync({ workers, registeredIds, workdays, state, onReload,
     {
       const { files: opened, signedByExportId } = unwrapSignedFiles(expandBundles(loaded));
       // Un vendedor nuevo no se rechaza: queda registrado al guardar su jornada.
-      const nextPreview = previewImport(opened, workdays, catalog, { registeredWorkerIds: registeredIds });
+      const nextPreview = previewImport(opened, workdays, catalog, { registeredWorkerIds: registeredIds, baseId: inventory?.base_id });
       setSignedFiles(signedByExportId);
       setSignatures({});
       setPreview(nextPreview);
@@ -282,7 +282,7 @@ export function WorkdaySync({ workers, registeredIds, workdays, state, onReload,
     await loadInventory();
     if (driveFiles.length > 0) {
       try {
-        await ackDriveFiles(buildAcks(driveFiles, preview.items, outcomes));
+        await ackDriveFiles(buildAcks(driveFiles, preview.items, outcomes, await unresolvedExports(preview.items)));
       } catch (cause) {
         failures.push(`No se pudo confirmar en Drive: ${String(cause)}`);
       }

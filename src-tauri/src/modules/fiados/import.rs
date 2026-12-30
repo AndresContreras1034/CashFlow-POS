@@ -254,6 +254,8 @@ pub async fn import_from_payload(
     tx: &mut Transaction<'_, Postgres>,
     source: &Source<'_>,
     payload: &Value,
+    // Ventas que no quedaron en el PC: su fiado no se guarda todavía.
+    withheld: &std::collections::HashSet<String>,
 ) -> CreditOutcome {
     let mut outcome = CreditOutcome::default();
     let credits = list(payload, &["creditSales", "credit_sales"], "creditSales");
@@ -272,7 +274,7 @@ pub async fn import_from_payload(
         outcome.rejected.push(("field".into(), "#campo".into(), "No se pudieron guardar los fiados".into()));
         return outcome;
     };
-    match store(&mut sp, source, credits, payments, &mut outcome).await {
+    match store(&mut sp, source, credits, payments, withheld, &mut outcome).await {
         Ok(()) => {
             if sp.commit().await.is_err() {
                 outcome = CreditOutcome::default();
@@ -294,6 +296,7 @@ async fn store(
     source: &Source<'_>,
     credits: Option<&Vec<Value>>,
     payments: Option<&Vec<Value>>,
+    withheld: &std::collections::HashSet<String>,
     outcome: &mut CreditOutcome,
 ) -> Result<(), sqlx::Error> {
     // Primero los fiados: un abono puede venir en la misma jornada que su fiado.
@@ -312,6 +315,14 @@ async fn store(
                 continue;
             }
         };
+        if credit.sale_id.as_ref().is_some_and(|sale| withheld.contains(sale)) {
+            outcome.warnings.push((
+                "credit".into(),
+                credit.id.clone(),
+                "la venta de este fiado quedó fuera: el fiado se guarda cuando la venta entre".into(),
+            ));
+            continue;
+        }
         let customer_id = match &credit.store_key {
             Some(store) => customer_for(sp, source.device_id, store).await?,
             None => None,

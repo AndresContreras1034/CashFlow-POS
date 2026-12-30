@@ -6,7 +6,8 @@
 //! * `read(ruta)`        → `GET /v1/messages/:id` (y descifra el sobre si viene cifrado).
 //! * `move_verified` / `remove` → `POST /v1/messages/:id/ack`: SOLO se llama tras importar bien
 //!   o tras rechazar con motivo (el rechazo también cierra el mensaje: sin bucles infinitos).
-//! * `write`             → no guarda archivos; el motivo del rechazo ya queda en la base local.
+//! * `write`             → no guarda archivos; la nota de rechazo (`….motivo.txt`) se manda al celular
+//!   como mensaje `notice` (antes del `ack`).
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -113,6 +114,29 @@ pub fn message_bytes(message: &Value, x_keys: &[[u8; 32]]) -> Vec<u8> {
     }
 }
 
+/// Tope del motivo: el celular muestra los primeros 300 caracteres.
+const NOTICE_MAX_CHARS: usize = 300;
+
+/// Cuerpo del aviso de rechazo que lee el celular:
+/// `{"type":"workday_rejected","export_id":"<de la jornada>","reason":"<motivo>"}`.
+/// El motivo sale de la línea `Motivo: …` de la nota de rechazo.
+pub fn rejection_notice(export_id: &str, note: &[u8]) -> String {
+    let note = String::from_utf8_lossy(note);
+    let reason = note.split_once("Motivo: ").map_or("sin detalle", |(_, rest)| rest.trim());
+    let reason: String = reason.chars().take(NOTICE_MAX_CHARS).collect();
+    json!({ "type": "workday_rejected", "export_id": export_id, "reason": reason }).to_string()
+}
+
+/// `export_id` de la jornada que va dentro del mensaje (firmada o no).
+fn workday_export_id(bytes: &[u8]) -> Option<String> {
+    let file: Value = serde_json::from_slice(bytes).ok()?;
+    let payload = match file.get("payload").and_then(Value::as_str) {
+        Some(text) => serde_json::from_str(text).ok()?,
+        None => file,
+    };
+    payload.get("export_id").and_then(Value::as_str).filter(|id| !id.is_empty()).map(str::to_string)
+}
+
 fn app(error: RelayError) -> AppError {
     AppError::from(error)
 }
@@ -206,6 +230,53 @@ impl RelayTransport {
         }
     }
 
+    /// Avisa al celular que mandó el mensaje `id` que su jornada se rechazó. Sin red o con el relé
+    /// pausado devuelve error: el mensaje no se confirma y se reintenta. El `export_id` del aviso sale
+    /// del mensaje y de su texto: repetir el mismo rechazo no duplica y otro rechazo es otro aviso.
+    fn notify_rejection(&self, id: &str, path: &str, note: &[u8]) -> Result<(), AppError> {
+        let client = &self.session.client;
+        let known = client.runtime().lock().unwrap_or_else(|p| p.into_inner()).sender_of(id);
+        let mut workday = self.read(path).ok().and_then(|bytes| workday_export_id(&bytes));
+        let device = match known.filter(|_| workday.is_some()) {
+            Some(device) => device,
+            // Tras reiniciar la app (o si el contenido no se lee) se pregunta al relé quién lo envió.
+            None => match client.call("GET", &format!("/v1/messages/{id}"), None, ReqKind::Other) {
+                Ok(reply) => {
+                    workday = workday.or_else(|| reply.json.get("export_id").and_then(Value::as_str).map(str::to_string));
+                    match reply.json.get("device_id").and_then(Value::as_str) {
+                        Some(device) => device.to_string(),
+                        None => return Ok(()),
+                    }
+                }
+                Err(error) if error.is_not_found() => return Ok(()),
+                Err(error) => return Err(app(error)),
+            },
+        };
+        let notice = rejection_notice(workday.as_deref().unwrap_or_default(), note);
+        let body = json!({
+            "kind": "notice",
+            "export_id": format!("notice-{id}-{}", &sha256_hex(notice.as_bytes())[..8]),
+            "encrypted": false,
+            "body": notice,
+        })
+        .to_string();
+        match client.call("PUT", &format!("/v1/config/{device}"), Some(body.as_bytes()), ReqKind::Other) {
+            Ok(_) => {
+                let now = chrono::Utc::now().timestamp();
+                client.runtime().lock().unwrap_or_else(|p| p.into_inner()).note_down(&device, now);
+                Ok(())
+            }
+            Err(error) if error.is_outage() || error.is_quota_pause() || matches!(error, RelayError::Refused(_)) => {
+                Err(app(error))
+            }
+            // Celular revocado, aviso ya enviado con otro texto, etc.: no frena el rechazo.
+            Err(error) => {
+                tracing::warn!(error = %error, "Relé: no se pudo avisar el rechazo al celular");
+                Ok(())
+            }
+        }
+    }
+
     fn ack(&self, path: &str) -> Result<(), AppError> {
         let Some(id) = message_id_of(path) else { return Err(missing(path)) };
         let result = self.session.client.call("POST", &format!("/v1/messages/{id}/ack"), Some(b"{}"), ReqKind::Other);
@@ -255,11 +326,14 @@ impl SyncTransport for RelayTransport {
         Ok(bytes)
     }
 
-    fn write(&self, relative_path: &str, _bytes: &[u8]) -> Result<(), AppError> {
-        // La nota del rechazo (`….motivo.txt`) no tiene dónde guardarse en el relé: el motivo
-        // queda en la base local junto al archivo. Cualquier otra escritura no corresponde.
+    fn write(&self, relative_path: &str, bytes: &[u8]) -> Result<(), AppError> {
+        // La nota del rechazo (`….motivo.txt`) no se guarda en el relé: se le manda al celular como
+        // aviso. Cualquier otra escritura no corresponde.
         if relative_path.ends_with(".motivo.txt") {
-            return Ok(());
+            return match message_id_of(relative_path) {
+                Some(id) => self.notify_rejection(&id, relative_path, bytes),
+                None => Ok(()),
+            };
         }
         Err(AppError::validation("El relé no guarda archivos sueltos"))
     }

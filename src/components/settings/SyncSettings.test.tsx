@@ -5,8 +5,20 @@ vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn() }));
 vi.mock('@tauri-apps/plugin-dialog', () => ({ confirm: vi.fn() }));
 
 import { SyncSettings } from './SyncSettings';
+import { setSyncAdvanced } from '../../utils/syncAdvanced';
+
+describe('SyncSettings sin revelar', () => {
+  it('no muestra dirección, claves, códigos ni transporte: solo estado y «Sincronizar ahora»', () => {
+    setSyncAdvanced(false);
+    const html = renderToStaticMarkup(<SyncSettings onToast={() => undefined} />);
+    expect(html).toContain('Sincronizar ahora');
+    expect(html).toContain('Jornadas pendientes');
+    expect(html).not.toMatch(/<input|workers\.dev|Transporte|Relé|Drive|Código/);
+  });
+});
 
 describe('SyncSettings', () => {
+  setSyncAdvanced(true);
   const html = renderToStaticMarkup(<SyncSettings onToast={() => undefined} />);
 
   it('ofrece los tres transportes y recomienda ambos', () => {

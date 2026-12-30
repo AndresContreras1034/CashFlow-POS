@@ -577,7 +577,7 @@ pub async fn create_variant(
     .bind(dto.product_id)
     .bind(dto.attributes)
     .bind(dto.sku.as_deref().map(str::trim).filter(|s| !s.is_empty()))
-    .bind(dto.barcode)
+    .bind(dto.barcode.as_deref().map(str::trim).filter(|s| !s.is_empty()))
     .bind(dto.price)
     .bind(cost)
     .bind(dto.stock_min.unwrap_or(0))
@@ -592,7 +592,9 @@ pub async fn create_variant(
             "UPDATE product_variants v
              SET sku = CASE
                  WHEN EXISTS (SELECT 1 FROM product_variants o
-                              WHERE o.sku = 'SKU-' || lpad(v.id::text, 5, '0'))
+                              WHERE o.id <> v.id
+                                AND 'SKU-' || lpad(v.id::text, 5, '0')
+                                    IN (btrim(o.sku, E' \\t\\r\\n'), btrim(o.barcode, E' \\t\\r\\n')))
                  THEN 'SKU-' || lpad(v.id::text, 5, '0') || '-1'
                  ELSE 'SKU-' || lpad(v.id::text, 5, '0')
              END
