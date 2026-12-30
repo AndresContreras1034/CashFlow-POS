@@ -3,6 +3,7 @@
  * lee y escribe la carpeta `CashFlow-Sync` y el PC hace lo mismo.
  * Contrato en `docs/SINCRONIZACION-DRIVE-CELULAR.md`.
  */
+import { isOlderInventory, snapshotBaseOf } from './inventoryBase';
 import type { SignedWorkdayFile } from './signedWorkday';
 import { readStored, writeStored } from './mobileStorage';
 import type { PcRejection } from './pcRejections';
@@ -288,6 +289,8 @@ export interface SyncState {
   lastSnapshotSeqRelay?: number | null;
   /** `generated_at` del último inventario aplicado que lo traía. */
   lastInventoryGeneratedAt?: string | null;
+  /** `base_id` del último inventario aplicado que lo traía. */
+  lastBaseId?: string | null;
 }
 
 /** `snapshot_seq` del inventario (monotónico, lo pone el PC); null si el PC es viejo o el valor no sirve. */
@@ -295,6 +298,22 @@ export const snapshotSeqOf = (raw: unknown): number | null => {
   const value = (raw as { snapshot_seq?: unknown } | null)?.snapshot_seq;
   return typeof value === 'number' && Number.isSafeInteger(value) && value > 0 ? value : null;
 };
+
+/**
+ * ¿Es de otra base del PC que la última anotada? Entonces el número no compara y decide la base de datos
+ * (un cambio de `base_id` pasa por encima del orden).
+ */
+export const isOtherBase = (raw: unknown, lastBaseId: string | null | undefined): boolean => {
+  const base = snapshotBaseOf(raw);
+  return base !== null && !!lastBaseId && base !== lastBaseId;
+};
+
+/** Anota la base recién aplicada; si cambió, el número de orden empieza de nuevo. */
+export function recordAppliedBase(raw: unknown): void {
+  const base = snapshotBaseOf(raw);
+  if (base === null || loadSyncState().lastBaseId === base) return;
+  patchSyncState({ lastBaseId: base, lastSnapshotSeq: snapshotSeqOf(raw), lastSnapshotSeqDrive: null, lastSnapshotSeqRelay: null });
+}
 
 /** ¿Este inventario es más viejo (o el mismo) que el último aplicado? Sin el campo (PC viejo) nunca lo es. */
 export const isStaleSnapshot = (seq: number | null, lastApplied: number | null | undefined): boolean =>
@@ -420,6 +439,8 @@ export interface PullDeps {
   lastInventoryName?(): string | null;
   /** Mayor `snapshot_seq` ya aplicado (de Drive o del relé): uno menor o igual no se aplica (H-08). */
   lastSnapshotSeq?(): number | null;
+  /** `base_id` del último inventario aplicado. */
+  lastBaseId?(): string | null;
   currentSnapshotId(): Promise<string | undefined>;
   applyInventory(raw: unknown): Promise<{ generatedOn: string; updated: number; received?: number }>;
   /** Recibe el texto de un Configuracion_*.json; lo valida y lo guarda solo si es de este vendedor (devuelve true). */
@@ -439,6 +460,8 @@ export interface PullResult {
   generatedOn?: string;
   /** `snapshot_seq` del inventario aplicado (solo si el PC lo envía). */
   snapshotSeq?: number;
+  /** `base_id` del inventario aplicado (solo si el PC lo envía). */
+  baseId?: string;
   /** Productos que traía el inventario aplicado (0 = llegó vacío). */
   inventoryProducts?: number;
   setup: 'applied' | 'missing' | 'error';
@@ -497,15 +520,26 @@ export async function pullFromFolder(folder: SyncFolder, deps: PullDeps): Promis
         // El PC numera cada inventario (`snapshot_seq`, monotónico): uno menor o igual al ya aplicado, por Drive o por el
         // relé, no pisa al nuevo. Sin el campo (PC viejo) solo valen los guardias de arriba. Con la base vacía sí se aplica.
         const seq = snapshotSeqOf(raw);
-        const staleSeq = isStaleSnapshot(seq, deps.lastSnapshotSeq?.()) && await deps.currentSnapshotId() !== undefined;
-        if (older || staleSeq || (sameFile && sameSnapshot)) {
+        const hasBase = await deps.currentSnapshotId() !== undefined;
+        // Se vuelve a leer justo antes de aplicar (sin esperas en medio): el relé pudo aplicar uno más nuevo mientras
+        // tanto. La base de datos lo comprueba otra vez dentro de su cola de escrituras.
+        const otherBase = isOtherBase(raw, deps.lastBaseId?.());
+        const staleSeq = !otherBase && isStaleSnapshot(seq, deps.lastSnapshotSeq?.()) && hasBase;
+        if ((older && !otherBase) || staleSeq || (sameFile && sameSnapshot)) {
           result.inventory = 'unchanged';
         } else {
-          const applied = await deps.applyInventory(raw);
-          result.generatedOn = applied.generatedOn;
-          if (seq !== null) result.snapshotSeq = seq;
-          result.inventoryProducts = applied.received ?? applied.updated;
-          result.inventory = 'applied';
+          try {
+            const applied = await deps.applyInventory(raw);
+            result.generatedOn = applied.generatedOn;
+            if (seq !== null) result.snapshotSeq = seq;
+            const base = snapshotBaseOf(raw);
+            if (base !== null) result.baseId = base;
+            result.inventoryProducts = applied.received ?? applied.updated;
+            result.inventory = 'applied';
+          } catch (cause) {
+            if (!isOlderInventory(cause)) throw cause;
+            result.inventory = 'unchanged';
+          }
         }
       }
     } catch (cause) {

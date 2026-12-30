@@ -8,6 +8,9 @@
  *  - La copia local NO se borra hasta ver `acked`; si el relé responde 404 (olvidó), se reenvía (§10).
  *  - Revocado o desconocido: se detiene el envío y la cola se conserva.
  */
+import { parseInventorySnapshot } from '../utils/mobileWorkday';
+import { isOlderInventory } from '../utils/inventoryBase';
+import { mentionsExport, parseNotice, rejectionAdvice, type PcNotice } from '../utils/pcRejections';
 import { invoke } from '@tauri-apps/api/core';
 import { enqueue, loadQueue, pruneSettled, saveQueue, signedContent, type FlushResult, type QueueItem } from '../utils/driveSync';
 import { driveOn } from '../utils/transport';
@@ -27,7 +30,7 @@ import {
 import {
   clearRelayState, loadRelayState, patchRelayState, relayActive, relayErrorText, type RelayState, type Transport,
 } from '../utils/relayState';
-import { contentKey, isStaleSnapshot, loadSyncState, patchSyncState, recordSnapshotSeq, snapshotSeqOf } from '../utils/driveSync';
+import { contentKey, isStaleSnapshot, loadSyncState, patchSyncState, recordSnapshotSeq, snapshotSeqOf, isOtherBase } from '../utils/driveSync';
 import { applyInventory, claimWorkerId, currentSnapshotId, getWorkdayExport, saveAgenda, unconfirmedWorkdays, workerSwitchBlocker } from './mobileApp.service';
 
 // ---------- Ajustes de ejecución (las pruebas cambian `fetch` y el reloj) ----------
@@ -319,6 +322,51 @@ export const relayFlush = (force = false): Promise<FlushResult | null> => exclus
 
 export interface RelayPullResult { applied: number; ignored: number; errors: string[] }
 
+const INVENTORY_ATTEMPTS = 3;
+const inventoryFailures = new Map<string, number>();
+const countFailure = (id: string): number => {
+  const next = (inventoryFailures.get(id) ?? 0) + 1;
+  inventoryFailures.set(id, next);
+  return next;
+};
+function isReadableInventory(body: string): boolean {
+  try {
+    parseInventorySnapshot(JSON.parse(body));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * El PC rechazó una jornada: se le muestra al vendedor, queda en la lista de rechazos (no como entregada) y sale
+ * de la cola (el relé descarta un reenvío con el mismo identificador).
+ */
+async function noteRejection(body: string, notice: PcNotice): Promise<void> {
+  const hits = (await unconfirmedWorkdays()).filter(workday => notice.exportIds.includes(workday.export_id)
+    || mentionsExport(body, workday.export_id));
+  if (hits.length === 0) {
+    notify(`El PC rechazó una jornada: ${notice.reason}`, 'warn');
+    return;
+  }
+  const ids = new Set(hits.map(workday => workday.export_id));
+  const state = loadSyncState();
+  const times = { ...state.rejectionTimes };
+  for (const id of ids) times[id] = (times[id] ?? 0) + 1;
+  patchSyncState({
+    rejections: [
+      ...state.rejections.filter(entry => !ids.has(entry.exportId)),
+      ...hits.map(workday => ({
+        exportId: workday.export_id, day: workday.shift.opened_at.slice(0, 10), reason: notice.reason,
+        advice: rejectionAdvice(notice.reason), source: 'relay' as const,
+      })),
+    ],
+    rejectionTimes: times,
+  });
+  saveQueue(loadQueue().filter(queued => !ids.has(queued.exportId)));
+  notify(`El PC rechazó tu jornada del ${hits[0].shift.opened_at.slice(0, 10)}: no quedó registrada. Motivo: ${notice.reason}`, 'warn');
+}
+
 async function applyItem(item: { kind: string; export_id: string; body: string; encrypted: boolean }): Promise<'applied' | 'ignored'> {
   const workerId = getWorkerProfile().id;
   switch (item.kind) {
@@ -344,11 +392,19 @@ async function applyItem(item: { kind: string; export_id: string; body: string; 
       const key = contentKey(item.export_id, item.body);
       // H-08: el PC numera los inventarios; uno menor o igual al ya aplicado (por el relé o por Drive) no pisa al nuevo.
       const seq = snapshotSeqOf(raw);
-      if (isStaleSnapshot(seq, loadSyncState().lastSnapshotSeq) && await currentSnapshotId() !== undefined) return 'ignored';
+      if (!isOtherBase(raw, loadSyncState().lastBaseId)
+        && isStaleSnapshot(seq, loadSyncState().lastSnapshotSeq) && await currentSnapshotId() !== undefined) return 'ignored';
       const same = key === loadSyncState().lastInventoryKey
         && (typeof snapshotId !== 'string' || snapshotId === await currentSnapshotId());
       if (same) return 'ignored';
-      const { generatedOn, received, updated } = await applyInventory(raw);
+      let applied: Awaited<ReturnType<typeof applyInventory>>;
+      try {
+        applied = await applyInventory(raw);
+      } catch (cause) {
+        if (isOlderInventory(cause)) return 'ignored';
+        throw cause;
+      }
+      const { generatedOn, received, updated } = applied;
       recordSnapshotSeq('relay', raw);
       patchSyncState({
         lastInventoryName: item.export_id, lastInventoryKey: key, lastInventoryAppliedAt: new Date(runtime.now()).toISOString(),
@@ -359,8 +415,10 @@ async function applyItem(item: { kind: string; export_id: string; body: string; 
       return 'applied';
     }
     case 'notice': {
-      const text = item.body.trim().slice(0, 300);
-      if (text) notify(text);
+      const notice = parseNotice(item.body);
+      if (!notice) return 'applied';
+      if (notice.rejection) await noteRejection(item.body, notice);
+      else notify(notice.text);
       return 'applied';
     }
     default:
@@ -401,6 +459,9 @@ async function pullNow(force: boolean): Promise<RelayPullResult | null> {
           const text = cause instanceof Error ? cause.message : String(cause);
           outcome.errors.push(`${item.kind}: ${text}`);
           if (item.kind === 'agenda') saveAgendaStatus(text);
+          // Un inventario bueno que no se pudo guardar (base ocupada, app a medias) no se confirma: se vuelve a
+          // pedir. Tras varios intentos se confirma para no bloquear la bandeja; uno dañado se confirma ya.
+          if (item.kind === 'inventory' && isReadableInventory(readable.body) && countFailure(item.id) < INVENTORY_ATTEMPTS) return outcome;
         }
         // Solo se confirma (y se avanza) cuando ya se aplicó o se descartó con motivo; si el ack falla, se repite.
         await client.ack(item.id);

@@ -247,6 +247,8 @@ export interface ReturnReportExport {
 
 export interface WorkdayExport {
   schema_version: 1;
+  /** `base_id` del último inventario aplicado en el celular; ausente si no se conoce. */
+  base_id?: string;
   export_id: string;
   exported_at: string;
   source: { application: string; device_id: string };

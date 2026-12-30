@@ -10,6 +10,9 @@ import { canSend } from '../../utils/transport';
 import { isMobileApp } from '../../utils/mobileMode';
 import { ActionButton } from '../ui/ActionButton';
 import type { ActionResult } from '../../utils/actionRunner';
+import { relayLinked } from '../../utils/relayState';
+import { driveOn } from '../../utils/transport';
+import { useAdvancedSync } from './advancedSync';
 
 const when = (iso: string | null) =>
   iso ? new Date(iso).toLocaleString('es-CO', { dateStyle: 'medium', timeStyle: 'short' }) : 'Nunca';
@@ -50,6 +53,7 @@ export function SyncFolderCard({ version }: { version?: unknown }) {
   const [pending, setPending] = useState(() => loadQueue().length);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const advanced = useAdvancedSync();
   // Reloj para la cuenta regresiva «saldrán en N min»: solo corre mientras haya algo por enviar.
   const [now, setNow] = useState(() => Date.now());
   const [toSend, setToSend] = useState<PendingCounts | null>(null);
@@ -109,11 +113,17 @@ export function SyncFolderCard({ version }: { version?: unknown }) {
 
   if (!isMobileApp()) return null;
 
+  // Sin los datos técnicos a la vista: solo lo que el tendero debe saber (errores) y, sin ninguna conexión, cómo conectar.
+  const setupNeeded = !state.folderUri && !relayLinked();
+  const emptyInventory = !!state.folderUri && state.lastInventoryProducts === 0;
+  const problems = !!state.folderUri && !!(state.lastDownloadError || state.lastError || state.lastAdvanceError);
+  if (!advanced && !setupNeeded && !emptyInventory && !problems && !state.notOnPc && state.rejections.length === 0 && !waiting) return null;
+
   return (
     <section className="worker-portal-card worker-portal-transfer">
       <div className="worker-portal-section-heading">
-        <h2>Sincronización con Drive</h2>
-        <span>Drive</span>
+        <h2>{advanced ? 'Sincronización con Drive' : setupNeeded ? 'Primera conexión' : 'Avisos de envío'}</h2>
+        {advanced && <span>Drive</span>}
       </div>
       {notice && !state.folderUri && <p className="worker-portal-message" role="status">{notice}</p>}
       {(waiting || canSend()) && (
@@ -179,7 +189,8 @@ export function SyncFolderCard({ version }: { version?: unknown }) {
           className="worker-portal-primary"
           label="Reenviar"
           pendingLabel="Reenviando…"
-          disabled={busy || state.rejections.every(item => (state.rejectionTimes?.[item.exportId] ?? 1) >= MAX_PC_REJECTIONS)}
+          disabled={busy || state.rejections.every(item => (state.rejectionTimes?.[item.exportId] ?? 1) >= MAX_PC_REJECTIONS
+            || (item.source === 'relay' && !driveOn()))}
           feedbackOptions={track}
           onAction={act(async () => {
             const sent = await resendRejected();
@@ -189,12 +200,20 @@ export function SyncFolderCard({ version }: { version?: unknown }) {
           })}
         />
       )}
-      <p>
+      {!advanced && state.folderUri && (
+        <ul className="worker-portal-sync-status">
+          {emptyInventory && <li role="alert">El inventario llegó vacío (0 productos): no hay nada para vender. Pide al administrador que publique el inventario desde el PC.</li>}
+          {state.lastDownloadError && <li role="alert">No se pudo recibir el inventario: {state.lastDownloadError}</li>}
+          {state.lastError && <li role="alert">No se pudo enviar: {state.lastError}</li>}
+          {state.lastAdvanceError && <li role="alert">No se pudo sincronizar con los otros vendedores: {state.lastAdvanceError}</li>}
+        </ul>
+      )}
+      {(advanced || setupNeeded) && <p>
         {state.folderUri
           ? <>Conectado: <strong>{state.folderName ?? 'carpeta elegida'}</strong></>
           : 'Sin conexión. Pega el código que te envió el administrador para enviar la jornada y recibir el inventario solo. El envío manual sigue disponible.'}
-      </p>
-      {state.folderUri && (
+      </p>}
+      {advanced && state.folderUri && (
         <ul className="worker-portal-sync-status">
           <li>Último guardado en Drive: {when(state.lastUploadAt)}{state.lastUploadFile ? ` (${state.lastUploadFile})` : ''}</li>
           <li>Última revisión de la carpeta: {when(state.lastDownloadAt)}</li>
@@ -217,13 +236,13 @@ export function SyncFolderCard({ version }: { version?: unknown }) {
           {state.lastAdvanceError && <li role="alert">No se pudo sincronizar con los otros vendedores: {state.lastAdvanceError}</li>}
         </ul>
       )}
-      {!builtInDriveCode() && (
+      {(advanced || setupNeeded) && !builtInDriveCode() && (
         <label>
           <span>Código de conexión</span>
           <input type="text" autoComplete="off" autoCapitalize="none" spellCheck={false} value={code} onChange={event => setCode(event.target.value)} />
         </label>
       )}
-      <ActionButton
+      {(advanced || setupNeeded) && <ActionButton
         className="worker-portal-file"
         label="Conectar con Drive"
         pendingLabel="Conectando…"
@@ -235,8 +254,8 @@ export function SyncFolderCard({ version }: { version?: unknown }) {
           await syncCycle(true);
           return 'Conectado y sincronizado.';
         })}
-      />
-      {state.folderUri && (
+      />}
+      {advanced && state.folderUri && (
         <>
           <ActionButton
             className="worker-portal-file"

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import {
-  lastSeenAt, listNotifications, markSeen, NOTIFICATIONS_CHANGED, testNotification, type PhoneNotification,
+  lastSeenAt, listNotifications, markSeen, NOTIFICATIONS_CHANGED, removeNotifications, testNotification, type PhoneNotification,
 } from '../../utils/notifications';
 import { ActionButton } from '../ui/ActionButton';
 import './PhoneNotifications.css';
@@ -24,7 +24,8 @@ export function PhoneNotifications() {
 
   const bellRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLElement>(null);
-  const unread = items.filter(item => item.at > seen).length;
+  // El número solo salta por lo que pide revisar; las ventas y avisos normales no lo suben.
+  const unread = items.filter(item => item.tone === 'warn' && item.at > seen).length;
   const close = () => {
     const newest = items[0]?.at ?? seen;
     markSeen(newest);
@@ -68,6 +69,7 @@ export function PhoneNotifications() {
         <section ref={panelRef} className="phone-notifications" aria-label="Notificaciones">
           <header>
             <strong>Notificaciones</strong>
+            {items.length > 0 && <button type="button" onClick={() => removeNotifications()}>Borrar todas</button>}
             <button type="button" onClick={close}>Cerrar</button>
           </header>
           <ActionButton
@@ -84,6 +86,7 @@ export function PhoneNotifications() {
                 <li key={`${item.at}-${index}`} className={`is-${item.tone}${item.at > seen ? ' is-new' : ''}`}>
                   <span>{item.text}</span>
                   <small>{when(item.at)}</small>
+                  <button type="button" className="phone-notifications__delete" aria-label={`Borrar aviso: ${item.text}`} onClick={() => removeNotifications(index)}>×</button>
                 </li>
               ))}
             </ul>

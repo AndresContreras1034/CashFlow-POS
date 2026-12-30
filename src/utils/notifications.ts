@@ -35,6 +35,13 @@ export function notify(text: string, tone: PhoneNotification['tone'] = 'ok', now
   }
 }
 
+/** Borra un aviso (por posición en la lista) o, sin posición, todos. */
+export function removeNotifications(index?: number): void {
+  const rest = index === undefined ? [] : listNotifications().filter((_, i) => i !== index);
+  window.localStorage.setItem(KEY, JSON.stringify(rest));
+  window.dispatchEvent(new Event(NOTIFICATIONS_CHANGED));
+}
+
 export const lastSeenAt = (): number => Number(window.localStorage.getItem(SEEN_KEY)) || 0;
 export const markSeen = (at: number): void => window.localStorage.setItem(SEEN_KEY, String(at));
 

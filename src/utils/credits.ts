@@ -22,7 +22,7 @@ export interface CreditPaymentRecord {
   saleId: number;
   workerId: string;
   amount: number;
-  method: 'cash';
+  method: 'cash' | 'transfer';
   /** Momento del abono (ISO). */
   paidAt: string;
   note?: string;
@@ -142,6 +142,8 @@ export function groupCreditsByStore(rows: readonly CreditRow[]): StoreCredits[] 
 }
 
 export interface CreditPaymentInput {
+  /** Cómo pagó; sin dato, efectivo. */
+  method?: 'cash' | 'transfer';
   creditId: string;
   amount: number;
   /** AAAA-MM-DD (hora de Bogotá). Por omisión, hoy. */

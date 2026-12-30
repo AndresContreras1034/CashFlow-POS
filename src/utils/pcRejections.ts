@@ -10,7 +10,56 @@ export interface PcRejection {
   day: string;
   reason: string;
   advice: string;
+  /** `relay`: lo avisó el PC con un mensaje `notice` (no hay nota en Drive). */
+  source?: 'relay';
 }
+
+export interface PcNotice {
+  /** Texto para mostrar. */
+  text: string;
+  /** Es el rechazo de una jornada. */
+  rejection: boolean;
+  reason: string;
+  /** Jornadas rechazadas según un aviso en JSON; en texto suelto se buscan con `mentionsExport`. */
+  exportIds: string[];
+}
+
+const textOf = (...values: unknown[]): string =>
+  (values.find(value => typeof value === 'string' && value.trim() !== '') as string | undefined)?.trim() ?? '';
+
+/**
+ * Lee un mensaje `notice` del relé. Formato preferido (JSON):
+ * `{"type":"workday_rejected","export_id":"<export_id de la jornada>","reason":"<motivo en español>"}`.
+ * También vale `export_ids: []` y texto suelto que diga «rechaz…» y cite el `export_id`. Lo demás es un aviso normal.
+ */
+export function parseNotice(body: string): PcNotice | null {
+  const trimmed = body.trim();
+  if (!trimmed) return null;
+  let data: Record<string, unknown> | null = null;
+  if (trimmed.startsWith('{')) {
+    try {
+      data = JSON.parse(trimmed) as Record<string, unknown>;
+    } catch {
+      data = null;
+    }
+  }
+  if (data) {
+    const ids = [data.export_id, data.exportId, ...(Array.isArray(data.export_ids) ? data.export_ids : [])]
+      .filter((id): id is string => typeof id === 'string' && id !== '');
+    const rejection = /reject|rechaz/i.test(textOf(data.type, data.status));
+    const reason = (textOf(data.reason, data.motivo, data.message, data.text) || 'sin detalle').slice(0, 300);
+    const text = (textOf(data.text, data.message, data.reason, data.motivo) || trimmed).slice(0, 300);
+    return { text, rejection, reason, exportIds: rejection ? ids : [] };
+  }
+  const reason = (/Motivo:\s*(.+)/i.exec(trimmed)?.[1] ?? trimmed).trim().slice(0, 300);
+  return { text: trimmed.slice(0, 300), rejection: /rechaz/i.test(trimmed), reason, exportIds: [] };
+}
+
+/** ¿El texto cita exactamente ese `export_id` (no uno más largo que empiece igual)? */
+export const mentionsExport = (body: string, exportId: string): boolean => {
+  const at = body.indexOf(exportId);
+  return at >= 0 && !/^[A-Za-z0-9_-]/.test(body.slice(at + exportId.length));
+};
 
 const NOTE_SUFFIX = '.motivo.txt';
 

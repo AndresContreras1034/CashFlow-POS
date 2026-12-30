@@ -48,6 +48,8 @@ export interface WorkdayInput {
    * y la atribución a venta de los informes sin `returnAttribution`. Ausente = PC viejo = todo apagado.
    */
   capabilities?: PcCapabilities;
+  /** `base_id` del último inventario aplicado (identidad de la base del PC). */
+  baseId?: string;
 }
 
 /** Hash de 64 bits (dos FNV-1a de 32) en 16 caracteres hex; solo para ids estables, no es criptográfico. */
@@ -208,7 +210,7 @@ export function splitSalesInBatches<T extends { sale: { id: number; created_at: 
 export function buildMobileWorkdays(
   {
     worker, sales: allSales, reports, stores, now, catalogSnapshotId, timings = [], returnReports: allReturns = [],
-    deliveryResults = [], saleEdits: allEdits = [], creditPayments: allPayments = [], capabilities = NO_CAPABILITIES,
+    deliveryResults = [], saleEdits: allEdits = [], creditPayments: allPayments = [], capabilities = NO_CAPABILITIES, baseId,
   }: WorkdayInput,
 ): WorkdayExport[] {
   // Lo que el PC no declara entender no viaja: se queda pendiente en el celular (nada se pierde).
@@ -427,6 +429,8 @@ export function buildMobileWorkdays(
         ...(creditSales.length > 0 ? { creditSales } : {}),
         ...(dayPayments.length > 0 ? { creditPayments: dayPayments.map(toExportCreditPayment) } : {}),
         ...(chunkEdits.length > 0 ? { saleEdits: chunkEdits.map(toExportSaleEdit) } : {}),
+        // Dentro de lo que se firma; se omite si el PC nunca lo envió.
+        ...(baseId ? { base_id: baseId } : {}),
       };
     });
   });
@@ -437,6 +441,8 @@ export interface InventorySnapshot {
   schema_version: 1;
   /** Lo envían los PC desde la firma de jornadas; los anteriores no. */
   snapshot_id?: string;
+  /** Identidad (UUID) de la base del PC; los PC anteriores no lo envían. */
+  base_id?: string;
   /** Número monotónico que pone el PC en cada publicación; los PC anteriores no lo envían (H-08). */
   snapshot_seq?: number;
   /** Cuándo lo generó el PC (informativo). */

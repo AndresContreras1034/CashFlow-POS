@@ -43,13 +43,13 @@ describe('migración 14: entrega parcial', () => {
       "INSERT INTO delivery_results (id, worker_id, sale_id, entry_day, status, at, collected) VALUES ('viejo', 'w1', '1', '2026-12-21', 'delivered', '2026-12-21T10:00:00Z', 500)",
     );
     const before = await sql.select<Record<string, unknown>[]>('SELECT * FROM delivery_results');
-    expect(MIGRATIONS.length).toBe(14);
-    expect(await migrate(sql)).toBe(14);
-    expect(await version(sql)).toBe(14);
+    expect(MIGRATIONS.length).toBe(15);
+    expect(await migrate(sql)).toBe(15);
+    expect(await version(sql)).toBe(15);
     expect(await columns(sql)).toEqual(expect.arrayContaining(['partial', 'partial_items']));
     const after = await sql.select<Record<string, unknown>[]>('SELECT * FROM delivery_results');
     expect(after).toEqual([{ ...before[0], partial: null, partial_items: null }]);
-    expect(await migrate(sql)).toBe(14);
+    expect(await migrate(sql)).toBe(15);
     const db = await openMobileDb(sql);
     const [old] = await db.listDeliveryResults('w1');
     expect(old.partial).toBeUndefined();
@@ -60,14 +60,14 @@ describe('migración 14: entrega parcial', () => {
     const sql = memoryDb();
     await migrate(sql, MIGRATIONS.slice(0, 13));
     await sql.execute('ALTER TABLE delivery_results ADD COLUMN partial INTEGER');
-    expect(await migrate(sql)).toBe(14);
+    expect(await migrate(sql)).toBe(15);
     expect(await columns(sql)).toContain('partial_items');
   });
 
   it('una base nueva ya nace en la versión 14', async () => {
     const sql = memoryDb();
     await openMobileDb(sql);
-    expect(await version(sql)).toBe(14);
+    expect(await version(sql)).toBe(15);
   });
 });
 
