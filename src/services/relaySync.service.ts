@@ -55,6 +55,9 @@ export const RELAY_TIMING = {
   /** Con el PC apagado las jornadas se acumulan: a las que llevan rato se les pregunta mucho menos. */
   verifyOldEvery: 10 * 60_000,
   oldAfter: 5 * 60_000,
+  /** El PC suele estar apagado: pasada una hora, se pregunta cada media hora. */
+  verifyStaleEvery: 30 * 60_000,
+  staleAfter: 60 * 60_000,
   /** Tras un error definitivo (4xx) se vuelve a probar mucho más tarde. */
   definitiveRetry: 30 * 60_000,
 };
@@ -218,7 +221,9 @@ async function buildContent(exportId: string): Promise<string> {
 async function sendItem(client: RelayClient, item: QueueItem, result: FlushResult, force: boolean): Promise<void> {
   let current = item;
   if (current.relay) {
-    const every = runtime.now() - current.relay.sentAt < RELAY_TIMING.oldAfter ? RELAY_TIMING.verifyEvery : RELAY_TIMING.verifyOldEvery;
+    const age = runtime.now() - current.relay.sentAt;
+    const every = age < RELAY_TIMING.oldAfter ? RELAY_TIMING.verifyEvery
+      : age < RELAY_TIMING.staleAfter ? RELAY_TIMING.verifyOldEvery : RELAY_TIMING.verifyStaleEvery;
     if (!force && runtime.now() - current.relay.checkedAt < every) { result.skipped += 1; return; }
     const remote = await client.outbox(item.exportId);
     if (remote?.status === 'acked') { settleRelay(item.exportId); return; }
