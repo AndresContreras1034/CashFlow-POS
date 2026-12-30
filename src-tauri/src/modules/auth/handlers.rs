@@ -182,6 +182,26 @@ pub async fn setup(pool: &PgPool, dto: SetupDto) -> Result<SessionUser, AppError
     Ok(user)
 }
 
+/// Base sin usuarios: crea «admin» con clave «admin», para entrar sin pasos previos.
+pub async fn ensure_default_admin(pool: &PgPool) -> Result<(), AppError> {
+    if repository::count_users(pool).await? > 0 {
+        return Ok(());
+    }
+    let password_hash = hash_blocking("admin".to_string()).await?;
+    let mut tx = pool.begin().await?;
+    lock_users(&mut tx).await?;
+    let existing: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM app_users")
+        .fetch_one(&mut *tx)
+        .await?;
+    if existing == 0 {
+        repository::insert_user(&mut tx, "admin", "Administrador", &password_hash, None)
+            .await
+            .map_err(map_unique_username)?;
+    }
+    tx.commit().await?;
+    Ok(())
+}
+
 /// Texto y detalle de la auditoría de un inicio de sesión fallido. Un usuario inexistente no se nombra.
 fn failed_login_record(known: bool, username: &str, reason: &str, locked: bool) -> (String, Value) {
     if known {
