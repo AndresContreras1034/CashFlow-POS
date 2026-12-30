@@ -3,12 +3,12 @@
 Léelo entero antes de tocar nada. Después lee `docs/diseno/BACKLOG-PENDIENTE-2026-12-29.md` (qué queda).
 
 ## Dónde empezar
-- PC: rama **`feat/pc-integracion`** (la más completa). Celular: rama **`feat/movil-integracion`** (= `movil-dulceria`).
-- `git fetch origin && git switch -c trabajo origin/feat/pc-integracion` (o la del celular). No trabajes directo sobre `desktop-dulceria`: en GitHub todavía está en la versión del 25-12, sin el rol por día, sin las listas de Cuentas más cómodas y sin esta fusión.
-- Migraciones del PC: 001 a 100. La siguiente libre es **101**. Esquema SQLite del celular: V14.
+- PC: rama **`desktop-dulceria`**. Celular: rama **`movil-dulceria`**. (30-12: las demás ramas se fusionaron o quedaron como etiquetas `archivo/...`.)
+- `git fetch origin && git switch -c trabajo origin/desktop-dulceria` (o `origin/movil-dulceria`).
+- Migraciones del PC: 001 a 100 y 102. La **101** está reservada para un trabajo sin terminar (`101_devolucion_fiado_y_descarte.sql`); la siguiente libre es **103**. Esquema SQLite del celular: V15.
 - Tras clonar: `npm ci` (jsdom y Testing Library están declarados en `package.json`).
 
-## Qué contiene `feat/pc-integracion`
+## Qué contiene la rama del PC
 Todo lo del 22 al 24-12 (reportes de valor, rendimiento 094–096, respaldos, fiados abiertos, `rolePerDay` encendido, Cuentas) **más** el trabajo del 25-12 que otro equipo subió: abonos sin duplicar (099), reposición de comisión de nómina por devolución anulada (100), avisos de error de lectura, plazo de informes de devolución. Se fusionaron sin conflictos de texto.
 
 ## Qué está verificado y qué no
@@ -28,7 +28,7 @@ Todo lo del 22 al 24-12 (reportes de valor, rendimiento 094–096, respaldos, fi
 
 ## Cosas que conviene saber
 - **GitHub Actions está en rojo por facturación**, no por código («recent account payments have failed…»). Cada rama empujada dispara el CI y gasta minutos: sube pocas ramas.
-- **Datos Demo**: la base local del dueño tiene 30 tiendas «Demo ·» asignadas al trabajador Andres y 11 ventas de entrega que descuentan stock real. Script en la rama `feat/pc-seed-tiendas-andres` (`--borrar` las quita). Borrarlas antes de producción.
+- **Datos Demo**: la base local del dueño tiene 30 tiendas «Demo ·» asignadas al trabajador Andres y 11 ventas de entrega que descuentan stock real. Script `src-tauri/src/bin/seed_tiendas_andres.rs` (`--borrar` las quita). Borrarlas antes de producción.
 - Fin de línea: git avisa «LF will be replaced by CRLF» en Windows; es ruido, no un cambio.
 - Pruebas que usan fechas: usa fechas relativas, no fijas (dos pruebas fallaron al pasar el 30-12).
 
