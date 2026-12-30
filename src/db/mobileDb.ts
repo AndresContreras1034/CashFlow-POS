@@ -776,12 +776,17 @@ export interface MobileBackup {
   /** Esquema 15 (identidad de la base del PC). Faltan en los respaldos anteriores: se restauran vacías. */
   base_state?: Record<string, unknown>[];
   set_aside?: Record<string, unknown>[];
+  /** Devoluciones, entregas y agenda. Faltan en los respaldos anteriores. */
+  return_reports?: Record<string, unknown>[];
+  delivery_results?: Record<string, unknown>[];
+  agenda?: Record<string, unknown>[];
+  agenda_task_done?: Record<string, unknown>[];
 }
 
 /** Orden de inserción: padres antes que hijos (visits referencia customers). */
-const BACKUP_TABLES = ['products', 'sales', 'snapshots', 'exports', 'customers', 'visits', 'sale_edits', 'credit_payments', 'base_state', 'set_aside'] as const;
+const BACKUP_TABLES = ['products', 'sales', 'snapshots', 'exports', 'customers', 'visits', 'sale_edits', 'credit_payments', 'base_state', 'set_aside', 'return_reports', 'delivery_results', 'agenda', 'agenda_task_done'] as const;
 /** Tablas que un respaldo anterior puede no traer (se restauran vacías). */
-const OPTIONAL_BACKUP_TABLES: readonly string[] = ['sale_edits', 'credit_payments', 'base_state', 'set_aside'];
+const OPTIONAL_BACKUP_TABLES: readonly string[] = ['sale_edits', 'credit_payments', 'base_state', 'set_aside', 'return_reports', 'delivery_results', 'agenda', 'agenda_task_done'];
 type BackupTable = (typeof BACKUP_TABLES)[number];
 
 /**
@@ -2148,10 +2153,12 @@ export async function openMobileDb(db: SqlDb, peers: () => Advance[] = loadPeers
   /** Restaura un respaldo en formato anterior, ya leído. */
   const restoreBackup = async (raw: unknown, workerId?: string) => {
     const backup = parseMobileBackup(raw, schemaVersion);
-    const { products, sales, snapshots, exports, customers, visits, sale_edits, credit_payments, base_state, set_aside, ...header } = backup;
+    const { products, sales, snapshots, exports, customers, visits, sale_edits, credit_payments, base_state, set_aside, return_reports, delivery_results, agenda, agenda_task_done, ...header } = backup;
     const tables = {
       products, sales, snapshots, exports, customers, visits, sale_edits: sale_edits ?? [], credit_payments: credit_payments ?? [],
       base_state: base_state ?? [], set_aside: set_aside ?? [],
+      return_reports: return_reports ?? [], delivery_results: delivery_results ?? [],
+      agenda: agenda ?? [], agenda_task_done: agenda_task_done ?? [],
     };
     return restoreFrom({
       header,
@@ -2184,8 +2191,11 @@ export async function openMobileDb(db: SqlDb, peers: () => Advance[] = loadPeers
       const pending: string[] = [];
       for (const [table, label] of [
         ['sales', 'ventas'], ['visits', 'visitas'], ['customers', 'tiendas'], ['exports', 'jornadas'],
+        ['return_reports', 'devoluciones'], ['delivery_results', 'entregas'],
       ] as const) {
-        const [{ count }] = await db.select<{ count: number }[]>(`SELECT COUNT(*) AS count FROM ${table}`);
+        // Las tiendas que llegan del PC al vincular no son trabajo del celular: solo cuentan las creadas aquí.
+        const where = table === 'customers' ? " WHERE id LIKE 'store-%'" : '';
+        const [{ count }] = await db.select<{ count: number }[]>(`SELECT COUNT(*) AS count FROM ${table}${where}`);
         if (count > 0) pending.push(label);
       }
       if (pending.length > 0) {
@@ -2358,7 +2368,7 @@ const BATCH_CHARS = 400_000;
 /** Filas que se leen de una vez al hacer el respaldo. */
 const PAGE_ROWS: Record<BackupTable, number> = {
   products: 500, sales: 200, snapshots: 5, exports: 20, customers: 500, visits: 1000, sale_edits: 500, credit_payments: 500,
-  base_state: 100, set_aside: 1000,
+  base_state: 100, set_aside: 1000, return_reports: 200, delivery_results: 500, agenda: 20, agenda_task_done: 1000,
 };
 const rowChars = (row: Record<string, unknown>) =>
   Object.values(row).reduce<number>((sum, value) => sum + String(value).length, 0);

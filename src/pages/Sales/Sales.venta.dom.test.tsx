@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { actAsAndroid, setupDom, user } from '../../test/dom';
@@ -110,6 +110,14 @@ describe('Búsqueda → Agregar → Ver carrito (celular, 2.000 productos)', () 
     expect(await screen.findByRole('button', { name: /Ver carrito · 1/ })).toBeInTheDocument();
     await u.click(await screen.findByRole('button', { name: /Ver carrito/ }));
     expect(screen.getByDisplayValue('1')).toBeInTheDocument();
+  });
+
+  it('el pedido sigue ahí al salir de la pantalla y volver (botón Atrás)', async () => {
+    const u = await open(big(5));
+    await u.click(await screen.findByRole('button', { name: /Producto 2/ }));
+    cleanup();
+    render(<MemoryRouter initialEntries={['/sales']}><Sales /><Where /></MemoryRouter>);
+    expect(await screen.findByRole('button', { name: /Ver carrito · 1/ })).toBeInTheDocument();
   });
 
   it('desde el catálogo cada toque suma 1 como siempre', async () => {
