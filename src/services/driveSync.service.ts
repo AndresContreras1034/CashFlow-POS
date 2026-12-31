@@ -387,6 +387,8 @@ export async function queueAndUpload(workdays: WorkdayExport[]): Promise<FlushRe
 }
 /** Deja las jornadas en la cola sin subirlas todavía: quedan aunque se cancele «compartir». */
 export function queueWorkdays(workdays: readonly WorkdayExport[]): void {
+  // Sin Drive ni relé nada vaciaría la cola: quien solo comparte archivos no tiene qué encolar.
+  if (!isMobileApp() || !(relayOn() || driveOn())) return;
   saveQueue(workdays.reduce(enqueueOne, loadQueue()));
 }
 const enqueueOne = (queue: ReturnType<typeof loadQueue>, workday: WorkdayExport) => enqueue(queue, workday);
