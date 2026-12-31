@@ -133,6 +133,7 @@ export function debtAsCreditRow(debt: StoreDebt): CreditRow {
     amount: debt.balance,
     note: null,
     paid: 0,
+    adjusted: 0,
     balance: debt.balance,
     status: debt.overdueBalance > 0 ? 'vencido' : 'al_dia',
     daysOverdue: debt.maxDaysOverdue,

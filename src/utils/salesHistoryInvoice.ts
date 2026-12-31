@@ -1,3 +1,4 @@
+import { bogotaIso } from './mobileWorkday';
 import type { CustomerOverview, SaleDetail } from '../types';
 import type { WorkdayExport } from '../types/workforce';
 import type { WorkdayInvoice } from './workdayInvoicePdf';
@@ -21,6 +22,8 @@ export function createSalesHistoryInvoice(
   customer: CustomerOverview | null,
   sellerName?: string,
 ): WorkdayInvoice {
+  // En hora de Colombia: una venta de las 8 p. m. no es «de mañana».
+  const at = bogotaIso(sale.created_at);
   const customerKey = customer ? `customer:${customer.id}` : null;
   const visitId = `sales-history-visit-${sale.id}`;
   const registeredCustomer = customer
@@ -58,14 +61,14 @@ export function createSalesHistoryInvoice(
   const workday: WorkdayExport = {
     schema_version: 1,
     export_id: `sales-history-${sale.id}`,
-    exported_at: sale.created_at,
+    exported_at: at,
     source: { application: 'Mundo de Sabores', device_id: 'sales-history' },
     worker: { id: sale.created_by, name: sellerName || sale.created_by },
     route: null,
     shift: {
       id: `sales-history-shift-${sale.id}`,
-      opened_at: sale.created_at,
-      closed_at: sale.created_at,
+      opened_at: at,
+      closed_at: at,
       timezone: 'America/Bogota',
       start_location: null,
       end_location: null,
@@ -79,8 +82,8 @@ export function createSalesHistoryInvoice(
       planned_stop: null,
       customer_key: customerKey,
       customer_name: customer?.name ?? null,
-      arrived_at: sale.created_at,
-      departed_at: sale.created_at,
+      arrived_at: at,
+      departed_at: at,
       checkin_method: 'manual',
       location: null,
       outcome: 'invoiced',
@@ -92,7 +95,7 @@ export function createSalesHistoryInvoice(
       invoice: String(sale.id),
       visit_id: visitId,
       customer_key: customerKey,
-      created_at: sale.created_at,
+      created_at: at,
       observations: sale.notes,
       status: sale.status,
       subtotal: sale.subtotal,

@@ -39,6 +39,13 @@ describe('saldo del fiado', () => {
     expect(row.payments.map(p => p.id)).toEqual(['p1', 'p2', 'p4']);
     expect(row).toMatchObject({ paid: 5_000_000, balance: 0, status: 'pagado' });
   });
+  it('resta lo que el PC descontó por fuera del celular, sin pasarse de los límites', () => {
+    const balance = (adjusted: number, payments: CreditPaymentRecord[] = []) =>
+      buildCreditRows([sale(1, 'c1', 1_000)], payments, TODAY, new Set(), new Map([['c1', adjusted]]))[0];
+    expect(balance(300, [pay('p', 'c1', 200)])).toMatchObject({ paid: 200, adjusted: 300, balance: 500 });
+    expect(balance(5_000)).toMatchObject({ balance: 0, status: 'pagado' });
+    expect(balance(-200, [pay('p', 'c1', 200)])).toMatchObject({ balance: 1_000 });
+  });
   it('si un fiado se editó por debajo de lo abonado, el saldo no es negativo', () => {
     expect(creditBalance(1_000_000, [{ amount: 1_500_000 }])).toBe(0);
   });

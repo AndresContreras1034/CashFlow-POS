@@ -385,6 +385,10 @@ export async function queueAndUpload(workdays: WorkdayExport[]): Promise<FlushRe
   await syncAdvances();
   return uploadPending(true, false);
 }
+/** Deja las jornadas en la cola sin subirlas todavía: quedan aunque se cancele «compartir». */
+export function queueWorkdays(workdays: readonly WorkdayExport[]): void {
+  saveQueue(workdays.reduce(enqueueOne, loadQueue()));
+}
 const enqueueOne = (queue: ReturnType<typeof loadQueue>, workday: WorkdayExport) => enqueue(queue, workday);
 
 let sending: Promise<unknown> = Promise.resolve();

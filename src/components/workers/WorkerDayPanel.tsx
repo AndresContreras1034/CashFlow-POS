@@ -12,6 +12,7 @@ import { SyncTransportCard } from './SyncTransportCard';
 import { SyncSummaryCard } from './SyncSummaryCard';
 import './SyncSummaryCard.css';
 import { shareWorkdays } from '../../utils/workdayFile';
+import { queueWorkdays } from '../../services/driveSync.service';
 import { useToday } from './useToday';
 import type { WorkerStoreReport } from '../../utils/workerStoreReports';
 
@@ -121,7 +122,8 @@ export function WorkerDayPanel({ worker, reports, stores, onSummary }: Props) {
           feedbackOptions={{ onPendingChange: setBusy }}
           onAction={async () => {
             try {
-              if (!nothingPending) await closeWorkday(worker, reports, stores);
+              // Lo sellado entra a la cola: si no se comparte, igual sale solo cuando vuelva la señal.
+              if (!nothingPending) queueWorkdays(await closeWorkday(worker, reports, stores));
               const next = await getPendingSummary(reports);
               return await sendWorkdays(next.unconfirmed);
             } finally {
