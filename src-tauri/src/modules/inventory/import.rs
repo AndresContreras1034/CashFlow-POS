@@ -617,7 +617,9 @@ async fn run_import(
                 result_rows.push(ImportRowResult {
                     row_number,
                     product_name,
-                    sku: None,
+                    sku: None,
+                    price: None,
+                    stock_milli: None,
                     status: "error".into(),
                     message: Some(message),
                 });
@@ -631,7 +633,9 @@ async fn run_import(
             result_rows.push(ImportRowResult {
                 row_number: row.row_number,
                 product_name: row.product_name.clone(),
-                sku: row.sku.clone(),
+                sku: row.sku.clone(),
+                price: Some(row.price),
+                stock_milli: Some(row.stock_milli),
                 status: "error".into(),
                 message: Some(
                     "La moneda configurada no admite centavos: usa pesos enteros en precio y costo"
@@ -648,7 +652,9 @@ async fn run_import(
                 result_rows.push(ImportRowResult {
                     row_number: row.row_number,
                     product_name: row.product_name.clone(),
-                    sku: row.sku.clone(),
+                    sku: row.sku.clone(),
+                    price: Some(row.price),
+                    stock_milli: Some(row.stock_milli),
                     status: "skipped_duplicate_sku".into(),
                     message: Some(format!("El SKU '{}' ya existe", sku)),
                 });
@@ -663,7 +669,9 @@ async fn run_import(
                 result_rows.push(ImportRowResult {
                     row_number: row.row_number,
                     product_name: row.product_name.clone(),
-                    sku: row.sku.clone(),
+                    sku: row.sku.clone(),
+                    price: Some(row.price),
+                    stock_milli: Some(row.stock_milli),
                     status: "error".into(),
                     message: Some(format!("El código de barras '{}' ya existe", barcode)),
                 });
@@ -711,7 +719,9 @@ async fn run_import(
             result_rows.push(ImportRowResult {
                 row_number: row.row_number,
                 product_name: row.product_name.clone(),
-                sku: row.sku.clone(),
+                sku: row.sku.clone(),
+                price: Some(row.price),
+                stock_milli: Some(row.stock_milli),
                 status: "error".into(),
                 message: Some("Ya existe una variante de este producto con esos atributos".into()),
             });
@@ -735,7 +745,9 @@ async fn run_import(
         result_rows.push(ImportRowResult {
             row_number: row.row_number,
             product_name: row.product_name.clone(),
-            sku: row.sku.clone(),
+            sku: row.sku.clone(),
+            price: Some(row.price),
+            stock_milli: Some(row.stock_milli),
             status: if is_new_product {
                 "new_product".into()
             } else {
@@ -1176,7 +1188,9 @@ mod tests {
             .map(|n| ImportRowResult {
                 row_number: n,
                 product_name: format!("p{}", n),
-                sku: None,
+                sku: None,
+                price: None,
+                stock_milli: None,
                 status: if n % 1_000 == 0 {
                     "error".into()
                 } else {

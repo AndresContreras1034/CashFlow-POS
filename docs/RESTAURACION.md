@@ -47,8 +47,8 @@ anterior y muestra un aviso.
 
 ## 3. Restaurar en un equipo nuevo
 
-1. Instala PostgreSQL y CashFlow POS según `docs/INSTALACION-EN-TIENDA.md`, **sin** crear
-   todavía el administrador.
+1. Instala CashFlow POS según `docs/INSTALACION-EN-TIENDA.md`. No hay que instalar
+   PostgreSQL: viene dentro del programa.
 2. En la pantalla de licencia: **Restaurar datos desde un backup** y sigue el paso 2.
    Esta opción solo está disponible mientras no exista ningún usuario, para que nadie pueda
    reemplazar los datos de una instalación en uso sin iniciar sesión.
@@ -56,7 +56,9 @@ anterior y muestra un aviso.
 4. Inicia sesión con un usuario del respaldo.
 5. Vuelve a activar *Backup con la app cerrada* y revisa la contraseña de cifrado en este
    equipo (Ajustes → Copias de seguridad).
-6. Los celulares vinculados viajan en el respaldo; no hace falta volver a vincularlos.
+6. **Los celulares hay que vincularlos de nuevo.** Las claves del relé se guardan en Windows, no
+   en el respaldo: en *Sincronización* quita la conexión, registra este PC (puede pedir el código
+   de instalación del relé: tenlo guardado fuera del equipo) y vincula cada celular.
 
 ## 4. Restaurar a mano (la app no arranca)
 
@@ -71,6 +73,10 @@ anterior y muestra un aviso.
    La contraseña va en una variable de entorno (no como argumento) para que no quede en el
    historial. Si es incorrecta no se crea ningún archivo. Nunca sobrescribe un archivo
    existente.
+
+   Con la base incluida (la normal) no hay `createdb` ni usuario `postgres`: lo más simple es
+   instalar CashFlow en otro equipo y usar *Restaurar datos desde un backup* (paso 3). Lo que
+   sigue es solo para quien usa un PostgreSQL instalado aparte.
 
 2. Restaura el `.dump` en una base nueva (ajusta la versión de PostgreSQL):
 

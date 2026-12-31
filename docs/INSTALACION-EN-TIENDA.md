@@ -43,6 +43,9 @@ En Ajustes -> Backups:
 2. En "Copia fuera del equipo" elige una carpeta de OneDrive o Google Drive (o una USB o carpeta de red). Cada backup se copia alli, verificado, y se guardan los 10 mas recientes. Sin esto, si el equipo se dana o lo roban, se pierden los datos.
 3. Haz un backup de prueba y comprueba que aparezca en las dos carpetas.
 
+**Sin la contraseña de cifrado no se crea NINGUN backup** (ni automatico ni manual). Definela el
+primer dia y anotala fuera del equipo.
+
 ## Importante
 
 - No incluyas contrasenas reales, archivos `.env`, claves privadas ni datos de clientes en la entrega.

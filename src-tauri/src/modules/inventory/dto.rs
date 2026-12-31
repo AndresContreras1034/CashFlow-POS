@@ -479,6 +479,9 @@ pub struct ImportRowResult {
     pub row_number: usize,
     pub product_name: String,
     pub sku: Option<String>,
+    /// Lo que se va a guardar, para revisar la columna antes de confirmar (unidades menores y milésimas).
+    pub price: Option<i64>,
+    pub stock_milli: Option<i64>,
     pub status: String, // "new_product" | "existing_product" | "skipped_duplicate_sku" | "error"
     pub message: Option<String>,
 }
