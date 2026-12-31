@@ -49,6 +49,8 @@ struct ParsedRow {
     suppliers: Vec<String>,
     /// Columna «ID variante» de una exportación.
     variant_id: Option<i32>,
+    /// La exportación traía existencias en negativo: solo vale si la fila es un producto que ya existe.
+    negative_stock: bool,
 }
 
 enum RowOutcome {
@@ -174,6 +176,21 @@ fn parse_workbook(path: &str) -> Result<ParsedFile, AppError> {
         } else {
             &row[..row.len().min(IMPORT_HEADERS.len())]
         };
+        let exported_id: Option<i32> = id_column
+            .filter(|_| has_supplier_column)
+            .and_then(|column| row.get(column))
+            .and_then(|cell| cell.to_string().trim().parse().ok());
+        let negative_stock =
+            exported_id.is_some() && row.get(8).and_then(|cell| cell.get_float()).is_some_and(|v| v < 0.0);
+        let without_negative: Vec<Data>;
+        let cells = if negative_stock {
+            let mut copy = cells.to_vec();
+            copy[8] = Data::Float(0.0);
+            without_negative = copy;
+            &without_negative[..]
+        } else {
+            cells
+        };
         rows.push(match parse_row(cells, row_number) {
             Ok(mut parsed) => {
                 if has_supplier_column {
@@ -181,9 +198,8 @@ fn parse_workbook(path: &str) -> Result<ParsedFile, AppError> {
                         .get(supplier_column)
                         .map(|cell| parse_suppliers(&cell.to_string()))
                         .unwrap_or_default();
-                    parsed.variant_id = id_column
-                        .and_then(|column| row.get(column))
-                        .and_then(|cell| cell.to_string().trim().parse().ok());
+                    parsed.variant_id = exported_id;
+                    parsed.negative_stock = negative_stock;
                 }
                 RowOutcome::Ok(parsed)
             }
@@ -372,6 +388,7 @@ fn parse_row(row: &[Data], row_number: usize) -> Result<ParsedRow, (String, Stri
         fractional,
         suppliers: Vec::new(),
         variant_id: None,
+        negative_stock: false,
     })
 }
 
@@ -498,30 +515,26 @@ async fn load_existing_variants(
     if products.is_empty() {
         return Ok(existing);
     }
-    let id_to_key: HashMap<i32, &String> = products.iter().map(|(k, id)| (*id, k)).collect();
-    let product_ids: Vec<i32> = id_to_key.keys().copied().collect();
-    type Stored = (i32, i32, JsonValue, Option<String>, Option<String>, bool);
+    // Por nombre y no por id: puede haber dos productos que se llamen igual.
+    let names: Vec<&str> = products.keys().map(String::as_str).collect();
+    type Stored = (i32, String, JsonValue, Option<String>, Option<String>, bool);
     let rows: Vec<Stored> = sqlx::query_as(
-        "SELECT id, product_id, attributes, sku, barcode, is_active
-         FROM product_variants WHERE product_id = ANY($1) ORDER BY id",
+        "SELECT v.id, LOWER(TRIM(p.name)), v.attributes, v.sku, v.barcode, v.is_active AND p.is_active
+         FROM product_variants v JOIN products p ON p.id = v.product_id
+         WHERE LOWER(TRIM(p.name)) = ANY($1) ORDER BY 6 DESC, v.id",
     )
-    .bind(&product_ids)
+    .bind(&names)
     .fetch_all(&mut *conn)
     .await
     .map_err(AppError::from)?;
-    for (id, product_id, attributes, sku, barcode, active) in rows {
-        if let Some(key) = id_to_key.get(&product_id) {
-            existing
-                .entry((*key).clone())
-                .or_default()
-                .push(ExistingVariant {
-                    id,
-                    attributes_key: attrs_key(&attributes),
-                    sku,
-                    barcode,
-                    active,
-                });
-        }
+    for (id, key, attributes, sku, barcode, active) in rows {
+        existing.entry(key).or_default().push(ExistingVariant {
+            id,
+            attributes_key: attrs_key(&attributes),
+            sku,
+            barcode,
+            active,
+        });
     }
     Ok(existing)
 }
@@ -791,23 +804,6 @@ async fn run_import(
             RowOutcome::Ok(r) => r,
         };
 
-        if row.price % money_step != 0 || row.cost % money_step != 0 {
-            errors += 1;
-            result_rows.push(ImportRowResult {
-                row_number: row.row_number,
-                product_name: row.product_name.clone(),
-                sku: row.sku.clone(),
-                price: Some(row.price),
-                stock_milli: Some(row.stock_milli),
-                status: "error".into(),
-                message: Some(
-                    "La moneda configurada no admite centavos: usa pesos enteros en precio y costo"
-                        .into(),
-                ),
-            });
-            continue;
-        }
-
         // -- Proveedores de la fila: válidos antes de decidir nada más --
         let supplier_problem = row.suppliers.iter().find_map(|name| {
             if name.chars().count() > 150 {
@@ -870,6 +866,37 @@ async fn run_import(
                 stock_milli: Some(row.stock_milli),
                 status: status.into(),
                 message: Some(message),
+            });
+            continue;
+        }
+
+        if row.price % money_step != 0 || row.cost % money_step != 0 {
+            errors += 1;
+            result_rows.push(ImportRowResult {
+                row_number: row.row_number,
+                product_name: row.product_name.clone(),
+                sku: row.sku.clone(),
+                price: Some(row.price),
+                stock_milli: Some(row.stock_milli),
+                status: "error".into(),
+                message: Some(
+                    "La moneda configurada no admite centavos: usa pesos enteros en precio y costo"
+                        .into(),
+                ),
+            });
+            continue;
+        }
+
+        if row.negative_stock {
+            errors += 1;
+            result_rows.push(ImportRowResult {
+                row_number: row.row_number,
+                product_name: row.product_name.clone(),
+                sku: row.sku.clone(),
+                price: Some(row.price),
+                stock_milli: None,
+                status: "error".into(),
+                message: Some("Stock inválido o faltante".into()),
             });
             continue;
         }
@@ -1591,7 +1618,8 @@ mod supplier_column_tests {
                 .await
                 .unwrap();
         // Sin SKU ni código: antes, reimportar estas filas era un error.
-        for name in ["Gomitas", "Chicles"] {
+        // Dos productos con el mismo nombre no deben acabar mezclados.
+        for name in ["Gomitas", "Chicles", "Chicles"] {
             let product: i32 = sqlx::query_scalar(
                 "INSERT INTO products (category_id, name) VALUES ($1, $2) RETURNING id",
             )
@@ -1606,6 +1634,15 @@ mod supplier_column_tests {
                 .await
                 .unwrap();
         }
+        // Vendido por debajo de cero y con costo promediado: antes bloqueaban el archivo entero.
+        sqlx::query("UPDATE app_settings SET currency_decimals = 0 WHERE id = 1")
+            .execute(&pool)
+            .await
+            .unwrap();
+        sqlx::query("UPDATE product_variants SET stock = -3, stock_milli = -3000, cost = 50033")
+            .execute(&pool)
+            .await
+            .unwrap();
         let dir = std::env::temp_dir().join(format!("cashflow-proveedor-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let exported = dir.join("export.xlsx");
@@ -1638,7 +1675,7 @@ mod supplier_column_tests {
 
         let preview = preview_import(&pool, path).await.unwrap();
         assert!(preview.can_execute, "{:?}", preview.rows.iter().map(|r| &r.message).collect::<Vec<_>>());
-        assert_eq!((preview.supplier_links, preview.skipped, preview.new_variants), (1, 1, 0));
+        assert_eq!((preview.supplier_links, preview.skipped, preview.new_variants), (1, 2, 0));
         assert_eq!(preview.new_suppliers, ["La 14", "Mayorista"]);
         let count = |sql: &'static str| {
             let pool = pool.clone();
@@ -1654,11 +1691,11 @@ mod supplier_column_tests {
         execute_import(&pool, path).await.unwrap();
         assert_eq!(count("SELECT COUNT(*) FROM suppliers").await, 2);
         assert_eq!(count("SELECT COUNT(*) FROM supplier_variants").await, 2);
-        assert_eq!(count("SELECT COUNT(*) FROM product_variants").await, 2);
+        assert_eq!(count("SELECT COUNT(*) FROM product_variants").await, 3);
 
         // Repetir no duplica nada, y la exportación ya trae el proveedor.
         let again = execute_import(&pool, path).await.unwrap();
-        assert_eq!((again.supplier_links, again.skipped), (0, 2));
+        assert_eq!((again.supplier_links, again.skipped), (0, 3));
         assert_eq!(count("SELECT COUNT(*) FROM suppliers").await, 2);
         let rows = crate::modules::inventory::repository::get_export_rows(&pool)
             .await
