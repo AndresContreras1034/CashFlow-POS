@@ -51,16 +51,18 @@ export function createPayrollPdf(
   }
 
   const columns: Column[] = [
-    { title: 'Persona', width: 42, align: 'left' },
-    { title: 'Sueldo', width: 28, align: 'right' },
-    { title: 'Ventas', width: 15, align: 'right' },
-    { title: 'Total ventas', width: 30, align: 'right' },
-    { title: 'Devol.', width: 24, align: 'right' },
-    { title: 'Ajuste edic.', width: 24, align: 'right' },
-    { title: '%', width: 14, align: 'right' },
-    { title: 'Comisión', width: 26, align: 'right' },
-    { title: 'Total a pagar', width: 32, align: 'right' },
-    { title: 'Estado', width: 38, align: 'left' },
+    { title: 'Persona', width: 36, align: 'left' },
+    { title: 'Sueldo', width: 25, align: 'right' },
+    { title: 'Ventas', width: 13, align: 'right' },
+    { title: 'Total ventas', width: 26, align: 'right' },
+    { title: 'Devol.', width: 20, align: 'right' },
+    { title: 'Ajuste edic.', width: 20, align: 'right' },
+    { title: '%', width: 12, align: 'right' },
+    { title: 'Comisión', width: 22, align: 'right' },
+    { title: 'Total a pagar', width: 27, align: 'right' },
+    { title: 'Reserva', width: 22, align: 'right' },
+    { title: 'A pagar ahora', width: 27, align: 'right' },
+    { title: 'Estado', width: 23, align: 'left' },
   ];
   const drawRow = (cells: string[], bold = false, shaded = false) => {
     ensureRoom(8);
@@ -87,13 +89,14 @@ export function createPayrollPdf(
     drawRow([
       line.name, money(line.base_amount), String(line.sales_count), money(line.sales_total), money(line.returns_total), money(line.edit_adjustments_total),
       line.receives_commission ? bpsToPercentText(line.commission_bps) : '-', money(line.commission_amount),
-      money(line.total_pay), lineState(line),
+      money(line.total_pay), money(line.advance_reserve), money(line.net_to_pay_now), lineState(line),
     ]);
   }
   const sum = (pick: (line: PayrollPreview['lines'][number]) => number) => preview.lines.reduce((total, line) => total + pick(line), 0);
   drawRow([
     'Total', money(sum(line => line.base_amount)), String(sum(line => line.sales_count)), money(sum(line => line.sales_total)),
     money(sum(line => line.returns_total)), money(sum(line => line.edit_adjustments_total)), '', money(sum(line => line.commission_amount)), money(sum(line => line.total_pay)),
+    money(sum(line => line.advance_reserve)), money(sum(line => line.net_to_pay_now)),
     notices.length > 0 ? 'Parcial' : 'Final',
   ], true, true);
   y += 4;

@@ -503,6 +503,46 @@ fn without_left_out(rows: Vec<BoardRow>) -> Vec<ReceivedWorkday> {
         .collect()
 }
 
+/// La jornada guarda lo que mandó el celular; en el PC la venta pudo anularse o corregirse.
+async fn with_current_sales(
+    pool: &PgPool,
+    mut workdays: Vec<ReceivedWorkday>,
+) -> Result<Vec<ReceivedWorkday>, AppError> {
+    let ids: Vec<String> = workdays
+        .iter()
+        .flat_map(|day| day.payload["sales"].as_array().into_iter().flatten())
+        .map(|sale| field(sale, "id").to_string())
+        .collect();
+    let changed: Vec<(String, String, bool, i64)> = sqlx::query_as(
+        "SELECT i.device_id, i.source_sale_id, s.status <> 'completed', s.total
+           FROM imported_workday_sales i JOIN sales s ON s.id = i.sale_id
+          WHERE i.source_sale_id = ANY($1)",
+    )
+    .bind(&ids)
+    .fetch_all(pool)
+    .await?;
+    let current: std::collections::HashMap<(&str, &str), (bool, i64)> = changed
+        .iter()
+        .map(|(device, sale, voided, total)| ((device.as_str(), sale.as_str()), (*voided, *total)))
+        .collect();
+    for day in &mut workdays {
+        let device = day.payload["source"]["device_id"].as_str().unwrap_or_default().to_string();
+        if let Some(sales) = day.payload.get_mut("sales").and_then(Value::as_array_mut) {
+            sales.retain_mut(|sale| {
+                match current.get(&(device.as_str(), field(sale, "id"))) {
+                    Some((true, _)) => false,
+                    Some((false, total)) => {
+                        sale["total"] = (*total).into();
+                        true
+                    }
+                    None => true,
+                }
+            });
+        }
+    }
+    Ok(workdays)
+}
+
 /// Lo que la pantalla usa de todas las jornadas del panel. Sin las líneas ni
 /// los pagos de cada venta, que solo hacen falta al abrir un día: con ellos
 /// viajaban más de 10 MB. Conserva la forma de la jornada.
@@ -587,7 +627,7 @@ async fn board(
         .bind(to.to_string())
         .fetch_all(pool)
         .await?;
-    let workdays = without_left_out(rows);
+    let workdays = with_current_sales(pool, without_left_out(rows)).await?;
     let absences = sqlx::query_as(
         "SELECT worker_id, day FROM field_absences WHERE day BETWEEN $1 AND $2 ORDER BY day",
     )

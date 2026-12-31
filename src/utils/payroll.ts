@@ -337,7 +337,7 @@ export function closeWarnings(checks: CloseChecks): string[] {
 export const PAYROLL_HEADERS = [
   'Persona', 'Cargo', 'Sueldo base configurado', 'Período del sueldo', 'Sueldo del período', 'Ventas (cant.)', 'Ventas (total)',
   'Devoluciones', 'Base de comisión', 'Comisión %', 'Comisión', 'Total a pagar', 'Estado',
-  'Ajustes de períodos liquidados', 'Fiado pendiente (informativo)',
+  'Ajustes de períodos liquidados', 'Fiado pendiente (informativo)', 'Reserva para anticipos', 'A pagar ahora',
 ];
 
 const signed = (value: number, money: (v: number) => string) => (value > 0 ? `+${money(value)}` : money(value));
@@ -370,7 +370,7 @@ export function payrollCsvReport(preview: PayrollPreview, notices: string[]): Pa
     line.name, line.role, money(line.base_salary), PERIOD_LABELS[line.salary_period], money(line.base_amount),
     line.sales_count, money(line.sales_total), money(line.returns_total), money(line.commission_base),
     line.receives_commission ? bpsToPercentText(line.commission_bps) : 'No recibe', money(line.commission_amount),
-    money(line.total_pay), lineState(line), money(line.edit_adjustments_total), money(line.credit_pending),
+    money(line.total_pay), lineState(line), money(line.edit_adjustments_total), money(line.credit_pending), money(line.advance_reserve), money(line.net_to_pay_now),
   ]);
   const sum = (pick: (line: PayrollLine) => number) => preview.lines.reduce((total, line) => total + pick(line), 0);
   rows.push([
@@ -378,8 +378,9 @@ export function payrollCsvReport(preview: PayrollPreview, notices: string[]): Pa
     money(sum(line => line.returns_total)), money(sum(line => line.commission_base)), '', money(sum(line => line.commission_amount)),
     money(sum(line => line.total_pay)), notices.length > 0 ? 'Parcial' : 'Final',
     money(sum(line => line.edit_adjustments_total)), money(sum(line => line.credit_pending)),
+    money(sum(line => line.advance_reserve)), money(sum(line => line.net_to_pay_now)),
   ]);
-  const blank = (label: string, text: string): CsvCell[] => [label, text, '', '', '', '', '', '', '', '', '', '', '', '', ''];
+  const blank = (label: string, text: string): CsvCell[] => [label, text, '', '', '', '', '', '', '', '', '', '', '', '', '', '', ''];
   for (const notice of notices) rows.push(blank('Aviso', notice));
   for (const line of preview.lines) rows.push(blank(`Fórmula: ${line.name}`, line.formula));
   for (const line of preview.lines) {
@@ -399,7 +400,7 @@ export const payrollCsv = (preview: PayrollPreview, notices: string[]): string =
 
 export const SETTLEMENT_HEADERS = [
   'Persona', 'Desde', 'Hasta', 'Sueldo del período', 'Ventas (cant.)', 'Ventas (total)', 'Devoluciones', 'Comisión %',
-  'Comisión', 'Total a pagar', 'Cerrada', 'Pagada el', 'Nota de pago', 'Fórmula', 'Ajustes de períodos liquidados',
+  'Comisión', 'Total a pagar', 'Cerrada', 'Pagada el', 'Nota de pago', 'Fórmula', 'Ajustes de períodos liquidados', 'Reserva para anticipos', 'A pagar ahora',
 ];
 
 export function settlementsCsv(items: Settlement[]): string {
@@ -409,6 +410,7 @@ export function settlementsCsv(items: Settlement[]): string {
       item.worker_name, item.period_start, item.period_end, money(item.base_amount), item.sales_count, money(item.sales_total),
       money(item.returns_total), item.receives_commission ? bpsToPercentText(item.commission_bps) : 'No recibe',
       money(item.commission_amount), money(item.total_pay), item.closed_at, item.paid_on ?? '', item.paid_note ?? '', item.formula, money(item.edit_adjustments_total ?? 0),
+      money(item.advance_reserve), money(item.total_pay - item.advance_reserve),
     ];
   });
   return toCsv(SETTLEMENT_HEADERS, rows);

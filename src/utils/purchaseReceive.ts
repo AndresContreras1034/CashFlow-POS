@@ -26,6 +26,8 @@ export interface ReceiveValidation {
   errors: Record<number, ReceiveRowErrors>;
   formError: string | null;
   lines: ReceiveLineDto[] | null;
+  /** Igual que `lines`, pero admite que no llegue nada (para cerrar la lista). */
+  closingLines: ReceiveLineDto[] | null;
   receivedLines: number;
   skippedLines: number;
   units: number;
@@ -94,6 +96,8 @@ export const validateReceive = (
     errors,
     formError,
     lines: hasErrors || formError ? null : lines,
+    // «Cerrar (lo pendiente no llega)» vale aunque en esta entrega no llegue nada.
+    closingLines: hasErrors ? null : lines,
     receivedLines,
     skippedLines,
     units,

@@ -231,10 +231,14 @@ pub async fn set_count(
     counted_milli: Option<i64>,
 ) -> Result<u64, sqlx::Error> {
     let result = sqlx::query(
-        "UPDATE stocktake_lines
+        // La referencia es lo que había al contar esta línea, no al abrir el conteo.
+        "UPDATE stocktake_lines l
          SET counted_stock_milli = $3,
-             counted_at = CASE WHEN $3::BIGINT IS NULL THEN NULL ELSE NOW() END
-         WHERE stocktake_id = $1 AND variant_id = $2",
+             counted_at = CASE WHEN $3::BIGINT IS NULL THEN NULL ELSE NOW() END,
+             stock_at_count = v.stock,
+             stock_at_count_milli = v.stock_milli
+         FROM product_variants v
+         WHERE l.stocktake_id = $1 AND l.variant_id = $2 AND v.id = l.variant_id",
     )
     .bind(stocktake_id)
     .bind(variant_id)
@@ -251,13 +255,18 @@ pub async fn increment_count(
     variant_id: i32,
 ) -> Result<Option<i32>, sqlx::Error> {
     sqlx::query_scalar(
-        "UPDATE stocktake_lines
-         SET counted_stock_milli = COALESCE(counted_stock_milli, 0) + 1000,
-             counted_at = NOW()
-         WHERE stocktake_id = $1
-           AND variant_id = $2
-           AND COALESCE(counted_stock_milli, 0) < 2147483647000
-         RETURNING counted_stock",
+        "UPDATE stocktake_lines l
+         SET counted_stock_milli = COALESCE(l.counted_stock_milli, 0) + 1000,
+             counted_at = NOW(),
+             stock_at_count = CASE WHEN l.counted_stock_milli IS NULL THEN v.stock ELSE l.stock_at_count END,
+             stock_at_count_milli =
+                 CASE WHEN l.counted_stock_milli IS NULL THEN v.stock_milli ELSE l.stock_at_count_milli END
+         FROM product_variants v
+         WHERE l.stocktake_id = $1
+           AND l.variant_id = $2
+           AND v.id = l.variant_id
+           AND COALESCE(l.counted_stock_milli, 0) < 2147483647000
+         RETURNING l.counted_stock",
     )
     .bind(stocktake_id)
     .bind(variant_id)
@@ -273,21 +282,21 @@ pub async fn get_review_summary(
         r#"SELECT
                COUNT(*) FILTER (WHERE l.counted_stock_milli IS NULL) AS uncounted,
                COUNT(*) FILTER (WHERE l.counted_stock_milli IS NOT NULL
-                                  AND l.counted_stock_milli = v.stock_milli) AS matching,
+                                  AND l.counted_stock_milli = l.stock_at_count_milli) AS matching,
                COUNT(*) FILTER (WHERE l.counted_stock_milli IS NOT NULL
-                                  AND l.counted_stock_milli <> v.stock_milli) AS with_difference,
-               FLOOR(COALESCE(SUM(l.counted_stock_milli - v.stock_milli)
-                        FILTER (WHERE l.counted_stock_milli > v.stock_milli), 0)
+                                  AND l.counted_stock_milli <> l.stock_at_count_milli) AS with_difference,
+               FLOOR(COALESCE(SUM(l.counted_stock_milli - l.stock_at_count_milli)
+                        FILTER (WHERE l.counted_stock_milli > l.stock_at_count_milli), 0)
                      / 1000)::BIGINT AS surplus_units,
-               FLOOR(COALESCE(SUM(v.stock_milli - l.counted_stock_milli)
-                        FILTER (WHERE l.counted_stock_milli < v.stock_milli), 0)
+               FLOOR(COALESCE(SUM(l.stock_at_count_milli - l.counted_stock_milli)
+                        FILTER (WHERE l.counted_stock_milli < l.stock_at_count_milli), 0)
                      / 1000)::BIGINT AS shortage_units,
                COUNT(*) FILTER (WHERE v.stock_milli <> l.expected_stock_milli) AS moved_during_count,
-               COALESCE(SUM(l.counted_stock_milli - v.stock_milli)
-                        FILTER (WHERE l.counted_stock_milli > v.stock_milli), 0)::BIGINT
+               COALESCE(SUM(l.counted_stock_milli - l.stock_at_count_milli)
+                        FILTER (WHERE l.counted_stock_milli > l.stock_at_count_milli), 0)::BIGINT
                    AS surplus_milli,
-               COALESCE(SUM(v.stock_milli - l.counted_stock_milli)
-                        FILTER (WHERE l.counted_stock_milli < v.stock_milli), 0)::BIGINT
+               COALESCE(SUM(l.stock_at_count_milli - l.counted_stock_milli)
+                        FILTER (WHERE l.counted_stock_milli < l.stock_at_count_milli), 0)::BIGINT
                    AS shortage_milli
            FROM stocktake_lines l
            JOIN product_variants v ON v.id = l.variant_id
@@ -312,19 +321,19 @@ pub async fn get_review_lines(
                l.expected_stock,
                v.stock AS current_stock,
                l.counted_stock,
-               FLOOR((l.counted_stock_milli - v.stock_milli)::NUMERIC / 1000)::BIGINT AS difference,
+               FLOOR((l.counted_stock_milli - l.stock_at_count_milli)::NUMERIC / 1000)::BIGINT AS difference,
                (v.stock_milli <> l.expected_stock_milli) AS moved_during_count,
                l.expected_stock_milli,
                v.stock_milli AS current_stock_milli,
                l.counted_stock_milli,
-               (l.counted_stock_milli - v.stock_milli) AS difference_milli,
+               (l.counted_stock_milli - l.stock_at_count_milli) AS difference_milli,
                v.fractional
            FROM stocktake_lines l
            JOIN product_variants v ON v.id = l.variant_id
            JOIN products p ON p.id = v.product_id
            WHERE l.stocktake_id = $1
              AND l.counted_stock_milli IS NOT NULL
-             AND l.counted_stock_milli <> v.stock_milli
+             AND l.counted_stock_milli <> l.stock_at_count_milli
            ORDER BY p.name, v.id"#,
     )
     .bind(stocktake_id)

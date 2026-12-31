@@ -353,6 +353,8 @@ pub fn validate_amount(amount: i64, label: &str) -> Result<(), AppError> {
 /// Entradas del cálculo de una persona en un período.
 #[derive(Debug, Clone)]
 pub struct LineInput {
+    /// Días de un ciclo personalizado que no dura lo que dice su tipo (ver `custom_length`).
+    pub custom_length: Option<i32>,
     pub base_salary: i64,
     pub salary_period: PeriodKind,
     pub pay_period: PeriodKind,
@@ -391,6 +393,18 @@ pub struct LineResult {
     pub net_to_pay_now: i64,
 }
 
+/// Cada 15 días con reglas «mensual» no es un mes: se paga por los días del ciclo, no el
+/// sueldo completo. `None` si el período dura lo que su tipo dice.
+pub fn custom_length(pay_period: PeriodKind, start: NaiveDate, end: NaiveDate) -> Option<i32> {
+    let length = ((end - start).num_days() + 1) as i32;
+    let nominal = match pay_period {
+        PeriodKind::Weekly => 7..=7,
+        PeriodKind::Biweekly => 13..=16,
+        PeriodKind::Monthly => 28..=31,
+    };
+    (!nominal.contains(&length)).then_some(length)
+}
+
 /// Parte de la comisión que corresponde al fiado pendiente: misma base y mismo porcentaje sobre
 /// el fiado (acotado a la base de comisión, que ya descuenta devoluciones), redondeada una sola
 /// vez y sin superar la comisión total. Solo informativo: no baja el pago.
@@ -414,13 +428,16 @@ pub fn advance_reserve(total_pay: i64, bps: i32, decimals: u8) -> i64 {
 }
 
 pub fn compute_line(input: &LineInput) -> LineResult {
-    let (num, den) = proration(
+    let (num, den) = match input.custom_length {
+        Some(length) => (length, input.proration.days(input.salary_period)),
+        None => proration(
         input.salary_period,
         input.pay_period,
         &input.proration,
         input.period_start,
         input.period_end,
-    );
+    ),
+    };
     let base_amount = prorated_salary(input.base_salary, num, den, input.decimals);
     // Las devoluciones restan de la base; si superan las ventas, la base es 0
     // (la comisión nunca es negativa: no se le cobra a la persona).
@@ -542,6 +559,7 @@ mod tests {
 
     fn input(base: i64, sales: i64) -> LineInput {
         LineInput {
+            custom_length: None,
             base_salary: base,
             salary_period: PeriodKind::Monthly,
             pay_period: PeriodKind::Monthly,
@@ -935,5 +953,12 @@ mod tests {
         let i = input(150_000_000, 100_000_000);
         let f = formula_text(&i, &compute_line(&i));
         assert!(f.contains("1,5 %") && f.contains("devoluciones"), "{f}");
+    }
+    #[test]
+    fn un_ciclo_de_15_dias_no_paga_el_mes_completo() {
+        let mut q = input(150_000_000, 0);
+        assert_eq!(custom_length(PeriodKind::Monthly, d("2027-01-01"), d("2027-01-31")), None);
+        q.custom_length = custom_length(PeriodKind::Monthly, d("2027-01-01"), d("2027-01-15"));
+        assert_eq!(compute_line(&q).base_amount, 75_000_000);
     }
 }

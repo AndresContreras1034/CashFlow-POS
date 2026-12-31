@@ -104,7 +104,8 @@ fn status_for(
         _ => return invalid("La modalidad y el vencimiento de la licencia no coinciden."),
     };
 
-    if let Some(last_seen_at) = last_seen_at {
+    // Solo el alquiler vence: en una compra, una fecha mal puesta no puede dejar la tienda sin app.
+    if let Some(last_seen_at) = last_seen_at.filter(|_| payload.expires_at.is_some()) {
         if now + CLOCK_SKEW < last_seen_at {
             return invalid(
                 "Se detectó que el reloj del equipo retrocedió. Corrige la fecha y hora. \
@@ -418,11 +419,14 @@ mod tests {
             .unwrap()
             .with_timezone(&Utc);
         let result = status_for(
-            &payload(LicenseKind::Purchase, None),
+            &payload(LicenseKind::Rental, Some("2027-10-06T00:00:00Z".into())),
             "installation-test",
             Some(last_seen),
             now,
         );
         assert_eq!(result.status, LicenseStatusKind::Invalid);
+        // La licencia de compra no vence: una fecha adelantada por error no la bloquea.
+        let bought = status_for(&payload(LicenseKind::Purchase, None), "installation-test", Some(last_seen), now);
+        assert_eq!(bought.status, LicenseStatusKind::Active);
     }
 }

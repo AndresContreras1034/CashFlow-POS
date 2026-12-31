@@ -262,6 +262,25 @@ pub async fn register_applied_edit(
     if edit.status != "applied" || !edit.period_closed || edit.folded {
         return Ok(false);
     }
+    // Una venta que entró después de cerrar su período no pagó comisión: no hay nada que ajustar.
+    let never_paid: bool = sqlx::query_scalar(
+        "SELECT EXISTS (
+             SELECT 1 FROM sales s
+               JOIN imported_workday_sales i ON i.sale_id = s.id
+               JOIN workday_sales_imports x
+                 ON x.device_id = i.device_id AND x.export_id = i.source_export_id
+               JOIN payroll_settlements p
+                 ON p.worker_id = x.worker_id
+                AND (s.created_at AT TIME ZONE (SELECT timezone FROM app_settings WHERE id = 1))::date
+                    BETWEEN p.period_start AND p.period_end
+              WHERE s.id = $1 AND i.imported_at > p.closed_at)",
+    )
+    .bind(sale_id)
+    .fetch_one(&mut **tx)
+    .await?;
+    if never_paid {
+        return Ok(false);
+    }
     // Mismo vendedor que usa la nómina para atribuir la venta.
     let worker: Option<String> = sqlx::query_scalar(
         "SELECT x.worker_id FROM imported_workday_sales i

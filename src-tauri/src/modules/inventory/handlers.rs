@@ -373,10 +373,17 @@ pub async fn execute_import_inventory(
     actor: Option<String>,
 ) -> Result<ImportSummaryDto, String> {
     let actor = crate::modules::audit::actor::declared_actor(&actor);
-    let default_dir = crate::modules::backup::handlers::default_backup_dir(&app)?;
-    crate::modules::backup::service::run_pre_import_backup(&pool, &default_dir, actor)
+    // La primera carga no tiene nada que proteger: no se exige la copia (ni su contraseña).
+    let has_products: bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM products)")
+        .fetch_one(&*pool)
         .await
         .map_err(|e| e.to_string())?;
+    if has_products {
+        let default_dir = crate::modules::backup::handlers::default_backup_dir(&app)?;
+        crate::modules::backup::service::run_pre_import_backup(&pool, &default_dir, actor)
+            .await
+            .map_err(|e| e.to_string())?;
+    }
 
     published(
         &pool,

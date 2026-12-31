@@ -6,9 +6,9 @@ import { useLocation } from 'react-router-dom';
 import { pageLog, RECEPTION_PAGE } from '../../utils/receptionSummary';
 import {
   getInventorySnapshot, importWorkdaySales, inspectWorkdayFile, pairWorkdayDevice,
-  type InventorySnapshot, type PriceWarning, type UnitsWarning, type SignatureInspection, type SignedWorkdayFile,
+  type InventorySnapshot, type SignatureInspection, type SignedWorkdayFile,
 } from '../../services/workdayImport.service';
-import { PRICE_REFERENCE_LABEL, unwrapSignedFiles } from '../../utils/workdaySignature';
+import { unwrapSignedFiles } from '../../utils/workdaySignature';
 import { trustDevice } from '../../services/autoImport';
 import { WorkdayDevices } from './WorkdayDevices';
 import { ActionButton, ActionSpinner, ActionStatus } from '../ui/ActionButton';
@@ -32,7 +32,7 @@ import { RestockPanel } from './RestockPanel';
 import { saleEditCountsByExport } from '../../services/saleEdits.service';
 import type { ExportEditCounts } from '../../types/saleEdits';
 import { needsAttention } from '../../utils/saleEdits';
-import { priceProduct } from '../../utils/priceWarning';
+import { describePrice, describeUnits } from '../../utils/importWarnings';
 import { buildRestockRows, summarizeRestock, type RestockRow, type RestockSummary } from '../../utils/restockOrder';
 import './WorkdaySync.css';
 import './SaleEditsPanel.css';
@@ -230,17 +230,6 @@ export function WorkdaySync({ workers, registeredIds, workdays, state, onReload,
     await inspectSignatures(preview.accepted);
     return `Celular aceptado (huella ${inspection.fingerprint})`;
   };
-
-  const describePrice = (warning: PriceWarning, reference: string | null) => {
-    const product = priceProduct(warning);
-    const against = PRICE_REFERENCE_LABEL[reference ?? ''] ?? 'el precio de referencia';
-    return warning.expected_price === null
-      ? `Factura ${warning.source_invoice}: ${product} no estaba en ${against}; se vendió a ${formatMoney(warning.received_price)}.`
-      : `Factura ${warning.source_invoice}: ${product} × ${warning.quantity} a ${formatMoney(warning.received_price)}; según ${against} era ${formatMoney(warning.expected_price)}.`;
-  };
-
-  const describeUnits = (warning: UnitsWarning) =>
-    `Factura ${warning.source_invoice}: ${warning.barcode} × ${warning.quantity} se descontó con ${warning.current_units} unidades por presentación, pero antes se vendía con ${warning.previous_units}. Revisa el inventario.`;
 
   const confirm = async (): Promise<string | void> => {
     if (!preview || preview.accepted.length === 0) return;

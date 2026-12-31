@@ -102,6 +102,12 @@ async function main() {
   for (const entry of readdirSync(pgsql)) {
     cpSync(join(pgsql, entry), join(target, entry), { recursive: true });
   }
+  // EDB no trae el runtime de Visual C++: en un Windows recién instalado PostgreSQL no arrancaría.
+  if (process.platform === 'win32') {
+    for (const dll of ['vcruntime140.dll', 'vcruntime140_1.dll', 'msvcp140.dll']) {
+      cpSync(join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', dll), join(target, 'bin', dll));
+    }
+  }
   writeFileSync(join(target, 'VERSION'), `${VERSION}\n`);
   rmSync(staging, { recursive: true, force: true });
 

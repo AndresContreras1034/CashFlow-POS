@@ -23,9 +23,18 @@ export function CustomersMap({ onSelectCustomer }: CustomersMapProps) {
 
   useEffect(() => {
     let active = true;
-    listCustomers({ is_active: true, page: 1, page_size: 100 })
-      .then(result => {
-        if (active) setCustomers(result.data);
+    (async () => {
+      // El servidor entrega de a 100: se recorren todas las páginas para no dejar clientes sin punto.
+      const all: CustomerOverview[] = [];
+      for (let page = 1; ; page += 1) {
+        const result = await listCustomers({ is_active: true, page, page_size: 100 });
+        all.push(...result.data);
+        if (!(page < result.total_pages)) break;
+      }
+      return all;
+    })()
+      .then(rows => {
+        if (active) setCustomers(rows);
       })
       .catch(cause => {
         if (active) setError(errorMessage(cause));

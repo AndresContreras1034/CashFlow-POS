@@ -162,3 +162,15 @@ async fn setup_second(pool: &PgPool) -> (i32, i32, i32, i32, i32) {
     let ib: i32 = sqlx::query_scalar("SELECT id FROM purchase_list_items WHERE list_id = $1 AND variant_id = $2").bind(list).bind(b).fetch_one(pool).await.unwrap();
     (list, ia, ib, a, b)
 }
+
+#[sqlx::test(migrations = "./migrations")]
+async fn closing_with_nothing_more_arriving_marks_the_list_received(pool: PgPool) {
+    let (list, ia, ib, a, _b) = setup(&pool).await;
+    receive_partial::receive_partial(&pool, list, dto(&[(ia, 4, None)], false)).await.unwrap();
+    let before = stock(&pool, a).await;
+    let done = receive_partial::receive_partial(&pool, list, dto(&[(ia, 0, None), (ib, 0, None)], true)).await.unwrap();
+    assert!(done.closed);
+    assert_eq!(status(&pool, list).await, "received");
+    assert_eq!(stock(&pool, a).await, before);
+    assert_eq!(receive_partial::list_receipts(&pool, list).await.unwrap().len(), 1);
+}

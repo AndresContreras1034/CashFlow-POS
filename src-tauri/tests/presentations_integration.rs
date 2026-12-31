@@ -758,3 +758,23 @@ async fn units_stay_locked_after_publishing_with_an_automatic_code(pool: PgPool)
     change.units = 24;
     assert!(service::save(&pool, change).await.is_err());
 }
+
+#[sqlx::test(migrations = "./migrations")]
+async fn changing_the_unit_price_moves_the_box_price(pool: PgPool) {
+    let variant_id = seed(&pool, 100).await;
+    let (caja, media) = box_and_half(&pool, variant_id).await;
+    let dto = serde_json::from_value(json!({ "price": 150_000 })).unwrap();
+    pos_lib::modules::inventory::service::update_variant(&pool, variant_id, dto).await.unwrap();
+    let price = |id: i32| {
+        let pool = pool.clone();
+        async move {
+            sqlx::query_scalar::<_, i64>("SELECT price FROM product_presentations WHERE id = $1")
+                .bind(id)
+                .fetch_one(&pool)
+                .await
+                .unwrap()
+        }
+    };
+    assert_eq!(price(caja).await, 150_000 * 12);
+    assert_eq!(price(media).await, 150_000 * 6);
+}

@@ -1,3 +1,4 @@
+import { withoutDismissed } from '../utils/dismissed';
 import { invoke } from '@tauri-apps/api/core';
 import type { ReturnDetail } from '../types/returns';
 import type {
@@ -18,7 +19,7 @@ export const countPendingSellerReturnReports = (): Promise<number> =>
   invoke('count_pending_seller_return_reports');
 
 export const listRejectedSellerReturnReports = (): Promise<RejectedSellerReport[]> =>
-  invoke('list_rejected_seller_return_reports');
+  invoke<RejectedSellerReport[]>('list_rejected_seller_return_reports').then(rows => withoutDismissed('rejected-returns', rows ?? []));
 
 export const resolveSellerReturnReport = (
   id: number,

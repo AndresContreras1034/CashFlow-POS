@@ -303,6 +303,13 @@ fn parse_row(row: &[Data], row_number: usize) -> Result<ParsedRow, (String, Stri
         Some(_) => return Err(fail("«Permitir stock negativo» debe ser Sí o No")),
     };
 
+    // Excel convierte un código largo en «7,70123E+12»: guardado así, el lector nunca lo encuentra.
+    if get_str(5).is_some_and(|code| scientific(&code)) {
+        return Err(fail(
+            "El código de barras llegó en notación científica: da formato de texto a la columna y vuelve a copiarlo",
+        ));
+    }
+
     Ok(ParsedRow {
         row_number,
         product_name,
@@ -1022,6 +1029,17 @@ pub async fn preview_import(pool: &PgPool, path: &str) -> Result<ImportSummaryDt
 
 pub async fn execute_import(pool: &PgPool, path: &str) -> Result<ImportSummaryDto, AppError> {
     run_import(pool, path, false).await
+}
+
+/// «7,70123E+12» o «7.70123e+12».
+fn scientific(code: &str) -> bool {
+    let lower = code.trim().to_ascii_lowercase();
+    lower.split_once("e+").is_some_and(|(base, exponent)| {
+        base.starts_with(|c: char| c.is_ascii_digit())
+            && base.chars().all(|c| c.is_ascii_digit() || c == '.' || c == ',')
+            && !exponent.is_empty()
+            && exponent.chars().all(|c| c.is_ascii_digit())
+    })
 }
 
 #[cfg(test)]

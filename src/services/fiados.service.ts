@@ -1,3 +1,4 @@
+import { withoutDismissed } from '../utils/dismissed';
 import { invoke } from '@tauri-apps/api/core';
 import type {
   CreateFiadoInput,
@@ -45,4 +46,4 @@ export const voidFiado = (
 ): Promise<void> => invoke('void_fiado', { id, dto });
 
 export const listRejectedFiadoImports = (): Promise<RejectedFiadoImport[]> =>
-  invoke('list_rejected_fiado_imports');
+  invoke<RejectedFiadoImport[]>('list_rejected_fiado_imports').then(rows => withoutDismissed('rejected-fiados', rows ?? []));
