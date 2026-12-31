@@ -187,9 +187,12 @@ async fn import_inner(
     // Si el repartidor corrigió a «entregada» en otra jornada, la venta vuelve al día en que se entregó.
     let back = sqlx::query(
         "UPDATE sales s SET delivery_date = d.day
-           FROM (SELECT sale_id, (MAX(at) AT TIME ZONE 'America/Bogota')::DATE AS day FROM delivery_results
+           FROM (SELECT sale_id, MAX(at) AS at, (MAX(at) AT TIME ZONE 'America/Bogota')::DATE AS day FROM delivery_results
                   WHERE device_id = $1 AND export_id = $2 AND status = 'delivered' GROUP BY sale_id) d
           WHERE s.id = d.sale_id AND s.delivery_date > d.day
+            -- Manda la última marca: «entregada» y luego «no entregada» sigue para la otra semana.
+            AND NOT EXISTS (SELECT 1 FROM delivery_results l WHERE l.sale_id = s.id AND l.status = 'not_delivered'
+                              AND l.at > d.at)
             AND EXISTS (SELECT 1 FROM delivery_results n WHERE n.sale_id = s.id AND n.status = 'not_delivered'
                           AND (n.at AT TIME ZONE 'America/Bogota')::DATE = d.day)",
     )

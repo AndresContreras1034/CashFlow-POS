@@ -156,6 +156,14 @@ pub struct ResolveDto {
     pub performed_by: Option<String>,
 }
 
+/// Aceptado de una venta fiada que aún no se descontó de la deuda: sigue pendiente de una acción.
+const DEBT_PENDING: &str = "(r.validation_status IN ('accepted', 'adjusted') AND r.sale_return_id IS NULL
+    AND r.sale_link = 'linked' AND EXISTS (
+        SELECT 1 FROM imported_workday_sales iw
+          JOIN fiados f ON f.device_id = iw.device_id AND f.source_sale_id = iw.source_sale_id AND f.status = 'active'
+         WHERE iw.sale_id = r.sale_id AND f.total - f.returned > COALESCE(
+               (SELECT SUM(p.amount) FROM fiado_payments p WHERE p.fiado_id = f.id AND p.status = 'active'), 0)))";
+
 const SELECT: &str = "SELECT r.id, r.report_id::text AS report_id, r.worker_id, r.worker_name,
         r.store_id, r.store_name,
         CASE WHEN r.store_id ~ '^TDA:[0-9]{1,9}$' THEN substr(r.store_id, 5)::int
@@ -223,21 +231,21 @@ pub async fn list(pool: &PgPool, filter: ReportFilter) -> Result<ReportList, App
         }
     }
 
-    const WHERE: &str = " WHERE ($1::text IS NULL OR r.status = $1)
+    let filtro = format!(" WHERE ($1::text IS NULL OR r.status = $1)
           AND ($2::text IS NULL OR r.worker_id = $2)
           AND ($3::text IS NULL OR r.store_name ILIKE '%' || replace(replace(replace($3, '\\', '\\\\'), '%', '\\%'), '_', '\\_') || '%')
           AND ($4::date IS NULL OR r.report_date >= $4)
           AND ($5::date IS NULL OR r.report_date <= $5)
-          AND ($6::text IS NULL OR r.validation_status = $6)
+          AND ($6::text IS NULL OR r.validation_status = $6 OR ($6 = 'por_validar' AND {DEBT_PENDING}))
           AND ($7::text IS NULL OR r.kind = $7)
           AND ($8::text IS NULL OR r.sale_link = $8)
           AND ($9::int IS NULL OR (r.sale_id = $9 AND r.sale_link = 'linked'))
           AND ($10::text IS NULL OR EXISTS (
                 SELECT 1 FROM seller_return_report_items pi
                  WHERE pi.report_pk = r.id
-                   AND pi.name ILIKE '%' || replace(replace(replace($10, '\\', '\\\\'), '%', '\\%'), '_', '\\_') || '%'))";
+                   AND pi.name ILIKE '%' || replace(replace(replace($10, '\\', '\\\\'), '%', '\\%'), '_', '\\_') || '%'))");
     let total: i64 = sqlx::query_scalar(&format!(
-        "SELECT COUNT(*) FROM seller_return_reports r{WHERE}"
+        "SELECT COUNT(*) FROM seller_return_reports r{filtro}"
     ))
     .bind(&status)
     .bind(&worker)
@@ -252,7 +260,7 @@ pub async fn list(pool: &PgPool, filter: ReportFilter) -> Result<ReportList, App
     .fetch_one(pool)
     .await?;
     let data: Vec<SellerReport> = sqlx::query_as(&format!(
-        "{SELECT}{WHERE} ORDER BY (r.validation_status = 'por_validar') DESC, (r.status = 'pendiente') DESC, r.report_date DESC, r.id DESC
+        "{SELECT}{filtro} ORDER BY (r.validation_status = 'por_validar') DESC, (r.status = 'pendiente') DESC, r.report_date DESC, r.id DESC
          LIMIT $11 OFFSET $12"
     ))
     .bind(&status)
@@ -298,14 +306,10 @@ pub async fn get(pool: &PgPool, id: i64) -> Result<SellerReport, AppError> {
 pub async fn pending_count(pool: &PgPool) -> Result<i64, AppError> {
     Ok(
         // Cuenta también lo ya aceptado de una venta fiada que aún no se descontó de la deuda: nada más lo recuerda.
-        sqlx::query_scalar("SELECT COUNT(*) FROM seller_return_reports r
-         WHERE (r.status = 'pendiente' AND r.validation_status = 'por_validar')
-            OR (r.validation_status IN ('accepted', 'adjusted') AND r.sale_return_id IS NULL AND EXISTS (
-                  SELECT 1 FROM imported_workday_sales iw
-                  JOIN fiados f ON f.device_id = iw.device_id AND f.source_sale_id = iw.source_sale_id
-                   AND f.status = 'active'
-                  WHERE iw.sale_id = r.sale_id AND f.total - f.returned > COALESCE(
-                        (SELECT SUM(p.amount) FROM fiado_payments p WHERE p.fiado_id = f.id AND p.status = 'active'), 0)))")
+        sqlx::query_scalar(&format!(
+            "SELECT COUNT(*) FROM seller_return_reports r
+             WHERE (r.status = 'pendiente' AND r.validation_status = 'por_validar') OR {DEBT_PENDING}"
+        ))
             .fetch_one(pool)
             .await?,
     )
