@@ -56,14 +56,22 @@ async fn reset(pool: &PgPool, timezone: &str) -> Result<(), sqlx::Error> {
     tx.commit().await
 }
 
+/// El resumen lo escribe uno a la vez: varios reportes a la vez (o los dos períodos de los indicadores)
+/// chocaban al construirlo («Ya existe un registro con esos datos»).
+static WRITING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
 /// Reconstruye el resumen completo desde las ventas (idempotente). Devuelve los días recalculados.
 pub async fn rebuild_all(pool: &PgPool, timezone: &str) -> Result<u64, sqlx::Error> {
-    reset(pool, timezone).await?;
+    {
+        let _writing = WRITING.lock().await;
+        reset(pool, timezone).await?;
+    }
     refresh(pool, timezone, None).await
 }
 
 /// Recalcula los días sucios (los de `range`, o todos si es `None`). Devuelve cuántos recalculó.
 pub async fn refresh(pool: &PgPool, timezone: &str, range: Option<&DateRange>) -> Result<u64, sqlx::Error> {
+    let _writing = WRITING.lock().await;
     let built: Option<String> = sqlx::query_scalar("SELECT timezone FROM sales_summary_meta WHERE id = 1")
         .fetch_optional(pool)
         .await?;
