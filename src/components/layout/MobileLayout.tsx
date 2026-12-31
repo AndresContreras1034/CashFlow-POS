@@ -11,6 +11,7 @@ import { InventoryNotice } from '../workers/InventoryNotice';
 import { RouteChangeNotice } from '../workers/RouteChangeNotice';
 import brandLogo from '../../assets/mundo-de-sabores-logo.jpg';
 import { MobileNav } from './MobileNav';
+import { MobileUpdateNotice } from '../updates/MobileUpdateNotice';
 import { ErrorBoundary } from '../ui/ErrorBoundary';
 import { allowedPathsFor, mobileTabs } from './mobileTabs';
 import { getNavMode, subscribeNavMode } from '../../utils/navPreference';
@@ -67,6 +68,7 @@ export function MobileLayout({ children }: { children: React.ReactNode }) {
           <span className="mobile-layout__user" aria-hidden="true">{initials}</span>
         )}
       </header>
+      <MobileUpdateNotice />
       {closeSession.state === 'error' && (
         <p className="mobile-layout__session-error" role="alert">
           {closeSession.message}{' '}

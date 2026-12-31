@@ -819,3 +819,13 @@
 .route-scope button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .route-scope-status, .route-scope-notice { margin: 4px 0; font-size: 0.875rem; color: var(--text-secondary); }
 .route-scope-notice { padding: 8px 12px; border-radius: 8px; background: var(--bg-surface); border: 1px solid var(--border); }
+
+.mobile-update {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  border-bottom: 1px solid currentColor;
+  font-size: 0.9rem;
+}
