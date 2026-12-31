@@ -4,7 +4,7 @@ import { percentText } from './collections';
 import type { ReportCsv } from './reportExport';
 
 export const MIX_PARTS = [
-  { key: 'cash', label: 'Efectivo', color: '#2e7d32' },
+  { key: 'cash', label: 'Efectivo o sin método', color: '#2e7d32' },
   { key: 'transfer', label: 'Transferencia', color: '#1565c0' },
   { key: 'card', label: 'Tarjeta', color: '#6a1b9a' },
   { key: 'credit', label: 'Fiado', color: '#ef6c00' },
