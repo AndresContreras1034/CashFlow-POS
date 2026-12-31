@@ -1287,7 +1287,7 @@ export default function Sales() {
                     <input
                       id="paid-now"
                       className="form-input"
-                      type="number"
+                      type="text"
                       inputMode="decimal"
                       min={0}
                       step={moneyStep()}

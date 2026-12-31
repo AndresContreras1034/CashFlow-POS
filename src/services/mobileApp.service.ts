@@ -63,20 +63,6 @@ export async function warmUp(): Promise<void> {
   await products();
 }
 
-/** Una venta nueva siempre está pendiente: basta restar sus cantidades, sin volver a leer SQLite. */
-function applySaleToCache(items: { variant_id: number; quantity: number; qty_milli?: number }[]): void {
-  const current = productsCache;
-  if (!current) return;
-  const sold = new Map<number, number>(); // milésimas
-  for (const item of items) sold.set(item.variant_id, (sold.get(item.variant_id) ?? 0) + (item.qty_milli ?? item.quantity * 1000));
-  productsCache = current.then(list => list.map(product => {
-    const milli = sold.get(product.id);
-    if (!milli) return product;
-    const stockMilli = product.stock_milli - milli;
-    return { ...product, stock: Math.floor(stockMilli / 1000), stock_milli: stockMilli };
-  }));
-}
-
 // Sin tildes y por palabras: «bombon fresa» encuentra «Bombón Bum Fresa».
 const searchText = new WeakMap<MobileProduct, string>();
 const textOf = (product: MobileProduct) => {
@@ -288,8 +274,9 @@ const activity = () => { globalThis.dispatchEvent?.(new Event(ACTIVITY_EVENT)); 
 
 export async function createSale(dto: CreateSaleDto, storeId: string | null): Promise<SaleDetail> {
   const sale = await (await db()).createSale(dto, storeId);
-  if (sale.status === 'completed') applySaleToCache(sale.items);
-  else invalidateProducts();
+  // Se vuelve a leer: vender cajas también baja las unidades (y al revés).
+  invalidateProducts();
+  void warmUp().catch(() => undefined);
   activity();
   return sale;
 }

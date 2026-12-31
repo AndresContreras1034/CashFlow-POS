@@ -192,7 +192,7 @@ export default function SaleEditor({ sale, onClose, onSaved }: Props) {
 
         <div className="form-field">
           <label htmlFor="sale-edit-discount">Descuento general</label>
-          <input id="sale-edit-discount" className="form-input" type="number" min={0} step={moneyStep()} value={general}
+          <input id="sale-edit-discount" className="form-input" type="text" inputMode="decimal" min={0} step={moneyStep()} value={general}
             onChange={event => setGeneral(event.target.value)} disabled={saving} />
         </div>
         <div className="form-field">
@@ -205,7 +205,7 @@ export default function SaleEditor({ sale, onClose, onSaved }: Props) {
           <strong>Total: {formatMoney(total)}</strong>
           <div className="form-field">
             <label htmlFor="sale-edit-paid">Pagado</label>
-            <input id="sale-edit-paid" className="form-input" type="number" min={0} step={moneyStep()}
+            <input id="sale-edit-paid" className="form-input" type="text" inputMode="decimal" min={0} step={moneyStep()}
               value={paidText ?? minorToInput(autoPaid)} onChange={event => setPaidText(event.target.value)} disabled={saving} />
           </div>
           <span>Fiado: {credit === null ? '—' : formatMoney(credit)}</span>
