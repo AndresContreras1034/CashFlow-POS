@@ -201,6 +201,9 @@ fn map_error(error: DebtError) -> AppError {
         DebtError::DueBeforeIssue => {
             AppError::validation("El vencimiento no puede ser anterior a la emisión")
         }
+        DebtError::LinkedToPurchase => AppError::validation(
+            "Esta deuda es de una compra: anula la compra en Compras a proveedores",
+        ),
         DebtError::HasLivePayments => AppError::validation(
             "No se puede anular una deuda con pagos vigentes. Anula primero cada pago",
         ),

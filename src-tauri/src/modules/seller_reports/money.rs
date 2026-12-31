@@ -261,6 +261,10 @@ pub async fn return_money(
         .bind(variant)
         .fetch_all(pool)
         .await?;
+        // Un producto aceptado que no estaba en esa venta no tiene dinero que devolver aquí: no bloquea el resto.
+        if lines.is_empty() {
+            continue;
+        }
         for (sale_item_id, available) in lines {
             if remaining == 0 {
                 break;
@@ -281,6 +285,9 @@ pub async fn return_money(
                 "La venta ya no tiene unidades disponibles para devolver de uno de los productos",
             ));
         }
+    }
+    if items.is_empty() {
+        return Err(AppError::validation("Ninguno de los productos aceptados está en esa venta"));
     }
     let today: NaiveDate = sqlx::query_scalar("SELECT (NOW() AT TIME ZONE 'America/Bogota')::date")
         .fetch_one(pool)

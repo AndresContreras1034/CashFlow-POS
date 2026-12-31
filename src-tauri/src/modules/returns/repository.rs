@@ -754,6 +754,23 @@ pub async fn void_return(
     restore_credit(&mut tx, id, sale_id).await?;
     // Si ya se le había descontado al vendedor en una liquidación cerrada, se le repone en la próxima.
     let payroll_restored = edit_adjustments::register_voided_return(&mut tx, id).await?;
+    // Un informe aceptado al crear ESTA devolución vuelve a quedar por validar: lo aceptado se deshizo con ella.
+    sqlx::query(
+        "WITH reopened AS (
+             UPDATE seller_return_reports r
+                SET sale_return_id = NULL, status = 'pendiente', handled_by = NULL, handled_at = NULL,
+                    handled_note = NULL, validation_status = 'por_validar', validated_by = NULL,
+                    validated_at = NULL, validation_note = NULL
+               FROM sale_returns s
+              WHERE s.id = $1 AND s.source_report_id IS NULL AND r.sale_return_id = $1
+                AND r.validated_at = r.handled_at
+             RETURNING r.id)
+         UPDATE seller_return_report_items SET accepted_qty_milli = NULL, accepted_qty = NULL
+          WHERE report_pk IN (SELECT id FROM reopened)",
+    )
+    .bind(id)
+    .execute(&mut *tx)
+    .await?;
     // El informe vuelve a poder tener su devolución de dinero.
     sqlx::query(
         "UPDATE seller_return_reports r SET sale_return_id = NULL

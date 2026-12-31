@@ -215,7 +215,12 @@ pub struct CatalogRow {
 const CATALOG_LIMIT: i64 = 500;
 
 const PURCHASE_COLS: &str = "p.id, p.supplier_id, s.name AS supplier_name, p.invoice_number,
-    p.purchased_on, p.payment_status, p.due_on, p.total, p.notes, p.status, p.debt_id,
+    p.purchased_on,
+    CASE WHEN p.payment_status = 'pending' AND EXISTS (
+             SELECT 1 FROM debts d WHERE d.id = p.debt_id AND d.voided_at IS NULL
+                AND d.original_amount <= (SELECT COALESCE(SUM(dp.amount), 0) FROM debt_payments dp
+                                           WHERE dp.debt_id = d.id AND dp.voided_at IS NULL))
+         THEN 'paid' ELSE p.payment_status END AS payment_status, p.due_on, p.total, p.notes, p.status, p.debt_id,
     p.created_by, p.created_at, p.voided_at, p.voided_by, p.void_reason,
     (SELECT COUNT(*) FROM supplier_purchase_items i WHERE i.purchase_id = p.id) AS line_count";
 

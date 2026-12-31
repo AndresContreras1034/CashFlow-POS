@@ -208,6 +208,20 @@ pub async fn update_supplier(
     .fetch_one(&mut *tx)
     .await?;
 
+    // Las deudas se cruzan con el proveedor por nombre: al renombrarlo se renombran con él.
+    if before.name != after.name {
+        sqlx::query(
+            "UPDATE debts SET creditor_name = $3
+              WHERE lower(btrim(creditor_name)) = lower(btrim($2))
+                 OR id IN (SELECT debt_id FROM supplier_purchases WHERE supplier_id = $1 AND debt_id IS NOT NULL)",
+        )
+        .bind(id)
+        .bind(&before.name)
+        .bind(&after.name)
+        .execute(&mut *tx)
+        .await?;
+    }
+
     let changes = changed_fields(&before, &after, &["id", "updated_at"]);
     if changes.is_empty() {
         return Ok(before);

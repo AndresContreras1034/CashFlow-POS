@@ -428,7 +428,7 @@ function ReportDetailModal({ report, onClose, onCreateReturn, onResolved }: Deta
   const confirmNeeded = pending && needsSaleConfirmation(report);
   const unconfirmed = confirmNeeded && !(withoutSale && note.trim());
 
-  const run = async (kind: NonNullable<typeof doing>, action: () => Promise<unknown>, message: string) => {
+  const run = async (kind: NonNullable<typeof doing>, action: () => Promise<unknown>, message: string | (() => string)) => {
     if (inFlight.current) return; // un segundo clic no duplica la acción
     inFlight.current = true;
     setSaving(true);
@@ -436,7 +436,7 @@ function ReportDetailModal({ report, onClose, onCreateReturn, onResolved }: Deta
     setError(null);
     try {
       await action();
-      onResolved(message);
+      onResolved(typeof message === 'string' ? message : message());
     } catch (cause) {
       setError(errorMessage(cause));
       playSound('error');
@@ -466,11 +466,20 @@ function ReportDetailModal({ report, onClose, onCreateReturn, onResolved }: Deta
     decision: 'rejected', note: note.trim(), ...actorField('performed_by'),
   }), 'Devolución rechazada: el inventario no cambió.');
 
-  const moneyReturn = () => run(
-    'money',
-    () => returnMoneyForSellerReport(report.id, actorField('performed_by')),
-    'Devolución de dinero registrada. El stock ya había vuelto al validar: no se repuso otra vez.',
-  );
+  const moneyReturn = () => {
+    let detail: ReturnDetail | undefined;
+    return run(
+      'money',
+      async () => { detail = await returnMoneyForSellerReport(report.id, actorField('performed_by')); },
+      () => {
+        const off = detail?.credit_applied ?? 0;
+        // Venta fiada: entregar todo en efectivo además de bajar la deuda sería pagar dos veces.
+        return detail && off > 0
+          ? `Venta fiada: se descontaron ${formatMoney(off)} de la deuda. Dinero a devolver al cliente: ${formatMoney(detail.total_value - off)}.`
+          : 'Devolución de dinero registrada. El stock ya había vuelto al validar: no se repuso otra vez.';
+      },
+    );
+  };
   const unlink = () => run(
     'unlink',
     () => unlinkSellerReturnReport(report.id, actorField('performed_by').performed_by),
