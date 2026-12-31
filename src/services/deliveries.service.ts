@@ -33,6 +33,7 @@ export interface DeliveryRoute {
   name: string;
   driver_id: number | null;
   driver_name: string | null;
+  driver_worker_id?: string | null;
   is_active: boolean;
   stops: RouteStop[];
 }
@@ -48,6 +49,7 @@ export interface SaveRouteInput {
 export interface SaleForDelivery {
   sale_id: number;
   created_at: string;
+  customer_id: number | null;
   customer_name: string | null;
   total: number;
   delivery_date: string | null;
@@ -94,6 +96,17 @@ export const setDeliveryRouteStops = (routeId: number, customerIds: number[]): P
   invoke('set_delivery_route_stops', { routeId, customerIds });
 export const deleteDeliveryRoute = (routeId: number): Promise<void> =>
   invoke('delete_delivery_route', { routeId });
+export const scheduleDeliveriesByRoute = (): Promise<number> => invoke('schedule_deliveries_by_route');
+
+export interface DeliveryDayRule { sale_weekday: number; delivery_weekday: number }
+export const listDeliveryDayRules = (): Promise<DeliveryDayRule[]> => invoke('list_delivery_day_rules');
+export const saveDeliveryDayRule = (saleWeekday: number, deliveryWeekday: number | null): Promise<void> =>
+  invoke('save_delivery_day_rule', { saleWeekday, deliveryWeekday });
+export const addStoreToDeliveryRoute = (routeId: number, saleId: number): Promise<number> =>
+  invoke('add_store_to_delivery_route', { routeId, saleId });
+export const setDeliveryRouteWorker = (routeId: number, workerId: string): Promise<void> =>
+  invoke('set_delivery_route_worker', { routeId, workerId });
+
 export const setSaleDelivery = (
   saleId: number,
   deliveryDate: string | null,

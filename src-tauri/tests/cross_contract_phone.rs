@@ -469,7 +469,7 @@ async fn phone_sale_edits_flow_and_what_the_pc_publishes_for_the_phone(pool: PgP
     let rej_qty = validation_of(&agenda1, "00000000-0000-4000-9000-000000000006");
     assert_eq!(rej_qty["origin"], "import");
     assert!(rej_qty["note"].as_str().unwrap().contains("10000"), "{rej_qty}");
-    assert_eq!(agenda1["capabilities"], json!({ "fiados": 1, "saleEdits": 1, "returnAttribution": 1, "regret": 1, "relayAutoLink": 1, "rolePerDay": 1 }));
+    assert_eq!(agenda1["capabilities"], json!({ "fiados": 1, "saleEdits": 1, "returnAttribution": 1, "regret": 1, "relayAutoLink": 1, "deliveryDetail": 1, "rolePerDay": 1 }));
     assert_eq!(inventory1["applied_shift_ids"].as_array().unwrap().len(), 5, "01, 03, 04, 05 y 06");
 
     // ── Etapa 2: período liquidado → «en revisión»; huérfana; el administrador valida devoluciones ──

@@ -43,9 +43,9 @@ pub const fn relay_auto_link_enabled() -> bool {
 }
 
 /// Detalle de entrega (QOE-10): renglones del pedido, teléfono/dirección/mapa y entrega parcial.
-/// **Apagada**: no viaja en `capabilities` y `agenda.json` queda byte a byte igual. Encendida = el PC
-/// publica el detalle y sabe validar/guardar `partial` (el celular solo emite `partial` si la ve).
-pub const CAP_DELIVERY_DETAIL: u8 = 0;
+/// **Encendida** (el dueño quiere ver el pedido de cada tienda al entregar): el PC publica el detalle y sabe
+/// validar/guardar `partial` (el celular solo emite `partial` si la ve).
+pub const CAP_DELIVERY_DETAIL: u8 = 1;
 
 /// ¿Publica el PC el detalle de las entregas?
 pub const fn delivery_detail_enabled() -> bool {
@@ -111,7 +111,7 @@ mod tests {
         let json = serde_json::to_string(&current()).unwrap();
         assert_eq!(
             json,
-            r#"{"fiados":1,"saleEdits":1,"returnAttribution":1,"regret":1,"relayAutoLink":1,"rolePerDay":1}"#
+            r#"{"fiados":1,"saleEdits":1,"returnAttribution":1,"regret":1,"relayAutoLink":1,"deliveryDetail":1,"rolePerDay":1}"#
         );
     }
 
@@ -122,9 +122,10 @@ mod tests {
             serde_json::to_string(&on).unwrap(),
             r#"{"fiados":1,"saleEdits":1,"returnAttribution":1,"regret":1,"relayAutoLink":1,"deliveryDetail":1}"#
         );
-        // Apagado: idéntico al objeto de siempre (la huella de la agenda no cambia).
-        assert_eq!(CAP_DELIVERY_DETAIL, 0, "no se enciende hasta que el celular lo entienda");
-        assert!(!serde_json::to_string(&current()).unwrap().contains("deliveryDetail"));
+        assert_eq!(CAP_DELIVERY_DETAIL, 1);
+        // Apagada no viaja: la agenda queda como antes de la capacidad.
+        let off = Capabilities { delivery_detail: 0, ..current() };
+        assert!(!serde_json::to_string(&off).unwrap().contains("deliveryDetail"));
     }
 
     #[test]

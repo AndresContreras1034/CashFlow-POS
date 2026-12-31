@@ -38,7 +38,7 @@ export interface DriveStatus {
   relayOpenByKind?: Record<string, Record<string, number>>;
 }
 
-export interface PublishReport { published: string[]; unchanged: number; archived: number; errors: string[] }
+export interface PublishReport { published: string[]; unchanged: number; archived: number; errors: string[]; deferred?: number }
 
 export interface DriveFile {
   fileName: string;
@@ -92,9 +92,12 @@ export const describeRemoteTest = (test: RemoteTest): string =>
 /** Resumen corto de una publicación para mostrar al usuario. */
 export const describePublish = (report: PublishReport): string => {
   const base = report.published.length === 0
-    ? 'Los celulares ya tenían lo último; no hubo cambios.'
+    ? (report.deferred ? '' : 'Los celulares ya tenían lo último; no hubo cambios.')
     : `Se publicaron ${report.published.length} archivo(s) para los celulares.`;
-  return report.errors.length > 0 ? `${base} Con error: ${report.errors.join(' · ')}` : base;
+  const waiting = report.deferred
+    ? `${base ? ' ' : ''}Hay ${report.deferred} envío(s) en espera: deja el programa abierto unos minutos.`
+    : '';
+  return report.errors.length > 0 ? `${base}${waiting} Con error: ${report.errors.join(' · ')}` : `${base}${waiting}`;
 };
 
 export const isValidPublishTime = (time: string): boolean => /^([01]\d|2[0-3]):[0-5]\d$/.test(time);

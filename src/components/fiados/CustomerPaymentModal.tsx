@@ -1,3 +1,4 @@
+import { MoneyInput } from '../ui/MoneyInput';
 import { useState } from 'react';
 import { ActionButton } from '../ui/ActionButton';
 import { Modal } from '../ui/Modal';
@@ -69,9 +70,9 @@ export function CustomerPaymentModal({ customerId, customerName, balance, decima
         </p>
         <div className="form-field">
           <label className="form-label" htmlFor="cust-pay-amount">Importe del abono</label>
-          <input id="cust-pay-amount" className="form-input" inputMode="decimal" value={amount}
+          <MoneyInput id="cust-pay-amount" className="form-input" value={amount}
             disabled={plan?.applied === true}
-            onChange={event => { setAmount(event.target.value); setPlan(null); setError(null); }} />
+            onValueChange={raw => { setAmount(raw); setPlan(null); setError(null); }} />
           <button type="button" className="btn btn-ghost" disabled={plan?.applied === true}
             onClick={() => { setAmount(minorToInput(balance, decimals)); setPlan(null); }}>Todo lo que debe</button>
         </div>

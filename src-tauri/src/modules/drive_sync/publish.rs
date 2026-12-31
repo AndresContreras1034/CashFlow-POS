@@ -468,7 +468,8 @@ pub async fn publish_all(pool: &PgPool, reason: &str) -> Result<PublishReport, A
         }
         if relay_on {
             let store = super::relay::sync::secret_store();
-            match super::relay::publish::publish(pool, &*store, &outputs, chrono::Utc::now().timestamp()).await {
+            let gap = if reason == "manual" { 0 } else { super::relay::publish::MIN_GAP_SECS };
+            match super::relay::publish::publish_with_gap(pool, &*store, &outputs, chrono::Utc::now().timestamp(), gap).await {
                 Ok(done) => {
                     report.published.extend(done.published);
                     report.unchanged += done.unchanged;

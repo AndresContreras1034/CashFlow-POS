@@ -295,6 +295,13 @@ pub async fn import_workday_sales_with(
     let result = import_workday_sales_inner(pool, file, fractional_enabled).await;
     // H-07: las ventas del celular bajaron existencias en el PC; los demás celulares deben enterarse.
     if result.as_ref().is_ok_and(|report| !report.replayed && !report.imported.is_empty()) {
+        // Las entregas de lo recién importado quedan programadas solas; si falla, la venta igual quedó importada.
+        if let Ok(report) = &result {
+            let ids: Vec<i32> = report.imported.iter().map(|sale| sale.sale_id).collect();
+            if let Err(error) = crate::modules::deliveries::service::schedule(pool, Some(&ids)).await {
+                tracing::warn!(%error, "entregas sin programar tras importar");
+            }
+        }
         crate::modules::drive_sync::publish::stock_changed(pool, "importación de jornada");
     }
     match &result {

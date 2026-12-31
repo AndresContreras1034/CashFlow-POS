@@ -276,7 +276,7 @@ async fn every_published_agenda_declares_the_pc_capabilities(pool: PgPool) {
         let doc: Value = serde_json::from_slice(&out.bytes).unwrap();
         assert_eq!(
             doc["capabilities"],
-            json!({ "fiados": 1, "saleEdits": 1, "returnAttribution": 1, "regret": 1, "relayAutoLink": 1, "rolePerDay": 1 }),
+            json!({ "fiados": 1, "saleEdits": 1, "returnAttribution": 1, "regret": 1, "relayAutoLink": 1, "deliveryDetail": 1, "rolePerDay": 1 }),
             "{}",
             out.relative_path
         );

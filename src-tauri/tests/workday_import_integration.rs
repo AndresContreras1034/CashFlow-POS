@@ -382,7 +382,7 @@ async fn missing_route_customer_is_picked_up_once_it_exists(pool: PgPool) {
 #[sqlx::test(migrations = "./migrations")]
 async fn applied_shift_ids_only_list_the_recent_window_and_add_a_watermark(pool: PgPool) {
     // H-09/R-03 (aditivo): sin jornadas viejas el archivo queda igual que antes (sin `applied_before`); con jornadas
-    // de más de 120 días salen de la lista y la marca avisa que lo anterior a esa fecha ya está aplicado.
+    // de más de 45 días salen de la lista y la marca avisa que lo anterior a esa fecha ya está aplicado.
     seed(&pool, 10).await;
     let file = workday();
     let imported = import_workday_sales(&pool, file).await.unwrap();

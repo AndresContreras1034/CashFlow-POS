@@ -1,3 +1,4 @@
+import { MoneyInput } from '../ui/MoneyInput';
 import React, { useRef, useState } from 'react';
 import type {
   ProductVariant,
@@ -7,7 +8,7 @@ import type {
   MovementReason,
 } from '../../types';
 import { ALL_REASONS, INCREASE_REASONS, REASON_LABELS } from '../../utils/movementReasons';
-import { parseMoneyInput, moneyStep, MONEY_DEFAULTS } from '../../utils/format';
+import { parseMoneyInput, MONEY_DEFAULTS } from '../../utils/format';
 import './ProductForm.css';
 import { ActionSpinner } from '../ui/ActionButton';
 
@@ -231,14 +232,11 @@ export const StockMoveForm: React.FC<StockMoveFormProps> = ({
       {mode === 'entry' && (
         <div className="form-field">
           <label className="form-label">Costo unitario ({MONEY_DEFAULTS.currency})</label>
-          <input
+          <MoneyInput
             className={`form-input ${errors.unitCost ? 'form-input--error' : ''}`}
-            type="number"
-            min="0"
-            step={moneyStep()}
             value={unitCost}
-            onChange={e => {
-              setUnitCost(e.target.value);
+            onValueChange={raw => {
+              setUnitCost(raw);
               clearError('unitCost');
             }}
             placeholder="Opcional"

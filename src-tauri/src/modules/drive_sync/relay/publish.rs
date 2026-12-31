@@ -128,6 +128,17 @@ fn size_warning(label: &str, len: usize, max_body: usize) -> Option<String> {
 }
 
 pub async fn publish(pool: &PgPool, store: &dyn SecretStore, outputs: &[Output], now_ts: i64) -> Result<PublishReport, AppError> {
+    publish_with_gap(pool, store, outputs, now_ts, MIN_GAP_SECS).await
+}
+
+/// Igual, con otra ventana mínima: «Publicar ahora» no espera (el tope diario sí se respeta).
+pub async fn publish_with_gap(
+    pool: &PgPool,
+    store: &dyn SecretStore,
+    outputs: &[Output],
+    now_ts: i64,
+    min_gap: i64,
+) -> Result<PublishReport, AppError> {
     let mut report = PublishReport::default();
     let Some(session) = config::session(pool, store, false).await? else { return Ok(report) };
     config::load_runtime(pool).await?;
@@ -168,7 +179,7 @@ pub async fn publish(pool: &PgPool, store: &dyn SecretStore, outputs: &[Output],
             // Ventana de coalescencia por celular y tipo, y presupuesto diario de mensajes `down`.
             let wait = {
                 let since_last = previous.map_or(i64::MAX, |(_, at)| now_ts - *at);
-                let mut wait = if since_last < MIN_GAP_SECS { MIN_GAP_SECS - since_last.max(0) } else { 0 };
+                let mut wait = if since_last < min_gap { min_gap - since_last.max(0) } else { 0 };
                 let mut rt = session.client.runtime().lock().unwrap_or_else(|p| p.into_inner());
                 let used = rt.down_in_last_day(&device.device_id, now_ts) + planned_per_device.get(&device.device_id).copied().unwrap_or(0);
                 if used >= DOWN_SOFT_CAP {

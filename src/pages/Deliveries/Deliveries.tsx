@@ -7,7 +7,8 @@ import { listRouteStores } from '../../services/fieldTeam.service';
 import {
   deleteDeliveryRoute, getWeeklyDeliveries, listDeliveryDrivers, listDeliveryRoutes,
   listSalesForDelivery, saveDeliveryDriver, saveDeliveryRoute, setDeliveryRouteDriver,
-  setDeliveryRouteStops, setSaleDelivery,
+  setDeliveryRouteStops, setSaleDelivery, scheduleDeliveriesByRoute,
+  addStoreToDeliveryRoute, listDeliveryDayRules, saveDeliveryDayRule, setDeliveryRouteWorker, type DeliveryDayRule,
   type DeliveryDriver, type DeliveryRoute, type SaleForDelivery, type WeekPlan,
 } from '../../services/deliveries.service';
 import type { RouteStore } from '../../utils/routes';
@@ -19,6 +20,7 @@ import { formatMoney } from '../../utils/format';
 import { listDeliveryResults, type DeliveryResult } from '../../services/agenda.service';
 import AgendaTab from './AgendaTab';
 import { ResultBadge } from './ResultBadge';
+import { listFieldWorkers, type FieldWorker } from '../../services/fieldTeam.service';
 import './Deliveries.css';
 import './Agenda.css';
 
@@ -199,14 +201,19 @@ function RoutesTab() {
   const [routes, setRoutes] = useState<DeliveryRoute[] | null>(null);
   const [drivers, setDrivers] = useState<DeliveryDriver[]>([]);
   const [stores, setStores] = useState<RouteStore[]>([]);
+  const [workers, setWorkers] = useState<FieldWorker[]>([]);
+  const [rules, setRules] = useState<DeliveryDayRule[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [newRoute, setNewRoute] = useState<{ weekday: number; name: string; driverId: string } | null>(null);
   const [editing, setEditing] = useState<{ id: number; ids: number[]; filter: string } | null>(null);
 
   const load = useCallback(async () => {
     try {
-      const [r, d, s] = await Promise.all([listDeliveryRoutes(), listDeliveryDrivers(), listRouteStores()]);
+      const [r, d, s, w, days] = await Promise.all([
+        listDeliveryRoutes(), listDeliveryDrivers(), listRouteStores(), listFieldWorkers(), listDeliveryDayRules(),
+      ]);
       setRoutes(r); setDrivers(d); setStores(s);
+      setWorkers(Array.isArray(w) ? w : []); setRules(Array.isArray(days) ? days : []);
       setError(null);
     } catch (e) {
       setError(errorText(e));
@@ -247,6 +254,23 @@ function RoutesTab() {
       </div>
       {error && <p className="form-error" role="alert">{error}</p>}
       <ActionStatus state={act.state} message={act.message} banner pendingText="Guardando…" />
+      <fieldset className="deliveries-rules">
+        <legend>¿Cuándo se entrega lo que se vende?</legend>
+        {WEEKDAYS.map(day => (
+          <label key={day.value}>Lo del {day.label.toLowerCase()} se entrega
+            <select className="form-input"
+              value={rules.find(rule => rule.sale_weekday === day.value)?.delivery_weekday ?? ''}
+              onChange={event => void run(() =>
+                saveDeliveryDayRule(day.value, event.target.value ? Number(event.target.value) : null), 'Regla guardada')}>
+              <option value="">El siguiente día de ruta</option>
+              {WEEKDAYS.map(option => <option key={option.value} value={option.value}>El {option.label.toLowerCase()}</option>)}
+            </select>
+          </label>
+        ))}
+        <p className="deliveries-hint">
+          Al importar las ventas quedan programadas solas, si la tienda está en una ruta de ese día.
+        </p>
+      </fieldset>
       {newRoute && (
         <form className="deliveries-form" onSubmit={createRoute}>
           <label>Día
@@ -286,12 +310,25 @@ function RoutesTab() {
               <article key={route.id} className={route.is_active ? 'deliveries-route' : 'deliveries-route deliveries-route--off'}>
                 <div className="deliveries-route-head">
                   <strong>{route.name}{!route.is_active && ' (inactiva)'}</strong>
-                  <label className="deliveries-inline">Entregador
-                    <select className="form-input" value={route.driver_id ?? ''}
-                      onChange={event => void run(() =>
-                        setDeliveryRouteDriver(route.id, event.target.value ? Number(event.target.value) : null))}>
+                  <label className="deliveries-inline">Quién entrega
+                    <select className="form-input"
+                      value={route.driver_worker_id ? `w:${route.driver_worker_id}` : route.driver_id ?? ''}
+                      onChange={event => {
+                        const value = event.target.value;
+                        void run(() => (value.startsWith('w:')
+                          ? setDeliveryRouteWorker(route.id, value.slice(2))
+                          : setDeliveryRouteDriver(route.id, value ? Number(value) : null)));
+                      }}>
                       <option value="">Sin asignar</option>
-                      {drivers.filter(d => d.is_active || d.id === route.driver_id).map(driver => (
+                      {workers.length > 0 && (
+                        <optgroup label="Trabajadores (celular)">
+                          {workers.filter(w => w.is_active || w.id === route.driver_worker_id).map(worker => (
+                            <option key={worker.id} value={`w:${worker.id}`}>{worker.name}</option>
+                          ))}
+                        </optgroup>
+                      )}
+                      {drivers.filter(d => (d.is_active || d.id === route.driver_id)
+                        && !(d.id === route.driver_id && route.driver_worker_id)).map(driver => (
                         <option key={driver.id} value={driver.id} disabled={!driver.is_active}>
                           {driver.name}{driver.is_active ? '' : ' (inactivo)'}
                         </option>
@@ -410,6 +447,24 @@ function WeekTab() {
       return date ? `Entrega de la venta #${saleId} programada` : `Entrega de la venta #${saleId} quitada`;
     });
 
+  const scheduleAll = () =>
+    act.run(async () => {
+      const done = await scheduleDeliveriesByRoute();
+      await load();
+      return done > 0
+        ? `${done} venta(s) programadas según la ruta de cada tienda`
+        : 'No había ventas de la última semana para tiendas con ruta';
+    });
+
+  const addToRoute = (saleId: number, routeId: number) =>
+    act.run(async () => {
+      const done = await addStoreToDeliveryRoute(routeId, saleId);
+      await load();
+      return done > 0
+        ? 'Tienda añadida a la ruta y venta programada'
+        : 'Tienda añadida a la ruta. Esta venta no se programó: la regla de días no coincide con esa ruta';
+    });
+
   const routesOf = (weekday: number) => routes.filter(route => route.weekday === weekday && route.is_active);
 
   return (
@@ -459,6 +514,12 @@ function WeekTab() {
         </div>
       )}
       <h2 className="deliveries-subtitle">Ventas recientes sin día de entrega</h2>
+      {pendingSales.length > 0 && (
+        <div className="deliveries-actions">
+          <button type="button" className="btn btn-primary" disabled={act.pending} onClick={() => void scheduleAll()}>Programar todas según la ruta</button>
+          <span className="deliveries-hint">Cada venta de la última semana queda para el siguiente día de ruta de su tienda.</span>
+        </div>
+      )}
       {pendingSales.length === 0 ? (
         <p className="deliveries-hint">No hay ventas de los últimos 60 días pendientes de programar.</p>
       ) : (
@@ -490,7 +551,18 @@ function WeekTab() {
                       <button type="button" className="btn" onClick={() => setAssign(null)}>Cancelar</button>
                     </span>
                   ) : (
-                    <button type="button" className="btn" onClick={() => setAssign({ saleId: sale.sale_id, weekday: 1, routeId: '' })}>Programar</button>
+                    <span className="deliveries-actions">
+                      <button type="button" className="btn" onClick={() => setAssign({ saleId: sale.sale_id, weekday: 1, routeId: '' })}>Programar</button>
+                      {sale.customer_id != null && routes.some(route => route.is_active) && (
+                        <select className="form-input" aria-label={`Añadir la tienda de la venta ${sale.sale_id} a una ruta`} value=""
+                          disabled={act.pending} onChange={event => void addToRoute(sale.sale_id, Number(event.target.value))}>
+                          <option value="">Añadir tienda a ruta…</option>
+                          {routes.filter(route => route.is_active).map(route => (
+                            <option key={route.id} value={route.id}>{weekdayLabel(route.weekday)} · {route.name}</option>
+                          ))}
+                        </select>
+                      )}
+                    </span>
                   )}
                 </td>
               </tr>

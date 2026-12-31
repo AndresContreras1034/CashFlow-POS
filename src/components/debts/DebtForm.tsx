@@ -1,3 +1,4 @@
+import { MoneyInput } from '../ui/MoneyInput';
 import React, { useRef, useState } from 'react';
 import { createDebt, updateDebt } from '../../services/debts.service';
 import type { DebtDetail, DebtOptions, DebtOverview } from '../../types/debts';
@@ -12,7 +13,6 @@ import {
   type DebtFormErrors,
   type DebtFormValues,
 } from '../../utils/debts';
-import { moneyStep } from '../../utils/format';
 import { actorField } from '../../utils/preferences';
 import { DebtField } from './DebtField';
 import './DebtForm.css';
@@ -167,16 +167,13 @@ export const DebtForm: React.FC<DebtFormProps> = ({
           error={errors.amount}
           hint={amountLocked ? 'No se puede cambiar: la deuda tiene pagos vigentes.' : undefined}
         >
-          <input
+          <MoneyInput decimals={decimals}
             id="debt-amount"
             className="form-input"
-            type="number"
-            min="0"
-            step={moneyStep(decimals)}
             value={values.amount}
             disabled={amountLocked}
             aria-invalid={invalid('amount')}
-            onChange={event => set('amount', event.target.value)}
+            onValueChange={raw => set('amount', raw)}
           />
         </DebtField>
 

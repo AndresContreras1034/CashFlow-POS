@@ -55,13 +55,16 @@ describe('ActionButton: feedback y sin doble clic (interacción real)', () => {
 
   it('activarlo con el teclado (Enter y Espacio) también cuenta una sola vez mientras trabaja', async () => {
     const u = user();
-    const action = vi.fn(() => new Promise<string>(resolve => setTimeout(() => resolve('ok'), 30)));
+    // La acción termina cuando la prueba quiere: con un reloj, un equipo lento la terminaba antes de la segunda tecla.
+    let finish: (value: string) => void = () => {};
+    const action = vi.fn(() => new Promise<string>(resolve => { finish = resolve; }));
     render(<ActionButton action={action} minPendingMs={0}>Enviar</ActionButton>);
     await u.tab();
     expect(screen.getByRole('button', { name: 'Enviar' })).toHaveFocus();
     await u.keyboard('{Enter}');
     await u.keyboard(' ');
     expect(action).toHaveBeenCalledTimes(1);
+    finish('ok');
     expect(await screen.findByText('ok')).toBeInTheDocument();
   });
 });

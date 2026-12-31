@@ -8,6 +8,7 @@ import { Modal } from '../../components/ui/Modal';
 import { ToastContainer, ToastData } from '../../components/ui/Toast';
 import { ProductForm } from '../../components/inventory/ProductForm';
 import { SupplierEntryFlow } from '../../components/suppliers/SupplierEntryFlow';
+import { InventoryGuide } from '../../components/inventory/InventoryGuide';
 import { todayInTimeZone } from '../../utils/debts';
 import { formatMoney } from '../../utils/format';
 import { ImportInventoryModal } from '../../components/inventory/ImportInventoryModal';
@@ -381,6 +382,8 @@ export const Inventory: React.FC = () => {
         />
       ) : (
       <>
+      <InventoryGuide />
+
       <StockSummaryCards
         value={inventoryValue}
         lowCount={lowCount}

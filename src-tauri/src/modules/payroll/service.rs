@@ -808,10 +808,10 @@ async fn build_lines(
         };
         let credit_pending_amount = credit_pending.get(&p.worker_id).copied().unwrap_or(0);
         let bps = p.commission_bps.unwrap_or(settings.default_commission_bps);
-        let custom_length = if settings.cycle_config()?.mode == CycleMode::Calendar {
-            None
-        } else {
-            calc::custom_length(kind, start, end)
+        let custom_length = match settings.cycle_config()?.mode {
+            CycleMode::Calendar => None,
+            CycleMode::EveryNDays => calc::every_n_days_length(kind, start, end),
+            _ => calc::custom_length(kind, start, end),
         };
         let input = LineInput {
             custom_length,

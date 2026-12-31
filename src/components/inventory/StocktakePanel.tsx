@@ -130,7 +130,7 @@ export const StocktakePanel: React.FC<{ onApplied?: () => void }> = ({ onApplied
   const apply = () => run('apply', async () => {
     if (!current || !review) return;
     const uncounted = review.summary.uncounted;
-    const question = `Se ajustará el inventario según lo contado${uncounted > 0 ? ` (${uncounted} productos sin contar quedan igual)` : ''}. ¿Aplicar?`;
+    const question = `Se ajustará el inventario según lo contado${uncounted > 0 ? ` (${uncounted} productos sin contar quedan igual)` : ''}. Antes importa las jornadas de todos los celulares, y no cuentes mercancía ya vendida que falta por entregar. ¿Aplicar?`;
     if (!(await askConfirm(question))) return { message: 'Aplicación cancelada', silent: true };
     const result = await applyStocktake(current.id, actorField('created_by').created_by);
     setReview(null);

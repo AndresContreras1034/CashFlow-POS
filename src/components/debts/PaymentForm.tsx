@@ -1,3 +1,4 @@
+import { MoneyInput } from '../ui/MoneyInput';
 import React, { useRef, useState } from 'react';
 import { useAction } from '../../hooks/useAction';
 import { ActionSpinner, ActionStatus } from '../ui/ActionButton';
@@ -12,7 +13,7 @@ import {
   type PaymentFormErrors,
   type PaymentFormValues,
 } from '../../utils/debts';
-import { formatMoney, minorToInput, moneyStep } from '../../utils/format';
+import { formatMoney, minorToInput } from '../../utils/format';
 import { actorField } from '../../utils/preferences';
 import { DebtField } from './DebtField';
 import './DebtForm.css';
@@ -89,15 +90,12 @@ export const PaymentForm: React.FC<PaymentFormProps> = ({
       <div className="debts-form-grid">
         <DebtField id="pay-amount" label="Importe del pago *" error={errors.amount}>
           <div className="debts-amount-row">
-            <input
+            <MoneyInput decimals={decimals}
               id="pay-amount"
               className="form-input"
-              type="number"
-              min="0"
-              step={moneyStep(decimals)}
               value={values.amount}
               aria-invalid={invalid('amount')}
-              onChange={event => set('amount', event.target.value)}
+              onValueChange={raw => set('amount', raw)}
             />
             <button
               type="button"

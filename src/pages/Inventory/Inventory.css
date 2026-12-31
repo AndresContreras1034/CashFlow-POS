@@ -403,3 +403,8 @@
   .inv-header-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 }
 .product-initial { color: var(--accent); }
+
+.inv-guide { margin: 0 0 0.75rem; }
+.inv-guide summary { cursor: pointer; font-weight: 600; }
+.inv-guide table { border-collapse: collapse; margin: 0.5rem 0; }
+.inv-guide th, .inv-guide td { text-align: left; padding: 0.25rem 1rem 0.25rem 0; }
