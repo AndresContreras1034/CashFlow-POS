@@ -653,14 +653,36 @@ pub async fn void_sale(
             .await?
             .into_iter()
             .collect();
+    // Lo que un informe de devolución validado ya regresó (o descartó) no se repone otra vez.
+    let mut reported: std::collections::HashMap<i32, i64> = sqlx::query_as::<_, (i32, i64)>(
+        "SELECT i.variant_id, SUM(i.accepted_qty_milli::bigint * i.units_per)::bigint
+           FROM seller_return_report_items i
+           JOIN seller_return_reports r ON r.id = i.report_pk
+          WHERE r.sale_id = $1 AND r.sale_link = 'linked' AND i.variant_id IS NOT NULL
+            AND i.accepted_qty_milli IS NOT NULL
+            AND r.validation_status IN ('accepted', 'adjusted')
+          GROUP BY i.variant_id",
+    )
+    .bind(id)
+    .fetch_all(&mut *tx)
+    .await?
+    .into_iter()
+    .collect();
     for item in &items {
+        let sold = milli_by_item
+            .get(&item.id)
+            .copied()
+            .unwrap_or_else(|| i64::from(item.quantity) * 1000);
+        let pending = reported.entry(item.variant_id).or_insert(0);
+        let back = (*pending).min(sold);
+        *pending -= back;
+        if sold == back {
+            continue;
+        }
         inventory_repo::apply_stock_return_milli(
             &mut tx,
             item.variant_id,
-            milli_by_item
-                .get(&item.id)
-                .copied()
-                .unwrap_or_else(|| i64::from(item.quantity) * 1000),
+            sold - back,
             item.unit_cost,
             id,
             &notes,

@@ -83,14 +83,15 @@ export const PurchaseReceiveDialog: React.FC<PurchaseReceiveDialogProps> = ({
   };
 
   const confirm = async (closeList = false) => {
-    if (submittingRef.current || pending === null || validation.lines === null) return;
+    const lines = closeList ? validation.closingLines : validation.lines;
+    if (submittingRef.current || pending === null || lines === null) return;
     submittingRef.current = true;
     setSaving(true);
     setServerError(null);
     try {
       if (partial) {
         const done = await receivePurchasePartial(list.id, {
-          lines: validation.lines.filter(line => line.quantity > 0),
+          lines: lines.filter(line => line.quantity > 0),
           close: closeList,
           ...actorField('updated_by'),
         });
@@ -105,7 +106,7 @@ export const PurchaseReceiveDialog: React.FC<PurchaseReceiveDialogProps> = ({
         return;
       }
       const result = await receivePurchaseList(list.id, {
-        lines: validation.lines,
+        lines,
         ...actorField('updated_by'),
       });
       onReceived(result);
@@ -281,7 +282,7 @@ export const PurchaseReceiveDialog: React.FC<PurchaseReceiveDialogProps> = ({
                 <button
                   type="button"
                   className="suppliers-btn"
-                  disabled={saving || validation.lines === null}
+                  disabled={saving || validation.closingLines === null}
                   onClick={() => void confirm(true)}
                 >Confirmar y cerrar (lo pendiente no llega)</button>
               )}
@@ -298,7 +299,7 @@ export const PurchaseReceiveDialog: React.FC<PurchaseReceiveDialogProps> = ({
               <button
                 type="button"
                 className="suppliers-btn suppliers-btn-primary"
-                disabled={saving || pending === null || validation.lines === null}
+                disabled={saving || pending === null || (partial ? validation.closingLines : validation.lines) === null}
                 onClick={() => setConfirming(true)}
               >{pending === null && !checkError ? 'Comprobando…' : 'Revisar'}</button>
             </>

@@ -349,7 +349,8 @@ pub async fn update_variant(
         }
     }
 
-    repository::update_variant(pool, id, dto)
+    let price_changed = dto.price.is_some();
+    let variant = repository::update_variant(pool, id, dto)
         .await
         .map_err(|e| {
             if e.to_string().contains("pertenece a una presentación") {
@@ -362,7 +363,16 @@ pub async fn update_variant(
                 AppError::from(e)
             }
         })?
-        .ok_or_else(|| AppError::not_found("Variante no encontrada"))
+        .ok_or_else(|| AppError::not_found("Variante no encontrada"))?;
+
+    // Las cajas armadas sobre el precio de la unidad siguen al precio nuevo (las de precio manual no).
+    // El precio ya quedó guardado: un fallo aquí no lo presenta como no guardado.
+    if price_changed {
+        if let Err(error) = crate::modules::presentations::service::recalculate(pool, id, true, None).await {
+            tracing::warn!(variante = id, %error, "No se recalcularon las presentaciones");
+        }
+    }
+    Ok(variant)
 }
 
 // ============================================================

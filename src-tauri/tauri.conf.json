@@ -61,6 +61,11 @@
     "createUpdaterArtifacts": true,
     "resources": {
       "pgsql/": "pgsql/"
+    },
+    "windows": {
+      "nsis": {
+        "installerHooks": "./windows/hooks.nsh"
+      }
     }
   },
   "plugins": {

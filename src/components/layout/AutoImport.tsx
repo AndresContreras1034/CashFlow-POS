@@ -78,11 +78,20 @@ export function AutoImport() {
         <div className="auto-import auto-import--received" role="status" aria-label="Resumen de recepción">
           <div className="auto-import__body">
             <strong>Llegó del celular: {totals.imported} venta(s)</strong>
-            {totals.unresolved > 0 ? ` · ${totals.unresolved} por resolver` : ' · todo guardado'}
+            {totals.unresolved > 0 ? ` · ${totals.unresolved} por resolver` : received.some(entry => entry.notes?.length) ? ' · guardado, con alertas' : ' · todo guardado'}
             <ul className="auto-import__lines">
               {received.slice(0, VISIBLE_LINES).map(entry => <li key={entry.key}>{receptionLine(entry)}</li>)}
               {received.length > VISIBLE_LINES && <li>y {received.length - VISIBLE_LINES} jornada(s) más</li>}
             </ul>
+            {received.some(entry => entry.notes?.length) && (
+              <details open>
+                <summary>Revisa estas alertas</summary>
+                <ul className="auto-import__lines">
+                  {received.flatMap(entry => (entry.notes ?? []).map((note, index) =>
+                    <li key={`${entry.key}-${index}`}>{entry.workerName}: {note}</li>))}
+                </ul>
+              </details>
+            )}
           </div>
           <button type="button" onClick={() => navigate(RECEPTION_DETAIL_PATH)}>Ver detalle</button>
           <button type="button" onClick={dismissReceived}>Entendido</button>

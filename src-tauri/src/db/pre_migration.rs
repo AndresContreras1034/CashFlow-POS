@@ -161,15 +161,21 @@ pub async fn backup_if_pending(
             .join("CashFlow-Backups"),
     };
 
-    // Con el cifrado activo, nunca se deja el dump en claro.
+    // Con el cifrado activo y sin contraseña, fallar dejaría la app sin abrir y sin forma de
+    // ponerla: la copia queda sin cifrar, pero fuera de carpetas que se sincronizan.
     let password = if encrypt {
-        Some(
-            secrets::get(Secret::EncryptionPassword)?.ok_or_else(|| {
-                "El cifrado de backups está activado pero falta la contraseña.".to_string()
-            })?,
-        )
+        secrets::get(Secret::EncryptionPassword)?
     } else {
         None
+    };
+    let dir = if encrypt && password.is_none() {
+        tracing::warn!("Falta la contraseña de cifrado: copia previa sin cifrar en este equipo");
+        dirs::data_local_dir()
+            .ok_or("No se pudo ubicar la carpeta local de la app")?
+            .join("CashFlowPOS")
+            .join("respaldo-previo")
+    } else {
+        dir
     };
 
     let version_num: i32 = sqlx::query_scalar("SELECT current_setting('server_version_num')::int")

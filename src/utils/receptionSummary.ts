@@ -9,6 +9,8 @@ export interface ReceptionEntry {
   imported: number;
   /** Ventas que quedaron «por resolver» (rechazadas reintentables). */
   unresolved: number;
+  /** Alertas de precio, unidades y abonos: quedan a la vista hasta «Entendido». */
+  notes?: string[];
 }
 
 export const RECEPTION_STORAGE_KEY = 'cashflow-reception-summary';

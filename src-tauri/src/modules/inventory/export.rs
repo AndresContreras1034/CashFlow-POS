@@ -445,7 +445,7 @@ const TEMPLATE_INSTRUCTIONS: [(&str, &str, &str); 12] = [
         "«Clave: Valor», varios separados por «;». Evita repetir atributos en el producto.",
         "Volumen: 100ml; Color: Rosa",
     ),
-    ("No", "Sí o No. Vacío equivale a No.", "No"),
+    ("No", "Sí o No. Vacío equivale a Sí.", "No"),
 ];
 
 const CAJA_INSTRUCTION: (&str, &str, &str) = (

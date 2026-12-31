@@ -1,4 +1,5 @@
 /** Las jornadas que llegan a Drive se guardan solas; solo se pregunta por un celular que no se reconoce. */
+import { importNotes } from '../utils/importWarnings';
 import type { WorkdayExport } from '../types/workforce';
 import type { ReceptionEntry } from '../utils/receptionSummary';
 import { previewImport } from '../utils/workday';
@@ -66,9 +67,11 @@ async function run(scan: boolean): Promise<AutoImportResult> {
       outcomes.set(workday.export_id, resultOfReport(report));
       result.saved += report.replayed ? 0 : report.imported.length;
       if (!report.replayed) {
+        const notes = importNotes(report);
         result.received.push({
           key: `${report.device_id}|${report.export_id}`, workerName: workday.worker.name, date: workdayDate(workday),
           imported: report.imported.length, unresolved: report.rejected.filter(item => item.retryable).length,
+          ...(notes.length > 0 ? { notes } : {}),
         });
       }
       result.problems.push(...report.rejected.map(item => `${workday.worker.name}: ${item.reason}`));

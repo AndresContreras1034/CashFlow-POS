@@ -506,7 +506,7 @@ pub async fn list_sales_for_delivery(pool: &PgPool, only_unscheduled: bool) -> R
          WHERE s.status = 'completed'
            AND s.created_at >= NOW() - INTERVAL '60 days'
            AND (NOT $1 OR s.delivery_date IS NULL)
-         ORDER BY s.created_at DESC, s.id DESC LIMIT 200",
+         ORDER BY s.created_at DESC, s.id DESC LIMIT 3000",
     )
     .bind(only_unscheduled)
     .fetch_all(pool)

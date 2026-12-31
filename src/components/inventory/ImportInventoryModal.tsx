@@ -153,6 +153,12 @@ export const ImportInventoryModal: React.FC<Props> = ({ onClose, onImported, add
               </div>
             </div>
 
+            {summary.skipped > 0 && (
+              <p className="import-blocked-note">
+                Las filas omitidas no cambian nada: importar no actualiza precios ni existencias de lo que ya está.
+              </p>
+            )}
+
             <div className="import-rows-table-wrap">
               <table className="import-rows-table">
                 <thead>
