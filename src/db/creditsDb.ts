@@ -29,7 +29,7 @@ const toPayment = (row: PaymentRow): CreditPaymentRecord => ({
   saleId: row.sale_id,
   workerId: row.worker_id,
   amount: row.amount,
-  method: 'cash',
+  method: row.method === 'transfer' ? 'transfer' : 'cash',
   paidAt: row.paid_at,
   ...(row.note ? { note: row.note } : {}),
   createdAt: row.created_at,
@@ -77,6 +77,17 @@ export function createCreditsApi(deps: {
     return rows.map(toPayment);
   }
 
+  /** Ajustes del último inventario recibido del PC (`credit_adjustments`). */
+  async function pcAdjustments(): Promise<Map<string, number>> {
+    const [row] = await db.select<{ list: string | null }[]>(
+      "SELECT json_extract(payload, '$.credit_adjustments') AS list FROM snapshots ORDER BY id DESC LIMIT 1",
+    );
+    const list: unknown = row?.list ? JSON.parse(row.list) : [];
+    return new Map((Array.isArray(list) ? list : [])
+      .filter(item => typeof item?.credit_id === 'string' && Number.isSafeInteger(item.amount))
+      .map(item => [item.credit_id as string, item.amount as number]));
+  }
+
   /** Todos los fiados con su saldo (abonos locales: enviados o no). */
   async function listCredits(now: Date = new Date()): Promise<CreditRow[]> {
     const sales = (await db.select<{ id: number; data: string }[]>(`${CREDIT_SALES} ORDER BY id DESC`)).map(toSale);
@@ -84,7 +95,7 @@ export function createCreditsApi(deps: {
       'SELECT sale_id FROM sent_sales WHERE sale_id IN (SELECT value FROM json_each($1))',
       [JSON.stringify(sales.map(sale => sale.id))],
     );
-    const rows = buildCreditRows(sales, await listCreditPayments(), bogotaDate(now), new Set(sent.map(row => row.sale_id)));
+    const rows = buildCreditRows(sales, await listCreditPayments(), bogotaDate(now), new Set(sent.map(row => row.sale_id)), await pcAdjustments());
     const aliases = await storeAliases(db);
     return rows.map(row => (row.storeId && aliases.has(row.storeId) ? { ...row, storeId: aliases.get(row.storeId)! } : row));
   }

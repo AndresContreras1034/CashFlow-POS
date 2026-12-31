@@ -460,6 +460,8 @@ export interface InventorySnapshot {
   products: CatalogEntry[];
   /** Decimales de la moneda del PC (0..2); ausente = 0 (COP). Con él el celular redondeará las fracciones igual que el PC. */
   currency_decimals?: number;
+  /** Cuánto bajó cada fiado por fuera de este celular (devoluciones, abonos o anulaciones del PC). */
+  credit_adjustments?: { credit_id: string; amount: number }[];
   /** Tiendas asignadas en el PC, de todos los vendedores. Los PC anteriores no lo envían. */
   route_stores?: SnapshotStore[];
 }

@@ -46,7 +46,9 @@ export interface CreditRow {
   amount: number;
   note: string | null;
   paid: number;
-  /** amount − abonos, nunca negativo. */
+  /** Lo que el PC descontó por fuera de este celular (negativo si anuló un abono). */
+  adjusted: number;
+  /** amount − abonos − ajustes del PC, entre 0 y amount. */
   balance: number;
   status: CreditStatus;
   /** Días de atraso (solo vencido). */
@@ -78,6 +80,7 @@ export function buildCreditRows(
   payments: readonly CreditPaymentRecord[],
   today: string,
   sentSaleIds: ReadonlySet<number> = new Set(),
+  adjustments: ReadonlyMap<string, number> = new Map(),
 ): CreditRow[] {
   const byCredit = new Map<string, CreditPaymentRecord[]>();
   for (const payment of payments) {
@@ -89,7 +92,8 @@ export function buildCreditRows(
     const credit = sale.credit;
     if (sale.status !== 'completed' || !credit || !(credit.amount > 0)) continue;
     const own = (byCredit.get(credit.id) ?? []).sort((a, b) => a.paidAt.localeCompare(b.paidAt) || a.createdAt.localeCompare(b.createdAt));
-    const balance = creditBalance(credit.amount, own);
+    const paid = credit.amount - creditBalance(credit.amount, own);
+    const balance = Math.min(credit.amount, Math.max(0, creditBalance(credit.amount, own) - (adjustments.get(credit.id) ?? 0)));
     const dueDate = credit.due_date?.trim() || null;
     const status = creditStatus(balance, dueDate, today);
     rows.push({
@@ -100,7 +104,8 @@ export function buildCreditRows(
       dueDate,
       amount: credit.amount,
       note: credit.note?.trim() || null,
-      paid: credit.amount - balance,
+      paid,
+      adjusted: credit.amount - paid - balance,
       balance,
       status,
       daysOverdue: status === 'vencido' ? Math.max(1, dayNumber(today) - dayNumber(dueDate!)) : 0,

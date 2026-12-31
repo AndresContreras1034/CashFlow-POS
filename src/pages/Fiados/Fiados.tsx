@@ -94,7 +94,7 @@ function CreditDetail({ row, canPay, today, onPay }: {
   return (
     <div className="informes-stack fiados-detail">
       <p className="informes-hint">
-        Venta #{row.saleId} · {dayLabel(row.date)} · Fiado {formatMoney(row.amount)} · Abonado {formatMoney(row.paid)}
+        Venta #{row.saleId} · {dayLabel(row.date)} · Fiado {formatMoney(row.amount)} · Abonado {formatMoney(row.paid)}{row.adjusted !== 0 && ` · Ajuste del PC ${row.adjusted > 0 ? '−' : '+'}${formatMoney(Math.abs(row.adjusted))}`}
         {row.note ? ` · ${row.note}` : ''}
       </p>
       <h3 className="informes-label">Abonos</h3>

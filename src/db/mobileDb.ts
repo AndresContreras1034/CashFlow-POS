@@ -1001,8 +1001,26 @@ export async function openMobileDb(db: SqlDb, peers: () => Advance[] = loadPeers
       partial: new Set(snapshot.partial_shift_ids),
       unapplied: new Set(snapshot.unapplied_sale_ids),
     });
+    // Una caja vendida por otro gasta unidades del producto base, y unas unidades sueltas dejan menos cajas.
+    const boxes = new Map((await listPresentations()).map(box => [box.barcode, box]));
+    const fromBase = new Map<string, number>();
+    for (const [barcode, milli] of sold) {
+      const box = boxes.get(barcode);
+      const base = box?.base_barcode ?? barcode;
+      fromBase.set(base, (fromBase.get(base) ?? 0) + milli * (box?.units ?? 1));
+    }
+    const byBarcode = new Map(list.map(product => [product.barcode, product]));
     return list.map(product => {
-      const takenMilli = sold.get(product.barcode) ?? 0;
+      const box = boxes.get(product.barcode);
+      if (box) {
+        const taken = fromBase.get(box.base_barcode) ?? 0;
+        const base = byBarcode.get(box.base_barcode);
+        if (taken === 0 || !base) return product;
+        const whole = Math.floor((base.stock_milli - taken) / (box.units * QTY_SCALE));
+        const stock = Math.min(product.stock, whole);
+        return { ...product, stock, stock_milli: stock * QTY_SCALE };
+      }
+      const takenMilli = fromBase.get(product.barcode) ?? 0;
       if (takenMilli === 0) return product;
       // Lo que otro celular ya vendió viaja en milésimas (una línea entera = unidades × 1000): se resta de ambas medidas.
       const stockMilli = product.stock_milli - takenMilli;
@@ -1443,6 +1461,11 @@ export async function openMobileDb(db: SqlDb, peers: () => Advance[] = loadPeers
     }
     if (sale.status !== 'completed') throw new Error('Solo se pueden anular ventas completadas.');
     if (!dto.reason.trim()) throw new Error('Indica el motivo de la anulación.');
+    // Anularla dejaría por fuera la plata ya abonada: el PC nunca se enteraría de esos abonos.
+    if (sale.credit?.id
+      && (await db.select<unknown[]>('SELECT 1 FROM credit_payments WHERE credit_id = $1 LIMIT 1', [sale.credit.id])).length > 0) {
+      throw new Error('Este fiado ya tiene abonos: no se puede anular. Envíala y pídele al administrador que haga la devolución.');
+    }
     const voided: SaleDetail = {
       ...sale,
       status: dto.target_status,
