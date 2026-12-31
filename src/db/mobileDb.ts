@@ -1746,7 +1746,9 @@ export async function openMobileDb(db: SqlDb, peers: () => Advance[] = loadPeers
     const [existing] = await db.select<{ updated_at: string }[]>(
       'SELECT updated_at FROM agenda WHERE worker_id = $1', [agenda.workerId],
     );
-    if (existing && Date.parse(existing.updated_at) > Date.parse(agenda.updatedAt)) return false;
+    // Una agenda «del futuro» (el PC tenía mal la fecha) no puede bloquear para siempre las siguientes.
+    if (existing && Date.parse(existing.updated_at) > Date.parse(agenda.updatedAt)
+      && Date.parse(existing.updated_at) <= now.getTime() + 86_400_000) return false;
     if (existing && existing.updated_at === agenda.updatedAt) return false;
     await db.execute(
       `INSERT INTO agenda (worker_id, role, updated_at, data, first_day, fetched_at)

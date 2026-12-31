@@ -1,3 +1,4 @@
+import { askConfirm } from '../../utils/askConfirm';
 import { MoneyInput } from '../../components/ui/MoneyInput';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Navigate } from 'react-router-dom';
@@ -80,6 +81,10 @@ export function PaymentForm({ row, today, onPay }: {
         disabled={parsed === null || Boolean(problem)}
         onAction={async () => {
           if (parsed === null) throw new Error('Escribe el valor del abono.');
+          // Un abono no se puede deshacer en el celular: se confirma con la cifra a la vista.
+          if (!(await askConfirm(`¿Registrar un abono de ${formatMoney(parsed)}?`, 'Registrar'))) {
+            return { message: 'Abono sin registrar', silent: true };
+          }
           await onPay({ creditId: row.creditId, amount: parsed, date, note, ...(method === 'cash' ? {} : { method }) });
           setAmount(''); setNote(''); setMethod('cash');
           return `Abono de ${formatMoney(parsed)} registrado.`;

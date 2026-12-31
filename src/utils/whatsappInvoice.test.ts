@@ -17,8 +17,9 @@ const sale = {
 describe('parsePhoneInput', () => {
   it.each([
     ['3142802480', '573142802480'], ['+57 314 280 2480', '573142802480'], ['(314) 280-2480', '573142802480'], ['314-280-2480', '573142802480'],
+    ['601 281 2480', '576012812480'], // fijo: sirve para crear la tienda
   ])('%s', (raw, phone) => expect(parsePhoneInput(raw)).toEqual({ ok: true, phone, stored: `+${phone}` }));
-  it.each(['', '123', '2142802480', 'abc', '601 281 2480'])('inválido «%s»', raw => {
+  it.each(['', '123', '2142802480', 'abc', '281 2480'])('inválido «%s»', raw => {
     expect(parsePhoneInput(raw)).toEqual({ ok: false, error: INVALID_PHONE_MESSAGE });
   });
 });

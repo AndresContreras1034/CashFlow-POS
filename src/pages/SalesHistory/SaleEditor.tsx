@@ -1,3 +1,5 @@
+import { MoneyInput } from '../../components/ui/MoneyInput';
+import { useBackToClose } from '../../hooks/useBackToClose';
 import { playFeedback, primeFeedback } from '../../utils/actionFeedback';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -7,7 +9,7 @@ import { searchVariants } from '../../services/inventory.service';
 import { editSale } from '../../services/sales.service';
 import { askConfirm } from '../../utils/askConfirm';
 import { errorMessage } from '../../utils/audit';
-import { formatMoney, minorToInput, moneyStep, parseMoneyInput } from '../../utils/format';
+import { formatMoney, minorToInput, parseMoneyInput } from '../../utils/format';
 import { EDIT_REASONS, MAX_REVISIONS, diffSnapshots, snapshotOf } from '../../utils/saleEdit';
 import { useCapabilities } from '../../hooks/useCapabilities';
 import { NO_FIADO_NOTICE } from '../../utils/pcCapabilities';
@@ -33,6 +35,8 @@ interface Props {
 
 /** Pantalla de edición de una venta propia (solo celular). Cliente, fecha y precios no se tocan. */
 export default function SaleEditor({ sale, onClose, onSaved }: Props) {
+  // «Atrás» de Android cierra el editor en vez de salir de la pantalla.
+  useBackToClose(true, onClose);
   const canCredit = useCapabilities().fiados;
   const [lines, setLines] = useState<Line[]>(() => sale.items.map(item => ({
     variant_id: item.variant_id,
@@ -192,8 +196,8 @@ export default function SaleEditor({ sale, onClose, onSaved }: Props) {
 
         <div className="form-field">
           <label htmlFor="sale-edit-discount">Descuento general</label>
-          <input id="sale-edit-discount" className="form-input" type="text" inputMode="decimal" min={0} step={moneyStep()} value={general}
-            onChange={event => setGeneral(event.target.value)} disabled={saving} />
+          <MoneyInput id="sale-edit-discount" className="form-input" value={general}
+            onValueChange={setGeneral} disabled={saving} />
         </div>
         <div className="form-field">
           <label htmlFor="sale-edit-notes">Notas de la venta</label>
@@ -205,8 +209,8 @@ export default function SaleEditor({ sale, onClose, onSaved }: Props) {
           <strong>Total: {formatMoney(total)}</strong>
           <div className="form-field">
             <label htmlFor="sale-edit-paid">Pagado</label>
-            <input id="sale-edit-paid" className="form-input" type="text" inputMode="decimal" min={0} step={moneyStep()}
-              value={paidText ?? minorToInput(autoPaid)} onChange={event => setPaidText(event.target.value)} disabled={saving} />
+            <MoneyInput id="sale-edit-paid" className="form-input"
+              value={paidText ?? minorToInput(autoPaid)} onValueChange={setPaidText} disabled={saving} />
           </div>
           <span>Fiado: {credit === null ? '—' : formatMoney(credit)}</span>
           {!canCredit && <small role="status" data-testid="no-fiado-notice">{NO_FIADO_NOTICE}</small>}
