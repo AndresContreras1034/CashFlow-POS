@@ -18,6 +18,7 @@ import { agendaQualityText, loadAgendaQuality, loadAgendaStatus } from '../../ut
 import { loadRejectedDeliveries, type DeliveryResultState } from '../../utils/deliveryStates';
 import type { DeliveryResultRecord } from '../../utils/deliveryResults';
 import { addDays, dayNumber, weekDays, weekStart, weekdayLabel } from '../../utils/weekReport';
+import { bogotaDate } from '../../utils/mobileWorkday';
 import { DeliveryActions } from './DeliveryActions';
 import { CloseSummaryCard, DeliveryDetail, TruckLoadCard } from './DeliveryDetail';
 import './agenda.css';
@@ -205,6 +206,10 @@ export function AgendaBody({ data, today, selected, onSelect, stores, workerId, 
   const days = weekDays(weekStart(today));
   const isToday = selected === today;
   const selectedItems = isToday ? view.today : itemsOfDay(agenda, selected, today, data.progress);
+  // El cobro de hoy de una entrega atrasada también es plata de hoy.
+  const collectedLate = days.filter(day => day < today).flatMap(day => itemsOfDay(agenda, day, today, data.progress))
+    .filter(item => item.entry.kind === 'delivery' && data.deliveries.some(result =>
+      result.saleId === item.entry.saleId && result.entryDay === item.day && bogotaDate(result.at) === today));
   const rowProps = { today, stores, role: agenda.role, workerId, deliveries: data.deliveries, pcStates: data.pcStates, onTask, detailOn: data.detailOn === true };
   const noun = agenda.role === 'deliverer' ? 'entregas' : 'pendientes';
   const pendingToday = view.today.filter(item => !item.done).length;
@@ -263,7 +268,7 @@ export function AgendaBody({ data, today, selected, onSelect, stores, workerId, 
               ? <p className="informes-hint">Nada programado para este día.</p>
               : renderList(selectedItems)}
           </Group>
-          {isToday && agenda.role === 'deliverer' && <CloseSummaryCard items={view.today} results={data.deliveries} />}
+          {isToday && agenda.role === 'deliverer' && <CloseSummaryCard items={[...view.today, ...collectedLate]} results={data.deliveries} />}
           {isToday && view.tomorrow.length > 0 && (
             <Group title={`Mañana · ${dayName(view.tomorrowDay)}`} count={view.tomorrow.length}>
               <p className="informes-hint">Vista previa: se hace mañana.</p>

@@ -41,6 +41,7 @@ import {
 } from '../utils/pcCapabilities';
 import type { DeliveryPartialItem, DeliveryResultRecord } from '../utils/deliveryResults';
 import { createCreditsApi, storeAliases } from './creditsDb';
+import { formatMoney } from '../utils/format';
 import { OlderInventoryError, snapshotBaseOf } from '../utils/inventoryBase';
 
 /** Coincide con `Database` de `@tauri-apps/plugin-sql`. */
@@ -1374,6 +1375,13 @@ export async function openMobileDb(db: SqlDb, peers: () => Advance[] = loadPeers
       ...(anyMilli ? { allowFractional: caps.fractionalSales, decimals: await pcDecimals() } : {}),
     });
     if ((next.credit?.amount ?? 0) > (sale.credit?.amount ?? 0) && !caps.fiados) throw new Error(NO_FIADO_NOTICE);
+    // Lo ya abonado no puede quedar por fuera del fiado: el abono no viajaría y la plata del día saldría doble.
+    if (sale.credit) {
+      const abonado = (await credits.listCreditPayments(sale.credit.id)).reduce((sum, payment) => sum + payment.amount, 0);
+      if ((next.credit?.amount ?? 0) < abonado) {
+        throw new Error(`Este fiado ya tiene abonos por ${formatMoney(abonado)}: no puede quedar por debajo de eso.`);
+      }
+    }
     const before = snapshotOf(sale, barcodes);
     const after = snapshotOf(next, barcodes);
     if (JSON.stringify(before) === JSON.stringify(after)) throw new Error('No hay cambios que guardar.');

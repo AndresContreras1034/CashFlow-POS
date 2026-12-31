@@ -1,4 +1,5 @@
 /** Datos de la app Android: todo sale de la base SQLite del celular. */
+import { matchesQuery } from '../utils/storePicker';
 import { getMobileBusiness, getWorkerProfile } from '../utils/workerProfile';
 import Database from '@tauri-apps/plugin-sql';
 import { openMobileDb, type MobileProduct } from '../db/mobileDb';
@@ -76,6 +77,7 @@ function applySaleToCache(items: { variant_id: number; quantity: number; qty_mil
   }));
 }
 
+// Sin tildes y por palabras: «bombon fresa» encuentra «Bombón Bum Fresa».
 const searchText = new WeakMap<MobileProduct, string>();
 const textOf = (product: MobileProduct) => {
   let text = searchText.get(product);
@@ -151,9 +153,9 @@ export async function listCategories(): Promise<Category[]> {
 export async function listProducts(
   filter: ProductFilterDto,
 ): Promise<PaginatedResponse<ProductWithCategory>> {
-  const query = filter.search?.trim().toLocaleLowerCase('es') ?? '';
+  const query = filter.search?.trim() ?? '';
   let found = (await products()).filter(product =>
-    (!query || textOf(product).includes(query))
+    (!query || matchesQuery(textOf(product), query))
     && (!filter.stock_status || stockStatus(product.stock) === filter.stock_status));
   // Todos los productos recibidos están activos.
   if (filter.is_active === false || filter.variant_is_active === false) found = [];
@@ -195,9 +197,8 @@ export async function findByBarcode(barcode: string): Promise<VariantWithProduct
 }
 
 export async function searchVariants(query: string): Promise<VariantWithProduct[]> {
-  const normalized = query.trim().toLocaleLowerCase('es');
   return (await products())
-    .filter(product => textOf(product).includes(normalized))
+    .filter(product => matchesQuery(textOf(product), query))
     .map(toVariant);
 }
 
@@ -438,9 +439,8 @@ export async function deleteReturnReport(id: string): Promise<void> {
 
 /** Busca en el catálogo local (nombre o código) para armar un informe de devolución. */
 export async function searchCatalog(query: string, limit = 20): Promise<{ barcode: string; name: string }[]> {
-  const text = query.trim().toLocaleLowerCase('es');
   return (await products())
-    .filter(product => !text || textOf(product).includes(text))
+    .filter(product => !query.trim() || matchesQuery(textOf(product), query))
     .slice(0, limit)
     .map(product => ({ barcode: product.barcode, name: product.name }));
 }
