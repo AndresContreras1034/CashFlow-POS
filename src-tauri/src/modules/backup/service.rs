@@ -51,7 +51,9 @@ RESTAURAR A MANO (si la aplicacion no arranca)
     set CASHFLOW_BACKUP_PASSWORD=TU_CONTRASENA_DE_CIFRADO
     \"C:\\RUTA\\DE\\CashFlow POS.exe\" --decrypt-backup \"ARCHIVO.dump.enc\" \"ARCHIVO.dump\"
 
-  Con el .dump, desde una consola (CMD), con la ruta de PostgreSQL de tu version:
+  Con la base incluida (lo normal) lo mas simple es instalar CashFlow en otro equipo
+  y usar \"Restaurar datos desde un backup\". Lo que sigue es solo para quien usa un
+  PostgreSQL instalado aparte, desde una consola (CMD):
 
     \"C:\\Program Files\\PostgreSQL\\18\\bin\\createdb.exe\" -U postgres pos_db_recuperada
     \"C:\\Program Files\\PostgreSQL\\18\\bin\\pg_restore.exe\" -U postgres --no-owner --no-privileges -d pos_db_recuperada \"RUTA\\AL\\ARCHIVO.dump\"

@@ -1,3 +1,4 @@
+import { formatMoney } from '../../utils/format';
 import React, { useState } from 'react';
 import { fileMoment, fileName } from '../../utils/fileNames';
 import { open, save } from '@tauri-apps/plugin-dialog';
@@ -166,6 +167,8 @@ export const ImportInventoryModal: React.FC<Props> = ({ onClose, onImported, add
                     <th>Fila</th>
                     <th>Producto</th>
                     <th>SKU</th>
+                    <th>Precio</th>
+                    <th>Existencias</th>
                     <th>Estado</th>
                     <th>Mensaje</th>
                   </tr>
@@ -176,6 +179,8 @@ export const ImportInventoryModal: React.FC<Props> = ({ onClose, onImported, add
                       <td>{row.row_number}</td>
                       <td>{row.product_name}</td>
                       <td>{row.sku ?? '—'}</td>
+                      <td>{row.price == null ? '—' : formatMoney(row.price)}</td>
+                      <td>{row.stock_milli == null ? '—' : (row.stock_milli / 1000).toLocaleString('es-CO')}</td>
                       <td>{importStatusLabel[row.status] ?? row.status}</td>
                       <td>{row.message ?? '—'}</td>
                     </tr>
