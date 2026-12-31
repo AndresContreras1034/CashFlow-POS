@@ -168,10 +168,13 @@ export function returnableByProduct(
   }
   for (const report of reports) {
     if (report.id === ignoreId || report.saleLocalId !== sale.saleLocalId || report.validationStatus === 'rejected') continue;
+    // «Ajustada» con un solo producto: solo cuenta lo que la oficina aceptó, lo demás se puede volver a informar.
+    const accepted = report.validationStatus === 'adjusted' && report.items.length === 1 ? report.acceptedQty : undefined;
     for (const item of report.items) {
       const entry = item.productId ? result.get(item.productId) : undefined;
       if (entry) {
-        entry.maxMilli = Math.max(0, (entry.maxMilli ?? 0) - milliOf(item));
+        const used = accepted === undefined ? milliOf(item) : Math.min(milliOf(item), accepted * QTY_SCALE);
+        entry.maxMilli = Math.max(0, (entry.maxMilli ?? 0) - used);
         entry.max = Math.floor(entry.maxMilli / QTY_SCALE);
       }
     }

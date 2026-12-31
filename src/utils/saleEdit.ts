@@ -297,6 +297,7 @@ export function buildEditedSale(
   const discount = lineDiscounts + general;
   const total = gross - discount;
   if (total < 0) throw new Error('El descuento no es válido.');
+  if (total === 0 && general > 0) throw new Error('El descuento no puede dejar la venta en 0: el PC no la recibiría.');
 
   // Reparto Pagado / Fiado.
   const oldCredit = sale.credit?.amount ?? 0;
