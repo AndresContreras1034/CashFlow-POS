@@ -92,7 +92,7 @@ fn status_for(
         Err(_) => return invalid("La fecha de emisión de la licencia no es válida."),
     };
     if issued_at > now + CLOCK_SKEW {
-        return invalid("La fecha de emisión está en el futuro.");
+        return invalid("La fecha de emisión está en el futuro. Corrige la fecha y hora de Windows.");
     }
 
     let expires_at = match (&payload.kind, &payload.expires_at) {

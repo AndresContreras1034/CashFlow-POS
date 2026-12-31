@@ -110,9 +110,19 @@ pub fn build_sale_ticket_with_copy(data: &TicketData, copy: bool) -> Vec<u8> {
         }
     }
 
-    // Cliente y Documento: SIN conectar a ningún dato real, se llenan a mano.
-    push_line(&mut b, "Cliente: _______________________");
-    push_line(&mut b, "Documento: _____________________");
+    // Con los datos de la venta; sin ellos queda la línea para llenar a mano.
+    match &data.customer_name {
+        Some(name) => {
+            for line in wrap(&format!("Cliente: {}", ascii_safe(name)), CHARS_PER_LINE) {
+                push_line(&mut b, &line);
+            }
+        }
+        None => push_line(&mut b, "Cliente: _______________________"),
+    }
+    match &data.customer_document {
+        Some(document) => push_line(&mut b, &format!("Documento: {}", ascii_safe(document))),
+        None => push_line(&mut b, "Documento: _____________________"),
+    }
 
     push_line(&mut b, &"-".repeat(CHARS_PER_LINE));
 
@@ -337,7 +347,11 @@ fn wrap(text: &str, width: usize) -> Vec<String> {
 
 fn ascii_safe(s: &str) -> String {
     s.chars()
+        .filter(|c| !matches!(c, '¡' | '¿'))
         .map(|c| match c {
+            '°' | 'º' => 'o',
+            'ª' => 'a',
+            'Ü' => 'U',
             'á' | 'à' | 'ä' | 'â' => 'a',
             'é' | 'è' | 'ë' | 'ê' => 'e',
             'í' | 'ì' | 'ï' | 'î' => 'i',

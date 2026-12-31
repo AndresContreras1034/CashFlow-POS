@@ -152,8 +152,8 @@ export const VariantForm: React.FC<VariantFormProps> = ({
     const dto: CreateVariantDto | UpdateVariantDto = {
       product_id: productId,
       attributes: parseAttributes(form.attributes),
-      sku: form.sku.trim() || undefined,
-      barcode: form.barcode.trim() || undefined,
+      sku: isEdit ? form.sku.trim() : form.sku.trim() || undefined, // al editar, vacío = borrar
+      barcode: isEdit ? form.barcode.trim() : form.barcode.trim() || undefined, // al editar, vacío = borrar
       price: parseMoneyInput(form.price) ?? 0,
       cost: parseMoneyInput(form.cost) ?? 0,
       // Sin «Caja» el stock sigue siendo un entero de siempre; con «Caja» viaja exacto en milésimas.
