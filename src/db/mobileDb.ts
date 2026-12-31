@@ -830,7 +830,8 @@ export const PRODUCTS_WITH_STOCK = `
     SELECT e.sale_id AS sale_id, MAX(e.revision) AS revision
     FROM sale_edits e
     WHERE e.sent_export_id IS NOT NULL AND e.sent_export_id <> '${INLINE_EDIT}'
-      AND substr(e.sent_export_id, 5) IN (SELECT shift_id FROM applied)
+      -- También vale una jornada recibida a medias: la decisión 'applied' ya dice que el PC la descontó.
+      AND substr(e.sent_export_id, 5) IN (SELECT shift_id FROM applied UNION ALL SELECT shift_id FROM partial)
       -- Sin respuesta del PC (decision NULL) NO es «aplicada»: un PC que no entiende saleEdits confirma la
       -- jornada y descarta la edición; solo una decisión explícita 'applied' deja de restar el Δ (H-02).
       AND e.decision = 'applied'
@@ -1419,6 +1420,8 @@ export async function openMobileDb(db: SqlDb, peers: () => Advance[] = loadPeers
     if (sent) delete saved.edit;
     // Primero la edición y luego la venta: si algo falla en medio, repetir la edición no duplica nada
     // (la fila lleva un id nuevo, pero la venta aún tiene la revisión anterior y el cálculo se rehace).
+    // Un intento anterior que murió a medias dejó esta misma revisión sin venta: se quita para no restar dos veces.
+    await db.execute('DELETE FROM sale_edits WHERE sale_id = $1 AND revision >= $2 AND sent_export_id IS NULL', [id, revision]);
     await db.execute(
       `INSERT INTO sale_edits (id, sale_id, worker_id, revision, edited_at, reason, note, previous, current, stock_delta, stock_delta_milli, sent_export_id)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
