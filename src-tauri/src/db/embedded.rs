@@ -11,7 +11,7 @@
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::sync::OnceLock;
+use std::sync::{Mutex, OnceLock};
 
 use sqlx::{Connection, PgConnection};
 
@@ -29,6 +29,41 @@ struct Paths {
 }
 
 static PATHS: OnceLock<Paths> = OnceLock::new();
+/// La marca que mantiene abierta la app con ventana mientras usa la base.
+static IN_USE: Mutex<Option<std::fs::File>> = Mutex::new(None);
+
+/// Abre un archivo de marca. `exclusive` falla si otro proceso lo tiene abierto, y
+/// Windows lo suelta solo si el proceso muere.
+fn open_mark(path: &Path, exclusive: bool) -> std::io::Result<std::fs::File> {
+    let mut options = std::fs::OpenOptions::new();
+    options.create(true).append(true);
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        options.share_mode(if exclusive { 0 } else { 3 });
+    }
+    #[cfg(not(windows))]
+    let _ = exclusive;
+    options.open(path)
+}
+
+/// La app con ventana avisa que usa la base: una tarea programada no la apaga.
+pub fn mark_in_use() {
+    let Some(paths) = PATHS.get() else { return };
+    let _ = std::fs::create_dir_all(&paths.root);
+    if let Ok(mut mark) = IN_USE.lock() {
+        *mark = open_mark(&paths.root.join("en-uso.lock"), false).ok();
+    }
+}
+
+/// Suelta la marca propia y mira si queda otra ventana usando la base.
+fn used_by_another(root: &Path) -> bool {
+    if let Ok(mut mark) = IN_USE.lock() {
+        mark.take();
+    }
+    let path = root.join("en-uso.lock");
+    path.is_file() && open_mark(&path, true).is_err()
+}
 
 fn exe(name: &str) -> String {
     format!("{name}{}", std::env::consts::EXE_SUFFIX)
@@ -164,7 +199,7 @@ pub fn stop() {
         return;
     };
     let data = paths.root.join("pgdata");
-    if !is_ours(&url, &data) || !is_running(&paths.bin, &data) {
+    if used_by_another(&paths.root) || !is_ours(&url, &data) || !is_running(&paths.bin, &data) {
         return;
     }
     let stopped = command(&paths.bin, "pg_ctl")
@@ -219,12 +254,21 @@ fn create(paths: &Paths, data: &Path, saved: &Path) -> Result<String, String> {
     std::fs::create_dir_all(&paths.root)
         .map_err(|error| format!("No se pudo crear {}: {error}", paths.root.display()))?;
     // initdb lee la clave de un archivo; se borra enseguida.
+    let _creating = open_mark(&paths.root.join("creando.lock"), true).map_err(|_| {
+        "La base se está creando en otra ventana. Espera un minuto y abre de nuevo.".to_string()
+    })?;
+    // Se arma aparte y se renombra al final: si se interrumpe, se empieza de cero.
+    let draft = paths.root.join("pgdata.nueva");
+    if draft.exists() {
+        std::fs::remove_dir_all(&draft)
+            .map_err(|error| format!("No se pudo limpiar {}: {error}", draft.display()))?;
+    }
     let password_file = paths.root.join("initdb.tmp");
     std::fs::write(&password_file, &password)
         .map_err(|error| format!("No se pudo preparar la base incluida: {error}"))?;
     let initdb = command(&paths.bin, "initdb")
         .arg("-D")
-        .arg(data)
+        .arg(&draft)
         .args(["-U", USER, "-A", "scram-sha-256", "-E", "UTF8"])
         // Orden alfabético del español sin depender del idioma de Windows.
         .args(["--locale-provider=icu", "--icu-locale=es-CO", "--locale=C"])
@@ -232,18 +276,20 @@ fn create(paths: &Paths, data: &Path, saved: &Path) -> Result<String, String> {
         .status();
     let _ = std::fs::remove_file(&password_file);
     if !initdb.is_ok_and(|status| status.success()) {
-        let _ = std::fs::remove_dir_all(data);
+        let _ = std::fs::remove_dir_all(&draft);
         return Err("No se pudo crear la base incluida (initdb).".to_string());
     }
     let settings = format!("\nlisten_addresses = '{HOST}'\nport = {port}\n");
     std::fs::OpenOptions::new()
         .append(true)
-        .open(data.join("postgresql.conf"))
+        .open(draft.join("postgresql.conf"))
         .and_then(|mut file| std::io::Write::write_all(&mut file, settings.as_bytes()))
         .map_err(|error| format!("No se pudo configurar la base incluida: {error}"))?;
     let url = format!("postgres://{USER}:{password}@{HOST}:{port}/{DATABASE}");
     std::fs::write(saved, &url)
         .map_err(|error| format!("No se pudo guardar la conexión: {error}"))?;
+    std::fs::rename(&draft, data)
+        .map_err(|error| format!("No se pudo terminar la base incluida: {error}"))?;
     start(paths)?;
     tracing::info!(puerto = port, "Base incluida creada");
     Ok(url)
@@ -272,6 +318,18 @@ async fn ensure_database(url: &str) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(windows)]
+    #[test]
+    fn a_mark_held_by_the_app_blocks_the_exclusive_open() {
+        let path = std::env::temp_dir().join(format!("cf-marca-{}.lock", std::process::id()));
+        let app = open_mark(&path, false).unwrap();
+        assert!(open_mark(&path, false).is_ok(), "dos ventanas pueden marcar");
+        assert!(open_mark(&path, true).is_err(), "con la app abierta no se apaga");
+        drop(app);
+        assert!(open_mark(&path, true).is_ok());
+        let _ = std::fs::remove_file(path);
+    }
 
     #[test]
     fn reads_the_last_uncommented_port() {

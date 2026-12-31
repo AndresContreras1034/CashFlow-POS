@@ -415,10 +415,12 @@ pub fn run() {
             // Sin conexión utilizable la app no se cierra: abre el asistente
             // de conexión (db::setup) en lugar de pedir editar el .env.
             db::embedded::init(handle.path().resource_dir().ok());
+            db::embedded::mark_in_use();
             // El actualizador y el reinicio liberan los recursos antes de seguir: se apaga la base.
             app.resources_table().add(StopDatabaseOnCleanup);
             let loaded = load_runtime_environment(&handle);
             // PC nuevo: la base que trae el instalador se crea sola.
+            let mut creation_failure = None;
             let loaded = match (loaded, handle.path().app_config_dir()) {
                 (Err(error), Ok(dir)) => {
                     match tauri::async_runtime::block_on(db::embedded::provision(dir.join(".env"))) {
@@ -426,21 +428,31 @@ pub fn run() {
                         Ok(false) => Err(error),
                         Err(failure) => {
                             tracing::error!("{failure}");
+                            creation_failure = Some(failure.clone());
                             Err(failure)
                         }
                     }
                 }
                 (loaded, _) => loaded,
             };
+            let mut recovery_warnings = Vec::new();
             let connection = match loaded {
                 Err(error) => {
                     tracing::warn!("{error}");
-                    Err(db::setup::ConnectionProblem::not_configured())
+                    Err(match creation_failure {
+                        // El motivo real, no «falta configurar la conexión».
+                        Some(message) => db::setup::ConnectionProblem { kind: "other", message },
+                        None => db::setup::ConnectionProblem::not_configured(),
+                    })
                 }
                 Ok(()) => {
                     if let Err(error) = db::embedded::start_if_configured() {
                         tracing::error!("{error}");
                     }
+                    // Un corte a mitad de una restauración deja la base renombrada: se repara antes de probar.
+                    recovery_warnings = tauri::async_runtime::block_on(
+                        modules::backup::restore::recover_startup_state(),
+                    );
                     tauri::async_runtime::block_on(db::setup::probe_configured())
                 }
             };
@@ -449,8 +461,6 @@ pub fn run() {
                 return Ok(());
             }
 
-            let recovery_warnings =
-                tauri::async_runtime::block_on(modules::backup::restore::recover_startup_state());
             if !recovery_warnings.is_empty() {
                 let message = recovery_warnings.join("\n\n");
                 tracing::warn!(%message, "Se detectaron avisos durante la recuperación inicial");

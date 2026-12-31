@@ -161,7 +161,9 @@ pub async fn receive_partial(pool: &PgPool, list_id: i32, dto: PartialReceiveDto
         return Err(AppError::validation("La lista está vacía"));
     }
     let pending: HashMap<i32, i32> = items.iter().map(|r| (r.0, (r.4 - r.5).max(0))).collect();
-    let accepted = validate_partial_lines(&dto.lines, &pending, decimals)?;
+    // Cerrar sin que llegue nada más: la lista queda recibida con lo que ya entró.
+    let nothing_more = dto.close && dto.lines.iter().all(|line| line.quantity == 0);
+    let accepted = if nothing_more { Vec::new() } else { validate_partial_lines(&dto.lines, &pending, decimals)? };
     let by_item: HashMap<i32, &&ReceiveLineDto> = accepted.iter().map(|l| (l.item_id, l)).collect();
 
     let note = format!("Compra (entrega parcial): lista #{} «{}»", list.id, list.title);
@@ -239,7 +241,8 @@ pub async fn receive_partial(pool: &PgPool, list_id: i32, dto: PartialReceiveDto
         })
         .sum();
     let closed = dto.close || still_pending == 0;
-    let receipt_id: i32 = sqlx::query_scalar(
+    // Cerrar sin que llegue nada no es una entrega (la tabla exige unidades > 0).
+    let receipt_id: i32 = if nothing_more { 0 } else { sqlx::query_scalar(
         "INSERT INTO purchase_receipts (list_id, received_by, units, total_cost, closed_list, lines)
          VALUES ($1, $2, $3, $4, $5, $6) RETURNING id",
     )
@@ -251,7 +254,7 @@ pub async fn receive_partial(pool: &PgPool, list_id: i32, dto: PartialReceiveDto
     .bind(serde_json::Value::Array(recorded))
     .fetch_one(&mut *tx)
     .await
-    .map_err(AppError::from)?;
+    .map_err(AppError::from)? };
     // Una lista en borrador que recibe algo pasa a «pedida»; si ya llegó todo (o se cierra), a «recibida».
     let sql = if closed {
         format!("UPDATE purchase_lists SET status = 'received', received_at = NOW() WHERE id = $1 RETURNING {LIST_COLS}")

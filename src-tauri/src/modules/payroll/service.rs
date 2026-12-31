@@ -60,7 +60,13 @@ pub async fn devoluciones_del_periodo(
                SELECT 1 FROM imported_workday_sales i
                JOIN workday_sales_imports x
                  ON x.device_id = i.device_id AND x.export_id = i.source_export_id
-               WHERE i.sale_id = r.sale_id AND x.worker_id = $1)",
+               WHERE i.sale_id = r.sale_id AND x.worker_id = $1)
+           -- Si la venta llegó después de cerrar su período nunca pagó comisión: no se descuenta.
+           AND NOT EXISTS (
+               SELECT 1 FROM imported_workday_sales i
+               JOIN payroll_settlements p ON p.worker_id = $1
+                AND (s.created_at AT TIME ZONE cfg.timezone)::DATE BETWEEN p.period_start AND p.period_end
+               WHERE i.sale_id = r.sale_id AND i.imported_at > p.closed_at)",
     )
     .bind(worker_id)
     .bind(from)
@@ -802,7 +808,13 @@ async fn build_lines(
         };
         let credit_pending_amount = credit_pending.get(&p.worker_id).copied().unwrap_or(0);
         let bps = p.commission_bps.unwrap_or(settings.default_commission_bps);
+        let custom_length = if settings.cycle_config()?.mode == CycleMode::Calendar {
+            None
+        } else {
+            calc::custom_length(kind, start, end)
+        };
         let input = LineInput {
+            custom_length,
             base_salary: p.base_salary,
             salary_period: PeriodKind::parse(&p.salary_period)?,
             pay_period: kind,

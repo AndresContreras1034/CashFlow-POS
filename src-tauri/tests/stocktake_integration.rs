@@ -266,3 +266,22 @@ async fn f4_la_revision_expone_la_diferencia_exacta(pool: PgPool) {
         .unwrap();
     assert_eq!((review.summary.matching, review.lines.len()), (1, 0));
 }
+
+#[sqlx::test(migrations = "./migrations")]
+async fn goods_that_move_before_a_line_is_counted_are_not_applied_twice(pool: PgPool) {
+    let variant_id = seed_variant(&pool, 100).await;
+    let stocktake_id = start(&pool).await;
+    sqlx::query("UPDATE product_variants SET stock = 150 WHERE id = $1")
+        .bind(variant_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    stocktake_service::set_count(&pool, stocktake_id, variant_id, Some(150)).await.unwrap();
+    stocktake_service::apply_stocktake(&pool, stocktake_id, None).await.unwrap();
+    let stock: i32 = sqlx::query_scalar("SELECT stock FROM product_variants WHERE id = $1")
+        .bind(variant_id)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(stock, 150);
+}

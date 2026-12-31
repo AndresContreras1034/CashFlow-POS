@@ -1,3 +1,5 @@
+import { dismissRows } from '../../utils/dismissed';
+import { localDay } from '../../utils/localDay';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { save } from '@tauri-apps/plugin-dialog';
 import { CustomerPicker, type CustomerRef } from '../../components/customers/CustomerPicker';
@@ -301,11 +303,12 @@ export default function Fiados({ onChanged }: FiadosProps = {}) {
       {rejected.length > 0 && (
         <details>
           <summary>{rejected.length} fiado(s) o abono(s) del celular rechazados al importar</summary>
+          <button type="button" onClick={() => { dismissRows('rejected-fiados', rejected); setReload(value => value + 1); }}>Entendido, ya los atendí</button>
           <p className="debts-muted">No pasaron la validación; la jornada sí se importó. Pide al vendedor que los registre de nuevo.</p>
           <ul>
             {rejected.map(item => (
               <li key={item.id}>
-                {item.received_at.slice(0, 10)} · {item.worker_name ?? '—'} · {item.kind === 'payment' ? 'abono' : item.kind === 'credit' ? 'fiado' : 'campo'} {item.item_id}: {item.reason}
+                {localDay(item.received_at)} · {item.worker_name ?? '—'} · {item.kind === 'payment' ? 'abono' : item.kind === 'credit' ? 'fiado' : 'campo'} {item.item_id}: {item.reason}
               </li>
             ))}
           </ul>
@@ -431,7 +434,7 @@ function FiadoModal({ id, today, decimals, onClose, onChanged }: DetailProps) {
               <tbody>
                 {detail.payments.map(p => (
                   <tr key={p.id} className={p.status === 'voided' ? 'fiados-voided-pay' : undefined}>
-                    <td>{p.paid_at.slice(0, 10)}</td>
+                    <td>{localDay(p.paid_at)}</td>
                     <td>{METHOD_LABELS[p.method]}{p.note ? ` · ${p.note}` : ''}</td>
                     <td>{p.received_by ?? '—'}</td>
                     <td className="debts-num tabular">{formatMoney(p.amount)}</td>

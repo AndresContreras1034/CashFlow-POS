@@ -121,7 +121,8 @@ export const VariantForm: React.FC<VariantFormProps> = ({
     // atributos distintos (UNIQUE product_id + attributes). Si se deja vacío,
     // dos variantes "sin atributos" chocan y el INSERT falla en el backend.
     // Por eso lo validamos aquí, antes de enviar.
-    if (Object.keys(parseAttributes(form.attributes)).length === 0) {
+    // Solo al crear: lo importado sin atributos debe poder cambiar de precio.
+    if (!isEdit && Object.keys(parseAttributes(form.attributes)).length === 0) {
       errs.attributes = 'Agrega al menos un atributo que distinga esta variante (ej: Talla: M)';
     }
 

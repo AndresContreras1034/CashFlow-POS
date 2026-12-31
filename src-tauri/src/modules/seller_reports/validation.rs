@@ -345,6 +345,23 @@ pub async fn validate(pool: &PgPool, id: i64, dto: ValidateDto) -> Result<Seller
         }
     }
 
+    // Anular la venta ya devolvió su mercancía: validar el informe la sumaría dos veces.
+    if let Some(sale_id) = linked_sale {
+        let completed: bool =
+            sqlx::query_scalar("SELECT status = 'completed' FROM sales WHERE id = $1 FOR SHARE")
+                .bind(sale_id)
+                .fetch_one(&mut *tx)
+                .await?;
+        let adds_stock = lines.iter().zip(&accepted).any(|(line, qty)| {
+            *qty > 0 && !dto.items.iter().any(|r| r.item_id == line.0 && r.discard)
+        });
+        if !completed && adds_stock {
+            return Err(AppError::validation(
+                "La venta de este informe está anulada y su inventario ya se repuso: recházalo con una nota",
+            ));
+        }
+    }
+
     // El stock vuelve solo si el producto existe en el inventario: sin equivalencia no se adivina.
     let mut returned_units: i64 = 0;
     let mut movements = Vec::new();

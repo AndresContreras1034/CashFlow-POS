@@ -86,6 +86,13 @@ pub async fn record(
     let Ok(mut sp) = tx.begin().await else { return };
     for item in rejected {
         let (result_id, sale_id, status, at) = peek(item.raw.as_ref());
+        // La plata que el repartidor ya cobró tiene que verse aunque el resultado no entre.
+        let collected = item.raw.as_ref().and_then(|raw| raw["collected"].as_i64()).unwrap_or(0);
+        let reason = if collected > 0 {
+            format!("{} · cobrado ${}", item.reason, collected / 100)
+        } else {
+            item.reason.clone()
+        };
         let stored = sqlx::query(
             "INSERT INTO delivery_result_rejections
                  (device_id, export_id, worker_id, worker_name, result_key, result_id, sale_id, status, reason, result_at)
@@ -100,7 +107,7 @@ pub async fn record(
         .bind(result_id)
         .bind(sale_id)
         .bind(status)
-        .bind(&item.reason)
+        .bind(&reason)
         .bind(at)
         .execute(&mut *sp)
         .await;

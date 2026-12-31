@@ -199,3 +199,67 @@ async fn the_returns_summary_splits_pending_from_validated(pool: PgPool) {
     assert_eq!(future.total.reports, 0);
     assert!(validation::summary(&pool, SummaryFilter { date_from: chrono::NaiveDate::from_ymd_opt(2027, 2, 1), date_to: chrono::NaiveDate::from_ymd_opt(2027, 1, 1) }).await.is_err());
 }
+
+/// Venta de 3 unidades en el PC y un informe de 2 ya vinculado a ella.
+async fn linked_report(pool: &PgPool) -> (i32, i32, i64) {
+    use pos_lib::modules::sales::dto::{CreateSaleDto, CreateSaleItemDto, CreateSalePaymentDto};
+    let product = variant(pool, "Chocolate", "111", 100_000, 10).await;
+    let sale = pos_lib::modules::sales::service::create_sale(
+        pool,
+        CreateSaleDto {
+            customer_id: None,
+            items: vec![CreateSaleItemDto { variant_id: product, quantity: 3, discount: None }],
+            payments: vec![CreateSalePaymentDto { method: pos_lib::modules::sales::models::PaymentMethod::Cash, amount: 300_000 }],
+            discount: None,
+            cash_received: Some(300_000),
+            notes: None,
+            courtesy_reason: None,
+            created_by: Some("andres".into()),
+            idempotency_key: None,
+        },
+    )
+    .await
+    .unwrap()
+    .sale
+    .id;
+    import_workday_sales(pool, workday(vec![report(R1, vec![item("111", "Chocolate", 2)])])).await.unwrap();
+    let id = first_id(pool, R1).await;
+    sqlx::query("UPDATE seller_return_reports SET sale_link = 'linked', sale_id = $2 WHERE id = $1")
+        .bind(id)
+        .bind(sale)
+        .execute(pool)
+        .await
+        .unwrap();
+    assert_eq!(stock(pool, product).await, 7);
+    (product, sale, id)
+}
+
+async fn void(pool: &PgPool, sale: i32) {
+    use pos_lib::modules::sales::{dto::VoidSaleDto, models::SaleStatus};
+    pos_lib::modules::sales::service::void_sale(
+        pool,
+        sale,
+        VoidSaleDto { target_status: SaleStatus::Cancelled, reason: "Error".into(), performed_by: Some("andres".into()) },
+    )
+    .await
+    .unwrap();
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn voiding_after_validating_does_not_restock_twice(pool: PgPool) {
+    let (product, sale, id) = linked_report(&pool).await;
+    validation::validate(&pool, id, dto("accepted", vec![], None)).await.unwrap();
+    assert_eq!(stock(&pool, product).await, 9);
+    void(&pool, sale).await;
+    assert_eq!(stock(&pool, product).await, 10);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn validating_after_voiding_is_refused(pool: PgPool) {
+    let (product, sale, id) = linked_report(&pool).await;
+    void(&pool, sale).await;
+    let error = validation::validate(&pool, id, dto("accepted", vec![], None)).await.unwrap_err().to_string();
+    assert!(error.contains("anulada"), "{error}");
+    assert_eq!(stock(&pool, product).await, 10);
+    validation::validate(&pool, id, dto("rejected", vec![], Some("Venta anulada"))).await.unwrap();
+}

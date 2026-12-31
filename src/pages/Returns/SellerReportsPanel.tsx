@@ -1,3 +1,5 @@
+import { dismissRows } from '../../utils/dismissed';
+import { localDay } from '../../utils/localDay';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { Modal } from '../../components/ui/Modal';
@@ -345,6 +347,7 @@ export function SellerReportsPanel({ onPendingChange, onReturnCreated }: Props) 
       {rejected.length > 0 && (
         <details className="seller-reports-rejected">
           <summary>{rejected.length} informe(s) rechazados al importar</summary>
+          <button type="button" onClick={() => { dismissRows('rejected-returns', rejected); setReload(value => value + 1); }}>Entendido, ya los atendí</button>
           <p className="returns-muted">
             No pasaron la validación; la jornada sí se importó. Pide al vendedor que los levante de nuevo.
           </p>
@@ -353,7 +356,7 @@ export function SellerReportsPanel({ onPendingChange, onReturnCreated }: Props) 
             <tbody>
               {rejected.map(item => (
                 <tr key={item.id}>
-                  <td>{item.received_at.slice(0, 10)}</td>
+                  <td>{localDay(item.received_at)}</td>
                   <td>{item.worker_name}</td>
                   <td>{item.reason}</td>
                 </tr>
@@ -551,7 +554,7 @@ function ReportDetailModal({ report, onClose, onCreateReturn, onResolved }: Deta
         {!pending && (
           <p className="returns-muted">
             {VALIDATION_LABELS[report.validation_status]} por {report.validated_by ?? report.handled_by ?? '—'}
-            {(report.validated_at ?? report.handled_at) ? ` el ${(report.validated_at ?? report.handled_at ?? '').slice(0, 10)}` : ''}
+            {(report.validated_at ?? report.handled_at) ? ` el ${localDay(report.validated_at ?? report.handled_at ?? '')}` : ''}
             {report.validation_note ?? report.handled_note ? ` · ${report.validation_note ?? report.handled_note}` : ''}
             {report.stock_applied ? ' · El stock volvió al inventario' : ''}
             {report.sale_return_id ? ` · Devolución #${report.sale_return_id}` : ''}
@@ -698,7 +701,7 @@ function LinkSaleModal({ report, onClose, onLinked }: LinkProps) {
             {sales.map(sale => (
               <tr key={sale.id}>
                 <td>{sale.invoice ?? `#${sale.id}`}</td>
-                <td>{sale.created_at.slice(0, 10)}</td>
+                <td>{localDay(sale.created_at)}</td>
                 <td>{sale.customer_name ?? '—'}{sale.same_customer ? ' ✓' : ''}</td>
                 <td className="num">{formatMoney(sale.total)}</td>
                 <td><button type="button" className="btn" disabled={busy} aria-busy={linkingId === sale.id}
