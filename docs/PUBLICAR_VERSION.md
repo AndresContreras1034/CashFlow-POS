@@ -1,5 +1,9 @@
 # Publicar una versión (Rutas comerciales, PC)
 
+**Desde 2026-12-31 se publica desde el PC del desarrollador** (llave nueva, sin GitHub Actions):
+subir la versión y ejecutar `node scripts/publicar-local.mjs --publicar`. El celular: `node scripts/publicar-movil.mjs --publicar`
+en la rama `movil-dulceria`. Lo que sigue describe el proceso anterior.
+
 Esta línea del producto tiene **su propio canal de actualizaciones**. Las instalaciones leen
 
 ```
