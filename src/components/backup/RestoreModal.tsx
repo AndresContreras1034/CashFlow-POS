@@ -111,7 +111,8 @@ export const RestoreModal: React.FC<Props> = ({ onClose }) => {
               Puedes restaurar aunque esta instalación no tenga licencia; el backup no activa una
               licencia. Antes se intentará crear una copia de seguridad. Si el cifrado está activo
               y falta su contraseña, la base actual se conservará en PostgreSQL como respaldo
-              pre_restore. La aplicación se reiniciará al terminar.
+              pre_restore. La aplicación se reiniciará al terminar. Restaura solo respaldos tuyos: un archivo de
+              otra persona puede dañar este equipo.
             </div>
 
             <div className="restore-modal-file">
