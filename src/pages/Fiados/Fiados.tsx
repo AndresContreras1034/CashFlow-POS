@@ -284,7 +284,12 @@ export default function Fiados({ onChanged }: FiadosProps = {}) {
                   <td>
                     {group.customerId != null && (
                       <button type="button" className="btn btn-ghost" aria-label={`Registrar abono de ${group.name}`}
-                        onClick={() => setPayingGroup({ customerId: group.customerId!, name: group.name, balance: group.balance })}>
+                        onClick={() => setPayingGroup({
+                          customerId: group.customerId!,
+                          name: group.name,
+                          // Lo que debe en total, no solo lo que deja ver el filtro.
+                          balance: groupByDebtor(summaryRows, extras).find(all => all.customerId === group.customerId)?.balance ?? group.balance,
+                        })}>
                         Abonar
                       </button>
                     )}

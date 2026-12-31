@@ -5,6 +5,8 @@ export interface Receipt { receivedOn: string; fileName: string }
 export interface SyncState {
   /** Jornadas recibidas, tal como están en la base. */
   imported: WorkdayExport[];
+  /** Jornadas recibidas con alguna venta por reintentar: siguen pendientes, pero sus ventas se muestran. */
+  partial?: WorkdayExport[];
   receipts: Record<string, Receipt>;
   /** Claves `trabajador|fecha` de días marcados como no laborados. */
   absences: string[];

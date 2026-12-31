@@ -241,6 +241,41 @@ pub async fn provision(config_file: PathBuf) -> Result<bool, String> {
     Ok(true)
 }
 
+fn copy_dir(from: &Path, to: &Path) -> std::io::Result<()> {
+    std::fs::create_dir_all(to)?;
+    for entry in std::fs::read_dir(from)? {
+        let entry = entry?;
+        let target = to.join(entry.file_name());
+        if entry.file_type()?.is_dir() {
+            copy_dir(&entry.path(), &target)?;
+        } else {
+            std::fs::copy(entry.path(), &target)?;
+        }
+    }
+    Ok(())
+}
+
+/// `initdb` falla si sus archivos de arranque están en una ruta con ñ o tildes (usuario de Windows «José»,
+/// «Muñoz»): se copian a una carpeta sin ellas y se le indica con `-L`. Solo hace falta al crear la base.
+fn ascii_share(bin: &Path) -> Result<Option<PathBuf>, String> {
+    let Some(share) = bin.parent().map(|root| root.join("share")) else {
+        return Ok(None);
+    };
+    if share.to_string_lossy().is_ascii() {
+        return Ok(None);
+    }
+    let base = ["ProgramData", "PUBLIC"]
+        .iter()
+        .filter_map(|name| std::env::var(name).ok())
+        .find(|path| path.is_ascii())
+        .unwrap_or_else(|| "C:\\ProgramData".to_string());
+    let copy = PathBuf::from(base).join(format!("CashFlowPOS-initdb-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&copy);
+    copy_dir(&share, &copy)
+        .map_err(|error| format!("No se pudo preparar la base incluida: {error}"))?;
+    Ok(Some(copy))
+}
+
 fn create(paths: &Paths, data: &Path, saved: &Path) -> Result<String, String> {
     let port = PORTS
         .clone()
@@ -266,7 +301,12 @@ fn create(paths: &Paths, data: &Path, saved: &Path) -> Result<String, String> {
     let password_file = paths.root.join("initdb.tmp");
     std::fs::write(&password_file, &password)
         .map_err(|error| format!("No se pudo preparar la base incluida: {error}"))?;
-    let initdb = command(&paths.bin, "initdb")
+    let share = ascii_share(&paths.bin)?;
+    let mut initdb = command(&paths.bin, "initdb");
+    if let Some(share) = &share {
+        initdb.arg("-L").arg(share);
+    }
+    let initdb = initdb
         .arg("-D")
         .arg(&draft)
         .args(["-U", USER, "-A", "scram-sha-256", "-E", "UTF8"])
@@ -275,6 +315,9 @@ fn create(paths: &Paths, data: &Path, saved: &Path) -> Result<String, String> {
         .arg(format!("--pwfile={}", password_file.display()))
         .status();
     let _ = std::fs::remove_file(&password_file);
+    if let Some(share) = &share {
+        let _ = std::fs::remove_dir_all(share);
+    }
     if !initdb.is_ok_and(|status| status.success()) {
         let _ = std::fs::remove_dir_all(&draft);
         return Err("No se pudo crear la base incluida (initdb).".to_string());
@@ -372,6 +415,28 @@ mod tests {
         assert!(provision(env_file.clone()).await.expect("se recupera"));
         assert_eq!(std::env::var("DATABASE_URL").unwrap(), url);
         stop();
+        let _ = std::fs::remove_dir_all(folder);
+    }
+
+    /// Instalación bajo un usuario de Windows con ñ o tildes.
+    #[test]
+    #[ignore = "necesita src-tauri/pgsql"]
+    fn the_database_is_created_from_a_folder_with_accents() {
+        let folder = std::env::temp_dir().join(format!("cf-Muñoz José-{}", std::process::id()));
+        copy_dir(
+            &Path::new(env!("CARGO_MANIFEST_DIR")).join("pgsql"),
+            &folder.join("pgsql"),
+        )
+        .unwrap();
+        let paths = Paths {
+            bin: folder.join("pgsql").join("bin"),
+            root: folder.join("base"),
+        };
+        create(&paths, &paths.root.join("pgdata"), &folder.join("conexion")).expect("se crea");
+        let _ = command(&paths.bin, "pg_ctl")
+            .args(["stop", "-m", "fast", "-D"])
+            .arg(paths.root.join("pgdata"))
+            .status();
         let _ = std::fs::remove_dir_all(folder);
     }
 }
