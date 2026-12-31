@@ -280,3 +280,14 @@ describe('tienda creada en el celular que vuelve del PC con su número', () => {
     expect((await db.listSalesForReturn('123')).length).toBe(1);
   });
 });
+
+describe('editar una venta fiada con abonos', () => {
+  it('no deja el fiado por debajo de lo ya abonado', async () => {
+    const { db, sellCredit } = await setup();
+    const sale = await sellCredit('k1');
+    await db.registerCreditPayment({ creditId: sale.credit!.id, amount: 5_000_000 }, worker.id);
+    const [product] = await db.listProducts();
+    await expect(db.editSale(sale.id, { items: [{ variant_id: product.id, quantity: 1 }], reason: 'error' }, worker.id))
+      .rejects.toThrow(/abonos/);
+  });
+});

@@ -15,7 +15,7 @@ import { isMobileApp } from '../../utils/mobileMode';
 import { useRouteScope } from '../../hooks/useRouteScope';
 import { RouteScopeToggle } from '../sales/RouteScopeToggle';
 import { orderByRoute } from '../../utils/routeOrder';
-import {
+import { storeKey,
   BUSINESS_TYPES,
   getAssignedStores,
   type RouteStore,
@@ -149,7 +149,9 @@ export default function WorkerMobilePortal() {
     });
   }, [scopedStores, municipalityFilter, storeQuery, routeIds]);
   const [selectedStoreId, setSelectedStoreId] = useState(assignedStores[0]?.id ?? '');
-  const [reportDate, setReportDate] = useState(todayInBogota);
+  // Vacía = hoy, calculado al guardar: la pantalla abierta de un día para otro no se queda en ayer.
+  const [pickedDate, setReportDate] = useState('');
+  const reportDate = pickedDate || todayInBogota();
   const [outcome, setOutcome] = useState<Exclude<VisitOutcome, 'invoiced'> | ''>('');
   const [noSaleReason, setNoSaleReason] = useState<NoSaleReason | ''>('');
   const [notes, setNotes] = useState('');
@@ -348,6 +350,11 @@ export default function WorkerMobilePortal() {
     const contactName = newStoreContact.trim();
     const neighborhood = newStoreNeighborhood.trim();
 
+    // Con el mismo nombre y municipio la app la toma por la misma tienda y la esconde.
+    const twin = storeKey({ name, municipality });
+    if (assignedStores.some(item => item.id !== newStoreIdRef.current && storeKey(item) === twin)) {
+      throw new Error('Ya tienes una tienda con ese nombre en ese municipio. Agrégale el barrio al nombre.');
+    }
     newStoreIdRef.current ??= `store-${newIdempotencyKey()}`;
     const store: RouteStore = {
       id: newStoreIdRef.current,
