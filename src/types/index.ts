@@ -486,6 +486,8 @@ export interface ImportRowResult {
   row_number: number;
   product_name: string;
   sku?: string;
+  price?: number | null;
+  stock_milli?: number | null;
   status: 'new_product' | 'existing_product' | 'skipped_duplicate_sku' | 'error';
   message?: string;
 }
