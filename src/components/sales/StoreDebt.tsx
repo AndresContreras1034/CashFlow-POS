@@ -60,7 +60,7 @@ export function StoreDebtPanel({ debt }: { debt: StoreDebt | undefined }) {
         // Idéntico a Fiados: cada parte pasa por `registerCreditPayment` (tope = saldo, fecha, capacidad).
         await payStoreDebt(
           { listCredits, registerPayment: registerCreditPayment },
-          { storeId: debt.storeId, amount: input.amount, date: input.date, note: input.note },
+          { storeId: debt.storeId, amount: input.amount, date: input.date, note: input.note, method: input.method },
         );
       }}
     />
