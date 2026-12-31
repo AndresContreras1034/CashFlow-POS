@@ -802,3 +802,7 @@ export function previewImport(
   });
   return { items, accepted, stockImpact: stockImpact(accepted, catalog) };
 }
+
+/** Abonos de fiado cobrados en efectivo: el vendedor los entrega junto con lo cobrado de las ventas. */
+export const cashAbonosOf = (workday: Pick<WorkdayExport, 'creditPayments'>): number =>
+  (workday.creditPayments ?? []).filter(payment => payment.method !== 'transfer').reduce((sum, payment) => sum + payment.amount, 0);

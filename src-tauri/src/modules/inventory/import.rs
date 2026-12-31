@@ -500,7 +500,8 @@ async fn load_existing_variants(
     }
     let id_to_key: HashMap<i32, &String> = products.iter().map(|(k, id)| (*id, k)).collect();
     let product_ids: Vec<i32> = id_to_key.keys().copied().collect();
-    let rows: Vec<(i32, i32, JsonValue, Option<String>, Option<String>, bool)> = sqlx::query_as(
+    type Stored = (i32, i32, JsonValue, Option<String>, Option<String>, bool);
+    let rows: Vec<Stored> = sqlx::query_as(
         "SELECT id, product_id, attributes, sku, barcode, is_active
          FROM product_variants WHERE product_id = ANY($1) ORDER BY id",
     )
@@ -1627,7 +1628,7 @@ mod supplier_column_tests {
                         .unwrap();
                 }
             }
-            if r > 0 && row[0].to_string() == "Gomitas" {
+            if r > 0 && row[0] == "Gomitas" {
                 sheet.write_string(r as u32, 13, " La 14 ; Mayorista").unwrap();
             }
         }

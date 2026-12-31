@@ -103,6 +103,7 @@ export async function loadWorkdayBoard(): Promise<SyncState> {
   return {
     today: board.today,
     imported: complete.map(item => item.payload),
+    partial: board.workdays.filter(item => !item.complete).map(item => item.payload),
     receipts: Object.fromEntries(complete.map(item => [
       item.payload.shift.id,
       { receivedOn: item.received_on, fileName: item.payload.export_id },
@@ -111,10 +112,10 @@ export async function loadWorkdayBoard(): Promise<SyncState> {
   };
 }
 
-/** Las jornadas completas de un día, para abrir su detalle. */
+/** Las jornadas de un día, para abrir su detalle (también las que tienen ventas por resolver). */
 export async function loadWorkdayDay(date: string): Promise<WorkdayExport[]> {
   const board = await invoke<WorkdayBoard>('get_workday_board', { from: date, to: date, summary: false });
-  return board.workdays.filter(item => item.complete).map(item => item.payload);
+  return board.workdays.map(item => item.payload);
 }
 
 export const getWorkerSales = (months: number): Promise<WorkerSalesRow[]> =>

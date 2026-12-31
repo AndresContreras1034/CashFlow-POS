@@ -242,7 +242,11 @@ async fn customer_for(
     let Some(id) = key.strip_prefix("TDA:").and_then(|id| id.parse::<i32>().ok()) else {
         return Ok(None);
     };
-    sqlx::query_scalar("SELECT id FROM customers WHERE id = $1")
+    // Si ese cliente se unió a otro, la deuda va al que quedó (como la venta).
+    sqlx::query_scalar(
+        "SELECT COALESCE((SELECT m.kept_id FROM customer_merges m WHERE m.dropped_id = c.id), c.id)
+           FROM customers c WHERE c.id = $1",
+    )
         .bind(id)
         .fetch_optional(&mut **sp)
         .await

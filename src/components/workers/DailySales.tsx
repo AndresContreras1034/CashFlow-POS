@@ -12,10 +12,11 @@ import { listRouteStores, loadWorkdayDay } from '../../services/fieldTeam.servic
 import { savePurchasePdf } from '../../services/purchases.service';
 import { errorMessage } from '../../utils/audit';
 import { dailyTotals } from '../../utils/dailySales';
+import { workdayDate } from '../../utils/workdaySync';
 import { withCustomerData } from '../../utils/invoiceCustomers';
 import { formatMoney } from '../../utils/format';
 import { getWorkerRouteColor } from '../../utils/routes';
-import { clockTime, mergeByWorker, consolidate, formatDuration, formatPercent } from '../../utils/workday';
+import { cashAbonosOf, clockTime, mergeByWorker, consolidate, formatDuration, formatPercent } from '../../utils/workday';
 import {
   collectWorkdayInvoices, type WorkdayInvoice,
 } from '../../utils/workdayInvoices';
@@ -69,10 +70,14 @@ export function DailySales({ workers, workdays, state, view, onViewChange, onGoT
 
   const worker = workers.find(item => item.id === view.workerId) ?? null;
   const scope = useMemo(() => worker ? [worker] : workers, [worker, workers]);
-  const days = useMemo(() => dailyTotals(scope, workdays, state), [scope, workdays, state]);
+  const received = useMemo(() => [...workdays, ...(state.partial ?? [])], [workdays, state.partial]);
+  const days = useMemo(() => dailyTotals(scope, received, state), [scope, received, state]);
   const latest = [...days].reverse().find(day => day.workdays > 0)?.date ?? days[days.length - 1].date;
   const date = days.some(day => day.date === view.date) ? view.date! : latest;
   const day = days.find(item => item.date === date)!;
+  const unresolved = (state.partial ?? [])
+    .filter(item => workdayDate(item) === date && scope.some(person => person.id === item.worker.id))
+    .map(item => item.worker.name);
   const peak = Math.max(...days.map(item => item.total), 1);
 
   // El panel trae las jornadas resumidas; el detalle se pide al abrir cada día.
@@ -108,8 +113,7 @@ export function DailySales({ workers, workdays, state, view, onViewChange, onGoT
   );
   const totals = useMemo(() => consolidate(dayWorkdays), [dayWorkdays]);
   // Los abonos en efectivo también los tiene que entregar el vendedor, aunque no sean ventas del día.
-  const cashAbonos = useMemo(() => dayWorkdays.flatMap(item => item.creditPayments ?? [])
-    .filter(payment => payment.method !== 'transfer').reduce((sum, payment) => sum + payment.amount, 0), [dayWorkdays]);
+  const cashAbonos = useMemo(() => dayWorkdays.reduce((sum, item) => sum + cashAbonosOf(item), 0), [dayWorkdays]);
   const cashRows = useMemo(
     () => cash?.date === date ? cash.rows.filter(row => scope.some(person => person.id === row.worker_id)) : [],
     [cash, date, scope],
@@ -205,6 +209,13 @@ export function DailySales({ workers, workdays, state, view, onViewChange, onGoT
           </p>
         )}
       </div>
+
+      {unresolved.length > 0 && (
+        <p className="sales-warning" role="status">
+          La jornada de {[...new Set(unresolved)].join(' y ')} tiene ventas por resolver: el total puede incluir ventas que todavía no entraron.
+          <button type="button" onClick={onGoToReception}>Revisar</button>
+        </p>
+      )}
 
       {isLoadingDay ? (
         <div className="sales-card sales-empty">
