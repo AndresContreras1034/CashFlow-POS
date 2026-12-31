@@ -4,6 +4,7 @@
  * se muestran siempre como texto plano (React los escapa; nunca se interpretan).
  * Contrato: `docs/AGENDA-TRABAJADORES.md`.
  */
+import { bogotaDate } from './mobileWorkday';
 import { addDays, weekStart } from './weekReport';
 import { parseReturnValidations, type ReturnValidation } from './returnValidations';
 import { parseSaleEditDecisions } from './saleEdit';
@@ -316,7 +317,10 @@ export interface AgendaProgress {
 }
 
 export function itemsOfDay(agenda: Agenda, day: string, today: string, progress: AgendaProgress): AgendaItem[] {
-  return entriesOfDay(agenda, day).map(entry => {
+  // El PC publica las entregas de hoy en adelante: en un día anterior a la publicación, ese día de la
+  // semana ya es el de la semana que viene y no se muestra (ni se deja marcar) como atrasado.
+  const nextWeek = day < bogotaDate(agenda.updatedAt);
+  return entriesOfDay(agenda, day).filter(entry => !(nextWeek && entry.kind === 'delivery')).map(entry => {
     let done = false;
     // Un día futuro no puede estar hecho todavía.
     if (day <= today) {
