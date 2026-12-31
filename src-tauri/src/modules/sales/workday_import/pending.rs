@@ -185,6 +185,14 @@ pub async fn retry_import_with(
     let signed = signature_status == "signed";
     check_origin(pool, device_id, signed, fingerprint.as_deref()).await?;
     let result = process_workday(pool, payload, signed, fingerprint, Some(sha256), fractional_enabled).await;
+    if let Ok(report) = result.as_ref() {
+        if !report.imported.is_empty() {
+            let ids: Vec<i32> = report.imported.iter().map(|sale| sale.sale_id).collect();
+            if let Err(error) = crate::modules::deliveries::service::schedule(pool, Some(&ids)).await {
+                tracing::warn!(%error, "entregas sin programar tras reintentar");
+            }
+        }
+    }
     if result.as_ref().is_ok_and(|report| !report.imported.is_empty()) {
         crate::modules::drive_sync::publish::stock_changed(pool, "ventas por resolver reintentadas");
     }

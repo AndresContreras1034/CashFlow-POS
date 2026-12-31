@@ -204,7 +204,7 @@ pub async fn publish_with_gap(
                 tracing::warn!("{warning}");
                 report.warnings.push(warning);
             }
-            let id = format!("{}{epoch_tag}", export_id(plan.tag, &output.hash, window_start(now_ts)));
+            let id = format!("{}{epoch_tag}", export_id(plan.tag, &output.hash, if min_gap == 0 { now_ts } else { window_start(now_ts) }));
             match body_for(device, plan.kind, &id, &text) {
                 Ok((encrypted, body)) => jobs.push(Job {
                     device: device.clone(),

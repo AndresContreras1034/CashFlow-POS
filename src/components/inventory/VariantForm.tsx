@@ -99,6 +99,8 @@ export const VariantForm: React.FC<VariantFormProps> = ({
     }
   }, [variant]);
 
+  const [advancedOpen, setAdvancedOpen] = useState(Boolean(variant?.fractional));
+
   const setMoney = (field: 'price' | 'cost', raw: string) => {
     setForm(prev => ({ ...prev, [field]: raw }));
     setErrors(prev => ({ ...prev, [field]: '' }));
@@ -349,7 +351,7 @@ export const VariantForm: React.FC<VariantFormProps> = ({
         </div>
       )}
 
-      <details className="form-advanced" open={Boolean(errors.fractional) || form.fractional || undefined}>
+      <details className="form-advanced" open={advancedOpen} onToggle={e => setAdvancedOpen(e.currentTarget.open)}>
         <summary>Opciones avanzadas (código SKU, fracciones, stock negativo)</summary>
         <div className="form-field">
           <label className="form-label" htmlFor="variant-sku">SKU</label>
@@ -386,7 +388,7 @@ export const VariantForm: React.FC<VariantFormProps> = ({
         </span>
         {form.fractional && form.pack_units.trim() && (
           <span className="form-hint">
-            Ojo: «Caja» y «Trae (unidades)» hacen casi lo mismo. Usa solo una para no duplicar la presentación.
+            Ojo: «Caja» y «¿Cuántas unidades trae?» hacen casi lo mismo. Usa solo una para no duplicar la presentación.
           </span>
         )}
         {errors.fractional && <span className="form-error" role="alert">{errors.fractional}</span>}

@@ -570,8 +570,14 @@ pub async fn evaluate(
             .fetch_optional(&mut **tx)
             .await?;
             if let Some(clash) = clash {
+                // Solo vuelve el fiado que quitó otra edición: el que anuló la oficina a mano se queda anulado.
+                let void_reason: Option<String> = sqlx::query_scalar("SELECT void_reason FROM fiados WHERE id = $1")
+                    .bind(clash.id)
+                    .fetch_one(&mut **tx)
+                    .await?;
                 if clash.source_sale_id.as_deref() == Some(row.source_sale_id.as_str())
                     && clash.status == "voided"
+                    && void_reason.as_deref() == Some("Edición de venta")
                 {
                     reactivate = Some(clash.id);
                 } else {

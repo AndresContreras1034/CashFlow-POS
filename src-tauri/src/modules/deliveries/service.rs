@@ -514,12 +514,17 @@ pub async fn schedule(pool: &PgPool, only: Option<&[i32]>) -> Result<u64, AppErr
              SELECT DISTINCT ON (s.id) s.id AS sale_id, r.id AS route_id,
                     d.day + ((r.weekday - EXTRACT(ISODOW FROM d.day)::INT + 6) % 7 + 1) AS date
              FROM sales s
-             CROSS JOIN LATERAL (SELECT (s.created_at AT TIME ZONE 'America/Bogota')::DATE AS day) d
-             LEFT JOIN delivery_day_rules dr ON dr.sale_weekday = EXTRACT(ISODOW FROM d.day)::INT
+             CROSS JOIN LATERAL (SELECT (s.created_at AT TIME ZONE 'America/Bogota')::DATE AS day) sold
+             -- Importada tarde: se entrega en el próximo día de ruta que aún no pasó, no en uno ya vencido.
+             CROSS JOIN LATERAL (SELECT GREATEST(sold.day, (NOW() AT TIME ZONE 'America/Bogota')::DATE - 1) AS day) d
+             LEFT JOIN delivery_day_rules dr ON dr.sale_weekday = EXTRACT(ISODOW FROM sold.day)::INT
              JOIN delivery_route_stops st ON st.customer_id = s.customer_id
              JOIN delivery_routes r ON r.id = st.route_id AND r.is_active
                   AND (dr.delivery_weekday IS NULL OR r.weekday = dr.delivery_weekday)
              WHERE s.status = 'completed' AND s.delivery_date IS NULL
+               -- La venta adicional hecha al entregar ya se dio en la mano: no se vuelve a programar.
+               AND NOT EXISTS (SELECT 1 FROM sales o WHERE o.customer_id = s.customer_id AND o.id <> s.id
+                               AND o.status = 'completed' AND o.delivery_date = sold.day)
                AND s.created_at >= NOW() - INTERVAL '7 days'
                AND ($1::INT[] IS NULL OR s.id = ANY($1))
              ORDER BY s.id, date, r.id
@@ -638,7 +643,16 @@ pub async fn set_route_worker(pool: &PgPool, route_id: i32, worker_id: &str) -> 
             id
         }
     };
-    set_route_driver(pool, route_id, Some(driver_id)).await
+    set_route_driver(pool, route_id, Some(driver_id)).await?;
+    // Quien además vende no puede quedar como «solo entregas»: sin esto su celular perdía «Nueva venta».
+    sqlx::query(
+        "INSERT INTO worker_day_roles (worker_id, weekday, role)
+         SELECT $1, d, 'both' FROM generate_series(1, 7) d ON CONFLICT DO NOTHING",
+    )
+    .bind(worker_id)
+    .execute(pool)
+    .await?;
+    Ok(())
 }
 
 /// Ventas completadas recientes para programarles entrega.

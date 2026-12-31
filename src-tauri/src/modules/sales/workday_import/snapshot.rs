@@ -5,7 +5,7 @@ use sha2::{Digest, Sha256};
 use sqlx::{PgPool, Postgres, Transaction};
 
 /// Ventana de `applied_shift_ids` (días). El resto de jornadas se resume en `applied_before`.
-pub const APPLIED_WINDOW_DAYS: i32 = 45;
+pub const APPLIED_WINDOW_DAYS: i32 = 120;
 
 #[derive(Debug, Serialize)]
 pub struct InventorySnapshot {
@@ -131,7 +131,8 @@ pub async fn inventory_snapshot(pool: &PgPool) -> Result<InventorySnapshot, sqlx
     let applied_shift_ids: Vec<String> = sqlx::query_scalar(
         "SELECT shift_id FROM workday_sales_imports
          WHERE jsonb_array_length(COALESCE(result->'rejected', '[]'::JSONB)) = 0
-           AND created_at >= NOW() - make_interval(days => $1)
+           -- Por día de Colombia, igual que la marca `applied_before`: sin hueco en el día del corte.
+           AND (created_at AT TIME ZONE 'America/Bogota')::DATE >= ((NOW() - make_interval(days => $1)) AT TIME ZONE 'America/Bogota')::DATE
          ORDER BY id",
     )
     .bind(APPLIED_WINDOW_DAYS)

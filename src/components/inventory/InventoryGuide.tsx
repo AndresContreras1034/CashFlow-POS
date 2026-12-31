@@ -11,7 +11,7 @@ export const InventoryGuide: React.FC = () => (
   <details className="inv-guide">
     <summary>¿Cómo agregar inventario?</summary>
     <ol>
-      <li><strong>Categoría:</strong> el estante grande (Dulces, Medicamentos, Aseo).</li>
+      <li><strong>Categoría:</strong> el estante grande (Dulces, Medicamentos, Aseo). Créala primero con el botón «Categorías».</li>
       <li><strong>Producto:</strong> el nombre con el que lo pide el cliente. Botón «+ Nuevo producto».</li>
       <li>
         <strong>Variedad:</strong> entra al producto y pulsa «+ Nueva variante»: sabor, tamaño o presentación, cada una
@@ -29,7 +29,7 @@ export const InventoryGuide: React.FC = () => (
     </table>
     <p>
       Ordénalo como lo pide tu cliente: si pide «M&M de maní», el producto es M&M y la variedad es maní. Si tienes muchos
-      productos, es más rápido «Importar» desde Excel.
+      productos, es más rápido «Importar desde Excel».
     </p>
   </details>
 );
