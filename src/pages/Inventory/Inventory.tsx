@@ -12,6 +12,7 @@ import { todayInTimeZone } from '../../utils/debts';
 import { formatMoney } from '../../utils/format';
 import { ImportInventoryModal } from '../../components/inventory/ImportInventoryModal';
 import { CategoryManager } from '../../components/inventory/CategoryManager';
+import { AssignSupplierDialog } from '../../components/inventory/AssignSupplierDialog';
 import {
   Category,
   ProductWithCategory,
@@ -46,6 +47,7 @@ type VariantStats = {
   maxPrice: number;
   low: number;
   out: number;
+  noSupplier: number;
 };
 
 const DEFAULT_PAGE_SIZE = 20;
@@ -82,6 +84,8 @@ export const Inventory: React.FC = () => {
   const [filterCat, setFilterCat] = useState<number | ''>('');
   const [filterActive, setFilterActive] = useState<'all' | 'active' | 'inactive'>('active');
   const [filterStock, setFilterStock] = useState<StockFilter>('');
+  const [onlyNoSupplier, setOnlyNoSupplier] = useState(false);
+  const [assignFor, setAssignFor] = useState<ProductWithCategory | null>(null);
   const [sort, setSort] = useState<SortOption>('name:asc');
 
   // Antes esto se filtraba en React sobre solo los primeros 20 productos.
@@ -117,7 +121,7 @@ export const Inventory: React.FC = () => {
   // Si cambia cualquier filtro, volvemos a página 1.
   useEffect(() => {
     setPage(1);
-  }, [debouncedSearch, filterCat, filterActive, filterStock, sort, pageSize]);
+  }, [debouncedSearch, filterCat, filterActive, filterStock, onlyNoSupplier, sort, pageSize]);
 
   const refreshVariantStats = useCallback(async (productList: ProductWithCategory[]) => {
     if (productList.length === 0) {
@@ -135,10 +139,11 @@ export const Inventory: React.FC = () => {
           maxPrice: stat.max_price,
           low: stat.low_variants,
           out: stat.out_variants,
+          noSupplier: stat.without_supplier,
         };
       }
       for (const product of productList) {
-        byProduct[product.id] ??= { count: 0, total: 0, minPrice: 0, maxPrice: 0, low: 0, out: 0 };
+        byProduct[product.id] ??= { count: 0, total: 0, minPrice: 0, maxPrice: 0, low: 0, out: 0, noSupplier: 0 };
       }
       setVariantStats(byProduct);
     } catch (error) {
@@ -158,6 +163,7 @@ export const Inventory: React.FC = () => {
         category_id: filterCat === '' ? undefined : filterCat,
         is_active: filterActive === 'all' ? undefined : filterActive === 'active',
         stock_status: filterStock || undefined,
+        without_supplier: onlyNoSupplier || undefined,
         sort_by: sortBy,
         sort_dir: sortDir,
         page,
@@ -172,7 +178,7 @@ export const Inventory: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  }, [debouncedSearch, filterCat, filterActive, filterStock, sort, page, pageSize, refreshVariantStats, addToast]);
+  }, [debouncedSearch, filterCat, filterActive, filterStock, onlyNoSupplier, sort, page, pageSize, refreshVariantStats, addToast]);
 
   const loadCategories = useCallback(async () => {
     try {
@@ -272,12 +278,13 @@ export const Inventory: React.FC = () => {
     setFilterCat('');
     setFilterActive('active');
     setFilterStock('');
+    setOnlyNoSupplier(false);
     setSort('name:asc');
   };
 
   const outCount = lowStock.filter(item => item.stock_status === 'out_of_stock').length;
   const lowCount = lowStock.length - outCount;
-  const hasFilters = Boolean(search) || filterCat !== '' || filterActive !== 'active' || filterStock !== '';
+  const hasFilters = Boolean(search) || filterCat !== '' || filterActive !== 'active' || filterStock !== '' || onlyNoSupplier;
   const firstItem = total === 0 ? 0 : (page - 1) * pageSize + 1;
   const lastItem = Math.min(page * pageSize, total);
 
@@ -419,6 +426,15 @@ export const Inventory: React.FC = () => {
           ))}
         </div>
 
+        <button
+          type="button"
+          className={`filter-tab ${onlyNoSupplier ? 'filter-tab--active' : ''}`}
+          aria-pressed={onlyNoSupplier}
+          onClick={() => setOnlyNoSupplier(value => !value)}
+        >
+          Sin proveedor
+        </button>
+
         {hasFilters && <button className="inv-clear" onClick={clearFilters}>Limpiar filtros</button>}
       </div>
 
@@ -490,6 +506,18 @@ export const Inventory: React.FC = () => {
                               {!product.is_active && <em className="inv-tag">Inactivo</em>}
                             </span>
                             {detail && <span className="product-brand">{detail}</span>}
+                            {product.is_active && stats && stats.noSupplier > 0 && (
+                              <button
+                                type="button"
+                                className="inv-no-supplier"
+                                onClick={event => {
+                                  event.stopPropagation();
+                                  setAssignFor(product);
+                                }}
+                              >
+                                Producto sin proveedor (asignar proveedor)
+                              </button>
+                            )}
                           </div>
                         </div>
                       </td>
@@ -606,6 +634,15 @@ export const Inventory: React.FC = () => {
             setFilterCat(categoryId);
             setShowCategories(false);
           }}
+        />
+      )}
+
+      {assignFor && (
+        <AssignSupplierDialog
+          product={assignFor}
+          addToast={addToast}
+          onClose={() => setAssignFor(null)}
+          onAssigned={() => void loadProducts()}
         />
       )}
 

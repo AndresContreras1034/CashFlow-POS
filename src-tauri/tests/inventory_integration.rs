@@ -815,6 +815,7 @@ async fn f4_el_filtro_de_estado_de_stock_de_productos_usa_las_milesimas(pool: Pg
         is_active: None,
         variant_is_active: None,
         stock_status: Some(status),
+        without_supplier: None,
         sort_by: None,
         sort_dir: None,
         page: None,

@@ -391,6 +391,7 @@
 .inv-tag { padding: 2px 8px; border-radius: 999px; background: var(--bg-elevated); color: var(--text-muted); font-size: 0.6875rem; font-style: normal; font-weight: 700; white-space: nowrap; }
 .inv-tag--low { background: var(--stock-low-dim); color: var(--stock-low); }
 .inv-tag--out { background: var(--stock-out-dim); color: var(--stock-out); }
+.inv-no-supplier { align-self: flex-start; padding: 0; border: 0; background: none; color: var(--stock-low); font-size: 0.6875rem; font-weight: 700; text-align: left; text-decoration: underline; cursor: pointer; }
 .cell-actions { width: 5rem; }
 .action-btn { border-color: var(--border); font-size: 0.75rem; font-weight: 600; }
 

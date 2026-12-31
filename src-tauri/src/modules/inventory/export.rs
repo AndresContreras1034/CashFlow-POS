@@ -29,17 +29,24 @@ pub const IMPORT_HEADERS: [&str; 12] = [
 /// columna 13 es exactamente este; un archivo viejo (sin ella) se importa igual.
 pub const CAJA_HEADER: &str = "Caja";
 
+/// Columna N (opcional al importar): proveedor del producto; varios se separan con «;». Igual que
+/// «Caja», solo se lee si el encabezado de la columna 14 es exactamente este.
+pub const PROVEEDOR_HEADER: &str = "Proveedor";
+
+/// Identifica la variante exportada para que, al volver a importar, se reconozca la misma.
+pub const VARIANT_ID_HEADER: &str = "ID variante";
+
 const INFO_HEADERS: [&str; 5] = [
     "Estado del stock",
     "Margen",
     "Valor a costo",
     "Valor potencial de venta",
-    "ID variante",
+    VARIANT_ID_HEADER,
 ];
 
-const VARIANT_WIDTHS: [f64; 18] = [
-    30.0, 16.0, 18.0, 30.0, 16.0, 20.0, 12.0, 12.0, 10.0, 14.0, 34.0, 22.0, 8.0, 16.0, 12.0, 16.0,
-    22.0, 12.0,
+const VARIANT_WIDTHS: [f64; 19] = [
+    30.0, 16.0, 18.0, 30.0, 16.0, 20.0, 12.0, 12.0, 10.0, 14.0, 34.0, 22.0, 8.0, 28.0, 16.0, 12.0,
+    16.0, 22.0, 12.0,
 ];
 
 fn xl(error: XlsxError) -> AppError {
@@ -131,7 +138,7 @@ fn variants_sheet(
 
     let headers: Vec<&str> = IMPORT_HEADERS
         .iter()
-        .chain(std::iter::once(&CAJA_HEADER))
+        .chain([CAJA_HEADER, PROVEEDOR_HEADER].iter())
         .chain(INFO_HEADERS.iter())
         .copied()
         .collect();
@@ -159,37 +166,39 @@ fn variants_sheet(
 
         worksheet.write_string(row, 12, if variant.fractional { "Sí" } else { "No" })?;
 
+        write_optional(&mut worksheet, row, 13, &variant.suppliers)?;
+
         worksheet.write_string(
             row,
-            13,
+            14,
             stock_label(variant.stock_milli, variant.stock_min),
         )?;
         if variant.price <= 0 {
-            worksheet.write_string(row, 14, "Sin precio")?;
+            worksheet.write_string(row, 15, "Sin precio")?;
         } else if variant.cost <= 0 {
-            worksheet.write_string(row, 14, "Sin costo")?;
+            worksheet.write_string(row, 15, "Sin costo")?;
         } else {
             let margin = (variant.price - variant.cost) as f64 / variant.price as f64;
-            worksheet.write_number_with_format(row, 14, margin, &formats.percent)?;
+            worksheet.write_number_with_format(row, 15, margin, &formats.percent)?;
         }
 
         if variant.cost > 0 {
             let stock = units(variant.stock_milli.max(0));
             worksheet.write_number_with_format(
                 row,
-                15,
+                16,
                 stock * pesos(variant.cost),
                 &formats.money,
             )?;
             worksheet.write_number_with_format(
                 row,
-                16,
+                17,
                 stock * pesos(variant.price),
                 &formats.money,
             )?;
         }
 
-        worksheet.write_number(row, 17, variant.variant_id as f64)?;
+        worksheet.write_number(row, 18, variant.variant_id as f64)?;
     }
 
     worksheet.set_freeze_panes(1, 0)?;
@@ -457,7 +466,7 @@ const CAJA_INSTRUCTION: (&str, &str, &str) = (
 const TEMPLATE_NOTES: [&str; 4] = [
     "No agregues filas encima del encabezado de PRODUCTOS ni cambies el orden de las columnas.",
     "Si alguna fila tiene errores, no se importa nada hasta corregirlos.",
-    "Los productos existentes no se actualizan: solo se agregan variantes nuevas.",
+    "De un producto que ya existe solo se toma el proveedor: precios y existencias no cambian.",
     "Puedes borrar esta hoja; el importador solo lee PRODUCTOS.",
 ];
 
@@ -472,10 +481,18 @@ fn build_template(path: &str) -> Result<(), AppError> {
     products
         .write_string_with_format(0, IMPORT_HEADERS.len() as u16, CAJA_HEADER, &formats.header)
         .map_err(xl)?;
+    products
+        .write_string_with_format(
+            0,
+            (IMPORT_HEADERS.len() + 1) as u16,
+            PROVEEDOR_HEADER,
+            &formats.header,
+        )
+        .map_err(xl)?;
     products.set_column_format(4, &text).map_err(xl)?;
     products.set_column_format(5, &text).map_err(xl)?;
     products.set_freeze_panes(1, 0).map_err(xl)?;
-    for (column, width) in VARIANT_WIDTHS.iter().take(IMPORT_HEADERS.len() + 1).enumerate() {
+    for (column, width) in VARIANT_WIDTHS.iter().take(IMPORT_HEADERS.len() + 2).enumerate() {
         products
             .set_column_width(column as u16, *width)
             .map_err(xl)?;
@@ -520,7 +537,21 @@ fn build_template(path: &str) -> Result<(), AppError> {
         .write_string(caja_row, 3, CAJA_INSTRUCTION.2)
         .map_err(xl)?;
 
-    let notes_start = (IMPORT_HEADERS.len() + 4) as u32;
+    for (column, value) in [
+        PROVEEDOR_HEADER,
+        "No",
+        "Nombre del proveedor; varios separados por «;». Si no existe, se crea. En un producto que ya existe, se le asigna.",
+        "Distribuidora La 14",
+    ]
+    .iter()
+    .enumerate()
+    {
+        instructions
+            .write_string(caja_row + 1, column as u16, *value)
+            .map_err(xl)?;
+    }
+
+    let notes_start = (IMPORT_HEADERS.len() + 5) as u32;
     instructions
         .write_string_with_format(notes_start - 1, 0, "Notas", &formats.header)
         .map_err(xl)?;

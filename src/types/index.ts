@@ -212,6 +212,7 @@ export interface StockAdjustmentDto {
 
 export interface ProductFilterDto {
   category_id?: number;
+  without_supplier?: boolean;
   search?: string;
   is_active?: boolean;
   variant_is_active?: boolean;
@@ -272,6 +273,7 @@ export interface ProductStockStatsDto {
   max_price: number;
   low_variants: number;
   out_variants: number;
+  without_supplier: number;
 }
 
 export interface ExportSummaryDto {
@@ -498,6 +500,8 @@ export interface ImportSummaryDto {
   new_variants: number;
   skipped: number;
   errors: number;
+  supplier_links: number;
+  new_suppliers: string[];
   rows: ImportRowResult[];
   total_rows: number;
   rows_truncated: boolean;
