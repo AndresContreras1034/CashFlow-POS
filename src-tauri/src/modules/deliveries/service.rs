@@ -512,26 +512,26 @@ pub async fn schedule(pool: &PgPool, only: Option<&[i32]>) -> Result<u64, AppErr
     let done = sqlx::query(
         "WITH pick AS (
              SELECT DISTINCT ON (s.id) s.id AS sale_id, r.id AS route_id,
-                    d.day + ((r.weekday - EXTRACT(ISODOW FROM d.day)::INT + 6) % 7 + 1) AS date
+                    d.day + ((r.weekday - EXTRACT(ISODOW FROM d.day)::INT + 6) % 7 + 1) AS date,
+                    sold.day + ((r.weekday - EXTRACT(ISODOW FROM sold.day)::INT + 6) % 7 + 1) AS original
              FROM sales s
              CROSS JOIN LATERAL (SELECT (s.created_at AT TIME ZONE 'America/Bogota')::DATE AS day) sold
-             -- Importada tarde: se entrega en el próximo día de ruta que aún no pasó, no en uno ya vencido.
-             CROSS JOIN LATERAL (SELECT GREATEST(sold.day, (NOW() AT TIME ZONE 'America/Bogota')::DATE - 1) AS day) d
+             -- Importada tarde: se entrega en el próximo día de ruta que aún no llega, no en uno ya vencido.
+             CROSS JOIN LATERAL (SELECT GREATEST(sold.day, (NOW() AT TIME ZONE 'America/Bogota')::DATE) AS day) d
              LEFT JOIN delivery_day_rules dr ON dr.sale_weekday = EXTRACT(ISODOW FROM sold.day)::INT
              JOIN delivery_route_stops st ON st.customer_id = s.customer_id
              JOIN delivery_routes r ON r.id = st.route_id AND r.is_active
                   AND (dr.delivery_weekday IS NULL OR r.weekday = dr.delivery_weekday)
              WHERE s.status = 'completed' AND s.delivery_date IS NULL
-               -- La venta adicional hecha al entregar ya se dio en la mano: no se vuelve a programar.
-               AND NOT EXISTS (SELECT 1 FROM sales o WHERE o.customer_id = s.customer_id AND o.id <> s.id
-                               AND o.status = 'completed' AND o.delivery_date = sold.day)
                AND s.created_at >= NOW() - INTERVAL '7 days'
                AND ($1::INT[] IS NULL OR s.id = ANY($1))
              ORDER BY s.id, date, r.id
          )
          UPDATE sales s SET delivery_date = pick.date, delivery_route_id = pick.route_id
          FROM pick
-         WHERE s.id = pick.sale_id AND pick.date >= (NOW() AT TIME ZONE 'America/Bogota')::DATE",
+         WHERE s.id = pick.sale_id AND pick.date >= (NOW() AT TIME ZONE 'America/Bogota')::DATE
+           -- «Programar todas» no resucita ventas viejas (ya entregadas en mano o quitadas a propósito).
+           AND ($1::INT[] IS NOT NULL OR pick.original >= (NOW() AT TIME ZONE 'America/Bogota')::DATE)",
     )
     .bind(only)
     .execute(&mut *tx)
@@ -647,7 +647,10 @@ pub async fn set_route_worker(pool: &PgPool, route_id: i32, worker_id: &str) -> 
     // Quien además vende no puede quedar como «solo entregas»: sin esto su celular perdía «Nueva venta».
     sqlx::query(
         "INSERT INTO worker_day_roles (worker_id, weekday, role)
-         SELECT $1, d, 'both' FROM generate_series(1, 7) d ON CONFLICT DO NOTHING",
+         SELECT w.id, d, 'both' FROM field_workers w, generate_series(1, 7) d
+          -- Un repartidor de oficio sigue siendo solo repartidor.
+          WHERE w.id = $1 AND w.role !~* 'entreg|repart'
+         ON CONFLICT DO NOTHING",
     )
     .bind(worker_id)
     .execute(pool)
@@ -684,11 +687,16 @@ pub async fn weekly_deliveries(pool: &PgPool, date: NaiveDate) -> Result<WeekPla
     .fetch_all(pool)
     .await?;
     let rows: Vec<DeliveryRow> = sqlx::query_as(
-        "SELECT s.id AS sale_id, s.delivery_date, s.delivery_route_id AS route_id,
+        "SELECT s.id AS sale_id, COALESCE(f.day, s.delivery_date) AS delivery_date, s.delivery_route_id AS route_id,
                 c.name AS customer_name, s.total
          FROM sales s LEFT JOIN customers c ON c.id = s.customer_id
-         WHERE s.status = 'completed' AND s.delivery_date BETWEEN $1 AND $2
-         ORDER BY s.delivery_date, s.id",
+         -- Lo no entregado ya pasó a la semana siguiente, pero debe seguir viéndose el día en que falló.
+         LEFT JOIN LATERAL (SELECT MAX((r.at AT TIME ZONE 'America/Bogota')::DATE) AS day FROM delivery_results r
+                             WHERE r.sale_id = s.id AND r.status = 'not_delivered'
+                               AND (r.at AT TIME ZONE 'America/Bogota')::DATE BETWEEN $1 AND $2) f
+                ON s.delivery_date > $2
+         WHERE s.status = 'completed' AND (s.delivery_date BETWEEN $1 AND $2 OR f.day IS NOT NULL)
+         ORDER BY 2, s.id",
     )
     .bind(monday)
     .bind(sunday)

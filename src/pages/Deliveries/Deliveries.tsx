@@ -35,6 +35,12 @@ const todayLocal = (): string => {
   return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
 };
 
+const daySummary = (statuses: (DeliveryResult['status'] | undefined)[]): string => {
+  const done = statuses.filter(status => status === 'delivered').length;
+  const failed = statuses.filter(status => status === 'not_delivered').length;
+  return `✓ ${done} entregada(s) · ✕ ${failed} no entregada(s) · ${statuses.length - done - failed} pendiente(s)`;
+};
+
 const dayLabel = (date: string): string =>
   new Date(`${date}T12:00:00`).toLocaleDateString('es-CO', { day: 'numeric', month: 'short' });
 
@@ -350,6 +356,9 @@ function RoutesTab() {
                     }, `Ruta «${route.name}» borrada`)} disabled={act.pending}>Borrar</button>
                   </span>
                 </div>
+                {route.is_active && !route.driver_id && !route.driver_worker_id && (
+                  <p className="form-error">Sin «Quién entrega»: estas entregas no le llegan a ningún celular.</p>
+                )}
                 {editing?.id === route.id ? (
                   <StopsEditor
                     ids={editing.ids}
@@ -492,6 +501,7 @@ function WeekTab() {
             <div key={day.date} className="deliveries-daycard">
               <h3>{weekdayLabel(day.weekday)} <small>{dayLabel(day.date)}</small></h3>
               <p className="deliveries-hint">{day.sales_count} entrega(s) · {formatMoney(day.total)}</p>
+              {day.sales_count > 0 && <p className="deliveries-hint">{daySummary(day.routes.flatMap(route => route.sales).map(sale => results.get(sale.sale_id)?.status))}</p>}
               {day.routes.length === 0 && <p className="deliveries-hint">Sin rutas ni entregas.</p>}
               {day.routes.map(route => (
                 <div key={route.route_id ?? 'loose'} className="deliveries-routecard">
@@ -503,7 +513,9 @@ function WeekTab() {
                       <li key={sale.sale_id}>
                         #{sale.sale_id} {sale.customer_name ?? 'Sin cliente'} · {formatMoney(sale.total)}
                         <ResultBadge result={results.get(sale.sale_id)} />
-                        <button type="button" className="btn" disabled={act.pending} onClick={() => void save(sale.sale_id, null, null)}>Quitar entrega</button>
+                        {results.get(sale.sale_id)?.status === 'not_delivered'
+                          ? <small className="deliveries-note">Se vuelve a intentar la semana siguiente</small>
+                          : <button type="button" className="btn" disabled={act.pending} onClick={() => void save(sale.sale_id, null, null)}>Quitar entrega</button>}
                       </li>
                     ))}
                   </ul>
@@ -547,9 +559,10 @@ function WeekTab() {
                         ))}
                       </select>
                       <button type="button" className="btn" disabled={act.pending} onClick={() => {
-                          const chosen = dateInWeek(monday, assign.weekday);
+                          let chosen = dateInWeek(monday, assign.weekday);
                           // Nunca una fecha ya pasada: desaparecería sin llegar al celular.
-                          void save(sale.sale_id, chosen < todayLocal() ? addDays(chosen, 7) : chosen, assign.routeId ? Number(assign.routeId) : null);
+                          while (chosen < todayLocal()) chosen = addDays(chosen, 7);
+                          void save(sale.sale_id, chosen, assign.routeId ? Number(assign.routeId) : null);
                         }}>Guardar</button>
                       <button type="button" className="btn" onClick={() => setAssign(null)}>Cancelar</button>
                     </span>

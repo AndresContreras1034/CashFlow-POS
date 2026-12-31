@@ -336,7 +336,7 @@ pub async fn publishable_template(pool: &PgPool) -> Result<Vec<(String, Template
                     weekday: u8::try_from(r.weekday).unwrap_or(0),
                     kind: r.kind,
                     store_id: r.store_id,
-                    store_name: r.store_name,
+                    store_name: r.store_name.map(|n| n.chars().take(120).collect()),
                     text: r.text,
                     position: r.position,
                 },
@@ -420,8 +420,9 @@ pub fn to_delivery_entry(delivery: &AgendaDelivery) -> DeliveryEntry {
         sale_id: delivery.sale_id,
         weekday: u8::try_from(delivery.date.weekday().number_from_monday()).unwrap_or(0),
         store_id: delivery.store_id,
-        store_name: delivery.store_name.clone(),
-        sale_ref: delivery.sale_ref.clone(),
+        // Los topes del celular: un nombre más largo hacía que la entrega no llegara.
+        store_name: delivery.store_name.as_ref().map(|n| n.chars().take(120).collect()),
+        sale_ref: delivery.sale_ref.chars().take(60).collect(),
         amount_due: delivery.amount_due,
         detail: None,
     }
@@ -433,7 +434,8 @@ pub async fn week_results(pool: &PgPool, monday: NaiveDate) -> Result<Vec<Delive
         "SELECT DISTINCT ON (r.sale_id) r.sale_id, r.status, r.reason, r.note, r.at, r.collected, r.worker_name,
                 r.partial, r.partial_items
          FROM delivery_results r JOIN sales s ON s.id = r.sale_id
-         WHERE s.delivery_date BETWEEN $1 AND $2
+         WHERE (r.status = 'delivered' AND s.delivery_date BETWEEN $1 AND $2)
+            OR (r.status = 'not_delivered' AND (r.at AT TIME ZONE 'America/Bogota')::DATE BETWEEN $1 AND $2)
          ORDER BY r.sale_id, r.at DESC, r.received_at DESC",
     )
     .bind(monday)

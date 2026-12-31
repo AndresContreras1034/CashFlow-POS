@@ -184,6 +184,22 @@ async fn import_inner(
     if let Err(error) = moved {
         tracing::warn!(%error, "entrega no hecha sin reprogramar");
     }
+    // Si el repartidor corrigió a «entregada» en otra jornada, la venta vuelve al día en que se entregó.
+    let back = sqlx::query(
+        "UPDATE sales s SET delivery_date = d.day
+           FROM (SELECT sale_id, (MAX(at) AT TIME ZONE 'America/Bogota')::DATE AS day FROM delivery_results
+                  WHERE device_id = $1 AND export_id = $2 AND status = 'delivered' GROUP BY sale_id) d
+          WHERE s.id = d.sale_id AND s.delivery_date > d.day
+            AND EXISTS (SELECT 1 FROM delivery_results n WHERE n.sale_id = s.id AND n.status = 'not_delivered'
+                          AND (n.at AT TIME ZONE 'America/Bogota')::DATE = d.day)",
+    )
+    .bind(device_id)
+    .bind(export_id)
+    .execute(&mut *sp)
+    .await;
+    if let Err(error) = back {
+        tracing::warn!(%error, "entrega corregida sin mover");
+    }
     if sp.commit().await.is_err() {
         outcome.stored = 0;
         outcome.rejected.push(("#campo".into(), "No se pudo guardar los resultados de entrega".into()));
