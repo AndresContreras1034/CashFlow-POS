@@ -516,8 +516,8 @@ pub async fn schedule(pool: &PgPool, only: Option<&[i32]>) -> Result<u64, AppErr
                     sold.day + ((r.weekday - EXTRACT(ISODOW FROM sold.day)::INT + 6) % 7 + 1) AS original
              FROM sales s
              CROSS JOIN LATERAL (SELECT (s.created_at AT TIME ZONE 'America/Bogota')::DATE AS day) sold
-             -- Importada tarde: se entrega en el próximo día de ruta que aún no llega, no en uno ya vencido.
-             CROSS JOIN LATERAL (SELECT GREATEST(sold.day, (NOW() AT TIME ZONE 'America/Bogota')::DATE) AS day) d
+             -- Importada tarde: no se entrega en un día ya vencido. Antes de las 6 p. m. el de hoy todavía alcanza.
+             CROSS JOIN LATERAL (SELECT GREATEST(sold.day, ((NOW() AT TIME ZONE 'America/Bogota') - INTERVAL '18 hours')::DATE) AS day) d
              LEFT JOIN delivery_day_rules dr ON dr.sale_weekday = EXTRACT(ISODOW FROM sold.day)::INT
              JOIN delivery_route_stops st ON st.customer_id = s.customer_id
              JOIN delivery_routes r ON r.id = st.route_id AND r.is_active
@@ -649,7 +649,7 @@ pub async fn set_route_worker(pool: &PgPool, route_id: i32, worker_id: &str) -> 
         "INSERT INTO worker_day_roles (worker_id, weekday, role)
          SELECT w.id, d, 'both' FROM field_workers w, generate_series(1, 7) d
           -- Un repartidor de oficio sigue siendo solo repartidor.
-          WHERE w.id = $1 AND w.role !~* 'entreg|repart'
+          WHERE w.id = $1 AND (w.role ~* 'vend' OR w.role !~* 'entreg|repart')
          ON CONFLICT DO NOTHING",
     )
     .bind(worker_id)

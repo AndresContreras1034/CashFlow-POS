@@ -434,7 +434,9 @@ pub async fn week_results(pool: &PgPool, monday: NaiveDate) -> Result<Vec<Delive
         "SELECT DISTINCT ON (r.sale_id) r.sale_id, r.status, r.reason, r.note, r.at, r.collected, r.worker_name,
                 r.partial, r.partial_items
          FROM delivery_results r JOIN sales s ON s.id = r.sale_id
-         WHERE (r.status = 'delivered' AND s.delivery_date BETWEEN $1 AND $2)
+         WHERE (r.status = 'delivered' AND s.delivery_date BETWEEN $1 AND $2
+                AND NOT EXISTS (SELECT 1 FROM delivery_results l WHERE l.sale_id = r.sale_id
+                                  AND l.status = 'not_delivered' AND l.at > r.at))
             OR (r.status = 'not_delivered' AND (r.at AT TIME ZONE 'America/Bogota')::DATE BETWEEN $1 AND $2)
          ORDER BY r.sale_id, r.at DESC, r.received_at DESC",
     )
