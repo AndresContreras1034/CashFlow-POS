@@ -53,7 +53,7 @@ const ORACLE_SQL = `
     SELECT e.sale_id AS sale_id, MAX(e.revision) AS revision
     FROM sale_edits e
     WHERE e.sent_export_id IS NOT NULL AND e.sent_export_id <> 'inline'
-      AND substr(e.sent_export_id, 5) IN (SELECT shift_id FROM applied)
+      AND substr(e.sent_export_id, 5) IN (SELECT shift_id FROM applied UNION ALL SELECT shift_id FROM partial)
       -- Sin respuesta del PC (decision NULL) NO es «aplicada»: un PC que no entiende saleEdits confirma la
       -- jornada y descarta la edición; solo una decisión explícita 'applied' deja de restar el Δ (H-02).
       AND e.decision = 'applied'

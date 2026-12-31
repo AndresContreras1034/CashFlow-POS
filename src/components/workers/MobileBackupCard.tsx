@@ -2,6 +2,7 @@ import { askConfirm } from '../../utils/askConfirm';
 import React, { useEffect, useRef, useState } from 'react';
 import { ActionButton } from '../ui/ActionButton';
 import { useAction } from '../../hooks/useAction';
+import { patchSyncState } from '../../utils/driveSync';
 import {
   exportMobileBackup,
   isMobileRestoreIncomplete,
@@ -50,6 +51,8 @@ export const MobileBackupCard: React.FC<{ pendingSales: number }> = ({ pendingSa
     if (!file) return null;
     if (!(await askConfirm('¿Restaurar este respaldo? Solo funciona en un celular nuevo o reinstalado.', 'Restaurar'))) return 'Restauración cancelada. No se cambió nada.';
     const result = await restoreMobileBackup(file);
+    // El inventario vigente del PC debe volver a aplicarse encima del respaldo, aunque ya se hubiera recibido.
+    patchSyncState({ lastInventoryKey: null, lastInventoryName: null, lastSnapshotSeq: null, lastSnapshotSeqDrive: null, lastSnapshotSeqRelay: null });
     setIncomplete(false);
     window.setTimeout(() => window.location.reload(), 1500);
     return `Listo: se recuperaron ${result.sales} venta(s) del respaldo del ${formatDate(result.generatedAt)}.`;
