@@ -535,6 +535,9 @@ export async function getPendingSummary(reports: WorkerStoreReport[]) {
     reports: pending.reports.length,
     returnReports: (await database.pendingReturnReports()).length,
     deliveryResults: (await database.pendingDeliveryResults()).length,
+    // Un abono o la corrección de una venta ya enviada también se envían solos, sin esperar otra venta.
+    payments: (await database.exportablePayments(pending.sales)).length,
+    edits: (await database.getCapabilities()).capabilities.saleEdits ? (await database.pendingSaleEdits()).length : 0,
     lastExport: await database.lastExport(),
     unconfirmed: await database.unconfirmedExports(),
   };

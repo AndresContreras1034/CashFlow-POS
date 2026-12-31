@@ -22,10 +22,13 @@ import { createWorkdayInvoicesPdf } from '../../utils/workdayInvoicePdf';
 const MAX_PDF_BYTES = 20 * 1024 * 1024;
 
 /** Deuda total de la tienda; si no se puede leer, la factura sale sin ese dato. */
-async function storeDebtTotal(storeId: string | null | undefined): Promise<number | undefined> {
+async function storeDebtTotal(storeId: string | null | undefined, saleId: number): Promise<number | undefined> {
   if (!storeId) return undefined;
   try {
-    return debtByStore(await listCredits()).get(storeId)?.balance || undefined;
+    const rows = await listCredits();
+    // Una venta de antes de que la tienda volviera del PC guarda el id viejo: manda el de su fiado.
+    const id = rows.find(row => row.saleId === saleId)?.storeId ?? storeId;
+    return debtByStore(rows).get(id)?.balance || undefined;
   } catch {
     return undefined;
   }
@@ -66,7 +69,7 @@ export function ShareInvoiceWhatsapp({ sale }: { sale: SaleDetail }) {
       }
       setPhoneError(null);
       const settings = await getSettings();
-      const text = buildInvoiceText(sale, { storeName: store?.name ?? customer?.name ?? null, business: settings.business_name || null, totalDebt: await storeDebtTotal(sale.store_id) });
+      const text = buildInvoiceText(sale, { storeName: store?.name ?? customer?.name ?? null, business: settings.business_name || null, totalDebt: await storeDebtTotal(sale.store_id, sale.id) });
       const opened = await openExternal(buildWhatsappUrl(parsed.phone, text));
       if (!opened.ok) throw new Error(`No se pudo abrir WhatsApp: ${opened.error}`);
       const typedNew = typed.trim() !== '' && parsed.stored !== known;
@@ -93,7 +96,7 @@ export function ShareInvoiceWhatsapp({ sale }: { sale: SaleDetail }) {
       const customer = sale.customer_id !== null
         ? await getCustomer(sale.customer_id)
         : store ? storeAsCustomer(store) : null;
-      const debt = await storeDebtTotal(sale.store_id);
+      const debt = await storeDebtTotal(sale.store_id, sale.id);
       const invoice = createSalesHistoryInvoice(
         debt ? { ...sale, notes: [sale.notes, `Deuda total de la tienda a hoy: ${formatMoney(debt)}`].filter(Boolean).join(' · ') } : sale,
         customer, getWorkerProfile().name,

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // Pantalla de devoluciones con interacción real (jsdom): campo decimal solo con `fractionalSales` + línea fraccionaria/«Caja»;
 // con la capacidad apagada o líneas enteras la pantalla es IDÉNTICA a la de siempre.
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { actAsAndroid, setupDom, user } from '../../test/dom';
 import { ALL_CAPABILITIES, type PcCapabilities } from '../../utils/pcCapabilities';
@@ -62,6 +62,20 @@ async function openSale(u: U) {
 }
 const addProduct = (u: U, name: RegExp) => screen.findByRole('button', { name }).then(button => u.click(button));
 const saved = () => vi.mocked(saveReturnReport).mock.calls[0][0];
+
+describe('guardar el informe', () => {
+  it('dos toques seguidos guardan un solo informe', async () => {
+    const u = user();
+    await openSale(u);
+    await addProduct(u, /Queso · se pueden devolver 0,75/);
+    const form = screen.getByRole('button', { name: 'Guardar informe' }).closest('form')!;
+    fireEvent.submit(form);
+    fireEvent.submit(form);
+    await waitFor(() => expect(saveReturnReport).toHaveBeenCalled());
+    await screen.findByText(/Informe guardado en el celular/);
+    expect(saveReturnReport).toHaveBeenCalledTimes(1);
+  });
+});
 
 describe('devoluciones en fracciones (capacidad encendida)', () => {
   it('devolver 0,25 de 0,75: campo decimal, importe con lineAmount y se guarda 0,25 exacto', async () => {

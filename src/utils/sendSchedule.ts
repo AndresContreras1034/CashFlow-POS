@@ -57,11 +57,12 @@ export const resetSendSchedule = (): void => { lastActivityAt = null; firstActiv
 const clock = (time: number): string =>
   new Date(time).toLocaleTimeString('es-CO', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'America/Bogota' });
 
-export interface PendingCounts { sales: number; reports?: number; returnReports?: number; deliveryResults?: number }
+export interface PendingCounts { sales: number; reports?: number; returnReports?: number; deliveryResults?: number; payments?: number; edits?: number }
 
 /** Texto para el vendedor: cuántas ventas hay por enviar y cuándo saldrán. null si no hay nada por enviar. */
 export function sendWaitText(pending: PendingCounts, now: number = Date.now()): string | null {
-  const others = (pending.reports ?? 0) + (pending.returnReports ?? 0) + (pending.deliveryResults ?? 0);
+  const others = (pending.reports ?? 0) + (pending.returnReports ?? 0) + (pending.deliveryResults ?? 0)
+    + (pending.payments ?? 0) + (pending.edits ?? 0);
   if (pending.sales <= 0 && others <= 0) return null;
   const parts: string[] = [];
   if (pending.sales > 0) parts.push(`${pending.sales} ${pending.sales === 1 ? 'venta' : 'ventas'}`);
