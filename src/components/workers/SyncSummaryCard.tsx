@@ -1,3 +1,4 @@
+import { relayLinked } from '../../utils/relayState';
 import { useCallback, useEffect, useState } from 'react';
 import { useCapabilities } from '../../hooks/useCapabilities';
 import { pendingCounts, MAX_PC_REJECTIONS } from '../../services/driveSync.service';
@@ -60,7 +61,7 @@ export function useSyncSummary(): { summary: SyncSummary; reload: () => Promise<
     const quality = loadAgendaQuality();
     setNow(Date.now());
     setData({
-      connected: !!state.folderUri,
+      connected: !!state.folderUri || relayLinked(),
       inventory: {
         products: state.lastInventoryProducts, generatedOn: state.lastInventoryGeneratedOn,
         appliedAt: state.lastInventoryAppliedAt, snapshotSeq: state.lastSnapshotSeq,

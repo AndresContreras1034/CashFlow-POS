@@ -1,3 +1,6 @@
+import { loadSyncState } from '../../utils/driveSync';
+import { isDriveLink } from '../../utils/driveLink';
+import { useBackToClose } from '../../hooks/useBackToClose';
 import { StoreSearchSelect } from '../sales/StoreSearchSelect';
 import { SyncDot } from './SyncDot';
 import { ActionButton } from '../ui/ActionButton';
@@ -159,6 +162,7 @@ export default function WorkerMobilePortal() {
   const [notice, setNotice] = useState<string | null>(null);
   const [importingReports, setImportingReports] = useState(false);
   const [createStoreOpen, setCreateStoreOpen] = useState(false);
+  useBackToClose(createStoreOpen && isMobileApp(), () => setCreateStoreOpen(false));
   const [newStoreName, setNewStoreName] = useState('');
   const [newStoreAddress, setNewStoreAddress] = useState('');
   const [newStoreMunicipality, setNewStoreMunicipality] = useState('');
@@ -889,7 +893,7 @@ export default function WorkerMobilePortal() {
             <h1>Hoy</h1>
             <p>Lo que vendes le llega solo al administrador.</p>
             {isMobileApp() && <SyncDot />}
-            {isMobileApp() && <p className="worker-portal-hint">Tu ubicación se comparte con el administrador, también con la app cerrada. Verás un aviso fijo mientras pase.</p>}
+            {isMobileApp() && isDriveLink(loadSyncState().folderUri ?? '') && <p className="worker-portal-hint">Tu ubicación se comparte con el administrador, también con la app cerrada. Verás un aviso fijo mientras pase.</p>}
           </header>
           <WorkerDayPanel worker={worker} reports={ownReports} stores={stores} onSummary={setPending} />
           {error && <p className="worker-portal-message worker-portal-message--error" role="alert">{error}</p>}
