@@ -1,3 +1,4 @@
+import { useBackToClose } from '../../hooks/useBackToClose';
 import { playFeedback, primeFeedback } from '../../utils/actionFeedback';
 import { newIdempotencyKey } from '../../utils/debts';
 import { askConfirm } from '../../utils/askConfirm';
@@ -156,6 +157,7 @@ export default function Sales() {
   const [printError, setPrintError] = useState<string | null>(null);
   const [clearPending, setClearPending] = useState(false);
   const [mobileCartOpen, setMobileCartOpen] = useState(false);
+  useBackToClose(mobileCartOpen && isMobileApp(), () => setMobileCartOpen(false));
   // Listas largas: se dibujan por tandas (2.000 filas juntas hacen lenta la pantalla).
   const [catalogLimit, setCatalogLimit] = useState(CATALOG_PAGE);
   const [resultsLimit, setResultsLimit] = useState(RESULTS_PAGE);
@@ -998,6 +1000,9 @@ export default function Sales() {
           && searchResults.length === 0
           && !notice && (
           <p className="sales-search-hint" role="status">No se encontraron productos con ese texto.</p>
+        )}
+        {phone && scanValue.trim() === '' && catalog.length === 0 && (
+          <p className="sales-search-hint" role="status">Aún no hay productos. Aparecen solos cuando el PC del negocio publique el inventario.</p>
         )}
         {phone && scanValue.trim() === '' && (
           <ErrorBoundary label="la lista de productos">

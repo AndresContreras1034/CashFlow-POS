@@ -143,7 +143,8 @@ export const emptyMessage = (filter: StockFilterValue, searching: boolean): { ti
   if (filter === 'out_of_stock') return { title: `No hay productos agotados${where}`, hint: 'Todo lo que buscaste tiene existencias.' };
   if (filter === 'low') return { title: `No hay productos con stock bajo${where}`, hint: 'Nada está por acabarse.' };
   if (filter === 'ok') return { title: `No hay productos disponibles${where}`, hint: 'Prueba quitando el filtro.' };
-  return { title: 'No se encontraron productos', hint: 'Prueba con otra búsqueda.' };
+  if (searching) return { title: 'No se encontraron productos', hint: 'Prueba con otra búsqueda.' };
+  return { title: 'Aún no hay productos', hint: 'En el celular aparecen solos cuando el PC publique el inventario.' };
 };
 
 // ---------------------------------------------------------------------------
