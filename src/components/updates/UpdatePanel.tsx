@@ -72,7 +72,7 @@ export const UpdatePanel: React.FC<UpdatePanelProps> = ({ initial = null, compac
       setError(
         reached === null || reached === 'backup'
           ? `No se actualizó: ${errorText(cause)}`
-          : `La actualización falló: ${errorText(cause)}. La versión actual sigue instalada.`,
+          : `La actualización falló: ${errorText(cause)}. La versión actual sigue instalada. Cierra CashFlow y vuelve a abrirlo.`,
       );
     }
   };
