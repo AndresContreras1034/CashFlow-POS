@@ -428,7 +428,11 @@ pub fn advance_reserve(total_pay: i64, bps: i32, decimals: u8) -> i64 {
 }
 
 pub fn compute_line(input: &LineInput) -> LineResult {
-    let (num, den) = match input.custom_length {
+    // Con «días reales» el prorrateo de abajo ya usa la duración del ciclo.
+    let by_length = input.custom_length.filter(|_| {
+        input.proration.method == ProrationMethod::Commercial || input.salary_period == input.pay_period
+    });
+    let (num, den) = match by_length {
         Some(length) => (length, input.proration.days(input.salary_period)),
         None => proration(
         input.salary_period,

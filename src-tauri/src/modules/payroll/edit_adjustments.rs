@@ -171,6 +171,14 @@ pub async fn register_voided_return(tx: &mut Transaction<'_, Postgres>, return_i
                           JOIN workday_sales_imports x
                             ON x.device_id = i.device_id AND x.export_id = i.source_export_id
                          WHERE i.sale_id = r.sale_id AND x.worker_id = st.worker_id)
+            -- La venta que entró después de cerrar su período nunca se descontó: no hay nada que reponer.
+            AND NOT EXISTS (SELECT 1 FROM imported_workday_sales i
+                              JOIN workday_sales_imports x
+                                ON x.device_id = i.device_id AND x.export_id = i.source_export_id
+                              JOIN payroll_settlements p
+                                ON p.worker_id = x.worker_id
+                               AND (s.created_at AT TIME ZONE cfg.timezone)::DATE BETWEEN p.period_start AND p.period_end
+                             WHERE i.sale_id = s.id AND x.worker_id = st.worker_id AND i.imported_at > p.closed_at)
           ORDER BY st.id",
     )
     .bind(return_id)
