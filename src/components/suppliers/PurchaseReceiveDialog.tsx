@@ -129,6 +129,7 @@ export const PurchaseReceiveDialog: React.FC<PurchaseReceiveDialogProps> = ({
         <p className="purchase-receive-intro">
           Indica lo que realmente llegó. La cantidad parte de lo pedido; pon 0 en lo que no llegó.
           El costo parte del costo actual del inventario: corrígelo con lo que pagaste.
+          Recibir aquí no anota ninguna deuda (si quedó a crédito, créala en Deudas) y no registres otra compra por lo mismo.
         </p>
 
         <label className="purchase-receive-partial">

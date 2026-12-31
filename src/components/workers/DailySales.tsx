@@ -107,6 +107,9 @@ export function DailySales({ workers, workdays, state, view, onViewChange, onGoT
     [detail, isLoadingDay, scope],
   );
   const totals = useMemo(() => consolidate(dayWorkdays), [dayWorkdays]);
+  // Los abonos en efectivo también los tiene que entregar el vendedor, aunque no sean ventas del día.
+  const cashAbonos = useMemo(() => dayWorkdays.flatMap(item => item.creditPayments ?? [])
+    .filter(payment => payment.method !== 'transfer').reduce((sum, payment) => sum + payment.amount, 0), [dayWorkdays]);
   const cashRows = useMemo(
     () => cash?.date === date ? cash.rows.filter(row => scope.some(person => person.id === row.worker_id)) : [],
     [cash, date, scope],
@@ -217,7 +220,7 @@ export function DailySales({ workers, workdays, state, view, onViewChange, onGoT
       ) : (
         <>
           <div className="sales-kpis">
-            <article className="sales-kpi--hero"><span>Vendido</span><strong>{formatMoney(totals.salesTotal)}</strong><small>{totals.salesCount} facturas · promedio {formatMoney(totals.avgTicket)}</small><small>Cobrado {formatMoney(totals.salesTotal - totals.creditTotal)} + Fiado {formatMoney(totals.creditTotal)}</small></article>
+            <article className="sales-kpi--hero"><span>Vendido</span><strong>{formatMoney(totals.salesTotal)}</strong><small>{totals.salesCount} facturas · promedio {formatMoney(totals.avgTicket)}</small><small>Cobrado {formatMoney(totals.salesTotal - totals.creditTotal)} + Fiado {formatMoney(totals.creditTotal)}</small>{cashAbonos > 0 && <small>Abonos en efectivo {formatMoney(cashAbonos)} · debe recibir {formatMoney(totals.salesTotal - totals.creditTotal + cashAbonos)}</small>}</article>
             <article><span>Visitas</span><strong>{totals.visits}</strong><small>{totals.invoicedVisits} compraron ({formatPercent(totals.conversion)})</small></article>
             <article><span>Clientes nuevos</span><strong>{totals.newCustomers}</strong><small>registrados en la calle</small></article>
           </div>

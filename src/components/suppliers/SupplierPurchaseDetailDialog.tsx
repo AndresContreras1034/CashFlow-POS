@@ -137,7 +137,8 @@ export const SupplierPurchaseDetailDialog: React.FC<Props> = ({ purchaseId, onCl
               <div className="supplier-purchase" role="group" aria-label="Anular compra">
                 <p className="supplier-purchase-intro">
                   Se descontarán del inventario las unidades de esta compra y, si estaba pendiente,
-                  se anulará su deuda. Si ya se vendió parte de lo comprado, no se podrá anular.
+                  se anulará su deuda. Si ya se vendió parte de lo comprado, no se podrá anular. Revisa después el costo
+                  de esos productos: si hubo compras posteriores, puede quedar promediado.
                 </p>
                 <label className="supplier-purchase-field">
                   <span>Motivo de la anulación</span>

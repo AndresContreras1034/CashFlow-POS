@@ -577,12 +577,14 @@ export function mergeByWorker(workdays: WorkdayExport[]): WorkdayExport[] {
     const completed = sales.filter(sale => sale.status === 'completed');
     // Los fiados de TODAS las jornadas del día (`...ordered[0]` solo traería los de la primera).
     const credits = ordered.flatMap(item => item.creditSales ?? []);
+    const payments = ordered.flatMap(item => item.creditPayments ?? []);
     return {
       ...ordered[0],
       shift: { ...ordered[0].shift, closed_at: ordered.map(item => item.shift.closed_at).sort().reverse()[0] },
       visits,
       sales,
       ...(ordered.some(item => item.creditSales !== undefined) ? { creditSales: credits } : {}),
+      ...(payments.length > 0 ? { creditPayments: payments } : {}),
       customers_registered: [...customers.values()],
       summary: {
         visits_count: visits.length,

@@ -308,3 +308,17 @@ async fn receiving_a_list_adds_stock_averages_cost_and_cannot_repeat(pool: PgPoo
     assert_eq!(stock_after, 10);
     assert_eq!(audit_count(&pool, "purchase_list_receive").await, 1);
 }
+
+#[sqlx::test(migrations = "./migrations")]
+async fn renaming_a_supplier_keeps_its_debts(pool: PgPool) {
+    use pos_lib::modules::suppliers::{dto::UpdateSupplierDto, repository};
+    let id: i32 = sqlx::query_scalar("INSERT INTO suppliers (name) VALUES ('Dulces Norte') RETURNING id").fetch_one(&pool).await.unwrap();
+    sqlx::query(
+        "INSERT INTO debts (creditor_name, category, nature, concept, original_amount, issued_on, due_on, idempotency_key, created_by)
+         VALUES ('dulces norte ', (SELECT enum_first(NULL::debt_category)), (SELECT enum_first(NULL::debt_nature)), 'x', 1000, CURRENT_DATE, CURRENT_DATE, gen_random_uuid(), 'a')",
+    ).execute(&pool).await.unwrap();
+    let fields = serde_json::from_value::<UpdateSupplierDto>(serde_json::json!({ "name": "Dulces del Norte" })).unwrap();
+    repository::update_supplier(&pool, id, fields).await.unwrap();
+    let creditor: String = sqlx::query_scalar("SELECT creditor_name FROM debts").fetch_one(&pool).await.unwrap();
+    assert_eq!(creditor, "Dulces del Norte");
+}

@@ -387,6 +387,10 @@ pub async fn resolve(pool: &PgPool, id: i64, dto: ResolveDto) -> Result<SellerRe
             Some(status) => AppError::conflict(&format!("Este informe ya está {status}")),
         });
     };
+    // Con devolución creada se acepta lo que de verdad volvió en ella, no todo lo declarado.
+    if let Some(return_id) = dto.sale_return_id {
+        accept_returned(&mut tx, id, return_id).await?;
+    }
     // Descartar = 0 unidades aceptadas. Atendido con devolución creada = todo aceptado
     // (el stock lo repuso esa devolución, no esta pantalla).
     sqlx::query(
@@ -426,6 +430,47 @@ pub async fn resolve(pool: &PgPool, id: i64, dto: ResolveDto) -> Result<SellerRe
         .fetch_one(pool)
         .await?;
     Ok(report)
+}
+
+async fn accept_returned(conn: &mut sqlx::PgConnection, report: i64, return_id: i64) -> Result<(), AppError> {
+    let mut left: std::collections::HashMap<i32, i64> = sqlx::query_as::<_, (i32, i64)>(
+        "SELECT variant_id, SUM(quantity_milli)::bigint FROM sale_return_items WHERE return_id = $1 GROUP BY variant_id",
+    )
+    .bind(return_id)
+    .fetch_all(&mut *conn)
+    .await?
+    .into_iter()
+    .collect();
+    let lines: Vec<(i64, i32, i32, i64)> = sqlx::query_as(
+        "SELECT i.id::bigint, i.variant_id, i.units_per, i.quantity_milli
+           FROM seller_return_report_items i
+           JOIN seller_return_reports r ON r.id = i.report_pk
+          WHERE r.id = $1 AND r.validation_status = 'accepted' AND i.variant_id IS NOT NULL
+            AND i.accepted_qty_milli IS NULL
+          ORDER BY i.id",
+    )
+    .bind(report)
+    .fetch_all(&mut *conn)
+    .await?;
+    let mut partial = false;
+    for (line, variant, units, declared) in lines {
+        let available = left.entry(variant).or_insert(0);
+        let accepted = declared.min(*available / i64::from(units));
+        *available -= accepted * i64::from(units);
+        partial |= accepted < declared;
+        sqlx::query("UPDATE seller_return_report_items SET accepted_qty_milli = $2 WHERE id = $1")
+            .bind(line)
+            .bind(accepted)
+            .execute(&mut *conn)
+            .await?;
+    }
+    if partial {
+        sqlx::query("UPDATE seller_return_reports SET validation_status = 'adjusted' WHERE id = $1")
+            .bind(report)
+            .execute(&mut *conn)
+            .await?;
+    }
+    Ok(())
 }
 
 /// Informes (de dinero o de stock) atribuidos a una venta del PC: para el detalle de la venta.

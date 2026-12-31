@@ -263,3 +263,31 @@ async fn validating_after_voiding_is_refused(pool: PgPool) {
     assert_eq!(stock(&pool, product).await, 10);
     validation::validate(&pool, id, dto("rejected", vec![], Some("Venta anulada"))).await.unwrap();
 }
+
+#[sqlx::test(migrations = "./migrations")]
+async fn a_return_created_from_the_report_counts_only_what_came_back_and_voiding_it_reopens(pool: PgPool) {
+    use pos_lib::modules::returns::{dto::*, models::{ReturnDestination, ReturnReason}, service as returns};
+    let (sale, product, report_id) = linked_report(&pool).await;
+    let (item_id, sold): (i32, i32) = sqlx::query_as("SELECT id, quantity FROM sale_items WHERE sale_id = $1")
+        .bind(sale).fetch_one(&pool).await.unwrap();
+    let declared: i64 = sqlx::query_scalar("SELECT SUM(quantity_milli)::bigint FROM seller_return_report_items WHERE report_pk = $1")
+        .bind(report_id).fetch_one(&pool).await.unwrap();
+    assert!(declared >= 2000 && sold >= 1, "el informe de prueba declara al menos 2");
+    let created = returns::create_return(&pool, CreateReturnDto {
+        idempotency_key: uuid::Uuid::new_v4(), sale_id: sale, route_id: None, deliverer_id: None, deliverer_name: None,
+        return_date: chrono::Utc::now().date_naive(), reason_code: ReturnReason::Damaged, reason_note: None,
+        items: vec![ReturnItemDto { sale_item_id: item_id, quantity: 1, quantity_milli: None, destination: ReturnDestination::Restock }],
+        created_by: None,
+    }).await.unwrap();
+    let before = stock(&pool, product).await;
+    service::resolve(&pool, report_id, ResolveDto { action: "atendido".into(), note: None, sale_return_id: Some(created.header.id), performed_by: None }).await.unwrap();
+    let state = || async {
+        sqlx::query_as::<_, (String, String, Option<i64>)>(
+            "SELECT r.status, r.validation_status, (SELECT SUM(i.accepted_qty_milli)::bigint FROM seller_return_report_items i WHERE i.report_pk = r.id)
+               FROM seller_return_reports r WHERE r.id = $1").bind(report_id).fetch_one(&pool).await.unwrap()
+    };
+    assert_eq!(state().await, ("atendido".to_string(), "adjusted".to_string(), Some(1000)));
+    returns::void_return(&pool, created.header.id, VoidReturnDto { reason: "error".into(), performed_by: None }).await.unwrap();
+    assert_eq!(state().await, ("pendiente".to_string(), "por_validar".to_string(), None));
+    assert_eq!(stock(&pool, product).await, before - 1);
+}
