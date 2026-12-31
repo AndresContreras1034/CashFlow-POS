@@ -1,3 +1,5 @@
+import { listDeliveryResults } from '../../services/mobileApp.service';
+import { bogotaDate } from '../../utils/mobileWorkday';
 import { useEffect, useState } from 'react';
 import {
   ACTIVITY_EVENT, CREDITS_CHANGED, getPendingSummary, listCredits, listReports, listSalesInRange,
@@ -57,8 +59,8 @@ export function MyDayCard({ workerId }: { workerId: string }) {
       const today = colombiaDay(Date.now());
       void (async () => {
         const reports = await listReports(workerId, today);
-        const [sales, credits, pending] = await Promise.all([
-          listSalesInRange(today, today), listCredits(), getPendingSummary(reports),
+        const [sales, credits, pending, deliveries] = await Promise.all([
+          listSalesInRange(today, today), listCredits(), getPendingSummary(reports), listDeliveryResults(workerId),
         ]);
         if (!live) return;
         setDay(buildMyDay(sales, credits.flatMap(row => row.payments), today, {
@@ -67,7 +69,8 @@ export function MyDayCard({ workerId }: { workerId: string }) {
           returnReports: pending.returnReports,
           deliveryResults: pending.deliveryResults,
           unconfirmedWorkdays: pending.unconfirmed.length,
-        }));
+        }, (deliveries ?? []).filter(result => result.status === 'delivered' && bogotaDate(result.at) === today)
+          .reduce((sum, result) => sum + (result.collected ?? 0), 0)));
       })().catch(() => { /* Es un resumen: si falla, el resto de la pantalla sigue. */ });
     };
     load();

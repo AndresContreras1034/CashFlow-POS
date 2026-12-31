@@ -31,6 +31,8 @@ export interface MyDay {
   credit: number;
   abonosCount: number;
   abonosTotal: number;
+  /** Cobrado hoy al entregar pedidos. */
+  deliveryCollected: number;
   /** Cobrado en ventas + abonos de hoy. El celular no distingue efectivo de transferencia («Pagado» no pide método). */
   expectedCash: number;
   pending: PendingCounts;
@@ -41,6 +43,7 @@ export function buildMyDay(
   payments: readonly CreditPaymentRecord[],
   today: string,
   pending: Omit<PendingCounts, 'abonos'>,
+  deliveryCollected = 0,
 ): MyDay {
   const summary = summarizePeriod([...sales], [], () => undefined, { from: today, to: today });
   const todays = payments.filter(payment => bogotaDate(payment.paidAt) === today);
@@ -52,7 +55,8 @@ export function buildMyDay(
     credit: summary.credit,
     abonosCount: todays.length,
     abonosTotal,
-    expectedCash: summary.collected + todays.filter(payment => payment.method !== 'transfer').reduce((sum, payment) => sum + payment.amount, 0),
+    deliveryCollected,
+    expectedCash: deliveryCollected + summary.collected + todays.filter(payment => payment.method !== 'transfer').reduce((sum, payment) => sum + payment.amount, 0),
     pending: { ...pending, abonos: payments.filter(payment => payment.sentExportId === null).length },
   };
 }

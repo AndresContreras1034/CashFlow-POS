@@ -372,7 +372,7 @@ export interface ProgressData {
   visitMarks: ReadonlySet<string>;
   /** Pendientes de texto hechos, como `idDeEntrada|día`. */
   taskMarks: ReadonlySet<string>;
-  deliveries: readonly { saleId: string; status: 'delivered' | 'not_delivered'; entryDay: string }[];
+  deliveries: readonly { saleId: string; status: 'delivered' | 'not_delivered'; entryDay: string; partial?: boolean }[];
 }
 
 export const visitMark = (day: string, storeId: string): string => `${day}|${storeId}`;
@@ -384,6 +384,7 @@ export function makeProgress(data: ProgressData): AgendaProgress {
     taskDone: (entryId, day) => data.taskMarks.has(taskMark(entryId, day)),
     // Entregada vale para todos los días; «no entregada» solo cierra el día en que se anotó.
     deliveryDone: (saleId, day) => data.deliveries.some(result =>
-      result.saleId === saleId && (result.status === 'delivered' || result.entryDay === day)),
+      result.saleId === saleId
+        && (result.entryDay === day || (result.status === 'delivered' && (!result.partial || day < result.entryDay)))),
   };
 }

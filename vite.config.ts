@@ -20,6 +20,8 @@ export default defineConfig({
   define: {
     __APP_VERSION__: JSON.stringify(version),
   },
+  // Celulares viejos: sin esto el paquete usa sintaxis que un WebView antiguo no entiende (pantalla en blanco).
+  build: { target: 'chrome80', cssTarget: 'chrome80' },
   server: {
     port: 5173,
     strictPort: true,

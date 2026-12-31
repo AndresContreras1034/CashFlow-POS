@@ -164,12 +164,16 @@ export function DeliveryActions({ item, workerId, results, locked, pcStates, det
       )}
       {mode !== 'not_delivered' ? (
         <label className="informes-field">
-          <span>Monto cobrado (opcional)</span>
-          <MoneyInput value={collected} onValueChange={raw => setCollected(raw)}
-            placeholder={due ? minorToInput(due) : '0'} aria-label="Monto cobrado"
-          />
-          {due !== undefined && due > 0 && (
-            <button type="button" className="informes-link" onClick={() => setCollected(minorToInput(due))}>Cobré el total ({formatMoney(due)})</button>
+          {due !== undefined && due > 0 ? (
+            <>
+              <span>Monto cobrado (opcional)</span>
+              <MoneyInput value={collected} onValueChange={raw => setCollected(raw)}
+                placeholder={minorToInput(due)} aria-label="Monto cobrado"
+              />
+              <button type="button" className="informes-link" onClick={() => setCollected(minorToInput(due))}>Cobré el total ({formatMoney(due)})</button>
+            </>
+          ) : (
+            <small className="informes-hint">¿Te pagaron algo que estaba fiado? Regístralo en «Fiados» como abono: así baja la deuda.</small>
           )}
           {mode === 'partial' && (
             <textarea rows={2} maxLength={DELIVERY_NOTE_MAX} value={note} onChange={event => setNote(event.target.value)} aria-label="Nota (opcional)" placeholder="Nota (opcional)" />

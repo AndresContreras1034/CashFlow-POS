@@ -7,7 +7,7 @@ import { TodaySection } from './TodaySection';
 import type { MyDay } from '../../utils/myDay';
 
 const day: MyDay = {
-  sales: 3, total: 300_000, collected: 250_000, credit: 50_000, abonosCount: 2, abonosTotal: 40_000, expectedCash: 290_000,
+  sales: 3, total: 300_000, collected: 250_000, credit: 50_000, abonosCount: 2, deliveryCollected: 0, abonosTotal: 40_000, expectedCash: 290_000,
   pending: { sales: 1, abonos: 1, reports: 0, returnReports: 0, deliveryResults: 0, unconfirmedWorkdays: 2 },
 };
 

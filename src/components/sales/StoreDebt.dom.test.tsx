@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+vi.mock('../../utils/askConfirm', () => ({ askConfirm: vi.fn(async () => true) }));
 import { actAsAndroid, setupDom, user } from '../../test/dom';
 import type { SaleDetail } from '../../types';
 import { buildCreditRows } from '../../utils/credits';

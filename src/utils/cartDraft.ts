@@ -2,7 +2,11 @@ import type { CartLine } from './cart';
 import type { CustomerRef } from '../components/customers/CustomerPicker';
 
 const KEY = 'pos.cartDraft';
-export interface CartDraft { cart: CartLine[]; customer: CustomerRef | null; storeId?: string }
+export interface CartDraft {
+  cart: CartLine[]; customer: CustomerRef | null; storeId?: string;
+  /** Cómo se iba a cobrar: sin esto, un fiado a medio escribir volvía como «Pagado». */
+  collectMode?: 'paid' | 'credit'; paidNow?: string; dueDate?: string;
+}
 const EMPTY: CartDraft = { cart: [], customer: null };
 
 /** El pedido sin cobrar. Vive mientras la app siga abierta (sessionStorage). */

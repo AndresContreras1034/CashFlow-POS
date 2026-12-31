@@ -488,6 +488,14 @@
         "address": "Carrera 9 # 4-20, Zona Demo",
         "amountDue": 90000,
         "id": "abb3fae3-b36e-5811-9b18-bcec16b986c2",
+        "items": [
+          {
+            "lineId": "6",
+            "name": "Arroz (caja x24)",
+            "productId": "1",
+            "quantity": 2
+          }
+        ],
         "kind": "delivery",
         "position": 1,
         "saleId": "5",

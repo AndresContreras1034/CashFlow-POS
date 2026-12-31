@@ -143,10 +143,10 @@ export default function Sales() {
   const [courtesyReason, setCourtesyReason] = useState('');
   const [cashReceivedInput, setCashReceivedInput] = useState('');
   // Celular: «Pagado» (por defecto) o «Fiado»; en Fiado, cuánto pagó ahora (mixto).
-  const [collectMode, setCollectMode] = useState<CollectMode>('paid');
-  const [paidNowInput, setPaidNowInput] = useState('');
+  const [collectMode, setCollectMode] = useState<CollectMode>(() => (isMobileApp() && loadCartDraft().collectMode) || 'paid');
+  const [paidNowInput, setPaidNowInput] = useState(() => (isMobileApp() ? loadCartDraft().paidNow ?? '' : ''));
   useEffect(() => { if (!canCredit && collectMode === 'credit') setCollectMode('paid'); }, [canCredit, collectMode]);
-  const [creditDueDate, setCreditDueDate] = useState('');
+  const [creditDueDate, setCreditDueDate] = useState(() => (isMobileApp() ? loadCartDraft().dueDate ?? '' : ''));
   const [autoPrint, setAutoPrint] = useState(() => {
     if (isMobileApp()) return false;
     try {
@@ -173,8 +173,11 @@ export default function Sales() {
   const confirmButtonRef = useRef<HTMLButtonElement>(null);
   const clearTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => {
-    if (phone) saveCartDraft({ cart, customer, storeId: selectedStoreId || draftStoreRef.current });
-  }, [phone, cart, customer, selectedStoreId]);
+    if (phone) saveCartDraft({
+      cart, customer, storeId: selectedStoreId || draftStoreRef.current,
+      collectMode, paidNow: paidNowInput, dueDate: creditDueDate,
+    });
+  }, [phone, cart, customer, selectedStoreId, collectMode, paidNowInput, creditDueDate]);
 
   const attemptRef = useRef<{ fingerprint: string; key: string } | null>(null);
   const searchRequestRef = useRef(0);
