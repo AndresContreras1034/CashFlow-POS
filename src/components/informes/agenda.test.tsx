@@ -110,9 +110,9 @@ describe('Agenda del trabajador', () => {
     expect(html).not.toContain('/sales?store=');
   });
 
-  it('vendedor no ve el modo entregador (sin botones de entrega)', () => {
+  it('vendedor con entregas también puede marcarlas', () => {
     const html = render(data('seller'));
-    expect(html).not.toContain('>Entregado<');
+    expect(html).toContain('>Entregado<');
     expect(html).toContain('F-100');
   });
 

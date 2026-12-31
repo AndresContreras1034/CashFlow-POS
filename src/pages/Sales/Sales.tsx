@@ -1,3 +1,4 @@
+import { MoneyInput } from '../../components/ui/MoneyInput';
 import { useBackToClose } from '../../hooks/useBackToClose';
 import { playFeedback, primeFeedback } from '../../utils/actionFeedback';
 import { newIdempotencyKey } from '../../utils/debts';
@@ -1284,16 +1285,12 @@ export default function Sales() {
                 <>
                   <div className="form-field">
                     <label htmlFor="paid-now">¿Cuánto pagó ahora?</label>
-                    <input
+                    <MoneyInput
                       id="paid-now"
                       className="form-input"
-                      type="text"
-                      inputMode="decimal"
-                      min={0}
-                      step={moneyStep()}
                       placeholder="0"
                       value={paidNowInput}
-                      onChange={(e) => setPaidNowInput(e.target.value)}
+                      onValueChange={raw => setPaidNowInput(raw)}
                     />
                   </div>
                   {collection.error ? (
@@ -1372,15 +1369,12 @@ export default function Sales() {
             <div className="sales-cash-tender">
               <div className="sales-cash-input-row">
                 <label htmlFor="cash-received">Recibido en efectivo</label>
-                <input
+                <MoneyInput
                   ref={cashInputRef}
                   id="cash-received"
                   className="form-input"
-                  type="number"
-                  min={0}
-                  step={moneyStep()}
                   value={cashReceivedInput}
-                  onChange={(e) => setCashReceivedInput(e.target.value)}
+                  onValueChange={raw => setCashReceivedInput(raw)}
                 />
               </div>
               <div className="sales-cash-actions">

@@ -82,10 +82,11 @@ describe('pantalla de entregas con deliveryDetail', () => {
     expect(html).toContain('Resumen del día');
     expect(html).toContain('Entregadas');
   });
-  it('vendedor: no ve nada del entregador', () => {
+  it('quien vende y además tiene entregas ese día ve la carga y el resumen', () => {
+    // El PC solo manda entregas a quien está vinculado como entregador, aunque su rol base sea vendedor.
     const seller: AgendaData = { ...data([detailed], { detailOn: true }), agenda: { ...agenda([detailed]), role: 'seller' } };
     const html = render(seller);
-    expect(html).not.toContain('Resumen del día');
-    expect(html).not.toContain('Carga del camión');
+    expect(html).toContain('Resumen del día');
+    expect(html).toContain('Carga del camión');
   });
 });

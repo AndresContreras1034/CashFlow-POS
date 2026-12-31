@@ -1,3 +1,4 @@
+import { MoneyInput } from '../../components/ui/MoneyInput';
 import { useEffect, useState, useCallback } from 'react';
 import type {
   CashSession,
@@ -16,7 +17,7 @@ import {
   getCashSessionReport,
 } from '../../services/cash.service';
 import { printCashReport } from '../../services/billing.service';
-import { formatMoney, parseMoneyInput, moneyStep, MONEY_DEFAULTS } from '../../utils/format';
+import { formatMoney, parseMoneyInput, MONEY_DEFAULTS } from '../../utils/format';
 import { useAuth } from '../../context/AuthContext';
 import CashReport from '../../components/cash/CashReport';
 import { SubmitActionButton, useSubmitAction } from '../../components/ui/SubmitActionButton';
@@ -193,14 +194,11 @@ export default function Cash() {
           <form onSubmit={openForm.onSubmit} className="cash-form">
             <div className="form-field">
               <label>Monto inicial ({MONEY_DEFAULTS.currency})</label>
-              <input
+              <MoneyInput
                 className="form-input"
-                type="number"
-                step={moneyStep()}
-                min="0"
                 required
                 value={openingAmount}
-                onChange={(e) => setOpeningAmount(e.target.value)}
+                onValueChange={raw => setOpeningAmount(raw)}
                 placeholder="0"
               />
             </div>
@@ -265,14 +263,11 @@ export default function Cash() {
               <form onSubmit={closeForm.onSubmit} className="cash-form">
                 <div className="form-field">
                   <label>Monto contado ({MONEY_DEFAULTS.currency})</label>
-                  <input
+                  <MoneyInput
                     className="form-input"
-                    type="number"
-                    step={moneyStep()}
-                    min="0"
                     required
                     value={countedAmount}
-                    onChange={(e) => setCountedAmount(e.target.value)}
+                    onValueChange={raw => setCountedAmount(raw)}
                     placeholder="0"
                   />
                 </div>
@@ -306,14 +301,11 @@ export default function Cash() {
               </div>
               <div className="form-field">
                 <label>Monto ({MONEY_DEFAULTS.currency})</label>
-                <input
+                <MoneyInput
                   className="form-input"
-                  type="number"
-                  step={moneyStep()}
-                  min="0"
                   required
                   value={movementAmount}
-                  onChange={(e) => setMovementAmount(e.target.value)}
+                  onValueChange={raw => setMovementAmount(raw)}
                   placeholder="0"
                 />
               </div>

@@ -83,9 +83,11 @@ function ItemRow({ item, today, stores, role, workerId, deliveries, pcStates, on
         <span className="agenda-item__main"><strong>{title}</strong>{sub && <small>{sub}</small>}</span>
         {entry.amountDue !== undefined && entry.amountDue > 0 && <AmountDue cents={entry.amountDue} />}
         {detailOn && <DeliveryDetail entry={entry} />}
-        {role === 'deliverer'
-          ? <DeliveryActions item={item} workerId={workerId} results={deliveries} locked={item.day > today} pcStates={pcStates} detailOn={detailOn} />
-          : <span className={`agenda-badge${item.done ? ' agenda-badge--done' : ''}`}>{item.done ? 'Hecha' : 'Pendiente'}</span>}
+        {/* El PC solo manda entregas a quien entrega: quien vende un día y entrega otro también las marca. */}
+        <DeliveryActions item={item} workerId={workerId} results={deliveries} locked={item.day > today} pcStates={pcStates} detailOn={detailOn} />
+        {store && item.day <= today && (
+          <Link className="informes-btn agenda-btn" to={`/sales?store=${encodeURIComponent(entry.storeId as string)}`} aria-label={`${title}: venta adicional`}>Venta adicional</Link>
+        )}
       </li>
     );
   }
@@ -103,7 +105,7 @@ function ItemRow({ item, today, stores, role, workerId, deliveries, pcStates, on
     );
   }
   // Visita: toca para vender/visitar con el flujo de siempre.
-  const sellable = role === 'seller' && item.day <= today && !!store;
+  const sellable = role !== 'deliverer' && item.day <= today && !!store;
   const body = (
     <>
       <span className="agenda-item__main"><strong>{title}</strong>{sub && <small>{sub}</small>}</span>
@@ -259,7 +261,7 @@ export function AgendaBody({ data, today, selected, onSelect, stores, workerId, 
               </ul>
             </Group>
           )}
-          {isToday && agenda.role === 'deliverer' && data.detailOn === true && <TruckLoadCard items={view.today} results={data.deliveries} />}
+          {isToday && data.detailOn === true && view.today.some(item => item.entry.kind === 'delivery') && <TruckLoadCard items={view.today} results={data.deliveries} />}
           <Group title={isToday ? 'Hoy' : `${dayName(selected)} ${dayNumber(selected)}`} count={selectedItems.length}>
             {isToday && selectedItems.length > 0 && (
               <p className="informes-hint informes-num" role="status">{pendingToday === 0 ? `Terminaste tus ${noun} de hoy.` : `Faltan ${pendingToday} de ${selectedItems.length}.`}</p>
@@ -268,7 +270,7 @@ export function AgendaBody({ data, today, selected, onSelect, stores, workerId, 
               ? <p className="informes-hint">Nada programado para este día.</p>
               : renderList(selectedItems)}
           </Group>
-          {isToday && agenda.role === 'deliverer' && <CloseSummaryCard items={[...view.today, ...collectedLate]} results={data.deliveries} />}
+          {isToday && [...view.today, ...collectedLate].some(item => item.entry.kind === 'delivery') && <CloseSummaryCard items={[...view.today, ...collectedLate]} results={data.deliveries} />}
           {isToday && view.tomorrow.length > 0 && (
             <Group title={`Mañana · ${dayName(view.tomorrowDay)}`} count={view.tomorrow.length}>
               <p className="informes-hint">Vista previa: se hace mañana.</p>

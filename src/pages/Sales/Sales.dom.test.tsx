@@ -168,9 +168,11 @@ describe('Cobro de una venta en el celular (clics y teclado reales)', () => {
     expect(screen.getByText('Lo que pagó ahora no puede ser mayor que el total')).toBeInTheDocument();
     expect(confirmButton()).toBeDisabled();
     await u.clear(input);
-    await u.type(input, '12.5');
-    expect(screen.getByText('Escribe un valor válido en «¿Cuánto pagó ahora?»')).toBeInTheDocument();
-    expect(confirmButton()).toBeDisabled();
+    // El punto es de miles: «5.000» son cinco mil, y el campo lo muestra así.
+    await u.type(input, '5000');
+    expect(input).toHaveValue('5.000');
+    expect(confirmButton()).toBeEnabled();
+    await u.clear(input);
     expect(createSale).not.toHaveBeenCalled();
   });
 
