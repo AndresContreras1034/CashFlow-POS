@@ -98,9 +98,13 @@ export function toExportDelivery(record: DeliveryResultExport, options: { partia
   };
 }
 
-/** El resultado que corresponde a una entrega: «entregada» vale siempre; «no entregada», solo el día anotado. El más reciente gana. */
+/**
+ * El resultado que corresponde a una entrega: «entregada» completa vale siempre; la parcial, hasta su día (si el
+ * resto se reprograma, vuelve a estar pendiente); «no entregada», solo el día anotado. El más reciente gana.
+ */
 export function resultForEntry(saleId: string | undefined, day: string, results: readonly DeliveryResultRecord[]): DeliveryResultRecord | undefined {
   return results
-    .filter(result => result.saleId === saleId && (result.status === 'delivered' || result.entryDay === day))
+    .filter(result => result.saleId === saleId
+      && (result.entryDay === day || (result.status === 'delivered' && (!result.partial || day < result.entryDay))))
     .sort((a, b) => b.at.localeCompare(a.at))[0];
 }

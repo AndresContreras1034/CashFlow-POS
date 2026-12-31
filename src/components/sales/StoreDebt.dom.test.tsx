@@ -68,7 +68,7 @@ describe('«Cobrar abono» al negocio con 2+ fiados (interacción real)', () => 
     render(<StoreDebtPanel debt={debt()} />);
     await u.click(await screen.findByRole('button', { name: 'Cobrar abono' }));
     await u.click(screen.getByRole('button', { name: 'Abonar todo el saldo' }));
-    expect(screen.getByRole('textbox', { name: /Monto del abono/ })).toHaveValue('80000');
+    expect(screen.getByRole('textbox', { name: /Monto del abono/ })).toHaveValue('80.000');
     await u.click(screen.getByRole('button', { name: 'Registrar abono' }));
     await waitFor(() => expect(registerCreditPayment).toHaveBeenCalledTimes(2));
     expect(vi.mocked(registerCreditPayment).mock.calls.map(([input]) => input.amount)).toEqual([5_000_000, 3_000_000]);

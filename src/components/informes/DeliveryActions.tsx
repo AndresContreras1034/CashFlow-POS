@@ -1,3 +1,4 @@
+import { MoneyInput } from '../ui/MoneyInput';
 import { useState } from 'react';
 import { ActionButton } from '../ui/ActionButton';
 import type { ActionResult } from '../../utils/actionRunner';
@@ -164,8 +165,7 @@ export function DeliveryActions({ item, workerId, results, locked, pcStates, det
       {mode !== 'not_delivered' ? (
         <label className="informes-field">
           <span>Monto cobrado (opcional)</span>
-          <input
-            inputMode="decimal" value={collected} onChange={event => setCollected(event.target.value)}
+          <MoneyInput value={collected} onValueChange={raw => setCollected(raw)}
             placeholder={due ? minorToInput(due) : '0'} aria-label="Monto cobrado"
           />
           {due !== undefined && due > 0 && (

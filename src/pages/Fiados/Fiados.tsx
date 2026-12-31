@@ -1,3 +1,4 @@
+import { MoneyInput } from '../../components/ui/MoneyInput';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Navigate } from 'react-router-dom';
 import { ActionButton } from '../../components/ui/ActionButton';
@@ -50,7 +51,7 @@ export function PaymentForm({ row, today, onPay }: {
     <form className="informes-stack" onSubmit={event => event.preventDefault()} aria-label="Registrar abono">
       <label className="informes-field">
         <span>Monto del abono (máx. {formatMoney(row.balance)})</span>
-        <input inputMode="numeric" value={amount} onChange={event => setAmount(event.target.value)} placeholder="0" />
+        <MoneyInput inputMode="numeric" value={amount} onValueChange={raw => setAmount(raw)} placeholder="0" />
       </label>
       <button type="button" className="informes-link" onClick={() => setAmount(minorToInput(row.balance))}>Abonar todo el saldo</button>
       <label className="informes-field">
