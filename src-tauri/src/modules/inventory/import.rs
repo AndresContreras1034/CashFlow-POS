@@ -12,7 +12,9 @@ use crate::modules::audit::{
     repository as audit_repo,
 };
 use crate::modules::inventory::dto::{ImportRowResult, ImportSummaryDto};
-use crate::modules::inventory::export::{CAJA_HEADER, IMPORT_HEADERS};
+use crate::modules::inventory::export::{
+    CAJA_HEADER, IMPORT_HEADERS, PROVEEDOR_HEADER, VARIANT_ID_HEADER,
+};
 use crate::types::quantity::{parse_qty, QtyError, QTY_SCALE};
 
 /// Máximo de filas que se devuelven a la interfaz (errores y omitidas primero).
@@ -43,6 +45,10 @@ struct ParsedRow {
     allow_negative: bool,
     /// Casilla «Caja».
     fractional: bool,
+    /// Columna «Proveedor»: nombres escritos en la fila (vacío = no se toca nada).
+    suppliers: Vec<String>,
+    /// Columna «ID variante» de una exportación.
+    variant_id: Option<i32>,
 }
 
 enum RowOutcome {
@@ -105,7 +111,24 @@ fn to_cents(value: f64) -> Option<i64> {
     }
 }
 
-fn parse_workbook(path: &str) -> Result<Vec<RowOutcome>, AppError> {
+struct ParsedFile {
+    rows: Vec<RowOutcome>,
+    /// El archivo trae la columna «Proveedor»: las filas de productos que ya existen no son error,
+    /// solo aportan el proveedor.
+    has_supplier_column: bool,
+}
+
+/// "La 14; Mayorista Centro" -> nombres sin repetir.
+fn parse_suppliers(raw: &str) -> Vec<String> {
+    let mut seen = HashSet::new();
+    raw.split([';', '\n'])
+        .map(str::trim)
+        .filter(|name| !name.is_empty() && seen.insert(name.to_lowercase()))
+        .map(str::to_string)
+        .collect()
+}
+
+fn parse_workbook(path: &str) -> Result<ParsedFile, AppError> {
     let mut workbook: Xlsx<_> = open_workbook(path)
         .map_err(|e| AppError::validation(&format!("No se pudo abrir el archivo: {}", e)))?;
 
@@ -131,6 +154,14 @@ fn parse_workbook(path: &str) -> Result<Vec<RowOutcome>, AppError> {
     let has_caja = header
         .get(IMPORT_HEADERS.len())
         .is_some_and(|cell| norm(&cell.to_string()) == norm(CAJA_HEADER));
+    let supplier_column = IMPORT_HEADERS.len() + 1;
+    let has_supplier_column = has_caja
+        && header
+            .get(supplier_column)
+            .is_some_and(|cell| norm(&cell.to_string()) == norm(PROVEEDOR_HEADER));
+    let id_column = header
+        .iter()
+        .position(|cell| norm(&cell.to_string()) == norm(VARIANT_ID_HEADER));
 
     let mut rows = Vec::new();
     for (index, row) in source_rows {
@@ -144,7 +175,18 @@ fn parse_workbook(path: &str) -> Result<Vec<RowOutcome>, AppError> {
             &row[..row.len().min(IMPORT_HEADERS.len())]
         };
         rows.push(match parse_row(cells, row_number) {
-            Ok(parsed) => RowOutcome::Ok(parsed),
+            Ok(mut parsed) => {
+                if has_supplier_column {
+                    parsed.suppliers = row
+                        .get(supplier_column)
+                        .map(|cell| parse_suppliers(&cell.to_string()))
+                        .unwrap_or_default();
+                    parsed.variant_id = id_column
+                        .and_then(|column| row.get(column))
+                        .and_then(|cell| cell.to_string().trim().parse().ok());
+                }
+                RowOutcome::Ok(parsed)
+            }
             Err((product_name, message)) => RowOutcome::Error {
                 row_number,
                 product_name,
@@ -153,7 +195,10 @@ fn parse_workbook(path: &str) -> Result<Vec<RowOutcome>, AppError> {
         });
     }
 
-    Ok(rows)
+    Ok(ParsedFile {
+        rows,
+        has_supplier_column,
+    })
 }
 
 /// Stock de una fila «Caja»: hasta 3 decimales (número de Excel o texto con coma/punto).
@@ -325,6 +370,8 @@ fn parse_row(row: &[Data], row_number: usize) -> Result<ParsedRow, (String, Stri
         attributes,
         allow_negative,
         fractional,
+        suppliers: Vec::new(),
+        variant_id: None,
     })
 }
 
@@ -394,6 +441,88 @@ struct AcceptedVariant {
     stock_min: i32,
     allow_negative: bool,
     fractional: bool,
+    supplier_keys: Vec<String>,
+}
+
+struct ExistingVariant {
+    id: i32,
+    attributes_key: String,
+    sku: Option<String>,
+    barcode: Option<String>,
+    active: bool,
+}
+
+/// La variante ya guardada a la que corresponde una fila: por ID de la exportación, SKU, código de
+/// barras o, en último caso, atributos; siempre dentro del mismo producto.
+fn find_existing<'a>(
+    existing: &'a HashMap<String, Vec<ExistingVariant>>,
+    row: &ParsedRow,
+) -> Option<&'a ExistingVariant> {
+    let candidates = existing.get(&row.product_name.trim().to_lowercase())?;
+    let by_id = row
+        .variant_id
+        .and_then(|id| candidates.iter().find(|v| v.id == id));
+    let by_sku = || {
+        let sku = row.sku.as_ref()?.trim().to_lowercase();
+        candidates.iter().find(|v| {
+            v.sku
+                .as_ref()
+                .is_some_and(|s| s.trim().to_lowercase() == sku)
+        })
+    };
+    let by_barcode = || {
+        let code = row.barcode.as_ref()?.trim();
+        candidates
+            .iter()
+            .find(|v| v.barcode.as_deref().is_some_and(|b| b.trim() == code))
+    };
+    // Con SKU o código propios que no coinciden, la fila es otra presentación, no la existente.
+    let by_attributes = || {
+        if row.sku.is_some() || row.barcode.is_some() {
+            return None;
+        }
+        let key = attrs_key(&row.attributes);
+        candidates.iter().find(|v| v.attributes_key == key)
+    };
+    by_id
+        .or_else(by_sku)
+        .or_else(by_barcode)
+        .or_else(by_attributes)
+}
+
+async fn load_existing_variants(
+    conn: &mut PgConnection,
+    products: &HashMap<String, i32>,
+) -> Result<HashMap<String, Vec<ExistingVariant>>, AppError> {
+    let mut existing: HashMap<String, Vec<ExistingVariant>> = HashMap::new();
+    if products.is_empty() {
+        return Ok(existing);
+    }
+    let id_to_key: HashMap<i32, &String> = products.iter().map(|(k, id)| (*id, k)).collect();
+    let product_ids: Vec<i32> = id_to_key.keys().copied().collect();
+    let rows: Vec<(i32, i32, JsonValue, Option<String>, Option<String>, bool)> = sqlx::query_as(
+        "SELECT id, product_id, attributes, sku, barcode, is_active
+         FROM product_variants WHERE product_id = ANY($1) ORDER BY id",
+    )
+    .bind(&product_ids)
+    .fetch_all(&mut *conn)
+    .await
+    .map_err(AppError::from)?;
+    for (id, product_id, attributes, sku, barcode, active) in rows {
+        if let Some(key) = id_to_key.get(&product_id) {
+            existing
+                .entry((*key).clone())
+                .or_default()
+                .push(ExistingVariant {
+                    id,
+                    attributes_key: attrs_key(&attributes),
+                    sku,
+                    barcode,
+                    active,
+                });
+        }
+    }
+    Ok(existing)
 }
 
 struct Lookups {
@@ -566,6 +695,8 @@ async fn run_import(
     let parsed = tokio::task::spawn_blocking(move || parse_workbook(&path_owned))
         .await
         .map_err(|e| AppError::internal(&format!("Falló la lectura del Excel: {}", e)))??;
+    let has_supplier_column = parsed.has_supplier_column;
+    let parsed = parsed.rows;
 
     let mut tx = pool.begin().await.map_err(AppError::from)?;
 
@@ -592,6 +723,37 @@ async fn run_import(
             .collect();
         load_lookups(&mut tx, &ok_rows).await?
     };
+
+    let existing = if has_supplier_column {
+        load_existing_variants(&mut tx, &lookups.products).await?
+    } else {
+        HashMap::new()
+    };
+    // nombre en minúsculas -> (id, activo); con nombres repetidos gana el activo más antiguo.
+    let mut suppliers: HashMap<String, (i32, bool)> = HashMap::new();
+    let mut linked: HashSet<(i32, i32)> = HashSet::new();
+    if has_supplier_column {
+        let found: Vec<(i32, String, bool)> = sqlx::query_as(
+            "SELECT id, LOWER(BTRIM(name)), is_active FROM suppliers ORDER BY is_active DESC, id",
+        )
+        .fetch_all(&mut *tx)
+        .await
+        .map_err(AppError::from)?;
+        for (id, key, active) in found {
+            suppliers.entry(key).or_insert((id, active));
+        }
+        let pairs: Vec<(i32, i32)> =
+            sqlx::query_as("SELECT supplier_id, variant_id FROM supplier_variants")
+                .fetch_all(&mut *tx)
+                .await
+                .map_err(AppError::from)?;
+        linked.extend(pairs);
+    }
+    let mut new_suppliers: Vec<(String, String)> = Vec::new(); // (clave, nombre)
+    let mut new_supplier_keys: HashSet<String> = HashSet::new();
+    // (variante existente, clave del proveedor)
+    let mut existing_links: Vec<(i32, String)> = Vec::new();
+    let mut supplier_links = 0;
 
     let mut new_category_keys: HashSet<String> = HashSet::new();
     let mut new_categories_list: Vec<(String, String)> = Vec::new(); // (key, nombre)
@@ -641,6 +803,72 @@ async fn run_import(
                     "La moneda configurada no admite centavos: usa pesos enteros en precio y costo"
                         .into(),
                 ),
+            });
+            continue;
+        }
+
+        // -- Proveedores de la fila: válidos antes de decidir nada más --
+        let supplier_problem = row.suppliers.iter().find_map(|name| {
+            if name.chars().count() > 150 {
+                Some("El nombre del proveedor supera 150 caracteres".to_string())
+            } else if matches!(suppliers.get(&name.to_lowercase()), Some((_, false))) {
+                Some(format!(
+                    "El proveedor «{name}» está desactivado: reactívalo o quítalo de la fila"
+                ))
+            } else {
+                None
+            }
+        });
+        if let Some(message) = supplier_problem {
+            errors += 1;
+            result_rows.push(ImportRowResult {
+                row_number: row.row_number,
+                product_name: row.product_name.clone(),
+                sku: row.sku.clone(),
+                price: Some(row.price),
+                stock_milli: Some(row.stock_milli),
+                status: "error".into(),
+                message: Some(message),
+            });
+            continue;
+        }
+        let supplier_keys: Vec<String> = row.suppliers.iter().map(|n| n.to_lowercase()).collect();
+
+        // -- La fila es un producto que ya está: solo aporta el proveedor --
+        if let Some(found) = find_existing(&existing, &row) {
+            let pending: Vec<usize> = if found.active {
+                (0..supplier_keys.len())
+                    .filter(|&i| match suppliers.get(&supplier_keys[i]) {
+                        Some((id, _)) => !linked.contains(&(*id, found.id)),
+                        None => true,
+                    })
+                    .collect()
+            } else {
+                Vec::new()
+            };
+            let (status, message) = if pending.is_empty() {
+                skipped += 1;
+                ("skipped_duplicate_sku", "Ya existe: no hay nada que cambiar".to_string())
+            } else {
+                for &i in &pending {
+                    let key = &supplier_keys[i];
+                    if !suppliers.contains_key(key) && new_supplier_keys.insert(key.clone()) {
+                        new_suppliers.push((key.clone(), row.suppliers[i].clone()));
+                    }
+                    existing_links.push((found.id, key.clone()));
+                }
+                supplier_links += 1;
+                let names: Vec<&str> = pending.iter().map(|&i| row.suppliers[i].as_str()).collect();
+                ("supplier_link", format!("Asigna proveedor: {}", names.join("; ")))
+            };
+            result_rows.push(ImportRowResult {
+                row_number: row.row_number,
+                product_name: row.product_name.clone(),
+                sku: row.sku.clone(),
+                price: Some(row.price),
+                stock_milli: Some(row.stock_milli),
+                status: status.into(),
+                message: Some(message),
             });
             continue;
         }
@@ -741,6 +969,15 @@ async fn run_import(
             lookups.codes.insert(barcode.trim().to_string());
         }
 
+        for (key, name) in supplier_keys.iter().zip(&row.suppliers) {
+            if !suppliers.contains_key(key) && new_supplier_keys.insert(key.clone()) {
+                new_suppliers.push((key.clone(), name.clone()));
+            }
+        }
+        if !supplier_keys.is_empty() {
+            supplier_links += 1;
+        }
+
         new_variants += 1;
         result_rows.push(ImportRowResult {
             row_number: row.row_number,
@@ -766,12 +1003,26 @@ async fn run_import(
             stock_min: row.stock_min,
             allow_negative: row.allow_negative,
             fractional: row.fractional,
+            supplier_keys,
         });
     }
 
     // Solo "execute" sin errores escribe. El preview nunca inserta nada.
     if !dry_run && errors == 0 {
-        write_import(
+        let mut supplier_ids: HashMap<String, i32> =
+            suppliers.iter().map(|(k, (id, _))| (k.clone(), *id)).collect();
+        for (key, name) in &new_suppliers {
+            let id: i32 = sqlx::query_scalar(
+                "INSERT INTO suppliers (name, created_by) VALUES ($1, 'importacion') RETURNING id",
+            )
+            .bind(name)
+            .fetch_one(&mut *tx)
+            .await
+            .map_err(AppError::from)?;
+            supplier_ids.insert(key.clone(), id);
+        }
+
+        let new_variant_ids = write_import(
             &mut tx,
             &lookups.categories,
             &lookups.products,
@@ -780,6 +1031,12 @@ async fn run_import(
             &accepted,
         )
         .await?;
+
+        let mut links = existing_links;
+        for (variant, id) in accepted.iter().zip(&new_variant_ids) {
+            links.extend(variant.supplier_keys.iter().map(|key| (*id, key.clone())));
+        }
+        write_supplier_links(&mut tx, &supplier_ids, &links).await?;
 
         let file_name = std::path::Path::new(path)
             .file_name()
@@ -810,6 +1067,8 @@ async fn run_import(
                     "new_categories": new_categories,
                     "new_products": new_products,
                     "new_variants": new_variants,
+                    "new_suppliers": new_suppliers.len(),
+                    "supplier_links": supplier_links,
                     "skipped": skipped,
                     "errors": errors,
                 })),
@@ -836,6 +1095,8 @@ async fn run_import(
         new_variants,
         skipped,
         errors,
+        supplier_links,
+        new_suppliers: new_suppliers.into_iter().map(|(_, name)| name).collect(),
         rows,
         total_rows,
         rows_truncated,
@@ -852,7 +1113,7 @@ async fn write_import(
     new_categories: &[(String, String)],
     new_products: &[NewProduct],
     variants: &[AcceptedVariant],
-) -> Result<(), AppError> {
+) -> Result<Vec<i32>, AppError> {
     // ---- Categorías ----
     let mut category_ids = existing_categories.clone();
     if !new_categories.is_empty() {
@@ -918,7 +1179,7 @@ async fn write_import(
     }
 
     if variants.is_empty() {
-        return Ok(());
+        return Ok(Vec::new());
     }
 
     // ---- IDs de variantes: se reservan de la secuencia para poder enlazar los
@@ -1032,6 +1293,33 @@ async fn write_import(
         }
     }
 
+    Ok(variant_ids)
+}
+
+async fn write_supplier_links(
+    conn: &mut PgConnection,
+    supplier_ids: &HashMap<String, i32>,
+    links: &[(i32, String)],
+) -> Result<(), AppError> {
+    let mut supplier_col: Vec<i32> = Vec::with_capacity(links.len());
+    let mut variant_col: Vec<i32> = Vec::with_capacity(links.len());
+    for (variant_id, key) in links {
+        let supplier_id = *supplier_ids.get(key).ok_or_else(|| {
+            AppError::internal("No se pudo resolver un proveedor durante la importación")
+        })?;
+        supplier_col.push(supplier_id);
+        variant_col.push(*variant_id);
+    }
+    sqlx::query(
+        "INSERT INTO supplier_variants (supplier_id, variant_id, created_by)
+         SELECT s, v, 'importacion' FROM UNNEST($1::int4[], $2::int4[]) AS t(s, v)
+         ON CONFLICT (supplier_id, variant_id) DO NOTHING",
+    )
+    .bind(supplier_col)
+    .bind(variant_col)
+    .execute(&mut *conn)
+    .await
+    .map_err(AppError::from)?;
     Ok(())
 }
 
@@ -1096,7 +1384,7 @@ mod tests {
 
         let rows = parse_workbook(path.to_str().unwrap());
         let _ = std::fs::remove_file(&path);
-        let rows = rows.unwrap_or_else(|error| panic!("{error}"));
+        let rows = rows.unwrap_or_else(|error| panic!("{error}")).rows;
         assert_eq!(rows.len(), 1);
         match &rows[0] {
             RowOutcome::Ok(_) => {}
@@ -1284,5 +1572,98 @@ mod tests {
         invalid_cost[7] = Data::String("abc".into());
         let (_, message) = parse_row(&invalid_cost, 2).err().unwrap();
         assert!(message.contains("Costo inválido"));
+    }
+}
+
+#[cfg(test)]
+mod supplier_column_tests {
+    use super::*;
+    use crate::modules::inventory::export::export_inventory;
+    use rust_xlsxwriter::Workbook;
+
+    /// Exporta, escribe el proveedor en la columna y vuelve a importar, como lo haría el tendero.
+    #[sqlx::test(migrations = "./migrations")]
+    async fn exported_file_with_supplier_column_links_existing_products(pool: PgPool) {
+        let category: i32 =
+            sqlx::query_scalar("INSERT INTO categories (name) VALUES ('Dulces') RETURNING id")
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        // Sin SKU ni código: antes, reimportar estas filas era un error.
+        for name in ["Gomitas", "Chicles"] {
+            let product: i32 = sqlx::query_scalar(
+                "INSERT INTO products (category_id, name) VALUES ($1, $2) RETURNING id",
+            )
+            .bind(category)
+            .bind(name)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+            sqlx::query("INSERT INTO product_variants (product_id, price, cost) VALUES ($1, 100000, 50000)")
+                .bind(product)
+                .execute(&pool)
+                .await
+                .unwrap();
+        }
+        let dir = std::env::temp_dir().join(format!("cashflow-proveedor-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let exported = dir.join("export.xlsx");
+        export_inventory(&pool, exported.to_str().unwrap())
+            .await
+            .unwrap();
+
+        let mut book: Xlsx<_> = open_workbook(&exported).unwrap();
+        let range = book.worksheet_range("PRODUCTOS").unwrap();
+        let mut edited = Workbook::new();
+        let sheet = edited.add_worksheet();
+        sheet.set_name("PRODUCTOS").unwrap();
+        for (r, row) in range.rows().enumerate() {
+            for (c, cell) in row.iter().enumerate() {
+                if let Some(number) = cell.get_float() {
+                    sheet.write_number(r as u32, c as u16, number).unwrap();
+                } else if !cell.is_empty() {
+                    sheet
+                        .write_string(r as u32, c as u16, cell.to_string())
+                        .unwrap();
+                }
+            }
+            if r > 0 && row[0].to_string() == "Gomitas" {
+                sheet.write_string(r as u32, 13, " La 14 ; Mayorista").unwrap();
+            }
+        }
+        let filled = dir.join("filled.xlsx");
+        edited.save(&filled).unwrap();
+        let path = filled.to_str().unwrap();
+
+        let preview = preview_import(&pool, path).await.unwrap();
+        assert!(preview.can_execute, "{:?}", preview.rows.iter().map(|r| &r.message).collect::<Vec<_>>());
+        assert_eq!((preview.supplier_links, preview.skipped, preview.new_variants), (1, 1, 0));
+        assert_eq!(preview.new_suppliers, ["La 14", "Mayorista"]);
+        let count = |sql: &'static str| {
+            let pool = pool.clone();
+            async move {
+                sqlx::query_scalar::<_, i64>(sql)
+                    .fetch_one(&pool)
+                    .await
+                    .unwrap()
+            }
+        };
+        assert_eq!(count("SELECT COUNT(*) FROM suppliers").await, 0);
+
+        execute_import(&pool, path).await.unwrap();
+        assert_eq!(count("SELECT COUNT(*) FROM suppliers").await, 2);
+        assert_eq!(count("SELECT COUNT(*) FROM supplier_variants").await, 2);
+        assert_eq!(count("SELECT COUNT(*) FROM product_variants").await, 2);
+
+        // Repetir no duplica nada, y la exportación ya trae el proveedor.
+        let again = execute_import(&pool, path).await.unwrap();
+        assert_eq!((again.supplier_links, again.skipped), (0, 2));
+        assert_eq!(count("SELECT COUNT(*) FROM suppliers").await, 2);
+        let rows = crate::modules::inventory::repository::get_export_rows(&pool)
+            .await
+            .unwrap();
+        let gomitas = rows.iter().find(|r| r.product_name == "Gomitas").unwrap();
+        assert_eq!(gomitas.suppliers.as_deref(), Some("La 14; Mayorista"));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

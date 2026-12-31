@@ -365,6 +365,8 @@ pub struct ProductFilterDto {
     pub is_active: Option<bool>,
     pub variant_is_active: Option<bool>,
     pub stock_status: Option<StockStatus>,
+    /// Solo productos con alguna variante activa sin proveedor.
+    pub without_supplier: Option<bool>,
     pub sort_by: Option<ProductSortBy>,
     pub sort_dir: Option<SortDir>,
     pub page: Option<i64>,
@@ -427,6 +429,8 @@ pub struct ProductStockStatsDto {
     /// Variantes activas con stock bajo (pero disponibles) y agotadas.
     pub low_variants: i64,
     pub out_variants: i64,
+    /// Variantes activas sin ningún proveedor activo.
+    pub without_supplier: i64,
 }
 
 /// Datos mínimos para imprimir la etiqueta de una variante. Precio en centavos.
@@ -461,6 +465,8 @@ pub struct ExportVariantRow {
     /// Casilla «Caja» y existencias exactas en milésimas.
     pub fractional: bool,
     pub stock_milli: i64,
+    /// Proveedores activos enlazados, separados por «; » (vacío = sin proveedor).
+    pub suppliers: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -482,7 +488,7 @@ pub struct ImportRowResult {
     /// Lo que se va a guardar, para revisar la columna antes de confirmar (unidades menores y milésimas).
     pub price: Option<i64>,
     pub stock_milli: Option<i64>,
-    pub status: String, // "new_product" | "existing_product" | "skipped_duplicate_sku" | "error"
+    pub status: String, // "new_product" | "existing_product" | "supplier_link" | "skipped_duplicate_sku" | "error"
     pub message: Option<String>,
 }
 
@@ -493,6 +499,10 @@ pub struct ImportSummaryDto {
     pub new_variants: i32,
     pub skipped: i32,
     pub errors: i32,
+    /// Variantes (nuevas o existentes) a las que se les asigna proveedor.
+    pub supplier_links: i32,
+    /// Proveedores que se van a crear porque no existían.
+    pub new_suppliers: Vec<String>,
     pub rows: Vec<ImportRowResult>,
     pub total_rows: usize,
     pub rows_truncated: bool,

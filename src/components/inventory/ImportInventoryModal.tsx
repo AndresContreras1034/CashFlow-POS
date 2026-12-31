@@ -22,6 +22,7 @@ interface Props {
 const importStatusLabel: Record<string, string> = {
   new_product: 'Producto nuevo',
   existing_product: 'Producto existente',
+  supplier_link: 'Asignar proveedor',
   skipped_duplicate_sku: 'SKU duplicado',
   error: 'Error',
 };
@@ -103,7 +104,9 @@ export const ImportInventoryModal: React.FC<Props> = ({ onClose, onImported, add
 
       const skipped = res.skipped > 0 ? `, ${res.skipped} omitidas` : '';
       addToast(
-        `Importación completa: ${res.new_products} productos nuevos, ${res.new_variants} variantes${skipped}`,
+        `Importación completa: ${res.new_products} productos nuevos, ${res.new_variants} variantes${
+          res.supplier_links > 0 ? `, ${res.supplier_links} con proveedor asignado` : ''
+        }${skipped}`,
         'success'
       );
       onImported();
@@ -148,7 +151,8 @@ export const ImportInventoryModal: React.FC<Props> = ({ onClose, onImported, add
               <div><span>Categorías nuevas</span><strong>{summary.new_categories}</strong></div>
               <div><span>Productos nuevos</span><strong>{summary.new_products}</strong></div>
               <div><span>Variantes nuevas</span><strong>{summary.new_variants}</strong></div>
-              <div><span>Omitidas (SKU duplicado)</span><strong>{summary.skipped}</strong></div>
+              <div><span>Con proveedor asignado</span><strong>{summary.supplier_links}</strong></div>
+              <div><span>Omitidas (ya existen)</span><strong>{summary.skipped}</strong></div>
               <div className={summary.errors > 0 ? 'import-summary-error' : ''}>
                 <span>Errores</span><strong>{summary.errors}</strong>
               </div>
@@ -157,6 +161,12 @@ export const ImportInventoryModal: React.FC<Props> = ({ onClose, onImported, add
             {summary.skipped > 0 && (
               <p className="import-blocked-note">
                 Las filas omitidas no cambian nada: importar no actualiza precios ni existencias de lo que ya está.
+              </p>
+            )}
+
+            {summary.new_suppliers.length > 0 && (
+              <p className="import-blocked-note">
+                Se van a crear estos proveedores (revisa que no estén mal escritos): {summary.new_suppliers.join(', ')}
               </p>
             )}
 
@@ -206,7 +216,9 @@ export const ImportInventoryModal: React.FC<Props> = ({ onClose, onImported, add
               >
                 {executing
                   ? <><ActionSpinner /> {phase === 'backup' ? 'Haciendo backup de seguridad…' : 'Importando…'}</>
-                  : `Confirmar importación (${summary.new_variants} variantes)`}
+                  : summary.supplier_links > 0
+                    ? `Confirmar (${summary.new_variants} nuevas, ${summary.supplier_links} con proveedor)`
+                    : `Confirmar importación (${summary.new_variants} variantes)`}
               </button>
             </div>
 
