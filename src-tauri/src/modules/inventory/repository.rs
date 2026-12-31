@@ -241,8 +241,8 @@ pub async fn get_products(
            WHERE ($1::BOOL IS NULL OR p.is_active = $1)
              AND ($2::INT  IS NULL OR p.category_id = $2)
              AND ($3::TEXT IS NULL
-                  OR p.name ILIKE $3
-                  OR p.brand ILIKE $3
+                  OR translate(lower(p.name), 'áéíóúü', 'aeiouu') LIKE translate(lower($3), 'áéíóúü', 'aeiouu')
+                  OR translate(lower(p.brand), 'áéíóúü', 'aeiouu') LIKE translate(lower($3), 'áéíóúü', 'aeiouu')
                   OR EXISTS (
                       SELECT 1 FROM product_variants v
                       WHERE v.product_id = p.id
@@ -304,8 +304,8 @@ pub async fn get_products(
          WHERE ($1::BOOL IS NULL OR p.is_active = $1)
            AND ($2::INT  IS NULL OR p.category_id = $2)
            AND ($3::TEXT IS NULL
-                OR p.name ILIKE $3
-                OR p.brand ILIKE $3
+                OR translate(lower(p.name), 'áéíóúü', 'aeiouu') LIKE translate(lower($3), 'áéíóúü', 'aeiouu')
+                OR translate(lower(p.brand), 'áéíóúü', 'aeiouu') LIKE translate(lower($3), 'áéíóúü', 'aeiouu')
                 OR EXISTS (
                     SELECT 1 FROM product_variants v
                     WHERE v.product_id = p.id

@@ -365,7 +365,7 @@ pub fn compute_alerts(row: &Row, extras: &AlertExtras, now: DateTime<Utc>) -> Ve
             "messages_unreadable",
             "critical",
             "Mensajes que este PC no puede abrir",
-            format!("{} mensaje(s) cifrados con una clave que este PC no tiene (o dañados) siguen en el relé SIN confirmarse: no se perdieron, el celular no los dará por entregados y se reintentan solos. Qué hacer: si reinstalaste el PC, restaura el respaldo de claves (respaldar-claves.mjs); si no, abre el celular para que renueve la clave del PC y reenvíe.", extras.unreadable_messages),
+            format!("{} mensaje(s) cifrados con una clave que este PC no tiene (o dañados) siguen en el relé SIN confirmarse: no se perdieron, el celular no los dará por entregados y se reintentan solos. Qué hacer: en el celular, comparte esas jornadas desde el historial e impórtalas aquí a mano.", extras.unreadable_messages),
         ));
     }
     if extras.waiting_workdays > 0 {

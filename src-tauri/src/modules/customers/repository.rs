@@ -267,9 +267,9 @@ fn search_pattern(search: &Option<String>) -> Option<String> {
 fn push_filters(qb: &mut QueryBuilder<'_, Postgres>, filter: &CustomerFilterDto) {
     qb.push(" WHERE TRUE");
     if let Some(pattern) = search_pattern(&filter.search) {
-        qb.push(" AND (c.name ILIKE ")
+        qb.push(" AND (translate(lower(c.name), 'áéíóúü', 'aeiouu') LIKE translate(lower(")
             .push_bind(pattern.clone())
-            .push(" OR c.document_number ILIKE ")
+            .push("), 'áéíóúü', 'aeiouu') OR c.document_number ILIKE ")
             .push_bind(pattern.clone())
             .push(" OR c.phone ILIKE ")
             .push_bind(pattern.clone())

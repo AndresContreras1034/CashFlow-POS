@@ -57,9 +57,9 @@ export const ProductForm: React.FC<ProductFormProps> = ({
     const dto: CreateProductDto | UpdateProductDto = {
       category_id: Number(form.category_id),
       name: form.name.trim(),
-      description: form.description.trim() || undefined,
-      brand: form.brand.trim() || undefined,
-      image_url: form.image_url.trim() || undefined,
+      description: isEdit ? form.description.trim() : form.description.trim() || undefined, // al editar, vacío = borrar
+      brand: isEdit ? form.brand.trim() : form.brand.trim() || undefined, // al editar, vacío = borrar
+      image_url: isEdit ? form.image_url.trim() : form.image_url.trim() || undefined, // al editar, vacío = borrar
       ...(isEdit && { is_active: form.is_active }),
     };
 
