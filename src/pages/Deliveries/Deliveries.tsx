@@ -546,13 +546,19 @@ function WeekTab() {
                           <option key={route.id} value={route.id}>{route.name}{route.driver_name ? ` · ${route.driver_name}` : ''}</option>
                         ))}
                       </select>
-                      <button type="button" className="btn" disabled={act.pending} onClick={() =>
-                        void save(sale.sale_id, dateInWeek(monday, assign.weekday), assign.routeId ? Number(assign.routeId) : null)}>Guardar</button>
+                      <button type="button" className="btn" disabled={act.pending} onClick={() => {
+                          const chosen = dateInWeek(monday, assign.weekday);
+                          // Nunca una fecha ya pasada: desaparecería sin llegar al celular.
+                          void save(sale.sale_id, chosen < todayLocal() ? addDays(chosen, 7) : chosen, assign.routeId ? Number(assign.routeId) : null);
+                        }}>Guardar</button>
                       <button type="button" className="btn" onClick={() => setAssign(null)}>Cancelar</button>
                     </span>
                   ) : (
                     <span className="deliveries-actions">
-                      <button type="button" className="btn" onClick={() => setAssign({ saleId: sale.sale_id, weekday: 1, routeId: '' })}>Programar</button>
+                      <button type="button" className="btn" onClick={() => {
+                        const own = routes.find(route => route.is_active && route.stops.some(stop => stop.customer_id === sale.customer_id));
+                        setAssign({ saleId: sale.sale_id, weekday: own?.weekday ?? 1, routeId: own ? String(own.id) : '' });
+                      }}>Programar</button>
                       {sale.customer_id != null && routes.some(route => route.is_active) && (
                         <select className="form-input" aria-label={`Añadir la tienda de la venta ${sale.sale_id} a una ruta`} value=""
                           disabled={act.pending} onChange={event => void addToRoute(sale.sale_id, Number(event.target.value))}>

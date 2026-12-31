@@ -805,4 +805,4 @@ export function previewImport(
 
 /** Abonos de fiado cobrados en efectivo: el vendedor los entrega junto con lo cobrado de las ventas. */
 export const cashAbonosOf = (workday: Pick<WorkdayExport, 'creditPayments'>): number =>
-  (workday.creditPayments ?? []).filter(payment => payment.method !== 'transfer').reduce((sum, payment) => sum + payment.amount, 0);
+  (workday.creditPayments ?? []).filter(payment => (payment.method ?? 'cash') === 'cash').reduce((sum, payment) => sum + payment.amount, 0);

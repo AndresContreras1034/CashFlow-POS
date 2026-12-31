@@ -371,7 +371,9 @@ pub async fn delivery_details(
     .fetch_all(pool)
     .await?;
     let contacts: HashMap<i32, _> = contacts.into_iter().map(|c| (c.0, c)).collect();
-    let near: Vec<i32> = deliveries.iter().filter(|d| d.date <= today + Duration::days(1)).map(|d| d.sale_id).collect();
+    // Los siete días: el PC casi siempre está apagado y el celular necesita el pedido desde que se publica.
+    // Si el archivo no cabe, `fit_detail` recorta primero lo más lejano.
+    let near: Vec<i32> = deliveries.iter().map(|d| d.sale_id).collect();
     let lines: Vec<LineRow> = sqlx::query_as(
         "SELECT si.sale_id, si.id, v.product_id, p.name,
                 (SELECT string_agg(a.value, ', ' ORDER BY a.key)
@@ -398,13 +400,13 @@ pub async fn delivery_details(
     let mut out = HashMap::new();
     for delivery in deliveries {
         let contact = delivery.store_id.and_then(|id| contacts.get(&id));
-        let day_offset = u8::from(delivery.date > today);
+        let day_offset = (delivery.date - today).num_days().clamp(0, 6) as u8;
         let detail = DeliveryDetail {
             phone: contact.and_then(|c| c.1.clone()),
             address: contact.and_then(|c| c.2.clone()),
             latitude: contact.and_then(|c| c.3),
             longitude: contact.and_then(|c| c.4),
-            items: (delivery.date <= today + Duration::days(1)).then(|| items.remove(&delivery.sale_id).unwrap_or_default()),
+            items: Some(items.remove(&delivery.sale_id).unwrap_or_default()),
             items_truncated: false,
             day_offset,
         };

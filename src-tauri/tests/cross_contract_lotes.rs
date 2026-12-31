@@ -323,14 +323,14 @@ async fn inventory_publishes_applied_before_only_when_old_workdays_were_left_out
     assert_eq!(recent["applied_shift_ids"].as_array().unwrap().len(), 5);
     save("inventario-lotes-sin-marca.json", &recent);
 
-    // La jornada vieja (1-mar) se recibió hace 200 días: sale de la ventana de 45 y aparece la marca de agua.
+    // La jornada vieja (1-mar) se recibió hace 200 días: sale de la ventana de 120 y aparece la marca de agua.
     sqlx::query("UPDATE workday_sales_imports SET created_at = NOW() - INTERVAL '200 days' WHERE shift_id = $1")
         .bind(shift("04-vieja"))
         .execute(&pool)
         .await
         .unwrap();
     let old = serde_json::to_value(pos_lib::modules::sales::workday_import::inventory_snapshot(&pool).await.unwrap()).unwrap();
-    let expected: String = sqlx::query_scalar("SELECT to_char((NOW() - INTERVAL '45 days') AT TIME ZONE 'America/Bogota', 'YYYY-MM-DD')")
+    let expected: String = sqlx::query_scalar("SELECT to_char((NOW() - INTERVAL '120 days') AT TIME ZONE 'America/Bogota', 'YYYY-MM-DD')")
         .fetch_one(&pool)
         .await
         .unwrap();

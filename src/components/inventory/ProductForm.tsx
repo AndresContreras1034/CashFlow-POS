@@ -94,6 +94,9 @@ export const ProductForm: React.FC<ProductFormProps> = ({
             ))}
           </select>
           {errors.category_id && <span className="form-error">{errors.category_id}</span>}
+          {categories.length === 0 && (
+            <span className="form-hint">Todavía no hay categorías: cierra esta ventana y créala con el botón «Categorías».</span>
+          )}
         </div>
       </div>
 

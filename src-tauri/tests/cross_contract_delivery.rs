@@ -137,9 +137,9 @@ async fn the_agenda_the_phone_reads_with_and_without_delivery_detail(pool: PgPoo
         }
     }
     assert_eq!(stripped, off);
-    // Mañana lleva renglones; la lejana, no; el pedido de 61 renglones trae 60 y el aviso.
+    // Toda la semana lleva renglones (el PC casi siempre está apagado); el pedido de 61 renglones trae 60 y el aviso.
     assert!(on["weeks"]["3"][0]["items"].is_array());
-    assert!(on["weeks"]["6"][0].get("items").is_none());
+    assert!(on["weeks"]["6"][0]["items"].is_array());
     let big = on["weeks"]["2"].as_array().unwrap().iter().find(|e| e["itemsTruncated"] == true).expect("pedido enorme");
     assert_eq!(big["items"].as_array().unwrap().len(), 60);
     assert_eq!(w.ids.len(), 5);

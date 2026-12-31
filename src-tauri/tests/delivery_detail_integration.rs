@@ -146,10 +146,11 @@ async fn on_it_publishes_items_contact_and_map_only_where_valid(pool: PgPool) {
     // Mañana también lleva renglones.
     assert_eq!(doc["weeks"]["3"][0]["saleId"], tomorrow.to_string());
     assert_eq!(doc["weeks"]["3"][0]["items"].as_array().unwrap().len(), 1);
-    // Lejos: se publica la entrega, sin renglones; teléfono corto y sin coordenadas se omiten.
+    // Lejos: también con renglones; teléfono corto y sin coordenadas se omiten.
     let far = &doc["weeks"]["6"][0];
     assert_eq!(far["saleId"], later.to_string());
-    for key in ["items", "phone", "latitude", "longitude"] {
+    assert!(far["items"].is_array());
+    for key in ["phone", "latitude", "longitude"] {
         assert!(far.get(key).is_none(), "{key}");
     }
     assert_eq!(far["address"], "Carrera 9");
