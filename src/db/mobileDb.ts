@@ -1732,7 +1732,7 @@ export async function openMobileDb(db: SqlDb, peers: () => Advance[] = loadPeers
     const stored = await getCapabilities();
     const incoming = Date.parse(at);
     if (!Number.isFinite(incoming)) return false;
-    if (stored.at && Date.parse(stored.at) > incoming) return false;
+    if (stored.at && Date.parse(stored.at) > incoming && Date.parse(stored.at) <= Date.now() + 86_400_000) return false;
     const same = JSON.stringify(stored.capabilities) === JSON.stringify(capabilities);
     if (same && stored.at === at) return false;
     await db.execute(

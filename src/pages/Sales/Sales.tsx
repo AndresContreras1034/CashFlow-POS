@@ -60,6 +60,7 @@ import { useStoreDebts } from '../../hooks/useStoreDebts';
 import { ActionButton } from '../../components/ui/ActionButton';
 import { ErrorBoundary } from '../../components/ui/ErrorBoundary';
 import { useCapabilities } from '../../hooks/useCapabilities';
+import { NO_CAPABILITIES } from '../../utils/pcCapabilities';
 import { NO_FIADO_NOTICE } from '../../utils/pcCapabilities';
 import './Sales.css';
 
@@ -145,7 +146,10 @@ export default function Sales() {
   // Celular: «Pagado» (por defecto) o «Fiado»; en Fiado, cuánto pagó ahora (mixto).
   const [collectMode, setCollectMode] = useState<CollectMode>(() => (isMobileApp() && loadCartDraft().collectMode) || 'paid');
   const [paidNowInput, setPaidNowInput] = useState(() => (isMobileApp() ? loadCartDraft().paidNow ?? '' : ''));
-  useEffect(() => { if (!canCredit && collectMode === 'credit') setCollectMode('paid'); }, [canCredit, collectMode]);
+  // Mientras las capacidades no se han leído no se toca: si no, el fiado del borrador volvía como «Pagado».
+  useEffect(() => {
+    if (capabilities !== NO_CAPABILITIES && !canCredit && collectMode === 'credit') setCollectMode('paid');
+  }, [capabilities, canCredit, collectMode]);
   const [creditDueDate, setCreditDueDate] = useState(() => (isMobileApp() ? loadCartDraft().dueDate ?? '' : ''));
   const [autoPrint, setAutoPrint] = useState(() => {
     if (isMobileApp()) return false;

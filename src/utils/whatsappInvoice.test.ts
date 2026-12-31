@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { SaleDetail } from '../types';
-import { buildInvoiceText, buildWhatsappUrl, INVALID_PHONE_MESSAGE, parsePhoneInput } from './whatsappShare';
+import { buildInvoiceText, buildWhatsappUrl, INVALID_PHONE_MESSAGE, parsePhoneInput, parseStorePhone } from './whatsappShare';
 import { formatMoney } from './format';
 
 const sale = {
@@ -17,9 +17,8 @@ const sale = {
 describe('parsePhoneInput', () => {
   it.each([
     ['3142802480', '573142802480'], ['+57 314 280 2480', '573142802480'], ['(314) 280-2480', '573142802480'], ['314-280-2480', '573142802480'],
-    ['601 281 2480', '576012812480'], // fijo: sirve para crear la tienda
   ])('%s', (raw, phone) => expect(parsePhoneInput(raw)).toEqual({ ok: true, phone, stored: `+${phone}` }));
-  it.each(['', '123', '2142802480', 'abc', '281 2480'])('inválido «%s»', raw => {
+  it.each(['', '123', '2142802480', 'abc', '601 281 2480'])('inválido «%s»', raw => {
     expect(parsePhoneInput(raw)).toEqual({ ok: false, error: INVALID_PHONE_MESSAGE });
   });
 });
@@ -54,5 +53,11 @@ describe('buildInvoiceText', () => {
     expect(url.startsWith('https://wa.me/573142802480?text=')).toBe(true);
     expect(url).not.toMatch(/[\s\n]/);
     expect(decodeURIComponent(url.split('?text=')[1])).toBe(text);
+  });
+});
+
+describe('parseStorePhone', () => {
+  it('acepta el fijo al crear la tienda', () => {
+    expect(parseStorePhone('601 281 2480')).toEqual({ ok: true, phone: '576012812480', stored: '+576012812480' });
   });
 });

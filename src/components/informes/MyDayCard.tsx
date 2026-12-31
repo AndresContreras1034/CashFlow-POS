@@ -26,7 +26,8 @@ export function MyDayCardView({ day }: { day: MyDay }) {
           <dt className="informes-label">Dinero que debes tener</dt>
           <dd className="informes-num"><strong>{formatMoney(day.expectedCash)}</strong></dd>
           <dd className="informes-hint">
-            Cobrado en ventas {formatMoney(day.collected)} + abonos {formatMoney(day.abonosTotal)}.
+            Cobrado en ventas {formatMoney(day.collected)} + abonos {formatMoney(day.abonosTotal)}
+            {day.deliveryCollected > 0 && <> + cobrado al entregar {formatMoney(day.deliveryCollected)}</>}.
             Incluye transferencias: el celular no pregunta el método.
           </dd>
         </div>
@@ -69,8 +70,10 @@ export function MyDayCard({ workerId }: { workerId: string }) {
           returnReports: pending.returnReports,
           deliveryResults: pending.deliveryResults,
           unconfirmedWorkdays: pending.unconfirmed.length,
-        }, (deliveries ?? []).filter(result => result.status === 'delivered' && bogotaDate(result.at) === today)
-          .reduce((sum, result) => sum + (result.collected ?? 0), 0)));
+        }, [...new Map((deliveries ?? []).filter(result => bogotaDate(result.at) === today)
+          // «Marcar de nuevo» crea otro registro: por venta solo cuenta el último.
+          .sort((a, b) => a.at.localeCompare(b.at)).map(result => [result.saleId, result])).values()]
+          .reduce((sum, result) => sum + (result.status === 'delivered' ? result.collected ?? 0 : 0), 0)));
       })().catch(() => { /* Es un resumen: si falla, el resto de la pantalla sigue. */ });
     };
     load();

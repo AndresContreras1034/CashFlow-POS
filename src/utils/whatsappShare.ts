@@ -100,11 +100,15 @@ export const INVALID_PHONE_MESSAGE =
 /** Valida lo que escribió la persona. `phone` = dígitos para wa.me; `stored` = «+57…» para guardarlo en la tienda. */
 export function parsePhoneInput(raw: string | null | undefined):
   { ok: true; phone: string; stored: string } | { ok: false; error: string } {
-  // Muchas tiendas solo tienen fijo (60x + 7 cifras): sirve para crearlas, aunque no tenga WhatsApp.
-  const digits = (raw ?? '').replace(/[\s\-().]/g, '').replace(/^\+?57/, '');
-  const phone = normalizeWhatsappPhone(raw) ?? (/^60\d{8}$/.test(digits) ? `57${digits}` : null);
+  const phone = normalizeWhatsappPhone(raw);
   if (!phone) return { ok: false, error: INVALID_PHONE_MESSAGE };
   return { ok: true, phone, stored: `+${phone}` };
+}
+
+/** Teléfono de una tienda nueva: también vale el fijo (60x + 7 cifras), que muchas tienen y no sirve para WhatsApp. */
+export function parseStorePhone(raw: string | null | undefined): ReturnType<typeof parsePhoneInput> {
+  const digits = (raw ?? '').replace(/[\s\-().]/g, '').replace(/^\+?57/, '');
+  return /^60\d{8}$/.test(digits) ? { ok: true, phone: `57${digits}`, stored: `+57${digits}` } : parsePhoneInput(raw);
 }
 
 const dateTime = new Intl.DateTimeFormat('es-CO', {

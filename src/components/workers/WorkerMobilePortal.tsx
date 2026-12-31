@@ -31,7 +31,7 @@ import {
   type WorkerStoreReport,
 } from '../../utils/workerStoreReports';
 import { formatMoney } from '../../utils/format';
-import { parsePhoneInput } from '../../utils/whatsappShare';
+import { parseStorePhone } from '../../utils/whatsappShare';
 import { buildGoogleMapsRouteSegments } from '../../utils/googleMapsRoute';
 import { WorkerStoreLocationMap } from './WorkerStoreLocationMap';
 import { useToday } from './useToday';
@@ -348,7 +348,7 @@ export default function WorkerMobilePortal() {
     const address = newStoreAddress.trim();
     const municipality = municipioFinal(newStoreMunicipality, newStoreMunicipalityOther);
     if (!name || !address) throw new Error('Completa el nombre y la dirección.');
-    const phone = parsePhoneInput(newStorePhone);
+    const phone = parseStorePhone(newStorePhone);
     if (!phone.ok) throw new Error(newStorePhone.trim() ? phone.error : 'Escribe el teléfono del cliente (obligatorio).');
     if (!newStoreLocationMarked) throw new Error('Marca la ubicación de la tienda en el mapa.');
     const contactName = newStoreContact.trim();
