@@ -393,6 +393,13 @@ pub fn run() {
         // =====================================================
         // Plugins
         // =====================================================
+        // Va primero: un segundo doble clic (el primer arranque tarda) solo trae la ventana abierta.
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            if let Some(window) = app.get_webview_window("main") {
+                let _ = window.unminimize();
+                let _ = window.set_focus();
+            }
+        }))
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         // Actualizaciones firmadas (canal rutas-pc-estable) y reinicio tras instalarlas.

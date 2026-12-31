@@ -297,8 +297,15 @@ pub async fn get(pool: &PgPool, id: i64) -> Result<SellerReport, AppError> {
 
 pub async fn pending_count(pool: &PgPool) -> Result<i64, AppError> {
     Ok(
-        sqlx::query_scalar("SELECT COUNT(*) FROM seller_return_reports
-         WHERE status = 'pendiente' AND validation_status = 'por_validar'")
+        // Cuenta también lo ya aceptado de una venta fiada que aún no se descontó de la deuda: nada más lo recuerda.
+        sqlx::query_scalar("SELECT COUNT(*) FROM seller_return_reports r
+         WHERE (r.status = 'pendiente' AND r.validation_status = 'por_validar')
+            OR (r.validation_status IN ('accepted', 'adjusted') AND r.sale_return_id IS NULL AND EXISTS (
+                  SELECT 1 FROM imported_workday_sales iw
+                  JOIN fiados f ON f.device_id = iw.device_id AND f.source_sale_id = iw.source_sale_id
+                   AND f.status = 'active'
+                  WHERE iw.sale_id = r.sale_id AND f.total - f.returned > COALESCE(
+                        (SELECT SUM(p.amount) FROM fiado_payments p WHERE p.fiado_id = f.id AND p.status = 'active'), 0)))")
             .fetch_one(pool)
             .await?,
     )

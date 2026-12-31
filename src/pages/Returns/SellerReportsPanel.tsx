@@ -576,7 +576,8 @@ function ReportDetailModal({ report, onClose, onCreateReturn, onResolved }: Deta
               <Working active={doing === 'money'} label="Registrando…">Registrar devolución de dinero</Working>
             </button>
             <span className="returns-muted">
-              Devuelve el dinero de lo aceptado; el stock ya volvió al validar y no se repone otra vez.
+              Devuelve el dinero de lo aceptado; el stock ya volvió al validar y no se repone otra vez. Si la venta fue
+              fiada, con este botón baja la deuda: hasta entonces la tienda sigue debiendo todo.
             </span>
           </div>
         )}
