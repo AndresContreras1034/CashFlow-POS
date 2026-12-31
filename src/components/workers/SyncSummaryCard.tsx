@@ -66,7 +66,7 @@ export function useSyncSummary(): { summary: SyncSummary; reload: () => Promise<
         appliedAt: state.lastInventoryAppliedAt, snapshotSeq: state.lastSnapshotSeq,
       },
       toSend: counts
-        ? { sales: counts.sales, others: (counts.reports ?? 0) + (counts.returnReports ?? 0) + (counts.deliveryResults ?? 0), waitText: sendWaitText(counts, Date.now()) }
+        ? { sales: counts.sales, others: (counts.reports ?? 0) + (counts.returnReports ?? 0) + (counts.deliveryResults ?? 0) + (counts.payments ?? 0) + (counts.edits ?? 0), waitText: sendWaitText(counts, Date.now()) }
         : { sales: 0, others: 0, waitText: null },
       queue: { total: queue.length, failing: queue.filter(item => item.attempts > 0 || !!item.lastError).length },
       workdays: {

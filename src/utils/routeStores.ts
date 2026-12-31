@@ -29,16 +29,19 @@ export function getWorkerRouteColor(_worker: WorkerProfile, index: number): stri
   return ROUTE_COLORS[index % ROUTE_COLORS.length];
 }
 
+/** Con esto se reconoce que dos filas son la misma tienda. */
+export const storeKey = (store: Pick<RouteStore, 'name' | 'municipality'>): string =>
+  `${store.name}|${store.municipality}`.trim().toLocaleLowerCase('es');
+
 export function getAssignedStores(
   stores: RouteStore[],
   assignments: StoreAssignments,
   workerId: string,
 ): RouteStore[] {
   const own = stores.filter(store => assignments[store.id] === workerId);
-  const key = (store: RouteStore) => `${store.name}|${store.municipality}`.trim().toLocaleLowerCase('es');
-  const fromPc = new Set(own.filter(store => !store.id.startsWith('store-')).map(key));
+  const fromPc = new Set(own.filter(store => !store.id.startsWith('store-')).map(storeKey));
   // La tienda creada aquí vuelve del PC con su número: se muestra una sola vez.
   return own
-    .filter(store => !store.id.startsWith('store-') || !fromPc.has(key(store)))
+    .filter(store => !store.id.startsWith('store-') || !fromPc.has(storeKey(store)))
     .sort((a, b) => b.coordinates[0] - a.coordinates[0] || a.coordinates[1] - b.coordinates[1]);
 }

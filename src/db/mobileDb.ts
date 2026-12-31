@@ -40,7 +40,7 @@ import {
   NO_EDIT_SENT_NOTICE, NO_FIADO_NOTICE, parseStoredCapabilities, type PcCapabilities, type StoredCapabilities,
 } from '../utils/pcCapabilities';
 import type { DeliveryPartialItem, DeliveryResultRecord } from '../utils/deliveryResults';
-import { createCreditsApi } from './creditsDb';
+import { createCreditsApi, storeAliases } from './creditsDb';
 import { OlderInventoryError, snapshotBaseOf } from '../utils/inventoryBase';
 
 /** Coincide con `Database` de `@tauri-apps/plugin-sql`. */
@@ -1581,12 +1581,13 @@ export async function openMobileDb(db: SqlDb, peers: () => Advance[] = loadPeers
   /** Ventas completadas de una tienda (últimos `days` días) para elegir de cuál viene la devolución. */
   async function listSalesForReturn(storeId: string, now: Date = new Date(), days = 60): Promise<SaleOption[]> {
     const since = new Date(now.getTime() - days * 86_400_000).toISOString();
+    const ids = [storeId, ...[...await storeAliases(db)].filter(([, pc]) => pc === storeId).map(([local]) => local)];
     const rows = await db.select<{ id: number; data: string }[]>(
       `SELECT id, data FROM sales
-       WHERE json_extract(data, '$.store_id') = $1 AND json_extract(data, '$.status') = 'completed'
+       WHERE json_extract(data, '$.store_id') IN (SELECT value FROM json_each($1)) AND json_extract(data, '$.status') = 'completed'
          AND json_extract(data, '$.created_at') >= $2 AND id NOT IN ${setAsideRefs('sale')}
        ORDER BY id DESC LIMIT 100`,
-      [storeId, since],
+      [JSON.stringify(ids), since],
     );
     if (rows.length === 0) return [];
     const barcodes = new Map((await db.select<{ id: number; barcode: string }[]>('SELECT id, barcode FROM products'))

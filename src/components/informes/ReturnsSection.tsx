@@ -1,6 +1,6 @@
 import { StoreSearchSelect } from '../sales/StoreSearchSelect';
 import { playFeedback, primeFeedback } from '../../utils/actionFeedback';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActionButton } from '../ui/ActionButton';
 import { ConfirmActionButton } from '../ui/ConfirmActionButton';
 import { EmptyState } from '../ui/EmptyState';
@@ -95,7 +95,14 @@ export function ReturnsSection({ worker, stores }: { worker: { id: string; name:
     setView('form');
   };
 
+  // Dos toques seguidos entran antes de que el botón se bloquee y saldrían dos informes.
+  const saving = useRef(false);
   const save = async () => {
+    if (saving.current) return;
+    saving.current = true;
+    try { await saveDraft(); } finally { saving.current = false; }
+  };
+  const saveDraft = async () => {
     let sales: SaleOption[] = [];
     if (draft.saleLocalId !== undefined && draft.storeId) {
       try { sales = await listSalesForReturn(draft.storeId); } catch { sales = []; }

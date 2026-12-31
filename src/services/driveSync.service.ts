@@ -424,7 +424,7 @@ export function sendPending(options: { immediate?: boolean } = {}): Promise<Flus
     // En espera ni se consulta lo pendiente: cada venta nueva ya no cuesta una lectura completa.
     const reports = held ? [] : await listReports(id, colombiaDay(Date.now()));
     const pending = held ? null : await getPendingSummary(reports);
-    if (pending && (pending.sales > 0 || pending.reports > 0 || pending.returnReports > 0 || pending.deliveryResults > 0 || pendingDepartures().length > 0)) {
+    if (pending && (pending.sales > 0 || pending.reports > 0 || pending.returnReports > 0 || pending.deliveryResults > 0 || pending.payments > 0 || pending.edits > 0 || pendingDepartures().length > 0)) {
       const sealing = Date.now();
       const workdays = await closeWorkday({ id, name, role: 'Vendedor de ruta' }, reports, await listStores(id));
       saveQueue(workdays.reduce(enqueueOne, loadQueue()));
@@ -482,7 +482,7 @@ export interface SendNowResult {
 export async function pendingCounts(): Promise<PendingCounts> {
   const { id } = getWorkerProfile();
   const pending = await getPendingSummary(id ? await listReports(id, colombiaDay(Date.now())) : []);
-  return { sales: pending.sales, reports: pending.reports, returnReports: pending.returnReports, deliveryResults: pending.deliveryResults };
+  return { sales: pending.sales, reports: pending.reports, returnReports: pending.returnReports, deliveryResults: pending.deliveryResults, payments: pending.payments, edits: pending.edits };
 }
 
 /** «Enviar ya» (y el envío al pasar a segundo plano): sella lo pendiente sin esperar y lo sube. Nunca lanza. */

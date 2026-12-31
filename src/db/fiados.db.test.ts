@@ -262,3 +262,21 @@ describe('respaldos con abonos', () => {
     expect(await fresh.listSales()).toHaveLength(0);
   });
 });
+
+describe('tienda creada en el celular que vuelve del PC con su número', () => {
+  it('su fiado anterior aparece bajo el número del PC', async () => {
+    const { db, sellCredit } = await setup();
+    await sellCredit('k1');
+    const original = { ...MOCK_STORES[0], id: 'store-abc', name: 'La Ñapa', municipality: 'Cali' };
+    await db.saveStore(original, worker.id);
+    const [product] = await db.listProducts();
+    await db.createSale({
+      idempotency_key: 'k2', items: [{ variant_id: product.id, quantity: 1 }], created_by: worker.name,
+      payments: [], paid_amount: 0, credit: { amount: 300_000, due_date: null },
+    }, original.id);
+    await db.saveStore({ ...original, id: '123' }, worker.id);
+    const row = (await db.listCredits()).find(credit => credit.amount === 300_000)!;
+    expect(row.storeId).toBe('123');
+    expect((await db.listSalesForReturn('123')).length).toBe(1);
+  });
+});

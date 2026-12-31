@@ -10,6 +10,7 @@ import {
 } from '../utils/credits';
 import { bogotaDate } from '../utils/mobileWorkday';
 import { NO_FIADO_NOTICE, type StoredCapabilities } from '../utils/pcCapabilities';
+import { storeKey } from '../utils/routeStores';
 
 type SqlLike = {
   execute(query: string, values?: unknown[]): Promise<unknown>;
@@ -48,6 +49,19 @@ const CREDIT_SALES = `SELECT id, json_object(
   FROM sales
   WHERE json_extract(data, '$.status') = 'completed' AND json_extract(data, '$.credit.amount') > 0`;
 
+/** Tienda creada en el celular que ya volvió del PC con su número: id viejo → id del PC. */
+export async function storeAliases(db: SqlLike): Promise<Map<string, string>> {
+  const stores = await db.select<{ id: string; name: string; city: string | null }[]>(
+    'SELECT id, name, city FROM customers WHERE is_active = 1',
+  );
+  const key = (row: { name: string; city: string | null }) => storeKey({ name: row.name, municipality: row.city ?? '' });
+  const fromPc = new Map(stores.filter(row => !row.id.startsWith('store-')).map(row => [key(row), row.id]));
+  return new Map(stores.flatMap(row => {
+    const id = row.id.startsWith('store-') ? fromPc.get(key(row)) : undefined;
+    return id ? [[row.id, id] as const] : [];
+  }));
+}
+
 export function createCreditsApi(deps: {
   db: SqlLike;
   /** Escrituras en serie y sin restauración a medias (la de `openMobileDb`). */
@@ -70,7 +84,9 @@ export function createCreditsApi(deps: {
       'SELECT sale_id FROM sent_sales WHERE sale_id IN (SELECT value FROM json_each($1))',
       [JSON.stringify(sales.map(sale => sale.id))],
     );
-    return buildCreditRows(sales, await listCreditPayments(), bogotaDate(now), new Set(sent.map(row => row.sale_id)));
+    const rows = buildCreditRows(sales, await listCreditPayments(), bogotaDate(now), new Set(sent.map(row => row.sale_id)));
+    const aliases = await storeAliases(db);
+    return rows.map(row => (row.storeId && aliases.has(row.storeId) ? { ...row, storeId: aliases.get(row.storeId)! } : row));
   }
 
   /**

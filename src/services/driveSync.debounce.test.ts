@@ -7,15 +7,19 @@ vi.mock('../utils/workerProfile', () => ({
   getWorkerProfile: () => ({ id: 'w1', name: 'Ana' }), saveMobileBusiness: () => undefined, saveWorkerProfile: () => undefined,
 }));
 let pendingSales = 0;
+let pendingPayments = 0;
+let pendingEdits = 0;
 let sealed = 0;
 const closeWorkday = vi.fn(async () => {
   sealed += 1;
   pendingSales = 0;
+  pendingPayments = 0;
+  pendingEdits = 0;
   return [{ export_id: `exp-${sealed}`, worker: { id: 'w1' }, shift: { opened_at: '2026-12-22T08:00:00-05:00' } }] as never[];
 });
 vi.mock('./mobileApp.service', () => ({
   claimWorkerId: vi.fn(), advanceSales: async () => [], listReports: async () => [], listStores: async () => [],
-  getPendingSummary: async () => ({ sales: pendingSales, reports: 0, returnReports: 0, deliveryResults: 0 }),
+  getPendingSummary: async () => ({ sales: pendingSales, reports: 0, returnReports: 0, deliveryResults: 0, payments: pendingPayments, edits: pendingEdits }),
   closeWorkday: () => closeWorkday(),
   listSales: async () => ({ data: [] }), getSale: vi.fn(), applyInventory: vi.fn(), currentSnapshotId: async () => undefined,
   getWorkdayExport: async (exportId: string) => ({ export_id: exportId, worker: { id: 'w1', name: 'Ana' }, shift: { opened_at: '2026-12-22T08:00:00-05:00' } }),
@@ -49,7 +53,7 @@ const settle = async <T>(job: Promise<T>): Promise<T> => { await vi.advanceTimer
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
   vi.setSystemTime(START);
-  memory.clear(); written.length = 0; sealed = 0; pendingSales = 0; closeWorkday.mockClear();
+  memory.clear(); written.length = 0; sealed = 0; pendingSales = 0; pendingPayments = 0; pendingEdits = 0; closeWorkday.mockClear();
   resetSendSchedule();
   vi.stubGlobal('localStorage', { getItem: (k: string) => memory.get(k) ?? null, setItem: (k: string, v: string) => { memory.set(k, v); }, removeItem: (k: string) => { memory.delete(k); } });
   patchSyncState({ folderUri: 'https://script.google.com/macros/s/x/exec#clave' });
@@ -59,6 +63,12 @@ afterEach(() => { cancelScheduledSend(); vi.useRealTimers(); });
 const sell = (count = 1) => { pendingSales += count; noteActivity(Date.now()); };
 
 describe('envío agrupado (debounce de 2 min)', () => {
+  it.each(['abono', 'corrección'])('sin ventas nuevas, un %s también se sella y se envía', async kind => {
+    if (kind === 'abono') pendingPayments = 1; else pendingEdits = 1;
+    await settle(sendPending({ immediate: true }));
+    expect(closeWorkday).toHaveBeenCalledTimes(1);
+  });
+
   it('tras una venta NO se sella ni se encola: la jornada espera a que pasen 2 min sin más ventas', async () => {
     sell();
     await settle(sendPending());
