@@ -120,8 +120,9 @@ export function DeliveryActions({ item, workerId, results, locked, pcStates, det
         {rejection && (
           <small className="informes-message informes-message--error" role="alert">{rejectedDeliveryText(rejection)}</small>
         )}
-        {existing.sentExportId && !rejection
-          ? <small>Enviado a la oficina</small>
+        {existing.sentExportId && !rejection && <small>Enviado a la oficina</small>}
+        {existing.sentExportId && !rejection && delivered
+          ? null
           // Un rechazo del PC no se reenvía solo: al marcarla de nuevo sale un resultado nuevo (otro id) y el viejo queda como estaba.
           : <button type="button" className="informes-btn agenda-btn" onClick={() => open(existing.partial && !partialBlock ? 'partial' : existing.status)}>{rejection ? 'Marcar de nuevo' : 'Cambiar'}</button>}
       </div>
