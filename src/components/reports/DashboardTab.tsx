@@ -304,6 +304,9 @@ export function DashboardTab({ filter }: DashboardTabProps) {
             </p>
           )}
           {current && (
+          <p className="reports-note">Ventas y Utilidad no restan las devoluciones: míralas en Devoluciones.</p>
+          )}
+          {current && (
           <section className="reports-kpis" aria-label="Indicadores de ventas">
             {metricValues.map(metric => {
               const tone = deltaTone(metric.amount);
