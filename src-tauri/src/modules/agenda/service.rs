@@ -179,8 +179,11 @@ pub async fn driver_deliveries(
                                 WHERE iwf.sale_id = s.id AND f.status = 'active'), 0), 0)::BIGINT
                     AS amount_due,
                 r.name AS route_name,
-                (SELECT dr.status FROM delivery_results dr WHERE dr.sale_id = s.id
-                 ORDER BY dr.at DESC, dr.received_at DESC LIMIT 1) AS result_status
+                -- Una entrega parcial reprogramada a un día posterior vuelve a estar pendiente: falta el resto.
+                (SELECT CASE WHEN dr.partial AND (dr.at AT TIME ZONE 'America/Bogota')::DATE < s.delivery_date
+                             THEN NULL ELSE dr.status END
+                   FROM delivery_results dr WHERE dr.sale_id = s.id
+                  ORDER BY dr.at DESC, dr.received_at DESC LIMIT 1) AS result_status
          FROM sales s
          JOIN delivery_routes r ON r.id = s.delivery_route_id AND r.driver_id = $1
          LEFT JOIN customers c ON c.id = s.customer_id

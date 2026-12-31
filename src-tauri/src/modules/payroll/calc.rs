@@ -405,6 +405,18 @@ pub fn custom_length(pay_period: PeriodKind, start: NaiveDate, end: NaiveDate) -
     (!nominal.contains(&length)).then_some(length)
 }
 
+/// En ciclos «cada N días» solo 7, 15 y 30 son una semana, quincena o mes: 14 o 28 días se pagan por
+/// días, o al año saldría una quincena o un mes de más.
+pub fn every_n_days_length(pay_period: PeriodKind, start: NaiveDate, end: NaiveDate) -> Option<i32> {
+    let length = ((end - start).num_days() + 1) as i32;
+    let exact = match pay_period {
+        PeriodKind::Weekly => 7,
+        PeriodKind::Biweekly => 15,
+        PeriodKind::Monthly => 30,
+    };
+    (length != exact).then_some(length)
+}
+
 /// Parte de la comisión que corresponde al fiado pendiente: misma base y mismo porcentaje sobre
 /// el fiado (acotado a la base de comisión, que ya descuenta devoluciones), redondeada una sola
 /// vez y sin superar la comisión total. Solo informativo: no baja el pago.
@@ -964,5 +976,13 @@ mod tests {
         assert_eq!(custom_length(PeriodKind::Monthly, d("2027-01-01"), d("2027-01-31")), None);
         q.custom_length = custom_length(PeriodKind::Monthly, d("2027-01-01"), d("2027-01-15"));
         assert_eq!(compute_line(&q).base_amount, 75_000_000);
+    }
+    #[test]
+    fn cada_14_o_28_dias_no_es_quincena_ni_mes() {
+        let start = d("2027-01-01");
+        assert_eq!(every_n_days_length(PeriodKind::Biweekly, start, d("2027-01-14")), Some(14));
+        assert_eq!(every_n_days_length(PeriodKind::Monthly, start, d("2027-01-28")), Some(28));
+        assert_eq!(every_n_days_length(PeriodKind::Biweekly, start, d("2027-01-15")), None);
+        assert_eq!(every_n_days_length(PeriodKind::Monthly, start, d("2027-01-30")), None);
     }
 }

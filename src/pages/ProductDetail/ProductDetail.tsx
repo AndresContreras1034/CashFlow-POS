@@ -1,4 +1,5 @@
-﻿import React, { useState, useEffect, useCallback } from 'react';
+﻿import { AssignSupplierDialog } from '../../components/inventory/AssignSupplierDialog';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { Modal } from '../../components/ui/Modal';
 import { ToastContainer, ToastData } from '../../components/ui/Toast';
@@ -61,6 +62,7 @@ export const ProductDetail: React.FC = () => {
   const [activeTab, setActiveTab] = useState<'variants' | 'kardex'>('variants');
   const [presentations, setPresentations] = useState<PresentationSummary[]>([]);
   const [showCreateVar, setShowCreateVar] = useState(false);
+  const [assignOpen, setAssignOpen] = useState(false);
   const [editVariant, setEditVariant] = useState<ProductVariant | null>(null);
   const [labelVariant, setLabelVariant] = useState<ProductVariant | null>(null);
   const [stockModal, setStockModal] = useState<{ mode: 'entry' | 'out' | 'adjustment'; variantId: number } | null>(null);
@@ -330,6 +332,9 @@ export const ProductDetail: React.FC = () => {
         <div className="detail-section">
           <div className="section-header">
             <h2 className="section-title">Variantes</h2>
+            {variants.some(v => v.is_active) && (
+              <button className="btn btn-ghost" onClick={() => setAssignOpen(true)}>Asignar proveedor</button>
+            )}
             <button className="btn btn-primary" onClick={() => setShowCreateVar(true)}>
               + Nueva variante
             </button>
@@ -393,7 +398,8 @@ export const ProductDetail: React.FC = () => {
 
                   {(v.sku || v.barcode) && (
                     <div className="variant-codes">
-                      {v.sku && <span className="code-chip">SKU: {v.sku}</span>}
+                      {/* El SKU automático no le dice nada al tendero: solo se muestra el que él escribió. */}
+                      {v.sku && !/^SKU-\d+$/.test(v.sku) && <span className="code-chip">SKU: {v.sku}</span>}
                       {v.barcode && <span className="code-chip">EAN: {v.barcode}</span>}
                     </div>
                   )}
@@ -410,6 +416,10 @@ export const ProductDetail: React.FC = () => {
             </div>
           )}
         </div>
+      )}
+
+      {assignOpen && product && (
+        <AssignSupplierDialog product={product} onClose={() => setAssignOpen(false)} onAssigned={() => {}} addToast={addToast} />
       )}
 
       {activeTab === 'kardex' && (

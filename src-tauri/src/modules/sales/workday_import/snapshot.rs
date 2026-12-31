@@ -5,7 +5,7 @@ use sha2::{Digest, Sha256};
 use sqlx::{PgPool, Postgres, Transaction};
 
 /// Ventana de `applied_shift_ids` (días). El resto de jornadas se resume en `applied_before`.
-pub const APPLIED_WINDOW_DAYS: i32 = 120;
+pub const APPLIED_WINDOW_DAYS: i32 = 45;
 
 #[derive(Debug, Serialize)]
 pub struct InventorySnapshot {

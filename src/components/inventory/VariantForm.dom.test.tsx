@@ -18,7 +18,7 @@ const variant = (extra: Partial<ProductVariant> = {}): ProductVariant => ({
 });
 
 const fill = async (u: ReturnType<typeof user>, attributes = 'Talla: M') => {
-  await u.type(screen.getByPlaceholderText(/Color: Azul/), attributes);
+  await u.type(screen.getByPlaceholderText(/Sabor: Maní/), attributes);
 };
 
 describe('formulario de variante: casilla «Caja» (interacción real)', () => {

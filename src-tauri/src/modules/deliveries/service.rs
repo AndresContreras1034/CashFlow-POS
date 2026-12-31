@@ -53,6 +53,8 @@ pub struct DeliveryRoute {
     pub name: String,
     pub driver_id: Option<i32>,
     pub driver_name: Option<String>,
+    /// Trabajador (celular) vinculado al entregador de la ruta.
+    pub driver_worker_id: Option<String>,
     pub is_active: bool,
     pub stops: Vec<RouteStop>,
 }
@@ -64,6 +66,7 @@ struct RouteRow {
     name: String,
     driver_id: Option<i32>,
     driver_name: Option<String>,
+    driver_worker_id: Option<String>,
     is_active: bool,
 }
 
@@ -80,6 +83,7 @@ pub struct SaveRouteDto {
 pub struct SaleForDelivery {
     pub sale_id: i32,
     pub created_at: DateTime<Utc>,
+    pub customer_id: Option<i32>,
     pub customer_name: Option<String>,
     pub total: i64,
     pub delivery_date: Option<NaiveDate>,
@@ -229,8 +233,9 @@ fn name_taken(error: sqlx::Error) -> AppError {
 
 pub async fn list_routes(pool: &PgPool) -> Result<Vec<DeliveryRoute>, AppError> {
     let rows: Vec<RouteRow> = sqlx::query_as(
-        "SELECT r.id, r.weekday, r.name, r.driver_id, d.name AS driver_name, r.is_active
+        "SELECT r.id, r.weekday, r.name, r.driver_id, d.name AS driver_name, l.worker_id AS driver_worker_id, r.is_active
          FROM delivery_routes r LEFT JOIN delivery_drivers d ON d.id = r.driver_id
+         LEFT JOIN agenda_driver_links l ON l.driver_id = d.id
          ORDER BY r.weekday, lower(r.name), r.id",
     )
     .fetch_all(pool)
@@ -255,6 +260,7 @@ pub async fn list_routes(pool: &PgPool) -> Result<Vec<DeliveryRoute>, AppError> 
             name: row.name,
             driver_id: row.driver_id,
             driver_name: row.driver_name,
+            driver_worker_id: row.driver_worker_id,
             is_active: row.is_active,
         })
         .collect())
@@ -497,10 +503,148 @@ pub async fn set_sale_delivery(
     Ok(())
 }
 
+/// Programa las ventas de la última semana sin día de entrega cuya tienda está en una ruta activa. El día sale de
+/// la regla «lo vendido tal día se entrega tal día»; sin regla, es el siguiente día de ruta de la tienda (si hay
+/// varias, el más cercano). No toca las que quedarían en una fecha ya pasada ni las de tiendas sin ruta.
+/// `only`: limita a esas ventas (las recién importadas, para no reponer una entrega que se quitó a mano).
+pub async fn schedule(pool: &PgPool, only: Option<&[i32]>) -> Result<u64, AppError> {
+    let mut tx = pool.begin().await?;
+    let done = sqlx::query(
+        "WITH pick AS (
+             SELECT DISTINCT ON (s.id) s.id AS sale_id, r.id AS route_id,
+                    d.day + ((r.weekday - EXTRACT(ISODOW FROM d.day)::INT + 6) % 7 + 1) AS date
+             FROM sales s
+             CROSS JOIN LATERAL (SELECT (s.created_at AT TIME ZONE 'America/Bogota')::DATE AS day) d
+             LEFT JOIN delivery_day_rules dr ON dr.sale_weekday = EXTRACT(ISODOW FROM d.day)::INT
+             JOIN delivery_route_stops st ON st.customer_id = s.customer_id
+             JOIN delivery_routes r ON r.id = st.route_id AND r.is_active
+                  AND (dr.delivery_weekday IS NULL OR r.weekday = dr.delivery_weekday)
+             WHERE s.status = 'completed' AND s.delivery_date IS NULL
+               AND s.created_at >= NOW() - INTERVAL '7 days'
+               AND ($1::INT[] IS NULL OR s.id = ANY($1))
+             ORDER BY s.id, date, r.id
+         )
+         UPDATE sales s SET delivery_date = pick.date, delivery_route_id = pick.route_id
+         FROM pick
+         WHERE s.id = pick.sale_id AND pick.date >= (NOW() AT TIME ZONE 'America/Bogota')::DATE",
+    )
+    .bind(only)
+    .execute(&mut *tx)
+    .await?
+    .rows_affected();
+    if done > 0 {
+        audit(&mut tx, event("sale.delivery_by_route", "sale", "lote".to_string(),
+            format!("{done} entregas programadas según las rutas"), json!({ "sales": done }))).await?;
+    }
+    tx.commit().await?;
+    Ok(done)
+}
+
+pub async fn schedule_by_route(pool: &PgPool) -> Result<u64, AppError> {
+    schedule(pool, None).await
+}
+
+#[derive(Debug, Clone, Copy, Serialize, sqlx::FromRow)]
+pub struct DayRule {
+    pub sale_weekday: i16,
+    pub delivery_weekday: i16,
+}
+
+pub async fn list_day_rules(pool: &PgPool) -> Result<Vec<DayRule>, AppError> {
+    Ok(sqlx::query_as("SELECT sale_weekday, delivery_weekday FROM delivery_day_rules ORDER BY sale_weekday")
+        .fetch_all(pool)
+        .await?)
+}
+
+/// Fija (o con `None`, quita) el día de entrega de lo que se vende un día.
+pub async fn save_day_rule(pool: &PgPool, sale_weekday: i16, delivery_weekday: Option<i16>) -> Result<(), AppError> {
+    if !(1..=7).contains(&sale_weekday) || delivery_weekday.is_some_and(|d| !(1..=7).contains(&d)) {
+        return Err(AppError::validation("El día de la semana debe estar entre lunes y domingo"));
+    }
+    match delivery_weekday {
+        Some(delivery) => {
+            sqlx::query(
+                "INSERT INTO delivery_day_rules (sale_weekday, delivery_weekday) VALUES ($1, $2)
+                 ON CONFLICT (sale_weekday) DO UPDATE SET delivery_weekday = EXCLUDED.delivery_weekday",
+            )
+            .bind(sale_weekday)
+            .bind(delivery)
+            .execute(pool)
+            .await?;
+        }
+        None => {
+            sqlx::query("DELETE FROM delivery_day_rules WHERE sale_weekday = $1").bind(sale_weekday).execute(pool).await?;
+        }
+    }
+    Ok(())
+}
+
+/// Pone la tienda de una venta al final de una ruta y programa esa venta.
+pub async fn add_store_to_route(pool: &PgPool, route_id: i32, sale_id: i32) -> Result<u64, AppError> {
+    let customer: Option<i32> = sqlx::query_scalar::<_, Option<i32>>("SELECT customer_id FROM sales WHERE id = $1")
+        .bind(sale_id)
+        .fetch_optional(pool)
+        .await?
+        .flatten();
+    let Some(customer) = customer else {
+        return Err(AppError::validation("Esa venta no tiene tienda"));
+    };
+    let mut stops: Vec<i32> =
+        sqlx::query_scalar("SELECT customer_id FROM delivery_route_stops WHERE route_id = $1 ORDER BY position")
+            .bind(route_id)
+            .fetch_all(pool)
+            .await?;
+    if !stops.contains(&customer) {
+        stops.push(customer);
+        set_route_stops(pool, route_id, stops).await?;
+    }
+    schedule(pool, Some(&[sale_id])).await
+}
+
+/// Asigna la ruta a un trabajador del celular: usa (o crea y vincula) su entregador.
+pub async fn set_route_worker(pool: &PgPool, route_id: i32, worker_id: &str) -> Result<(), AppError> {
+    let linked: Option<i32> = sqlx::query_scalar("SELECT driver_id FROM agenda_driver_links WHERE worker_id = $1")
+        .bind(worker_id)
+        .fetch_optional(pool)
+        .await?;
+    let driver_id = match linked {
+        Some(id) => id,
+        None => {
+            let name: Option<String> = sqlx::query_scalar("SELECT name FROM field_workers WHERE id = $1 AND is_active")
+                .bind(worker_id)
+                .fetch_optional(pool)
+                .await?;
+            let Some(name) = name else {
+                return Err(AppError::validation("Ese trabajador no existe o está inactivo"));
+            };
+            // Un entregador con el mismo nombre y sin celular es la misma persona.
+            let same: Option<i32> = sqlx::query_scalar(
+                "SELECT d.id FROM delivery_drivers d
+                 WHERE lower(btrim(d.name)) = lower(btrim($1)) AND d.is_active
+                   AND NOT EXISTS (SELECT 1 FROM agenda_driver_links l WHERE l.driver_id = d.id)",
+            )
+            .bind(&name)
+            .fetch_optional(pool)
+            .await?;
+            let id = match same {
+                Some(id) => id,
+                None => {
+                    save_driver(pool, SaveDriverDto { id: None, name, phone: None, vehicle: None, notes: None, is_active: true })
+                        .await?
+                        .id
+                }
+            };
+            crate::modules::agenda::service::link_driver(pool, id, Some(worker_id.to_string())).await?;
+            id
+        }
+    };
+    set_route_driver(pool, route_id, Some(driver_id)).await
+}
+
 /// Ventas completadas recientes para programarles entrega.
 pub async fn list_sales_for_delivery(pool: &PgPool, only_unscheduled: bool) -> Result<Vec<SaleForDelivery>, AppError> {
     Ok(sqlx::query_as(
-        "SELECT s.id AS sale_id, s.created_at, c.name AS customer_name, s.total,
+        "SELECT s.id AS sale_id, s.created_at, s.customer_id, c.name AS customer_name, s.total,
                 s.delivery_date, s.delivery_route_id AS route_id
          FROM sales s LEFT JOIN customers c ON c.id = s.customer_id
          WHERE s.status = 'completed'

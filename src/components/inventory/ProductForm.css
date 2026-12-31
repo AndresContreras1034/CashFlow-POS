@@ -250,3 +250,5 @@
 .label-print-form .form-hint {
   line-height: 1.5;
 }
+.form-advanced summary { cursor: pointer; font-size: 0.9rem; opacity: 0.8; padding: 0.25rem 0; }
+.form-advanced[open] > * + * { margin-top: 0.75rem; }

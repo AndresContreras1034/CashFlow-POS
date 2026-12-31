@@ -109,6 +109,10 @@ export const ProductForm: React.FC<ProductFormProps> = ({
           />
         </div>
 
+      </div>
+
+      <details className="form-advanced">
+        <summary>Más datos (opcional): imagen y descripción</summary>
         <div className="form-field">
           <label className="form-label">URL de imagen</label>
           <input
@@ -119,7 +123,6 @@ export const ProductForm: React.FC<ProductFormProps> = ({
             placeholder="https://..."
           />
         </div>
-      </div>
 
       <div className="form-field">
         <label className="form-label">Descripción</label>
@@ -131,6 +134,7 @@ export const ProductForm: React.FC<ProductFormProps> = ({
           rows={3}
         />
       </div>
+      </details>
 
       {isEdit && (
         <div className="form-field form-field--inline">

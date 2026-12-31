@@ -1,3 +1,4 @@
+import { MoneyInput } from '../ui/MoneyInput';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { save } from '@tauri-apps/plugin-dialog';
 import { useSettings } from '../../context/AppContext';
@@ -440,7 +441,7 @@ export function ProfileRow({ profile, decimals, defaultBps, onSaved }: {
   return (
     <tr className={profile.is_active ? undefined : 'payroll-row--muted'}>
       <th scope="row">{profile.name}<small>{profile.is_active ? profile.role : 'Inactivo'}</small></th>
-      <td><input inputMode="decimal" placeholder="0" value={salary} onChange={event => setSalary(event.target.value)} aria-label={`Sueldo base de ${profile.name}`} /></td>
+      <td><MoneyInput placeholder="0" value={salary} onValueChange={raw => setSalary(raw)} aria-label={`Sueldo base de ${profile.name}`} /></td>
       <td>
         <select value={period} onChange={event => setPeriod(event.target.value as PeriodKind)} aria-label={`Período del sueldo de ${profile.name}`}>
           {PERIODS.map(item => <option key={item} value={item}>{PERIOD_LABELS[item]}</option>)}

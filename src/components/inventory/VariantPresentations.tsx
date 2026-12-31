@@ -1,3 +1,4 @@
+import { MoneyInput } from '../ui/MoneyInput';
 import React, { useCallback, useEffect, useState } from 'react';
 import type { ProductVariant } from '../../types';
 import {
@@ -350,8 +351,8 @@ export const VariantPresentations: React.FC<Props> = ({ variant, onChanged }) =>
                 {form.rule === 'manual' && (
                   <div className="form-field">
                     <label className="form-label" htmlFor={`vp-manual-${variant.id}`}>Precio ({MONEY_DEFAULTS.currency})</label>
-                    <input id={`vp-manual-${variant.id}`} className="form-input" inputMode="decimal" value={form.manualPrice}
-                      onChange={e => setForm({ ...form, manualPrice: e.target.value })} />
+                    <MoneyInput id={`vp-manual-${variant.id}`} className="form-input" value={form.manualPrice}
+                      onValueChange={raw => setForm({ ...form, manualPrice: raw })} />
                   </div>
                 )}
               </div>

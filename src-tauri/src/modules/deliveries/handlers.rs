@@ -74,6 +74,43 @@ pub async fn set_sale_delivery(
 }
 
 #[tauri::command]
+pub async fn schedule_deliveries_by_route(pool: State<'_, DbPool>) -> Result<u64, String> {
+    let done = service::schedule_by_route(&pool).await.map_err(|e| e.to_string())?;
+    if done > 0 {
+        crate::modules::drive_sync::publish::publish_soon(&pool, "agenda");
+    }
+    Ok(done)
+}
+
+#[tauri::command]
+pub async fn list_delivery_day_rules(pool: State<'_, DbPool>) -> Result<Vec<service::DayRule>, String> {
+    service::list_day_rules(&pool).await.map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn save_delivery_day_rule(
+    pool: State<'_, DbPool>,
+    sale_weekday: i16,
+    delivery_weekday: Option<i16>,
+) -> Result<(), String> {
+    service::save_day_rule(&pool, sale_weekday, delivery_weekday).await.map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn add_store_to_delivery_route(pool: State<'_, DbPool>, route_id: i32, sale_id: i32) -> Result<u64, String> {
+    let done = service::add_store_to_route(&pool, route_id, sale_id).await.map_err(|e| e.to_string())?;
+    crate::modules::drive_sync::publish::publish_soon(&pool, "agenda");
+    Ok(done)
+}
+
+#[tauri::command]
+pub async fn set_delivery_route_worker(pool: State<'_, DbPool>, route_id: i32, worker_id: String) -> Result<(), String> {
+    service::set_route_worker(&pool, route_id, &worker_id).await.map_err(|e| e.to_string())?;
+    crate::modules::drive_sync::publish::publish_soon(&pool, "agenda");
+    Ok(())
+}
+
+#[tauri::command]
 pub async fn list_sales_for_delivery(
     pool: State<'_, DbPool>,
     only_unscheduled: bool,
