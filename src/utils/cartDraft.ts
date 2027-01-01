@@ -5,7 +5,7 @@ const KEY = 'pos.cartDraft';
 export interface CartDraft {
   cart: CartLine[]; customer: CustomerRef | null; storeId?: string;
   /** Cómo se iba a cobrar: sin esto, un fiado a medio escribir volvía como «Pagado». */
-  collectMode?: 'paid' | 'credit'; paidNow?: string; dueDate?: string;
+  collectMode?: 'paid' | 'credit' | 'delivery'; paidNow?: string; dueDate?: string;
 }
 const EMPTY: CartDraft = { cart: [], customer: null };
 

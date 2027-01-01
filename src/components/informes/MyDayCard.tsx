@@ -26,9 +26,10 @@ export function MyDayCardView({ day }: { day: MyDay }) {
           <dt className="informes-label">Dinero que debes tener</dt>
           <dd className="informes-num"><strong>{formatMoney(day.expectedCash)}</strong></dd>
           <dd className="informes-hint">
-            Cobrado en ventas {formatMoney(day.collected)} + abonos {formatMoney(day.abonosTotal)}
+            Cobrado en ventas {formatMoney(day.collected)} + abonos {formatMoney(day.expectedCash - day.collected - day.deliveryCollected)}
             {day.deliveryCollected > 0 && <> + cobrado al entregar {formatMoney(day.deliveryCollected)}</>}.
-            Incluye transferencias: el celular no pregunta el método.
+            En las ventas no se pregunta el método.
+            {day.abonosTotal > day.expectedCash - day.collected - day.deliveryCollected && <> Aparte, por transferencia: {formatMoney(day.abonosTotal - (day.expectedCash - day.collected - day.deliveryCollected))}.</>}
           </dd>
         </div>
         <div>
@@ -64,7 +65,11 @@ export function MyDayCard({ workerId }: { workerId: string }) {
           listSalesInRange(today, today), listCredits(), getPendingSummary(reports), listDeliveryResults(workerId),
         ]);
         if (!live) return;
-        setDay(buildMyDay(sales, credits.flatMap(row => row.payments), today, {
+        const payments = credits.flatMap(row => row.payments);
+        // Lo cobrado al entregar que ya entró como abono no se suma otra vez.
+        const paymentIds = new Set(payments.map(payment => payment.id));
+        const asPayment = new Set((deliveries ?? []).filter(result => paymentIds.has(result.id)).map(result => result.saleId));
+        setDay(buildMyDay(sales, payments, today, {
           sales: pending.sales,
           reports: pending.reports,
           returnReports: pending.returnReports,
@@ -73,7 +78,7 @@ export function MyDayCard({ workerId }: { workerId: string }) {
         }, [...new Map((deliveries ?? []).filter(result => bogotaDate(result.at) === today)
           // «Marcar de nuevo» crea otro registro: por venta solo cuenta el último.
           .sort((a, b) => a.at.localeCompare(b.at)).map(result => [result.saleId, result])).values()]
-          .reduce((sum, result) => sum + (result.status === 'delivered' ? result.collected ?? 0 : 0), 0)));
+          .reduce((sum, result) => sum + (result.status === 'delivered' && !asPayment.has(result.saleId) ? result.collected ?? 0 : 0), 0)));
       })().catch(() => { /* Es un resumen: si falla, el resto de la pantalla sigue. */ });
     };
     load();

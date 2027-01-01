@@ -489,7 +489,8 @@ export interface Sale {
   /** Parte pagada ahora; ausente = todo lo de `payments`. */
   paid_amount?: number;
   /** Parte fiada, con id estable (se reutiliza en las ediciones). */
-  credit?: { id: string; amount: number; due_date?: string | null; note?: string | null } | null;
+  /** `on_delivery`: fiado que se cobra al entregar; lo cobrado entonces entra como abono. */
+  credit?: { id: string; amount: number; due_date?: string | null; note?: string | null; on_delivery?: boolean } | null;
   /** Ediciones: 0 o ausente = nunca editada. */
   revision?: number;
   /** Estado de la revisión 0. */
@@ -568,7 +569,7 @@ export interface CreateSaleDto {
   payment_mode?: 'paid' | 'credit' | 'mixed';
   paid_amount?: number;
   /** Parte fiada; exige cliente (tienda). El id se genera al guardar. */
-  credit?: { amount: number; due_date?: string | null; note?: string | null } | null;
+  credit?: { amount: number; due_date?: string | null; note?: string | null; on_delivery?: boolean } | null;
 }
 
 export interface VoidSaleDto {

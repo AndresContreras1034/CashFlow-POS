@@ -146,6 +146,7 @@ function toCreditSale(sale: SaleDetail, saleId: string, stores: RouteStore[]): C
     ...(dueDate ? { dueDate } : {}),
     amount: credit.amount,
     ...(note ? { note: safeText(note) } : {}),
+    ...(credit.on_delivery ? { onDelivery: true } : {}),
   };
 }
 

@@ -28,7 +28,7 @@ async function storeDebtTotal(storeId: string | null | undefined, saleId: number
     const rows = await listCredits();
     // Una venta de antes de que la tienda volviera del PC guarda el id viejo: manda el de su fiado.
     const id = rows.find(row => row.saleId === saleId)?.storeId ?? storeId;
-    return debtByStore(rows).get(id)?.balance || undefined;
+    return debtByStore(rows).get(id)?.balance ?? 0;
   } catch {
     return undefined;
   }

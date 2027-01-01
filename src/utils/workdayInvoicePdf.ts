@@ -167,6 +167,14 @@ function drawInvoice(
   pdf.text('TOTAL', columnX[2], y + 7);
   pdf.text(formatMoney(sale.total), right, y + 7, { align: 'right' });
   y += 11;
+  // Venta fiada o a medias: el tendero ve cuánto pagó y cuánto quedó por pagar.
+  const paid = sale.payments.reduce((sum, payment) => sum + payment.amount, 0);
+  if (paid < sale.total) {
+    pdf.setFont('helvetica', 'normal');
+    pdf.setFontSize(9);
+    pdf.text(`Pagado al vender: ${formatMoney(paid)}  ·  Por pagar: ${formatMoney(sale.total - paid)}`, right, y + 3, { align: 'right' });
+    y += 6;
+  }
 
   // Recuadro pequeño de observaciones, siempre al final de la hoja (vacío sirve para anotar a mano).
   const boxHeight = 18;

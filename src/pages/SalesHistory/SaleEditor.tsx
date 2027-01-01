@@ -74,7 +74,10 @@ export default function SaleEditor({ sale, onClose, onSaved }: Props) {
   const discount = lines.reduce((sum, line) => sum + line.discount, 0) + (generalMinor ?? 0);
   const total = gross - discount;
   const oldCredit = sale.credit?.amount ?? 0;
-  const autoPaid = total - Math.min(oldCredit, Math.max(0, total));
+  // Con fiado, lo que se agrega tampoco se ha pagado: sube el fiado, no «Pagado».
+  const autoPaid = oldCredit > 0 && total > sale.total
+    ? sale.total - oldCredit
+    : total - Math.min(oldCredit, Math.max(0, total));
   const paidMinor = paidText === null ? autoPaid : parseMoneyInput(paidText || '0');
   const credit = paidMinor === null ? null : total - paidMinor;
 

@@ -109,6 +109,14 @@ export default function Sales() {
     if (!agendaStore || agendaStoreApplied.current) return;
     if (assignedStores.some(store => store.id === agendaStore)) {
       agendaStoreApplied.current = true;
+      // Hay un pedido a medias de otra tienda: no se le pasa a esta.
+      const draft = loadCartDraft();
+      const other = draft.cart.length > 0 && draft.storeId && draft.storeId !== agendaStore
+        ? assignedStores.find(store => store.id === draft.storeId) : undefined;
+      if (other) {
+        setError(`Tienes un pedido sin cobrar de ${other.name}. Cóbralo o vacía el carrito antes de venderle a otra tienda.`);
+        return;
+      }
       setSelectedStoreId(agendaStore);
     }
   }, [agendaStore, assignedStores]);
@@ -148,7 +156,7 @@ export default function Sales() {
   const [paidNowInput, setPaidNowInput] = useState(() => (isMobileApp() ? loadCartDraft().paidNow ?? '' : ''));
   // Mientras las capacidades no se han leído no se toca: si no, el fiado del borrador volvía como «Pagado».
   useEffect(() => {
-    if (capabilities !== NO_CAPABILITIES && !canCredit && collectMode === 'credit') setCollectMode('paid');
+    if (capabilities !== NO_CAPABILITIES && !canCredit && collectMode !== 'paid') setCollectMode('paid');
   }, [capabilities, canCredit, collectMode]);
   const [creditDueDate, setCreditDueDate] = useState(() => (isMobileApp() ? loadCartDraft().dueDate ?? '' : ''));
   const [autoPrint, setAutoPrint] = useState(() => {
@@ -756,7 +764,9 @@ export default function Sales() {
               payment_mode: collection.paymentMode,
               paid_amount: collection.paidAmount,
               ...(collection.creditAmount > 0
-                ? { credit: { amount: collection.creditAmount, due_date: creditDueDate || null } }
+                ? { credit: collectMode === 'delivery'
+                    ? { amount: collection.creditAmount, due_date: null, on_delivery: true }
+                    : { amount: collection.creditAmount, due_date: creditDueDate || null } }
                 : {}),
             }
           : {}),
@@ -1286,8 +1296,16 @@ export default function Sales() {
                     Fiado
                   </button>
                 )}
+                {canCredit && (
+                  <button type="button" aria-pressed={collectMode === 'delivery'} onClick={() => setCollectMode('delivery')}>
+                    Al entregar
+                  </button>
+                )}
               </div>
               {!canCredit && <p className="sales-meta" role="status" data-testid="no-fiado-notice">{NO_FIADO_NOTICE}</p>}
+              {collectMode === 'delivery' && (
+                <p className="sales-meta" role="status">No recibes dinero ahora: al marcar la entrega anotas lo que te paguen.</p>
+              )}
               {collectMode === 'credit' && (
                 <>
                   <div className="form-field">
@@ -1467,7 +1485,9 @@ export default function Sales() {
           >
             {confirming ? 'Registrando...' : phone
               ? collection.creditAmount > 0 && !courtesyMode
-                ? collection.paidAmount > 0
+                ? collectMode === 'delivery'
+                  ? `Vender ${formatMoney(total)}, cobrar al entregar`
+                  : collection.paidAmount > 0
                   ? `Cobrar ${formatMoney(collection.paidAmount)} y fiar ${formatMoney(collection.creditAmount)}`
                   : `Fiar ${formatMoney(total)}`
                 : `Cobrar ${formatMoney(total)}`
