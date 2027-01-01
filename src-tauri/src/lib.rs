@@ -699,6 +699,7 @@ pub fn run() {
             set_delivery_route_worker,
             list_sales_for_delivery,
             get_weekly_deliveries,
+            get_delivery_load,
             get_agenda_overview,
             get_worker_agenda,
             save_agenda_day,

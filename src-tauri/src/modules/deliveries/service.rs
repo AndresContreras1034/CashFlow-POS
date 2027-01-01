@@ -674,6 +674,50 @@ pub async fn list_sales_for_delivery(pool: &PgPool, only_unscheduled: bool) -> R
     .await?)
 }
 
+#[derive(Debug, Clone, serde::Serialize, sqlx::FromRow)]
+pub struct LoadLine {
+    pub product_name: String,
+    /// Presentación o variante (sabor, tamaño…).
+    pub variant: Option<String>,
+    pub quantity_milli: i64,
+    pub orders: i64,
+    /// El inventario quedó en negativo: no hay para cumplir todo lo vendido.
+    pub short: bool,
+}
+
+/// Qué alistar para las entregas de `date`: el total por producto. Incluye lo atrasado que el celular
+/// mostrará ese día (hoy, o mañana si ya es de noche), igual que la agenda.
+pub async fn delivery_load(pool: &PgPool, date: NaiveDate, now: chrono::NaiveDateTime) -> Result<Vec<LoadLine>, AppError> {
+    use chrono::Timelike;
+    let today = now.date();
+    let target = if now.time().hour() >= 18 { today + Duration::days(1) } else { today };
+    Ok(sqlx::query_as(
+        "SELECT p.name AS product_name,
+                (SELECT string_agg(a.value, ', ' ORDER BY a.key)
+                   FROM jsonb_each_text(v.attributes) a WHERE a.value <> '') AS variant,
+                SUM(COALESCE(si.quantity_milli, si.quantity::BIGINT * 1000))::BIGINT AS quantity_milli,
+                COUNT(DISTINCT s.id) AS orders,
+                v.stock < 0 AS short
+           FROM sales s
+           JOIN sale_items si ON si.sale_id = s.id
+           JOIN product_variants v ON v.id = si.variant_id
+           JOIN products p ON p.id = v.product_id
+          WHERE s.status = 'completed'
+            AND NOT EXISTS (SELECT 1 FROM delivery_results r WHERE r.sale_id = s.id AND r.status = 'delivered')
+            AND (s.delivery_date = $1
+                 OR ($2 AND s.delivery_date >= $3 AND s.delivery_date < $4
+                     AND NOT EXISTS (SELECT 1 FROM delivery_results r WHERE r.sale_id = s.id)))
+          GROUP BY v.id, p.name
+          ORDER BY lower(p.name), 2, v.id",
+    )
+    .bind(date)
+    .bind(date == target)
+    .bind(today - Duration::days(6))
+    .bind(today)
+    .fetch_all(pool)
+    .await?)
+}
+
 /// Entregas de la semana (lunes a domingo) que contiene `date`.
 pub async fn weekly_deliveries(pool: &PgPool, date: NaiveDate) -> Result<WeekPlan, AppError> {
     let monday = monday_of(date);
