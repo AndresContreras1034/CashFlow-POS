@@ -163,6 +163,65 @@ fn start(paths: &Paths) -> Result<bool, String> {
     Ok(true)
 }
 
+fn free_port() -> Option<u16> {
+    PORTS
+        .clone()
+        .find(|port| std::net::TcpListener::bind((HOST, *port)).is_ok())
+}
+
+/// Si otro programa ocupó el puerto de la base incluida, la muda a uno libre y actualiza la
+/// conexión. Reconoce la base por su contraseña, así que un cambio cortado a medias se termina
+/// en el siguiente arranque. Se llama antes de `start_if_configured`.
+pub fn keep_port_usable(config_file: &Path) -> Result<(), String> {
+    let (Some(paths), Ok(current)) = (PATHS.get(), std::env::var("DATABASE_URL")) else {
+        return Ok(());
+    };
+    let data = paths.root.join("pgdata");
+    let saved = paths.root.join("conexion.url");
+    let (Ok(mut url), Ok(stored)) = (
+        url::Url::parse(current.trim()),
+        std::fs::read_to_string(&saved),
+    ) else {
+        return Ok(());
+    };
+    let ours = url::Url::parse(stored.trim()).is_ok_and(|stored| {
+        url.host_str() == Some(HOST)
+            && url.username() == USER
+            && url.password() == stored.password()
+    });
+    let Some(configured) = configured_port(&data).filter(|_| ours) else {
+        return Ok(());
+    };
+    let usable =
+        is_running(&paths.bin, &data) || std::net::TcpListener::bind((HOST, configured)).is_ok();
+    let port = if usable {
+        configured
+    } else {
+        free_port().ok_or("No hay un puerto libre para la base incluida.")?
+    };
+    if port == configured && url.port() == Some(port) {
+        return Ok(());
+    }
+    let failure = |error: std::io::Error| format!("No se pudo cambiar el puerto de la base: {error}");
+    if port != configured {
+        std::fs::OpenOptions::new()
+            .append(true)
+            .open(data.join("postgresql.conf"))
+            .and_then(|mut file| {
+                std::io::Write::write_all(&mut file, format!("\nport = {port}\n").as_bytes())
+            })
+            .map_err(failure)?;
+    }
+    url.set_port(Some(port))
+        .map_err(|()| "No se pudo cambiar el puerto de la base.".to_string())?;
+    let url = url.to_string();
+    std::fs::write(&saved, &url).map_err(failure)?;
+    setup::write_env_file(config_file, &url)?;
+    std::env::set_var("DATABASE_URL", &url);
+    tracing::warn!(antes = configured, ahora = port, "La base incluida cambió de puerto");
+    Ok(())
+}
+
 /// Arranca la base incluida si la configuración de este equipo apunta a ella.
 pub fn start_if_configured() -> Result<bool, String> {
     let (Some(paths), Ok(url)) = (PATHS.get(), std::env::var("DATABASE_URL")) else {
@@ -277,10 +336,7 @@ fn ascii_share(bin: &Path) -> Result<Option<PathBuf>, String> {
 }
 
 fn create(paths: &Paths, data: &Path, saved: &Path) -> Result<String, String> {
-    let port = PORTS
-        .clone()
-        .find(|port| std::net::TcpListener::bind((HOST, *port)).is_ok())
-        .ok_or("No hay un puerto libre para la base incluida.")?;
+    let port = free_port().ok_or("No hay un puerto libre para la base incluida.")?;
     let password = format!(
         "{}{}",
         uuid::Uuid::new_v4().simple(),
@@ -415,6 +471,23 @@ mod tests {
         assert!(provision(env_file.clone()).await.expect("se recupera"));
         assert_eq!(std::env::var("DATABASE_URL").unwrap(), url);
         stop();
+
+        // Otro programa ocupa su puerto: se muda a otro con los mismos datos.
+        let port = url::Url::parse(&url).unwrap().port().unwrap();
+        let intruder = std::net::TcpListener::bind((HOST, port)).expect("ocupa el puerto");
+        keep_port_usable(&env_file).expect("cambia de puerto");
+        let moved = std::env::var("DATABASE_URL").unwrap();
+        assert_ne!(moved, url);
+        assert!(std::fs::read_to_string(&env_file).unwrap().contains(&moved));
+        start_if_configured().expect("arranca en el puerto nuevo");
+        let pool = sqlx::PgPool::connect(&moved).await.expect("conecta");
+        pool.close().await;
+        stop();
+        // Quedó la dirección vieja (corte a medias): se corrige sola.
+        std::env::set_var("DATABASE_URL", &url);
+        keep_port_usable(&env_file).expect("repara");
+        assert_eq!(std::env::var("DATABASE_URL").unwrap(), moved);
+        drop(intruder);
         let _ = std::fs::remove_dir_all(folder);
     }
 
