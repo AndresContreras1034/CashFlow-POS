@@ -65,6 +65,9 @@ pub struct WorkdaySalesImportReport {
     pub skipped: Vec<SkippedSale>,
     #[serde(default)]
     pub replayed: bool,
+    /// Ventas que entraron en ESTA pasada (un reintento repite en `imported` las de antes).
+    #[serde(default)]
+    pub new_sale_ids: Vec<i32>,
     /// La jornada venía firmada por un celular vinculado.
     #[serde(default)]
     pub signed: bool,
@@ -294,11 +297,11 @@ pub async fn import_workday_sales_with(
 ) -> Result<WorkdaySalesImportReport, WorkdayImportError> {
     let result = import_workday_sales_inner(pool, file, fractional_enabled).await;
     // H-07: las ventas del celular bajaron existencias en el PC; los demás celulares deben enterarse.
-    if result.as_ref().is_ok_and(|report| !report.replayed && !report.imported.is_empty()) {
+    if result.as_ref().is_ok_and(|report| !report.replayed && !report.new_sale_ids.is_empty()) {
         // Las entregas de lo recién importado quedan programadas solas; si falla, la venta igual quedó importada.
         if let Ok(report) = &result {
-            let ids: Vec<i32> = report.imported.iter().map(|sale| sale.sale_id).collect();
-            if let Err(error) = crate::modules::deliveries::service::schedule(pool, Some(&ids)).await {
+            // Solo lo nuevo: reprogramar lo anterior deshacía un «Quitar entrega».
+            if let Err(error) = crate::modules::deliveries::service::schedule(pool, Some(&report.new_sale_ids)).await {
                 tracing::warn!(%error, "entregas sin programar tras importar");
             }
         }
@@ -548,6 +551,7 @@ async fn process_workday(
         export_id: export_id.clone(),
         device_id: device_id.clone(),
         imported: previously_imported.clone(),
+        new_sale_ids: Vec::new(),
         rejected: Vec::new(),
         skipped: Vec::new(),
         replayed: false,
@@ -656,6 +660,7 @@ async fn process_workday(
                     .execute(&mut *tx)
                     .await?;
                 new_sale_ids.push(imported.sale_id);
+                report.new_sale_ids.push(imported.sale_id);
                 report.imported.push(imported);
                 report.price_warnings.extend(warnings);
                 report.units_warnings.extend(unit_warnings);

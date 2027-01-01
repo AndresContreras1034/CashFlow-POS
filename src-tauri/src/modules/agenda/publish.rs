@@ -6,7 +6,7 @@
 
 use std::collections::{BTreeMap, HashMap};
 
-use chrono::{Duration, NaiveDate, NaiveDateTime, Utc};
+use chrono::{Timelike, Duration, NaiveDate, NaiveDateTime, Utc};
 use sqlx::PgPool;
 
 use super::plan::{
@@ -216,11 +216,25 @@ pub async fn outputs_full(
     for (worker_id, driver) in workers {
         let mut deliveries = Vec::new();
         if let Some(driver) = driver {
-            let pending: Vec<_> = driver_deliveries(pool, driver, today, today + Duration::days(6))
+            // Lo vencido que nadie marcó sigue saliendo una semana, como atrasado: hoy, o mañana
+            // si se publica de noche (la agenda del celular va por día de la semana).
+            let target = if now.time().hour() >= 18 { today + Duration::days(1) } else { today };
+            let mut pending: Vec<_> = driver_deliveries(pool, driver, today - Duration::days(6), today + Duration::days(6))
                 .await?
                 .into_iter()
-                .filter(|d| d.result_status.as_deref() != Some("delivered"))
+                .filter(|d| match d.result_status.as_deref() {
+                    Some("delivered") => false,
+                    // Lo «no entregado» ya se movió de semana; si quedó atrás, no se repite.
+                    Some(_) => d.date >= today,
+                    None => true,
+                })
                 .collect();
+            for late in pending.iter_mut().filter(|d| d.date < today) {
+                let mark = format!(" · atrasada {}", late.date.format("%d/%m"));
+                late.sale_ref = late.sale_ref.chars().take(60 - mark.chars().count()).collect::<String>() + &mark;
+                late.date = target;
+            }
+            pending.sort_by_key(|d| d.date);
             let mut details = if delivery_detail { delivery_details(pool, &pending, today).await? } else { Default::default() };
             deliveries = pending
                 .iter()

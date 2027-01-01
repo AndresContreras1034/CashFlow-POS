@@ -65,8 +65,12 @@ async function run(scan: boolean): Promise<AutoImportResult> {
       }
       const report = await importWorkdaySales(payload!);
       outcomes.set(workday.export_id, resultOfReport(report));
-      result.saved += report.replayed ? 0 : report.imported.length;
-      if (!report.replayed) {
+      // Una jornada con algo pendiente se reintenta cada 30 s: si esta vuelta no trajo nada
+      // nuevo, no se repite el aviso ya visto (y no pisa sus alertas).
+      const fresh = report.new_sale_ids?.length ?? report.imported.length;
+      const repeated = fresh === 0 && (report.imported.length > 0 || report.rejected.some(item => (item.attempts ?? 1) > 1));
+      result.saved += report.replayed ? 0 : fresh;
+      if (!report.replayed && !repeated) {
         const notes = importNotes(report);
         result.received.push({
           key: `${report.device_id}|${report.export_id}`, workerName: workday.worker.name, date: workdayDate(workday),
@@ -74,7 +78,7 @@ async function run(scan: boolean): Promise<AutoImportResult> {
           ...(notes.length > 0 ? { notes } : {}),
         });
       }
-      result.problems.push(...report.rejected.map(item => `${workday.worker.name}: ${item.reason}`));
+      if (!repeated) result.problems.push(...report.rejected.map(item => `${workday.worker.name}: ${item.reason}`));
     } catch (cause) {
       outcomes.set(workday.export_id, resultOfError(cause));
       result.problems.push(`${workday.worker.name}: ${String(cause)}`);
