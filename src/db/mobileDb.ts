@@ -2119,6 +2119,22 @@ export async function openMobileDb(db: SqlDb, peers: () => Advance[] = loadPeers
       );
       baseSwitch = { unsentSales: row?.total ?? 0, exportIds: [] };
     }
+    // Teléfono corregido aquí: si el PC sigue mandando el mismo de la vez anterior, gana la corrección.
+    const pcPhones = (route ?? []).flatMap(store => (store.phone ? [[store.id, store.phone] as const] : []));
+    const corrected: [string, string][] = [];
+    if (pcPhones.length > 0 && !switching) {
+      const last = new Map((await db.select<{ key: string; value: string }[]>(
+        "SELECT key, value FROM base_state WHERE key LIKE 'pcphone:%'",
+      )).map(row => [row.key, String(row.value)]));
+      const local = new Map((await db.select<{ id: string; phone: string | null }[]>(
+        'SELECT id, phone FROM customers',
+      )).map(row => [row.id, row.phone]));
+      for (const [id, phone] of pcPhones) {
+        const mine = local.get(id);
+        if (mine && mine !== phone && last.get(`pcphone:${id}`) === phone) corrected.push([id, mine]);
+      }
+    }
+
     // Una sola sentencia: el disparador `inventory_inbox_apply` hace toda la importación, o no hace nada.
     await db.execute('INSERT INTO inventory_inbox (data) VALUES ($1)', [JSON.stringify({
       snapshot: stored, priced, route, worker_id: workerId ?? null, now: new Date().toISOString(),
@@ -2126,6 +2142,10 @@ export async function openMobileDb(db: SqlDb, peers: () => Advance[] = loadPeers
       switch_from: switching ? current : null,
       retired: switching ? JSON.stringify({ seq: storedSeq }) : null,
     })]);
+    for (const [id, phone] of corrected) await db.execute('UPDATE customers SET phone = $2 WHERE id = $1', [id, phone]);
+    for (const [id, phone] of pcPhones) {
+      await db.execute('INSERT OR REPLACE INTO base_state (key, value) VALUES ($1, $2)', [`pcphone:${id}`, phone]);
+    }
     // La oficina puede renombrar una tienda creada aquí: la local toma el nombre del PC para que sigan
     // siendo una sola (misma deuda, una sola vez en la ruta).
     if (Array.isArray(snapshot.store_links) && snapshot.store_links.length > 0) {
