@@ -195,3 +195,16 @@ describe('migración y respaldo', () => {
     expect(await target.listSales()).toHaveLength(1);
   });
 });
+
+describe('tienda creada aquí y renombrada en el PC', () => {
+  it('sigue siendo una sola: la local toma el nombre del PC', async () => {
+    const local = { ...MOCK_STORES[0], id: 'store-abc', name: 'La Esquina', municipality: 'Soacha' };
+    await db.saveStore(local, worker.id);
+    await db.applyInventory(inventory({
+      route_stores: [{ customer_id: 12, worker_id: worker.id, name: 'La Esquina Centro', address: 'Calle 1, Soacha', latitude: 4, longitude: -74 }],
+      store_links: [{ local_id: 'store-abc', customer_id: 12 }],
+    }), worker.id);
+    const names = (await db.listStores()).filter(store => ['store-abc', '12'].includes(store.id)).map(store => store.name);
+    expect(names).toEqual(['La Esquina Centro', 'La Esquina Centro']);
+  });
+});
