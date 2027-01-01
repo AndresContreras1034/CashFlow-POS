@@ -2126,6 +2126,18 @@ export async function openMobileDb(db: SqlDb, peers: () => Advance[] = loadPeers
       switch_from: switching ? current : null,
       retired: switching ? JSON.stringify({ seq: storedSeq }) : null,
     })]);
+    // La oficina puede renombrar una tienda creada aquí: la local toma el nombre del PC para que sigan
+    // siendo una sola (misma deuda, una sola vez en la ruta).
+    if (Array.isArray(snapshot.store_links) && snapshot.store_links.length > 0) {
+      await db.execute(
+        `UPDATE customers SET name = pc.name, city = pc.city
+           FROM (SELECT json_extract(l.value, '$.local_id') AS local_id, c.name, c.city
+                   FROM json_each($1) l
+                   JOIN customers c ON c.id = CAST(json_extract(l.value, '$.customer_id') AS TEXT) AND c.is_active = 1) AS pc
+          WHERE customers.id = pc.local_id`,
+        [JSON.stringify(snapshot.store_links)],
+      );
+    }
     if (baseSwitch) baseSwitch.exportIds = await setAsideExportIds();
     return {
       generatedOn: snapshot.generated_on, updated, received: snapshot.products.length, withoutPrice, duplicated,

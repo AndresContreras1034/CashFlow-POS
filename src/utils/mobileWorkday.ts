@@ -465,6 +465,8 @@ export interface InventorySnapshot {
   credit_adjustments?: { credit_id: string; amount: number }[];
   /** Tiendas asignadas en el PC, de todos los vendedores. Los PC anteriores no lo envían. */
   route_stores?: SnapshotStore[];
+  /** Tiendas creadas en un celular y el cliente del PC que son. Los PC anteriores no lo envían. */
+  store_links?: { local_id: string; customer_id: number }[];
 }
 
 export interface SnapshotStore {
