@@ -92,6 +92,7 @@ export function DeliveryActions({ item, workerId, results, locked, pcStates, det
       id: existing && !existing.sentExportId ? existing.id : newReturnId(),
       workerId,
       saleId: item.entry.saleId as string,
+      ...(item.entry.creditId ? { creditId: item.entry.creditId } : {}),
       entryDay: item.day,
       status,
       ...(status === 'not_delivered' && reason ? { reason } : {}),

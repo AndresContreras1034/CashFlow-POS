@@ -171,7 +171,7 @@ export function retryFingerprint(payload: unknown): string {
 }
 
 /** Cobro simplificado del celular: «Pagado» o «Fiado» (con «pagó ahora» = mixto). */
-export type CollectMode = 'paid' | 'credit';
+export type CollectMode = 'paid' | 'credit' | 'delivery';
 
 export interface Collection {
   paymentMode: 'paid' | 'credit' | 'mixed';
@@ -194,6 +194,8 @@ export function computeCollection(
   if (mode === 'paid' || total <= 0) {
     return { paymentMode: 'paid', paidAmount: Math.max(0, total), creditAmount: 0, error: null };
   }
+  // «Al entregar»: queda todo por cobrar.
+  if (mode === 'delivery') return { paymentMode: 'credit', paidAmount: 0, creditAmount: total, error: null };
   if (paidNow === null || !Number.isSafeInteger(paidNow) || paidNow < 0) {
     return { paymentMode: 'credit', paidAmount: 0, creditAmount: total, error: 'Escribe un valor válido en «¿Cuánto pagó ahora?»' };
   }

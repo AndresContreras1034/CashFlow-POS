@@ -10,6 +10,7 @@ import {
 } from '../utils/credits';
 import { bogotaDate } from '../utils/mobileWorkday';
 import { NO_FIADO_NOTICE, type StoredCapabilities } from '../utils/pcCapabilities';
+import { formatMoney } from '../utils/format';
 import { storeKey } from '../utils/routeStores';
 
 type SqlLike = {
@@ -175,5 +176,35 @@ export function createCreditsApi(deps: {
     );
   }
 
-  return { listCredits, listCreditPayments, registerCreditPayment, exportablePayments, markPaymentsSent };
+  /**
+   * El abono de una entrega que se cobra al entregar. Va dentro de la escritura del resultado.
+   * Si el fiado no es de este celular (vendió otra persona) no hace nada: la oficina ve lo cobrado.
+   */
+  async function setDeliveryPayment(result: {
+    id: string; workerId: string; status: 'delivered' | 'not_delivered'; collected?: number; creditId?: string; at: string;
+  }): Promise<void> {
+    await db.execute('DELETE FROM credit_payments WHERE id = $1 AND sent_export_id IS NULL', [result.id]);
+    const collected = result.status === 'delivered' ? result.collected ?? 0 : 0;
+    // Lo ya enviado al PC de esta misma entrega no se vuelve a abonar («Marcar de nuevo»).
+    const [sent] = await db.select<{ total: number }[]>(
+      `SELECT COALESCE(SUM(amount), 0) AS total FROM credit_payments WHERE credit_id = $1 AND note = 'Cobro al entregar'`,
+      [result.creditId],
+    );
+    const amount = collected - (sent?.total ?? 0);
+    if (amount <= 0) return;
+    const row = (await listCredits()).find(credit => credit.creditId === result.creditId);
+    if (!row) return;
+    if (amount > row.balance) {
+      throw new Error(row.balance <= 0
+        ? 'Ese pedido ya está pagado: deja el monto cobrado vacío.'
+        : `Lo cobrado no puede ser mayor que lo que falta por pagar (${formatMoney(row.balance)}).`);
+    }
+    await db.execute(
+      `INSERT INTO credit_payments (id, credit_id, sale_id, worker_id, amount, method, paid_at, note, created_at)
+       VALUES ($1, $2, $3, $4, $5, 'cash', $6, 'Cobro al entregar', $6)`,
+      [result.id, row.creditId, row.saleId, result.workerId, amount, result.at],
+    );
+  }
+
+  return { setDeliveryPayment, listCredits, listCreditPayments, registerCreditPayment, exportablePayments, markPaymentsSent };
 }

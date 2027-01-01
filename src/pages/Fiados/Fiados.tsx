@@ -6,7 +6,7 @@ import { ActionButton } from '../../components/ui/ActionButton';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { Skeleton } from '../../components/ui/Skeleton';
 import {
-  ACTIVITY_EVENT, CREDITS_CHANGED, listCredits, listStores, registerCreditPayment,
+  ACTIVITY_EVENT, CREDITS_CHANGED, allStoreNames, listCredits, listStores, registerCreditPayment,
 } from '../../services/mobileApp.service';
 import { useCapabilities } from '../../hooks/useCapabilities';
 import {
@@ -212,6 +212,8 @@ export default function Fiados() {
   const canPay = useCapabilities().fiados;
   const [rows, setRows] = useState<CreditRow[] | null>(null);
   const [stores, setStores] = useState<Map<string, RouteStore>>(new Map());
+  // Una tienda que salió de la ruta puede seguir debiendo: su nombre no se pierde.
+  const [oldNames, setOldNames] = useState<ReadonlyMap<string, string>>(new Map());
   const [filter, setFilter] = useState<CreditFilter>('open');
   const [openId, setOpenId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -228,6 +230,7 @@ export default function Fiados() {
   useEffect(() => {
     if (!isMobileApp()) return undefined;
     void load();
+    allStoreNames().then(list => setOldNames(new Map(list.map(store => [store.id, store.name])))).catch(() => undefined);
     listStores(getWorkerProfile().id)
       .then(list => setStores(new Map(list.map(store => [store.id, store]))))
       .catch(() => undefined);
@@ -245,8 +248,8 @@ export default function Fiados() {
   return (
     <FiadosView
       rows={rows}
-      storeName={id => (id ? stores.get(id)?.name : undefined) ?? 'Tienda eliminada'}
-      storeText={id => { const store = id ? stores.get(id) : undefined; return store ? storeSearchText(store) : 'Tienda eliminada'; }}
+      storeName={id => (id ? stores.get(id)?.name ?? oldNames.get(id) : undefined) ?? 'Tienda eliminada'}
+      storeText={id => { const store = id ? stores.get(id) : undefined; return store ? storeSearchText(store) : (id ? oldNames.get(id) : undefined) ?? 'Tienda eliminada'; }}
       canPay={canPay}
       today={today}
       filter={filter}

@@ -2,7 +2,7 @@
   "name": "pos",
   "description": "Windows desktop POS built with React, TypeScript, Tauri, Rust, and PostgreSQL",
   "private": true,
-  "version": "0.1.4",
+  "version": "0.1.5",
   "type": "module",
   "scripts": {
     "dev": "vite",

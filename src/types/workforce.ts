@@ -121,6 +121,8 @@ export interface CreditSaleExport {
   dueDate?: string;
   amount: number;
   note?: string;
+  /** Se cobra al entregar: el PC lo pone «por cobrar» en la entrega. */
+  onDelivery?: boolean;
 }
 
 /** Abono a un fiado en el archivo de la jornada (`creditPayments[]`; contrato: CONTRATO-DEVOLUCIONES-FIADO §1). */

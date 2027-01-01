@@ -38,6 +38,8 @@ export interface DeliveryResultRecord extends DeliveryResultExport {
   /** Día de Colombia de la agenda al que corresponde. */
   entryDay: string;
   sentExportId: string | null;
+  /** Fiado que se cobra al entregar (solo para anotar el abono; no viaja). */
+  creditId?: string;
 }
 
 export const DELIVERY_REASONS: readonly DeliveryReason[] = ['closed', 'absent', 'rejected', 'no_stock', 'other'];

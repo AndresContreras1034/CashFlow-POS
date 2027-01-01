@@ -7,6 +7,7 @@ const METHOD_LABEL: Record<string, string> = { cash: 'Efectivo', card: 'Tarjeta'
 export function collectionLabel(sale: Pick<SaleDetail, 'payment_mode' | 'credit' | 'payments' | 'paid_amount'>): string | null {
   const credit = sale.credit?.amount ?? 0;
   const noMethod = sale.payments.length > 0 && sale.payments.every(payment => payment.declared === false);
+  if (sale.credit?.on_delivery && sale.payments.length === 0) return 'Cobrar al entregar';
   if (sale.payment_mode === 'credit' || (credit > 0 && sale.payments.length === 0)) return 'Fiado';
   if (sale.payment_mode === 'mixed' || (credit > 0 && sale.payments.length > 0)) return 'Pagado + Fiado';
   if (sale.payment_mode === 'paid' || noMethod) return 'Pagado';

@@ -1264,7 +1264,8 @@ export async function openMobileDb(db: SqlDb, peers: () => Advance[] = loadPeers
       })),
       ...(paymentMode ? { payment_mode: paymentMode, paid_amount: paidAmount } : {}),
       ...(creditAmount > 0
-        ? { credit: { id: newIdempotencyKey(), amount: creditAmount, due_date: dueDate, note: creditNote } }
+        ? { credit: { id: newIdempotencyKey(), amount: creditAmount, due_date: dueDate, note: creditNote,
+          ...(dto.credit?.on_delivery ? { on_delivery: true } : {}) } }
         : {}),
       item_names: lines.map(line => ({
         item_id: line.id, product_name: line.product.name, sku: null, attributes: {},
@@ -1502,6 +1503,9 @@ export async function openMobileDb(db: SqlDb, peers: () => Advance[] = loadPeers
       ...(row.business_type ? { businessType: row.business_type } : {}),
     }));
   }
+
+  /** Nombres de todas las tiendas, también las que ya no están en la ruta (pueden deber). */
+  const allStoreNames = () => db.select<{ id: string; name: string }[]>('SELECT id, name FROM customers');
 
   const saveStore = (store: RouteStore, workerId: string, now: Date = new Date()) =>
     writable(() => saveStoreNow(store, workerId, now));
@@ -1803,6 +1807,9 @@ export async function openMobileDb(db: SqlDb, peers: () => Advance[] = loadPeers
     if (existing?.sent_export_id) throw new Error('Este resultado ya se envió a la oficina y no se puede cambiar.');
     // Marcarlo otra vez es una acción nueva, ya con la base actual del PC: vuelve a viajar.
     await db.execute("DELETE FROM set_aside WHERE kind = 'delivery' AND ref = $1", [result.id]);
+    // Cobrar al entregar: lo cobrado es un abono a ese fiado, con el mismo id que el resultado
+    // (marcar de nuevo antes de enviar lo reemplaza; no se suma dos veces).
+    if (result.creditId) await credits.setDeliveryPayment(result);
     await db.execute(
       `INSERT INTO delivery_results (id, worker_id, sale_id, entry_day, status, reason, note, at, collected, partial, partial_items)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
@@ -2397,7 +2404,7 @@ export async function openMobileDb(db: SqlDb, peers: () => Advance[] = loadPeers
     listPresentations, exportBackup, streamBackup, restoreBackup, restoreFrom, isRestoreIncomplete,
     setAsideExportIds, advanceSales, listProducts, listSales, listSalesPage, getSale, createSale, voidSale,
     pendingWork, lastExport, unconfirmedExports, listExports, getExport, workerIdConflict, rememberWorkerId, closeWorkday, applyInventory, latestSnapshotId,
-    listStores, saveStore, listReports, countReports, saveReports,
+    listStores, allStoreNames, saveStore, listReports, countReports, saveReports,
     listReturnReports, pendingReturnReports, saveReturnReport, deleteReturnReport, salesByDayStore,
     listSalesForReturn, storeIdsOf, listReturnsForSales, applyReturnValidations,
     editSale, listSaleEdits, pendingSaleEdits, applySaleEditDecisions,

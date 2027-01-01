@@ -345,6 +345,7 @@ export function buildEditedSale(
           id: sale.credit?.id ?? options.newCreditId(), amount: creditAmount,
           due_date: input.credit === undefined ? sale.credit?.due_date ?? null : input.credit?.due_date?.trim() || null,
           note: input.credit === undefined ? sale.credit?.note ?? null : input.credit?.note?.trim() || null,
+          ...(sale.credit?.on_delivery ? { on_delivery: true } : {}),
         },
       }
       : {}),

@@ -23,7 +23,7 @@ describe('tarjeta Mi día', () => {
     expect(html).toContain('2 abonos');
     expect(html).toContain('Por enviar: 1 venta, 1 abono');
     expect(html).toContain('2 jornadas enviadas esperan');
-    expect(html).toContain('el celular no pregunta el método');
+    expect(html).toContain('no se pregunta el método');
   });
   it('con todo enviado lo dice', () => {
     const html = render(<MyDayCardView day={{ ...day, pending: { ...day.pending, sales: 0, abonos: 0, unconfirmedWorkdays: 0 } }} />);

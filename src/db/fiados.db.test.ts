@@ -311,3 +311,35 @@ describe('tienda creada en el celular que vuelve del PC', () => {
     expect(await findLastSaleIdOfStore(pager, '12')).toBeNull();
   });
 });
+
+describe('cobrar al entregar', () => {
+  it('viaja marcado, lo cobrado entra como un solo abono y corregirlo no lo suma dos veces', async () => {
+    const { db } = await setup();
+    const [product] = await db.listProducts();
+    const sale = await db.createSale({
+      idempotency_key: 'entrega', items: [{ variant_id: product.id, quantity: 10 }], created_by: worker.name, payments: [],
+      payment_mode: 'credit', paid_amount: 0, credit: { amount: 3_000_000, due_date: null, on_delivery: true },
+    }, store);
+    const creditId = sale.credit!.id;
+    const result = {
+      id: '6f1c0c3e-8a0e-4c47-9b57-2f3f3f7a1a11', workerId: worker.id, saleId: '7', creditId, entryDay: '2027-01-04',
+      status: 'delivered' as const, at: new Date().toISOString(), collected: 1_000_000, sentExportId: null,
+    };
+    await db.saveDeliveryResult(result);
+    await db.saveDeliveryResult({ ...result, collected: 2_000_000 });
+    expect(await creditOf(db, creditId)).toMatchObject({ paid: 2_000_000, balance: 1_000_000 });
+    await expect(db.saveDeliveryResult({ ...result, collected: 4_000_000 })).rejects.toThrow('falta por pagar');
+    await db.saveDeliveryResult({ ...result, status: 'not_delivered', collected: undefined });
+    expect(await creditOf(db, creditId)).toMatchObject({ paid: 0, balance: 3_000_000 });
+    await db.saveDeliveryResult(result);
+
+    const days = await db.closeWorkday(worker, [], MOCK_STORES);
+    // Ya enviado: marcar de nuevo con lo mismo no abona otra vez.
+    await db.saveDeliveryResult({ ...result, id: '6f1c0c3e-8a0e-4c47-9b57-2f3f3f7a1a22' });
+    expect(await creditOf(db, creditId)).toMatchObject({ paid: 1_000_000 });
+    const day = days.find(item => item.sales.length > 0)!;
+    expect(day.creditSales).toEqual([expect.objectContaining({ id: creditId, onDelivery: true })]);
+    expect(day.creditPayments).toEqual([expect.objectContaining({ creditId, amount: 1_000_000 })]);
+    expect(validateWorkday(JSON.parse(JSON.stringify(day)))).toBeTruthy();
+  });
+});

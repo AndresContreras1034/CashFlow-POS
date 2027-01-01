@@ -38,6 +38,8 @@ export interface AgendaEntry {
   saleRef?: string;
   /** Monto a cobrar, en centavos. */
   amountDue?: number;
+  /** Fiado que se cobra al entregar: lo cobrado se anota como abono. */
+  creditId?: string;
   position: number;
   /** QOE-10 (solo entregas, solo si el PC los publica): renglones del pedido. Ausente = no hay detalle. */
   items?: AgendaLine[];
@@ -214,6 +216,7 @@ function parseEntry(raw: unknown): AgendaEntry | null {
     if (kind === 'task' && !entry.text) return null;
     if (kind === 'delivery' && !entry.saleId) return null;
     if (kind === 'delivery') parseDeliveryDetail(raw, entry);
+    if (kind === 'delivery' && typeof raw.creditId === 'string' && raw.creditId.length <= 100) entry.creditId = raw.creditId;
     return entry;
   } catch {
     return null;

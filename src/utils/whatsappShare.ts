@@ -145,7 +145,8 @@ export function buildInvoiceText(
   if (credit > 0) {
     lines.push(`Pagado: ${formatMoney(paid)}`);
     lines.push(`Fiado: ${formatMoney(credit)}`);
-    if (!opts.totalDebt) lines.push(`Saldo pendiente: ${formatMoney(credit)}`);
+    // `undefined` = no se pudo saber; `0` = ya está pagado.
+    if (opts.totalDebt === undefined) lines.push(`Saldo pendiente: ${formatMoney(credit)}`);
   } else {
     lines.push(`Pagado: ${formatMoney(paid)}`);
   }
