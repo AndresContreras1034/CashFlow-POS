@@ -208,3 +208,18 @@ describe('tienda creada aquí y renombrada en el PC', () => {
     expect(names).toEqual(['La Esquina Centro', 'La Esquina Centro']);
   });
 });
+
+describe('teléfono corregido en el celular', () => {
+  it('se conserva mientras el PC mande el de siempre; si el PC lo cambia, gana el PC', async () => {
+    const route = (phone: string) => inventory({
+      route_stores: [{ customer_id: 12, worker_id: worker.id, name: 'Don Pepe', address: 'Calle 1, Soacha', phone, latitude: 4, longitude: -74 }],
+    });
+    const phoneOf = async () => (await db.listStores()).find(store => store.id === '12')!.phone;
+    await db.applyInventory(route('6011111111'), worker.id);
+    await sql.execute("UPDATE customers SET phone = '3002222222' WHERE id = '12'");
+    await db.applyInventory(route('6011111111'), worker.id);
+    expect(await phoneOf()).toBe('3002222222');
+    await db.applyInventory(route('3009999999'), worker.id);
+    expect(await phoneOf()).toBe('3009999999');
+  });
+});
