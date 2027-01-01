@@ -15,10 +15,11 @@ export const REPEAT_PAGE_SIZE = 100;
 export type SalesPager = (page: number, pageSize: number) => Promise<{ data: Pick<Sale, 'id' | 'store_id'>[]; total_pages: number }>;
 
 /** Id de la venta completada más reciente del negocio (las páginas vienen de la más nueva a la más vieja). */
-export async function findLastSaleIdOfStore(pager: SalesPager, storeId: string): Promise<number | null> {
+export async function findLastSaleIdOfStore(pager: SalesPager, storeIds: string | readonly string[]): Promise<number | null> {
+  const ids = new Set(typeof storeIds === 'string' ? [storeIds] : storeIds);
   for (let page = 1; page <= REPEAT_MAX_PAGES; page += 1) {
     const result = await pager(page, REPEAT_PAGE_SIZE);
-    const found = result.data.find(sale => sale.store_id === storeId);
+    const found = result.data.find(sale => sale.store_id != null && ids.has(sale.store_id));
     if (found) return found.id;
     if (page >= result.total_pages) return null;
   }

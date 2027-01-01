@@ -1,0 +1,80 @@
+{
+  "agendas": [
+    {
+      "capabilities": {
+        "deliveryDetail": 1,
+        "fiados": 1,
+        "regret": 1,
+        "relayAutoLink": 1,
+        "returnAttribution": 1,
+        "rolePerDay": 1,
+        "saleEdits": 1
+      },
+      "role": "seller",
+      "saleEditDecisions": [
+        {
+          "at": "2027-01-01T13:23:44Z",
+          "editId": "27d4f80c-a093-4abf-a0e4-e57ee808da2d",
+          "note": "Aplicada",
+          "revision": 1,
+          "saleLocalId": 9,
+          "status": "applied"
+        }
+      ],
+      "updatedAt": "2027-01-01T13:23:44Z",
+      "version": 1,
+      "weeks": {
+        "1": [],
+        "2": [],
+        "3": [],
+        "4": [],
+        "5": [],
+        "6": [],
+        "7": []
+      },
+      "workerId": "w1"
+    }
+  ],
+  "inventory": {
+    "applied_shift_ids": [
+      "shift-w1-20270101-20270101082255",
+      "shift-w1-20270101-20270101082355"
+    ],
+    "base_id": "d55c360e-6021-49ec-97bf-a12f08d363dd",
+    "generated_at": "2027-01-01T13:23:44.617Z",
+    "generated_on": "2027-01-01",
+    "partial_shift_ids": [],
+    "products": [
+      {
+        "barcode": "7700000000043",
+        "name": "7700000000043",
+        "price": 420000,
+        "stock": 87
+      },
+      {
+        "barcode": "7700000000050",
+        "name": "7700000000050",
+        "price": 100000,
+        "stock": 82
+      }
+    ],
+    "route_stores": [
+      {
+        "address": "Cra 1 # 2-3, Centro, Soacha",
+        "customer_id": 1,
+        "latitude": 4.58,
+        "longitude": -74.21,
+        "name": "Tienda La Ñapa",
+        "notes": "Tienda registrada desde el celular · Contacto: Doña Rosa · Tipo de negocio: Tienda",
+        "phone": "6017123456",
+        "worker_id": "w1"
+      }
+    ],
+    "schema_version": 1,
+    "skipped_without_barcode": 0,
+    "snapshot_id": "033bd7d5-8424-4c93-911d-61141689ef94",
+    "snapshot_seq": 1798809824616,
+    "type": "inventory_snapshot",
+    "unapplied_sale_ids": []
+  }
+}

@@ -1612,10 +1612,15 @@ export async function openMobileDb(db: SqlDb, peers: () => Advance[] = loadPeers
     );
   });
 
+  /** La tienda y los ids con los que se le vendió antes de que volviera del PC con su número. */
+  async function storeIdsOf(storeId: string): Promise<string[]> {
+    return [storeId, ...[...await storeAliases(db)].filter(([, pc]) => pc === storeId).map(([local]) => local)];
+  }
+
   /** Ventas completadas de una tienda (últimos `days` días) para elegir de cuál viene la devolución. */
   async function listSalesForReturn(storeId: string, now: Date = new Date(), days = 60): Promise<SaleOption[]> {
     const since = new Date(now.getTime() - days * 86_400_000).toISOString();
-    const ids = [storeId, ...[...await storeAliases(db)].filter(([, pc]) => pc === storeId).map(([local]) => local)];
+    const ids = await storeIdsOf(storeId);
     const rows = await db.select<{ id: number; data: string }[]>(
       `SELECT id, data FROM sales
        WHERE json_extract(data, '$.store_id') IN (SELECT value FROM json_each($1)) AND json_extract(data, '$.status') = 'completed'
@@ -2394,7 +2399,7 @@ export async function openMobileDb(db: SqlDb, peers: () => Advance[] = loadPeers
     pendingWork, lastExport, unconfirmedExports, listExports, getExport, workerIdConflict, rememberWorkerId, closeWorkday, applyInventory, latestSnapshotId,
     listStores, saveStore, listReports, countReports, saveReports,
     listReturnReports, pendingReturnReports, saveReturnReport, deleteReturnReport, salesByDayStore,
-    listSalesForReturn, listReturnsForSales, applyReturnValidations,
+    listSalesForReturn, storeIdsOf, listReturnsForSales, applyReturnValidations,
     editSale, listSaleEdits, pendingSaleEdits, applySaleEditDecisions,
     getAgenda, saveAgenda, getCapabilities, pcDecimals, wasSaleSent: wasSent, saveCapabilities, listTaskDone, setTaskDone, listDeliveryResults, pendingDeliveryResults, saveDeliveryResult,
   };

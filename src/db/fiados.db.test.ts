@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { MOCK_STORES } from '../test/fixtures';
 import { encodeBackup, openBackupFile, writeParts } from '../utils/backupFile';
 import { ALL_CAPABILITIES, NO_CAPABILITIES } from '../utils/pcCapabilities';
+import { findLastSaleIdOfStore } from '../utils/repeatOrder';
 import { validateWorkday } from '../utils/workday';
 import { MIGRATIONS, migrate, openMobileDb, type SqlDb } from './mobileDb';
 
@@ -289,5 +290,24 @@ describe('editar una venta fiada con abonos', () => {
     const [product] = await db.listProducts();
     await expect(db.editSale(sale.id, { items: [{ variant_id: product.id, quantity: 1 }], reason: 'error' }, worker.id))
       .rejects.toThrow(/abonos/);
+  });
+});
+
+describe('tienda creada en el celular que vuelve del PC', () => {
+  it('«repetir último pedido» encuentra lo vendido con el id viejo', async () => {
+    const { db } = await setup();
+    const store = { name: 'La Ñapa', municipality: 'Soacha', address: 'Cra 1', coordinates: [4.5, -74.2] as [number, number] };
+    await db.saveStore({ ...store, id: 'store-abc' }, worker.id);
+    await db.saveStore({ ...store, id: '12' }, worker.id);
+    const [product] = await db.listProducts();
+    const sale = await db.createSale({
+      idempotency_key: 'antes', items: [{ variant_id: product.id, quantity: 1 }], created_by: worker.name,
+      payments: [{ method: 'cash', amount: 300000 }],
+    }, 'store-abc');
+    const ids = await db.storeIdsOf('12');
+    expect(ids).toEqual(['12', 'store-abc']);
+    const pager = async () => ({ data: await db.listSales(), total_pages: 1 });
+    expect(await findLastSaleIdOfStore(pager, ids)).toBe(sale.id);
+    expect(await findLastSaleIdOfStore(pager, '12')).toBeNull();
   });
 });
