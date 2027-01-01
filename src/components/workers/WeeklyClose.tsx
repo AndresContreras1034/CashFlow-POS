@@ -192,7 +192,9 @@ export function WeeklyCloseTab({ workers, stores, refreshKey }: Props) {
   const scope = useMemo(() => worker ? [worker] : workers, [worker, workers]);
   const scopeName = worker?.name ?? 'Todo el equipo';
   const cash = useMemo(
-    () => cashWeek?.weekStart === weekStart ? cashWeek.rows.filter(row => scope.some(person => person.id === row.worker_id)) : undefined,
+    // Si nunca llegó ningún cuadre (el celular de hoy no lo pide) la tarjeta no aparece.
+    () => cashWeek?.weekStart === weekStart && cashWeek.rows.length > 0
+      ? cashWeek.rows.filter(row => scope.some(person => person.id === row.worker_id)) : undefined,
     [cashWeek, weekStart, scope],
   );
   const close = useMemo(() => board

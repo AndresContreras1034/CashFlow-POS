@@ -60,6 +60,8 @@ pub struct ReceivedWorkday {
     pub received_on: NaiveDate,
     /// `false`: quedaron ventas por fuera que se pueden reintentar.
     pub complete: bool,
+    /// Ventas rechazadas en firme: no están en Ventas ni en el inventario.
+    pub not_saved: Vec<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -494,7 +496,15 @@ fn without_left_out(rows: Vec<BoardRow>) -> Vec<ReceivedWorkday> {
                     new || with_sales.contains(field(visit, "id"))
                 });
             }
+            let not_saved = row.result["rejected"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter(|item| item["retryable"] == Value::Bool(false))
+                .map(|item| field(item, "source_sale_id").to_string())
+                .collect();
             ReceivedWorkday {
+                not_saved,
                 payload,
                 received_on: row.received_on,
                 complete: row.complete,

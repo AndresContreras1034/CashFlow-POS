@@ -238,7 +238,7 @@ export function DailySales({ workers, workdays, state, view, onViewChange, onGoT
 
           {cashError
             ? <p className="workers-form-error" role="alert">{cashError}</p>
-            : cash?.date === date && <WorkdayCashCard title="Caja del día" rows={cashRows} withoutCash={withoutCash} />}
+            : cash?.date === date && cashRows.length > 0 && <WorkdayCashCard title="Caja del día" rows={cashRows} withoutCash={withoutCash} />}
 
           {!worker && (
             <section className="sales-card">
