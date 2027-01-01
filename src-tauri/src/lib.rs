@@ -453,6 +453,11 @@ pub fn run() {
                     })
                 }
                 Ok(()) => {
+                    if let Ok(dir) = handle.path().app_config_dir() {
+                        if let Err(error) = db::embedded::keep_port_usable(&dir.join(".env")) {
+                            tracing::error!("{error}");
+                        }
+                    }
                     if let Err(error) = db::embedded::start_if_configured() {
                         tracing::error!("{error}");
                     }
