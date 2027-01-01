@@ -317,6 +317,15 @@ export default function Sales() {
     if (scroller && typeof scroller.scrollTo === 'function') scroller.scrollTo(0, 0);
   }
 
+  // El aviso de venta hecha o de error sale arriba, y el botón de cobrar está abajo.
+  useEffect(() => { if (lastSaleId) scrollToTop(); }, [lastSaleId]);
+  useEffect(() => { if (error) scrollToTop(); }, [error]);
+
+  // Con una o dos letras se filtra lo que ya está en pantalla, sin esperar a la búsqueda.
+  const plain = (text: string) => text.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
+  const typed = plain(scanValue.trim());
+  const shownCatalog = typed ? catalog.filter(variant => plain(variant.product_name ?? '').includes(typed)) : catalog;
+
   function addToCart(v: VariantWithProduct, keepSearch = false) {
     if (resumingHeldRef.current) {
       setNotice('Espera a que termine la validación de la venta en espera.');
@@ -897,7 +906,8 @@ export default function Sales() {
               }
             }}
           />}
-          <button className="btn" onClick={resetSale}>
+          {/* Con otro pedido ya armado, el botón solo quita el aviso: no vacía el carrito. */}
+          <button className="btn" onClick={cart.length > 0 ? () => { setLastSaleId(null); setLastSaleStoreName(null); } : resetSale}>
             Nueva venta
           </button>
         </div>
@@ -947,6 +957,7 @@ export default function Sales() {
             aria-label="Buscar producto"
             placeholder={phone ? 'Buscar producto…' : 'Nombre, SKU o código (3+ caracteres)'}
             value={scanValue}
+            onFocus={e => e.target.select()}
             onChange={(e) => {
               setResultsLimit(RESULTS_PAGE);
               setScanValue(e.target.value);
@@ -962,7 +973,7 @@ export default function Sales() {
           </button>
         </form>
 
-        {scanValue.trim().length > 0 && scanValue.trim().length < 3 && (
+        {!phone && scanValue.trim().length > 0 && scanValue.trim().length < 3 && (
           <p className="sales-search-hint" role="status">Escribe 3 caracteres para ver opciones.</p>
         )}
         {searchLoading && <p className="sales-search-hint" role="status">Buscando productos…</p>}
@@ -1022,10 +1033,10 @@ export default function Sales() {
         {phone && scanValue.trim() === '' && catalog.length === 0 && (
           <p className="sales-search-hint" role="status">Aún no hay productos. Aparecen solos cuando el PC del negocio publique el inventario.</p>
         )}
-        {phone && scanValue.trim() === '' && (
+        {phone && scanValue.trim().length < 3 && (
           <ErrorBoundary label="la lista de productos">
           <ul className="sales-catalog" aria-label="Productos">
-            {catalog.slice(0, catalogLimit).map(variant => {
+            {shownCatalog.slice(0, catalogLimit).map(variant => {
               const inCart = cartQuantities.get(variant.id) ?? 0;
               return (
                 <li key={variant.id}>
@@ -1053,9 +1064,9 @@ export default function Sales() {
               );
             })}
           </ul>
-          {catalog.length > catalogLimit && (
+          {shownCatalog.length > catalogLimit && (
             <button type="button" className="btn sales-more" onClick={() => setCatalogLimit(limit => limit + CATALOG_PAGE)}>
-              Mostrar más productos ({catalog.length - catalogLimit} restantes) · o escribe arriba para buscar
+              Mostrar más productos ({shownCatalog.length - catalogLimit} restantes) · o escribe arriba para buscar
             </button>
           )}
           </ErrorBoundary>

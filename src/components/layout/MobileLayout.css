@@ -3,7 +3,7 @@
   --mobile-tabs-height: calc(72px + env(safe-area-inset-bottom));
   display: grid;
   /* Android dibuja la app bajo la barra de estado: la cabecera le deja sitio. */
-  grid-template-rows: calc(var(--mobile-header-height) + env(safe-area-inset-top)) minmax(0, 1fr) var(--mobile-tabs-height);
+  grid-template-rows: calc(var(--mobile-header-height) + env(safe-area-inset-top)) auto minmax(0, 1fr) var(--mobile-tabs-height);
   /* Sin esto, un nombre de negocio largo ensancha toda la app. */
   grid-template-columns: minmax(0, 1fr);
   position: relative;
@@ -19,6 +19,12 @@
   color: var(--text-primary);
   box-shadow: 0 0 56px rgba(57, 34, 28, .09);
 }
+
+/* Filas fijas: que no haya avisos no corre el contenido a la fila de arriba. */
+.mobile-layout > .mobile-layout__header { grid-row: 1; }
+.mobile-layout > .mobile-layout__notices { grid-row: 2; min-height: 0; max-height: 38vh; overflow-y: auto; }
+.mobile-layout > .mobile-layout__main { grid-row: 3; }
+.mobile-layout > .mobile-layout__tabs { grid-row: 4; }
 
 .mobile-layout__header {
   z-index: 2;

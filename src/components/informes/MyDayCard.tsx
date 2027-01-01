@@ -66,9 +66,11 @@ export function MyDayCard({ workerId }: { workerId: string }) {
         ]);
         if (!live) return;
         const payments = credits.flatMap(row => row.payments);
-        // Lo cobrado al entregar que ya entró como abono no se suma otra vez.
+        // Lo cobrado al entregar que ya entró como abono no se suma otra vez. Se mira por visita
+        // (venta y día): «Marcar de nuevo» crea otro registro y solo cuenta el último.
         const paymentIds = new Set(payments.map(payment => payment.id));
-        const asPayment = new Set((deliveries ?? []).filter(result => paymentIds.has(result.id)).map(result => result.saleId));
+        const visit = (result: { saleId: string; entryDay: string }) => `${result.saleId}|${result.entryDay}`;
+        const asPayment = new Set((deliveries ?? []).filter(result => paymentIds.has(result.id)).map(visit));
         setDay(buildMyDay(sales, payments, today, {
           sales: pending.sales,
           reports: pending.reports,
@@ -76,9 +78,8 @@ export function MyDayCard({ workerId }: { workerId: string }) {
           deliveryResults: pending.deliveryResults,
           unconfirmedWorkdays: pending.unconfirmed.length,
         }, [...new Map((deliveries ?? []).filter(result => bogotaDate(result.at) === today)
-          // «Marcar de nuevo» crea otro registro: por venta solo cuenta el último.
-          .sort((a, b) => a.at.localeCompare(b.at)).map(result => [result.saleId, result])).values()]
-          .reduce((sum, result) => sum + (result.status === 'delivered' && !asPayment.has(result.saleId) ? result.collected ?? 0 : 0), 0)));
+          .sort((a, b) => a.at.localeCompare(b.at)).map(result => [visit(result), result])).values()]
+          .reduce((sum, result) => sum + (result.status === 'delivered' && !asPayment.has(visit(result)) ? result.collected ?? 0 : 0), 0)));
       })().catch(() => { /* Es un resumen: si falla, el resto de la pantalla sigue. */ });
     };
     load();

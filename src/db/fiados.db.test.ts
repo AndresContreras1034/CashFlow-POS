@@ -329,6 +329,8 @@ describe('cobrar al entregar', () => {
     await db.saveDeliveryResult({ ...result, collected: 2_000_000 });
     expect(await creditOf(db, creditId)).toMatchObject({ paid: 2_000_000, balance: 1_000_000 });
     await expect(db.saveDeliveryResult({ ...result, collected: 4_000_000 })).rejects.toThrow('falta por pagar');
+    // La cifra mal escrita no borra lo que ya estaba abonado.
+    expect(await creditOf(db, creditId)).toMatchObject({ paid: 2_000_000, balance: 1_000_000 });
     await db.saveDeliveryResult({ ...result, status: 'not_delivered', collected: undefined });
     expect(await creditOf(db, creditId)).toMatchObject({ paid: 0, balance: 3_000_000 });
     await db.saveDeliveryResult(result);
@@ -341,5 +343,9 @@ describe('cobrar al entregar', () => {
     expect(day.creditSales).toEqual([expect.objectContaining({ id: creditId, onDelivery: true })]);
     expect(day.creditPayments).toEqual([expect.objectContaining({ creditId, amount: 1_000_000 })]);
     expect(validateWorkday(JSON.parse(JSON.stringify(day)))).toBeTruthy();
+
+    // El resto se entrega otro día: lo cobrado en esa visita se abona completo.
+    await db.saveDeliveryResult({ ...result, id: '6f1c0c3e-8a0e-4c47-9b57-2f3f3f7a1a33', entryDay: '2027-01-11' });
+    expect(await creditOf(db, creditId)).toMatchObject({ paid: 2_000_000, balance: 1_000_000 });
   });
 });

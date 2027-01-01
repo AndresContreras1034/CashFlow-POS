@@ -94,10 +94,10 @@ describe('buildEditedSale', () => {
     const mixed = buildEditedSale(baseSale(), { items, paid_amount: 340000, credit: { amount: 500000, due_date: '2026-12-30' }, reason: 'payment' }, catalog, ctx);
     expect(mixed.next).toMatchObject({ payment_mode: 'mixed', paid_amount: 340000, credit: { id: 'credit-new', amount: 500000, due_date: '2026-12-30' } });
     const again = buildEditedSale(mixed.next, { items: [{ variant_id: 1, quantity: 1 }], reason: 'error' }, catalog, ctx);
-    // 1 unidad = 420000: el fiado previo (500000) se recorta al total y se conserva su id.
-    expect(again.next.credit).toMatchObject({ id: 'credit-new', amount: 420000 });
-    expect(again.next.payments).toEqual([]);
-    expect(again.next.payment_mode).toBe('credit');
+    // 1 unidad = 420000: lo ya pagado (340000) se queda y lo que baja es el fiado.
+    expect(again.next.credit).toMatchObject({ id: 'credit-new', amount: 80000 });
+    expect(again.next.payments[0]).toMatchObject({ amount: 340000 });
+    expect(again.next.payment_mode).toBe('mixed');
     const paidAll = buildEditedSale(mixed.next, { items, credit: null, reason: 'payment' }, catalog, ctx);
     expect(paidAll.next.credit).toBeUndefined();
     expect(paidAll.next.payments[0]).toMatchObject({ amount: 840000, method: 'cash' });

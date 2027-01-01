@@ -181,24 +181,34 @@ export function createCreditsApi(deps: {
    * Si el fiado no es de este celular (vendió otra persona) no hace nada: la oficina ve lo cobrado.
    */
   async function setDeliveryPayment(result: {
-    id: string; workerId: string; status: 'delivered' | 'not_delivered'; collected?: number; creditId?: string; at: string;
+    id: string; workerId: string; saleId: string; entryDay: string; status: 'delivered' | 'not_delivered';
+    collected?: number; creditId?: string; at: string;
   }): Promise<void> {
-    await db.execute('DELETE FROM credit_payments WHERE id = $1 AND sent_export_id IS NULL', [result.id]);
     const collected = result.status === 'delivered' ? result.collected ?? 0 : 0;
-    // Lo ya enviado al PC de esta misma entrega no se vuelve a abonar («Marcar de nuevo»).
-    const [sent] = await db.select<{ total: number }[]>(
-      `SELECT COALESCE(SUM(amount), 0) AS total FROM credit_payments WHERE credit_id = $1 AND note = 'Cobro al entregar'`,
-      [result.creditId],
+    // Solo cuenta lo de esta misma visita (venta y día). El cobro de otra visita, por ejemplo la
+    // parcial de antes, es otra plata.
+    const previous = await db.select<{ amount: number; sent: number }[]>(
+      `SELECT amount, sent_export_id IS NOT NULL AS sent FROM credit_payments
+       WHERE id = $1 OR id IN (SELECT id FROM delivery_results WHERE sale_id = $2 AND entry_day = $3)`,
+      [result.id, result.saleId, result.entryDay],
     );
-    const amount = collected - (sent?.total ?? 0);
-    if (amount <= 0) return;
-    const row = (await listCredits()).find(credit => credit.creditId === result.creditId);
-    if (!row) return;
-    if (amount > row.balance) {
-      throw new Error(row.balance <= 0
+    const total = (sent: boolean) => previous.filter(p => !!p.sent === sent).reduce((sum, p) => sum + p.amount, 0);
+    // Lo ya enviado al PC no se vuelve a abonar («Marcar de nuevo»).
+    const amount = collected - total(true);
+    const row = amount > 0 ? (await listCredits()).find(credit => credit.creditId === result.creditId) : undefined;
+    // Se valida antes de borrar: si la cifra está mal, el abono anterior se queda.
+    const available = (row?.balance ?? 0) + total(false);
+    if (row && amount > available) {
+      throw new Error(available <= 0
         ? 'Ese pedido ya está pagado: deja el monto cobrado vacío.'
-        : `Lo cobrado no puede ser mayor que lo que falta por pagar (${formatMoney(row.balance)}).`);
+        : `Lo cobrado no puede ser mayor que lo que falta por pagar (${formatMoney(available)}).`);
     }
+    await db.execute(
+      `DELETE FROM credit_payments WHERE sent_export_id IS NULL
+       AND (id = $1 OR id IN (SELECT id FROM delivery_results WHERE sale_id = $2 AND entry_day = $3))`,
+      [result.id, result.saleId, result.entryDay],
+    );
+    if (!row) return;
     await db.execute(
       `INSERT INTO credit_payments (id, credit_id, sale_id, worker_id, amount, method, paid_at, note, created_at)
        VALUES ($1, $2, $3, $4, $5, 'cash', $6, 'Cobro al entregar', $6)`,

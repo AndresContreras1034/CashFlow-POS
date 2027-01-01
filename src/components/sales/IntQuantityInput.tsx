@@ -9,7 +9,7 @@ type Props = Omit<InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange' | 
  * Cantidad entera. Deja el campo vacío mientras se escribe: si al borrar volviera a «1», teclear 5 daría 15.
  * Al salir del campo sin un número válido se ve otra vez la cantidad de la línea.
  */
-export function IntQuantityInput({ value, onValue, onBlur, ...rest }: Props) {
+export function IntQuantityInput({ value, onValue, onBlur, onFocus, ...rest }: Props) {
   const [text, setText] = useState(String(value));
   useEffect(() => setText(String(value)), [value]);
   return (
@@ -19,6 +19,8 @@ export function IntQuantityInput({ value, onValue, onBlur, ...rest }: Props) {
       min={1}
       inputMode="numeric"
       value={text}
+      // Lo escrito reemplaza la cantidad: sin esto, teclear 5 sobre «1» daba 15 o 51.
+      onFocus={event => { event.target.select(); onFocus?.(event); }}
       onChange={event => {
         setText(event.target.value);
         const next = Math.floor(Number(event.target.value));

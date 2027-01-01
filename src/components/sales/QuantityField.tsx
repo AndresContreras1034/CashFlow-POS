@@ -39,6 +39,7 @@ export function QuantityFieldView({ line, text, error, disabled, hideAmount, amo
           value={text}
           disabled={disabled}
           onChange={event => onText(event.target.value)}
+          onFocus={event => event.target.select()}
           onBlur={onCommit}
           onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); onCommit(); } }}
         />

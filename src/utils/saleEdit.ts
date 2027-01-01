@@ -301,7 +301,8 @@ export function buildEditedSale(
 
   // Reparto Pagado / Fiado.
   const oldCredit = sale.credit?.amount ?? 0;
-  const creditAmount = input.credit === undefined ? Math.min(oldCredit, total) : (input.credit?.amount ?? 0);
+  const creditAmount = input.credit !== undefined ? (input.credit?.amount ?? 0)
+    : oldCredit > 0 ? Math.max(0, total - (sale.total - oldCredit)) : 0;
   if (!Number.isSafeInteger(creditAmount) || creditAmount < 0) throw new Error('El fiado no es válido.');
   const paid = input.paid_amount ?? total - creditAmount;
   if (!Number.isSafeInteger(paid) || paid < 0 || paid + creditAmount !== total) {

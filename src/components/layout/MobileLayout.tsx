@@ -68,16 +68,19 @@ export function MobileLayout({ children }: { children: React.ReactNode }) {
           <span className="mobile-layout__user" aria-hidden="true">{initials}</span>
         )}
       </header>
-      <MobileUpdateNotice />
-      {closeSession.state === 'error' && (
-        <p className="mobile-layout__session-error" role="alert">
-          {closeSession.message}{' '}
-          <button type="button" onClick={() => void closeSession.run()}>Reintentar</button>
-        </p>
-      )}
-      <SyncAlerts />
-      <InventoryNotice />
-      <RouteChangeNotice />
+      {/* Todos los avisos comparten una fila: sueltos se quedaban con la del contenido. */}
+      <div className="mobile-layout__notices">
+        <MobileUpdateNotice />
+        {closeSession.state === 'error' && (
+          <p className="mobile-layout__session-error" role="alert">
+            {closeSession.message}{' '}
+            <button type="button" onClick={() => void closeSession.run()}>Reintentar</button>
+          </p>
+        )}
+        <SyncAlerts />
+        <InventoryNotice />
+        <RouteChangeNotice />
+      </div>
       <main className="mobile-layout__main"><ErrorBoundary label="esta pantalla" resetKey={pathname}>{children}</ErrorBoundary></main>
       <MobileNav tabs={mobileTabs} mode={navMode} />
     </div>
