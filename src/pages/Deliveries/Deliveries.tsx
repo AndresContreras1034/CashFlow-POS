@@ -20,6 +20,7 @@ import { formatMoney } from '../../utils/format';
 import { listDeliveryResults, type DeliveryResult } from '../../services/agenda.service';
 import AgendaTab from './AgendaTab';
 import { ResultBadge } from './ResultBadge';
+import { LoadList } from './LoadList';
 import { listFieldWorkers, type FieldWorker } from '../../services/fieldTeam.service';
 import './Deliveries.css';
 import './Agenda.css';
@@ -502,6 +503,7 @@ function WeekTab() {
               <h3>{weekdayLabel(day.weekday)} <small>{dayLabel(day.date)}</small></h3>
               <p className="deliveries-hint">{day.sales_count} entrega(s) · {formatMoney(day.total)}</p>
               {day.sales_count > 0 && <p className="deliveries-hint">{daySummary(day.routes.flatMap(route => route.sales).map(sale => results.get(sale.sale_id)?.status))}</p>}
+              {day.sales_count > 0 && <LoadList date={day.date} />}
               {day.routes.length === 0 && <p className="deliveries-hint">Sin rutas ni entregas.</p>}
               {day.routes.map(route => (
                 <div key={route.route_id ?? 'loose'} className="deliveries-routecard">
