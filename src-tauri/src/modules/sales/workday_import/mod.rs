@@ -1757,8 +1757,9 @@ async fn register_customer(
             }
             sqlx::query_scalar(
                 "INSERT INTO customers
-                     (name, document_type, document_number, phone, email, address, notes, created_by)
-                 VALUES (btrim($1), $2, $3, $4, $5, NULLIF($6, ''), $7, $8)
+                     (name, document_type, document_number, phone, email, address, notes, created_by,
+                      latitude, longitude)
+                 VALUES (btrim($1), $2, $3, $4, $5, NULLIF($6, ''), $7, $8, $9, $10)
                  RETURNING id",
             )
             .bind(customer.name.trim().chars().take(150).collect::<String>())
@@ -1769,6 +1770,9 @@ async fn register_customer(
             .bind(address)
             .bind(notes)
             .bind(worker_name)
+            // El mapa de Clientes lee la ubicación de la ficha.
+            .bind(customer.location.as_ref().map(|point| point.latitude))
+            .bind(customer.location.as_ref().map(|point| point.longitude))
             .fetch_one(&mut **tx)
             .await?
         }
