@@ -574,6 +574,8 @@ pub async fn void_sale(
     dto: VoidSaleDto,
 ) -> Result<SaleDetail, VoidSaleError> {
     let mut tx = pool.begin().await?;
+    // Sin cierres de nómina a la vez: la anulación tiene que ver lo ya pagado.
+    crate::modules::payroll::edit_adjustments::block_closing(&mut tx).await?;
 
     let status =
         sqlx::query_scalar::<_, SaleStatus>("SELECT status FROM sales WHERE id = $1 FOR UPDATE")
@@ -704,6 +706,7 @@ pub async fn void_sale(
     if updated.rows_affected() != 1 {
         return Err(VoidSaleError::NotCompleted(status));
     }
+    crate::modules::payroll::edit_adjustments::register_voided_sale(&mut tx, id).await?;
 
     for (fiado_id, total, store, _) in &credits {
         sqlx::query(

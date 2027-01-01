@@ -124,7 +124,7 @@ export interface EditAdjustment {
   /** Última edición que compone el ajuste (id del celular) y su revisión. */
   edit_id: string;
   /** `return_void`: repone una devolución anulada cuyo período ya se había liquidado. Sin dato = edición. */
-  kind?: 'edit' | 'return_void';
+  kind?: 'edit' | 'return_void' | 'sale_void';
   return_id?: number | null;
   revision: number;
   delta: number;
@@ -345,13 +345,15 @@ const signed = (value: number, money: (v: number) => string) => (value > 0 ? `+$
 /** Referencia corta de un ajuste: la edición, o la devolución anulada que se repone. */
 export function adjustmentReference(item: EditAdjustment, editChars?: number): string {
   if (item.kind === 'return_void') return `devolución #${item.return_id ?? '?'} anulada`;
+  if (item.kind === 'sale_void') return 'venta anulada después de pagada';
   return `edición ${editChars ? item.edit_id.slice(0, editChars) : item.edit_id} rev. ${item.revision}`;
 }
 
 /** Texto de un ajuste con su venta y edición de referencia (para el CSV y el PDF). */
 export function adjustmentText(item: EditAdjustment, money: (value: number) => string): string {
   const sale = item.invoice ? `${item.invoice} (venta #${item.sale_id})` : `venta #${item.sale_id}`;
-  const title = item.kind === 'return_void' ? 'Ajuste por devolución anulada' : 'Ajuste por edición';
+  const title = item.kind === 'return_void' ? 'Ajuste por devolución anulada'
+    : item.kind === 'sale_void' ? 'Ajuste por venta anulada' : 'Ajuste por edición';
   return `${title}: ${sale}, ${adjustmentReference(item)}, registrada ${item.applied_on}: ${signed(item.delta, money)}${item.counted ? '' : ' (venta anulada: no cuenta)'}`;
 }
 

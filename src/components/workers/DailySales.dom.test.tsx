@@ -16,6 +16,7 @@ vi.mock('../../services/fieldTeam.service', () => ({ listRouteStores: vi.fn().mo
 vi.mock('../../services/workdayImport.service', () => ({ listWorkdayCash: vi.fn().mockResolvedValue([]) }));
 
 import { loadWorkdayDay } from '../../services/fieldTeam.service';
+import { listWorkdayCash } from '../../services/workdayImport.service';
 import { DailySales } from './DailySales';
 
 setupDom();
@@ -30,6 +31,10 @@ const rows = () => document.querySelectorAll('.invoice-browser tbody tr').length
 describe('DailySales con el buscador de facturas (ADM-08)', () => {
   it('buscar y filtrar facturas no cambia Vendido/Cobrado/Fiado ni la tarjeta de caja', async () => {
     vi.mocked(loadWorkdayDay).mockResolvedValue([day]);
+    vi.mocked(listWorkdayCash).mockResolvedValueOnce([{
+      device_id: 'm1', shift_id: 's1', worker_id: day.worker.id, worker_name: day.worker.name, workday: workdayDate(day),
+      opening_amount: 0, closing_expected: 900, closing_counted: 900, difference: 0, notes: null,
+    }]);
     const u = user();
     render(
       <DailySales

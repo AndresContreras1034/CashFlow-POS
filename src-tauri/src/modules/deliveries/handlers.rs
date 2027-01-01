@@ -122,3 +122,8 @@ pub async fn list_sales_for_delivery(
 pub async fn get_weekly_deliveries(pool: State<'_, DbPool>, date: NaiveDate) -> Result<WeekPlan, String> {
     service::weekly_deliveries(&pool, date).await.map_err(|e| e.to_string())
 }
+
+#[tauri::command]
+pub async fn get_delivery_load(pool: State<'_, DbPool>, date: NaiveDate) -> Result<Vec<service::LoadLine>, String> {
+    service::delivery_load(&pool, date, chrono::Local::now().naive_local()).await.map_err(|e| e.to_string())
+}

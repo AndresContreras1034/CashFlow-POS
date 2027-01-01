@@ -16,7 +16,10 @@ use chrono::NaiveDate;
 use pos_lib::modules::payroll::calc::{self, PeriodKind};
 use pos_lib::modules::payroll::edit_adjustments;
 use pos_lib::modules::payroll::service::{self, PayrollLine, SavePayrollProfileDto};
+use pos_lib::modules::sales::dto::VoidSaleDto;
+use pos_lib::modules::sales::models::SaleStatus;
 use pos_lib::modules::sales::sale_edits::service as edits;
+use pos_lib::modules::sales::service::void_sale;
 use pos_lib::modules::sales::workday_import::import_workday_sales;
 use serde_json::{json, Value};
 use sqlx::PgPool;
@@ -678,4 +681,37 @@ async fn pending_credit_is_shown_for_information_and_does_not_change_the_commiss
     assert_eq!((l.credit_pending, l.commission_base), (300_000, total));
     // Otro período: nada pendiente.
     assert_eq!(line(&pool, "2026-09-15", "w1").await.credit_pending, 0);
+}
+
+/// Anular una venta cuya comisión ya se pagó la descuenta en el siguiente período, una sola vez.
+#[sqlx::test(migrations = "./migrations")]
+async fn voiding_a_sale_already_paid_takes_its_commission_back_in_the_next_period(pool: PgPool) {
+    let sale_id = september_closed(&pool).await;
+    import_workday_sales(
+        &pool,
+        workday("w1", "exp-oct", vec![paid_sale("sale-oct-200", 200, OCT_SALE, 20)], json!({})),
+    )
+    .await
+    .unwrap();
+    // Con una edición pendiente (bajó a 4): lo pagado sigue siendo el total con que se liquidó.
+    send_edits(&pool, "w1", "exp-2", vec![edit("e1", 118, 1, SEP_SALE, QTY, 4)]).await;
+    decide(&pool, "e1", "apply").await.unwrap();
+    move_pending_to(&pool, "2026-10-20").await;
+
+    let dto = || VoidSaleDto { target_status: SaleStatus::Cancelled, reason: "La devolvieron toda".into(), performed_by: None };
+    void_sale(&pool, sale_id, dto()).await.unwrap();
+    assert!(void_sale(&pool, sale_id, dto()).await.is_err());
+    sqlx::query("UPDATE payroll_void_adjustments SET applied_on = '2026-10-20'").execute(&pool).await.unwrap();
+
+    let oct = line(&pool, "2026-10-15", "w1").await;
+    assert_eq!(oct.edit_adjustments_total, -TOTAL);
+    assert_eq!(oct.commission_base, 20 * PRICE - TOTAL);
+    let closed = close(&pool, "2026-10-15", "w1").await.created.remove(0);
+    assert_eq!(closed.edit_adjustments_total, -TOTAL);
+    let settled: Option<i64> = sqlx::query_scalar("SELECT settlement_id FROM payroll_void_adjustments")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(settled, Some(closed.id));
+    assert_eq!(line(&pool, "2026-11-15", "w1").await.edit_adjustments_total, 0);
 }

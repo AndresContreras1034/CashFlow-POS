@@ -255,3 +255,41 @@ async fn weekly_view_groups_by_day_route_and_driver_and_skips_voided(pool: PgPoo
     let unscheduled = service::list_sales_for_delivery(&pool, true).await.unwrap();
     assert!(unscheduled.iter().all(|s| s.delivery_date.is_none()));
 }
+
+#[sqlx::test(migrations = "./migrations")]
+async fn the_load_list_adds_up_what_each_day_still_has_to_deliver(pool: PgPool) {
+    let category: i32 = sqlx::query_scalar("INSERT INTO categories (name) VALUES ('dulces') RETURNING id")
+        .fetch_one(&pool).await.unwrap();
+    let product: i32 = sqlx::query_scalar("INSERT INTO products (category_id, name) VALUES ($1, 'Gomitas') RETURNING id")
+        .bind(category).fetch_one(&pool).await.unwrap();
+    let variant: i32 = sqlx::query_scalar(
+        "INSERT INTO product_variants (product_id, attributes, price, stock, allow_negative)
+         VALUES ($1, '{\"sabor\":\"Fresa\"}'::jsonb, 1000, -2, TRUE) RETURNING id",
+    )
+    .bind(product).fetch_one(&pool).await.unwrap();
+    let today = day("2026-12-21");
+    let mut ids = Vec::new();
+    // Hoy 3, hoy 4 (ya entregada), ayer 5 sin marcar (atrasada), mañana 7.
+    for (date, quantity) in [(today, 3), (today, 4), (day("2026-12-20"), 5), (day("2026-12-22"), 7)] {
+        let id = sale(&pool, 1000, None).await;
+        sqlx::query("UPDATE sales SET delivery_date = $2 WHERE id = $1").bind(id).bind(date).execute(&pool).await.unwrap();
+        sqlx::query(
+            "INSERT INTO sale_items (sale_id, variant_id, quantity, quantity_milli, unit_price, subtotal)
+             VALUES ($1, $2, $3, $3 * 1000, 1000, $3 * 1000)",
+        )
+        .bind(id).bind(variant).bind(quantity).execute(&pool).await.unwrap();
+        ids.push(id);
+    }
+    sqlx::query("INSERT INTO delivery_results (id, device_id, export_id, worker_id, worker_name, sale_id, status, at) VALUES (gen_random_uuid(), 'movil-w1', 'e1', 'w1', 'Ana', $1, 'delivered', NOW())")
+        .bind(ids[1]).execute(&pool).await.unwrap();
+
+    let morning = today.and_hms_opt(8, 0, 0).unwrap();
+    let list = service::delivery_load(&pool, today, morning).await.unwrap();
+    assert_eq!(list.len(), 1);
+    assert_eq!((list[0].quantity_milli, list[0].orders, list[0].short), (8_000, 2, true));
+    assert_eq!(list[0].variant.as_deref(), Some("Fresa"));
+    // De noche lo atrasado pasa a la carga de mañana.
+    let night = today.and_hms_opt(20, 0, 0).unwrap();
+    assert_eq!(service::delivery_load(&pool, today, night).await.unwrap()[0].quantity_milli, 3_000);
+    assert_eq!(service::delivery_load(&pool, day("2026-12-22"), night).await.unwrap()[0].quantity_milli, 12_000);
+}

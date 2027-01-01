@@ -18,7 +18,7 @@ interface RouteStoreRow {
 
 interface WorkdayBoard {
   today: string;
-  workdays: { payload: WorkdayExport; received_on: string; complete: boolean }[];
+  workdays: { payload: WorkdayExport; received_on: string; complete: boolean; not_saved?: string[] }[];
   absences: { worker_id: string; day: string }[];
 }
 
@@ -126,7 +126,7 @@ export const getWorkerSales = (months: number): Promise<WorkerSalesRow[]> =>
  * marca de «completa», para el cierre semanal. Solo lee.
  */
 export async function loadWeekBoard(weekStart: string): Promise<{
-  today: string; workdays: { payload: WorkdayExport; complete: boolean }[]; absences: string[];
+  today: string; workdays: { payload: WorkdayExport; complete: boolean; notSaved?: string[] }[]; absences: string[];
 }> {
   const board = await invoke<WorkdayBoard>('get_workday_board', {
     from: addDays(weekStart, -7),
@@ -135,7 +135,7 @@ export async function loadWeekBoard(weekStart: string): Promise<{
   });
   return {
     today: board.today,
-    workdays: board.workdays.map(item => ({ payload: item.payload, complete: item.complete })),
+    workdays: board.workdays.map(item => ({ payload: item.payload, complete: item.complete, notSaved: item.not_saved })),
     absences: board.absences.map(item => `${item.worker_id}|${item.day}`),
   };
 }

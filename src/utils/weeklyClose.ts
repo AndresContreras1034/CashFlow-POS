@@ -1,4 +1,5 @@
 import type { WorkdayExport, WorkerProfile } from '../types/workforce';
+import { formatMoney } from './format';
 import { formatCsvAmount, toCsv, type CsvCell } from './csv';
 import type { RouteStore } from './routes';
 import { storeLookup } from './dailySales';
@@ -6,7 +7,7 @@ import { cashAbonosOf, creditTotalOf, mergeByWorker } from './workday';
 import { addDays, buildCoverage, dayKey, workdayDate } from './workdaySync';
 
 /** Jornada tal como la entrega el panel, con su marca de «completa». */
-export interface BoardWorkday { payload: WorkdayExport; complete: boolean }
+export interface BoardWorkday { payload: WorkdayExport; complete: boolean; notSaved?: string[] }
 
 export interface WeekInput {
   workers: WorkerProfile[];
@@ -245,6 +246,16 @@ export function buildWeeklyClose(input: WeekInput): WeeklyClose {
 
   const notices: string[] = [];
   const { totals } = current;
+  // Lo rechazado en firme sí se cobró (va en las cifras), pero no está en Ventas ni en el inventario.
+  const inWeek = weekDates(input.weekStart);
+  const ids = new Set(input.workers.map(worker => worker.id));
+  const lost = input.workdays
+    .filter(item => ids.has(item.payload.worker.id) && inWeek.includes(workdayDate(item.payload)))
+    .flatMap(item => item.payload.sales.filter(sale => sale.status === 'completed' && item.notSaved?.includes(sale.id)));
+  if (lost.length > 0) {
+    const money = formatMoney(lost.reduce((sum, sale) => sum + sale.total, 0));
+    notices.push(`${lost.length} ${lost.length === 1 ? 'venta fue rechazada' : 'ventas fueron rechazadas'} (${money}): cuenta en este cierre, pero no está en Ventas ni en el inventario. Revísala en Recepción.`);
+  }
   if (totals.pending > 0) {
     notices.push(`${totals.pending} ${totals.pending === 1 ? 'jornada tiene' : 'jornadas tienen'} ventas por resolver: el total de la semana puede estar incompleto.`);
   }

@@ -62,14 +62,18 @@ pub struct EditAdjustmentItem {
 const ITEM_SELECT: &str = "SELECT a.kind, a.id, a.return_id, a.sale_id,
         (SELECT i.source_invoice FROM imported_workday_sales i WHERE i.sale_id = a.sale_id LIMIT 1) AS invoice,
         a.edit_id, a.revision, a.delta, a.applied_on,
-        (s.status = 'completed') AS counted
+        (a.kind = 'sale_void' OR s.status = 'completed') AS counted
    FROM (SELECT 'edit' AS kind, id, NULL::BIGINT AS return_id, sale_id, edit_id::TEXT AS edit_id, revision,
                 delta, applied_on, worker_id, settlement_id
            FROM payroll_edit_adjustments
           UNION ALL
          SELECT 'return_void', id, return_id, sale_id, '', 0,
                 delta, applied_on, worker_id, settlement_id
-           FROM payroll_return_adjustments WHERE delta <> 0) a
+           FROM payroll_return_adjustments WHERE delta <> 0
+          UNION ALL
+         SELECT 'sale_void', id, NULL::BIGINT, sale_id, '', 0,
+                delta, applied_on, worker_id, settlement_id
+           FROM payroll_void_adjustments) a
    JOIN sales s ON s.id = a.sale_id";
 
 /// Suma de lo que cuenta (ventas completadas).
@@ -109,7 +113,7 @@ pub async fn of_settlement(
 
 /// Bloquea los ajustes pendientes (el cierre y el registro no se pisan).
 pub async fn lock_pending(conn: &mut PgConnection) -> Result<(), sqlx::Error> {
-    for table in ["payroll_edit_adjustments", "payroll_return_adjustments"] {
+    for table in ["payroll_edit_adjustments", "payroll_return_adjustments", "payroll_void_adjustments"] {
         sqlx::query(&format!("SELECT id FROM {table} WHERE settlement_id IS NULL FOR UPDATE"))
             .fetch_all(&mut *conn)
             .await?;
@@ -119,7 +123,11 @@ pub async fn lock_pending(conn: &mut PgConnection) -> Result<(), sqlx::Error> {
 
 /// Ata los ajustes (que contaron) a la liquidación recién creada.
 pub async fn settle(conn: &mut PgConnection, items: &[&EditAdjustmentItem], settlement_id: i64) -> Result<(), sqlx::Error> {
-    for (kind, table) in [("edit", "payroll_edit_adjustments"), ("return_void", "payroll_return_adjustments")] {
+    for (kind, table) in [
+        ("edit", "payroll_edit_adjustments"),
+        ("return_void", "payroll_return_adjustments"),
+        ("sale_void", "payroll_void_adjustments"),
+    ] {
         let ids: Vec<i64> = items.iter().filter(|i| i.kind == kind).map(|i| i.id).collect();
         if ids.is_empty() {
             continue;
@@ -227,6 +235,72 @@ pub async fn register_voided_return(tx: &mut Transaction<'_, Postgres>, return_i
         .await?;
     }
     Ok(total)
+}
+
+/// Registra lo que hay que descontarle al vendedor por una venta RECIÉN ANULADA cuya comisión ya se le
+/// pagó: el total con el que se liquidó (el de hoy sin los ajustes que seguían pendientes, que al anular
+/// dejan de contar). Llamar dentro de la transacción de la anulación.
+pub async fn register_voided_sale(tx: &mut Transaction<'_, Postgres>, sale_id: i32) -> Result<(), sqlx::Error> {
+    let paid: Option<(i64, String, i64, NaiveDate)> = sqlx::query_as(
+        "SELECT st.id, st.worker_id,
+                (s.total
+                  - COALESCE((SELECT SUM(a.delta) FROM payroll_edit_adjustments a
+                               WHERE a.sale_id = s.id AND a.worker_id = st.worker_id AND a.settlement_id IS NULL), 0)
+                  - COALESCE((SELECT SUM(a.delta) FROM payroll_return_adjustments a
+                               WHERE a.sale_id = s.id AND a.worker_id = st.worker_id AND a.settlement_id IS NULL), 0)
+                )::BIGINT,
+                (NOW() AT TIME ZONE cfg.timezone)::DATE
+           FROM sales s
+           CROSS JOIN (SELECT timezone FROM app_settings WHERE id = 1) cfg
+           JOIN payroll_settlements st
+             ON (s.created_at AT TIME ZONE cfg.timezone)::DATE BETWEEN st.period_start AND st.period_end
+            AND st.receives_commission
+          WHERE s.id = $1
+            AND EXISTS (SELECT 1 FROM imported_workday_sales i
+                          JOIN workday_sales_imports x
+                            ON x.device_id = i.device_id AND x.export_id = i.source_export_id
+                         WHERE i.sale_id = s.id AND x.worker_id = st.worker_id AND i.imported_at <= st.closed_at)
+          ORDER BY st.id LIMIT 1",
+    )
+    .bind(sale_id)
+    .fetch_optional(&mut **tx)
+    .await?;
+    let Some((settlement_id, worker, value, today)) = paid.filter(|row| row.2 > 0) else {
+        return Ok(());
+    };
+    let id: Option<i64> = sqlx::query_scalar(
+        "INSERT INTO payroll_void_adjustments (worker_id, sale_id, source_settlement_id, delta, applied_on)
+         VALUES ($1, $2, $3, $4, $5) ON CONFLICT (sale_id, worker_id) DO NOTHING RETURNING id",
+    )
+    .bind(&worker)
+    .bind(sale_id)
+    .bind(settlement_id)
+    .bind(-value)
+    .bind(today)
+    .fetch_optional(&mut **tx)
+    .await?;
+    let Some(id) = id else { return Ok(()) };
+    audit_repository::insert_event(
+        tx,
+        NewAuditEvent {
+            correlation_id: None,
+            category: AuditCategory::Business,
+            module: AuditModule::Sales,
+            action: "payroll.void_adjustment".into(),
+            outcome: AuditOutcome::Success,
+            actor: session::current_actor(),
+            entity_type: Some("payroll_void_adjustment".into()),
+            entity_id: Some(id.to_string()),
+            summary: format!("Ajuste de nómina por anular la venta #{sale_id}, ya liquidada: -{value} pendiente de {worker}"),
+            changes: None,
+            metadata: Some(json!({
+                "worker_id": worker, "sale_id": sale_id, "source_settlement_id": settlement_id, "delta": -value,
+            })),
+            error_message: None,
+        },
+    )
+    .await?;
+    Ok(())
 }
 
 #[derive(sqlx::FromRow)]
