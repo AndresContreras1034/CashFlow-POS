@@ -1,0 +1,669 @@
+{
+ "workdays": [
+  {
+   "schema_version": 1,
+   "export_id": "exp-shift-w1-20270101-20270101082255",
+   "exported_at": "2027-01-01T08:22:55-05:00",
+   "source": {
+    "application": "CashFlow-POS",
+    "device_id": "movil-w1"
+   },
+   "worker": {
+    "id": "w1",
+    "name": "Andrés Rojas"
+   },
+   "route": null,
+   "shift": {
+    "id": "shift-w1-20270101-20270101082255",
+    "opened_at": "2027-01-01T08:11:55-05:00",
+    "closed_at": "2027-01-01T08:22:55-05:00",
+    "timezone": "America/Bogota",
+    "start_location": null,
+    "end_location": null,
+    "breaks": []
+   },
+   "cash": null,
+   "customers_registered": [
+    {
+     "key": "local:store-nueva-1",
+     "registered_at": "2027-01-01T08:11:55-05:00",
+     "name": "Tienda La Ñapa",
+     "document_type": null,
+     "document_number": null,
+     "phone": "6017123456",
+     "email": null,
+     "address": "Cra 1 # 2-3",
+     "city": "Soacha",
+     "contact_name": "Doña Rosa",
+     "neighborhood": "Centro",
+     "business_type": "Tienda",
+     "location": {
+      "latitude": 4.58,
+      "longitude": -74.21
+     },
+     "created_by_worker_id": "w1"
+    }
+   ],
+   "visits": [
+    {
+     "id": "visit-8eb0aaac460fa6b1",
+     "sequence": 1,
+     "planned_stop": null,
+     "customer_key": "local:store-nueva-1",
+     "customer_name": "Tienda La Ñapa",
+     "arrived_at": "2027-01-01T08:11:55-05:00",
+     "departed_at": "2027-01-01T08:16:55-05:00",
+     "checkin_method": "manual",
+     "location": {
+      "latitude": 4.58,
+      "longitude": -74.21
+     },
+     "outcome": "invoiced",
+     "no_sale_reason": null,
+     "notes": null
+    },
+    {
+     "id": "visit-55c97a6cc058d3e2",
+     "sequence": 2,
+     "planned_stop": null,
+     "customer_key": "TDA:supermercado-ara-el-colegio",
+     "customer_name": "Supermercado Ara",
+     "arrived_at": "2027-01-01T08:18:35-05:00",
+     "departed_at": "2027-01-01T08:20:15-05:00",
+     "checkin_method": "manual",
+     "location": {
+      "latitude": 4.5843062,
+      "longitude": -74.4454043
+     },
+     "outcome": "invoiced",
+     "no_sale_reason": null,
+     "notes": null
+    },
+    {
+     "id": "visit-4904f7e83b14f4e1",
+     "sequence": 3,
+     "planned_stop": null,
+     "customer_key": "TDA:jumbo-la-mesa",
+     "customer_name": "Jumbo La Mesa",
+     "arrived_at": "2027-01-01T08:21:55-05:00",
+     "departed_at": null,
+     "checkin_method": "manual",
+     "location": {
+      "latitude": 4.6341411,
+      "longitude": -74.4502568
+     },
+     "outcome": "invoiced",
+     "no_sale_reason": null,
+     "notes": null
+    },
+    {
+     "id": "visit-f4948321c7a77660",
+     "sequence": 4,
+     "planned_stop": null,
+     "customer_key": "TDA:ara-el-colegio",
+     "customer_name": "Ara",
+     "arrived_at": "2027-01-01T08:21:55-05:00",
+     "departed_at": null,
+     "checkin_method": "manual",
+     "location": {
+      "latitude": 4.5825456,
+      "longitude": -74.4454582
+     },
+     "outcome": "invoiced",
+     "no_sale_reason": null,
+     "notes": null
+    }
+   ],
+   "sales": [
+    {
+     "id": "sale-shift-w1-20270101-20270101082255-9",
+     "local_id": 9,
+     "invoice": "W1-20270101-20270101082255-9",
+     "visit_id": "visit-55c97a6cc058d3e2",
+     "customer_key": "TDA:supermercado-ara-el-colegio",
+     "created_at": "2027-01-01T08:21:55-05:00",
+     "observations": null,
+     "status": "completed",
+     "subtotal": 840000,
+     "discount": 0,
+     "tax": 0,
+     "total": 840000,
+     "items": [
+      {
+       "barcode": "7700000000043",
+       "name": "Gomitas",
+       "quantity": 2,
+       "unit_price": 420000,
+       "discount": 0,
+       "tax": 0,
+       "subtotal": 840000
+      }
+     ],
+     "payments": [
+      {
+       "method": "cash",
+       "amount": 840000
+      }
+     ]
+    },
+    {
+     "id": "sale-shift-w1-20270101-20270101082255-8",
+     "local_id": 8,
+     "invoice": "W1-20270101-20270101082255-8",
+     "visit_id": "visit-4904f7e83b14f4e1",
+     "customer_key": "TDA:jumbo-la-mesa",
+     "created_at": "2027-01-01T08:21:55-05:00",
+     "observations": null,
+     "status": "cancelled",
+     "subtotal": 2940000,
+     "discount": 0,
+     "tax": 0,
+     "total": 2940000,
+     "items": [
+      {
+       "barcode": "7700000000043",
+       "name": "Gomitas",
+       "quantity": 7,
+       "unit_price": 420000,
+       "discount": 0,
+       "tax": 0,
+       "subtotal": 2940000
+      }
+     ],
+     "payments": [
+      {
+       "method": "cash",
+       "amount": 2940000
+      }
+     ]
+    },
+    {
+     "id": "sale-shift-w1-20270101-20270101082255-7",
+     "local_id": 7,
+     "invoice": "W1-20270101-20270101082255-7",
+     "visit_id": "visit-55c97a6cc058d3e2",
+     "customer_key": "TDA:supermercado-ara-el-colegio",
+     "created_at": "2027-01-01T08:21:55-05:00",
+     "observations": null,
+     "status": "completed",
+     "subtotal": 400000,
+     "discount": 0,
+     "tax": 0,
+     "total": 400000,
+     "items": [
+      {
+       "barcode": "7700000000050",
+       "name": "Chocolatina",
+       "quantity": 4,
+       "unit_price": 100000,
+       "discount": 0,
+       "tax": 0,
+       "subtotal": 400000
+      }
+     ],
+     "payments": [
+      {
+       "method": "cash",
+       "amount": 400000
+      }
+     ],
+     "edit": {
+      "id": "a29b027c-47bb-4b6d-bfef-4660949a7408",
+      "revision": 1,
+      "edited_at": "2027-01-01T13:21:55.154Z",
+      "reason": "error",
+      "note": "eran 4",
+      "previous": {
+       "total": 100000,
+       "discount": 0,
+       "notes": null,
+       "paid": 100000,
+       "credit": 0,
+       "items": [
+        {
+         "barcode": "7700000000050",
+         "name": "Chocolatina",
+         "quantity": 1,
+         "unit_price": 100000,
+         "discount": 0
+        }
+       ]
+      }
+     }
+    },
+    {
+     "id": "sale-shift-w1-20270101-20270101082255-6",
+     "local_id": 6,
+     "invoice": "W1-20270101-20270101082255-6",
+     "visit_id": "visit-8eb0aaac460fa6b1",
+     "customer_key": "local:store-nueva-1",
+     "created_at": "2027-01-01T08:21:55-05:00",
+     "observations": null,
+     "status": "completed",
+     "subtotal": 1000000,
+     "discount": 0,
+     "tax": 0,
+     "total": 1000000,
+     "items": [
+      {
+       "barcode": "7700000000050",
+       "name": "Chocolatina",
+       "quantity": 10,
+       "unit_price": 100000,
+       "discount": 0,
+       "tax": 0,
+       "subtotal": 1000000
+      }
+     ],
+     "payments": [
+      {
+       "method": "cash",
+       "amount": 400000
+      }
+     ]
+    },
+    {
+     "id": "sale-shift-w1-20270101-20270101082255-5",
+     "local_id": 5,
+     "invoice": "W1-20270101-20270101082255-5",
+     "visit_id": "visit-f4948321c7a77660",
+     "customer_key": "TDA:ara-el-colegio",
+     "created_at": "2027-01-01T08:21:55-05:00",
+     "observations": null,
+     "status": "completed",
+     "subtotal": 2100000,
+     "discount": 0,
+     "tax": 0,
+     "total": 2100000,
+     "items": [
+      {
+       "barcode": "7700000000043",
+       "name": "Gomitas",
+       "quantity": 5,
+       "unit_price": 420000,
+       "discount": 0,
+       "tax": 0,
+       "subtotal": 2100000
+      }
+     ],
+     "payments": []
+    },
+    {
+     "id": "sale-shift-w1-20270101-20270101082255-4",
+     "local_id": 4,
+     "invoice": "W1-20270101-20270101082255-4",
+     "visit_id": "visit-4904f7e83b14f4e1",
+     "customer_key": "TDA:jumbo-la-mesa",
+     "created_at": "2027-01-01T08:21:55-05:00",
+     "observations": "promo",
+     "status": "completed",
+     "subtotal": 840000,
+     "discount": 90000,
+     "tax": 0,
+     "total": 750000,
+     "items": [
+      {
+       "barcode": "7700000000043",
+       "name": "Gomitas",
+       "quantity": 2,
+       "unit_price": 420000,
+       "discount": 40000,
+       "tax": 0,
+       "subtotal": 800000
+      }
+     ],
+     "payments": [
+      {
+       "method": "cash",
+       "amount": 750000
+      }
+     ]
+    },
+    {
+     "id": "sale-shift-w1-20270101-20270101082255-3",
+     "local_id": 3,
+     "invoice": "W1-20270101-20270101082255-3",
+     "visit_id": "visit-55c97a6cc058d3e2",
+     "customer_key": "TDA:supermercado-ara-el-colegio",
+     "created_at": "2027-01-01T08:21:55-05:00",
+     "observations": null,
+     "status": "completed",
+     "subtotal": 420000,
+     "discount": 0,
+     "tax": 0,
+     "total": 420000,
+     "items": [
+      {
+       "barcode": "7700000000043",
+       "name": "Gomitas",
+       "quantity": 1,
+       "unit_price": 420000,
+       "discount": 0,
+       "tax": 0,
+       "subtotal": 420000
+      }
+     ],
+     "payments": [
+      {
+       "method": "transfer",
+       "amount": 420000
+      }
+     ]
+    },
+    {
+     "id": "sale-shift-w1-20270101-20270101082255-2",
+     "local_id": 2,
+     "invoice": "W1-20270101-20270101082255-2",
+     "visit_id": "visit-f4948321c7a77660",
+     "customer_key": "TDA:ara-el-colegio",
+     "created_at": "2027-01-01T08:21:55-05:00",
+     "observations": null,
+     "status": "completed",
+     "subtotal": 300000,
+     "discount": 0,
+     "tax": 0,
+     "total": 300000,
+     "items": [
+      {
+       "barcode": "7700000000050",
+       "name": "Chocolatina",
+       "quantity": 3,
+       "unit_price": 100000,
+       "discount": 0,
+       "tax": 0,
+       "subtotal": 300000
+      }
+     ],
+     "payments": [
+      {
+       "method": "cash",
+       "amount": 300000,
+       "declared": false
+      }
+     ]
+    },
+    {
+     "id": "sale-shift-w1-20270101-20270101082255-1",
+     "local_id": 1,
+     "invoice": "W1-20270101-20270101082255-1",
+     "visit_id": "visit-4904f7e83b14f4e1",
+     "customer_key": "TDA:jumbo-la-mesa",
+     "created_at": "2027-01-01T08:21:55-05:00",
+     "observations": null,
+     "status": "completed",
+     "subtotal": 840000,
+     "discount": 0,
+     "tax": 0,
+     "total": 840000,
+     "items": [
+      {
+       "barcode": "7700000000043",
+       "name": "Gomitas",
+       "quantity": 2,
+       "unit_price": 420000,
+       "discount": 0,
+       "tax": 0,
+       "subtotal": 840000
+      }
+     ],
+     "payments": [
+      {
+       "method": "cash",
+       "amount": 840000
+      }
+     ]
+    }
+   ],
+   "summary": {
+    "visits_count": 4,
+    "sales_count": 8,
+    "sales_total": 6650000
+   },
+   "creditSales": [
+    {
+     "id": "6438b4f9-7cef-4f48-aedf-ee177f90c419",
+     "saleId": "sale-shift-w1-20270101-20270101082255-6",
+     "storeId": "local:store-nueva-1",
+     "storeName": "Tienda La Ñapa",
+     "date": "2027-01-01",
+     "dueDate": "2027-01-15",
+     "amount": 600000,
+     "note": "quincena"
+    },
+    {
+     "id": "62d19f13-24af-42a9-9d58-25f4706fafcd",
+     "saleId": "sale-shift-w1-20270101-20270101082255-5",
+     "storeId": "TDA:ara-el-colegio",
+     "storeName": "Ara",
+     "date": "2027-01-01",
+     "amount": 2100000
+    }
+   ],
+   "creditPayments": [
+    {
+     "id": "18fdb53e-2af2-4824-b29b-98871edb7301",
+     "creditId": "62d19f13-24af-42a9-9d58-25f4706fafcd",
+     "amount": 500000,
+     "method": "cash",
+     "paidAt": "2027-01-01T08:21:55-05:00",
+     "note": "abono"
+    }
+   ]
+  },
+  {
+   "schema_version": 1,
+   "export_id": "exp-shift-w1-20270101-20270101082355",
+   "exported_at": "2027-01-01T08:23:55-05:00",
+   "source": {
+    "application": "CashFlow-POS",
+    "device_id": "movil-w1"
+   },
+   "worker": {
+    "id": "w1",
+    "name": "Andrés Rojas"
+   },
+   "route": null,
+   "shift": {
+    "id": "shift-w1-20270101-20270101082355",
+    "opened_at": "2027-01-01T08:21:55-05:00",
+    "closed_at": "2027-01-01T08:22:55-05:00",
+    "timezone": "America/Bogota",
+    "start_location": null,
+    "end_location": null,
+    "breaks": []
+   },
+   "cash": null,
+   "customers_registered": [],
+   "visits": [
+    {
+     "id": "visit-4904f7e83b14f4e1",
+     "sequence": 1,
+     "planned_stop": null,
+     "customer_key": "TDA:jumbo-la-mesa",
+     "customer_name": "Jumbo La Mesa",
+     "arrived_at": "2027-01-01T08:21:55-05:00",
+     "departed_at": null,
+     "checkin_method": "manual",
+     "location": {
+      "latitude": 4.6341411,
+      "longitude": -74.4502568
+     },
+     "outcome": "invoiced",
+     "no_sale_reason": null,
+     "notes": null
+    }
+   ],
+   "sales": [
+    {
+     "id": "sale-shift-w1-20270101-20270101082355-10",
+     "local_id": 10,
+     "invoice": "W1-20270101-20270101082355-10",
+     "visit_id": "visit-4904f7e83b14f4e1",
+     "customer_key": "TDA:jumbo-la-mesa",
+     "created_at": "2027-01-01T08:21:55-05:00",
+     "observations": null,
+     "status": "completed",
+     "subtotal": 100000,
+     "discount": 0,
+     "tax": 0,
+     "total": 100000,
+     "items": [
+      {
+       "barcode": "7700000000050",
+       "name": "Chocolatina",
+       "quantity": 1,
+       "unit_price": 100000,
+       "discount": 0,
+       "tax": 0,
+       "subtotal": 100000
+      }
+     ],
+     "payments": [
+      {
+       "method": "card",
+       "amount": 100000
+      }
+     ]
+    }
+   ],
+   "summary": {
+    "visits_count": 1,
+    "sales_count": 1,
+    "sales_total": 100000
+   },
+   "creditPayments": [
+    {
+     "id": "bea2bc12-2e83-422c-8eac-f0b87a98d820",
+     "creditId": "62d19f13-24af-42a9-9d58-25f4706fafcd",
+     "amount": 300000,
+     "method": "transfer",
+     "paidAt": "2027-01-01T08:21:55-05:00"
+    }
+   ],
+   "saleEdits": [
+    {
+     "id": "27d4f80c-a093-4abf-a0e4-e57ee808da2d",
+     "localId": 9,
+     "baseRevision": 0,
+     "revision": 1,
+     "editedAt": "2027-01-01T08:21:55-05:00",
+     "reason": "error",
+     "note": "eran 3",
+     "saleCreatedAt": "2027-01-01T08:21:55-05:00",
+     "saleTotal": 840000,
+     "previous": {
+      "total": 840000,
+      "discount": 0,
+      "notes": null,
+      "paid": 840000,
+      "credit": 0,
+      "items": [
+       {
+        "barcode": "7700000000043",
+        "name": "Gomitas",
+        "quantity": 2,
+        "unit_price": 420000,
+        "discount": 0
+       }
+      ]
+     },
+     "sale": {
+      "observations": null,
+      "subtotal": 1260000,
+      "discount": 0,
+      "tax": 0,
+      "total": 1260000,
+      "items": [
+       {
+        "barcode": "7700000000043",
+        "name": "Gomitas",
+        "quantity": 3,
+        "unit_price": 420000,
+        "discount": 0,
+        "tax": 0,
+        "subtotal": 1260000
+       }
+      ],
+      "payments": [
+       {
+        "method": "cash",
+        "amount": 1260000
+       }
+      ]
+     },
+     "credit": null
+    }
+   ]
+  }
+ ],
+ "stock": [
+  [
+   "7700000000050",
+   82
+  ],
+  [
+   "7700000000043",
+   87
+  ]
+ ],
+ "credits": [
+  {
+   "creditId": "6438b4f9-7cef-4f48-aedf-ee177f90c419",
+   "saleId": 6,
+   "storeId": "store-nueva-1",
+   "date": "2027-01-01",
+   "dueDate": "2027-01-15",
+   "amount": 600000,
+   "note": "quincena",
+   "paid": 0,
+   "adjusted": 0,
+   "balance": 600000,
+   "status": "al_dia",
+   "daysOverdue": 0,
+   "sent": true,
+   "payments": []
+  },
+  {
+   "creditId": "62d19f13-24af-42a9-9d58-25f4706fafcd",
+   "saleId": 5,
+   "storeId": "ara-el-colegio",
+   "date": "2027-01-01",
+   "dueDate": null,
+   "amount": 2100000,
+   "note": null,
+   "paid": 800000,
+   "adjusted": 0,
+   "balance": 1300000,
+   "status": "al_dia",
+   "daysOverdue": 0,
+   "sent": true,
+   "payments": [
+    {
+     "id": "18fdb53e-2af2-4824-b29b-98871edb7301",
+     "localId": 1,
+     "creditId": "62d19f13-24af-42a9-9d58-25f4706fafcd",
+     "saleId": 5,
+     "workerId": "w1",
+     "amount": 500000,
+     "method": "cash",
+     "paidAt": "2027-01-01T08:21:55-05:00",
+     "note": "abono",
+     "createdAt": "2027-01-01T13:21:55.143Z",
+     "sentExportId": "exp-shift-w1-20270101-20270101082255"
+    },
+    {
+     "id": "bea2bc12-2e83-422c-8eac-f0b87a98d820",
+     "localId": 2,
+     "creditId": "62d19f13-24af-42a9-9d58-25f4706fafcd",
+     "saleId": 5,
+     "workerId": "w1",
+     "amount": 300000,
+     "method": "transfer",
+     "paidAt": "2027-01-01T08:21:55-05:00",
+     "createdAt": "2027-01-01T13:21:55.172Z",
+     "sentExportId": "exp-shift-w1-20270101-20270101082355"
+    }
+   ]
+  }
+ ]
+}
