@@ -2,7 +2,7 @@
 //! del celular (rama `movil-dulceria`): contado, «Pagado», transferencia, tarjeta, descuentos, fiados,
 //! abonos, ediciones antes y después de enviar, una anulada y una tienda nueva.
 
-use pos_lib::modules::sales::workday_import::import_workday_sales;
+use pos_lib::modules::sales::workday_import::{import_workday_sales, inventory_snapshot};
 use serde_json::Value;
 use sqlx::PgPool;
 
@@ -76,4 +76,12 @@ async fn current_phone_workdays_import_and_match_the_phone(pool: PgPool) {
     .await
     .unwrap();
     assert_eq!(located, 1, "la tienda nueva llega con su ubicación");
+
+    // El inventario dice qué cliente es la tienda del celular, aunque la oficina le cambie el nombre.
+    sqlx::query("UPDATE customers SET name = 'Otro nombre'").execute(&pool).await.unwrap();
+    let snapshot = serde_json::to_value(inventory_snapshot(&pool).await.unwrap()).unwrap();
+    let links = snapshot["store_links"].as_array().unwrap();
+    assert_eq!(links.len(), 1, "{links:?}");
+    assert!(links[0]["local_id"].as_str().unwrap().starts_with("store-"));
+    assert!(links[0]["customer_id"].as_i64().is_some());
 }
