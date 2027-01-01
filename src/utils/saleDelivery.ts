@@ -11,11 +11,11 @@ import type { WorkdayExport } from '../types/workforce';
 export type SaleDelivery = 'pending' | 'queued' | 'waiting_pc' | 'confirmed';
 
 export const DELIVERY_SHORT: Record<SaleDelivery, string> = {
-  pending: 'Pendiente', queued: 'Pendiente', waiting_pc: 'Enviada ✓', confirmed: 'Enviada ✓',
+  pending: 'Sin enviar', queued: 'Sin enviar', waiting_pc: 'Enviada ✓', confirmed: 'Enviada ✓',
 };
 export const DELIVERY_DETAIL: Record<SaleDelivery, string> = {
-  pending: 'Pendiente: sigue en el celular, aún no se envía.',
-  queued: 'Pendiente: ya está lista y en la cola de envío.',
+  pending: 'Sin enviar: sigue en el celular, aún no se envía.',
+  queued: 'Sin enviar: ya está lista y en la cola de envío.',
   waiting_pc: 'Enviada: salió del celular; el PC aún no la confirma.',
   confirmed: 'Enviada: el PC ya la recibió.',
 };

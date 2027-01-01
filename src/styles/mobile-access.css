@@ -1,7 +1,7 @@
 /* Accesibilidad del vendedor. Las clases las pone utils/accessibility.ts en <html>. */
 
 /* MODO SOL: alto contraste. Fondo claro, textos casi negros, bordes marcados y botones principales más grandes y gruesos. */
-html.mobile-sun, html.mobile-sun[data-theme] {
+html.mobile-sun, html.mobile-sun[data-theme], html.mobile-sun .mobile-layout {
   color-scheme: light;
   --bg-base: #ffffff;
   --bg-surface: #ffffff;

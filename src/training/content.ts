@@ -349,7 +349,7 @@ const BASE_MODULES: TrainingModule[] = [
       },
       {
         title: 'Avisos de sincronización',
-        body: 'Arriba de cada pantalla aparece un aviso si algo impide enviar: el celular no está vinculado, el administrador lo desactivó (toca «Volver a vincular» y pega un código nuevo), el relé no responde desde hace un rato, hay pausa por cupo o una jornada pesa demasiado. En todos los casos tus ventas siguen guardadas y se envían solas cuando se arregla. En Ajustes › Sincronización eliges si se envía por Drive, por el relé o por Ambos (lo normal).',
+        body: 'Arriba de cada pantalla aparece un aviso si algo impide enviar: el celular no está vinculado, el administrador lo desactivó (toca «Volver a vincular» y pega un código nuevo), el relé no responde desde hace un rato, hay pausa por cupo o una jornada pesa demasiado. En todos los casos tus ventas siguen guardadas y se envían solas cuando se arregla. En la pestaña «Hoy», sección Sincronización (datos técnicos), eliges si se envía por Drive, por el relé o por Ambos (lo normal).',
       },
       {
         title: 'Sincronización y sin internet',

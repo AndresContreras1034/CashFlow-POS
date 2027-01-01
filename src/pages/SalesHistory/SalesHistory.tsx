@@ -1,3 +1,4 @@
+import { formatQty } from '../../utils/quantity';
 import { playFeedback, primeFeedback } from '../../utils/actionFeedback';
 import { createPortal } from 'react-dom';
 import React, { useEffect, useState, useCallback, useMemo, useRef } from 'react';
@@ -925,7 +926,7 @@ export default function SalesHistory() {
                             return text ? <div className="sales-history-meta">{text}</div> : null;
                           })()}
                         </td>
-                        <td data-label="Cant.">{item.quantity}</td>
+                        <td data-label="Cant.">{item.qty_milli !== undefined && item.qty_milli !== null ? formatQty(item.qty_milli) : item.quantity}</td>
                         <td data-label="Precio unit.">{formatMoney(item.unit_price)}</td>
                         <td data-label="Desc.">{formatMoney(item.discount)}</td>
                         <td data-label="Subtotal">{formatMoney(item.subtotal)}</td>

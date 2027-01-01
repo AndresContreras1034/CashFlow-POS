@@ -67,13 +67,13 @@ const NOTE_SUFFIX = '.motivo.txt';
 export function rejectionAdvice(reason: string): string {
   const text = reason.toLocaleLowerCase('es-CO');
   if (text.includes('no corresponde a la clave')) {
-    return 'Si reinstalaste la app o borraste sus datos, pide al administrador que revoque el vínculo anterior y vincule este celular, o pega tú mismo un código de vinculación nuevo en Ajustes → Sincronización (no hace falta comparar la huella). Después pulsa «Reenviar».';
+    return 'Si reinstalaste la app o borraste sus datos, pide al administrador que revoque el vínculo anterior y vincule este celular, o pega tú mismo un código de vinculación nuevo en la pestaña «Hoy», en Sincronización (botón «Pegar un código nuevo») (no hace falta comparar la huella). Después pulsa «Reenviar».';
   }
   if (text.includes('no está vinculado')) {
-    return 'Pega tu código de vinculación en Ajustes → Sincronización (o pide uno nuevo al administrador): ya no hace falta comparar la huella. Después pulsa «Reenviar».';
+    return 'Pega tu código de vinculación en la pestaña «Hoy», en Sincronización (botón «Pegar un código nuevo») (o pide uno nuevo al administrador): ya no hace falta comparar la huella. Después pulsa «Reenviar».';
   }
   if (text.includes('revocad')) {
-    return 'El administrador revocó este celular. Pídele un código de vinculación nuevo, pégalo en Ajustes → Sincronización y después pulsa «Reenviar».';
+    return 'El administrador revocó este celular. Pídele un código de vinculación nuevo, pégalo en la pestaña «Hoy», en Sincronización (botón «Pegar un código nuevo») y después pulsa «Reenviar».';
   }
   if (text.includes('sin firma') || text.includes('no trae firma')) {
     return 'El archivo llegó sin firma. Actualiza la app y después pulsa «Reenviar».';

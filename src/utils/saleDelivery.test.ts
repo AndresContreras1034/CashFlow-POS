@@ -13,8 +13,8 @@ describe('estado de envío por venta', () => {
   it('jornada aún en la cola = en cola', () => { expect(map.get(2)).toBe('queued'); expect(map.get(3)).toBe('queued'); });
   it('jornada subida y sin confirmar = esperando al PC', () => expect(map.get(4)).toBe('waiting_pc'));
   it('sellada y ya confirmada por el PC', () => expect(map.get(5)).toBe('confirmed'));
-  it('marcas cortas: solo «Pendiente» o «Enviada ✓»', () => {
-    expect([...map.values()].map(state => DELIVERY_SHORT[state])).toEqual(['Pendiente', 'Pendiente', 'Pendiente', 'Enviada ✓', 'Enviada ✓']);
+  it('marcas cortas: solo «Sin enviar» o «Enviada ✓»', () => {
+    expect([...map.values()].map(state => DELIVERY_SHORT[state])).toEqual(['Sin enviar', 'Sin enviar', 'Sin enviar', 'Enviada ✓', 'Enviada ✓']);
   });
   it('si la jornada no trae local_id, se lee del id de la venta', () => {
     const odd = [{ export_id: 'exp-Z', sales: [{ id: 'sale-shift-1-77' }] }] as never;

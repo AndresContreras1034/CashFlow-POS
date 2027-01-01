@@ -26,6 +26,7 @@ export function SyncTransportCard() {
   const [url, setUrl] = useState('');
   const [code, setCode] = useState('');
   const [fingerprint, setFingerprint] = useState<string | null>(null);
+  const [showCode, setShowCode] = useState(false);
   const alerts = useSyncAlerts();
   const advanced = useAdvancedSync();
 
@@ -103,7 +104,11 @@ export function SyncTransportCard() {
           )}
         </>
       )}
-      {((!configured && (advanced || !driveConnected)) || stopped) && (
+      {/* El PC puede pedir un código nuevo aunque el celular se crea vinculado (jornada rechazada). */}
+      {!stopped && (configured || driveConnected) && !showCode && (
+        <button type="button" className="worker-portal-file" onClick={() => setShowCode(true)}>Pegar un código nuevo</button>
+      )}
+      {((!configured && (advanced || !driveConnected)) || stopped || showCode) && (
         <LinkCodeForm
           title={stopped ? 'Pega aquí un código de vinculación nuevo' : 'Pega aquí tu código de vinculación'}
           cta={stopped ? 'Volver a vincular' : 'Vincular este celular'}

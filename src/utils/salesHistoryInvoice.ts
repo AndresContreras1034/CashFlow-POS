@@ -51,6 +51,7 @@ export function createSalesHistoryInvoice(
       barcode: itemName?.sku || String(item.variant_id),
       name: attributes ? `${name} · ${attributes}` : name,
       quantity: item.quantity,
+      ...(item.qty_milli !== undefined && item.qty_milli !== null ? { quantity_milli: item.qty_milli } : {}),
       unit_price: item.unit_price,
       discount: item.discount,
       tax: item.tax,

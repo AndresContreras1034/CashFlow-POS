@@ -403,7 +403,7 @@ function ReturnForm({ draft, setDraft, stores, records, today, error, busy, canR
           )}
           {sales.map(sale => (
             <option key={sale.saleLocalId} value={String(sale.saleLocalId)}>
-              {`Venta #${sale.saleLocalId} · ${longDate(sale.createdAt.slice(0, 10))} · ${formatMoney(sale.total)}`}
+              {`Venta #${sale.saleLocalId} · ${longDate(colombiaDay(sale.createdAt))} · ${formatMoney(sale.total)}`}
             </option>
           ))}
           <option value="none">Sin venta registrada</option>

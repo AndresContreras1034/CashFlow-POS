@@ -2,6 +2,7 @@ import { jsPDF } from 'jspdf';
 import logoData from '../assets/mundo-de-sabores-logo.jpg?inline';
 import type { WorkdayExport, WorkdaySale } from '../types/workforce';
 import { formatMoney } from './format';
+import { formatQty } from './quantity';
 
 export type InvoiceOrientation = 'portrait' | 'landscape';
 
@@ -154,7 +155,7 @@ function drawInvoice(
     }
     const textY = y + 4.8;
     pdf.text(description, columnX[0], textY);
-    pdf.text(String(item.quantity), columnX[1] + columns[1] / 2, textY, { align: 'center' });
+    pdf.text(item.quantity_milli !== undefined ? formatQty(item.quantity_milli) : String(item.quantity), columnX[1] + columns[1] / 2, textY, { align: 'center' });
     pdf.text(formatMoney(item.unit_price), columnX[3] - 2, textY, { align: 'right' });
     pdf.text(formatMoney(item.subtotal + item.tax), right, textY, { align: 'right' });
     y += rowHeight;
