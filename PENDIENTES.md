@@ -1,8 +1,6 @@
 # Pendientes — PC de la distribuidora de dulces
 
-Estado al 2026-12-21 (revisado; la mayoría de los hechos son del 2026-12-14). El historial de git
-se reescribió el 2026-12-14 (para quitar líneas de coautor): los identificadores de commit anteriores
-ya no valen y aquí están los nuevos. La lista priorizada de las dos apps vive en
+Estado al 2026-12-21 (revisado; la mayoría de los hechos son del 2026-12-14). La lista priorizada de las dos apps vive en
 `..\BACKLOG-VIVO-2026-12-21.md`. Producto de la distribuidora:
 
 | Parte | Rama | Quién la trabaja |

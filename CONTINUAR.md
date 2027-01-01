@@ -6,8 +6,6 @@ El trabajo está en `recuperacion-ayer-v1`. Incluye `trabajadores-sin-demo` y
 `rendimiento-pc` fusionadas, la versión 0.1.4 **sin etiquetar ni publicar** y
 **nunca se ha probado con la app abierta**.
 
-El historial de git se reescribió el 2026-12-14 para quitar líneas de coautor:
-los identificadores anteriores a ese día ya no valen. Los de abajo son los nuevos.
 No hacer `pull` forzado ni mezclar clones antiguos.
 
 ## Qué se hizo
