@@ -51,6 +51,16 @@ pub struct InventorySnapshot {
     /// en el PC). Positivo resta del saldo que muestra el celular. Sin cambios no se emite.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub credit_adjustments: Vec<CreditAdjustment>,
+    /// Tiendas creadas en un celular y el cliente del PC que son: si la oficina les cambia el nombre, el
+    /// celular las sigue reconociendo y no parte su deuda en dos.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub store_links: Vec<StoreLink>,
+}
+
+#[derive(Debug, Serialize, sqlx::FromRow)]
+pub struct StoreLink {
+    pub local_id: String,
+    pub customer_id: i32,
 }
 
 #[derive(Debug, Serialize, sqlx::FromRow)]
@@ -238,6 +248,15 @@ pub async fn inventory_snapshot(pool: &PgPool) -> Result<InventorySnapshot, sqlx
     )
     .fetch_all(&mut *tx)
     .await?;
+    let store_links: Vec<StoreLink> = sqlx::query_as(
+        "SELECT substring(w.customer_key FROM 7) AS local_id, w.customer_id
+           FROM workday_customers w
+           JOIN customers c ON c.id = w.customer_id AND c.is_active
+          WHERE w.customer_key LIKE 'local:store-%'
+          ORDER BY 1, 2",
+    )
+    .fetch_all(&mut *tx)
+    .await?;
     let presentation_rows = products.iter().filter(|p| p.units.is_some()).count() as i64;
     let presentations = (presentation_rows > 0).then_some(presentation_rows);
     let applied_through = super::applied::snapshot_field_in(&mut tx).await?;
@@ -261,5 +280,6 @@ pub async fn inventory_snapshot(pool: &PgPool) -> Result<InventorySnapshot, sqlx
         skipped_without_barcode,
         route_stores,
         credit_adjustments,
+        store_links,
     })
 }
