@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { storeIdsOf } from '../../services/mobileApp.service';
 import { getSale, listSales } from '../../services/sales.service';
 import { bogotaDate } from '../../utils/mobileWorkday';
 import { formatMoney } from '../../utils/format';
@@ -64,7 +65,7 @@ export function RepeatLastOrder({ storeId, catalog, cartEmpty, refreshKey, onApp
     void (async () => {
       const id = await findLastSaleIdOfStore(
         async (page, pageSize) => listSales({ status: 'completed', page, page_size: pageSize }),
-        storeId,
+        await storeIdsOf(storeId).catch(() => [storeId]),
       );
       const sale = id === null ? null : await getSale(id);
       if (live) setLast(sale);

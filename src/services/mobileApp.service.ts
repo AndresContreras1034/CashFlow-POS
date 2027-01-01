@@ -407,6 +407,7 @@ export async function saveReturnReport(report: ReturnReportRecord): Promise<void
 }
 
 export const listSalesForReturn = async (storeId: string) => (await db()).listSalesForReturn(storeId);
+export const storeIdsOf = async (storeId: string) => (await db()).storeIdsOf(storeId);
 export const listReturnsForSales = async (saleIds: number[]) => (await db()).listReturnsForSales(saleIds);
 
 // ---------- Edición de ventas ----------
