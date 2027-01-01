@@ -12,10 +12,11 @@ import { listRouteStores, loadWorkdayDay } from '../../services/fieldTeam.servic
 import { savePurchasePdf } from '../../services/purchases.service';
 import { errorMessage } from '../../utils/audit';
 import { dailyTotals } from '../../utils/dailySales';
+import { workdayDate } from '../../utils/workdaySync';
 import { withCustomerData } from '../../utils/invoiceCustomers';
 import { formatMoney } from '../../utils/format';
 import { getWorkerRouteColor } from '../../utils/routes';
-import { clockTime, mergeByWorker, consolidate, formatDuration, formatPercent } from '../../utils/workday';
+import { cashAbonosOf, clockTime, mergeByWorker, consolidate, formatDuration, formatPercent } from '../../utils/workday';
 import {
   collectWorkdayInvoices, type WorkdayInvoice,
 } from '../../utils/workdayInvoices';
@@ -69,10 +70,14 @@ export function DailySales({ workers, workdays, state, view, onViewChange, onGoT
 
   const worker = workers.find(item => item.id === view.workerId) ?? null;
   const scope = useMemo(() => worker ? [worker] : workers, [worker, workers]);
-  const days = useMemo(() => dailyTotals(scope, workdays, state), [scope, workdays, state]);
+  const received = useMemo(() => [...workdays, ...(state.partial ?? [])], [workdays, state.partial]);
+  const days = useMemo(() => dailyTotals(scope, received, state), [scope, received, state]);
   const latest = [...days].reverse().find(day => day.workdays > 0)?.date ?? days[days.length - 1].date;
   const date = days.some(day => day.date === view.date) ? view.date! : latest;
   const day = days.find(item => item.date === date)!;
+  const unresolved = (state.partial ?? [])
+    .filter(item => workdayDate(item) === date && scope.some(person => person.id === item.worker.id))
+    .map(item => item.worker.name);
   const peak = Math.max(...days.map(item => item.total), 1);
 
   // El panel trae las jornadas resumidas; el detalle se pide al abrir cada día.
@@ -107,6 +112,8 @@ export function DailySales({ workers, workdays, state, view, onViewChange, onGoT
     [detail, isLoadingDay, scope],
   );
   const totals = useMemo(() => consolidate(dayWorkdays), [dayWorkdays]);
+  // Los abonos en efectivo también los tiene que entregar el vendedor, aunque no sean ventas del día.
+  const cashAbonos = useMemo(() => dayWorkdays.reduce((sum, item) => sum + cashAbonosOf(item), 0), [dayWorkdays]);
   const cashRows = useMemo(
     () => cash?.date === date ? cash.rows.filter(row => scope.some(person => person.id === row.worker_id)) : [],
     [cash, date, scope],
@@ -203,6 +210,13 @@ export function DailySales({ workers, workdays, state, view, onViewChange, onGoT
         )}
       </div>
 
+      {unresolved.length > 0 && (
+        <p className="sales-warning" role="status">
+          La jornada de {[...new Set(unresolved)].join(' y ')} tiene ventas por resolver: el total puede incluir ventas que todavía no entraron.
+          <button type="button" onClick={onGoToReception}>Revisar</button>
+        </p>
+      )}
+
       {isLoadingDay ? (
         <div className="sales-card sales-empty">
           {detailError
@@ -217,7 +231,7 @@ export function DailySales({ workers, workdays, state, view, onViewChange, onGoT
       ) : (
         <>
           <div className="sales-kpis">
-            <article className="sales-kpi--hero"><span>Vendido</span><strong>{formatMoney(totals.salesTotal)}</strong><small>{totals.salesCount} facturas · promedio {formatMoney(totals.avgTicket)}</small><small>Cobrado {formatMoney(totals.salesTotal - totals.creditTotal)} + Fiado {formatMoney(totals.creditTotal)}</small></article>
+            <article className="sales-kpi--hero"><span>Vendido</span><strong>{formatMoney(totals.salesTotal)}</strong><small>{totals.salesCount} facturas · promedio {formatMoney(totals.avgTicket)}</small><small>Cobrado {formatMoney(totals.salesTotal - totals.creditTotal)} + Fiado {formatMoney(totals.creditTotal)}</small>{cashAbonos > 0 && <small>Abonos en efectivo {formatMoney(cashAbonos)} · debe recibir {formatMoney(totals.salesTotal - totals.creditTotal + cashAbonos)}</small>}</article>
             <article><span>Visitas</span><strong>{totals.visits}</strong><small>{totals.invoicedVisits} compraron ({formatPercent(totals.conversion)})</small></article>
             <article><span>Clientes nuevos</span><strong>{totals.newCustomers}</strong><small>registrados en la calle</small></article>
           </div>

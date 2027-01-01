@@ -1,4 +1,5 @@
-import { formatMoney, moneyStep, parseMoneyInput } from '../../utils/format';
+import { MoneyInput } from '../ui/MoneyInput';
+import { formatMoney, parseMoneyInput } from '../../utils/format';
 import { presentationChip } from '../../utils/presentations';
 import { PurchaseRemoveButton } from './PurchaseRemoveButton';
 import {
@@ -128,17 +129,13 @@ export const PurchaseLinesTable: React.FC<Props> = ({
                   )}
                 </td>
                 <td>
-                  <input
+                  <MoneyInput decimals={decimals}
                     className="suppliers-input supplier-purchase-cost"
-                    type="number"
-                    min={0}
-                    step={moneyStep(decimals)}
-                    inputMode="decimal"
                     aria-label={`Costo ${row.presentationId === null ? 'unitario' : 'de la presentación'} de ${row.name}`}
                     aria-invalid={errors?.unitCost ? true : undefined}
                     value={row.unitCost}
                     disabled={disabled}
-                    onChange={event => onChange(row.key, { unitCost: event.target.value, edited: true })}
+                    onValueChange={raw => onChange(row.key, { unitCost: raw, edited: true })}
                   />
                   {errors?.unitCost && (
                     <span className="supplier-purchase-field-error" role="alert">{errors.unitCost}</span>

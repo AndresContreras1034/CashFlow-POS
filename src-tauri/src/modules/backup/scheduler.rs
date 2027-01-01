@@ -89,7 +89,9 @@ pub async fn run_if_due(
         .await
         .map_err(AppError::from)?;
 
-    let covered = summary.last_success.is_some_and(|at| at >= due);
+    // Un respaldo fechado en el futuro (reloj adelantado) no puede dar por cubiertos los que faltan.
+    let last_success = summary.last_success.filter(|at| *at <= Utc::now());
+    let covered = last_success.is_some_and(|at| at >= due);
     let hours = summary
         .last_success
         .map(|at| (Utc::now() - at).num_hours().max(0));

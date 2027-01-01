@@ -106,6 +106,11 @@ export function createWeeklyClosePdf(
   pdf.text(`Frente a la semana anterior (${weekLabel(comparison.previous.start)}): ${money(comparison.difference)} (${describeChange(comparison)})`, margin, y);
   y += 6;
 
+  if (t.abonos > 0) {
+    pdf.text(`Abonos de fiado en efectivo: ${money(t.abonos)}. Debes recibir ${money(t.total - t.credit + t.abonos)} (cobrado más abonos).`, margin, y);
+    y += 6;
+  }
+
   if (current.workers.length > 1) {
     pdf.setFontSize(9);
     pdf.text('Por vendedor', margin, y);
@@ -113,7 +118,7 @@ export function createWeeklyClosePdf(
     pdf.setFont('helvetica', 'normal');
     pdf.setFontSize(8.5);
     for (const item of current.workers) {
-      pdf.text(`${item.worker.name}: ${money(item.total)} (cobrado ${money(item.total - item.credit)}, fiado ${money(item.credit)}) - ${item.salesCount} ventas, ${item.visits} visitas, ${item.workdays} jornadas`, margin + 2, y);
+      pdf.text(`${item.worker.name}: ${money(item.total)} (cobrado ${money(item.total - item.credit)}, fiado ${money(item.credit)}${item.abonos > 0 ? `, abonos en efectivo ${money(item.abonos)}` : ''}) - ${item.salesCount} ventas, ${item.visits} visitas, ${item.workdays} jornadas`, margin + 2, y);
       y += 4.2;
     }
     y += 2;

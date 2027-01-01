@@ -171,6 +171,15 @@ describe('PDF del cierre semanal', () => {
     expect(page).toContain('CIFRA PARCIAL');
     expect(new Uint8Array(pdf.output('arraybuffer')).length).toBeGreaterThan(1000);
   }, 30_000);
+
+  it('dice los abonos en efectivo y cuánto recibir', async () => {
+    const { createWeeklyClosePdf } = await import('./weeklyClosePdf');
+    const close = buildWeeklyClose(input({ weekStart: '2026-12-07', today: '2026-12-08' }));
+    close.current.totals.abonos = 500_000;
+    const page = (createWeeklyClosePdf(close, 'Todo el equipo').internal.pages[1] as unknown as string[]).join('\n');
+    expect(page).toContain('Abonos de fiado en efectivo');
+    expect(page).toContain('Debes recibir');
+  }, 30_000);
 });
 
 describe('fiado en el cierre semanal (Vendido = Cobrado + Fiado)', () => {

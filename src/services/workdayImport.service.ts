@@ -11,6 +11,8 @@ export interface WorkdayImportReport {
    * arregla y se vuelve a cargar el archivo. `false`: dato inválido.
    */
   rejected: { source_sale_id: string; reason: string; retryable: boolean; attempts?: number }[];
+  /** Ventas que entraron en esta pasada (`imported` repite las de pasadas anteriores). */
+  new_sale_ids?: number[];
   /** Ventas anuladas en el celular: no se importan y no son un error. */
   skipped: { source_sale_id: string; reason: string }[];
   replayed: boolean;

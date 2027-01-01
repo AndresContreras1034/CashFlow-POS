@@ -122,12 +122,16 @@ pub async fn payment_mix(pool: &PgPool, from: NaiveDate, to: NaiveDate, worker_i
     .fetch_all(pool)
     .await?;
     let collected: i64 = sqlx::query_scalar(
+        // Solo abonos a lo fiado EN el período: los de deudas viejas daban «cobraste el 500 %».
         "SELECT COALESCE(SUM(p.amount), 0)::BIGINT FROM fiado_payments p
-          WHERE p.status = 'active' AND (p.paid_at AT TIME ZONE $3)::DATE BETWEEN $1 AND $2",
+           JOIN fiados f ON f.id = p.fiado_id AND f.status = 'active' AND f.credit_date BETWEEN $1 AND $2
+          WHERE p.status = 'active' AND (p.paid_at AT TIME ZONE $3)::DATE BETWEEN $1 AND $2
+            AND ($4::TEXT IS NULL OR f.worker_id = $4)",
     )
     .bind(from)
     .bind(to)
     .bind(&timezone)
+    .bind(worker_id)
     .fetch_one(pool)
     .await?;
     let credit_bps = bps(totals.credit, totals.sales);

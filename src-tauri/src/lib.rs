@@ -393,6 +393,13 @@ pub fn run() {
         // =====================================================
         // Plugins
         // =====================================================
+        // Va primero: un segundo doble clic (el primer arranque tarda) solo trae la ventana abierta.
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            if let Some(window) = app.get_webview_window("main") {
+                let _ = window.unminimize();
+                let _ = window.set_focus();
+            }
+        }))
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         // Actualizaciones firmadas (canal rutas-pc-estable) y reinicio tras instalarlas.
@@ -446,6 +453,11 @@ pub fn run() {
                     })
                 }
                 Ok(()) => {
+                    if let Ok(dir) = handle.path().app_config_dir() {
+                        if let Err(error) = db::embedded::keep_port_usable(&dir.join(".env")) {
+                            tracing::error!("{error}");
+                        }
+                    }
                     if let Err(error) = db::embedded::start_if_configured() {
                         tracing::error!("{error}");
                     }
@@ -680,6 +692,11 @@ pub fn run() {
             set_delivery_route_stops,
             delete_delivery_route,
             set_sale_delivery,
+            schedule_deliveries_by_route,
+            list_delivery_day_rules,
+            save_delivery_day_rule,
+            add_store_to_delivery_route,
+            set_delivery_route_worker,
             list_sales_for_delivery,
             get_weekly_deliveries,
             get_agenda_overview,

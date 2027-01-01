@@ -8,6 +8,7 @@ use super::models::{ReturnDetail, ReturnListResponse, ReturnPreview, ReturnableS
 use super::service;
 use crate::db::DbPool;
 use crate::errors::app_error::AppError;
+use crate::modules::drive_sync::publish::publish_soon;
 use crate::modules::audit::{
     actor::declared_actor,
     failure::{finish, FailureContext},
@@ -29,7 +30,10 @@ pub async fn create_sale_return(
         entity_id: None,
         actor: declared_actor(&dto.created_by),
     };
-    finish(&pool, ctx, service::create_return(&pool, dto).await).await
+    let result = finish(&pool, ctx, service::create_return(&pool, dto).await).await;
+    // Puede bajar un fiado: el celular del vendedor debe ver el saldo nuevo.
+    publish_soon(&pool, "devolución");
+    result
 }
 
 #[tauri::command]
@@ -56,7 +60,9 @@ pub async fn void_sale_return(
         entity_id: Some(id.to_string()),
         actor: declared_actor(&dto.performed_by),
     };
-    finish(&pool, ctx, service::void_return(&pool, id, dto).await).await
+    let result = finish(&pool, ctx, service::void_return(&pool, id, dto).await).await;
+    publish_soon(&pool, "devolución anulada");
+    result
 }
 
 #[tauri::command]

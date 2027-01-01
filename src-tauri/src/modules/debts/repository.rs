@@ -38,6 +38,8 @@ pub enum DebtError {
     DueBeforeIssue,
     /// Para anular la deuda hay que reversar antes sus pagos vigentes.
     HasLivePayments,
+    /// La deuda es de una compra vigente: se anula la compra, no la deuda.
+    LinkedToPurchase,
     AmountChangeWithPayments,
     IssuedAfterFirstPayment,
     PaymentInFuture,
@@ -400,6 +402,15 @@ pub async fn void_debt(pool: &PgPool, id: i32, dto: VoidDebtDto) -> Result<Debt,
     }
     if live_payments(&mut tx, id).await?.count > 0 {
         return Err(DebtError::HasLivePayments);
+    }
+    let from_purchase: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM supplier_purchases WHERE debt_id = $1 AND status <> 'voided')",
+    )
+    .bind(id)
+    .fetch_one(&mut *tx)
+    .await?;
+    if from_purchase {
+        return Err(DebtError::LinkedToPurchase);
     }
 
     let voided = sqlx::query_as!(

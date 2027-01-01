@@ -227,6 +227,7 @@ pub async fn get_products(
     let search = filter.search.as_deref().map(|s| format!("%{}%", s));
     let is_active = filter.is_active;
     let stock_status = filter.stock_status.map(|status| status.as_str());
+    let without_supplier = filter.without_supplier.unwrap_or(false);
     let sort_by = filter.sort_by.unwrap_or(ProductSortBy::Name).as_str();
     let sort_dir = filter.sort_dir.unwrap_or(SortDir::Asc).as_str();
 
@@ -240,8 +241,8 @@ pub async fn get_products(
            WHERE ($1::BOOL IS NULL OR p.is_active = $1)
              AND ($2::INT  IS NULL OR p.category_id = $2)
              AND ($3::TEXT IS NULL
-                  OR p.name ILIKE $3
-                  OR p.brand ILIKE $3
+                  OR translate(lower(p.name), 'áéíóúü', 'aeiouu') LIKE translate(lower($3), 'áéíóúü', 'aeiouu')
+                  OR translate(lower(p.brand), 'áéíóúü', 'aeiouu') LIKE translate(lower($3), 'áéíóúü', 'aeiouu')
                   OR EXISTS (
                       SELECT 1 FROM product_variants v
                       WHERE v.product_id = p.id
@@ -264,6 +265,15 @@ pub async fn get_products(
                               ELSE FALSE
                             END
                   ))
+             AND (NOT $10::BOOL OR EXISTS (
+                      SELECT 1 FROM product_variants v
+                      WHERE v.product_id = p.id
+                        AND v.is_active = TRUE
+                        AND NOT EXISTS (
+                            SELECT 1 FROM supplier_variants sv
+                            JOIN suppliers s ON s.id = sv.supplier_id AND s.is_active
+                            WHERE sv.variant_id = v.id)
+                  ))
            ORDER BY
                CASE WHEN $6::TEXT = 'name'       AND $7::TEXT = 'asc'  THEN p.name       END ASC,
                CASE WHEN $6::TEXT = 'name'       AND $7::TEXT = 'desc' THEN p.name       END DESC,
@@ -285,6 +295,7 @@ pub async fn get_products(
     .bind(sort_dir)
     .bind(page_size)
     .bind(offset)
+    .bind(without_supplier)
     .fetch_all(pool)
     .await?;
 
@@ -293,8 +304,8 @@ pub async fn get_products(
          WHERE ($1::BOOL IS NULL OR p.is_active = $1)
            AND ($2::INT  IS NULL OR p.category_id = $2)
            AND ($3::TEXT IS NULL
-                OR p.name ILIKE $3
-                OR p.brand ILIKE $3
+                OR translate(lower(p.name), 'áéíóúü', 'aeiouu') LIKE translate(lower($3), 'áéíóúü', 'aeiouu')
+                OR translate(lower(p.brand), 'áéíóúü', 'aeiouu') LIKE translate(lower($3), 'áéíóúü', 'aeiouu')
                 OR EXISTS (
                     SELECT 1 FROM product_variants v
                     WHERE v.product_id = p.id
@@ -316,6 +327,15 @@ pub async fn get_products(
                             WHEN 'ok' THEN v.stock_milli > v.stock_min::BIGINT * 1000
                             ELSE FALSE
                           END
+                ))
+           AND (NOT $6::BOOL OR EXISTS (
+                    SELECT 1 FROM product_variants v
+                    WHERE v.product_id = p.id
+                      AND v.is_active = TRUE
+                      AND NOT EXISTS (
+                          SELECT 1 FROM supplier_variants sv
+                          JOIN suppliers s ON s.id = sv.supplier_id AND s.is_active
+                          WHERE sv.variant_id = v.id)
                 ))",
     )
     .bind(is_active)
@@ -323,6 +343,7 @@ pub async fn get_products(
     .bind(search)
     .bind(filter.variant_is_active)
     .bind(stock_status)
+    .bind(without_supplier)
     .fetch_one(pool)
     .await?;
 
@@ -1301,7 +1322,11 @@ pub async fn get_product_stock_stats(
                COALESCE(MAX(price) FILTER (WHERE is_active), 0) AS max_price,
                COUNT(*) FILTER (WHERE is_active AND stock_milli > 0
                                   AND stock_milli <= stock_min::BIGINT * 1000) AS low_variants,
-               COUNT(*) FILTER (WHERE is_active AND stock_milli <= 0) AS out_variants
+               COUNT(*) FILTER (WHERE is_active AND stock_milli <= 0) AS out_variants,
+               COUNT(*) FILTER (WHERE is_active AND NOT EXISTS (
+                   SELECT 1 FROM supplier_variants sv
+                   JOIN suppliers s ON s.id = sv.supplier_id AND s.is_active
+                   WHERE sv.variant_id = product_variants.id)) AS without_supplier
            FROM product_variants
            WHERE product_id = ANY($1)
            GROUP BY product_id"#,
@@ -1330,7 +1355,11 @@ pub async fn get_export_rows(pool: &PgPool) -> Result<Vec<ExportVariantRow>, sql
                v.allow_negative,
                (v.is_active AND p.is_active) AS is_active,
                v.fractional,
-               v.stock_milli
+               v.stock_milli,
+               (SELECT string_agg(s.name, '; ' ORDER BY sv.is_preferred DESC, s.name)
+                  FROM supplier_variants sv
+                  JOIN suppliers s ON s.id = sv.supplier_id AND s.is_active
+                 WHERE sv.variant_id = v.id) AS suppliers
            FROM product_variants v
            JOIN products p ON p.id = v.product_id
            JOIN categories c ON c.id = p.category_id

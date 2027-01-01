@@ -60,6 +60,9 @@ jobs:
 
       - run: npm ci
 
+      # Sin esto el instalador sale sin PostgreSQL y no arranca en un PC limpio.
+      - run: node scripts/fetch-postgres.mjs
+
       - uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

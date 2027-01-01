@@ -118,6 +118,11 @@ export function WeeklyCloseView({ close, scopeName, cash }: ViewProps) {
           <p className={`weekly-change weekly-change--${trend}`}>
             Frente a la semana anterior: <b>{formatMoney(comparison.difference)}</b> ({describeChange(comparison)}).
           </p>
+          {t.abonos > 0 && (
+            <p className="weekly-change">
+              Abonos de fiado en efectivo: <b>{formatMoney(t.abonos)}</b>. Debes recibir {formatMoney(t.total - t.credit + t.abonos)} (cobrado más abonos).
+            </p>
+          )}
           {current.workers.length > 1 && (
             <section className="weekly-workers" aria-label="Por vendedor">
               <h3>Por vendedor</h3>
@@ -126,7 +131,7 @@ export function WeeklyCloseView({ close, scopeName, cash }: ViewProps) {
                   <li key={item.worker.id}>
                     <span>{item.worker.name}</span>
                     <b>{formatMoney(item.total)}</b>
-                    <small>{item.salesCount} ventas · cobrado {formatMoney(item.total - item.credit)} · fiado {formatMoney(item.credit)} · {item.visits} visitas · {item.workdays} jornadas</small>
+                    <small>{item.salesCount} ventas · cobrado {formatMoney(item.total - item.credit)} · fiado {formatMoney(item.credit)}{item.abonos > 0 && ` · abonos en efectivo ${formatMoney(item.abonos)}`} · {item.visits} visitas · {item.workdays} jornadas</small>
                   </li>
                 ))}
               </ul>

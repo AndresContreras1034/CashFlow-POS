@@ -54,6 +54,8 @@ export function sources() {
     ['license-private.pem', path.join(licenseDir, 'license-private.pem'), true],
     ['cashflow-pos-updater.key', updaterKey, true],
     ['cashflow-pos-updater.key.pub', `${updaterKey}.pub`, false],
+    // Con esta se firma el APK: otra distinta obliga a desinstalar el celular (se pierden datos).
+    ['android-debug.keystore', path.join(homedir(), '.android', 'debug.keystore'), false],
   ];
 }
 

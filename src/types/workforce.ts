@@ -138,6 +138,8 @@ export interface WorkdayExport {
   sales: WorkdaySale[];
   /** Fiados de las ventas de la jornada (campo opcional; el PC los importa en Fiados). */
   creditSales?: WorkdayCreditSale[];
+  /** Abonos a fiado cobrados en la jornada. */
+  creditPayments?: { id: string; amount: number; method: 'cash' | 'transfer' }[];
   summary?: { visits_count: number; sales_count: number; sales_total: number };
 }
 

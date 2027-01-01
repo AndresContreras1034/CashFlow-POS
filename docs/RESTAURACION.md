@@ -109,3 +109,8 @@ Pruebas automáticas que respaldan este procedimiento (se ejecutan en CI, en el 
 - `src-tauri/tests/decrypt_backup_cli.rs`: descifrado manual (sin base de datos).
 - Pruebas de `modules/backup/restore.rs`: recuperación si el intercambio falla a mitad y
   limpieza de bases temporales.
+
+## Después de restaurar: las jornadas recientes
+
+El relé recuerda lo que el PC ya había recibido y el celular no lo vuelve a mandar solo. En cada celular, comparte
+desde el historial las jornadas posteriores a la fecha del respaldo e impórtalas a mano.

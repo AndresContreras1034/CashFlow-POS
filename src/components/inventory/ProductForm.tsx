@@ -57,9 +57,9 @@ export const ProductForm: React.FC<ProductFormProps> = ({
     const dto: CreateProductDto | UpdateProductDto = {
       category_id: Number(form.category_id),
       name: form.name.trim(),
-      description: form.description.trim() || undefined,
-      brand: form.brand.trim() || undefined,
-      image_url: form.image_url.trim() || undefined,
+      description: isEdit ? form.description.trim() : form.description.trim() || undefined, // al editar, vacío = borrar
+      brand: isEdit ? form.brand.trim() : form.brand.trim() || undefined, // al editar, vacío = borrar
+      image_url: isEdit ? form.image_url.trim() : form.image_url.trim() || undefined, // al editar, vacío = borrar
       ...(isEdit && { is_active: form.is_active }),
     };
 
@@ -94,6 +94,9 @@ export const ProductForm: React.FC<ProductFormProps> = ({
             ))}
           </select>
           {errors.category_id && <span className="form-error">{errors.category_id}</span>}
+          {categories.length === 0 && (
+            <span className="form-hint">Todavía no hay categorías: cierra esta ventana y créala con el botón «Categorías».</span>
+          )}
         </div>
       </div>
 
@@ -109,6 +112,10 @@ export const ProductForm: React.FC<ProductFormProps> = ({
           />
         </div>
 
+      </div>
+
+      <details className="form-advanced">
+        <summary>Más datos (opcional): imagen y descripción</summary>
         <div className="form-field">
           <label className="form-label">URL de imagen</label>
           <input
@@ -119,7 +126,6 @@ export const ProductForm: React.FC<ProductFormProps> = ({
             placeholder="https://..."
           />
         </div>
-      </div>
 
       <div className="form-field">
         <label className="form-label">Descripción</label>
@@ -131,6 +137,7 @@ export const ProductForm: React.FC<ProductFormProps> = ({
           rows={3}
         />
       </div>
+      </details>
 
       {isEdit && (
         <div className="form-field form-field--inline">

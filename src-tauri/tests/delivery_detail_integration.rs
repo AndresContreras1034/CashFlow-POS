@@ -106,7 +106,8 @@ async fn off_the_agenda_is_byte_identical_and_declares_nothing(pool: PgPool) {
         }
         doc
     };
-    assert_eq!(strip(&default_path.bytes), strip(&plain), "apagada = lo que publica `outputs` hoy");
+    let (detailed, _) = beto(&pool, true).await;
+    assert_eq!(strip(&default_path.bytes), strip(&detailed), "`outputs` publica hoy con el detalle encendido");
     let text = String::from_utf8(plain).unwrap();
     for key in ["deliveryDetail", "\"phone\"", "\"address\"", "\"latitude\"", "\"items\"", "lineId"] {
         assert!(!text.contains(key), "{key}");
@@ -145,10 +146,11 @@ async fn on_it_publishes_items_contact_and_map_only_where_valid(pool: PgPool) {
     // Mañana también lleva renglones.
     assert_eq!(doc["weeks"]["3"][0]["saleId"], tomorrow.to_string());
     assert_eq!(doc["weeks"]["3"][0]["items"].as_array().unwrap().len(), 1);
-    // Lejos: se publica la entrega, sin renglones; teléfono corto y sin coordenadas se omiten.
+    // Lejos: también con renglones; teléfono corto y sin coordenadas se omiten.
     let far = &doc["weeks"]["6"][0];
     assert_eq!(far["saleId"], later.to_string());
-    for key in ["items", "phone", "latitude", "longitude"] {
+    assert!(far["items"].is_array());
+    for key in ["phone", "latitude", "longitude"] {
         assert!(far.get(key).is_none(), "{key}");
     }
     assert_eq!(far["address"], "Carrera 9");
@@ -314,4 +316,69 @@ async fn not_delivered_ignores_partial_and_plain_results_stay_as_before(pool: Pg
     let week = service::week_results(&pool, day("2026-12-21")).await.unwrap();
     assert_eq!(week.len(), 1);
     assert!(!week[0].partial);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn scheduling_by_route_picks_the_next_route_day_of_each_store(pool: PgPool) {
+    let w = world(&pool).await; // ruta «Norte» de los martes con las dos tiendas
+    let sale = |store: Option<i32>| {
+        let pool = pool.clone();
+        async move {
+            sqlx::query_scalar::<_, i32>("INSERT INTO sales (customer_id, subtotal, total) VALUES ($1, 9000, 9000) RETURNING id")
+                .bind(store)
+                .fetch_one(&pool)
+                .await
+                .unwrap()
+        }
+    };
+    let with_route = sale(Some(w.near_store)).await;
+    let without_store = sale(None).await;
+    assert_eq!(deliveries::schedule_by_route(&pool).await.unwrap(), 1);
+
+    let (date, route, ahead): (NaiveDate, i32, i32) = sqlx::query_as(
+        "SELECT delivery_date, delivery_route_id, delivery_date - (created_at AT TIME ZONE 'America/Bogota')::DATE FROM sales WHERE id = $1",
+    )
+    .bind(with_route)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(chrono::Datelike::weekday(&date), chrono::Weekday::Tue);
+    assert_eq!(route, w.route);
+    assert!((1..=7).contains(&ahead), "siempre después del día de la venta: {ahead}");
+    let other: Option<NaiveDate> = sqlx::query_scalar("SELECT delivery_date FROM sales WHERE id = $1").bind(without_store).fetch_one(&pool).await.unwrap();
+    assert_eq!(other, None);
+    // Repetirlo no cambia nada.
+    assert_eq!(deliveries::schedule_by_route(&pool).await.unwrap(), 0);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn the_day_rule_and_add_to_route_decide_the_delivery_day(pool: PgPool) {
+    let w = world(&pool).await; // «Norte» (martes) con las dos tiendas
+    let friday = deliveries::save_route(&pool, deliveries::SaveRouteDto { id: None, weekday: 5, name: "Viernes".into(), driver_id: None, is_active: true }).await.unwrap();
+    let sale: i32 = sqlx::query_scalar("INSERT INTO sales (customer_id, subtotal, total) VALUES ($1, 9000, 9000) RETURNING id")
+        .bind(w.near_store)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    // Regla: lo de cualquier día se entrega el viernes. La tienda todavía no está en la ruta del viernes.
+    for day in 1..=7 {
+        deliveries::save_day_rule(&pool, day, Some(5)).await.unwrap();
+    }
+    assert_eq!(deliveries::schedule_by_route(&pool).await.unwrap(), 0);
+    assert_eq!(deliveries::add_store_to_route(&pool, friday, sale).await.unwrap(), 1);
+    let (date, route): (NaiveDate, i32) = sqlx::query_as("SELECT delivery_date, delivery_route_id FROM sales WHERE id = $1")
+        .bind(sale)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!((chrono::Datelike::weekday(&date), route), (chrono::Weekday::Fri, friday));
+
+    // Elegir al trabajador en la ruta usa su entregador; uno sin entregador lo crea y lo vincula.
+    deliveries::set_route_worker(&pool, friday, "beto").await.unwrap();
+    field::save_worker(&pool, SaveFieldWorkerDto { id: "ana".into(), name: "Ana".into(), role: "Vendedor".into(), is_active: true }).await.unwrap();
+    deliveries::set_route_worker(&pool, friday, "ana").await.unwrap();
+    let routes = deliveries::list_routes(&pool).await.unwrap();
+    let saved = routes.iter().find(|r| r.id == friday).unwrap();
+    assert_eq!(saved.driver_worker_id.as_deref(), Some("ana"));
+    assert_eq!(saved.driver_name.as_deref(), Some("Ana"));
 }

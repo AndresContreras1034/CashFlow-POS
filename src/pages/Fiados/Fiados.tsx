@@ -1,3 +1,4 @@
+import { MoneyInput } from '../../components/ui/MoneyInput';
 import { dismissRows } from '../../utils/dismissed';
 import { localDay } from '../../utils/localDay';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -39,7 +40,7 @@ import {
   municipalityOf,
   summarize,
 } from '../../utils/fiados';
-import { formatMoney, minorToInput, moneyStep, parseMoneyInput } from '../../utils/format';
+import { formatMoney, minorToInput, parseMoneyInput } from '../../utils/format';
 import { cargarExtras } from '../../utils/municipios';
 import { createOrderKey } from '../../utils/orderKey';
 import { actorField } from '../../utils/preferences';
@@ -284,7 +285,12 @@ export default function Fiados({ onChanged }: FiadosProps = {}) {
                   <td>
                     {group.customerId != null && (
                       <button type="button" className="btn btn-ghost" aria-label={`Registrar abono de ${group.name}`}
-                        onClick={() => setPayingGroup({ customerId: group.customerId!, name: group.name, balance: group.balance })}>
+                        onClick={() => setPayingGroup({
+                          customerId: group.customerId!,
+                          name: group.name,
+                          // Lo que debe en total, no solo lo que deja ver el filtro.
+                          balance: groupByDebtor(summaryRows, extras).find(all => all.customerId === group.customerId)?.balance ?? group.balance,
+                        })}>
                         Abonar
                       </button>
                     )}
@@ -458,8 +464,8 @@ function FiadoModal({ id, today, decimals, onClose, onChanged }: DetailProps) {
           {(detail.status === 'open' || detail.status === 'overdue') && (
             <form className="fiados-pay-form" onSubmit={submitPayment} noValidate>
               <DebtField id="fp-amount" label="Importe del abono">
-                <input id="fp-amount" className="form-input" type="number" min="0" step={moneyStep(decimals)}
-                  value={amount} onChange={e => setAmount(e.target.value)} />
+                <MoneyInput decimals={decimals} id="fp-amount" className="form-input"
+                  value={amount} onValueChange={raw => setAmount(raw)} />
               </DebtField>
               <DebtField id="fp-method" label="Método">
                 <select id="fp-method" className="form-input" value={method} onChange={e => setMethod(e.target.value as typeof method)}>
@@ -541,8 +547,8 @@ function NewFiadoModal({ today, decimals, onClose, onCreated }: {
         </div>
         <div className="debts-form-grid">
           <DebtField id="nf-amount" label="Importe fiado *">
-            <input id="nf-amount" className="form-input" type="number" min="0" step={moneyStep(decimals)}
-              value={amount} onChange={e => setAmount(e.target.value)} />
+            <MoneyInput decimals={decimals} id="nf-amount" className="form-input"
+              value={amount} onValueChange={raw => setAmount(raw)} />
           </DebtField>
           <DebtField id="nf-date" label="Fecha *">
             <input id="nf-date" className="form-input" type="date" max={today} value={date} onChange={e => setDate(e.target.value)} />

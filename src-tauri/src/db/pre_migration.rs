@@ -93,6 +93,14 @@ pub async fn register(pool: &PgPool, backup: &PreBackup) {
     }
 }
 
+/// ¿Se puede escribir ahí ahora mismo?
+async fn usable(dir: &std::path::Path) -> bool {
+    let probe = dir.join(".cashflow-prueba");
+    let ok = tokio::fs::create_dir_all(dir).await.is_ok() && tokio::fs::write(&probe, b"ok").await.is_ok();
+    let _ = tokio::fs::remove_file(&probe).await;
+    ok
+}
+
 /// Hace el backup si hay migraciones pendientes sobre una base ya existente.
 /// Devuelve la ruta del archivo, o `None` si no hacía falta.
 pub async fn backup_if_pending(
@@ -189,6 +197,17 @@ pub async fn backup_if_pending(
         .unwrap_or(0);
     let tools = pg_tools::locate(pg_bin_dir.as_deref(), major).await?;
     let conn = pg_tools::ConnParams::from_env()?;
+
+    // Carpeta configurada en una USB desconectada o llena: la app no puede quedarse sin abrir tras actualizar.
+    let dir = if usable(&dir).await {
+        dir
+    } else {
+        tracing::warn!(carpeta = %dir.display(), "Carpeta de backups no disponible: la copia previa queda en este equipo");
+        dirs::data_local_dir()
+            .ok_or("No se pudo ubicar la carpeta local de la app")?
+            .join("CashFlowPOS")
+            .join("respaldo-previo")
+    };
 
     tokio::fs::create_dir_all(&dir).await.map_err(|e| {
         format!(

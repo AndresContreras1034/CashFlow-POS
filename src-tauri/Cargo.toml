@@ -100,6 +100,7 @@ rand = "0.8"
 dirs = "6"
 tauri-plugin-updater = "2"
 tauri-plugin-process = "2"
+tauri-plugin-single-instance = "2"
 
 # ==========================================
 # Impresión térmica ESC/POS

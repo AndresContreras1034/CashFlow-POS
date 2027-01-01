@@ -65,6 +65,9 @@ pub struct WorkdaySalesImportReport {
     pub skipped: Vec<SkippedSale>,
     #[serde(default)]
     pub replayed: bool,
+    /// Ventas que entraron en ESTA pasada (un reintento repite en `imported` las de antes).
+    #[serde(default)]
+    pub new_sale_ids: Vec<i32>,
     /// La jornada venía firmada por un celular vinculado.
     #[serde(default)]
     pub signed: bool,
@@ -294,7 +297,14 @@ pub async fn import_workday_sales_with(
 ) -> Result<WorkdaySalesImportReport, WorkdayImportError> {
     let result = import_workday_sales_inner(pool, file, fractional_enabled).await;
     // H-07: las ventas del celular bajaron existencias en el PC; los demás celulares deben enterarse.
-    if result.as_ref().is_ok_and(|report| !report.replayed && !report.imported.is_empty()) {
+    if result.as_ref().is_ok_and(|report| !report.replayed && !report.new_sale_ids.is_empty()) {
+        // Las entregas de lo recién importado quedan programadas solas; si falla, la venta igual quedó importada.
+        if let Ok(report) = &result {
+            // Solo lo nuevo: reprogramar lo anterior deshacía un «Quitar entrega».
+            if let Err(error) = crate::modules::deliveries::service::schedule(pool, Some(&report.new_sale_ids)).await {
+                tracing::warn!(%error, "entregas sin programar tras importar");
+            }
+        }
         crate::modules::drive_sync::publish::stock_changed(pool, "importación de jornada");
     }
     match &result {
@@ -541,6 +551,7 @@ async fn process_workday(
         export_id: export_id.clone(),
         device_id: device_id.clone(),
         imported: previously_imported.clone(),
+        new_sale_ids: Vec::new(),
         rejected: Vec::new(),
         skipped: Vec::new(),
         replayed: false,
@@ -649,6 +660,7 @@ async fn process_workday(
                     .execute(&mut *tx)
                     .await?;
                 new_sale_ids.push(imported.sale_id);
+                report.new_sale_ids.push(imported.sale_id);
                 report.imported.push(imported);
                 report.price_warnings.extend(warnings);
                 report.units_warnings.extend(unit_warnings);
@@ -1750,8 +1762,9 @@ async fn register_customer(
             }
             sqlx::query_scalar(
                 "INSERT INTO customers
-                     (name, document_type, document_number, phone, email, address, notes, created_by)
-                 VALUES (btrim($1), $2, $3, $4, $5, NULLIF($6, ''), $7, $8)
+                     (name, document_type, document_number, phone, email, address, notes, created_by,
+                      latitude, longitude)
+                 VALUES (btrim($1), $2, $3, $4, $5, NULLIF($6, ''), $7, $8, $9, $10)
                  RETURNING id",
             )
             .bind(customer.name.trim().chars().take(150).collect::<String>())
@@ -1762,6 +1775,9 @@ async fn register_customer(
             .bind(address)
             .bind(notes)
             .bind(worker_name)
+            // El mapa de Clientes lee la ubicación de la ficha.
+            .bind(customer.location.as_ref().map(|point| point.latitude))
+            .bind(customer.location.as_ref().map(|point| point.longitude))
             .fetch_one(&mut **tx)
             .await?
         }

@@ -1,3 +1,4 @@
+import { MoneyInput } from '../ui/MoneyInput';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type {
   PurchaseItem,
@@ -8,7 +9,7 @@ import type {
 } from '../../types/purchases';
 import { getPurchaseReceiving, receivePurchaseList, receivePurchasePartial } from '../../services/purchases.service';
 import { errorMessage } from '../../utils/audit';
-import { formatAttributes, formatMoney, moneyStep } from '../../utils/format';
+import { formatAttributes, formatMoney } from '../../utils/format';
 import { actorField } from '../../utils/preferences';
 import { groupBySupplier } from '../../utils/purchaseList';
 import {
@@ -129,6 +130,7 @@ export const PurchaseReceiveDialog: React.FC<PurchaseReceiveDialogProps> = ({
         <p className="purchase-receive-intro">
           Indica lo que realmente llegó. La cantidad parte de lo pedido; pon 0 en lo que no llegó.
           El costo parte del costo actual del inventario: corrígelo con lo que pagaste.
+          Recibir aquí no anota ninguna deuda (si quedó a crédito, créala en Deudas) y no registres otra compra por lo mismo.
         </p>
 
         <label className="purchase-receive-partial">
@@ -215,12 +217,8 @@ export const PurchaseReceiveDialog: React.FC<PurchaseReceiveDialogProps> = ({
                           )}
                         </td>
                         <td>
-                          <input
+                          <MoneyInput decimals={currencyDecimals}
                             className="suppliers-input purchase-receive-cost"
-                            type="number"
-                            min={0}
-                            step={moneyStep(currencyDecimals)}
-                            inputMode="decimal"
                             aria-label={`Costo unitario pagado de ${item.product_name}`}
                             aria-invalid={errors?.unitCost ? true : undefined}
                             aria-describedby={errors?.unitCost
@@ -228,7 +226,7 @@ export const PurchaseReceiveDialog: React.FC<PurchaseReceiveDialogProps> = ({
                               : undefined}
                             value={row.unitCost}
                             disabled={saving}
-                            onChange={event => updateRow(item.item_id, { unitCost: event.target.value })}
+                            onValueChange={raw => updateRow(item.item_id, { unitCost: raw })}
                           />
                           {errors?.unitCost && (
                             <span

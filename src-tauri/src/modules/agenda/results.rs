@@ -166,6 +166,43 @@ async fn import_inner(
             }
         }
     }
+    // Lo no entregado pasa al mismo día de la semana siguiente (si no, desaparecía del celular). Se mira al final:
+    // una «entregada» posterior de la misma venta manda. Repetir el archivo no la mueve dos veces.
+    let moved = sqlx::query(
+        "UPDATE sales s SET delivery_date = s.delivery_date + 7 * ((r.day - s.delivery_date) / 7 + 1)
+           FROM (SELECT sale_id, MAX(at) AS at, (MAX(at) AT TIME ZONE 'America/Bogota')::DATE AS day
+                   FROM delivery_results WHERE device_id = $1 AND export_id = $2 AND status = 'not_delivered'
+                  GROUP BY sale_id) r
+          WHERE s.id = r.sale_id AND s.delivery_date <= r.day
+            AND NOT EXISTS (SELECT 1 FROM delivery_results d
+                             WHERE d.sale_id = s.id AND d.status = 'delivered' AND d.at >= r.at)",
+    )
+    .bind(device_id)
+    .bind(export_id)
+    .execute(&mut *sp)
+    .await;
+    if let Err(error) = moved {
+        tracing::warn!(%error, "entrega no hecha sin reprogramar");
+    }
+    // Si el repartidor corrigió a «entregada» en otra jornada, la venta vuelve al día en que se entregó.
+    let back = sqlx::query(
+        "UPDATE sales s SET delivery_date = d.day
+           FROM (SELECT sale_id, MAX(at) AS at, (MAX(at) AT TIME ZONE 'America/Bogota')::DATE AS day FROM delivery_results
+                  WHERE device_id = $1 AND export_id = $2 AND status = 'delivered' GROUP BY sale_id) d
+          WHERE s.id = d.sale_id AND s.delivery_date > d.day
+            -- Manda la última marca: «entregada» y luego «no entregada» sigue para la otra semana.
+            AND NOT EXISTS (SELECT 1 FROM delivery_results l WHERE l.sale_id = s.id AND l.status = 'not_delivered'
+                              AND l.at > d.at)
+            AND EXISTS (SELECT 1 FROM delivery_results n WHERE n.sale_id = s.id AND n.status = 'not_delivered'
+                          AND (n.at AT TIME ZONE 'America/Bogota')::DATE = d.day)",
+    )
+    .bind(device_id)
+    .bind(export_id)
+    .execute(&mut *sp)
+    .await;
+    if let Err(error) = back {
+        tracing::warn!(%error, "entrega corregida sin mover");
+    }
     if sp.commit().await.is_err() {
         outcome.stored = 0;
         outcome.rejected.push(("#campo".into(), "No se pudo guardar los resultados de entrega".into()));

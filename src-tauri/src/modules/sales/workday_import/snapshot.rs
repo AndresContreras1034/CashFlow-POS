@@ -47,6 +47,28 @@ pub struct InventorySnapshot {
     pub skipped_without_barcode: i64,
     /// Tiendas asignadas a cada vendedor; cada celular toma las suyas.
     pub route_stores: Vec<SnapshotStore>,
+    /// Cuánto bajó cada fiado del celular por fuera de ese celular (devoluciones, abonos o anulaciones hechos
+    /// en el PC). Positivo resta del saldo que muestra el celular. Sin cambios no se emite.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub credit_adjustments: Vec<CreditAdjustment>,
+    /// Tiendas creadas en un celular y el cliente del PC que son: si la oficina les cambia el nombre, el
+    /// celular las sigue reconociendo y no parte su deuda en dos.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub store_links: Vec<StoreLink>,
+}
+
+#[derive(Debug, Serialize, sqlx::FromRow)]
+pub struct StoreLink {
+    pub local_id: String,
+    pub customer_id: i32,
+}
+
+#[derive(Debug, Serialize, sqlx::FromRow)]
+pub struct CreditAdjustment {
+    /// El id del fiado en el celular (`sales.data.credit.id`).
+    pub credit_id: String,
+    pub worker_id: Option<String>,
+    pub amount: i64,
 }
 
 #[derive(Debug, Serialize, sqlx::FromRow)]
@@ -119,7 +141,8 @@ pub async fn inventory_snapshot(pool: &PgPool) -> Result<InventorySnapshot, sqlx
     let applied_shift_ids: Vec<String> = sqlx::query_scalar(
         "SELECT shift_id FROM workday_sales_imports
          WHERE jsonb_array_length(COALESCE(result->'rejected', '[]'::JSONB)) = 0
-           AND created_at >= NOW() - make_interval(days => $1)
+           -- Por día de Colombia, igual que la marca `applied_before`: sin hueco en el día del corte.
+           AND (created_at AT TIME ZONE 'America/Bogota')::DATE >= ((NOW() - make_interval(days => $1)) AT TIME ZONE 'America/Bogota')::DATE
          ORDER BY id",
     )
     .bind(APPLIED_WINDOW_DAYS)
@@ -190,6 +213,26 @@ pub async fn inventory_snapshot(pool: &PgPool) -> Result<InventorySnapshot, sqlx
     // Ya no se excluye a nadie: sin código de barras se usa el SKU (o el id). Se conserva el
     // campo, siempre en 0, para no romper el formato del archivo.
     let skipped_without_barcode: i64 = 0;
+    // Los abonos que el propio celular registró no se cuentan: él ya los resta.
+    let credit_adjustments: Vec<CreditAdjustment> = sqlx::query_as(
+        "SELECT credit_id, worker_id, amount FROM (
+             SELECT f.source_credit_id AS credit_id, f.worker_id, f.id,
+                    CASE WHEN f.status = 'voided' THEN f.total - p.phone_active
+                         ELSE f.returned + p.pc_active - p.phone_voided END AS amount
+               FROM fiados f
+               CROSS JOIN LATERAL (
+                   SELECT COALESCE(SUM(amount) FILTER (WHERE origin = 'movil' AND status = 'active'), 0)::BIGINT AS phone_active,
+                          COALESCE(SUM(amount) FILTER (WHERE origin = 'movil' AND status = 'voided'), 0)::BIGINT AS phone_voided,
+                          COALESCE(SUM(amount) FILTER (WHERE origin = 'pc' AND status = 'active'), 0)::BIGINT AS pc_active
+                     FROM fiado_payments WHERE fiado_id = f.id
+               ) p
+              WHERE f.origin = 'movil' AND f.credit_date >= CURRENT_DATE - 400
+         ) adjusted
+         WHERE amount <> 0
+         ORDER BY id",
+    )
+    .fetch_all(&mut *tx)
+    .await?;
     let route_stores: Vec<SnapshotStore> = sqlx::query_as(
         "SELECT c.id AS customer_id, a.worker_id, c.name, c.address, c.notes, c.phone,
                 COALESCE(c.latitude, l.latitude) AS latitude,
@@ -202,6 +245,15 @@ pub async fn inventory_snapshot(pool: &PgPool) -> Result<InventorySnapshot, sqlx
              ORDER BY created_at DESC LIMIT 1
          ) l ON TRUE
          ORDER BY a.worker_id, c.name, c.id",
+    )
+    .fetch_all(&mut *tx)
+    .await?;
+    let store_links: Vec<StoreLink> = sqlx::query_as(
+        "SELECT substring(w.customer_key FROM 7) AS local_id, w.customer_id
+           FROM workday_customers w
+           JOIN customers c ON c.id = w.customer_id AND c.is_active
+          WHERE w.customer_key LIKE 'local:store-%'
+          ORDER BY 1, 2",
     )
     .fetch_all(&mut *tx)
     .await?;
@@ -227,5 +279,7 @@ pub async fn inventory_snapshot(pool: &PgPool) -> Result<InventorySnapshot, sqlx
         presentations,
         skipped_without_barcode,
         route_stores,
+        credit_adjustments,
+        store_links,
     })
 }

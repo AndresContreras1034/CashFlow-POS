@@ -2,7 +2,7 @@ import type { WorkdayExport, WorkerProfile } from '../types/workforce';
 import { formatCsvAmount, toCsv, type CsvCell } from './csv';
 import type { RouteStore } from './routes';
 import { storeLookup } from './dailySales';
-import { creditTotalOf, mergeByWorker } from './workday';
+import { cashAbonosOf, creditTotalOf, mergeByWorker } from './workday';
 import { addDays, buildCoverage, dayKey, workdayDate } from './workdaySync';
 
 /** Jornada tal como la entrega el panel, con su marca de «completa». */
@@ -48,6 +48,8 @@ export interface WeekTotals {
   salesCount: number;
   total: number;
   credit: number;
+  /** Abonos de fiado en efectivo: se entregan además de lo cobrado. */
+  abonos: number;
   visits: number;
   storesVisited: number;
   storesBought: number;
@@ -62,6 +64,7 @@ export interface WorkerWeek {
   salesCount: number;
   total: number;
   credit: number;
+  abonos: number;
   visits: number;
 }
 
@@ -126,7 +129,7 @@ export const weekLabel = (start: string): string => {
 };
 
 const emptyTotals = (): WeekTotals => ({
-  workdays: 0, salesCount: 0, total: 0, credit: 0, visits: 0, storesVisited: 0, storesBought: 0, absences: 0, pending: 0, missing: 0,
+  workdays: 0, salesCount: 0, total: 0, credit: 0, abonos: 0, visits: 0, storesVisited: 0, storesBought: 0, absences: 0, pending: 0, missing: 0,
 });
 
 function buildWeek(input: WeekInput, start: string): WeekReport {
@@ -187,9 +190,12 @@ function buildWeek(input: WeekInput, start: string): WeekReport {
     absences: sum.absences + day.absences,
     pending: sum.pending + day.pending,
     missing: sum.missing + day.missing.length,
+    abonos: 0,
   }), emptyTotals());
 
   const weekWorkdays = unique.filter(item => dates.includes(workdayDate(item.payload)));
+  totals.abonos = weekWorkdays.reduce((sum, item) => sum + cashAbonosOf(item.payload), 0);
+
   const perWorker: WorkerWeek[] = workers.map(worker => {
     const own = weekWorkdays.filter(item => item.payload.worker.id === worker.id).map(item => item.payload);
     const sales = own.flatMap(workday => workday.sales.filter(sale => sale.status === 'completed'));
@@ -199,6 +205,7 @@ function buildWeek(input: WeekInput, start: string): WeekReport {
       salesCount: sales.length,
       total: sales.reduce((sum, sale) => sum + sale.total, 0),
       credit: own.reduce((sum, workday) => sum + creditTotalOf(workday), 0),
+      abonos: own.reduce((sum, workday) => sum + cashAbonosOf(workday), 0),
       visits: mergeByWorker(own).reduce((sum, workday) => sum + workday.visits.length, 0),
     };
   });
@@ -291,6 +298,9 @@ export function weeklyCsvReport(close: WeeklyClose, scopeName: string, decimals:
   const p = comparison.previous.totals;
   rows.push([`Semana anterior (${weekLabel(comparison.previous.start)})`, '', p.salesCount, money(p.total), money(p.total - p.credit), money(p.credit), p.visits, p.storesVisited, p.storesBought, p.absences, p.pending, p.missing, '']);
   rows.push(['Diferencia de ventas', '', '', money(comparison.difference), '', '', '', '', '', '', '', '', describeChange(comparison)]);
+  if (t.abonos > 0) {
+    rows.push(['Abonos de fiado en efectivo', '', '', '', money(t.abonos), '', '', '', '', '', '', '', `Debe recibir ${money(t.total - t.credit + t.abonos)}`]);
+  }
   if (current.workers.length > 1) {
     for (const item of current.workers) {
       rows.push([`Vendedor: ${item.worker.name}`, '', item.salesCount, money(item.total), money(item.total - item.credit), money(item.credit), item.visits, '', '', '', '', '', `${item.workdays} jornadas`]);

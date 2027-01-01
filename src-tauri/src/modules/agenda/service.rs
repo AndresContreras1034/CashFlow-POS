@@ -57,6 +57,8 @@ pub struct AgendaDelivery {
     pub store_name: Option<String>,
     pub sale_ref: String,
     pub amount_due: i64,
+    /// Fiado que se cobra al entregar (id del celular que vendió).
+    pub credit_id: Option<String>,
     pub route_name: String,
     /// `delivered`, `not_delivered` o `None` (pendiente).
     pub result_status: Option<String>,
@@ -171,16 +173,27 @@ pub async fn driver_deliveries(
                 COALESCE(iw.source_invoice, '#' || s.id::text) AS sale_ref,
                 -- Por cobrar = total − pagado − fiado activo: lo fiado ya está acordado (va a Fiados),
                 -- no se le pide cobrar al entregador. Un fiado anulado vuelve a contar como deuda.
+                -- El fiado «al entregar» sí se cobra: de él solo se resta lo ya abonado o devuelto.
                 GREATEST(s.total
                     - COALESCE((SELECT SUM(p.amount) FROM sale_payments p WHERE p.sale_id = s.id), 0)
-                    - COALESCE((SELECT SUM(f.total) FROM fiados f
+                    - COALESCE((SELECT SUM(CASE WHEN f.on_delivery THEN f.returned + COALESCE((
+                                        SELECT SUM(fp.amount) FROM fiado_payments fp
+                                        WHERE fp.fiado_id = f.id AND fp.status = 'active'), 0)
+                                    ELSE f.total END) FROM fiados f
                                 JOIN imported_workday_sales iwf
                                   ON iwf.device_id = f.device_id AND iwf.source_sale_id = f.source_sale_id
                                 WHERE iwf.sale_id = s.id AND f.status = 'active'), 0), 0)::BIGINT
                     AS amount_due,
+                (SELECT f.source_credit_id FROM fiados f
+                   JOIN imported_workday_sales iwc
+                     ON iwc.device_id = f.device_id AND iwc.source_sale_id = f.source_sale_id
+                  WHERE iwc.sale_id = s.id AND f.status = 'active' AND f.on_delivery LIMIT 1) AS credit_id,
                 r.name AS route_name,
-                (SELECT dr.status FROM delivery_results dr WHERE dr.sale_id = s.id
-                 ORDER BY dr.at DESC, dr.received_at DESC LIMIT 1) AS result_status
+                -- Una entrega parcial reprogramada a un día posterior vuelve a estar pendiente: falta el resto.
+                (SELECT CASE WHEN dr.partial AND (dr.at AT TIME ZONE 'America/Bogota')::DATE < s.delivery_date
+                             THEN NULL ELSE dr.status END
+                   FROM delivery_results dr WHERE dr.sale_id = s.id
+                  ORDER BY dr.at DESC, dr.received_at DESC LIMIT 1) AS result_status
          FROM sales s
          JOIN delivery_routes r ON r.id = s.delivery_route_id AND r.driver_id = $1
          LEFT JOIN customers c ON c.id = s.customer_id
@@ -333,7 +346,7 @@ pub async fn publishable_template(pool: &PgPool) -> Result<Vec<(String, Template
                     weekday: u8::try_from(r.weekday).unwrap_or(0),
                     kind: r.kind,
                     store_id: r.store_id,
-                    store_name: r.store_name,
+                    store_name: r.store_name.map(|n| n.chars().take(120).collect()),
                     text: r.text,
                     position: r.position,
                 },
@@ -368,7 +381,9 @@ pub async fn delivery_details(
     .fetch_all(pool)
     .await?;
     let contacts: HashMap<i32, _> = contacts.into_iter().map(|c| (c.0, c)).collect();
-    let near: Vec<i32> = deliveries.iter().filter(|d| d.date <= today + Duration::days(1)).map(|d| d.sale_id).collect();
+    // Los siete días: el PC casi siempre está apagado y el celular necesita el pedido desde que se publica.
+    // Si el archivo no cabe, `fit_detail` recorta primero lo más lejano.
+    let near: Vec<i32> = deliveries.iter().map(|d| d.sale_id).collect();
     let lines: Vec<LineRow> = sqlx::query_as(
         "SELECT si.sale_id, si.id, v.product_id, p.name,
                 (SELECT string_agg(a.value, ', ' ORDER BY a.key)
@@ -395,13 +410,13 @@ pub async fn delivery_details(
     let mut out = HashMap::new();
     for delivery in deliveries {
         let contact = delivery.store_id.and_then(|id| contacts.get(&id));
-        let day_offset = u8::from(delivery.date > today);
+        let day_offset = (delivery.date - today).num_days().clamp(0, 6) as u8;
         let detail = DeliveryDetail {
             phone: contact.and_then(|c| c.1.clone()),
             address: contact.and_then(|c| c.2.clone()),
             latitude: contact.and_then(|c| c.3),
             longitude: contact.and_then(|c| c.4),
-            items: (delivery.date <= today + Duration::days(1)).then(|| items.remove(&delivery.sale_id).unwrap_or_default()),
+            items: Some(items.remove(&delivery.sale_id).unwrap_or_default()),
             items_truncated: false,
             day_offset,
         };
@@ -415,9 +430,11 @@ pub fn to_delivery_entry(delivery: &AgendaDelivery) -> DeliveryEntry {
         sale_id: delivery.sale_id,
         weekday: u8::try_from(delivery.date.weekday().number_from_monday()).unwrap_or(0),
         store_id: delivery.store_id,
-        store_name: delivery.store_name.clone(),
-        sale_ref: delivery.sale_ref.clone(),
+        // Los topes del celular: un nombre más largo hacía que la entrega no llegara.
+        store_name: delivery.store_name.as_ref().map(|n| n.chars().take(120).collect()),
+        sale_ref: delivery.sale_ref.chars().take(60).collect(),
         amount_due: delivery.amount_due,
+        credit_id: delivery.credit_id.clone(),
         detail: None,
     }
 }
@@ -428,7 +445,10 @@ pub async fn week_results(pool: &PgPool, monday: NaiveDate) -> Result<Vec<Delive
         "SELECT DISTINCT ON (r.sale_id) r.sale_id, r.status, r.reason, r.note, r.at, r.collected, r.worker_name,
                 r.partial, r.partial_items
          FROM delivery_results r JOIN sales s ON s.id = r.sale_id
-         WHERE s.delivery_date BETWEEN $1 AND $2
+         WHERE (r.status = 'delivered' AND s.delivery_date BETWEEN $1 AND $2
+                AND NOT EXISTS (SELECT 1 FROM delivery_results l WHERE l.sale_id = r.sale_id
+                                  AND l.status = 'not_delivered' AND l.at > r.at))
+            OR (r.status = 'not_delivered' AND (r.at AT TIME ZONE 'America/Bogota')::DATE BETWEEN $1 AND $2)
          ORDER BY r.sale_id, r.at DESC, r.received_at DESC",
     )
     .bind(monday)

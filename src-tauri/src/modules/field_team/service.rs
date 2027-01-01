@@ -521,12 +521,38 @@ async fn with_current_sales(
     .bind(&ids)
     .fetch_all(pool)
     .await?;
+    // Venta corregida: su fiado vigente manda sobre el que venía en la jornada.
+    let credits: Vec<(String, String, Option<i64>)> = sqlx::query_as(
+        "SELECT i.device_id, i.source_sale_id,
+                (SELECT SUM(f.total)::bigint FROM fiados f
+                  WHERE f.device_id = i.device_id AND f.source_sale_id = i.source_sale_id AND f.status = 'active')
+           FROM imported_workday_sales i
+          WHERE i.source_sale_id = ANY($1) AND i.revision > 0",
+    )
+    .bind(&ids)
+    .fetch_all(pool)
+    .await?;
     let current: std::collections::HashMap<(&str, &str), (bool, i64)> = changed
         .iter()
         .map(|(device, sale, voided, total)| ((device.as_str(), sale.as_str()), (*voided, *total)))
         .collect();
     for day in &mut workdays {
         let device = day.payload["source"]["device_id"].as_str().unwrap_or_default().to_string();
+        let in_day: HashSet<String> = day.payload["sales"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|sale| field(sale, "id").to_string())
+            .collect();
+        for (_, sale, credit) in credits.iter().filter(|(d, sale, _)| *d == device && in_day.contains(sale)) {
+            let Some(payload) = day.payload.as_object_mut() else { break };
+            let list = payload.entry("creditSales").or_insert_with(|| Value::Array(Vec::new()));
+            let Some(list) = list.as_array_mut() else { continue };
+            list.retain(|entry| field(entry, "saleId") != sale);
+            if let Some(amount) = credit.filter(|amount| *amount > 0) {
+                list.push(serde_json::json!({ "id": format!("pc-{sale}"), "saleId": sale, "amount": amount }));
+            }
+        }
         if let Some(sales) = day.payload.get_mut("sales").and_then(Value::as_array_mut) {
             sales.retain_mut(|sale| {
                 match current.get(&(device.as_str(), field(sale, "id"))) {
