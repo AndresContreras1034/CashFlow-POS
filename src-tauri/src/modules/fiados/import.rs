@@ -110,6 +110,8 @@ pub struct ValidCredit {
     pub due_ignored: Option<String>,
     pub amount: i64,
     pub note: Option<String>,
+    /// Se cobra al entregar: aparece «por cobrar» en la entrega.
+    pub on_delivery: bool,
 }
 
 pub fn validate_credit(raw: &Value) -> Result<ValidCredit, String> {
@@ -140,6 +142,7 @@ pub fn validate_credit(raw: &Value) -> Result<ValidCredit, String> {
         due_ignored,
         amount: amount(raw, "amount")?,
         note: free_text(raw, &["note"], "note", MAX_NOTE)?,
+        on_delivery: raw.get("onDelivery").and_then(Value::as_bool).unwrap_or(false),
     })
 }
 
@@ -335,8 +338,8 @@ async fn store(
             "INSERT INTO fiados
                  (origin, device_id, source_credit_id, export_id, worker_id, worker_name,
                   customer_id, store_key, store_name, source_sale_id, credit_date, due_date,
-                  total, note, created_by)
-             VALUES ('movil', $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $5)
+                  total, note, created_by, on_delivery)
+             VALUES ('movil', $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $5, $14)
              ON CONFLICT (device_id, source_credit_id) DO NOTHING
              RETURNING id",
         )
@@ -353,6 +356,7 @@ async fn store(
         .bind(credit.due)
         .bind(credit.amount)
         .bind(&credit.note)
+        .bind(credit.on_delivery)
         .fetch_optional(&mut **sp)
         .await?;
         if inserted.is_some() {

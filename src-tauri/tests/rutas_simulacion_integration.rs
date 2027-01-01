@@ -112,6 +112,10 @@ fn delivery_entries(agenda: &Value) -> Vec<&Value> {
         .collect()
 }
 
+fn entry_sale(entry: &Value) -> Option<i32> {
+    entry["saleId"].as_str().and_then(|s| s.parse().ok()).or_else(|| entry["saleId"].as_i64().and_then(|n| i32::try_from(n).ok()))
+}
+
 #[sqlx::test(migrations = "./migrations")]
 async fn a_month_sized_route_cycle_keeps_every_figure(pool: PgPool) {
     let stores = seed(&pool).await;
@@ -292,7 +296,7 @@ async fn a_month_sized_route_cycle_keeps_every_figure(pool: PgPool) {
     let again: String = sqlx::query_scalar(snapshot).fetch_one(&pool).await.unwrap();
     assert_eq!(before, again);
 
-    // Lo que nadie marcó y se venció: se cuenta cuántas siguen saliendo en el celular.
+    // Lo que nadie marcó y se venció sigue saliendo, señalado como atrasado.
     let overdue: Vec<i32> = sqlx::query_scalar(
         "UPDATE sales SET delivery_date = $1 WHERE id IN
            (SELECT id FROM sales WHERE delivery_date > $2 AND delivery_date < $3 ORDER BY id LIMIT 5) RETURNING id",
@@ -304,13 +308,34 @@ async fn a_month_sized_route_cycle_keeps_every_figure(pool: PgPool) {
     .await
     .unwrap();
     let (late, _) = published(&pool).await;
-    let shown = delivery_entries(&late)
-        .iter()
-        .filter(|e| {
-            let id = e["saleId"].as_str().and_then(|s| s.parse::<i32>().ok()).or_else(|| e["saleId"].as_i64().and_then(|n| i32::try_from(n).ok()));
-            id.is_some_and(|id| overdue.contains(&id))
-        })
-        .count();
-    println!("VENCIDAS sin marcar: {}, en la agenda: {shown}", overdue.len());
+    let shown: Vec<&Value> = delivery_entries(&late)
+        .into_iter()
+        .filter(|e| entry_sale(e).is_some_and(|id| overdue.contains(&id)))
+        .collect();
+    assert_eq!(shown.len(), overdue.len());
+    assert!(shown.iter().all(|e| e["saleRef"].as_str().is_some_and(|r| r.contains("atrasada"))), "{shown:?}");
+
+    // Cobrar al entregar: sale «por cobrar» con su fiado, y cada abono lo baja.
+    let mut day = workday("al-entregar", Utc::now(), vec![json!({
+        "id": "sale-cae", "local_id": 900, "invoice": "W1-900", "visit_id": null,
+        "customer_key": format!("TDA:{}", stores[10]), "created_at": stamp(Utc::now() - Duration::minutes(2)),
+        "observations": null, "status": "completed", "subtotal": PRICE, "discount": 0, "tax": 0, "total": PRICE,
+        "items": [{ "barcode": format!("77{:011}", 1), "name": "Dulce surtido número 1", "quantity": 1,
+                    "unit_price": PRICE, "discount": 0, "tax": 0, "subtotal": PRICE }],
+        "payments": [],
+    })], Vec::new());
+    day["creditSales"] = json!([{ "id": "c-cae", "saleId": "sale-cae", "storeName": "Tienda número 10",
+        "date": today.to_string(), "amount": PRICE, "onDelivery": true }]);
+    assert_eq!(import_workday_sales(&pool, day).await.unwrap().credit.credits.stored, 1);
+    let sale: i32 = sqlx::query_scalar("SELECT MAX(id) FROM sales").fetch_one(&pool).await.unwrap();
+    let entry_of = |agenda: &Value| delivery_entries(agenda).into_iter().find(|e| entry_sale(e) == Some(sale)).cloned().unwrap();
+    let first = entry_of(&published(&pool).await.0);
+    assert_eq!((first["amountDue"].as_i64(), first["creditId"].as_str()), (Some(PRICE), Some("c-cae")), "{first}");
+
+    let mut paid = workday("abono", Utc::now(), Vec::new(), Vec::new());
+    paid["creditPayments"] = json!([{ "id": uuid::Uuid::new_v4(), "creditId": "c-cae", "amount": PRICE - 50_000,
+        "method": "cash", "paidAt": stamp(Utc::now()) }]);
+    assert_eq!(import_workday_sales(&pool, paid).await.unwrap().credit.payments.stored, 1);
+    assert_eq!(entry_of(&published(&pool).await.0)["amountDue"].as_i64(), Some(50_000));
     agenda::week_results(&pool, today).await.unwrap();
 }

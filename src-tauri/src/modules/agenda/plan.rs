@@ -135,6 +135,8 @@ pub struct DeliveryEntry {
     pub sale_ref: String,
     /// Centavos por cobrar; `<= 0` no se publica.
     pub amount_due: i64,
+    /// Fiado que se cobra al entregar.
+    pub credit_id: Option<String>,
     /// Contacto y pedido (QOE-10); `None` = capacidad apagada o entrega lejana: no se escribe nada.
     pub detail: Option<DeliveryDetail>,
 }
@@ -231,6 +233,8 @@ pub struct PublishedItem {
     pub sale_ref: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub amount_due: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub credit_id: Option<String>,
     // ── Detalle de entrega (QOE-10): solo con la capacidad `deliveryDetail`; ausente = igual que siempre.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub phone: Option<String>,
@@ -395,6 +399,7 @@ pub fn build_file(
             sale_id: Some(delivery.sale_id.to_string()),
             sale_ref: Some(delivery.sale_ref.clone()),
             amount_due: (delivery.amount_due > 0).then_some(delivery.amount_due),
+            credit_id: delivery.credit_id.clone().filter(|_| delivery.amount_due > 0),
             phone: delivery.detail.as_ref().and_then(|d| d.phone.clone()),
             address: delivery.detail.as_ref().and_then(|d| d.address.clone()),
             latitude: delivery.detail.as_ref().and_then(|d| d.latitude),
@@ -417,6 +422,7 @@ pub fn build_file(
             sale_id: None,
             sale_ref: None,
             amount_due: None,
+            credit_id: None,
             phone: None,
             address: None,
             latitude: None,
@@ -633,8 +639,8 @@ mod tests {
     fn el_archivo_tiene_siete_dias_entregas_primero_y_sin_datos_de_mas() {
         let at = "2026-12-22T10:00:00Z".parse().unwrap();
         let tpl = [entry(1, "visit", Some(4), 2), entry(1, "task", None, 1), entry(3, "visit", Some(4), 1)];
-        let del = [DeliveryEntry { sale_id: 9, weekday: 1, store_id: Some(4), store_name: Some("T4".into()), sale_ref: "#9".into(), amount_due: 12_500, detail: None },
-                   DeliveryEntry { sale_id: 10, weekday: 2, store_id: None, store_name: None, sale_ref: "#10".into(), amount_due: 0, detail: None }];
+        let del = [DeliveryEntry { sale_id: 9, weekday: 1, store_id: Some(4), store_name: Some("T4".into()), sale_ref: "#9".into(), amount_due: 12_500, credit_id: None, detail: None },
+                   DeliveryEntry { sale_id: 10, weekday: 2, store_id: None, store_name: None, sale_ref: "#10".into(), amount_due: 0, credit_id: None, detail: None }];
         let file = build_file("ana", "deliverer", at, &tpl, &del);
         assert_eq!(file.weeks.keys().cloned().collect::<Vec<_>>(), ["1", "2", "3", "4", "5", "6", "7"]);
         let monday = &file.weeks["1"];
@@ -789,7 +795,7 @@ mod tests {
     #[test]
     fn sin_detalle_el_archivo_no_cambia_y_con_detalle_viaja_en_la_entrega() {
         let at = "2026-12-22T10:00:00Z".parse().unwrap();
-        let plain = DeliveryEntry { sale_id: 9, weekday: 1, store_id: Some(4), store_name: Some("T4".into()), sale_ref: "#9".into(), amount_due: 100, detail: None };
+        let plain = DeliveryEntry { sale_id: 9, weekday: 1, store_id: Some(4), store_name: Some("T4".into()), sale_ref: "#9".into(), amount_due: 100, credit_id: None, detail: None };
         let text = String::from_utf8(render(&build_file("ana", "deliverer", at, &[], std::slice::from_ref(&plain))).0).unwrap();
         for key in ["phone", "address", "latitude", "longitude", "items", "itemsTruncated"] {
             assert!(!text.contains(key), "{key} no debe aparecer sin detalle");

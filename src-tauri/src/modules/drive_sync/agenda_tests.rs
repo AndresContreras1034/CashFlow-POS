@@ -32,6 +32,7 @@ fn delivery() -> Vec<DeliveryEntry> {
         store_name: Some("Tienda 7".into()),
         sale_ref: "#5".into(),
         amount_due: 9900,
+        credit_id: None,
         detail: None,
     }]
 }

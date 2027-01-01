@@ -57,6 +57,8 @@ pub struct AgendaDelivery {
     pub store_name: Option<String>,
     pub sale_ref: String,
     pub amount_due: i64,
+    /// Fiado que se cobra al entregar (id del celular que vendió).
+    pub credit_id: Option<String>,
     pub route_name: String,
     /// `delivered`, `not_delivered` o `None` (pendiente).
     pub result_status: Option<String>,
@@ -171,13 +173,21 @@ pub async fn driver_deliveries(
                 COALESCE(iw.source_invoice, '#' || s.id::text) AS sale_ref,
                 -- Por cobrar = total − pagado − fiado activo: lo fiado ya está acordado (va a Fiados),
                 -- no se le pide cobrar al entregador. Un fiado anulado vuelve a contar como deuda.
+                -- El fiado «al entregar» sí se cobra: de él solo se resta lo ya abonado o devuelto.
                 GREATEST(s.total
                     - COALESCE((SELECT SUM(p.amount) FROM sale_payments p WHERE p.sale_id = s.id), 0)
-                    - COALESCE((SELECT SUM(f.total) FROM fiados f
+                    - COALESCE((SELECT SUM(CASE WHEN f.on_delivery THEN f.returned + COALESCE((
+                                        SELECT SUM(fp.amount) FROM fiado_payments fp
+                                        WHERE fp.fiado_id = f.id AND fp.status = 'active'), 0)
+                                    ELSE f.total END) FROM fiados f
                                 JOIN imported_workday_sales iwf
                                   ON iwf.device_id = f.device_id AND iwf.source_sale_id = f.source_sale_id
                                 WHERE iwf.sale_id = s.id AND f.status = 'active'), 0), 0)::BIGINT
                     AS amount_due,
+                (SELECT f.source_credit_id FROM fiados f
+                   JOIN imported_workday_sales iwc
+                     ON iwc.device_id = f.device_id AND iwc.source_sale_id = f.source_sale_id
+                  WHERE iwc.sale_id = s.id AND f.status = 'active' AND f.on_delivery LIMIT 1) AS credit_id,
                 r.name AS route_name,
                 -- Una entrega parcial reprogramada a un día posterior vuelve a estar pendiente: falta el resto.
                 (SELECT CASE WHEN dr.partial AND (dr.at AT TIME ZONE 'America/Bogota')::DATE < s.delivery_date
@@ -424,6 +434,7 @@ pub fn to_delivery_entry(delivery: &AgendaDelivery) -> DeliveryEntry {
         store_name: delivery.store_name.as_ref().map(|n| n.chars().take(120).collect()),
         sale_ref: delivery.sale_ref.chars().take(60).collect(),
         amount_due: delivery.amount_due,
+        credit_id: delivery.credit_id.clone(),
         detail: None,
     }
 }
