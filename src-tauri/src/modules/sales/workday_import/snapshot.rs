@@ -51,6 +51,9 @@ pub struct InventorySnapshot {
     /// en el PC). Positivo resta del saldo que muestra el celular. Sin cambios no se emite.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub credit_adjustments: Vec<CreditAdjustment>,
+    /// Fiados abiertos de las tiendas de cada ruta: un celular nuevo, o quien toma la ruta, los ve y cobra.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub carried_credits: Vec<CarriedCredit>,
     /// Tiendas creadas en un celular y el cliente del PC que son: si la oficina les cambia el nombre, el
     /// celular las sigue reconociendo y no parte su deuda en dos.
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -61,6 +64,19 @@ pub struct InventorySnapshot {
 pub struct StoreLink {
     pub local_id: String,
     pub customer_id: i32,
+}
+
+#[derive(Debug, Serialize, sqlx::FromRow)]
+pub struct CarriedCredit {
+    pub credit_id: String,
+    pub worker_id: String,
+    pub customer_id: i32,
+    pub date: String,
+    pub due_date: Option<String>,
+    /// Lo que falta por pagar según el PC.
+    pub amount: i64,
+    /// Abonos de celulares ya incluidos en `amount`: el celular no los resta otra vez.
+    pub payment_ids: Vec<String>,
 }
 
 #[derive(Debug, Serialize, sqlx::FromRow)]
@@ -150,7 +166,10 @@ pub async fn inventory_snapshot(pool: &PgPool) -> Result<InventorySnapshot, sqlx
     .await?;
     // Marca de agua: solo si de verdad quedaron jornadas aplicadas fuera de la ventana.
     let applied_before: Option<String> = sqlx::query_scalar(
-        "SELECT to_char((NOW() - make_interval(days => $1)) AT TIME ZONE 'America/Bogota', 'YYYY-MM-DD')
+        // Nunca más allá de la última jornada recibida: tras restaurar una copia vieja, lo posterior a ella
+        // no está aplicado y el celular no debe creer que sí.
+        "SELECT to_char(LEAST(NOW() - make_interval(days => $1), (SELECT MAX(created_at) FROM workday_sales_imports))
+                        AT TIME ZONE 'America/Bogota', 'YYYY-MM-DD')
           WHERE EXISTS (SELECT 1 FROM workday_sales_imports
                          WHERE jsonb_array_length(COALESCE(result->'rejected', '[]'::JSONB)) = 0
                            AND created_at < NOW() - make_interval(days => $1))",
@@ -221,9 +240,10 @@ pub async fn inventory_snapshot(pool: &PgPool) -> Result<InventorySnapshot, sqlx
                          ELSE f.returned + p.pc_active - p.phone_voided END AS amount
                FROM fiados f
                CROSS JOIN LATERAL (
-                   SELECT COALESCE(SUM(amount) FILTER (WHERE origin = 'movil' AND status = 'active'), 0)::BIGINT AS phone_active,
-                          COALESCE(SUM(amount) FILTER (WHERE origin = 'movil' AND status = 'voided'), 0)::BIGINT AS phone_voided,
-                          COALESCE(SUM(amount) FILTER (WHERE origin = 'pc' AND status = 'active'), 0)::BIGINT AS pc_active
+                   -- Un abono cobrado por OTRO celular es, para el dueño del fiado, un cobro hecho por fuera.
+                   SELECT COALESCE(SUM(amount) FILTER (WHERE device_id = f.device_id AND status = 'active'), 0)::BIGINT AS phone_active,
+                          COALESCE(SUM(amount) FILTER (WHERE device_id = f.device_id AND status = 'voided'), 0)::BIGINT AS phone_voided,
+                          COALESCE(SUM(amount) FILTER (WHERE device_id IS DISTINCT FROM f.device_id AND status = 'active'), 0)::BIGINT AS pc_active
                      FROM fiado_payments WHERE fiado_id = f.id
                ) p
               -- Sin límite de antigüedad: al dejar de enviar un ajuste, la deuda ya saldada reaparecía en el celular.
@@ -231,6 +251,22 @@ pub async fn inventory_snapshot(pool: &PgPool) -> Result<InventorySnapshot, sqlx
          ) adjusted
          WHERE amount <> 0
          ORDER BY id",
+    )
+    .fetch_all(&mut *tx)
+    .await?;
+    let carried_credits: Vec<CarriedCredit> = sqlx::query_as(
+        "SELECT f.source_credit_id AS credit_id, a.worker_id, a.customer_id,
+                to_char(f.credit_date, 'YYYY-MM-DD') AS date, to_char(f.due_date, 'YYYY-MM-DD') AS due_date,
+                (f.total - f.returned - p.paid)::BIGINT AS amount, p.ids AS payment_ids
+           FROM fiados f
+           JOIN route_assignments a ON a.customer_id = f.customer_id
+           CROSS JOIN LATERAL (
+               SELECT COALESCE(SUM(amount) FILTER (WHERE status = 'active'), 0)::BIGINT AS paid,
+                      COALESCE(array_agg(source_payment_id::TEXT) FILTER (WHERE source_payment_id IS NOT NULL), '{}') AS ids
+                 FROM fiado_payments WHERE fiado_id = f.id
+           ) p
+          WHERE f.origin = 'movil' AND f.status = 'active' AND f.total - f.returned - p.paid > 0
+          ORDER BY f.credit_date, f.id",
     )
     .fetch_all(&mut *tx)
     .await?;
@@ -281,6 +317,7 @@ pub async fn inventory_snapshot(pool: &PgPool) -> Result<InventorySnapshot, sqlx
         skipped_without_barcode,
         route_stores,
         credit_adjustments,
+        carried_credits,
         store_links,
     })
 }

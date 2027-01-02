@@ -207,7 +207,10 @@ pub async fn list(pool: &PgPool, filter: FiadoFilter) -> Result<FiadoList, AppEr
                  '%' || replace(replace(replace($3, '\\', '\\\\'), '%', '\\%'), '_', '\\_') || '%')
             AND ($4::text IS NULL OR x.worker_id = $4)
             AND ($5::int IS NULL OR x.customer_id = $5)
-          ORDER BY (x.status IN ('paid', 'voided')), COALESCE(x.due_date, x.credit_date), x.id
+          ORDER BY (x.status IN ('paid', 'voided')),
+                   -- Los cerrados, del más nuevo al más viejo: con tope, que no se escondan los recientes.
+                   CASE WHEN x.status IN ('paid', 'voided') THEN NULL ELSE COALESCE(x.due_date, x.credit_date) END,
+                   CASE WHEN x.status IN ('paid', 'voided') THEN -x.id ELSE x.id END
           LIMIT $6"
     ))
     .bind(filter.today)

@@ -206,12 +206,14 @@ pub fn vendor_snapshot(snapshot: &Value, folder: &str) -> Value {
                 .is_some_and(|id| vendor_folder(id) == folder)
         });
     }
-    if let Some(credits) = copy.get_mut("credit_adjustments").and_then(Value::as_array_mut) {
-        credits.retain(|c| {
-            c.get("worker_id")
-                .and_then(Value::as_str)
-                .is_some_and(|id| vendor_folder(id) == folder)
-        });
+    for key in ["credit_adjustments", "carried_credits"] {
+        if let Some(credits) = copy.get_mut(key).and_then(Value::as_array_mut) {
+            credits.retain(|c| {
+                c.get("worker_id")
+                    .and_then(Value::as_str)
+                    .is_some_and(|id| vendor_folder(id) == folder)
+            });
+        }
     }
     copy
 }

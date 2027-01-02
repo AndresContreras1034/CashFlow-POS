@@ -388,7 +388,7 @@ async fn store(
                 continue;
             }
         };
-        match apply_payment(sp, source.device_id, source.worker_name, &payment).await? {
+        match apply_payment(sp, source.device_id, source.worker_id, source.worker_name, &payment).await? {
             PaymentVerdict::Stored => outcome.payments.stored += 1,
             PaymentVerdict::Duplicate => outcome.payments.duplicates += 1,
             PaymentVerdict::Rejected(reason) => reject(sp, source, outcome, "payment", &key, reason.into(), raw).await?,
@@ -421,6 +421,7 @@ enum PaymentVerdict {
 async fn apply_payment(
     sp: &mut Transaction<'_, Postgres>,
     device_id: &str,
+    worker_id: &str,
     worker_name: &str,
     payment: &ValidPayment,
 ) -> Result<PaymentVerdict, sqlx::Error> {
@@ -443,6 +444,24 @@ async fn apply_payment(
     .bind(&payment.credit_id)
     .fetch_optional(&mut **sp)
     .await?;
+    // El fiado lo creó otro celular (celular nuevo o cambio de vendedor): lo cobra quien hoy tiene la tienda
+    // en su ruta, o el mismo trabajador que fio.
+    let fiado = match fiado {
+        Some(found) => Some(found),
+        None => {
+            sqlx::query_as(
+                "SELECT f.id, f.total - f.returned, f.status FROM fiados f
+                  WHERE f.source_credit_id = $1 AND f.origin = 'movil'
+                    AND (f.worker_id = $2 OR EXISTS (SELECT 1 FROM route_assignments a
+                          WHERE a.customer_id = f.customer_id AND a.worker_id = $2))
+                  ORDER BY f.id LIMIT 1 FOR UPDATE OF f",
+            )
+            .bind(&payment.credit_id)
+            .bind(worker_id)
+            .fetch_optional(&mut **sp)
+            .await?
+        }
+    };
     let Some((fiado_id, total, status)) = fiado else {
         return Ok(PaymentVerdict::Rejected(FIADO_NOT_RECEIVED));
     };
@@ -528,7 +547,7 @@ async fn retry_pending_payments(
     for (id, item_id, worker_name, raw) in pending {
         let Some(Ok(payment)) = raw.as_ref().map(validate_payment) else { continue };
         let worker_name = worker_name.as_deref().unwrap_or(source.worker_name);
-        match apply_payment(sp, source.device_id, worker_name, &payment).await? {
+        match apply_payment(sp, source.device_id, source.worker_id, worker_name, &payment).await? {
             PaymentVerdict::Rejected(reason) if reason == FIADO_NOT_RECEIVED => continue,
             PaymentVerdict::Rejected(reason) => {
                 // Su fiado ya llegó pero no admite el abono: deja de reintentarse y queda con el motivo nuevo.
