@@ -106,7 +106,7 @@ const BASE_MODULES: TrainingModule[] = [
       },
       {
         title: 'Agrega productos',
-        body: 'La lista de productos aparece sin buscar. Toca un producto para agregarlo y el contador rojo muestra cuántos llevas. Para encontrar uno escribe su nombre o código (desde 3 letras) y toca Buscar. Los productos sin existencias dicen «Agotado».',
+        body: 'La lista de productos aparece sin buscar. Toca un producto para agregarlo y el contador rojo muestra cuántos llevas. Con una o dos letras se filtra la lista; con tres o más busca en todo, por nombre o código. Los productos sin existencias dicen «Agotado».',
         steps: [
           'Toca los productos que lleva la tienda.',
           'Pulsa «Ver carrito» para revisar cantidades; con − y + las cambias.',
@@ -116,7 +116,7 @@ const BASE_MODULES: TrainingModule[] = [
       },
       {
         title: 'Cobra la venta',
-        body: 'En el carrito elige la forma de pago: Efectivo, Transferencia o Tarjeta. Si pagan en efectivo, escribe lo recibido (o toca «Exacto» o un billete) y la app calcula el vuelto. Si pagan con dos formas, toca «Dividir el pago» y «Llenar con el total». Cuando los pagos cuadran, toca «Cobrar».',
+        body: 'En el carrito eliges cómo se cobra: «Pagado» (lo normal), «Fiado» o «Al entregar». En Pagado, escoge efectivo, transferencia o tarjeta; si es efectivo, escribe lo recibido y la app calcula el vuelto. En Fiado escribe cuánto pagó ahora, si pagó algo. En Al entregar no recibes dinero todavía: lo anotas cuando lleves el pedido. Al final toca el botón de cobrar.',
       },
       {
         title: 'Después de vender',
@@ -265,7 +265,7 @@ const BASE_MODULES: TrainingModule[] = [
       },
       {
         title: 'Hoy, Atrasado y Mañana',
-        body: 'Hoy muestra lo de este día: una visita queda como Hecha cuando ya vendiste en esa tienda o registraste la visita hoy. Atrasado junta visitas y entregas de días anteriores de esta semana que no se cumplieron. Mañana es solo una vista previa. Un mismo cliente puede salir en varios días y aparece en cada uno.',
+        body: 'Hoy muestra lo de este día: una visita queda como Hecha cuando ya vendiste en esa tienda o registraste la visita hoy. Atrasado junta lo que no se cumplió; una entrega sin marcar sigue saliendo hasta 30 días, también en Hoy como atrasada. Mañana es solo una vista previa. Un mismo cliente puede salir en varios días.',
         steps: [
           'Abre Informes y toca Agenda.',
           'Toca una visita para iniciar la venta de esa tienda con el flujo de siempre.',
@@ -298,7 +298,7 @@ const BASE_MODULES: TrainingModule[] = [
       },
       {
         title: 'Entregado o no entregado',
-        body: 'Toca «Entregado» y, si cobraste, escribe el monto (es opcional). Si no se pudo, toca «No entregado» y elige el motivo; con «Otro motivo» la nota es obligatoria. Mientras no se haya enviado puedes tocar «Cambiar».',
+        body: 'Toca «Entregado» y escribe lo que te pagaron. Si dejas solo una parte, marca la entrega parcial e indica cuánto de cada producto. Si no se pudo, toca «No entregado» y elige el motivo; con «Otro motivo» la nota es obligatoria. Mientras no se haya enviado puedes tocar «Cambiar».',
         steps: [
           'Abre Informes › Agenda y busca la entrega.',
           'Toca «Entregado» o «No entregado».',
@@ -306,6 +306,11 @@ const BASE_MODULES: TrainingModule[] = [
           'Toca guardar. El resultado viaja solo con tu jornada.',
         ],
         tip: 'Cuando diga «Enviado a la oficina» el resultado ya no se cambia.',
+      },
+      {
+        title: 'La tienda pide algo más',
+        body: 'Si al entregar quieren otro producto, se lo das de una vez y se agrega a la misma factura: toca «Agregar a esta factura», añade el producto, escoge el motivo y guarda. Cobra según el valor nuevo que aparece como «Factura». El pedido para la próxima visita sí es una venta nueva.',
+        tip: 'No registres lo extra como otra venta: podrían programarlo y entregarlo dos veces. «Venta adicional» solo aparece si la factura no se hizo en tu celular.',
       },
     ],
     quiz: [
@@ -349,11 +354,11 @@ const BASE_MODULES: TrainingModule[] = [
       },
       {
         title: 'Avisos de sincronización',
-        body: 'Arriba de cada pantalla aparece un aviso si algo impide enviar: el celular no está vinculado, el administrador lo desactivó (toca «Volver a vincular» y pega un código nuevo), el relé no responde desde hace un rato, hay pausa por cupo o una jornada pesa demasiado. En todos los casos tus ventas siguen guardadas y se envían solas cuando se arregla. En la pestaña «Hoy», sección Sincronización (datos técnicos), eliges si se envía por Drive, por el relé o por Ambos (lo normal).',
+        body: 'Arriba de cada pantalla aparece un aviso si algo impide enviar: el celular no está vinculado, el administrador lo desactivó (toca «Volver a vincular» y pega un código nuevo) o una jornada no se pudo entregar. En todos los casos tus ventas siguen guardadas y se envían solas cuando se arregla. En la pestaña «Hoy», sección Sincronización, ves el estado y puedes tocar «Sincronizar ahora».',
       },
       {
         title: 'Sincronización y sin internet',
-        body: 'La app sincroniza cada minuto mientras está abierta, al volver la señal y al volver a la app, por Drive y por el relé a la vez. Sube tus ventas, visitas y ubicación, y baja el inventario y tus tiendas. Si no hay internet, sigue funcionando: lo pendiente espera en el celular y sale solo cuando regrese la conexión. Toca el punto de estado para sincronizar ahora.',
+        body: 'La app sincroniza cada minuto mientras está abierta, al volver la señal y al volver a la app. Sube tus ventas, visitas y ubicación, y baja el inventario y tus tiendas. Si no hay internet, sigue funcionando: lo pendiente espera en el celular y sale solo cuando regrese la conexión.',
         tip: 'Tu ubicación se comparte con el administrador, incluso con la app cerrada; verás un aviso fijo mientras pase.',
       },
       {
@@ -395,7 +400,7 @@ const BASE_MODULES: TrainingModule[] = [
       },
       {
         title: 'Filtros y detalle',
-        body: 'El botón Filtros agrega estado, fechas, número de venta y método de pago; la cifra junto al botón te dice cuántos filtros tienes activos. Toca una venta para ver sus productos y pagos, y desde ahí puedes descargar la factura en PDF.',
+        body: 'El botón Filtros agrega estado (completada, anulada o reembolsada), fechas, número de venta y método de pago. Toca una venta para ver sus productos y pagos, descargar la factura en PDF o usar «Editar venta», si está disponible.',
       },
     ],
     quiz: [

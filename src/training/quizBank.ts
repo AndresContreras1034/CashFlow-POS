@@ -110,7 +110,7 @@ export const EXTRA_QUESTIONS: Record<string, QuizQuestion[]> = {
     },
     {
       question: '¿Qué aparece en «Atrasado»?',
-      options: ['Todo lo de la semana pasada', 'Visitas y entregas de días anteriores de esta semana que no se cumplieron', 'Las ventas sin enviar'],
+      options: ['Todo lo de la semana pasada', 'Lo de días anteriores que no se cumplió (las entregas, hasta 30 días)', 'Las ventas sin enviar'],
       answer: 1,
       why: 'Así sabes qué te quedó pendiente y puedes hacerlo hoy.',
     },

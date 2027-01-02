@@ -4,14 +4,14 @@
 
 Este manual es para vendedores de ruta. La aplicación sirve para vender en las tiendas, anotar las visitas, llevar las existencias que carga cada vendedor y que el trabajo del día le llegue solo al administrador. Funciona sin internet.
 
-Describe la versión del 21 de diciembre de 2026. La mayor parte de la aplicación **no se ha probado todavía en un celular real**; la sincronización con Drive se probó desde un computador. Las funciones marcadas con *Sin probar:* se describen según lo que hace el programa: si algo no sale como dice, avisa al administrador.
+Describe la versión 0.1.8, del 1 de enero de 2027. La mayor parte de la aplicación **no se ha probado todavía en un celular real**; la sincronización con Drive se probó desde un computador. Las funciones marcadas con *Sin probar:* se describen según lo que hace el programa: si algo no sale como dice, avisa al administrador.
 
 Los textos en **negrita** son los que aparecen en la pantalla. Los valores de los ejemplos son inventados.
 
 ### Lo más importante
 
 1. Regístrate con tu **nombre completo, igual que lo tiene el administrador**. De eso dependen tus tiendas.
-2. Antes de salir, abre **Hoy** con internet y toca **Sincronizar ahora**.
+2. Antes de salir, abre **Hoy** con internet y toca **Sincronizar ahora**: así recibes la agenda y las entregas del día.
 3. Antes de confirmar una venta, revisa la tienda.
 4. No tienes que cerrar la jornada: lo que vendes se envía solo. Al terminar el día, mira en **Hoy** que no quede nada pendiente por subir.
 5. No desinstales la aplicación ni borres sus datos sin hablar con el administrador.
@@ -23,10 +23,7 @@ Tabla: Funciones que el vendedor no tiene en el celular
 | Función | Qué hacer en su lugar |
 |---|---|
 | Dar descuentos | Consulta al administrador antes de vender |
-| Anular o devolver una venta | Anota el número de la venta y avísale al administrador |
-| Ventas de cortesía | Requieren autorización del responsable |
 | Imprimir tiquetes | Saca la factura en PDF desde **Historial** |
-| Elegir o registrar el cliente de una venta | La venta queda como **Consumidor final** |
 | Cambiar precios o crear productos | Llegan con el inventario del administrador |
 | Editar o borrar una tienda | Revisa bien los datos antes de crearla |
 | Sincronizar con la aplicación cerrada | Ábrela con internet |
@@ -38,7 +35,7 @@ Tabla: Funciones que el vendedor no tiene en el celular
 - La aplicación instalada en tu celular Android. No necesita la aplicación de Google Drive ni una cuenta de Google en el celular, así que sirve en celulares sin servicios de Google.
 - Internet para registrarte y para enviar y recibir.
 - Tu nombre completo tal como lo registró el administrador en el computador.
-- El **código de conexión**, solo si la aplicación te lo pide. Lo entrega el administrador y es como una contraseña: no lo reenvíes.
+- El **código de vinculación** que te entrega el administrador (empieza con `CFP1.`). Es como una contraseña: no lo reenvíes.
 
 ### Cuándo se necesita internet
 
@@ -57,22 +54,11 @@ Tabla: Uso de internet según la tarea
 ### Configurar el celular
 
 1. La primera vez aparece **Configura tu celular**.
-2. En **Tu nombre**, escribe tu nombre completo, igual que en el computador. No importan las tildes ni las mayúsculas.
-3. Si aparece **Código de conexión**, pega el que te envió el administrador.
-4. Toca **Conectar con Drive** y espera. Puede tardar un minuto.
+2. Copia el código de vinculación que te envió el administrador.
+3. Toca **Pegar** (o mantén presionado el campo y elige Pegar).
+4. Toca **Vincular este celular** y espera; puede tardar hasta un minuto.
 
-Si el administrador ya te había creado, el celular toma tu identificación y con ella tus tiendas. Si no, te asigna una nueva (por ejemplo V001): avisa al administrador para que te asigne las tiendas a esa identificación.
-
-También puedes tocar **Tengo un archivo de configuración** y escoger el que te mande el administrador.
-
-Tabla: Errores al registrarte
-
-| Mensaje | Qué hacer |
-|---|---|
-| **Sin conexión con Drive. Se reintentará.** | Revisa el internet y vuelve a tocar el botón |
-| **El código de conexión no está completo.** | Cópialo entero |
-| **La clave de conexión no es válida.** | Pide el código actual al administrador |
-| **Drive no respondió como se esperaba.** | Avisa al administrador |
+El celular queda listo con tu nombre y tus tiendas. Si no tienes código, abre **No tengo código de vinculación**, escribe tu nombre completo igual que en el computador y sigue lo que pida la pantalla.
 
 ### Entrar con tu PIN
 
@@ -95,23 +81,11 @@ Después aparece **Bienvenido a CashFlow POS**.
 - **Empezar capacitación** abre las lecciones.
 - **Más tarde** cierra el aviso. Puedes abrir la capacitación desde **Inicio**.
 
-## Sincronización con Drive
+## Sincronización
 
-El celular envía y recibe por conexión directa con Drive (un script del negocio). No tienes que abrir Drive, escoger carpetas ni archivos. El computador no necesita estar prendido: lo que envías queda guardado hasta que lo prendan.
+El celular envía y recibe solo: al abrir la aplicación, al volver el internet, al registrar una venta o una visita y cada minuto mientras está abierta. El computador no necesita estar prendido.
 
-La aplicación sincroniza sola al abrirla, al volver el internet, al volver a la aplicación, cada vez que registras una venta o una visita y cada minuto mientras está abierta. Para hacerlo a mano entra a **Hoy** y, en **Sincronización con Drive**, toca **Sincronizar ahora**.
-
-Tabla: Datos de la tarjeta Sincronización con Drive
-
-| Dato | Qué significa |
-|---|---|
-| **Último guardado en Drive** | Cuándo subió tu último archivo |
-| **Última revisión de la carpeta** | Cuándo buscó inventario nuevo |
-| **Inventario aplicado** | El inventario que estás usando |
-| **Pendientes por subir** | Ventas y visitas que aún no han salido del celular |
-| **Último aviso** | El motivo del último fallo |
-
-El botón **Desconectar** y la opción **Si Drive falla** son solo para cuando lo indique el administrador.
+En la pestaña **Hoy**, sección **Sincronización**, ves si el celular está conectado, cuántos envíos están pendientes y el botón **Sincronizar ahora**. Si el administrador te da un código nuevo, toca **Pegar un código nuevo** y confirma. No lo hagas si nadie te lo pidió.
 
 ## Cómo está organizada la aplicación
 
@@ -141,6 +115,8 @@ Tabla: Elementos de la pantalla de inicio
 | **Visitas de hoy** | Informes de visita de hoy |
 | **Registrar visita** | Abre **Visitas** |
 | **Mis tiendas** | Ubicaciones y ruta del día |
+| **Agenda** | Lo que te toca hoy y esta semana |
+| **Fiados** | Lo que te deben y sus abonos |
 | **Capacitación** | Recorridos y práctica |
 
 Al final se lee tu nombre, tu cargo y tu ID.
@@ -256,96 +232,68 @@ Cada producto muestra su categoría, el número de variantes, el total de unidad
 ### Registrar una venta
 
 1. Toca **Vender**.
-2. En **Vender en**, escoge la tienda.
-3. Toca los productos. Cada toque suma una unidad y el número aparece junto al producto.
-4. Toca **Ver carrito**.
-5. Revisa las cantidades.
-6. En **Pago**, escoge la forma y el valor.
-7. Toca **Confirmar venta**.
-8. Espera el mensaje **Venta #(número) registrada correctamente en (tienda).**
-9. Toca **Nueva venta** para continuar.
+2. En **¿A qué lugar vas a hacer la venta?**, escoge la tienda. Toda venta lleva tienda.
+3. Toca los productos. Cada toque suma una unidad.
+4. Toca **Ver carrito** y revisa las cantidades.
+5. Escoge cómo se cobra: **Pagado**, **Fiado** o **Al entregar**.
+6. Toca el botón de cobrar, que muestra el valor.
+7. Espera **Venta #(número) registrada**.
 
-### Buscar y agregar productos
+Después de cada venta la aplicación vuelve a preguntar la tienda. Si vas a hacer varias seguidas en el mismo lugar, activa **Seguir en esta tienda después de vender**.
 
-Sin escribir nada aparece la lista completa. Cada producto muestra su nombre, **(número) disponibles** o **Agotado**, y el precio. Los agotados también se pueden vender, con confirmación.
+Tabla: Formas de cobro
 
-Para buscar, escribe en **Buscar producto…**. Con menos de tres caracteres dice **Escribe 3 caracteres para ver opciones.** Después aparecen las coincidencias con precio y existencias. Si no hay, dice **No se encontraron productos con ese texto.**
+| Forma | Cuándo usarla |
+|---|---|
+| **Pagado** | Te pagan todo en el momento. Es la opción normal |
+| **Fiado** | Quedan debiendo. En **¿Cuánto pagó ahora?** escribe lo que dieron, si dieron algo, y si quieres la fecha de vencimiento |
+| **Al entregar** | No recibes dinero ahora: cobras cuando lleves el pedido |
+
+### Buscar productos
+
+La lista aparece sin buscar. Con una o dos letras se filtra lo que está en pantalla; con tres o más busca en todo, también por código de barras.
 
 ### Vender más de lo que dice el sistema
 
-A veces el producto está en tu carga aunque la aplicación diga que no. Puedes venderlo:
+Si el producto está en tu carga aunque la aplicación diga **Agotado**, agrégalo y confirma. La aplicación te pregunta antes, por ejemplo **Gomitas: el sistema dice 0, ¿vender 5?** Acepta solo si de verdad los entregas.
 
-1. Agrega el producto al carrito, aunque diga **Agotado**.
-2. Aparece el aviso **Vas a vender más de lo que dice el sistema**.
-3. Completa el pago y toca **Confirmar venta**.
-4. Lee la pregunta, por ejemplo **Gomitas: el sistema dice 0, ¿vender 5?**
-5. Acepta solo si de verdad vas a entregar esas unidades. Si cancelas, no se registra nada.
+### Si te equivocas
 
-Las existencias quedan en negativo y el computador las registra así. El administrador las corregirá. Esto necesita que el computador del administrador tenga una versión que acepte ventas en negativo: pregunta antes de usarlo.
+Justo después de vender puedes **deshacer** la venta durante unos minutos, si todavía no se ha enviado. Más tarde, abre la venta en **Historial** y toca **Editar venta**, si tu computador lo permite. No registres la misma venta otra vez.
 
-### El carrito
+Si cierras la aplicación con un pedido a medias, el carrito se conserva hasta 12 horas. Si la aplicación se traba al cobrar, **mira el Historial antes de repetir**.
 
-Tabla: Controles del carrito
+## Entregas
 
-| Control | Qué hace |
-|---|---|
-| **Ver carrito** | Abre el carrito y muestra el total |
-| **Seguir vendiendo** | Vuelve a la lista sin perder lo agregado |
-| Botones de restar y sumar | Cambian la cantidad de un producto |
-| Botón con una equis | Quita ese producto |
-| **Vaciar carrito** | Borra todo. Pide un segundo toque en **¿Seguro?** |
+Las entregas aparecen en **Informes › Agenda**, en el orden que puso la oficina, con la tienda, el pedido y lo que hay que cobrar.
 
-El carrito muestra el precio de cada unidad, la cantidad, el subtotal y las existencias.
+1. Al entregar, toca **Entregado** y escribe lo que te pagaron.
+2. Si solo entregas una parte, marca la entrega parcial e indica cuánto dejaste de cada producto.
+3. Si no se pudo, toca **No entregado** y elige el motivo. Vuelve a salir la semana siguiente.
 
-### El pago
+Puedes tocar **Cambiar** mientras no se haya enviado.
 
-Tabla: Campos y botones del pago
+### Si la tienda pide algo más al entregar
 
-| Elemento | Qué significa |
-|---|---|
-| **Total a pagar** | Valor de la venta |
-| **Efectivo**, **Tarjeta**, **Transferencia** | Forma de pago |
-| Valor del pago | Cuánto se paga con esa forma |
-| **Llenar con el total** | Escribe el valor que falta en la primera forma de pago |
-| **+ Agregar forma de pago** | Permite repartir el pago |
-| **Recibido en efectivo** | Billetes que entrega la tienda, para calcular el vuelto |
-| **Exacto** y botones de billetes | Llenan el efectivo recibido con un toque |
-| **Vuelto** | Lo que debes devolver |
+Lo extra se entrega en el momento y **entra en la misma factura**:
 
-Tabla: Estados del pago
+1. En la entrega, toca **Agregar a esta factura**.
+2. Busca el producto, agrégalo, escoge el motivo y guarda.
+3. Cobra según la factura nueva, que aparece junto al botón como **Factura: (valor)**. El valor **A cobrar** de la oficina todavía no incluye lo agregado.
 
-| Estado | Qué hacer |
-|---|---|
-| **Falta (valor)** | Completa los pagos |
-| **Sobran (valor)** | Baja alguno de los pagos |
-| **Pagos completos** | Ya puedes confirmar |
+No registres lo extra como una venta aparte: la oficina podría programarlo para otro día y entregarse dos veces. El botón dice **Venta adicional** solo cuando esa factura no se hizo en tu celular.
 
-El botón **Confirmar venta** solo funciona cuando los pagos suman el total y el efectivo recibido alcanza. Mientras guarda dice **Registrando...**: no salgas de la pantalla.
+El pedido para la **próxima** visita sí es una venta nueva: regístralo normalmente.
 
-### Ejemplos de pago
+## Fiados y abonos
 
-Ejemplo de pago en efectivo: el total es $ 18.500. Toca **Llenar con el total**. En **Recibido en efectivo** escribe 20000. Aparece **Vuelto: $ 1.500**. Confirma.
+Toca **Fiados** desde **Inicio**. Ves cuánto te deben, agrupado por tienda, y lo vencido.
 
-Ejemplo de pago repartido: el total es $ 30.000 y la tienda paga $ 10.000 en efectivo y el resto por transferencia. En la primera línea deja **Efectivo** y escribe 10000. Toca **+ Agregar forma de pago**, escoge **Transferencia** y escribe 20000. Debe decir **Pagos completos**.
+1. Toca la deuda.
+2. Escribe el valor y la forma de pago.
+3. Toca **Registrar abono**.
 
-### Mensajes al vender
-
-Tabla: Mensajes de la pantalla de venta
-
-| Mensaje | Qué hacer |
-|---|---|
-| **No hay tiendas asignadas** | Crea una tienda desde **Visitas** |
-| **Selecciona una tienda asignada antes de registrar la venta.** | Escoge la tienda |
-| **Agrega al menos un producto al carrito** | Toca un producto |
-| **Vas a vender más de lo que dice el sistema** | Revisa las cantidades; al confirmar se te preguntará |
-| **Stock insuficiente para (producto).** | Vuelve a confirmar la venta y responde la pregunta |
-| **Faltan (valor) por cubrir en los pagos** | Completa los pagos |
-| **Los pagos exceden el total en (valor)** | Ajusta los pagos |
-| **El efectivo recibido es menor al efectivo por cubrir** | Escribe el efectivo que de verdad recibiste |
-| **Ingresa un valor válido para el efectivo recibido** | Corrige el número |
-| **Los precios cambiaron** y el detalle | Revisa el total y los pagos, y confirma otra vez |
-
-Si la aplicación se traba después de confirmar, **no repitas la venta sin mirar primero el Historial**.
+Lo que cobras al marcar una entrega ya queda abonado: no lo registres otra vez.
 
 ## Historial de ventas
 
@@ -367,7 +315,7 @@ Tabla: Filtros del historial
 
 | Filtro | Qué escribir o escoger |
 |---|---|
-| **Estado** | **Todos**, **Completada**, **Cancelada** o **Reembolsada** |
+| **Estado** | **Todos**, **Completada**, **Anulada** o **Reembolsada** |
 | **Desde** y **Hasta** | Fechas del período |
 | **N° venta** | El número de la venta, por ejemplo `12` |
 | **Método de pago** | **Todos**, **Efectivo**, **Tarjeta** o **Transferencia** |
@@ -380,7 +328,7 @@ Si no hay resultados aparece **No hay ventas para este filtro**, con el botón *
 
 ### Detalle de una venta
 
-Toca una venta. Verás la fecha, el estado, la tienda, los productos, los totales y los pagos. Ciérrala con la equis.
+Toca una venta. Verás la fecha, el estado, la tienda, los productos, los totales y los pagos. Desde ahí puedes usar **Editar venta**, si está disponible: agregar o quitar productos. Si la venta era fiada, lo pagado no cambia y la diferencia pasa al fiado. Ciérrala con la equis.
 
 ### Factura en PDF
 
@@ -395,6 +343,10 @@ La aplicación guarda el archivo; envíalo tú. La factura sale con el nombre y 
 
 La pestaña **Informes** tiene cuatro secciones: **Hoy** (tus tiendas atendidas), **Mi semana** (de lunes a domingo: ventas, visitas y comparación con la semana anterior; no inventa un porcentaje si la semana anterior no tuvo ventas), **Devoluciones** y **Visitas**. Los sueldos y pagos no se ven en el celular.
 
+### Mi día
+
+En **Informes › Hoy**, la tarjeta **Mi día** muestra tus ventas, el **dinero que debes tener** para entregar, lo fiado, los abonos y lo que falta por enviar.
+
 ### Informe de devolución
 
 1. Toca **Informes** y luego **Devoluciones**.
@@ -407,15 +359,11 @@ El informe **no descuenta ni repone inventario**: solo avisa. Mientras diga **Gu
 
 ## Agenda
 
-En **Informes › Agenda** ves lo que la oficina te programó: **Hoy**, **Atrasado** (visitas y entregas de días anteriores de esta semana que no se cumplieron) y **Mañana** (solo vista previa). Arriba puedes elegir cualquier día de la semana. Un mismo cliente puede salir en varios días.
+En **Informes › Agenda** ves lo que la oficina te programó: **Hoy**, **Atrasado** y **Mañana** (solo vista previa). Arriba puedes elegir otro día.
 
-- Toca una **visita** para iniciar la venta de esa tienda con el flujo de siempre. Queda **Hecha** cuando ya vendiste o registraste la visita ese día.
-- En un **pendiente de texto**, tócalo para marcarlo hecho; esa marca solo se guarda en tu celular.
-- Si dice **Tu oficina aún no te asignó agenda**, todo lo demás funciona igual.
-
-### Entregas (si eres entregador)
-
-Tu agenda muestra cada entrega con la tienda, la referencia del pedido y el **monto a cobrar**. Toca **Entregado** (el monto cobrado es opcional) o **No entregado** (elige el motivo; con **Otro motivo** la nota es obligatoria). Puedes tocar **Cambiar** hasta que diga **Enviado a la oficina**. Desde esta vista no vendes ni cambias el inventario.
+- Toca una **visita** para iniciar la venta de esa tienda.
+- En un **pendiente de texto**, tócalo para marcarlo hecho; esa marca solo queda en tu celular.
+- Una entrega que nadie marcó sigue saliendo hasta 30 días, marcada como **atrasada** con su fecha. Después desaparece: márcalas el mismo día.
 
 ## Visitas
 
@@ -470,7 +418,7 @@ No hay que cerrar la jornada. Cada venta y cada visita le llega al administrador
 1. Toca **Hoy**.
 2. En **Vendido hoy** (con la etiqueta **Se envía solo**) está el total y el número de ventas.
 3. El punto de estado dice si todo llegó (por ejemplo **Sincronizado**) o cuántas cosas esperan para salir.
-4. En **Sincronización con Drive** están los datos de la última subida y bajada, y el botón **Sincronizar ahora**.
+4. En **Sincronización** están los datos de la última subida y bajada, y el botón **Sincronizar ahora**.
 
 Lo que se envía va **firmado** por tu celular: si alguien cambia algo dentro, el computador lo rechaza.
 
@@ -493,7 +441,7 @@ Si algo lleva 3 días o más sin que el computador lo confirme, aparece un aviso
 
 ### Si el computador rechaza una jornada
 
-En **Sincronización con Drive** aparece **El PC rechazó la jornada del (fecha)** con el motivo y qué hacer. Corrige lo que indica y toca **Reenviar**.
+En **Sincronización** aparece **El PC rechazó la jornada del (fecha)** con el motivo y qué hacer. Corrige lo que indica y toca **Reenviar**.
 
 ### Cómo entra en el computador
 
@@ -581,7 +529,7 @@ Es opcional y no reemplaza el respaldo. **Exportar mis informes** guarda solo tu
 
 *Sin probar:* las lecciones en el celular.
 
-Se abre desde **Inicio**, en **Capacitación**. Tiene seis módulos: tu celular de vendedor, vender en la ruta, el inventario, tiendas y visitas, el cierre del día (envío automático y respaldo) y el historial.
+Se abre desde **Inicio**, en **Capacitación**. Tiene lecciones sobre tu celular, vender, el inventario, tiendas y visitas, informes, agenda, entregas, el cierre del día y el historial.
 
 En cada módulo lee las lecciones y toca **Marcar como entendido**, usa **Ir a la pantalla** para practicar y responde la evaluación con **Comprobar respuestas**. Hay un glosario de términos. Si tu celular permite la lectura en voz alta, aparecen los botones de voz; si no, no se ven.
 
@@ -615,7 +563,7 @@ Tabla: Problemas y soluciones
 |---|---|
 | Un producto sale **Agotado** y sí lo tienes | Véndelo y confirma la pregunta; avisa al administrador |
 | Un producto no aparece | Carga el último inventario; si sigue igual, avisa |
-| Vendiste a la tienda equivocada | Anota el número de la venta y avisa; no la puedes anular |
+| Vendiste a la tienda equivocada | Deshazla si acabas de hacerla; si no, anota el número y avisa |
 | Registraste una venta dos veces | Avisa al administrador con los dos números |
 | Aparece **No tienes nada pendiente** justo al abrir | Espera unos segundos a que cargue |
 | El administrador no recibió tus ventas | Toca **Sincronizar ahora**; si sigue igual, usa **Compartir mis ventas por WhatsApp o correo** en **Sin conexión con Drive** |

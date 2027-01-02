@@ -107,13 +107,13 @@ toc.levelStyles = [ParagraphStyle('toc0', parent=flat, fontName='Times-B', leadi
                    ParagraphStyle('toc1', parent=flat, leftIndent=0.3 * inch, leading=18)]
 story = [Spacer(1, 2 * inch), Paragraph('<b>Manual del vendedor de la aplicación móvil CashFlow POS</b>', center),
          Spacer(1, 24), Paragraph('CashFlow POS', center), Paragraph('Documentación para usuarios', center),
-         Paragraph('20 de diciembre de 2026', center), PageBreak(),
+         Paragraph('1 de enero de 2027', center), PageBreak(),
          Paragraph('<b>Tabla de contenido</b>', center), toc, PageBreak()]
 story += parse(source)
 story += [PageBreak(), Paragraph('Referencias', h1)]
 hanging = ParagraphStyle('ref', parent=flat, leftIndent=0.5 * inch, firstLineIndent=-0.5 * inch)
 story += [Paragraph('American Psychological Association. (2020). <i>Publication manual of the American Psychological Association</i> (7.ª ed.). https://doi.org/10.1037/0000165-000', hanging),
-          Paragraph('CashFlow POS. (2026). <i>CashFlow POS</i> (versión 0.1.0) [Software].', hanging)]
+          Paragraph('CashFlow POS. (2027). <i>CashFlow POS</i> (versión 0.1.8) [Software].', hanging)]
 
 doc = Manual(str(ROOT / 'docs' / 'Manual-CashFlow-POS-celular.pdf'), pagesize=letter,
              leftMargin=inch, rightMargin=inch, topMargin=inch, bottomMargin=inch,
