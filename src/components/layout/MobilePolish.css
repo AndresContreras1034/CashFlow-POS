@@ -838,3 +838,12 @@
 .mobile-layout .inv-page .inv-row .cell-product button { min-width: 2.75rem; min-height: 2.75rem; }
 /* Los avisos flotantes van por encima de las pestañas, no sobre ellas. */
 html.is-mobile-app .toast-container { bottom: calc(74px + env(safe-area-inset-bottom)); }
+
+/* En pantallas angostas el subtotal va en su fila: montado sobre «+» no se podía tocar. */
+@media (max-width: 360px) {
+  .mobile-layout .sales-page .sales-mobile-cart .sales-table tbody tr { grid-template-areas: "producto producto quitar" "cantidad cantidad cantidad" "subtotal subtotal subtotal"; }
+}
+/* Con teclado o en horizontal los avisos no se comen la pantalla. */
+@media (max-height: 500px) {
+  .mobile-layout > .mobile-layout__notices { max-height: 22vh; }
+}

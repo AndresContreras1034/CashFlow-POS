@@ -40,7 +40,7 @@ import {
 } from '../../utils/cart';
 import { QuantityField } from '../../components/sales/QuantityField';
 import { IntQuantityInput } from '../../components/sales/IntQuantityInput';
-import { loadCartDraft, saveCartDraft } from '../../utils/cartDraft';
+import { loadCartDraft, loadSaleAttempt, saveCartDraft, saveSaleAttempt } from '../../utils/cartDraft';
 import { formatQty } from '../../utils/quantity';
 import { PC_NO_FRACTIONS, qtyErrorMessage } from '../../utils/qtyMessages';
 import { stockText, usesDecimalField } from '../../utils/quantityField';
@@ -191,7 +191,7 @@ export default function Sales() {
     });
   }, [phone, cart, customer, selectedStoreId, collectMode, paidNowInput, creditDueDate]);
 
-  const attemptRef = useRef<{ fingerprint: string; key: string } | null>(null);
+  const attemptRef = useRef<{ fingerprint: string; key: string } | null>(phone ? loadSaleAttempt() : null);
   const searchRequestRef = useRef(0);
   const submittingRef = useRef(false);
   const resumingHeldRef = useRef(false);
@@ -445,6 +445,7 @@ export default function Sales() {
 
   const clearCurrentCart = useCallback(() => {
     attemptRef.current = null;
+    saveSaleAttempt(null);
     setCart([]);
     setCustomer(null);
     setPayments([{ method: 'cash', amount: 0 }]);
@@ -799,6 +800,7 @@ export default function Sales() {
       if (attemptRef.current?.fingerprint !== fingerprint) {
         attemptRef.current = { fingerprint, key: newIdempotencyKey() };
       }
+      if (phone) saveSaleAttempt(attemptRef.current);
 
       const attempt = attemptRef.current;
       const sale = await createSale(
@@ -806,6 +808,11 @@ export default function Sales() {
         phone ? selectedStore?.id ?? null : null,
       );
       attemptRef.current = null;
+      // Ya está guardada: el pedido se borra aquí mismo, aunque se haya salido de la pantalla.
+      if (phone) {
+        saveCartDraft({ cart: [], customer: null });
+        saveSaleAttempt(null);
+      }
       setLastSaleId(sale.id);
       playFeedback('success');
       if (phone) notify(`Venta registrada: ${formatMoney(sale.total)}${selectedStore ? ` en ${selectedStore.name}` : ''}`);
@@ -824,6 +831,7 @@ export default function Sales() {
       }
     } catch (e) {
       setError(errorMessage(e));
+      scrollToTop();
       playFeedback('error');
     } finally {
       submittingRef.current = false;
@@ -835,7 +843,7 @@ export default function Sales() {
 
   if (phone && !selectedStore) {
     return (
-      <div className="sales-page sales-where">
+      <div ref={pageRef} className="sales-page sales-where">
         {lastSaleId && (
           <div className="sales-success">
             Venta #{lastSaleId} registrada{lastSaleStoreName ? ` en ${lastSaleStoreName}` : ''}.
@@ -914,7 +922,7 @@ export default function Sales() {
       )}
 
       {/* Las clases --cart y --catalog repiten lo que harían con :has() las WebView nuevas. */}
-      <div className={`sales-card sales-browse${phone && scanValue.trim() === '' ? ' sales-card--catalog' : ''}`}>
+      <div className={`sales-card sales-browse${phone && scanValue.trim().length < 3 ? ' sales-card--catalog' : ''}`}>
         {phone && (
           <div className="sales-store-picker">
             <span>Vendiendo en</span>
@@ -1035,6 +1043,9 @@ export default function Sales() {
         )}
         {phone && scanValue.trim().length < 3 && (
           <ErrorBoundary label="la lista de productos">
+          {typed !== '' && shownCatalog.length === 0 && (
+            <p className="sales-catalog-empty">Sin coincidencias. Escribe 3 letras para buscar en todo.</p>
+          )}
           <ul className="sales-catalog" aria-label="Productos">
             {shownCatalog.slice(0, catalogLimit).map(variant => {
               const inCart = cartQuantities.get(variant.id) ?? 0;
@@ -1043,7 +1054,7 @@ export default function Sales() {
                   <button
                     type="button"
                     className={inCart > 0 ? 'is-in-cart' : ''}
-                    onClick={() => addToCart(variant)}
+                    onClick={() => addToCart(variant, typed !== '')}
                     disabled={!phone && variant.stock <= 0}
                   >
                     <span className="m-avatar" data-tone={variant.id % 5} aria-hidden="true">

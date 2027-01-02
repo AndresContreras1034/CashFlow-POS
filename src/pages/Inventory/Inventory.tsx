@@ -258,6 +258,11 @@ export const Inventory: React.FC = () => {
     return () => window.removeEventListener('cashflow:products', reload);
   }, [loadCategories, loadLowStock, loadInventoryValue, loadProducts, workerMobile]);
 
+  // Si la lista se acortó, la página que se miraba puede haber dejado de existir.
+  useEffect(() => {
+    if (totalPages > 0 && page > totalPages) setPage(totalPages);
+  }, [page, totalPages]);
+
   useEffect(() => {
     loadCategories();
     loadLowStock();

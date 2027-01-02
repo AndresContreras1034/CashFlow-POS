@@ -324,6 +324,7 @@ describe('cobrar al entregar', () => {
     const result = {
       id: '6f1c0c3e-8a0e-4c47-9b57-2f3f3f7a1a11', workerId: worker.id, saleId: '7', creditId, entryDay: '2027-01-04',
       status: 'delivered' as const, at: new Date().toISOString(), collected: 1_000_000, sentExportId: null,
+      partial: true as const, items: [{ lineId: '1', delivered: 5 }],
     };
     await db.saveDeliveryResult(result);
     await db.saveDeliveryResult({ ...result, collected: 2_000_000 });
@@ -344,8 +345,12 @@ describe('cobrar al entregar', () => {
     expect(day.creditPayments).toEqual([expect.objectContaining({ creditId, amount: 1_000_000 })]);
     expect(validateWorkday(JSON.parse(JSON.stringify(day)))).toBeTruthy();
 
-    // El resto se entrega otro día: lo cobrado en esa visita se abona completo.
-    await db.saveDeliveryResult({ ...result, id: '6f1c0c3e-8a0e-4c47-9b57-2f3f3f7a1a33', entryDay: '2027-01-11' });
+    // El resto de la parcial se entrega otro día: lo cobrado en esa visita se abona completo.
+    const rest = { ...result, partial: undefined, items: undefined, id: '6f1c0c3e-8a0e-4c47-9b57-2f3f3f7a1a33', entryDay: '2027-01-11' };
+    await db.saveDeliveryResult(rest);
+    expect(await creditOf(db, creditId)).toMatchObject({ paid: 2_000_000, balance: 1_000_000 });
+    // Una entrega completa vuelta a marcar otro día (la oficina la rechazó) no abona dos veces.
+    await db.saveDeliveryResult({ ...rest, id: '6f1c0c3e-8a0e-4c47-9b57-2f3f3f7a1a44', entryDay: '2027-01-12' });
     expect(await creditOf(db, creditId)).toMatchObject({ paid: 2_000_000, balance: 1_000_000 });
   });
 });

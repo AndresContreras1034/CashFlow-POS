@@ -185,11 +185,12 @@ export function createCreditsApi(deps: {
     collected?: number; creditId?: string; at: string;
   }): Promise<void> {
     const collected = result.status === 'delivered' ? result.collected ?? 0 : 0;
-    // Solo cuenta lo de esta misma visita (venta y día). El cobro de otra visita, por ejemplo la
-    // parcial de antes, es otra plata.
+    // Cuenta lo de esta misma visita (venta y día) y lo de una entrega completa anterior (rechazada y vuelta a
+    // marcar otro día): es la misma plata. El cobro de una parcial anterior es otra.
     const previous = await db.select<{ amount: number; sent: number }[]>(
       `SELECT amount, sent_export_id IS NOT NULL AS sent FROM credit_payments
-       WHERE id = $1 OR id IN (SELECT id FROM delivery_results WHERE sale_id = $2 AND entry_day = $3)`,
+       WHERE id = $1 OR id IN (SELECT id FROM delivery_results
+         WHERE sale_id = $2 AND (entry_day = $3 OR (status = 'delivered' AND COALESCE(partial, 0) = 0)))`,
       [result.id, result.saleId, result.entryDay],
     );
     const total = (sent: boolean) => previous.filter(p => !!p.sent === sent).reduce((sum, p) => sum + p.amount, 0);
@@ -205,7 +206,8 @@ export function createCreditsApi(deps: {
     }
     await db.execute(
       `DELETE FROM credit_payments WHERE sent_export_id IS NULL
-       AND (id = $1 OR id IN (SELECT id FROM delivery_results WHERE sale_id = $2 AND entry_day = $3))`,
+       AND (id = $1 OR id IN (SELECT id FROM delivery_results
+         WHERE sale_id = $2 AND (entry_day = $3 OR (status = 'delivered' AND COALESCE(partial, 0) = 0))))`,
       [result.id, result.saleId, result.entryDay],
     );
     if (!row) return;

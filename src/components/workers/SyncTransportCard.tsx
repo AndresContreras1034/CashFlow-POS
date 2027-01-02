@@ -1,3 +1,4 @@
+import { askConfirm } from '../../utils/askConfirm';
 import { useCallback, useEffect, useState } from 'react';
 import { connectRelay, forgetRelay, relayIsConfigured, setTransport, testRelayConnection } from '../../services/relaySync.service';
 import { syncCycle } from '../../services/driveSync.service';
@@ -106,13 +107,19 @@ export function SyncTransportCard() {
       )}
       {/* El PC puede pedir un código nuevo aunque el celular se crea vinculado (jornada rechazada). */}
       {!stopped && (configured || driveConnected) && !showCode && (
-        <button type="button" className="worker-portal-file" onClick={() => setShowCode(true)}>Pegar un código nuevo</button>
+        <button type="button" className="worker-portal-file" onClick={() => {
+          void askConfirm('Este celular ya está conectado. Pega un código nuevo solo si te lo pidió el administrador.', 'Continuar')
+            .then(ok => { if (ok) setShowCode(true); });
+        }}>Pegar un código nuevo</button>
       )}
       {((!configured && (advanced || !driveConnected)) || stopped || showCode) && (
         <LinkCodeForm
           title={stopped ? 'Pega aquí un código de vinculación nuevo' : 'Pega aquí tu código de vinculación'}
           cta={stopped ? 'Volver a vincular' : 'Vincular este celular'}
         />
+      )}
+      {showCode && !stopped && (
+        <button type="button" className="worker-portal-file" onClick={() => setShowCode(false)}>Cancelar</button>
       )}
       {advanced && <p>
         {configured

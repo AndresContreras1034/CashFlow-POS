@@ -10,7 +10,7 @@ import './CustomerDetail.css';
 
 const STATUS_LABEL: Record<SaleStatus, string> = {
   completed: 'Completada',
-  cancelled: 'Cancelada',
+  cancelled: 'Anulada',
   refunded: 'Reembolsada',
 };
 

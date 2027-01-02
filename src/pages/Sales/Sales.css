@@ -1097,13 +1097,13 @@
 .mobile-layout .sales-page .sales-mobile-cart .sales-mobile-cart-header .btn { white-space: nowrap; flex: none; }
 .mobile-layout .sales-page .sales-mobile-cart .sales-cart-heading { justify-content: flex-end; margin-bottom: 6px; }
 .mobile-layout .sales-page .sales-mobile-cart .sales-cart-heading h2 { display: none; }
-.mobile-layout .sales-page .sales-mobile-cart .sales-cart-heading .btn { min-height: 36px; padding: 0 10px; border: 0; background: transparent; color: var(--text-secondary); text-decoration: underline; }
+.mobile-layout .sales-page .sales-mobile-cart .sales-cart-heading .btn { min-height: 2.75rem; padding: 0 10px; border: 0; background: transparent; color: var(--text-secondary); text-decoration: underline; }
 .mobile-layout .sales-page .sales-mobile-cart .form-field:empty { display: none; }
 .mobile-layout .sales-page .sales-mobile-cart .sales-table tbody tr { margin-bottom: 8px; padding: 10px 12px; }
 .mobile-layout .sales-page .sales-mobile-cart .sales-quantity-controls { display: grid; grid-auto-flow: column; justify-content: start; grid-gap: 6px; gap: 6px; }
-.mobile-layout .sales-page .sales-mobile-cart .sales-quantity-controls .btn { min-width: 2.5rem; min-height: 40px; }
-.mobile-layout .sales-page .sales-mobile-cart .sales-quantity-controls .sales-qty-input { width: 3.25rem; min-height: 40px; }
-.mobile-layout .sales-page .sales-mobile-cart .sales-table td[data-label="Quitar"] .btn { min-width: 36px; min-height: 36px; padding: 0; border: 0; background: transparent; }
+.mobile-layout .sales-page .sales-mobile-cart .sales-quantity-controls .btn { min-width: 2.75rem; min-height: 2.75rem; }
+.mobile-layout .sales-page .sales-mobile-cart .sales-quantity-controls .sales-qty-input { width: 3.25rem; min-height: 2.75rem; }
+.mobile-layout .sales-page .sales-mobile-cart .sales-table td[data-label="Quitar"] .btn { min-width: 2.75rem; min-height: 2.75rem; padding: 0; border: 0; background: transparent; }
 
 .mobile-layout .store-note { display: block; margin: 6px 0 0; padding: 6px 10px; border-left: 3px solid #d99a00; border-radius: 6px; background: #fff7e0; color: #4a3a00; font-size: var(--fs-sm); white-space: pre-line; overflow-wrap: anywhere; }
 

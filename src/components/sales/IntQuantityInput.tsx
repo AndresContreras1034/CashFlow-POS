@@ -23,7 +23,9 @@ export function IntQuantityInput({ value, onValue, onBlur, onFocus, ...rest }: P
       onFocus={event => { event.target.select(); onFocus?.(event); }}
       onChange={event => {
         setText(event.target.value);
-        const next = Math.floor(Number(event.target.value));
+        // «1.000» es mil (punto de miles), no uno.
+        const raw = event.target.value;
+        const next = Math.floor(Number(/^[1-9]\d{0,2}(\.\d{3})+$/.test(raw) ? raw.replace(/\./g, '') : raw));
         if (next >= 1) onValue(next);
       }}
       onBlur={event => { setText(String(value)); onBlur?.(event); }}

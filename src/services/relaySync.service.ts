@@ -1,3 +1,4 @@
+import { saveCartDraft, saveSaleAttempt } from '../utils/cartDraft';
 /**
  * Transporte «relé» (segundo camino junto a Drive). Misma cola local que Drive (`loadQueue`), mismas rutas de
  * bajada (agenda, configuración, avisos). Contrato: `rele-render/docs/CONTRATO.md`.
@@ -591,6 +592,9 @@ async function assignWorker(ref: string, name: string): Promise<void> {
   }
   await claimWorkerId(ref);
   saveWorkerProfile(ref, name || current.name || ref);
+  // El pedido a medias era del trabajador anterior.
+  saveCartDraft({ cart: [], customer: null });
+  saveSaleAttempt(null);
 }
 
 async function linkNow(raw: string, options: { confirmOtherRelay?: boolean; confirmOtherWorker?: boolean }): Promise<LinkResult> {

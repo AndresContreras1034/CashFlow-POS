@@ -25,7 +25,34 @@ export function loadCartDraft(): CartDraft {
 
 export function saveCartDraft(draft: CartDraft) {
   try {
-    if (draft.cart.length === 0 && !draft.customer) localStorage.removeItem(KEY);
-    else localStorage.setItem(KEY, JSON.stringify({ ...draft, savedAt: Date.now() }));
+    if (draft.cart.length === 0 && !draft.customer) {
+      localStorage.removeItem(KEY);
+      return;
+    }
+    // El plazo cuenta desde el último cambio: abrir «Ventas» no renueva un pedido viejo.
+    const old = JSON.parse(localStorage.getItem(KEY) ?? 'null') as { savedAt?: number } | null;
+    const { savedAt, ...before } = old ?? {};
+    const same = savedAt !== undefined && JSON.stringify(before) === JSON.stringify(draft);
+    localStorage.setItem(KEY, JSON.stringify({ ...draft, savedAt: same ? savedAt : Date.now() }));
   } catch { /* sin almacenamiento: el pedido solo vive en la pantalla */ }
+}
+
+export interface SaleAttempt { fingerprint: string; key: string }
+const ATTEMPT_KEY = 'pos.cartAttempt';
+
+/** El intento de cobro sobrevive con el pedido: repetirlo tras un cierre devuelve la misma venta, no otra. */
+export function loadSaleAttempt(): SaleAttempt | null {
+  try {
+    const value = JSON.parse(localStorage.getItem(ATTEMPT_KEY) ?? 'null') as SaleAttempt | null;
+    return value && typeof value.fingerprint === 'string' && typeof value.key === 'string' ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveSaleAttempt(attempt: SaleAttempt | null) {
+  try {
+    if (attempt) localStorage.setItem(ATTEMPT_KEY, JSON.stringify(attempt));
+    else localStorage.removeItem(ATTEMPT_KEY);
+  } catch { /* sin almacenamiento: el intento solo vive en la pantalla */ }
 }
