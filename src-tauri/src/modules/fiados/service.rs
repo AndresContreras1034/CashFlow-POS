@@ -773,6 +773,52 @@ pub async fn void(pool: &PgPool, fiado_id: i64, dto: VoidDto) -> Result<(), AppE
     Ok(())
 }
 
+/// Da por perdido lo que falta de un fiado incobrable. Lo ya abonado se conserva; el saldo queda en cero
+/// (se suma a lo descontado) y el motivo queda en la nota y en la auditoría.
+pub async fn write_off(pool: &PgPool, fiado_id: i64, dto: VoidDto) -> Result<(), AppError> {
+    let reason = clean_text(Some(dto.reason), "El motivo", 200)?
+        .ok_or_else(|| AppError::validation("Escribe el motivo"))?;
+    let actor = actor(dto.performed_by);
+    let mut tx = pool.begin().await?;
+    let row: Option<(String, String, i64)> =
+        sqlx::query_as("SELECT status, store_name, total - returned FROM fiados WHERE id = $1 FOR UPDATE")
+            .bind(fiado_id)
+            .fetch_optional(&mut *tx)
+            .await?;
+    let Some((status, store, owed)) = row else {
+        return Err(AppError::not_found("El fiado no existe"));
+    };
+    let paid: i64 = sqlx::query_scalar(
+        "SELECT COALESCE(SUM(amount), 0)::bigint FROM fiado_payments WHERE fiado_id = $1 AND status = 'active'",
+    )
+    .bind(fiado_id)
+    .fetch_one(&mut *tx)
+    .await?;
+    let balance = owed - paid;
+    if status != "active" || balance <= 0 {
+        return Err(AppError::conflict("Este fiado no tiene saldo por cobrar"));
+    }
+    sqlx::query(
+        "UPDATE fiados SET returned = returned + $2, note = concat_ws(' · ', note, 'Dado por perdido: ' || $3) WHERE id = $1",
+    )
+    .bind(fiado_id)
+    .bind(balance)
+    .bind(&reason)
+    .execute(&mut *tx)
+    .await?;
+    audit(
+        &mut tx,
+        &actor,
+        "fiado.write_off",
+        ("fiado", fiado_id),
+        format!("Fiado #{fiado_id} de {store} dado por perdido"),
+        json!({ "reason": reason, "amount": balance }),
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

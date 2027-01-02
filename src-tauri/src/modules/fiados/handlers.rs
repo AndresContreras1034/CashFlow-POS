@@ -101,6 +101,13 @@ pub async fn void_fiado(pool: State<'_, DbPool>, id: i64, dto: VoidDto) -> Resul
 }
 
 #[tauri::command]
+pub async fn write_off_fiado(pool: State<'_, DbPool>, id: i64, dto: VoidDto) -> Result<(), String> {
+    let result = service::write_off(&pool, id, dto).await.map_err(|e| e.to_string());
+    publish_soon(&pool, "fiado");
+    result
+}
+
+#[tauri::command]
 pub async fn list_rejected_fiado_imports(
     pool: State<'_, DbPool>,
 ) -> Result<Vec<RejectedImport>, String> {

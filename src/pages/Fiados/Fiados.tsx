@@ -20,6 +20,7 @@ import {
   listRejectedFiadoImports,
   registerFiadoPayment,
   voidFiado,
+  writeOffFiado,
   voidFiadoPayment,
 } from '../../services/fiados.service';
 import { saveReportCsv } from '../../services/reports.service';
@@ -429,7 +430,7 @@ function FiadoModal({ id, today, decimals, onClose, onChanged }: DetailProps) {
           <div className="fiados-detail-head">
             <div>Total<strong className="tabular">{formatMoney(detail.total)}</strong></div>
             <div>Abonado<strong className="tabular">{formatMoney(detail.paid)}</strong></div>
-            {!!detail.returned && <div>Devuelto<strong className="tabular">{formatMoney(detail.returned)}</strong></div>}
+            {!!detail.returned && <div>Devuelto o perdonado<strong className="tabular">{formatMoney(detail.returned)}</strong></div>}
             <div>Saldo<strong className="tabular">{formatMoney(detail.balance)}</strong></div>
             <div>Estado<Badge row={detail} /></div>
           </div>
@@ -501,6 +502,13 @@ function FiadoModal({ id, today, decimals, onClose, onChanged }: DetailProps) {
                   onClick={() => { const r = needReason(); if (r) void run(() => voidFiado(id, { reason: r, ...actorField('performed_by') }), `Fiado #${id} anulado`, 'No se pudo anular el fiado'); }}>
                   {busy ? <ActionSpinner /> : null} Anular fiado
                 </button>
+                {detail.balance > 0 && (
+                  <button type="button" className="btn" disabled={busy}
+                    title="Para deudas que ya no se van a cobrar: el saldo queda en cero y lo abonado se conserva"
+                    onClick={() => { const r = needReason(); if (r) void run(() => writeOffFiado(id, { reason: r, ...actorField('performed_by') }), `Saldo del fiado #${id} dado por perdido`, 'No se pudo dar por perdido'); }}>
+                    Dar por perdido
+                  </button>
+                )}
               </div>
             </div>
           )}

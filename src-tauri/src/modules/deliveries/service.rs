@@ -752,6 +752,54 @@ pub async fn delivery_load(pool: &PgPool, date: NaiveDate, now: chrono::NaiveDat
     .await?)
 }
 
+#[derive(Debug, Serialize, sqlx::FromRow)]
+pub struct OverdueDelivery {
+    pub sale_id: i32,
+    pub delivery_date: NaiveDate,
+    pub customer_name: Option<String>,
+    pub total: i64,
+}
+
+/// Entregas de días pasados que nadie marcó como hechas: el celular las suelta a los 30 días.
+pub async fn overdue_deliveries(pool: &PgPool, today: NaiveDate) -> Result<Vec<OverdueDelivery>, AppError> {
+    Ok(sqlx::query_as(
+        "SELECT s.id AS sale_id, s.delivery_date, c.name AS customer_name, s.total
+           FROM sales s LEFT JOIN customers c ON c.id = s.customer_id
+          WHERE s.status = 'completed' AND s.delivery_date < $1
+            AND NOT EXISTS (SELECT 1 FROM delivery_results r WHERE r.sale_id = s.id AND r.status = 'delivered')
+          ORDER BY s.delivery_date, s.id LIMIT 200",
+    )
+    .bind(today)
+    .fetch_all(pool)
+    .await?)
+}
+
+/// La oficina confirma que un pedido sí se entregó. No registra cobros: eso va en Cuentas.
+pub async fn mark_delivered(pool: &PgPool, sale_id: i32) -> Result<(), AppError> {
+    let mut tx = pool.begin().await?;
+    let status: Option<String> = sqlx::query_scalar("SELECT status::text FROM sales WHERE id = $1 FOR UPDATE")
+        .bind(sale_id)
+        .fetch_optional(&mut *tx)
+        .await?;
+    if status.as_deref() != Some("completed") {
+        return Err(AppError::validation("La venta no existe o está anulada"));
+    }
+    let done = sqlx::query(
+        "INSERT INTO delivery_results (id, device_id, export_id, worker_id, worker_name, sale_id, status, at)
+         SELECT gen_random_uuid(), 'pc', 'pc', 'pc', 'Oficina', $1, 'delivered', NOW()
+          WHERE NOT EXISTS (SELECT 1 FROM delivery_results WHERE sale_id = $1 AND status = 'delivered' AND NOT partial)",
+    )
+    .bind(sale_id)
+    .execute(&mut *tx)
+    .await?;
+    if done.rows_affected() > 0 {
+        audit(&mut tx, event("sale.delivery", "sale", sale_id.to_string(),
+            format!("Venta {sale_id} marcada como entregada desde el PC"), json!({}))).await?;
+    }
+    tx.commit().await?;
+    Ok(())
+}
+
 /// Entregas de la semana (lunes a domingo) que contiene `date`.
 pub async fn weekly_deliveries(pool: &PgPool, date: NaiveDate) -> Result<WeekPlan, AppError> {
     let monday = monday_of(date);

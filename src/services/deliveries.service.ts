@@ -116,5 +116,8 @@ export const listSalesForDelivery = (onlyUnscheduled: boolean): Promise<SaleForD
   invoke('list_sales_for_delivery', { onlyUnscheduled });
 export interface LoadLine { product_name: string; variant: string | null; quantity_milli: number; orders: number; short: boolean }
 export const getDeliveryLoad = (date: string): Promise<LoadLine[]> => invoke('get_delivery_load', { date });
+export interface OverdueDelivery { sale_id: number; delivery_date: string; customer_name: string | null; total: number }
+export const listOverdueDeliveries = (): Promise<OverdueDelivery[]> => invoke('list_overdue_deliveries');
+export const markDeliveryDone = (saleId: number): Promise<void> => invoke('mark_delivery_done', { saleId });
 export const getWeeklyDeliveries = (date: string): Promise<WeekPlan> =>
   invoke('get_weekly_deliveries', { date });

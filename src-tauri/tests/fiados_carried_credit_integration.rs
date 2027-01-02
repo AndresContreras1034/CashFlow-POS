@@ -47,3 +47,22 @@ async fn otro_celular_ve_y_cobra_el_fiado_de_la_ruta(pool: PgPool) {
     // El celular que fio también debe ver la deuda bajada.
     assert_eq!(snapshot.credit_adjustments[0].amount, 4000);
 }
+
+#[sqlx::test(migrations = "./migrations")]
+async fn dar_por_perdido_deja_el_saldo_en_cero_y_conserva_lo_abonado(pool: PgPool) {
+    use pos_lib::modules::fiados::service::{self, CreateFiadoDto, PaymentDto, VoidDto};
+    let customer: i32 = sqlx::query_scalar("INSERT INTO customers (name) VALUES ('Tienda Sol') RETURNING id")
+        .fetch_one(&pool).await.unwrap();
+    let day = chrono::NaiveDate::from_ymd_opt(2026, 12, 20).unwrap();
+    let dto = CreateFiadoDto { customer_id: customer, amount: 10_000, credit_date: day, due_date: None, worker_id: None, note: None, performed_by: None };
+    let id = service::create(&pool, dto, day).await.unwrap();
+    service::register_payment(&pool, id, PaymentDto { amount: 3_000, method: None, note: None, performed_by: None, idempotency_key: None }).await.unwrap();
+    service::write_off(&pool, id, VoidDto { reason: "cerró".into(), performed_by: None }).await.unwrap();
+    let (balance, paid): (i64, i64) = sqlx::query_as(
+        "SELECT total - returned - (SELECT SUM(amount)::bigint FROM fiado_payments WHERE fiado_id = f.id),
+                (SELECT SUM(amount)::bigint FROM fiado_payments WHERE fiado_id = f.id) FROM fiados f WHERE id = $1",
+    )
+    .bind(id).fetch_one(&pool).await.unwrap();
+    assert_eq!((balance, paid), (0, 3_000));
+    assert!(service::write_off(&pool, id, VoidDto { reason: "otra".into(), performed_by: None }).await.is_err());
+}

@@ -40,6 +40,10 @@ export const voidFiadoPayment = (
   dto: { reason: string; performed_by?: string },
 ): Promise<number> => invoke('void_fiado_payment', { paymentId, dto });
 
+export const writeOffFiado = (
+  id: number,
+  dto: { reason: string; performed_by?: string },
+): Promise<void> => invoke('write_off_fiado', { id, dto });
 export const voidFiado = (
   id: number,
   dto: { reason: string; performed_by?: string },

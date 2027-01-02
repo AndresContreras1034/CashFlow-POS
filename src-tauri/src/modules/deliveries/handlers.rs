@@ -124,6 +124,18 @@ pub async fn get_weekly_deliveries(pool: State<'_, DbPool>, date: NaiveDate) -> 
 }
 
 #[tauri::command]
+pub async fn list_overdue_deliveries(pool: State<'_, DbPool>) -> Result<Vec<service::OverdueDelivery>, String> {
+    service::overdue_deliveries(&pool, chrono::Local::now().date_naive()).await.map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn mark_delivery_done(pool: State<'_, DbPool>, sale_id: i32) -> Result<(), String> {
+    service::mark_delivered(&pool, sale_id).await.map_err(|e| e.to_string())?;
+    crate::modules::drive_sync::publish::publish_soon(&pool, "agenda");
+    Ok(())
+}
+
+#[tauri::command]
 pub async fn get_delivery_load(pool: State<'_, DbPool>, date: NaiveDate) -> Result<Vec<service::LoadLine>, String> {
     service::delivery_load(&pool, date, chrono::Local::now().naive_local()).await.map_err(|e| e.to_string())
 }

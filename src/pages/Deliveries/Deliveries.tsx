@@ -5,7 +5,7 @@ import { ActionStatus } from '../../components/ui/ActionButton';
 import { useAction } from '../../hooks/useAction';
 import { listRouteStores } from '../../services/fieldTeam.service';
 import {
-  deleteDeliveryRoute, getWeeklyDeliveries, listDeliveryDrivers, listDeliveryRoutes,
+  deleteDeliveryRoute, getWeeklyDeliveries, listOverdueDeliveries, markDeliveryDone, type OverdueDelivery, listDeliveryDrivers, listDeliveryRoutes,
   listSalesForDelivery, saveDeliveryDriver, saveDeliveryRoute, setDeliveryRouteDriver,
   setDeliveryRouteStops, setSaleDelivery, scheduleDeliveriesByRoute,
   addStoreToDeliveryRoute, listDeliveryDayRules, saveDeliveryDayRule, setDeliveryRouteWorker, type DeliveryDayRule,
@@ -429,15 +429,18 @@ function WeekTab() {
   const [plan, setPlan] = useState<WeekPlan | null>(null);
   const [routes, setRoutes] = useState<DeliveryRoute[]>([]);
   const [pendingSales, setPendingSales] = useState<SaleForDelivery[]>([]);
+  const [overdue, setOverdue] = useState<OverdueDelivery[]>([]);
   const [results, setResults] = useState<Map<number, DeliveryResult>>(new Map());
   const [error, setError] = useState<string | null>(null);
   const [assign, setAssign] = useState<{ saleId: number; weekday: number; routeId: string } | null>(null);
 
   const load = useCallback(async () => {
     try {
-      const [p, r, s, res] = await Promise.all([
+      const [p, r, s, res, late] = await Promise.all([
         getWeeklyDeliveries(monday), listDeliveryRoutes(), listSalesForDelivery(true), listDeliveryResults(monday),
+        listOverdueDeliveries(),
       ]);
+      setOverdue(late ?? []);
       setPlan(p); setRoutes(r); setPendingSales(s);
       setResults(new Map(res.map(item => [item.sale_id, item])));
       setError(null);
@@ -526,6 +529,35 @@ function WeekTab() {
             </div>
           ))}
         </div>
+      )}
+      {overdue.length > 0 && (
+        <>
+          <h2 className="deliveries-subtitle">Entregas sin marcar ({overdue.length})</h2>
+          <p className="deliveries-hint">Si ya se entregó, márcala aquí. Si cobraron algo, regístralo en Cuentas.</p>
+          <table className="deliveries-table">
+            <thead><tr><th>Venta</th><th>Era para</th><th>Cliente</th><th>Total</th><th /></tr></thead>
+            <tbody>
+              {overdue.map(item => (
+                <tr key={item.sale_id}>
+                  <td>#{item.sale_id}</td>
+                  <td>{dayLabel(item.delivery_date)}</td>
+                  <td>{item.customer_name ?? 'Sin cliente'}</td>
+                  <td>{formatMoney(item.total)}</td>
+                  <td>
+                    <span className="deliveries-actions">
+                      <button type="button" className="btn" disabled={act.pending} onClick={() => void act.run(async () => {
+                        await markDeliveryDone(item.sale_id);
+                        await load();
+                        return `Venta #${item.sale_id} marcada como entregada`;
+                      })}>Marcar entregada</button>
+                      <button type="button" className="btn" disabled={act.pending} onClick={() => void save(item.sale_id, null, null)}>Quitar entrega</button>
+                    </span>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </>
       )}
       <h2 className="deliveries-subtitle">Ventas recientes sin día de entrega</h2>
       {pendingSales.length > 0 && (
