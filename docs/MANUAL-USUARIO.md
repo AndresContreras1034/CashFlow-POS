@@ -4,7 +4,7 @@
 
 Este manual es para vendedores de ruta. La aplicación sirve para vender en las tiendas, anotar las visitas, llevar las existencias que carga cada vendedor y que el trabajo del día le llegue solo al administrador. Funciona sin internet.
 
-Describe la versión 0.1.8, del 1 de enero de 2027. La mayor parte de la aplicación **no se ha probado todavía en un celular real**; la sincronización con Drive se probó desde un computador. Las funciones marcadas con *Sin probar:* se describen según lo que hace el programa: si algo no sale como dice, avisa al administrador.
+Describe la versión 0.1.9, del 1 de enero de 2027. La mayor parte de la aplicación **no se ha probado todavía en un celular real**; la sincronización con Drive se probó desde un computador. Las funciones marcadas con *Sin probar:* se describen según lo que hace el programa: si algo no sale como dice, avisa al administrador.
 
 Los textos en **negrita** son los que aparecen en la pantalla. Los valores de los ejemplos son inventados.
 
@@ -294,6 +294,8 @@ Toca **Fiados** desde **Inicio**. Ves cuánto te deben, agrupado por tienda, y l
 3. Toca **Registrar abono**.
 
 Lo que cobras al marcar una entrega ya queda abonado: no lo registres otra vez.
+
+Las deudas marcadas **De antes** las vendió otro celular (por ejemplo, si cambiaste de celular o tomaste una ruta). Se cobran igual.
 
 ## Historial de ventas
 
