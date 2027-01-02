@@ -119,7 +119,7 @@ export default function AgendaTab() {
       {nobody && (
         <EmptyState
           title="Todavía no hay trabajadores ni entregadores"
-          text="Crea un trabajador en la página Trabajadores o un entregador en la pestaña Entregadores y vuelve aquí."
+          text="Crea un trabajador en la página Trabajadores y vuelve aquí."
           icon="🗓️"
         />
       )}

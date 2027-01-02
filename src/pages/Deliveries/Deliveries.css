@@ -70,3 +70,26 @@
 .deliveries-load ul { margin: 0; padding: 0; list-style: none; }
 .deliveries-load li { padding: 2px 0; border-bottom: 1px solid var(--border); }
 .deliveries-short { color: var(--danger, #c0392b); font-weight: 600; }
+
+/* Estilo propio: antes dependía del de otras páginas y, entrando directo, se veía sin diseño. */
+.deliveries-page .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 34px; padding: 0 14px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg-surface); color: var(--text-primary); font: inherit; font-size: 0.75rem; font-weight: 600; cursor: pointer; }
+.deliveries-page .btn:hover:not(:disabled) { border-color: var(--accent); }
+.deliveries-page .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.deliveries-page .btn-primary { border-color: var(--accent); background: var(--accent); color: var(--on-accent, #fff); }
+.deliveries-page .btn-danger { color: var(--danger); }
+.deliveries-page .form-input { min-height: 34px; padding: 0 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg-surface); color: var(--text-primary); font: inherit; font-size: 0.8125rem; }
+.deliveries-page .form-input:focus { border-color: var(--accent); outline: 2px solid var(--accent-dim); }
+.deliveries-page input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--accent); }
+.deliveries-daycard { box-shadow: 0 2px 8px rgb(15 23 42 / 6%); }
+
+.delivery-setup { display: grid; gap: 12px; max-width: 46rem; padding: 18px; border: 1px solid var(--border); border-radius: 14px; background: var(--bg-surface); box-shadow: 0 4px 16px rgb(15 23 42 / 7%); }
+.delivery-setup h2 { margin: 0; font-size: 1rem; }
+.delivery-setup__days { display: flex; flex-wrap: wrap; gap: 6px; }
+.delivery-setup__days button { min-height: 36px; padding: 0 14px; border: 1px solid var(--border); border-radius: 999px; background: var(--bg-surface); color: var(--text-secondary); font: inherit; font-size: 0.8125rem; font-weight: 600; cursor: pointer; }
+.delivery-setup__days button[aria-pressed="true"] { border-color: var(--accent); background: var(--accent); color: var(--on-accent, #fff); }
+.delivery-setup__row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; }
+.delivery-setup__row label { display: grid; gap: 4px; min-width: 14rem; color: var(--text-secondary); font-size: 0.75rem; }
+.delivery-setup__check { display: flex; align-items: center; gap: 8px; font-size: 0.8125rem; cursor: pointer; }
+.deliveries-advanced summary { color: var(--text-secondary); font-size: 0.75rem; cursor: pointer; }
+.deliveries-advanced .deliveries-rules { margin-top: 8px; }
+.deliveries-page [role="tablist"] { overflow-y: hidden; }

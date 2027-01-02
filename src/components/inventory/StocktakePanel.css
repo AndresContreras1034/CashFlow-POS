@@ -1,0 +1,35 @@
+.stocktake-panel { display: flex; flex-direction: column; flex-shrink: 0; width: 100%; gap: 14px; max-width: 56rem; padding: 18px; border: 1px solid var(--border); border-radius: 14px; background: var(--bg-surface); color: var(--text-primary); box-shadow: 0 4px 16px rgb(15 23 42 / 7%); }
+.stocktake-panel p, .stocktake-panel h3 { margin: 0; }
+.stocktake-panel h3 { font-size: 0.9375rem; }
+.stocktake-panel > p { color: var(--text-secondary); font-size: 0.8125rem; }
+.stocktake-panel label { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; font-size: 0.8125rem; font-weight: 600; }
+.stocktake-panel input, .stocktake-panel select { min-height: 36px; padding: 0 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg-surface); color: var(--text-primary); font: inherit; font-size: 0.875rem; font-weight: 400; }
+.stocktake-panel input:focus, .stocktake-panel select:focus { border-color: var(--accent); outline: 2px solid var(--accent-dim); }
+.stocktake-panel .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; align-self: flex-start; flex-shrink: 0; white-space: nowrap; min-height: 36px; padding: 0 16px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg-surface); color: var(--text-primary); font: inherit; font-size: 0.8125rem; font-weight: 600; cursor: pointer; }
+.stocktake-panel .btn:hover:not(:disabled) { border-color: var(--accent); }
+.stocktake-panel .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.stocktake-panel .btn-primary { border-color: var(--accent); background: var(--accent); color: var(--on-accent, #fff); }
+.stocktake-panel form, .stocktake-active, .stocktake-buttons { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.stocktake-active { padding: 14px; border: 2px solid var(--accent); border-radius: 12px; background: var(--bg-elevated); }
+.stocktake-active h3 { width: 100%; }
+.stocktake-active input { width: 8rem; font-size: 1.125rem; }
+.stocktake-panel progress { width: 100%; height: 8px; accent-color: var(--accent); }
+.stocktake-panel ul { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.stocktake-panel .btn-link { width: 100%; padding: 9px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg-surface); color: var(--text-primary); font: inherit; font-size: 0.8125rem; text-align: left; cursor: pointer; }
+.stocktake-panel .btn-link:hover { border-color: var(--accent); background: var(--bg-hover); }
+.stocktake-review { display: grid; gap: 12px; }
+.stocktake-review table { width: 100%; border-collapse: collapse; font-size: 0.8125rem; font-variant-numeric: tabular-nums; }
+.stocktake-review th, .stocktake-review td { padding: 8px 10px; border-bottom: 1px solid var(--border); text-align: right; }
+.stocktake-review th:first-child, .stocktake-review td:first-child { text-align: left; }
+.stocktake-review [role="alert"] { color: var(--danger); }
+/* Nada se aplasta: cada bloque conserva su alto y los campos tienen un ancho fijo. */
+.stocktake-panel > * { flex-shrink: 0; }
+.stocktake-panel select { width: 18rem; max-width: 100%; }
+.stocktake-search { flex-direction: column; align-items: stretch !important; }
+.stocktake-search input { flex: 1 1 16rem; min-height: 44px; }
+.stocktake-panel progress { min-height: 8px; }
+/* La tarjeta usa todo el ancho; buscador y botón quedan a la misma altura. */
+.stocktake-panel { max-width: none; }
+.stocktake-search .stocktake-buttons { align-items: stretch; flex-wrap: nowrap; }
+.stocktake-search input, .stocktake-search .btn { height: 44px; min-height: 44px; margin: 0; align-self: center; }
+.stocktake-panel ul { grid-template-columns: repeat(auto-fill, minmax(18rem, 1fr)); }

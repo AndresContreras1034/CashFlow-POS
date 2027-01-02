@@ -43,3 +43,17 @@
 .seller-reports-link--mismatch { color: var(--danger-fg); }
 .seller-reports-link--none { color: var(--text-secondary); }
 .seller-reports-confirm { display: block; font-size: var(--text-md); }
+
+/* Informe de vendedores: tarjetas con jerarquía, encabezado de cada tabla y espacio entre bloques. */
+.returns-report { display: grid; gap: var(--space-4); }
+.returns-report .returns-filters, .returns-report .returns-summary-cards, .returns-report .returns-card { margin: 0; }
+.returns-report .returns-filters { grid-template-columns: repeat(2, minmax(10rem, 14rem)) auto; align-items: end; }
+.returns-report .returns-summary-card { gap: 4px; padding: var(--space-4); border-radius: var(--radius-xl); border-left: 4px solid var(--accent); box-shadow: var(--elev-1); }
+.returns-report .returns-summary-card strong { font-size: var(--text-2xl); font-variant-numeric: tabular-nums; }
+.returns-report .returns-summary-card span { font-size: var(--text-sm); }
+.returns-report .returns-summary-card--warn { border-color: var(--warning-fg, var(--accent)); background: var(--warning-bg, var(--bg-surface)); }
+.returns-report .returns-card { box-shadow: var(--elev-1); }
+.returns-report__head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--border); }
+.returns-report__head h2 { margin: 0; font-size: var(--text-lg); }
+.returns-report .returns-table td:first-child { font-weight: 600; }
+@media (max-width: 50rem) { .returns-report .returns-filters { grid-template-columns: 1fr; } }

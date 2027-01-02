@@ -64,7 +64,7 @@ export default function Workers() {
   }, [scanDrive]);
   // La bandeja «Por hacer» enlaza con `/workers?seccion=…` para abrir directo la sección que resuelve cada cosa.
   const location = useLocation();
-  const [activeSection, setActiveSection] = useState<WorkersSection>(() => workersSectionFromSearch(location.search) ?? 'sync');
+  const [activeSection, setActiveSection] = useState<WorkersSection>(() => workersSectionFromSearch(location.search) ?? 'team');
   useEffect(() => {
     const wanted = workersSectionFromSearch(location.search);
     if (wanted) setActiveSection(wanted);
@@ -198,11 +198,27 @@ export default function Workers() {
       <nav className="workers-section-nav" aria-label="Secciones de trabajadores">
         <button
           type="button"
-          className={activeSection === 'sync' ? 'workers-section-tab workers-section-tab--active' : 'workers-section-tab'}
-          aria-pressed={activeSection === 'sync'}
-          onClick={() => setActiveSection('sync')}
+          className={activeSection === 'team' ? 'workers-section-tab workers-section-tab--active' : 'workers-section-tab'}
+          aria-pressed={activeSection === 'team'}
+          onClick={() => setActiveSection('team')}
         >
-          Recepción de jornadas{pendingDriveFiles(drive) > 0 ? ` (${pendingDriveFiles(drive)} en Drive)` : ''}
+          Equipo
+        </button>
+        <button
+          type="button"
+          className={activeSection === 'consolidated' ? 'workers-section-tab workers-section-tab--active' : 'workers-section-tab'}
+          aria-pressed={activeSection === 'consolidated'}
+          onClick={() => setActiveSection('consolidated')}
+        >
+          Ventas por día
+        </button>
+        <button
+          type="button"
+          className={activeSection === 'stores' ? 'workers-section-tab workers-section-tab--active' : 'workers-section-tab'}
+          aria-pressed={activeSection === 'stores'}
+          onClick={() => setActiveSection('stores')}
+        >
+          Tiendas y rutas
         </button>
         <button
           type="button"
@@ -222,30 +238,6 @@ export default function Workers() {
         </button>
         <button
           type="button"
-          className={activeSection === 'team' ? 'workers-section-tab workers-section-tab--active' : 'workers-section-tab'}
-          aria-pressed={activeSection === 'team'}
-          onClick={() => setActiveSection('team')}
-        >
-          Equipo
-        </button>
-        <button
-          type="button"
-          className={activeSection === 'stores' ? 'workers-section-tab workers-section-tab--active' : 'workers-section-tab'}
-          aria-pressed={activeSection === 'stores'}
-          onClick={() => setActiveSection('stores')}
-        >
-          Tiendas y rutas
-        </button>
-        <button
-          type="button"
-          className={activeSection === 'consolidated' ? 'workers-section-tab workers-section-tab--active' : 'workers-section-tab'}
-          aria-pressed={activeSection === 'consolidated'}
-          onClick={() => setActiveSection('consolidated')}
-        >
-          Ventas por día
-        </button>
-        <button
-          type="button"
           className={activeSection === 'weekly' ? 'workers-section-tab workers-section-tab--active' : 'workers-section-tab'}
           aria-pressed={activeSection === 'weekly'}
           onClick={() => setActiveSection('weekly')}
@@ -259,6 +251,14 @@ export default function Workers() {
           onClick={() => setActiveSection('payroll')}
         >
           Pago al personal
+        </button>
+        <button
+          type="button"
+          className={activeSection === 'sync' ? 'workers-section-tab workers-section-tab--active' : 'workers-section-tab'}
+          aria-pressed={activeSection === 'sync'}
+          onClick={() => setActiveSection('sync')}
+        >
+          Recepción de jornadas{pendingDriveFiles(drive) > 0 ? ` (${pendingDriveFiles(drive)} en Drive)` : ''}
         </button>
       </nav>
 

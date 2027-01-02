@@ -9,7 +9,9 @@
 @media (prefers-reduced-motion: reduce) { .notifications-drawer { animation: none; } }
 .notifications-drawer header { display: flex; align-items: center; justify-content: space-between; padding: 18px 20px 10px; }
 .notifications-drawer h2 { margin: 0; font-size: 1.125rem; }
-.notifications-close { border: 0; background: transparent; color: var(--text-secondary); font: inherit; font-size: 0.8125rem; cursor: pointer; }
+.notifications-drawer header > div { display: flex; gap: 8px; }
+.notifications-close { padding: 6px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg-surface); color: var(--text-secondary); font: inherit; font-size: 0.8125rem; cursor: pointer; }
+.notifications-close:hover { color: var(--text-primary); border-color: var(--accent); }
 .notifications-filters { display: flex; gap: 6px; padding: 0 20px 12px; border-bottom: 1px solid var(--border); }
 .notifications-filters button { padding: 5px 14px; border: 1px solid var(--border); border-radius: 999px; background: var(--bg-surface); color: var(--text-secondary); font: inherit; font-size: 0.75rem; cursor: pointer; }
 .notifications-filters button[aria-pressed="true"] { border-color: var(--accent); background: var(--accent); color: var(--on-accent, #fff); }

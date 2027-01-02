@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
-  mergeReception, parseReception, receptionLine, RECEPTION_STORAGE_KEY, totalsOf, type ReceptionEntry,
+  freshReception, mergeReception, parseReception, receptionLine, RECEPTION_STORAGE_KEY, totalsOf, type ReceptionEntry,
 } from '../../utils/receptionSummary';
 import { runAutoImport, trustDevice, type BlockedWorkday } from '../../services/autoImport';
 import { ActionSpinner, ActionStatus } from '../ui/ActionButton';
@@ -13,7 +13,7 @@ const VISIBLE_LINES = 3;
 export const RECEPTION_DETAIL_PATH = '/workers?seccion=sync#registro-recepcion';
 
 const readSaved = (): ReceptionEntry[] => {
-  try { return parseReception(globalThis.localStorage.getItem(RECEPTION_STORAGE_KEY)); } catch { return []; }
+  try { return freshReception(parseReception(globalThis.localStorage.getItem(RECEPTION_STORAGE_KEY))); } catch { return []; }
 };
 const writeSaved = (entries: ReceptionEntry[]) => {
   try {
@@ -22,8 +22,11 @@ const writeSaved = (entries: ReceptionEntry[]) => {
   } catch { /* sin almacenamiento: el resumen vive solo en esta sesión */ }
 };
 
-/** Trae las jornadas de Drive cada 30 segundos y pregunta solo cuando no reconoce un celular. */
-export function AutoImport() {
+/**
+ * Trae las jornadas de Drive cada 30 segundos y pregunta solo cuando no reconoce un celular.
+ * `compact`: fuera de «Por hacer» solo se ve esa pregunta, en un renglón.
+ */
+export function AutoImport({ compact = false }: { compact?: boolean }) {
   const [blocked, setBlocked] = useState<BlockedWorkday[]>([]);
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -35,14 +38,14 @@ export function AutoImport() {
     try {
       const result = await runAutoImport(false);
       setBlocked(result.blocked);
-      if (result.received.length > 0) {
-        // Acumulable: lo que llegó mientras nadie miraba sigue visible hasta que el administrador lo confirme.
-        setReceived(current => {
-          const next = mergeReception(current, result.received);
-          writeSaved(next);
-          return next;
-        });
-      }
+      // Acumulable durante un día: lo que llegó mientras nadie miraba sigue visible.
+      const receivedAt = Date.now();
+      setReceived(current => {
+        const next = freshReception(mergeReception(current, result.received.map(entry => ({ ...entry, receivedAt }))));
+        if (next.length === current.length && result.received.length === 0) return current;
+        writeSaved(next);
+        return next;
+      });
       if (result.problems.length > 0) setMessage(result.problems.join(' · '));
     } catch {
       // Sin Drive configurado o sin permiso no hay nada que traer.
@@ -74,7 +77,7 @@ export function AutoImport() {
 
   return (
     <>
-      {received.length > 0 && (
+      {!compact && received.length > 0 && (
         <div className="auto-import auto-import--received" role="status" aria-label="Resumen de recepción">
           <div className="auto-import__body">
             <strong>Llegó del celular: {totals.imported} venta(s)</strong>
@@ -100,10 +103,11 @@ export function AutoImport() {
       {act.state === 'error' && (
         <div className="auto-import auto-import--ask"><ActionStatus state={act.state} message={act.message} /></div>
       )}
-      {blocked.map(item => (
-        <div className="auto-import auto-import--ask" role="alert" key={item.exportId}>
+      {/* Un aviso por celular, aunque traiga varias jornadas. */}
+      {[...new Map(blocked.map(item => [`${item.workerName}|${item.inspection.fingerprint}`, item])).values()].map(item => (
+        <div className="auto-import auto-import--ask auto-import--device" role="alert" key={item.exportId}>
           <span>
-            <strong>{item.workerName}</strong> ({item.date.slice(8, 10)}/{item.date.slice(5, 7)}): {item.inspection.device_status === 'unpaired' ? 'celular nuevo sin vincular' : 'el celular no coincide con el vinculado'}
+            {item.inspection.device_status === 'unpaired' ? 'Celular nuevo' : 'Celular distinto'} de <strong>{item.workerName}</strong>
             {item.inspection.fingerprint ? ` · huella ${item.inspection.fingerprint}` : ''}. Acéptalo solo si es de tu vendedor.
           </span>
           {item.inspection.public_key ? (
@@ -113,7 +117,7 @@ export function AutoImport() {
           ) : <span>{item.inspection.message}</span>}
         </div>
       ))}
-      {message && (
+      {!compact && message && (
         <div className="auto-import" role="status">
           <span>{message}</span>
           <button type="button" onClick={() => setMessage(null)}>Entendido</button>

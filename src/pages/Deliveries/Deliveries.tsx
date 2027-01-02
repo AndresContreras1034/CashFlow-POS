@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { DeliverySetup } from './DeliverySetup';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { Skeleton } from '../../components/ui/Skeleton';
 import { ActionStatus } from '../../components/ui/ActionButton';
@@ -6,14 +7,14 @@ import { useAction } from '../../hooks/useAction';
 import { listRouteStores } from '../../services/fieldTeam.service';
 import {
   deleteDeliveryRoute, getWeeklyDeliveries, listOverdueDeliveries, markDeliveryDone, type OverdueDelivery, listDeliveryDrivers, listDeliveryRoutes,
-  listSalesForDelivery, saveDeliveryDriver, saveDeliveryRoute, setDeliveryRouteDriver,
+  listSalesForDelivery, saveDeliveryRoute, setDeliveryRouteDriver,
   setDeliveryRouteStops, setSaleDelivery, scheduleDeliveriesByRoute,
   addStoreToDeliveryRoute, listDeliveryDayRules, saveDeliveryDayRule, setDeliveryRouteWorker, type DeliveryDayRule,
   type DeliveryDriver, type DeliveryRoute, type SaleForDelivery, type WeekPlan,
 } from '../../services/deliveries.service';
 import type { RouteStore } from '../../utils/routes';
 import {
-  WEEKDAYS, addDays, dateInWeek, driverFormError, mondayOf, moveItem, weekdayLabel,
+  WEEKDAYS, addDays, dateInWeek, mondayOf, moveItem, weekdayLabel,
 } from '../../utils/deliveries';
 import { askConfirm } from '../../utils/confirm';
 import { formatMoney } from '../../utils/format';
@@ -51,10 +52,10 @@ export default function Deliveries() {
     <div className="deliveries-page">
       <header className="deliveries-header">
         <h1>Entregas</h1>
-        <p>Rutas de entrega por día de la semana, entregadores y las ventas que se llevan cada día.</p>
+        <p>Qué se lleva cada día, quién lo lleva y a qué tiendas.</p>
       </header>
       <nav className="deliveries-tabs" aria-label="Secciones de entregas">
-        {([['week', 'Entregas de la semana'], ['agenda', 'Agenda'], ['routes', 'Rutas por día'], ['drivers', 'Entregadores']] as const).map(
+        {([['week', 'Entregas de la semana'], ['routes', 'Días y rutas'], ['agenda', 'Agenda']] as const).map(
           ([id, label]) => (
             <button
               key={id}
@@ -71,134 +72,7 @@ export default function Deliveries() {
       {tab === 'week' && <WeekTab />}
       {tab === 'agenda' && <AgendaTab />}
       {tab === 'routes' && <RoutesTab />}
-      {tab === 'drivers' && <DriversTab />}
     </div>
-  );
-}
-
-/* ───────────────────────── Entregadores ───────────────────────── */
-
-const EMPTY_DRIVER = { id: null as number | null, name: '', phone: '', vehicle: '', notes: '', is_active: true };
-
-function DriversTab() {
-  const [drivers, setDrivers] = useState<DeliveryDriver[] | null>(null);
-  const [loadError, setLoadError] = useState<string | null>(null);
-  const [form, setForm] = useState<typeof EMPTY_DRIVER | null>(null);
-  const [formError, setFormError] = useState<string | null>(null);
-  const act = useAction();
-  const busy = act.pending;
-
-  const load = useCallback(async () => {
-    try {
-      setDrivers(await listDeliveryDrivers());
-      setLoadError(null);
-    } catch (error) {
-      setLoadError(errorText(error));
-    }
-  }, []);
-  useEffect(() => { void load(); }, [load]);
-
-  const submit = async (event: FormEvent) => {
-    event.preventDefault();
-    if (!form) return;
-    const invalid = driverFormError(form);
-    if (invalid) { setFormError(invalid); return; }
-    void act.run(async () => {
-      await saveDeliveryDriver({
-        id: form.id,
-        name: form.name,
-        phone: form.phone || null,
-        vehicle: form.vehicle || null,
-        notes: form.notes || null,
-        is_active: form.is_active,
-      });
-      setForm(null);
-      setFormError(null);
-      await load();
-      return form.id ? `Entregador «${form.name}» actualizado` : `Entregador «${form.name}» creado`;
-    }, { errorPrefix: 'No se pudo guardar el entregador' });
-  };
-
-  const toggle = (driver: DeliveryDriver) =>
-    act.run(async () => {
-      await saveDeliveryDriver({ ...driver, phone: driver.phone, is_active: !driver.is_active });
-      setLoadError(null);
-      await load();
-      return `${driver.name}: ${driver.is_active ? 'desactivado' : 'activado'}`;
-    }, { errorPrefix: 'No se pudo cambiar el estado' });
-
-  return (
-    <section className="deliveries-section" aria-label="Entregadores">
-      <div className="deliveries-toolbar">
-        <span className="deliveries-hint">Quien lleva los pedidos. No es lo mismo que un vendedor de ruta (Trabajadores).</span>
-        <button type="button" className="btn" onClick={() => { setForm({ ...EMPTY_DRIVER }); setFormError(null); }}>
-          ＋ Nuevo entregador
-        </button>
-      </div>
-      {loadError && <p className="form-error" role="alert">{loadError}</p>}
-      <ActionStatus state={act.state} message={act.message} banner pendingText="Guardando…" />
-      {form && (
-        <form className="deliveries-form" onSubmit={event => void submit(event)}>
-          <label>Nombre
-            <input className="form-input" value={form.name} maxLength={120} autoFocus
-              onChange={event => setForm({ ...form, name: event.target.value })} />
-          </label>
-          <label>Teléfono (opcional)
-            <input className="form-input" value={form.phone} maxLength={40} inputMode="tel"
-              onChange={event => setForm({ ...form, phone: event.target.value })} />
-          </label>
-          <label>Vehículo (opcional)
-            <input className="form-input" value={form.vehicle} maxLength={80} placeholder="Moto, camioneta…"
-              onChange={event => setForm({ ...form, vehicle: event.target.value })} />
-          </label>
-          <label className="deliveries-wide">Nota (opcional)
-            <input className="form-input" value={form.notes} maxLength={1000}
-              onChange={event => setForm({ ...form, notes: event.target.value })} />
-          </label>
-          <label className="deliveries-check">
-            <input type="checkbox" checked={form.is_active}
-              onChange={event => setForm({ ...form, is_active: event.target.checked })} /> Activo
-          </label>
-          {formError && <p className="form-error deliveries-wide" role="alert">{formError}</p>}
-          <div className="deliveries-actions deliveries-wide">
-            <button type="submit" className="btn" disabled={busy}>{form.id ? 'Guardar cambios' : 'Crear entregador'}</button>
-            <button type="button" className="btn" onClick={() => setForm(null)}>Cancelar</button>
-          </div>
-        </form>
-      )}
-      {drivers === null && !loadError && <Skeleton label="Cargando entregadores…" rows={4} />}
-      {drivers?.length === 0 && (
-        <EmptyState title="Aún no hay entregadores" text="Crea el primero para poder asignarlo a una ruta." icon="🛵" />
-      )}
-      {drivers && drivers.length > 0 && (
-        <table className="deliveries-table">
-          <thead><tr><th>Nombre</th><th>Teléfono</th><th>Vehículo</th><th>Rutas</th><th>Estado</th><th /></tr></thead>
-          <tbody>
-            {drivers.map(driver => (
-              <tr key={driver.id} className={driver.is_active ? '' : 'deliveries-row--off'}>
-                <td>{driver.name}{driver.notes && <small className="deliveries-note">{driver.notes}</small>}</td>
-                <td>{driver.phone ?? '—'}</td>
-                <td>{driver.vehicle ?? '—'}</td>
-                <td>{driver.routes}</td>
-                <td>{driver.is_active ? 'Activo' : 'Inactivo'}</td>
-                <td className="deliveries-actions">
-                  <button type="button" className="btn" onClick={() => {
-                    setForm({
-                      id: driver.id, name: driver.name, phone: driver.phone ?? '', vehicle: driver.vehicle ?? '',
-                      notes: driver.notes ?? '', is_active: driver.is_active,
-                    });
-                    setFormError(null);
-                  }}>Editar</button>
-                  <button type="button" className="btn" onClick={() => void toggle(driver)} disabled={busy}>
-                    {driver.is_active ? 'Desactivar' : 'Activar'}
-                  </button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
-    </section>
   );
 }
 
@@ -256,11 +130,14 @@ function RoutesTab() {
   return (
     <section className="deliveries-section" aria-label="Rutas por día">
       <div className="deliveries-toolbar">
-        <span className="deliveries-hint">Plantilla semanal fija: cada día puede tener varias rutas, con su entregador y tiendas en orden.</span>
-        <button type="button" className="btn" onClick={() => setNewRoute({ weekday: 1, name: '', driverId: '' })}>＋ Nueva ruta</button>
+        <span className="deliveries-hint">Abajo quedan las rutas: puedes cambiar quién las hace y el orden de las tiendas.</span>
+        <button type="button" className="btn" onClick={() => setNewRoute({ weekday: 1, name: '', driverId: '' })}>＋ Otra ruta</button>
       </div>
       {error && <p className="form-error" role="alert">{error}</p>}
       <ActionStatus state={act.state} message={act.message} banner pendingText="Guardando…" />
+      <DeliverySetup routes={routes ?? []} workers={workers} stores={stores} onSaved={load} />
+      <details className="deliveries-advanced">
+        <summary>Opciones avanzadas: un día distinto según cuándo se venda</summary>
       <fieldset className="deliveries-rules">
         <legend>¿Cuándo se entrega lo que se vende?</legend>
         {WEEKDAYS.map(day => (
@@ -278,6 +155,7 @@ function RoutesTab() {
           Al importar las ventas quedan programadas solas, si la tienda está en una ruta de ese día.
         </p>
       </fieldset>
+      </details>
       {newRoute && (
         <form className="deliveries-form" onSubmit={createRoute}>
           <label>Día
@@ -290,7 +168,7 @@ function RoutesTab() {
             <input className="form-input" value={newRoute.name} maxLength={120} autoFocus
               onChange={event => setNewRoute({ ...newRoute, name: event.target.value })} />
           </label>
-          <label>Entregador
+          <label>Quién entrega
             <select className="form-input" value={newRoute.driverId}
               onChange={event => setNewRoute({ ...newRoute, driverId: event.target.value })}>
               <option value="">Sin asignar</option>
@@ -305,7 +183,7 @@ function RoutesTab() {
       )}
       {routes === null && !error && <Skeleton label="Cargando rutas…" rows={5} />}
       {routes?.length === 0 && (
-        <EmptyState title="Aún no hay rutas" text="Crea una ruta para un día de la semana y asígnale entregador y tiendas." icon="🗺️" />
+        <EmptyState title="Aún no hay rutas" text="Crea una ruta para un día de la semana y elige quién la hace y sus tiendas." icon="🗺️" />
       )}
       {routes && routes.length > 0 && WEEKDAYS.map(day => {
         const ofDay = routes.filter(route => route.weekday === day.value);
@@ -511,7 +389,7 @@ function WeekTab() {
               {day.routes.map(route => (
                 <div key={route.route_id ?? 'loose'} className="deliveries-routecard">
                   <strong>{route.name}</strong>
-                  <small>{route.route_id === null ? 'Sin entregador' : route.driver_name ?? 'Sin entregador'}</small>
+                  <small>{route.route_id === null ? 'Sin asignar' : route.driver_name ?? 'Sin asignar'}</small>
                   <small>{route.sales_count} venta(s) · {formatMoney(route.total)}{route.route_id !== null && ` · ${route.stops} tienda(s) en ruta`}</small>
                   <ul>
                     {route.sales.map(sale => (

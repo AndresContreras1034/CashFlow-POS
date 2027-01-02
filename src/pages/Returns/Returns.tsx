@@ -35,6 +35,7 @@ import { SellerReportsPanel } from './SellerReportsPanel';
 import { ReturnsSummaryPanel } from './ReturnsSummaryPanel';
 import { ReturnDetailModal } from './ReturnDetailModal';
 import './Returns.css';
+import { useLocation } from 'react-router-dom';
 import { ActionSpinner } from '../../components/ui/ActionButton';
 import { playSound } from '../../utils/sound';
 
@@ -83,6 +84,11 @@ export default function Returns() {
   const [notice, setNotice] = useState<string | null>(null);
   const request = useRef(0);
   const [tab, setTab] = useState<'devoluciones' | 'informes' | 'resumen'>('devoluciones');
+  // «Por hacer» enlaza con `?seccion=informes`: abre directo lo que hay que validar.
+  const location = useLocation();
+  useEffect(() => {
+    if (new URLSearchParams(location.search).get('seccion') === 'informes') setTab('informes');
+  }, [location.search, location.key]);
   // `null` = no se pudo contar: se muestra «?», no se oculta como si no hubiera nada.
   const [pendingReports, setPendingReports] = useState<number | null>(0);
 
@@ -273,16 +279,18 @@ export default function Returns() {
           </select>
           {routes.notice && <span className="returns-muted">{routes.notice}</span>}
         </div>
-        <div className="returns-field">
-          <label htmlFor="rf-deliverer">Entregador</label>
-          <select id="rf-deliverer" className="form-input" value={draft.delivererId}
-            disabled={deliverers.options.length === 0}
-            onChange={e => setDraft({ ...draft, delivererId: e.target.value })}>
-            <option value="">Todos</option>
-            {deliverers.options.map(o => <option key={o.id} value={o.id}>{o.name}</option>)}
-          </select>
-          {deliverers.notice && <span className="returns-muted">{deliverers.notice}</span>}
-        </div>
+        {deliverers.options.length > 0 && (
+          <div className="returns-field">
+            <label htmlFor="rf-deliverer">Entregador</label>
+            <select id="rf-deliverer" className="form-input" value={draft.delivererId}
+              disabled={deliverers.options.length === 0}
+              onChange={e => setDraft({ ...draft, delivererId: e.target.value })}>
+              <option value="">Todos</option>
+              {deliverers.options.map(o => <option key={o.id} value={o.id}>{o.name}</option>)}
+            </select>
+            {deliverers.notice && <span className="returns-muted">{deliverers.notice}</span>}
+          </div>
+        )}
         <div className="returns-field">
           <label htmlFor="rf-reason">Motivo</label>
           <select id="rf-reason" className="form-input" value={draft.reason}
@@ -380,13 +388,13 @@ export default function Returns() {
       {creating && (
         <NewReturnModal
           onClose={() => setCreating(false)}
-          onCreated={created => {
+          onCreated={(created, exchangeNote) => {
             setCreating(false);
             const off = created?.credit_applied ?? 0;
             // Venta fiada: entregar todo en efectivo además de bajar la deuda sería pagar dos veces.
-            setRefundNote(created && off > 0
+            setRefundNote(exchangeNote ?? (created && off > 0
               ? `Venta fiada: se descontaron ${formatMoney(off)} de la deuda. Dinero a devolver al cliente: ${formatMoney(created.total_value - off)}.`
-              : null);
+              : null));
             refresh();
           }}
         />

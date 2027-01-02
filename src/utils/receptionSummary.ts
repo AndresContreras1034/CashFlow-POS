@@ -11,6 +11,8 @@ export interface ReceptionEntry {
   unresolved: number;
   /** Alertas de precio, unidades y abonos: quedan a la vista hasta «Entendido». */
   notes?: string[];
+  /** Cuándo se trajo a este equipo (ms). */
+  receivedAt?: number;
 }
 
 export const RECEPTION_STORAGE_KEY = 'cashflow-reception-summary';
@@ -39,6 +41,13 @@ export function mergeReception(current: ReceptionEntry[], incoming: ReceptionEnt
   if (incoming.length === 0) return current;
   const keys = new Set(incoming.map(item => item.key));
   return [...incoming, ...current.filter(item => !keys.has(item.key))].slice(0, RECEPTION_MAX_ENTRIES);
+}
+
+const STAYS_MS = 24 * 60 * 60 * 1000;
+
+/** El aviso se retira solo al día siguiente; lo que quedó por resolver espera a «Entendido». */
+export function freshReception(entries: ReceptionEntry[], now = Date.now()): ReceptionEntry[] {
+  return entries.filter(item => item.unresolved > 0 || now - (item.receivedAt ?? 0) < STAYS_MS);
 }
 
 export function totalsOf(entries: ReceptionEntry[]): { imported: number; unresolved: number } {

@@ -8,6 +8,8 @@ export type InvoiceOrientation = 'portrait' | 'landscape';
 export interface WorkdayInvoice {
   workday: WorkdayExport;
   sale: WorkdaySale;
+  /** Lo devuelto después de la venta: la factura lo muestra y resta del total. */
+  returned?: { value: number; lines: { name: string; quantity: number; value: number }[] } | null;
 }
 
 export function collectWorkdayInvoices(workdays: WorkdayExport[]): WorkdayInvoice[] {

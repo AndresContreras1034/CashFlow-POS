@@ -174,6 +174,25 @@ function drawInvoice(
   pdf.text(formatMoney(sale.total), right, y + 7, { align: 'right' });
   y += 11;
 
+  if (invoice.returned) {
+    pdf.setFontSize(8);
+    for (const back of invoice.returned.lines) {
+      if (y > pageHeight - margin - 30) {
+        pdf.addPage('a4', orientation);
+        y = margin;
+      }
+      pdf.setFont('helvetica', 'normal');
+      pdf.text(`Devuelto: ${back.quantity} × ${back.name}`, margin, y + 4);
+      pdf.text(`-${formatMoney(back.value)}`, right, y + 4, { align: 'right' });
+      y += 5;
+    }
+    pdf.setFont('helvetica', 'bold');
+    pdf.setFontSize(11);
+    pdf.text('TOTAL FINAL', columnX[2], y + 7);
+    pdf.text(formatMoney(sale.total - invoice.returned.value), right, y + 7, { align: 'right' });
+    y += 11;
+  }
+
   // Recuadro pequeño de observaciones, siempre al final de la hoja (vacío sirve para anotar a mano).
   const boxHeight = 18;
   const boxTop = pageHeight - margin - boxHeight;

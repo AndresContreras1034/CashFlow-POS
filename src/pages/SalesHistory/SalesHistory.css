@@ -662,3 +662,5 @@
 .sales-history-badge--neutral { background: var(--bg-hover, rgba(128, 128, 128, 0.15)); color: var(--text-secondary); }
 
 .sales-history-card { overflow-x: auto; }
+
+.sales-history-returned { color: var(--danger); font-size: 0.75rem; font-weight: 600; }

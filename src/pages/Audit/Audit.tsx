@@ -22,6 +22,9 @@ import './Audit.css';
 
 const formatCount = (value: number) => value.toLocaleString('es-CO');
 
+/** Hasta cuándo se ocultaron los fallidos. El registro no se borra: la base no lo permite. */
+const HIDDEN_KEY = 'cashflow-audit-hidden-failures';
+
 const SkeletonRows: React.FC = () => (
   <div className="audit-table-wrap" aria-hidden="true">
     <div className="audit-skeleton">
@@ -59,6 +62,20 @@ export const Audit: React.FC = () => {
   const requestRef = useRef(0);
   const failureRequestRef = useRef(0);
   const closeDetail = useCallback(() => setSelectedId(null), []);
+  const [hiddenBefore, setHiddenBefore] = useState(() => localStorage.getItem(HIDDEN_KEY));
+  // Con fallidos ocultos, la vista normal trae solo lo que salió bien.
+  const onlyOk = !!hiddenBefore && !filter.outcome;
+
+  const hideFailures = () => {
+    const now = new Date().toISOString();
+    localStorage.setItem(HIDDEN_KEY, now);
+    setHiddenBefore(now);
+    updateFilter({ outcome: '' });
+  };
+  const showFailures = () => {
+    localStorage.removeItem(HIDDEN_KEY);
+    setHiddenBefore(null);
+  };
 
   // Se calcula en cada render (es barato) para que "Hoy" siga siendo correcto
   // si la página queda abierta de un día para otro.
@@ -104,7 +121,8 @@ export const Audit: React.FC = () => {
       setLoading(true);
       setError(null);
       try {
-        const response = await listAuditEvents(buildAuditFilter(filter));
+        const request = buildAuditFilter(filter);
+        const response = await listAuditEvents(onlyOk ? { ...request, outcome: 'success' } : request);
         if (requestId !== requestRef.current) return;
 
         if (
@@ -130,7 +148,7 @@ export const Audit: React.FC = () => {
     return () => {
       requestRef.current += 1;
     };
-  }, [filter, dateError, reloadToken, updateFilter]);
+  }, [filter, dateError, reloadToken, updateFilter, onlyOk]);
 
   // Cuántos fallos hay con los mismos filtros, para avisar sin obligar a filtrar.
   // Solo depende de los filtros, no de la página ni del orden.
@@ -144,14 +162,19 @@ export const Audit: React.FC = () => {
       setFailureCount(null);
       return;
     }
-    listAuditEvents(JSON.parse(failureKey))
+    const request = JSON.parse(failureKey);
+    listAuditEvents(hiddenBefore ? { ...request, page_size: 200 } : request)
       .then(response => {
-        if (requestId === failureRequestRef.current) setFailureCount(response.total);
+        if (requestId !== failureRequestRef.current) return;
+        // Con fallidos ocultos solo se avisa de los nuevos.
+        setFailureCount(hiddenBefore
+          ? response.data.filter(event => Date.parse(event.created_at) > Date.parse(hiddenBefore)).length
+          : response.total);
       })
       .catch(() => {
         if (requestId === failureRequestRef.current) setFailureCount(null);
       });
-  }, [failureKey, filter.outcome, dateError, reloadToken]);
+  }, [failureKey, filter.outcome, dateError, reloadToken, hiddenBefore]);
 
   const events = result?.data ?? [];
   const total = result?.total ?? 0;
@@ -206,7 +229,7 @@ export const Audit: React.FC = () => {
               {formatCount(failureCount)} evento{failureCount !== 1 ? 's' : ''} fallido
               {failureCount !== 1 ? 's' : ''}
             </strong>{' '}
-            {filtersActive ? 'con estos filtros.' : 'en todo el registro.'}
+            {hiddenBefore ? 'desde que limpiaste.' : filtersActive ? 'con estos filtros.' : 'en todo el registro.'}
           </p>
           <button
             type="button"
@@ -215,11 +238,19 @@ export const Audit: React.FC = () => {
           >
             Ver solo fallidos
           </button>
+          <button type="button" className="btn btn-ghost" onClick={hideFailures}>
+            Limpiar fallidos
+          </button>
         </div>
       )}
 
       <div className="audit-toolbar">
         <p className="audit-status" role="status" aria-live="polite">{status}</p>
+        {onlyOk && (
+          <button type="button" className="btn btn-ghost" onClick={showFailures}>
+            Fallidos ocultos · Mostrarlos
+          </button>
+        )}
       </div>
 
       {error && (

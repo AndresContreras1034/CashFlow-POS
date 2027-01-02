@@ -4,7 +4,9 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Modal } from '../../components/ui/Modal';
 import { CustomerPicker, type CustomerRef } from '../../components/customers/CustomerPicker';
 import { useSettings } from '../../context/AppContext';
-import { listSales } from '../../services/sales.service';
+import { createSale, listSales } from '../../services/sales.service';
+import { ReplacementPicker, replacementTotal, type ReplacementLine } from './ReplacementPicker';
+import { getCustomer } from '../../services/customers.service';
 import {
   createSaleReturn,
   getReturnableSale,
@@ -24,6 +26,7 @@ import type {
 import type { ReturnSuggestion } from '../../types/sellerReports';
 import { suggestedQuantity } from '../../utils/sellerReports';
 import { errorMessage } from '../../utils/audit';
+import { addDays } from '../../utils/deliveries';
 import { newIdempotencyKey, todayInTimeZone } from '../../utils/debts';
 import { formatAttributes, formatDate, formatMoney } from '../../utils/format';
 import { actorField } from '../../utils/preferences';
@@ -38,7 +41,8 @@ import {
 
 interface Props {
   onClose: () => void;
-  onCreated: (detail?: ReturnDetail) => void;
+  /** `note`: lo que hay que cobrar o entregar cuando fue un cambio por otro producto. */
+  onCreated: (detail?: ReturnDetail, note?: string) => void;
   /** Sugerencia de un informe del vendedor: solo precarga, el administrador decide. */
   suggestion?: ReturnSuggestion;
 }
@@ -46,6 +50,16 @@ interface Props {
 interface Row {
   quantity: string;
   destination: ReturnDestination;
+}
+
+/** Qué dinero se mueve en un cambio: la deuda que bajó no se devuelve en efectivo. */
+function exchangeNote(detail: ReturnDetail, replacement: number): string {
+  const off = detail.credit_applied ?? 0;
+  const net = replacement - (detail.total_value - off);
+  const debt = off > 0 ? `Se descontaron ${formatMoney(off)} de la deuda. ` : '';
+  if (net > 0) return `Cambio registrado. ${debt}El cliente paga ${formatMoney(net)}.`;
+  if (net < 0) return `Cambio registrado. ${debt}Devuélvele al cliente ${formatMoney(-net)}.`;
+  return `Cambio registrado. ${debt}No hay dinero de por medio.`;
 }
 
 const EMPTY_OPTIONS: OptionsResult = { options: [], notice: null };
@@ -58,8 +72,10 @@ export function NewReturnModal({ onClose, onCreated, suggestion }: Props) {
 
   const [saleNumber, setSaleNumber] = useState('');
   const [customer, setCustomer] = useState<CustomerRef | null>(suggestion?.customer ?? null);
-  const [dateFrom, setDateFrom] = useState('');
-  const [dateTo, setDateTo] = useState('');
+  // Por defecto, el último mes: al abrir ya se ven las ventas para elegir.
+  const [dateFrom, setDateFrom] = useState(() => addDays(today, -30));
+  const [dateTo, setDateTo] = useState(today);
+  const [names, setNames] = useState<Record<number, string>>({});
   const [found, setFound] = useState<Sale[] | null>(null);
   const [searching, setSearching] = useState(false);
 
@@ -78,6 +94,12 @@ export function NewReturnModal({ onClose, onCreated, suggestion }: Props) {
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const previewRequest = useRef(0);
+  const [exchange, setExchange] = useState(false);
+  const [replacement, setReplacement] = useState<ReplacementLine[]>([]);
+  // Si la devolución ya quedó y solo falló el producto nuevo, el reintento no la repite.
+  const done = useRef<ReturnDetail | null>(null);
+  const saleKey = useRef(newIdempotencyKey());
+  const replacementValue = replacementTotal(replacement);
 
   useEffect(() => {
     listRoutesForReturns().then(setRoutes).catch(cause => setError(errorMessage(cause)));
@@ -107,12 +129,23 @@ export function NewReturnModal({ onClose, onCreated, suggestion }: Props) {
         page_size: 15,
       });
       setFound(response.data);
+      const ids = [...new Set(response.data.flatMap(item => (item.customer_id ? [item.customer_id] : [])))];
+      const known = await Promise.all(ids.map(id => getCustomer(id)
+        .then(found => [id, found?.name ?? ''] as const).catch(() => [id, ''] as const)));
+      setNames(Object.fromEntries(known));
     } catch (cause) {
       setError(errorMessage(cause));
     } finally {
       setSearching(false);
     }
   };
+
+  const searched = useRef(false);
+  useEffect(() => {
+    if (searched.current) return;
+    searched.current = true;
+    void search();
+  }); // una sola vez, al abrir
 
   const chooseSale = async (saleId: number) => {
     setError(null);
@@ -177,14 +210,14 @@ export function NewReturnModal({ onClose, onCreated, suggestion }: Props) {
   const noteMissing = reasonNeedsNote(reason) && note.trim() === '';
   const canSave =
     !!sale?.returnable && selection.items.length > 0 && !selection.problem && !noteMissing &&
-    !!date && !!preview && !previewError && !saving;
+    !!date && !!preview && !previewError && !saving && (!exchange || replacementValue > 0);
 
   const save = async () => {
     if (!sale || !canSave) return;
     setSaving(true);
     setError(null);
     try {
-      const created = await createSaleReturn({
+      const created = done.current ?? await createSaleReturn({
         idempotency_key: key.current,
         sale_id: sale.sale_id,
         route_id: routeId ? Number(routeId) : null,
@@ -196,11 +229,26 @@ export function NewReturnModal({ onClose, onCreated, suggestion }: Props) {
         items: selection.items,
         ...actorField('created_by'),
       });
+      done.current = created;
+      let exchangeMessage: string | undefined;
+      if (exchange) {
+        await createSale({
+          customer_id: sale.customer_id,
+          items: replacement.map(line => ({ variant_id: line.variant.id, quantity: line.quantity })),
+          payments: [{ method: 'cash', amount: replacementValue }],
+          notes: `Cambio por devolución de la venta #${sale.sale_id}`,
+          idempotency_key: saleKey.current,
+          ...actorField('created_by'),
+        });
+        exchangeMessage = exchangeNote(created, replacementValue);
+      }
       playSound('success');
-      onCreated(created);
+      onCreated(created, exchangeMessage);
     } catch (cause) {
       playSound('error');
-      setError(errorMessage(cause));
+      setError(done.current
+        ? `La devolución ya quedó, pero el producto nuevo no: ${errorMessage(cause)}. Corrígelo y confirma otra vez.`
+        : errorMessage(cause));
     } finally {
       setSaving(false);
     }
@@ -229,7 +277,8 @@ export function NewReturnModal({ onClose, onCreated, suggestion }: Props) {
 
         {!sale && (
           <section className="returns-section">
-            <h3>1. Busca la venta</h3>
+            <h3>1. Elige la venta</h3>
+            <p className="returns-muted">Al elegirla salen sus productos y escribes cuántos devuelve.</p>
             <div className="returns-search">
               <div className="returns-field">
                 <label htmlFor="ret-sale-number">N.º de venta</label>
@@ -261,13 +310,14 @@ export function NewReturnModal({ onClose, onCreated, suggestion }: Props) {
             {found && found.length > 0 && (
               <table className="returns-table">
                 <thead>
-                  <tr><th>Venta</th><th>Fecha</th><th className="num">Total</th><th /></tr>
+                  <tr><th>Venta</th><th>Fecha</th><th>Cliente</th><th className="num">Total</th><th /></tr>
                 </thead>
                 <tbody>
                   {found.map(item => (
                     <tr key={item.id}>
                       <td>#{item.id}</td>
                       <td>{formatDate(item.created_at)}</td>
+                      <td>{(item.customer_id && names[item.customer_id]) || 'Sin cliente'}</td>
                       <td className="num">{formatMoney(item.total)}</td>
                       <td className="num">
                         <button type="button" className="btn" onClick={() => void chooseSale(item.id)}>
@@ -376,16 +426,27 @@ export function NewReturnModal({ onClose, onCreated, suggestion }: Props) {
                   </select>
                   {routes.notice && <span className="returns-muted">{routes.notice}</span>}
                 </div>
-                <div className="returns-field">
-                  <label htmlFor="ret-deliverer">Entregador</label>
-                  <select id="ret-deliverer" className="form-input" value={delivererId}
-                    disabled={deliverers.options.length === 0} onChange={e => setDelivererId(e.target.value)}>
-                    <option value="">Sin entregador</option>
-                    {deliverers.options.map(option => <option key={option.id} value={option.id}>{option.name}</option>)}
-                  </select>
-                  {deliverers.notice && <span className="returns-muted">{deliverers.notice}</span>}
-                </div>
+                {deliverers.options.length > 0 && (
+                  <div className="returns-field">
+                    <label htmlFor="ret-deliverer">Quién entregó</label>
+                    <select id="ret-deliverer" className="form-input" value={delivererId}
+                      disabled={deliverers.options.length === 0} onChange={e => setDelivererId(e.target.value)}>
+                      <option value="">Sin asignar</option>
+                      {deliverers.options.map(option => <option key={option.id} value={option.id}>{option.name}</option>)}
+                    </select>
+                    {deliverers.notice && <span className="returns-muted">{deliverers.notice}</span>}
+                  </div>
+                )}
               </div>
+            </section>
+
+            <section className="returns-section">
+              <h3>3. ¿Cómo se le responde?</h3>
+              <div className="returns-exchange__choice" role="group" aria-label="Cómo se le responde">
+                <button type="button" aria-pressed={!exchange} onClick={() => setExchange(false)}>Con dinero</button>
+                <button type="button" aria-pressed={exchange} onClick={() => setExchange(true)}>Con otro producto</button>
+              </div>
+              {exchange && <ReplacementPicker lines={replacement} onChange={setReplacement} />}
             </section>
 
             <section className="returns-summary" aria-live="polite">
@@ -397,6 +458,14 @@ export function NewReturnModal({ onClose, onCreated, suggestion }: Props) {
                 <span>
                   <strong>{preview.total_units}</strong> unidades · valor devuelto{' '}
                   <strong>{formatMoney(preview.total_value)}</strong>
+                  {exchange && replacementValue > 0 && (
+                    <>
+                      {' '}· se lleva <strong>{formatMoney(replacementValue)}</strong> ·{' '}
+                      {replacementValue >= preview.total_value
+                        ? <>paga la diferencia: <strong>{formatMoney(replacementValue - preview.total_value)}</strong></>
+                        : <>se le devuelve: <strong>{formatMoney(preview.total_value - replacementValue)}</strong></>}
+                    </>
+                  )}
                 </span>
               )}
             </section>
@@ -404,7 +473,7 @@ export function NewReturnModal({ onClose, onCreated, suggestion }: Props) {
         )}
 
         <div className="returns-actions">
-          <button type="button" className="btn" onClick={onClose} disabled={saving}>Cancelar</button>
+          <button type="button" className="btn" onClick={() => (done.current ? onCreated(done.current) : onClose())} disabled={saving}>Cancelar</button>
           {sale && (
             <button type="button" className="btn btn-primary action-btn" disabled={!canSave} aria-busy={saving}
               onClick={() => void save()}>

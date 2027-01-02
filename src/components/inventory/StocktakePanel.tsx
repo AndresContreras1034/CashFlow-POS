@@ -18,6 +18,7 @@ import { actorField } from '../../utils/preferences';
 import { useAction, type ActionResult } from '../../hooks/useAction';
 import { ActionSpinner, ActionStatus } from '../ui/ActionButton';
 import { countedText, differenceText, lineLabel, parseCount, progressText } from '../../utils/stocktake';
+import './StocktakePanel.css';
 
 const PENDING_PAGE = 8;
 
@@ -36,6 +37,8 @@ export const StocktakePanel: React.FC<{ onApplied?: () => void }> = ({ onApplied
   const busy = act.pending;
   const [working, setWorking] = useState('');
   const codeRef = useRef<HTMLInputElement>(null);
+  const [matches, setMatches] = useState<StocktakeCountLineDto[] | null>(null);
+  const searchRequest = useRef(0);
 
   const fail = (cause: unknown) => setMessage(errorMessage(cause));
 
@@ -58,6 +61,9 @@ export const StocktakePanel: React.FC<{ onApplied?: () => void }> = ({ onApplied
   const pick = (line: StocktakeCountLineDto | null) => {
     setActive(line);
     setAmount(line ? countedText(line) : '');
+    searchRequest.current += 1;
+    setMatches(null);
+    setCode('');
     setMessage(null);
   };
 
@@ -76,22 +82,37 @@ export const StocktakePanel: React.FC<{ onApplied?: () => void }> = ({ onApplied
     return 'Conteo empezado';
   }, 'No se pudo empezar el conteo');
 
+  const searchByName = async (text: string) => {
+    if (!current) return [];
+    const page = await listStocktakeLines(current.id, { search: text, page: 1, page_size: 12 });
+    return page.data;
+  };
+
+  /** Mientras escribe salen las coincidencias por nombre. */
+  const type = (text: string) => {
+    setCode(text);
+    setMessage(null);
+    const id = ++searchRequest.current;
+    if (text.trim().length < 2) {
+      setMatches(null);
+      return;
+    }
+    searchByName(text.trim()).then(found => { if (id === searchRequest.current) setMatches(found); }).catch(fail);
+  };
+
+  /** Enter: primero como código de barras (lector), si no, por nombre. */
   const scan = () => run('scan', async () => {
-    if (!current || code.trim() === '') return 'Escribe o escanea un código';
-    const found = await findStocktakeLineByCode(current.id, code.trim());
-    setCode('');
-    if (found.length === 0) {
-      pick(null);
-      setMessage('Ese código no está en este conteo');
-    } else if (found.length === 1) {
+    if (!current || code.trim() === '') return 'Escribe el nombre del producto';
+    let found = await findStocktakeLineByCode(current.id, code.trim());
+    if (found.length === 0) found = await searchByName(code.trim());
+    if (found.length === 1) {
       pick(found[0]);
     } else {
-      setPending(found);
-      pick(null);
-      setMessage(`${found.length} productos con ese código: elige uno de la lista`);
+      searchRequest.current += 1;
+      setMatches(found);
     }
     return 'Búsqueda lista';
-  }, 'No se pudo buscar el código');
+  }, 'No se pudo buscar');
 
   const next = () => run('next', async () => {
     if (!current) return;
@@ -195,19 +216,33 @@ export const StocktakePanel: React.FC<{ onApplied?: () => void }> = ({ onApplied
               ))}
             </tbody>
           </table>
+          <div className="stocktake-buttons">
           <button type="button" className="btn btn-primary" disabled={busy} onClick={() => void apply()}>{label('apply', 'Aplicar ajustes', 'Aplicando…')}</button>
           <button type="button" className="btn" disabled={busy} onClick={() => setReview(null)}>Seguir contando</button>
+          </div>
         </div>
       ) : (
         <>
-          <form onSubmit={event => { event.preventDefault(); void scan(); }}>
-            <label>
-              {'Escanea o escribe el código '}
-              <input ref={codeRef} value={code} onChange={event => setCode(event.target.value)} autoFocus />
-            </label>
-            <button type="submit" className="btn" disabled={busy}>{label('scan', 'Buscar', 'Buscando…')}</button>
-            <button type="button" className="btn" disabled={busy} onClick={() => void next()}>{label('next', 'Siguiente sin contar', 'Buscando…')}</button>
+          <form className="stocktake-search" onSubmit={event => { event.preventDefault(); void scan(); }}>
+            <label htmlFor="stocktake-search">¿Qué producto vas a contar?</label>
+            <div className="stocktake-buttons">
+              <input id="stocktake-search" ref={codeRef} value={code} placeholder="Escribe el nombre (o usa el lector)"
+                onChange={event => type(event.target.value)} autoFocus />
+              <button type="button" className="btn" disabled={busy} onClick={() => void next()}>{label('next', 'Siguiente sin contar', 'Buscando…')}</button>
+            </div>
           </form>
+          {matches && matches.length === 0 && <p role="status">Ningún producto de este conteo coincide.</p>}
+          {matches && matches.length > 0 && (
+            <ul aria-label="Coincidencias">
+              {matches.map(line => (
+                <li key={line.variant_id}>
+                  <button type="button" className="btn-link" onClick={() => pick(line)}>
+                    {lineLabel(line)}{countedText(line) !== '' ? ` — ya contado: ${countedText(line)}` : ''}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
 
           {active && (
             <div className="stocktake-active" role="group" aria-label="Producto que estás contando">
@@ -239,10 +274,12 @@ export const StocktakePanel: React.FC<{ onApplied?: () => void }> = ({ onApplied
             </>
           )}
 
+          <div className="stocktake-buttons">
           <button type="button" className="btn btn-primary" disabled={busy || current.counted_lines === 0} onClick={() => void openReview()}>
             {label('openReview', 'Revisar diferencias', 'Revisando…')}
           </button>
           <button type="button" className="btn" disabled={busy} onClick={() => void cancel()}>{label('cancel', 'Cancelar conteo', 'Cancelando…')}</button>
+          </div>
         </>
       )}
       <ActionStatus state={act.state} message={act.message} banner />

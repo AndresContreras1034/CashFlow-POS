@@ -63,7 +63,7 @@ export function ReturnsSummaryPanel() {
 
   const total = data?.total;
   return (
-    <section aria-label="Informe de devoluciones de vendedores">
+    <section className="returns-report" aria-label="Informe de devoluciones de vendedores">
       {error && <div className="returns-error" role="alert">{error}</div>}
       <form className="returns-filters" onSubmit={e => { e.preventDefault(); if (!invalid) { setApplied({ from, to }); } }}>
         <div className="returns-field">
@@ -104,9 +104,9 @@ export function ReturnsSummaryPanel() {
             </p>
           )}
           {SECTIONS.map(section => (
-            <div className="returns-card" key={section.key} style={{ marginBottom: 'var(--space-4)' }}>
-              <div className="seller-reports-actions" style={{ justifyContent: 'space-between' }}>
-                <h2 style={{ fontSize: 'var(--text-md)' }}>{section.title}</h2>
+            <div className="returns-card" key={section.key}>
+              <div className="returns-report__head">
+                <h2>{section.title}</h2>
                 <ActionButton className="btn" pendingLabel="Exportando…" errorPrefix="No se pudo guardar el CSV" action={() => exportCsv(section)}>Exportar CSV</ActionButton>
               </div>
               <table className="returns-table">

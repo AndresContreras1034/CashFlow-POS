@@ -7,7 +7,10 @@ import { moduleLabel } from '../../utils/audit';
 import './Notifications.css';
 
 const SEEN_KEY = 'cashflow-notifications-seen';
+const CLEARED_KEY = 'cashflow-notifications-cleared';
 const EVERY_MS = 30_000;
+/** Un aviso de hace más de esto ya no es novedad: queda en Auditoría. */
+const STAYS_MS = 2 * 24 * 60 * 60 * 1000;
 
 type Filter = 'all' | 'sales' | 'problems';
 const FILTERS: { key: Filter; label: string }[] = [
@@ -49,6 +52,7 @@ export function Notifications() {
   const [open, setOpen] = useState(false);
   const [filter, setFilter] = useState<Filter>('all');
   const [seen, setSeen] = useState(() => Number(localStorage.getItem(SEEN_KEY)) || 0);
+  const [cleared, setCleared] = useState(() => Number(localStorage.getItem(CLEARED_KEY)) || 0);
   // Lo que estaba sin ver al abrir se sigue resaltando mientras el panel está abierto.
   const [highlightAfter, setHighlightAfter] = useState(seen);
   const drawerRef = useRef<HTMLElement | null>(null);
@@ -81,7 +85,14 @@ export function Notifications() {
   }, [open]);
 
   if (events.length === 0) return null;
-  const unread = events.filter(event => event.id > seen).length;
+  const since = Math.max(cleared, Date.now() - STAYS_MS);
+  const current = events.filter(event => Date.parse(event.created_at) > since);
+  const unread = current.filter(event => event.id > seen).length;
+  const clear = () => {
+    const now = Date.now();
+    localStorage.setItem(CLEARED_KEY, String(now));
+    setCleared(now);
+  };
   const show = () => {
     setHighlightAfter(seen);
     const newest = Math.max(...events.map(event => event.id));
@@ -93,7 +104,7 @@ export function Notifications() {
   };
 
   const days: { label: string; events: AuditEvent[] }[] = [];
-  for (const event of events.filter(matches[filter])) {
+  for (const event of current.filter(matches[filter])) {
     const label = dayLabel(event.created_at);
     const last = days[days.length - 1];
     if (last?.label === label) last.events.push(event);
@@ -113,7 +124,10 @@ export function Notifications() {
           <aside ref={drawerRef} className="notifications-drawer" aria-label="Notificaciones">
             <header>
               <h2>Notificaciones</h2>
-              <button type="button" className="notifications-close" onClick={() => setOpen(false)}>Cerrar</button>
+              <div>
+                {current.length > 0 && <button type="button" className="notifications-close" onClick={clear}>Limpiar</button>}
+                <button type="button" className="notifications-close" onClick={() => setOpen(false)}>Cerrar</button>
+              </div>
             </header>
             <div className="notifications-filters">
               {FILTERS.map(item => (
@@ -123,7 +137,7 @@ export function Notifications() {
               ))}
             </div>
             <div className="notifications-list">
-              {days.length === 0 && <p>No hay avisos de este tipo.</p>}
+              {days.length === 0 && <p>No hay avisos nuevos. El historial completo está en Auditoría.</p>}
               {days.map(day => (
                 <section key={day.label}>
                   <h3>{day.label}</h3>

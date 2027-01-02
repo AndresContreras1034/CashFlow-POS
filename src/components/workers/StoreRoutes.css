@@ -59,3 +59,15 @@
   .routes-map-frame { height: 27.5rem; flex: none; }
 }
 .routes-towns__worker i { display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 50%; }
+
+/* Casilla a la izquierda de la tienda, en el mismo renglón; el detalle ocupa todo el ancho. */
+.routes-item:has(> .routes-pick) { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; }
+.routes-pick { width: 16px; height: 16px; margin: 0 0 0 12px; accent-color: var(--accent); cursor: pointer; }
+.routes-item:has(> .routes-pick) > button { padding-left: 10px; }
+.routes-item > .routes-detail { grid-column: 1 / -1; }
+.routes-batch { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding: 8px 12px; border-bottom: 1px solid var(--border-subtle); color: var(--text-secondary); font-size: 0.75rem; }
+.routes-batch label { display: flex; align-items: center; gap: 10px; cursor: pointer; }
+.routes-batch input { width: 16px; height: 16px; margin: 0; accent-color: var(--accent); }
+.routes-batch select, .routes-batch button { min-height: 32px; padding: 0 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg-surface); color: var(--text-primary); font: inherit; font-size: 0.75rem; }
+.routes-batch button { border-color: var(--accent); background: var(--accent); color: var(--on-accent, #fff); font-weight: 700; cursor: pointer; }
+.routes-batch button:disabled { opacity: 0.5; cursor: default; }

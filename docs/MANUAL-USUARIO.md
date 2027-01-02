@@ -78,7 +78,7 @@ Tabla: Secciones del menú lateral
 | Inventario | Productos, categorías y existencias |
 | Historial ventas | Ventas recibidas: consultar, anular y reimprimir |
 | Clientes | Directorio de clientes y tiendas, y mapa por zonas |
-| Entregas | Rutas por día, entregadores, agenda y lo que se entrega cada día |
+| Entregas | Días y rutas de entrega, agenda y lo que se entrega cada día |
 | Por hacer | Todo lo que espera una decisión tuya, en un solo lugar |
 | Cuentas | Lo que te deben los clientes (Fiados) y lo que debe el negocio (Deudas), en dos pestañas |
 | Proveedores | Directorio, reposición y listas de compras |
@@ -343,14 +343,16 @@ El encabezado de la factura toma el nombre, la dirección y el teléfono de **Aj
 
 ## Entregas
 
-Sección **Entregas** del menú lateral. Tiene cuatro pestañas: **Entregas de la semana**, **Agenda**, **Rutas por día** y **Entregadores**.
+Sección **Entregas** del menú lateral. Tiene tres pestañas: **Entregas de la semana**, **Días y rutas** y **Agenda**.
 
-### Preparar las rutas (una sola vez)
+### Fijar los días de entrega
 
-1. En **Entregadores**, crea a quienes reparten.
-2. En **Rutas por día**, crea cada ruta: el día de la semana, quién la hace y las tiendas **en el orden en que se visitan** (usa ↑ y ↓).
+1. Abre **Días y rutas**.
+2. Marca el día o los días. Si en un día no alcanza el tiempo, marca varios: las tiendas se reparten.
+3. Escoge quién entrega. Es uno de tus trabajadores; no hay que crear entregadores aparte, y también puede vender.
+4. Pulsa **Entregar los…**
 
-Con eso, las ventas que llegan de las tiendas con ruta quedan programadas solas para su siguiente día de entrega.
+Se crean las rutas con las tiendas de ese trabajador. Abajo puedes cambiar el orden de visita (↑ y ↓). Si le asignas tiendas nuevas, vuelve a pulsar el botón. Con eso, las ventas de esas tiendas quedan programadas solas.
 
 ### Revisar la semana
 
@@ -518,6 +520,13 @@ Toca una venta para ver sus productos, descuentos, pagos y cliente. Puedes:
 - **Descargar factura PDF**, en vertical u horizontal (solo ventas completadas).
 - **Reimprimir (COPIA)** el ticket en la impresora.
 - **Asignar a cliente** o **Cambiar cliente**, y luego **Guardar cliente**. Sin cliente queda como *Consumidor final*.
+
+### Devolver algunos productos
+
+En **Devoluciones** pulsa **Nueva devolución**. Salen las ventas del último mes: elige una y escribe cuántos devuelve de cada producto. Luego escoge cómo se le responde:
+
+- **Con dinero:** se registra lo que hay que devolverle (si la venta fue fiada, primero baja la deuda).
+- **Con otro producto:** busca el que se lleva. El programa muestra la diferencia que paga o que le devuelves, y registra el producto nuevo como una venta.
 
 ### Anular o devolver
 

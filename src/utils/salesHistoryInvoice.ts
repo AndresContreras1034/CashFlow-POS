@@ -5,6 +5,7 @@ import type { WorkdayInvoice } from './workdayInvoices';
 export function createSalesHistoryInvoice(
   sale: SaleDetail,
   customer: CustomerOverview | null,
+  returned?: WorkdayInvoice['returned'],
 ): WorkdayInvoice {
   const customerKey = customer ? `customer:${customer.id}` : null;
   const visitId = `sales-history-visit-${sale.id}`;
@@ -92,5 +93,5 @@ export function createSalesHistoryInvoice(
     }],
   };
 
-  return { workday, sale: workday.sales[0] };
+  return { workday, sale: workday.sales[0], ...(returned ? { returned } : {}) };
 }

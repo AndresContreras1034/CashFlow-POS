@@ -17,7 +17,7 @@ describe('página «Por hacer»', () => {
     const html = view({ counts: { ...zero, saleEdits: 2, returnReports: 1 } });
     expect(html).toContain('Ediciones de ventas por decidir');
     expect(html).toContain('href="/workers?seccion=saleEdits"');
-    expect(html).toContain('href="/returns"');
+    expect(html).toContain('href="/returns?seccion=informes"');
     expect(html).toContain('Hay 3 cosas esperando tu atención.');
     expect(html).not.toContain('Fiados vencidos');
   });

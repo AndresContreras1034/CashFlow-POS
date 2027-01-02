@@ -130,3 +130,25 @@
 
 /* Nueve columnas no caben con la pantalla al 125 o 150 %. */
 .returns-card { overflow-x: auto; }
+
+/* Estilo propio de botones y campos: entrando directo a Devoluciones se veían sin diseño. */
+.returns-page .btn, .returns-form .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 34px; padding: 0 14px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg-surface); color: var(--text-primary); font: inherit; font-size: 0.75rem; font-weight: 600; cursor: pointer; }
+.returns-page .btn:hover:not(:disabled), .returns-form .btn:hover:not(:disabled) { border-color: var(--accent); }
+.returns-page .btn:disabled, .returns-form .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.returns-page .btn-primary, .returns-form .btn-primary { border-color: var(--accent); background: var(--accent); color: var(--on-accent, #fff); }
+.returns-page .form-input, .returns-form .form-input { min-height: 34px; padding: 0 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg-surface); color: var(--text-primary); font: inherit; font-size: 0.8125rem; }
+
+.returns-exchange__choice { display: flex; gap: var(--space-2); margin-bottom: var(--space-3); }
+.returns-exchange__choice button { min-height: 38px; padding: 0 18px; border: 1px solid var(--border); border-radius: 999px; background: var(--bg-surface); color: var(--text-secondary); font: inherit; font-weight: 600; cursor: pointer; }
+.returns-exchange__choice button[aria-pressed="true"] { border-color: var(--accent); background: var(--accent); color: var(--on-accent, #fff); }
+.returns-exchange { display: grid; gap: var(--space-2); }
+.returns-exchange__search { display: flex; gap: var(--space-2); }
+.returns-exchange__search input { flex: 1; }
+.returns-exchange__option, .returns-exchange__line { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-2) var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--bg-surface); color: var(--text-primary); font: inherit; text-align: left; }
+.returns-exchange__option { cursor: pointer; }
+.returns-exchange__option:hover { border-color: var(--accent); }
+.returns-exchange__line > span { flex: 1; }
+
+/* Filtrar y Limpiar al final de la fila, sin saltos raros. */
+.returns-page .returns-filter-actions { grid-column: 1 / -1; justify-content: flex-end; }
+.returns-page .returns-report .returns-filter-actions { grid-column: auto; justify-content: flex-start; }

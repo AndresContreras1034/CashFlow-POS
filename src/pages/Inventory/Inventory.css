@@ -408,3 +408,7 @@
 .inv-guide summary { cursor: pointer; font-weight: 600; }
 .inv-guide table { border-collapse: collapse; margin: 0.5rem 0; }
 .inv-guide th, .inv-guide td { text-align: left; padding: 0.25rem 1rem 0.25rem 0; }
+
+/* La vista abierta se distingue de un vistazo. */
+.inv-view-tabs .filter-tab--active, .inv-view-tabs .filter-tab--active:hover { background: var(--accent); color: var(--on-accent, #fff); }
+.inv-header-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }

@@ -495,22 +495,22 @@ const BASE_MODULES: TrainingModule[] = [
     id: 'pc-entregas',
     audience: 'pc',
     icon: '🛵',
-    title: 'Entregadores y rutas de entrega',
+    title: 'Días y rutas de entrega',
     minutes: 5,
-    goal: 'Crear entregadores, armar las rutas de cada día de la semana y programar la entrega de las ventas.',
+    goal: 'Fijar qué días se entrega y quién lo hace, ordenar las rutas y programar la entrega de las ventas.',
     route: '/deliveries',
     lessons: [
       {
-        title: 'Entregadores y vendedores no son lo mismo',
-        body: 'En Entregas → Entregadores registras a quien lleva los pedidos: nombre, teléfono, vehículo y una nota. No usa celular de ventas ni aparece en Trabajadores. Para dejar de usar a alguien, desactívalo: si todavía lleva rutas activas, el sistema te pide pasarlas a otro entregador primero.',
+        title: '¿Qué días se entrega?',
+        body: 'En Entregas → «Días y rutas» marcas los días de entrega y el trabajador que entrega, y pulsas el botón. Se crean las rutas con sus tiendas. Si marcas varios días, las tiendas se reparten. Quien entrega es el mismo trabajador que vende: no se crea aparte.',
       },
       {
         title: 'Rutas por día de la semana',
-        body: 'En «Rutas por día» armas la plantilla semanal: cada día puede tener varias rutas, cada una con su nombre, su entregador y sus tiendas en el orden de visita.',
+        body: 'En «Días y rutas», debajo de la tarjeta de arriba, quedan las rutas: cada una con su día, quién la hace y sus tiendas en el orden de visita.',
         steps: [
-          'Pulsa «＋ Nueva ruta», elige el día, escribe el nombre y el entregador.',
+          'Para una ruta aparte pulsa «＋ Otra ruta», elige el día, escribe el nombre y quién entrega.',
           'En la ruta pulsa «Tiendas», busca y agrega las tiendas; usa ↑ ↓ para ordenarlas y guarda.',
-          'Para cambiar de entregador, elígelo en la lista de la propia ruta.',
+          'Para cambiar quién entrega, elígelo en la lista de la propia ruta.',
         ],
         tip: 'Una ruta que ya tiene ventas asignadas no se puede borrar: desactívala y se conserva el historial.',
       },
@@ -533,15 +533,15 @@ const BASE_MODULES: TrainingModule[] = [
           'Ordena con ↑ ↓ o arrastrando; ✕ quita. Cada cambio se guarda al momento.',
           'Para repetir un día, elige «Copiar a…» otro día (con «Reemplazar» el destino queda igual).',
         ],
-        tip: 'Para que un entregador reciba su agenda en el celular, vincúlalo a un trabajador en esa misma pantalla. Después de cada entrega el celular devuelve el resultado, y lo ves en «Entregas de la semana» como entregada, no entregada (con motivo) o pendiente.',
+        tip: 'Quien entrega es un trabajador con celular y recibe su agenda ahí. Después de cada entrega el celular devuelve el resultado, y lo ves en «Entregas de la semana» como entregada, no entregada (con motivo) o pendiente.',
       },
     ],
     quiz: [
       {
-        question: 'Un entregador tiene rutas activas y quieres desactivarlo. ¿Qué haces primero?',
-        options: ['Borrar sus rutas', 'Pasar sus rutas a otro entregador', 'Nada: se desactiva solo'],
+        question: 'En un solo día no se alcanza a entregar todo. ¿Qué haces?',
+        options: ['Crear otro trabajador igual', 'Marcar dos o más días de entrega y guardar', 'Quitar tiendas de la lista de clientes'],
         answer: 1,
-        why: 'El sistema no deja desactivar a un entregador con rutas activas: primero se reasignan.',
+        why: 'Con varios días marcados, las tiendas se reparten entre ellos.',
       },
       {
         question: '¿Puedes programar una venta del lunes en una ruta de los miércoles?',
@@ -557,7 +557,7 @@ const BASE_MODULES: TrainingModule[] = [
       },
       {
         question: 'Una ruta ya tiene ventas asignadas y no la usarás más. ¿Qué haces?',
-        options: ['Borrarla', 'Desactivarla', 'Quitarle el entregador y borrarla'],
+        options: ['Borrarla', 'Desactivarla', 'Quitar quién la entrega y borrarla'],
         answer: 1,
         why: 'Con ventas asignadas no se puede borrar; desactivarla conserva el historial.',
       },

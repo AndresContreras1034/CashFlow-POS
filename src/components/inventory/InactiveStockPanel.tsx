@@ -3,6 +3,7 @@ import { listInactiveStock, type InactiveStockReport } from '../../services/inve
 import { errorMessage } from '../../utils/audit';
 import { formatMoney } from '../../utils/format';
 import { formatQty } from '../../utils/quantity';
+import './InactiveStockPanel.css';
 
 /**
  * ADM-15: productos o variantes desactivados que todavía tienen existencias. No cuentan en las
@@ -21,7 +22,7 @@ export function InactiveStockPanel() {
   if (!report) return <p role="status">Cargando…</p>;
   const { rows, totals } = report;
   return (
-    <section aria-label="Inactivos con stock">
+    <section className="inactive-stock" aria-label="Inactivos con stock">
       <p className="form-hint">
         Productos o variantes que desactivaste pero todavía tienen unidades. Para sacarlos de aquí, véndelos,
         ajusta el stock o vuelve a activarlos desde Productos (filtro «Inactivos»).

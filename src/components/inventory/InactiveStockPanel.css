@@ -1,0 +1,9 @@
+.inactive-stock { display: flex; flex-direction: column; gap: 14px; padding: 18px; border: 1px solid var(--border); border-radius: 14px; background: var(--bg-surface); box-shadow: 0 4px 16px rgb(15 23 42 / 7%); }
+.inactive-stock p { margin: 0; color: var(--text-secondary); font-size: 0.8125rem; }
+.inactive-stock p[role="status"] strong { color: var(--text-primary); font-size: 1.25rem; }
+.inactive-stock table { width: 100%; border-collapse: collapse; font-size: 0.8125rem; font-variant-numeric: tabular-nums; }
+.inactive-stock th { padding: 9px 12px; border-bottom: 1px solid var(--border); background: var(--bg-elevated); color: var(--text-secondary); font-size: 0.6875rem; letter-spacing: 0.04em; text-align: left; text-transform: uppercase; }
+.inactive-stock td { padding: 11px 12px; border-bottom: 1px solid var(--border); }
+.inactive-stock th.debts-num, .inactive-stock td.debts-num { text-align: right; }
+.inactive-stock tbody tr:hover { background: var(--bg-hover); }
+.inactive-stock tr.inactive-negative td { color: var(--danger); }

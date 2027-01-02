@@ -18,6 +18,7 @@ import { errorMessage } from '../../utils/audit';
 import type { InvoiceOrientation } from '../../utils/workdayInvoices';
 import { useSettings } from '../../context/AppContext';
 import { createSalesHistoryInvoice } from '../../utils/salesHistoryInvoice';
+import { loadSaleReturned, type SaleReturned } from '../../utils/saleReturned';
 import { UNSPECIFIED_PAYMENT_LABEL, paidAndCreditSummary } from '../../utils/salePayments';
 import { MARK_FILTER_OPTIONS, marksBySale, saleBadges } from '../../utils/saleMarks';
 import { SaleChangesCard } from '../../components/sales/SaleChangesCard';
@@ -73,6 +74,7 @@ export default function SalesHistory() {
   const [printError, setPrintError] = useState<string | null>(null);
   const [printSuccess, setPrintSuccess] = useState(false);
   const [pdfSaving, setPdfSaving] = useState(false);
+  const [returned, setReturned] = useState<SaleReturned | null>(null);
   const [pdfError, setPdfError] = useState<string | null>(null);
   const [pdfSuccess, setPdfSuccess] = useState(false);
   const [pdfOrientation, setPdfOrientation] = useState<InvoiceOrientation>('portrait');
@@ -218,6 +220,16 @@ export default function SalesHistory() {
     setPdfSuccess(false);
   }
 
+  const selectedId = selected?.id;
+  useEffect(() => {
+    let live = true;
+    setReturned(null);
+    if (selectedId === undefined) return;
+    // Si falla, la sección de devoluciones de abajo ya muestra el motivo.
+    loadSaleReturned(selectedId).then(data => { if (live) setReturned(data); }).catch(() => undefined);
+    return () => { live = false; };
+  }, [selectedId]);
+
   async function handlePrint() {
     if (!selected) return;
     setPrinting(true);
@@ -242,7 +254,7 @@ export default function SalesHistory() {
       const customer = selected.customer_id === null
         ? null
         : await getCustomer(selected.customer_id);
-      const invoice = createSalesHistoryInvoice(selected, customer);
+      const invoice = createSalesHistoryInvoice(selected, customer, await loadSaleReturned(selected.id));
       const { createWorkdayInvoicesPdf } = await import('../../utils/workdayInvoicePdf');
       const pdf = createWorkdayInvoicesPdf([invoice], pdfOrientation, settings);
       const bytes = new Uint8Array(pdf.output('arraybuffer'));
@@ -688,7 +700,10 @@ export default function SalesHistory() {
                             return text ? <div className="sales-history-meta">{text}</div> : null;
                           })()}
                         </td>
-                        <td>{item.quantity}</td>
+                        <td>
+                          {item.quantity}
+                          {returned?.byItem[item.id] ? <div className="sales-history-returned">devuelto {returned.byItem[item.id]}</div> : null}
+                        </td>
                         <td>{formatMoney(item.unit_price)}</td>
                         <td>{formatMoney(item.discount)}</td>
                         <td>{formatMoney(item.subtotal)}</td>
@@ -719,6 +734,14 @@ export default function SalesHistory() {
                   <div className="sales-history-total-final">
                     <span>Total</span><span>{formatMoney(selected.total)}</span>
                   </div>
+                  {returned && (
+                    <>
+                      <div className="sales-history-returned"><span>Devuelto</span><span>-{formatMoney(returned.value)}</span></div>
+                      <div className="sales-history-total-final">
+                        <span>Total final</span><span>{formatMoney(selected.total - returned.value)}</span>
+                      </div>
+                    </>
+                  )}
                 </div>
 
                 <h3>Pagos</h3>

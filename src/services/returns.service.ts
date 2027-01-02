@@ -68,6 +68,6 @@ export async function listDeliverersForReturns(): Promise<OptionsResult> {
   const drivers = await listDeliveryDrivers();
   return {
     options: drivers.map(driver => ({ id: String(driver.id), name: `${driver.name}${driver.is_active ? '' : ' (inactivo)'}` })),
-    notice: drivers.length === 0 ? 'Aún no hay entregadores creados (se crean en Entregas)' : null,
+    notice: null,
   };
 }
