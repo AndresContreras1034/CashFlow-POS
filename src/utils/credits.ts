@@ -7,7 +7,7 @@
 import { safeText } from './exportText';
 import type { SaleDetail } from '../types';
 import type { CreditPaymentExport } from '../types/workforce';
-import { bogotaDate, bogotaIso } from './mobileWorkday';
+import { bogotaDate, bogotaIso, type CarriedCredit } from './mobileWorkday';
 
 export const MAX_PAYMENT_NOTE = 300;
 /** Tope del contrato: abonos por jornada. */
@@ -72,6 +72,41 @@ export const creditBalance = (amount: number, payments: readonly Pick<CreditPaym
   Math.max(0, amount - payments.reduce((sum, payment) => sum + payment.amount, 0));
 
 /**
+ * Fiados que este celular no vendió (celular nuevo o ruta heredada), según el último inventario del PC.
+ * `localCreditIds`: los que ya salen de sus propias ventas.
+ */
+export function carriedRows(
+  carried: readonly CarriedCredit[],
+  payments: readonly CreditPaymentRecord[],
+  today: string,
+  localCreditIds: ReadonlySet<string>,
+): CreditRow[] {
+  return carried.filter(item => !localCreditIds.has(item.credit_id)).map(item => {
+    const own = payments.filter(payment => payment.creditId === item.credit_id);
+    // Lo que el PC ya aplicó viene descontado en `amount`.
+    const pending = own.filter(payment => !item.payment_ids.includes(payment.id));
+    const balance = creditBalance(item.amount, pending);
+    const status = creditStatus(balance, item.due_date, today);
+    return {
+      creditId: item.credit_id,
+      saleId: 0,
+      storeId: String(item.customer_id),
+      date: item.date,
+      dueDate: item.due_date,
+      amount: item.amount,
+      note: 'De antes (registrado en el PC)',
+      paid: pending.reduce((sum, payment) => sum + payment.amount, 0),
+      adjusted: 0,
+      balance,
+      status,
+      daysOverdue: status === 'vencido' && item.due_date ? dayNumber(today) - dayNumber(item.due_date) : 0,
+      sent: true,
+      payments: own,
+    };
+  });
+}
+
+/**
  * Arma las filas de fiados a partir de las ventas (completadas, con fiado) y los abonos.
  * `sentSaleIds`: ventas que ya viajaron. Ordena: con saldo primero (vencidos antes), luego pagados.
  */
@@ -113,9 +148,15 @@ export function buildCreditRows(
       payments: own,
     });
   }
-  const rank: Record<CreditStatus, number> = { vencido: 0, al_dia: 1, pagado: 2 };
+  return sortCreditRows(rows);
+}
+
+const STATUS_RANK: Record<CreditStatus, number> = { vencido: 0, al_dia: 1, pagado: 2 };
+
+/** Con saldo primero (vencidos antes), luego pagados. */
+export function sortCreditRows(rows: CreditRow[]): CreditRow[] {
   return rows.sort((a, b) =>
-    rank[a.status] - rank[b.status]
+    STATUS_RANK[a.status] - STATUS_RANK[b.status]
     || (a.dueDate ?? '9999').localeCompare(b.dueDate ?? '9999')
     || b.saleId - a.saleId);
 }

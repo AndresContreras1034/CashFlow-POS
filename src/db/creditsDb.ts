@@ -6,9 +6,10 @@
 import type { SaleDetail } from '../types';
 import { newIdempotencyKey } from '../utils/debts';
 import {
-  buildCreditRows, creditPaymentError, paidAtFor, type CreditPaymentInput, type CreditPaymentRecord, type CreditRow,
+  buildCreditRows, carriedRows, creditPaymentError, paidAtFor, sortCreditRows, type CreditPaymentInput, type CreditPaymentRecord, type CreditRow,
 } from '../utils/credits';
-import { bogotaDate } from '../utils/mobileWorkday';
+import { bogotaDate, type CarriedCredit } from '../utils/mobileWorkday';
+import { getWorkerProfile } from '../utils/workerProfile';
 import { NO_FIADO_NOTICE, type StoredCapabilities } from '../utils/pcCapabilities';
 import { formatMoney } from '../utils/format';
 import { storeKey } from '../utils/routeStores';
@@ -89,6 +90,18 @@ export function createCreditsApi(deps: {
       .map(item => [item.credit_id as string, item.amount as number]));
   }
 
+  /** Fiados de la ruta que el último inventario trae para este vendedor (los PC anteriores no lo envían). */
+  async function carriedCredits(): Promise<CarriedCredit[]> {
+    const [row] = await db.select<{ list: string | null }[]>(
+      "SELECT json_extract(payload, '$.carried_credits') AS list FROM snapshots ORDER BY id DESC LIMIT 1",
+    );
+    const list: unknown = row?.list ? JSON.parse(row.list) : [];
+    const workerId = getWorkerProfile().id;
+    return (Array.isArray(list) ? list : []).filter((item): item is CarriedCredit =>
+      item?.worker_id === workerId && typeof item.credit_id === 'string'
+      && Number.isSafeInteger(item.amount) && item.amount > 0 && Array.isArray(item.payment_ids));
+  }
+
   /** Todos los fiados con su saldo (abonos locales: enviados o no). */
   async function listCredits(now: Date = new Date()): Promise<CreditRow[]> {
     const sales = (await db.select<{ id: number; data: string }[]>(`${CREDIT_SALES} ORDER BY id DESC`)).map(toSale);
@@ -96,7 +109,10 @@ export function createCreditsApi(deps: {
       'SELECT sale_id FROM sent_sales WHERE sale_id IN (SELECT value FROM json_each($1))',
       [JSON.stringify(sales.map(sale => sale.id))],
     );
-    const rows = buildCreditRows(sales, await listCreditPayments(), bogotaDate(now), new Set(sent.map(row => row.sale_id)), await pcAdjustments());
+    const payments = await listCreditPayments();
+    const own = buildCreditRows(sales, payments, bogotaDate(now), new Set(sent.map(row => row.sale_id)), await pcAdjustments());
+    const carried = carriedRows(await carriedCredits(), payments, bogotaDate(now), new Set(own.map(row => row.creditId)));
+    const rows = carried.length > 0 ? sortCreditRows([...own, ...carried]) : own;
     const aliases = await storeAliases(db);
     return rows.map(row => (row.storeId && aliases.has(row.storeId) ? { ...row, storeId: aliases.get(row.storeId)! } : row));
   }
@@ -160,6 +176,8 @@ export function createCreditsApi(deps: {
     );
     for (const row of stored) if (!salesById.has(row.id)) salesById.set(row.id, toSale(row));
     return pending.filter(payment => {
+      // Fiado heredado (no hay venta en este celular): el PC ya lo conoce.
+      if (payment.saleId === 0) return true;
       const sale = salesById.get(payment.saleId);
       // El fiado debe seguir siendo ese (una edición pudo cambiarlo) y la venta estar completada.
       if (!sale || sale.status !== 'completed' || sale.credit?.id !== payment.creditId) return false;

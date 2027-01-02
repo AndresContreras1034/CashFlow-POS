@@ -463,10 +463,24 @@ export interface InventorySnapshot {
   currency_decimals?: number;
   /** Cuánto bajó cada fiado por fuera de este celular (devoluciones, abonos o anulaciones del PC). */
   credit_adjustments?: { credit_id: string; amount: number }[];
+  /** Fiados abiertos de las tiendas de la ruta (de este celular o de otro). Los PC anteriores no lo envían. */
+  carried_credits?: CarriedCredit[];
   /** Tiendas asignadas en el PC, de todos los vendedores. Los PC anteriores no lo envían. */
   route_stores?: SnapshotStore[];
   /** Tiendas creadas en un celular y el cliente del PC que son. Los PC anteriores no lo envían. */
   store_links?: { local_id: string; customer_id: number }[];
+}
+
+export interface CarriedCredit {
+  credit_id: string;
+  worker_id: string;
+  customer_id: number;
+  date: string;
+  due_date: string | null;
+  /** Lo que falta según el PC. */
+  amount: number;
+  /** Abonos ya incluidos en `amount`. */
+  payment_ids: string[];
 }
 
 export interface SnapshotStore {
