@@ -351,6 +351,15 @@ export interface AgendaView {
 export function buildAgendaView(agenda: Agenda, today: string, progress: AgendaProgress, sinceDay: string = today): AgendaView {
   const monday = weekStart(today);
   const overdue: AgendaItem[] = [];
+  // Lo del sábado que nadie marcó se sigue viendo el lunes aunque el PC no haya publicado de nuevo: solo
+  // entregas, y solo de días que la agenda publicada ya cubría (los 6 anteriores como mucho).
+  const published = bogotaDate(agenda.updatedAt);
+  let earlier = addDays(today, -6);
+  if (published > earlier) earlier = published;
+  for (let day = earlier; day < monday; day = addDays(day, 1)) {
+    if (day < sinceDay) continue;
+    overdue.push(...itemsOfDay(agenda, day, today, progress).filter(item => !item.done && item.entry.kind === 'delivery'));
+  }
   for (let day = monday; day < today; day = addDays(day, 1)) {
     if (day < sinceDay) continue;
     overdue.push(...itemsOfDay(agenda, day, today, progress).filter(item => !item.done && item.entry.kind !== 'task'));

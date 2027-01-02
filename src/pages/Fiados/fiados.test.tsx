@@ -43,7 +43,7 @@ describe('panel Fiados', () => {
   it('el detalle muestra los abonos y el formulario con «Registrar abono»', () => {
     const html = view({ openId: 'c1' });
     expect(html).toContain('en tienda');
-    expect(html).toContain('Pendiente de envío');
+    expect(html).toContain('Sin enviar');
     expect(html).toContain('Registrar abono');
     expect(html).toContain('action-btn');
   });

@@ -1416,7 +1416,7 @@ export async function openMobileDb(db: SqlDb, peers: () => Advance[] = loadPeers
     if (sale.credit) {
       const abonado = (await credits.listCreditPayments(sale.credit.id)).reduce((sum, payment) => sum + payment.amount, 0);
       if ((next.credit?.amount ?? 0) < abonado) {
-        throw new Error(`Este fiado ya tiene abonos por ${formatMoney(abonado)}: no puede quedar por debajo de eso.`);
+        throw new Error(`Este fiado ya tiene abonos por ${formatMoney(abonado)}: no puede quedar por debajo de eso. Si devolvieron producto, pide al administrador que haga la devolución.`);
       }
     }
     const before = snapshotOf(sale, barcodes);

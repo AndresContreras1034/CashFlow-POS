@@ -205,13 +205,17 @@ export function createCreditsApi(deps: {
     const collected = result.status === 'delivered' ? result.collected ?? 0 : 0;
     // Cuenta lo de esta misma visita (venta y día) y lo de una entrega completa anterior (rechazada y vuelta a
     // marcar otro día): es la misma plata. El cobro de una parcial anterior es otra.
-    const previous = await db.select<{ amount: number; sent: number }[]>(
-      `SELECT amount, sent_export_id IS NOT NULL AS sent FROM credit_payments
+    const previous = await db.select<{ amount: number; sent: number; paid_at: string }[]>(
+      `SELECT amount, sent_export_id IS NOT NULL AS sent, paid_at FROM credit_payments
        WHERE id = $1 OR id IN (SELECT id FROM delivery_results
          WHERE sale_id = $2 AND (entry_day = $3 OR (status = 'delivered' AND COALESCE(partial, 0) = 0)))`,
       [result.id, result.saleId, result.entryDay],
     );
     const total = (sent: boolean) => previous.filter(p => !!p.sent === sent).reduce((sum, p) => sum + p.amount, 0);
+    // Lo enviado no se puede rebajar desde aquí: que no parezca corregido sin estarlo.
+    if (collected > 0 && collected < total(true)) {
+      throw new Error(`Ya se envió un cobro de ${formatMoney(total(true))}. Para corregirlo, la oficina anula el abono en el PC.`);
+    }
     // Lo ya enviado al PC no se vuelve a abonar («Marcar de nuevo»).
     const amount = collected - total(true);
     const row = amount > 0 ? (await listCredits()).find(credit => credit.creditId === result.creditId) : undefined;
@@ -231,8 +235,9 @@ export function createCreditsApi(deps: {
     if (!row) return;
     await db.execute(
       `INSERT INTO credit_payments (id, credit_id, sale_id, worker_id, amount, method, paid_at, note, created_at)
-       VALUES ($1, $2, $3, $4, $5, 'cash', $6, 'Cobro al entregar', $6)`,
-      [result.id, row.creditId, row.saleId, result.workerId, amount, result.at],
+       VALUES ($1, $2, $3, $4, $5, 'cash', $6, 'Cobro al entregar', $7)`,
+      // Corregir al otro día no mueve la plata de fecha: conserva cuándo se cobró.
+      [result.id, row.creditId, row.saleId, result.workerId, amount, previous.find(p => !p.sent)?.paid_at ?? result.at, result.at],
     );
   }
 

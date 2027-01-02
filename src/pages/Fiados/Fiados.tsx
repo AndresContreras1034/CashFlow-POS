@@ -112,7 +112,7 @@ function CreditDetail({ row, canPay, today, onPay }: {
               <li key={payment.id}>
                 <span className="informes-row__main">
                   <strong className="informes-num">{formatMoney(payment.amount)}</strong>
-                  <small>{dayLabel(payment.paidAt.slice(0, 10))}{payment.note ? ` · ${payment.note}` : ''} · {payment.sentExportId ? 'Enviado' : 'Pendiente de envío'}</small>
+                  <small>{dayLabel(payment.paidAt.slice(0, 10))}{payment.note ? ` · ${payment.note}` : ''} · {payment.sentExportId ? 'Enviado' : 'Sin enviar'}</small>
                 </span>
               </li>
             ))}
