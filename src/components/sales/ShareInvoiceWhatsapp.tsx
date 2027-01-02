@@ -1,20 +1,19 @@
 import { useRef, useState } from 'react';
 import { ActionButton } from '../ui/ActionButton';
-import { openUrl } from '@tauri-apps/plugin-opener';
 import type { SaleDetail } from '../../types';
 import { getCustomer } from '../../services/customers.service';
 import { getSettings } from '../../services/settings.service';
 import { useStoreAssignments } from '../../context/StoreAssignments';
 import { errorMessage } from '../../utils/audit';
-import { exportName, localDay, unusedName } from '../../utils/exportName';
+import { localDay } from '../../utils/exportName';
 import { formatMoney } from '../../utils/format';
-import { saveFile } from '../../utils/saveFile';
+import { sharePdfToWhatsapp } from '../../utils/sharePdf';
 import { createSalesHistoryInvoice, storeAsCustomer } from '../../utils/salesHistoryInvoice';
 import { openExternal } from '../../utils/openExternal';
 import { listCredits } from '../../services/mobileApp.service';
 import { debtByStore } from '../../utils/storeDebt';
 import {
-  buildInvoiceMessage, buildInvoiceText, buildWhatsappUrl, parsePhoneInput, shareInvoiceViaWhatsapp, whatsappResultMessage,
+  buildInvoiceText, buildWhatsappUrl, parsePhoneInput,
 } from '../../utils/whatsappShare';
 import { getWorkerProfile } from '../../utils/workerProfile';
 import { createWorkdayInvoicesPdf } from '../../utils/workdayInvoicePdf';
@@ -34,7 +33,7 @@ async function storeDebtTotal(storeId: string | null | undefined, saleId: number
   }
 }
 
-/** Botón «Compartir PDF por WhatsApp» del detalle de una venta (solo celular). */
+/** Botones para enviar por WhatsApp la factura de una venta (solo celular). */
 export function ShareInvoiceWhatsapp({ sale }: { sale: SaleDetail }) {
   const { stores, updateStore } = useStoreAssignments();
   // Sin teléfono guardado se pide aquí; «guardar en la tienda» queda marcado para la próxima vez.
@@ -44,8 +43,21 @@ export function ShareInvoiceWhatsapp({ sale }: { sale: SaleDetail }) {
   const [savePhone, setSavePhone] = useState(true);
   const sending = useRef(false);
 
-  /** Abre DIRECTO el chat del cliente con el texto de la factura (sin PDF). */
-  async function handleSend() {
+  /** El PDF de la factura, con la deuda de la tienda si la hay. */
+  async function invoicePdf(customer: Awaited<ReturnType<typeof getCustomer>> | null, settings: Awaited<ReturnType<typeof getSettings>>) {
+    const store = stores.find(item => item.id === sale.store_id);
+    const debt = await storeDebtTotal(sale.store_id, sale.id);
+    const invoice = createSalesHistoryInvoice(
+      debt ? { ...sale, notes: [sale.notes, `Deuda total de la tienda a hoy: ${formatMoney(debt)}`].filter(Boolean).join(' · ') } : sale,
+      customer ?? (store ? storeAsCustomer(store) : null), getWorkerProfile().name,
+    );
+    const blob = createWorkdayInvoicesPdf([invoice], 'portrait', settings).output('blob');
+    if (blob.size === 0 || blob.size > MAX_PDF_BYTES) throw new Error('El PDF está vacío o supera el límite de 20 MB.');
+    return blob;
+  }
+
+  /** Abre DIRECTO el chat del cliente, con el PDF adjunto o con la factura escrita. */
+  async function handleSend(asText: boolean) {
     if (sale.status !== 'completed') return null;
     if (sending.current) return null; // doble toque: un solo chat
     sending.current = true;
@@ -69,9 +81,14 @@ export function ShareInvoiceWhatsapp({ sale }: { sale: SaleDetail }) {
       }
       setPhoneError(null);
       const settings = await getSettings();
-      const text = buildInvoiceText(sale, { storeName: store?.name ?? customer?.name ?? null, business: settings.business_name || null, totalDebt: await storeDebtTotal(sale.store_id, sale.id) });
-      const opened = await openExternal(buildWhatsappUrl(parsed.phone, text));
-      if (!opened.ok) throw new Error(`No se pudo abrir WhatsApp: ${opened.error}`);
+      if (asText) {
+        const text = buildInvoiceText(sale, { storeName: store?.name ?? customer?.name ?? null, business: settings.business_name || null, totalDebt: await storeDebtTotal(sale.store_id, sale.id) });
+        const opened = await openExternal(buildWhatsappUrl(parsed.phone, text));
+        if (!opened.ok) throw new Error(`No se pudo abrir WhatsApp: ${opened.error}`);
+      } else {
+        const day = localDay(new Date(sale.created_at));
+        await sharePdfToWhatsapp(`Factura-${sale.id}-${day}.pdf`, await invoicePdf(customer, settings), parsed.phone, `Factura #${sale.id}`);
+      }
       const typedNew = typed.trim() !== '' && parsed.stored !== known;
       if (typedNew && savePhone && store) {
         try {
@@ -86,40 +103,6 @@ export function ShareInvoiceWhatsapp({ sale }: { sale: SaleDetail }) {
       return `Chat abierto con ${parsed.stored}.`;
     } finally {
       sending.current = false;
-    }
-  }
-
-  async function handleShare() {
-    if (sale.status !== 'completed') return null;
-    try {
-      const store = stores.find(item => item.id === sale.store_id);
-      const customer = sale.customer_id !== null
-        ? await getCustomer(sale.customer_id)
-        : store ? storeAsCustomer(store) : null;
-      const debt = await storeDebtTotal(sale.store_id, sale.id);
-      const invoice = createSalesHistoryInvoice(
-        debt ? { ...sale, notes: [sale.notes, `Deuda total de la tienda a hoy: ${formatMoney(debt)}`].filter(Boolean).join(' · ') } : sale,
-        customer, getWorkerProfile().name,
-      );
-      const settings = await getSettings();
-      const pdf = createWorkdayInvoicesPdf([invoice], 'portrait', settings);
-      const blob = pdf.output('blob');
-      if (blob.size === 0 || blob.size > MAX_PDF_BYTES) {
-        throw new Error('El PDF está vacío o supera el límite de 20 MB.');
-      }
-      const soldAt = new Date(sale.created_at);
-      const person = customer?.name ?? store?.name ?? sale.created_by;
-      const fileName = unusedName(exportName(`Factura-${sale.id}`, localDay(soldAt), soldAt, person, 'pdf'));
-      const result = await shareInvoiceViaWhatsapp({
-        fileName,
-        pdf: blob,
-        rawPhone: customer?.phone,
-        message: buildInvoiceMessage(customer?.name ?? null, sale.id, formatMoney(sale.total), settings.business_name || undefined),
-      }, { saveFile, openUrl: url => openUrl(url) });
-      const outcome = whatsappResultMessage(result);
-      return outcome ? { message: outcome.text, failed: !outcome.ok } : 'Compartir cancelado: no se envió nada.';
-    } catch (cause) {
-      throw new Error(`No se pudo preparar la factura para WhatsApp: ${errorMessage(cause)}`);
     }
   }
 
@@ -153,20 +136,19 @@ export function ShareInvoiceWhatsapp({ sale }: { sale: SaleDetail }) {
     <ActionButton
       className="btn btn-primary"
       label="Enviar factura por WhatsApp"
-      pendingLabel="Abriendo WhatsApp…"
+      pendingLabel="Preparando PDF…"
       disabled={sale.status !== 'completed'}
       title={sale.status !== 'completed' ? 'Solo se pueden enviar facturas de ventas completadas' : undefined}
       feedbackOptions={{ successMs: 8000 }}
-      onAction={handleSend}
+      onAction={() => handleSend(false)}
     />
     <ActionButton
       className="btn"
-      label="Compartir PDF por WhatsApp"
-      pendingLabel="Preparando PDF…"
+      label="Enviar como texto"
+      pendingLabel="Abriendo WhatsApp…"
       disabled={sale.status !== 'completed'}
-      title={sale.status !== 'completed' ? 'Solo se pueden compartir facturas de ventas completadas' : undefined}
       feedbackOptions={{ successMs: 8000 }}
-      onAction={handleShare}
+      onAction={() => handleSend(true)}
     />
     </>
   );

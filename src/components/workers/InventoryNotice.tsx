@@ -40,12 +40,6 @@ export function InventoryNoticeView({ changes, onDismiss }: { changes: Inventory
       <p className="inventory-notice__title">{inventoryNoticeText(changes)}</p>
       {changes.risen.length > 0 && <p className="inventory-notice__line">{`Subieron: ${abbreviatedNames(changes.risen)}`}</p>}
       {changes.soldOut.length > 0 && <p className="inventory-notice__line">{`Se agotaron: ${abbreviatedNames(changes.soldOut)}`}</p>}
-      {open && (
-        <ul className="inventory-notice__list" aria-label="Lista completa de cambios">
-          {changes.risen.map(item => <li key={`up-${item.id}`}>⬆ {item.name}: de {item.from} a {item.to}</li>)}
-          {changes.soldOut.map(item => <li key={`out-${item.id}`}>⛔ {item.name}: se agotó (había {item.from})</li>)}
-        </ul>
-      )}
       <div className="inventory-notice__actions">
         <ActionButton
           className="inventory-notice__btn"
@@ -62,6 +56,12 @@ export function InventoryNoticeView({ changes, onDismiss }: { changes: Inventory
           onAction={() => { onDismiss(); return 'Aviso cerrado'; }}
         />
       </div>
+      {open && (
+        <ul className="inventory-notice__list" aria-label="Lista completa de cambios">
+          {changes.risen.map(item => <li key={`up-${item.id}`}>⬆ {item.name}: de {item.from} a {item.to}</li>)}
+          {changes.soldOut.map(item => <li key={`out-${item.id}`}>⛔ {item.name}: se agotó (había {item.from})</li>)}
+        </ul>
+      )}
     </section>
   );
 }

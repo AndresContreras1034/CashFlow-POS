@@ -6,6 +6,7 @@ import type { SaleDetail } from '../../types';
 
 const openUrl = vi.hoisted(() => vi.fn(async (_url: string) => undefined));
 const updateStore = vi.hoisted(() => vi.fn(async () => undefined));
+const sharePdf = vi.hoisted(() => vi.fn(async (_name: string, _pdf: Blob, _phone: string, _subject: string) => undefined));
 const ctx = vi.hoisted(() => ({
   stores: [
     { id: 'T1', name: 'Tienda Ana', address: 'Calle 1', municipality: 'Cali', coordinates: [0, 0], phone: '+57 314 280 2480' },
@@ -14,6 +15,7 @@ const ctx = vi.hoisted(() => ({
   ],
 }));
 vi.mock('@tauri-apps/plugin-opener', () => ({ openUrl }));
+vi.mock('../../utils/sharePdf', () => ({ sharePdfToWhatsapp: sharePdf }));
 vi.mock('../../context/StoreAssignments', () => ({ useStoreAssignments: () => ({ stores: ctx.stores, updateStore }) }));
 vi.mock('../../services/customers.service', () => ({ getCustomer: vi.fn() }));
 vi.mock('../../services/settings.service', () => ({ getSettings: vi.fn(async () => ({ business_name: 'Mundo de Sabores' })) }));
@@ -35,9 +37,20 @@ const sale = (storeId: string) => ({
   item_names: [{ item_id: 1, product_name: 'Gomitas', sku: null, attributes: {} }],
 }) as unknown as SaleDetail;
 
-const send = () => screen.getByRole('button', { name: 'Enviar factura por WhatsApp' });
+const send = () => screen.getByRole('button', { name: 'Enviar como texto' });
 
 describe('Enviar factura por WhatsApp', () => {
+  it('el botón principal adjunta el PDF al chat del número de la tienda', async () => {
+    render(<ShareInvoiceWhatsapp sale={sale('T1')} />);
+    await user().click(screen.getByRole('button', { name: 'Enviar factura por WhatsApp' }));
+    await waitFor(() => expect(sharePdf).toHaveBeenCalledTimes(1), { timeout: 5000 });
+    const [name, pdf, phone] = sharePdf.mock.calls[0];
+    expect(name).toBe('Factura-9-2026-12-23.pdf');
+    expect(pdf.size).toBeGreaterThan(0);
+    expect(phone).toBe('573142802480');
+    expect(openUrl).not.toHaveBeenCalled();
+  });
+
   it('con teléfono en la tienda abre DIRECTO el chat con la factura (descuento y fiado)', async () => {
     render(<ShareInvoiceWhatsapp sale={sale('T1')} />);
     await user().click(send());

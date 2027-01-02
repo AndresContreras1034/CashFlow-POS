@@ -332,6 +332,14 @@ Si no hay resultados aparece **No hay ventas para este filtro**, con el botón *
 
 Toca una venta. Verás la fecha, el estado, la tienda, los productos, los totales y los pagos. Desde ahí puedes usar **Editar venta**, si está disponible: agregar o quitar productos. Si la venta era fiada, lo pagado no cambia y la diferencia pasa al fiado. Ciérrala con la equis.
 
+### Enviar la factura por WhatsApp
+
+1. Abre una venta **Completada**.
+2. Toca **Enviar factura por WhatsApp**. Se abre el chat del cliente con el PDF adjunto.
+3. Revisa que sea el cliente correcto y toca enviar en WhatsApp.
+
+Si la tienda no tiene teléfono, escríbelo cuando la aplicación lo pida. Con **Enviar como texto** va la factura escrita, sin PDF.
+
 ### Factura en PDF
 
 1. Abre una venta **Completada**.

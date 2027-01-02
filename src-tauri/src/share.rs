@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 const SHARE_DIR: &str = "shared";
 
 /// Escribe la copia que se va a adjuntar y la deja asegurada en disco.
-fn write_shared(cache: &Path, file_name: &str, content: &str) -> io::Result<PathBuf> {
+fn write_shared(cache: &Path, file_name: &str, content: &[u8]) -> io::Result<PathBuf> {
     let safe = !file_name.is_empty()
         && !file_name.starts_with('.')
         && file_name
@@ -24,7 +24,7 @@ fn write_shared(cache: &Path, file_name: &str, content: &str) -> io::Result<Path
     fs::create_dir_all(&dir)?;
     let path = dir.join(file_name);
     let mut file = fs::File::create(&path)?;
-    file.write_all(content.as_bytes())?;
+    file.write_all(content)?;
     file.sync_all()?;
     Ok(path)
 }
@@ -64,7 +64,7 @@ mod android {
     ) -> Result<(), String> {
         let failed = |cause: String| format!("No se pudo compartir el archivo: {cause}");
         let cache = app.path().app_cache_dir().map_err(|e| failed(e.to_string()))?;
-        let path = super::write_shared(&cache, &file_name, &content)
+        let path = super::write_shared(&cache, &file_name, content.as_bytes())
             .map_err(|e| failed(e.to_string()))?;
         app.state::<Share>()
             .0
@@ -74,6 +74,40 @@ mod android {
                     path: path.to_string_lossy().into_owned(),
                     subject,
                     email,
+                },
+            )
+            .map(|_| ())
+            .map_err(|e| failed(e.to_string()))
+    }
+
+    #[derive(Serialize)]
+    struct PdfPayload {
+        path: String,
+        subject: String,
+        phone: Option<String>,
+    }
+
+    /// Adjunta un PDF y abre el chat de WhatsApp de `phone` (solo dígitos).
+    #[tauri::command]
+    pub async fn share_pdf<R: Runtime>(
+        app: AppHandle<R>,
+        file_name: String,
+        content: Vec<u8>,
+        subject: String,
+        phone: Option<String>,
+    ) -> Result<(), String> {
+        let failed = |cause: String| format!("No se pudo compartir el PDF: {cause}");
+        let cache = app.path().app_cache_dir().map_err(|e| failed(e.to_string()))?;
+        let path = super::write_shared(&cache, &file_name, &content)
+            .map_err(|e| failed(e.to_string()))?;
+        app.state::<Share>()
+            .0
+            .run_mobile_plugin::<serde_json::Value>(
+                "sharePdf",
+                PdfPayload {
+                    path: path.to_string_lossy().into_owned(),
+                    subject,
+                    phone,
                 },
             )
             .map(|_| ())
@@ -97,7 +131,7 @@ mod tests {
     #[test]
     fn writes_the_whole_file_before_sharing() {
         let dir = scratch("write");
-        let path = write_shared(&dir, "jornada-w1-2026-12-14.json", "{\"a\":1}").expect("escribir");
+        let path = write_shared(&dir, "jornada-w1-2026-12-14.json", b"{\"a\":1}").expect("escribir");
 
         assert_eq!(fs::read_to_string(path).expect("leer"), "{\"a\":1}");
         fs::remove_dir_all(&dir).expect("limpiar");
@@ -107,8 +141,8 @@ mod tests {
     fn refuses_empty_files_and_paths() {
         let dir = scratch("refuse");
 
-        assert!(write_shared(&dir, "jornada.json", "").is_err());
-        assert!(write_shared(&dir, "../jornada.json", "{}").is_err());
-        assert!(write_shared(&dir, "a/b.json", "{}").is_err());
+        assert!(write_shared(&dir, "jornada.json", b"").is_err());
+        assert!(write_shared(&dir, "../jornada.json", b"{}").is_err());
+        assert!(write_shared(&dir, "a/b.json", b"{}").is_err());
     }
 }

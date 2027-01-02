@@ -113,7 +113,7 @@ story += parse(source)
 story += [PageBreak(), Paragraph('Referencias', h1)]
 hanging = ParagraphStyle('ref', parent=flat, leftIndent=0.5 * inch, firstLineIndent=-0.5 * inch)
 story += [Paragraph('American Psychological Association. (2020). <i>Publication manual of the American Psychological Association</i> (7.ª ed.). https://doi.org/10.1037/0000165-000', hanging),
-          Paragraph('CashFlow POS. (2027). <i>CashFlow POS</i> (versión 0.1.9) [Software].', hanging)]
+          Paragraph('CashFlow POS. (2027). <i>CashFlow POS</i> (versión 0.1.10) [Software].', hanging)]
 
 doc = Manual(str(ROOT / 'docs' / 'Manual-CashFlow-POS-celular.pdf'), pagesize=letter,
              leftMargin=inch, rightMargin=inch, topMargin=inch, bottomMargin=inch,

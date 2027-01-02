@@ -23,6 +23,7 @@ pub fn run() {
         .plugin(sync_folder::plugin())
         .invoke_handler(tauri::generate_handler![
             share::share_file,
+            share::share_pdf,
             sync_folder::sync_folder,
             workday_signing::sign_workday,
             workday_signing::relay_sign,
