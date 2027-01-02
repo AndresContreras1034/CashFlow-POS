@@ -351,7 +351,7 @@
 
 .purchase-text-remove:hover:not(:disabled) {
   border-color: var(--danger);
-  color: var(--danger);
+  color: var(--danger-fg, var(--danger));
 }
 
 .purchase-text-confirm-remove {
@@ -361,7 +361,7 @@
 
 .purchase-subtle-error,
 .purchase-inline-error {
-  color: var(--danger);
+  color: var(--danger-fg, var(--danger));
   font-size: 0.78125rem;
 }
 
@@ -454,7 +454,7 @@
 .purchase-line-error {
   display: block;
   margin-top: 4px;
-  color: var(--danger);
+  color: var(--danger-fg, var(--danger));
   font-size: 0.71875rem;
   white-space: normal;
 }
@@ -498,7 +498,7 @@
   border: 1px solid var(--danger);
   border-radius: var(--radius-sm);
   background: var(--danger-dim);
-  color: var(--danger);
+  color: var(--danger-fg, var(--danger));
   font-size: 0.8125rem;
 }
 

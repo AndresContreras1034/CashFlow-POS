@@ -86,7 +86,7 @@
   transition: background var(--transition), opacity var(--transition);
 }
 .btn:disabled { opacity: 0.5; cursor: not-allowed; }
-.btn-primary { background: var(--accent); color: #fff; }
+.btn-primary { background: var(--accent); color: var(--on-accent, #fff); }
 .btn-primary:hover:not(:disabled) { background: var(--accent-hover); }
 .btn-ghost {
   background: transparent;

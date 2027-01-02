@@ -38,7 +38,7 @@
 .stock-card-warn {
   margin-top: 4px;
   font-size: 0.75rem;
-  color: var(--warning);
+  color: var(--warning-fg, var(--warning));
 }
 
 @container app-content (max-width: 900px) {
@@ -51,7 +51,7 @@
 .stock-card--primary { background: var(--accent); }
 .stock-card--primary .stock-card-label,
 .stock-card--primary .stock-card-value,
-.stock-card--primary .stock-card-sub { color: #fff; }
+.stock-card--primary .stock-card-sub { color: var(--on-accent, #fff); }
 .stock-card--primary .stock-card-warn { color: #fde68a; }
 .stock-card--action { align-items: flex-start; font: inherit; text-align: left; cursor: pointer; }
 .stock-card--action:hover { border-color: var(--accent); }

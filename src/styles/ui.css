@@ -181,7 +181,7 @@ select.form-input { cursor: pointer; }
 
 /* ── Botones: estados, peligro y objetivos táctiles ── */
 .btn:active:not(:disabled) { transform: translateY(1px); }
-.btn-danger { background: var(--danger); color: #fff; }
+.btn-danger { background: var(--danger); color: var(--on-danger, #fff); }
 .btn-danger:hover:not(:disabled) { background: color-mix(in srgb, var(--danger) 85%, #000); }
 .btn:focus-visible, .btn-primary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; box-shadow: var(--focus-ring); }
 .btn { min-height: 36px; justify-content: center; }
@@ -278,3 +278,8 @@ select.form-input { cursor: pointer; }
 .customers-empty .ui-empty, .customers-empty { width: 100%; }
 .backup-history-empty, .settings-section .ui-empty { margin-top: var(--space-2); }
 .sales-history-meta + .ui-skeleton-group, .sales-history-meta ~ .ui-empty { margin-top: var(--space-3); }
+
+/* Otras pantallas redefinen .btn: el color de peligro y el principal no se pueden perder. */
+.btn.btn-danger { background: var(--danger); border-color: var(--danger); color: var(--on-danger, #fff); }
+.btn.btn-primary { background: var(--accent); color: var(--on-accent, #fff); }
+.btn.btn-danger:hover:not(:disabled) { background: color-mix(in srgb, var(--danger) 85%, #000); border-color: var(--danger); color: var(--on-danger, #fff); }

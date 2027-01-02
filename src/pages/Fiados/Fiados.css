@@ -5,7 +5,7 @@
   color: var(--text-muted);
 }
 .fiados-aging-cell strong { color: var(--text-primary); font-size: 0.875rem; }
-.fiados-aging-cell--old strong { color: var(--danger); }
+.fiados-aging-cell--old strong { color: var(--danger-fg, var(--danger)); }
 .fiados-toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; }
 .fiados-toolbar .form-field { min-width: 9.375rem; flex: 1 1 150px; }
 .fiados-tabs { display: flex; gap: 6px; }
@@ -16,7 +16,7 @@
 .fiados-tab[aria-pressed='true'] { border-color: var(--accent); color: var(--text-primary); font-weight: 600; }
 .fiados-badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 0.6875rem; font-weight: 600; }
 .fiados-badge--open { background: var(--bg-hover); color: var(--text-secondary); }
-.fiados-badge--overdue { background: var(--danger-dim); color: var(--danger); }
+.fiados-badge--overdue { background: var(--danger-dim); color: var(--danger-fg, var(--danger)); }
 .fiados-badge--paid { background: var(--bg-hover); color: var(--accent); }
 .fiados-badge--voided { background: var(--bg-hover); color: var(--text-muted); text-decoration: line-through; }
 .fiados-row { cursor: pointer; }

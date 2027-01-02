@@ -57,7 +57,7 @@
   border: 1px solid var(--stock-out-dim);
   border-radius: var(--radius-sm);
   background: var(--danger-dim);
-  color: var(--danger);
+  color: var(--danger-fg, var(--danger));
   font-size: 0.875rem;
 }
 
@@ -160,7 +160,7 @@
 .btn-primary {
   border-color: var(--accent);
   background: var(--accent);
-  color: #fff;
+  color: var(--on-accent, #fff);
 }
 
 .btn-primary:hover:not(:disabled) {
@@ -251,12 +251,12 @@
 
 .status-cancelled {
   background: var(--stock-out-dim);
-  color: var(--danger);
+  color: var(--danger-fg, var(--danger));
 }
 
 .status-refunded {
   background: var(--stock-low-dim);
-  color: var(--warning);
+  color: var(--warning-fg, var(--warning));
 }
 
 /* =========================================================
@@ -647,7 +647,7 @@
   padding: 10px;
   border-radius: var(--radius-sm);
   background: var(--warning-dim);
-  color: var(--warning);
+  color: var(--warning-fg, var(--warning));
 }
 
 .sales-history-void-form textarea {
@@ -658,5 +658,7 @@
 /* Etiquetas del listado: «Editada», «Devolución», «Arrepentimiento». */
 .sales-history-badge { display: inline-block; margin-left: 0.375rem; padding: 0.0625rem 0.5rem; border-radius: 999px; font-size: 0.6875rem; font-weight: 700; white-space: nowrap; vertical-align: middle; }
 .sales-history-badge--info { background: var(--info-dim, rgba(59, 130, 246, 0.15)); color: var(--info, #3b82f6); }
-.sales-history-badge--warn { background: var(--warning-dim); color: var(--warning); }
+.sales-history-badge--warn { background: var(--warning-dim); color: var(--warning-fg, var(--warning)); }
 .sales-history-badge--neutral { background: var(--bg-hover, rgba(128, 128, 128, 0.15)); color: var(--text-secondary); }
+
+.sales-history-card { overflow-x: auto; }

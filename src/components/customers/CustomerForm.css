@@ -11,13 +11,13 @@
   font-weight: 600;
   color: var(--text-secondary);
 }
-.customer-field-error { font-size: 0.75rem; color: var(--danger); }
+.customer-field-error { font-size: 0.75rem; color: var(--danger-fg, var(--danger)); }
 .customer-form-error {
   padding: 10px 14px;
   background: var(--danger-dim);
   border: 1px solid var(--danger);
   border-radius: var(--radius-sm);
-  color: var(--danger);
+  color: var(--danger-fg, var(--danger));
   font-size: 0.8125rem;
 }
 .customer-form-actions { display: flex; justify-content: flex-end; gap: 8px; }

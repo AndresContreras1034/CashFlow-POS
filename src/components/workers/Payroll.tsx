@@ -398,7 +398,7 @@ function PayrollConditions({ rules, profiles, decimals, onSaved }: {
         descuentan en el período en que se REGISTRAN (no por la fecha que se haya escrito): una devolución cargada después de cerrar
         un período se descuenta en el período en curso, y las liquidaciones ya cerradas no se modifican. Si las devoluciones superan
         las ventas del período, la comisión es 0 y el exceso no se arrastra al siguiente. Si una venta se anula después de cerrar
-        su período, la liquidación ya cerrada no se corrige. Cada liquidación cerrada guarda el método y los días que usó.
+        su período, la liquidación ya cerrada no se cambia: la comisión se descuenta en el próximo período que cierres. Cada liquidación cerrada guarda el método y los días que usó.
       </p>
       {profiles === null ? <Skeleton rows={3} /> : profiles.length === 0 ? (
         <EmptyState title="Aún no hay trabajadores" text="Crea trabajadores en la sección «Equipo»; luego define aquí su sueldo y comisión." />

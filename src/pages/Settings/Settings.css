@@ -299,7 +299,7 @@
   cursor: pointer;
 }
 
-.settings-shortcut-clear:hover { color: var(--danger); }
+.settings-shortcut-clear:hover { color: var(--danger-fg, var(--danger)); }
 
 @container app-content (max-width: 600px) {
   .settings-page { padding: 20px 16px; }
@@ -325,7 +325,7 @@
 .settings-tab:hover { background: var(--bg-hover); color: var(--text-primary); }
 .settings-tab:focus-visible { outline-offset: -2px; }
 .settings-tab--active,
-.settings-tab--active:hover { background: var(--accent); color: #fff; }
+.settings-tab--active:hover { background: var(--accent); color: var(--on-accent, #fff); }
 .settings-tabs .settings-tab--active small { color: rgba(255, 255, 255, 0.8); }
 .settings-tab--active:focus-visible { outline-color: #fff; }
 .settings-form { min-width: 0; }

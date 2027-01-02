@@ -160,7 +160,8 @@ export const PurchasePanel: React.FC<PurchasePanelProps> = ({
 
   useEffect(() => {
     const requestId = ++detailRequestRef.current;
-    setDetail(null);
+    // Recargar la misma lista no la vacía: se perdía el texto libre sin guardar.
+    setDetail(current => (current?.list.id === listId ? current : null));
     setHeaderError(null);
     setPendingStatus(null);
     if (listId === null) {
@@ -192,6 +193,11 @@ export const PurchasePanel: React.FC<PurchasePanelProps> = ({
     setOrderTextDraft(detail?.list.notes ?? '');
     setOrderTextError(null);
   }, [detail?.list.id, detail?.list.notes]);
+
+  // Ya recibida o cancelada, lo escrito sin guardar no puede quedar a la vista como si estuviera guardado.
+  useEffect(() => {
+    if (detail && !isEditable(detail.list.status)) setOrderTextDraft(detail.list.notes ?? '');
+  }, [detail?.list.status]);
 
   useEffect(() => {
     if (!detail || !isEditable(detail.list.status)) {
@@ -283,7 +289,7 @@ export const PurchasePanel: React.FC<PurchasePanelProps> = ({
         notes: orderTextDraft.trim() === '' ? null : orderTextDraft,
         ...actorField('updated_by'),
       });
-      setDetail(current => current ? { ...current, list } : current);
+      setDetail(current => current?.list.id === list.id ? { ...current, list } : current);
       setEditingTitle(false);
       reloadSummaries();
     } catch (cause) {
@@ -309,7 +315,7 @@ export const PurchasePanel: React.FC<PurchasePanelProps> = ({
         notes,
         ...actorField('updated_by'),
       });
-      setDetail(current => current ? { ...current, list } : current);
+      setDetail(current => current?.list.id === list.id ? { ...current, list } : current);
       reloadSummaries();
       onNotify('Texto del pedido guardado.');
     } catch (cause) {
@@ -328,7 +334,7 @@ export const PurchasePanel: React.FC<PurchasePanelProps> = ({
         status: pendingStatus,
         ...actorField('updated_by'),
       });
-      setDetail(current => current ? { ...current, list } : current);
+      setDetail(current => current?.list.id === list.id ? { ...current, list } : current);
       setPendingStatus(null);
       reloadSummaries();
     } catch (cause) {

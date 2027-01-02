@@ -55,6 +55,8 @@ pub struct FiadoRow {
     pub days_old: i32,
     pub days_overdue: i32,
     pub note: Option<String>,
+    /// Se cobra al entregar y todavía no se ha marcado la entrega.
+    pub awaiting_delivery: bool,
 }
 
 #[derive(Debug, Serialize, sqlx::FromRow)]
@@ -171,15 +173,23 @@ const ROW_SQL: &str = "SELECT f.id, f.origin, f.customer_id, c.name AS customer_
         p.last_at AS last_payment_at, COALESCE(p.n, 0)::bigint AS payments_count,
         CASE WHEN f.status = 'voided' THEN 'voided'
              WHEN f.total - f.returned - COALESCE(p.paid, 0) <= 0 THEN 'paid'
-             WHEN f.due_date IS NOT NULL AND f.due_date < $1 THEN 'overdue'
+             WHEN f.due_date IS NOT NULL AND f.due_date < $1 AND NOT w.awaiting THEN 'overdue'
              ELSE 'open' END AS status,
         ($1::date - f.credit_date)::int AS days_old,
-        CASE WHEN f.due_date IS NOT NULL AND f.due_date < $1 THEN ($1::date - f.due_date)::int ELSE 0 END AS days_overdue,
-        f.note
+        CASE WHEN f.due_date IS NOT NULL AND f.due_date < $1 AND NOT w.awaiting THEN ($1::date - f.due_date)::int ELSE 0 END AS days_overdue,
+        f.note,
+        w.awaiting AS awaiting_delivery
    FROM fiados f
    LEFT JOIN customers c ON c.id = f.customer_id
    LEFT JOIN LATERAL (SELECT SUM(amount) AS paid, MAX(paid_at) AS last_at, COUNT(*) AS n
-                        FROM fiado_payments WHERE fiado_id = f.id AND status = 'active') p ON TRUE";
+                        FROM fiado_payments WHERE fiado_id = f.id AND status = 'active') p ON TRUE
+   -- «Por entregar» solo con entrega programada y reciente: sin día, o olvidada, se cobra como cualquier fiado.
+   LEFT JOIN LATERAL (SELECT (f.on_delivery AND f.status = 'active' AND EXISTS (
+            SELECT 1 FROM imported_workday_sales iw JOIN sales s ON s.id = iw.sale_id
+             WHERE iw.device_id = f.device_id AND iw.source_sale_id = f.source_sale_id
+               AND s.delivery_date >= $1::date - 30
+               AND NOT EXISTS (SELECT 1 FROM delivery_results dr WHERE dr.sale_id = s.id AND dr.status = 'delivered')
+        )) AS awaiting) w ON TRUE";
 
 pub async fn list(pool: &PgPool, filter: FiadoFilter) -> Result<FiadoList, AppError> {
     let status = filter.status.filter(|s| !s.is_empty());

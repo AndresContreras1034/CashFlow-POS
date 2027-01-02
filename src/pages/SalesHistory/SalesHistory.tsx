@@ -28,7 +28,7 @@ import { Skeleton } from '../../components/ui/Skeleton';
 
 const statusLabel: Record<SaleStatus, string> = {
   completed: 'Completada',
-  cancelled: 'Cancelada',
+  cancelled: 'Anulada',
   refunded: 'Reembolsada',
 };
 
@@ -335,7 +335,7 @@ export default function SalesHistory() {
           <select className="form-input" value={status} onChange={(e) => setStatus(e.target.value)}>
             <option value="">Todos</option>
             <option value="completed">Completada</option>
-            <option value="cancelled">Cancelada</option>
+            <option value="cancelled">Anulada</option>
             <option value="refunded">Reembolsada</option>
           </select>
         </div>

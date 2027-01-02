@@ -11,8 +11,8 @@
 }
 .action-msg { font-size: 0.9rem; line-height: 1.3; color: var(--text-secondary); overflow-wrap: anywhere; }
 .action-msg:empty { display: none; }
-.action-msg--success { color: var(--success); font-weight: 600; animation: action-fade-in 200ms ease-out; }
-.action-msg--error { color: var(--danger); font-weight: 600; animation: action-fade-in 200ms ease-out; }
+.action-msg--success { color: var(--success-fg, var(--success)); font-weight: 600; animation: action-fade-in 200ms ease-out; }
+.action-msg--error { color: var(--danger-fg, var(--danger)); font-weight: 600; animation: action-fade-in 200ms ease-out; }
 /* Aviso fijo arriba de un panel largo: se ve aunque el botón pulsado esté más abajo. */
 .action-msg--banner { position: sticky; top: 0; z-index: 2; display: block; padding: 0.5rem 0.75rem; border-radius: 0.5rem; background: var(--bg-surface, var(--bg-base, #fff)); border: 1px solid var(--border); }
 .action-msg--banner:empty { display: none; }

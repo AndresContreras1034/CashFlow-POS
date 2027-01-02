@@ -113,7 +113,7 @@ const csvCell = (value: string | number | null): string => {
 };
 
 export const fiadosToCsv = (rows: FiadoRow[], extras: readonly string[] = []): string => {
-  const head = ['Cliente', 'Municipio', 'Trabajador', 'Fecha', 'Vence', 'Días', 'Total', 'Abonado', 'Saldo', 'Estado'];
+  const head = ['Cliente', 'Municipio', 'Trabajador', 'Fecha', 'Vence', 'Días', 'Total', 'Abonado', 'Devuelto', 'Saldo', 'Estado'];
   const lines = rows.map(row =>
     [
       debtorName(row),
@@ -124,6 +124,7 @@ export const fiadosToCsv = (rows: FiadoRow[], extras: readonly string[] = []): s
       row.days_old,
       row.total / 100,
       row.paid / 100,
+      (row.returned ?? 0) / 100,
       row.balance / 100,
       STATUS_LABELS[row.status],
     ]

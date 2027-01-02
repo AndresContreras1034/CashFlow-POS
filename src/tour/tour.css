@@ -429,7 +429,7 @@ body.driver-active .tour-help-btn {
   border: 1px solid color-mix(in srgb, var(--success) 24%, transparent);
   border-radius: 999px;
   background: var(--success-dim);
-  color: var(--success);
+  color: var(--success-fg, var(--success));
   font-size: 0.7rem;
   font-weight: 700;
 }

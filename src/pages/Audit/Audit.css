@@ -78,8 +78,8 @@
 }
 .audit-segment:first-child { border-left: none; }
 .audit-segment:hover:not(:disabled):not([aria-pressed='true']) { background: var(--bg-hover); color: var(--text-primary); }
-.audit-segment[aria-pressed='true'] { background: var(--accent); color: #fff; font-weight: 500; }
-.audit-segment--failure[aria-pressed='true'] { background: var(--danger); }
+.audit-segment[aria-pressed='true'] { background: var(--accent); color: var(--on-accent, #fff); font-weight: 500; }
+.audit-segment--failure[aria-pressed='true'] { background: var(--danger); color: var(--on-danger, #fff); }
 .audit-segment:disabled { opacity: 0.5; cursor: not-allowed; }
 .audit-segment:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 
@@ -108,7 +108,7 @@
   padding: 0 5px;
   border-radius: 999px;
   background: var(--accent);
-  color: #fff;
+  color: var(--on-accent, #fff);
   font-size: 0.6875rem;
   line-height: 18px;
   text-align: center;
@@ -134,7 +134,7 @@
   white-space: nowrap;
 }
 .audit-chip:hover { border-color: var(--danger); }
-.audit-chip:hover .audit-chip-x { background: var(--danger); color: #fff; }
+.audit-chip:hover .audit-chip-x { background: var(--danger); color: var(--on-danger, #fff); }
 .audit-chip:focus-visible,
 .audit-chip-clear:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .audit-chip-x {
@@ -172,7 +172,7 @@
   font-size: 0.8125rem;
 }
 .audit-alert p { flex: 1; }
-.audit-alert strong { color: var(--danger); }
+.audit-alert strong { color: var(--danger-fg, var(--danger)); }
 .audit-alert-icon {
   display: grid;
   place-items: center;
@@ -181,7 +181,7 @@
   flex-shrink: 0;
   border-radius: 50%;
   background: var(--danger);
-  color: #fff;
+  color: var(--on-danger, #fff);
   font-size: 0.75rem;
   font-weight: 700;
 }
@@ -204,7 +204,7 @@
 }
 .audit-input[aria-invalid='true'] { border-color: var(--danger); }
 .audit-filters-actions { display: flex; gap: 8px; flex-wrap: wrap; }
-.audit-error-text { color: var(--danger); font-size: 0.8125rem; }
+.audit-error-text { color: var(--danger-fg, var(--danger)); font-size: 0.8125rem; }
 
 .audit-status { font-size: 0.8125rem; color: var(--text-secondary); min-height: 20px; }
 
@@ -312,7 +312,7 @@
 .audit-row-error {
   display: block;
   margin-top: 2px;
-  color: var(--danger);
+  color: var(--danger-fg, var(--danger));
   font-size: 0.75rem;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -342,8 +342,8 @@
   font-weight: 500;
   white-space: nowrap;
 }
-.audit-badge--success { background: var(--success-dim); color: var(--success); }
-.audit-badge--failure { background: var(--danger-dim); color: var(--danger); }
+.audit-badge--success { background: var(--success-dim); color: var(--success-fg, var(--success)); }
+.audit-badge--failure { background: var(--danger-dim); color: var(--danger-fg, var(--danger)); }
 .audit-badge-dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
 
 .audit-pagination {
@@ -432,7 +432,7 @@
   margin-bottom: 12px;
   color: var(--text-primary);
 }
-.audit-detail-error strong { color: var(--danger); font-size: 0.8125rem; }
+.audit-detail-error strong { color: var(--danger-fg, var(--danger)); font-size: 0.8125rem; }
 .audit-detail-error p { margin-top: 4px; font-size: 0.8125rem; overflow-wrap: anywhere; }
 
 .audit-table th[scope='row'] {

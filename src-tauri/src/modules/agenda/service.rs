@@ -161,6 +161,26 @@ pub async fn overview(pool: &PgPool) -> Result<AgendaOverview, AppError> {
     Ok(AgendaOverview { workers, drivers })
 }
 
+/// Cuántos días sigue saliendo en el celular una entrega vencida que nadie marcó.
+pub const LATE_DAYS: i64 = 30;
+
+/// Día en que se muestra lo vencido: hoy, o mañana si ya es de noche. En domingo solo si hay rutas de domingo.
+pub async fn late_target(pool: &PgPool, now: chrono::NaiveDateTime) -> Result<NaiveDate, AppError> {
+    use chrono::Timelike;
+    let mut day = if now.time().hour() >= 18 { now.date() + chrono::Duration::days(1) } else { now.date() };
+    if day.weekday() == chrono::Weekday::Sun {
+        let sunday_route: bool = sqlx::query_scalar(
+            "SELECT EXISTS(SELECT 1 FROM delivery_routes WHERE weekday = 7 AND is_active)",
+        )
+        .fetch_one(pool)
+        .await?;
+        if !sunday_route {
+            day += chrono::Duration::days(1);
+        }
+    }
+    Ok(day)
+}
+
 /// Entregas (ventas con día y ruta) de un entregador entre dos fechas, en orden de ruta.
 pub async fn driver_deliveries(
     pool: &PgPool,
@@ -388,7 +408,13 @@ pub async fn delivery_details(
         "SELECT si.sale_id, si.id, v.product_id, p.name,
                 (SELECT string_agg(a.value, ', ' ORDER BY a.key)
                    FROM jsonb_each_text(v.attributes) a WHERE a.value <> ''),
+                -- De una parcial reprogramada viaja solo lo que falta.
                 COALESCE(si.quantity_milli, si.quantity::BIGINT * 1000)
+                  - COALESCE((SELECT (e->>'delivered_milli')::BIGINT
+                                FROM (SELECT r.partial_items FROM delivery_results r
+                                       WHERE r.sale_id = si.sale_id AND r.partial ORDER BY r.at DESC, r.received_at DESC LIMIT 1) last,
+                                     jsonb_array_elements(last.partial_items) e
+                               WHERE e->>'lineId' = si.id::text), 0)
            FROM sale_items si
            JOIN product_variants v ON v.id = si.variant_id
            JOIN products p ON p.id = v.product_id

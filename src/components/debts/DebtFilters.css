@@ -29,7 +29,7 @@
 .debts-input[aria-invalid='true'] { border-color: var(--danger); }
 
 .debts-dates > summary { cursor: pointer; font-size: 0.8125rem; font-weight: 500; margin-bottom: 10px; }
-.debts-error-text { color: var(--danger); font-size: 0.8125rem; }
+.debts-error-text { color: var(--danger-fg, var(--danger)); font-size: 0.8125rem; }
 .debts-filters-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 
 @container app-content (max-width: 640px) {

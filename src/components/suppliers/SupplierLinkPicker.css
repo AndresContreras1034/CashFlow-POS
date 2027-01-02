@@ -102,7 +102,7 @@
   border: 1px solid var(--danger);
   border-radius: var(--radius-sm);
   background: var(--danger-dim);
-  color: var(--danger);
+  color: var(--danger-fg, var(--danger));
   font-size: 0.78125rem;
 }
 
@@ -164,7 +164,7 @@
 }
 
 .supplier-picker-chip button:hover {
-  color: var(--danger);
+  color: var(--danger-fg, var(--danger));
 }
 
 .supplier-picker-actions {

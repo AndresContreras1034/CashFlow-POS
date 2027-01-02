@@ -13,13 +13,13 @@
 .sale-edit__head strong { display: block; font-size: 0.9375rem; }
 .sale-edit__head small { color: var(--text-secondary); font-size: 0.75rem; }
 .sale-edit__badge { padding: 0.125rem 0.625rem; border-radius: 999px; font-size: 0.6875rem; font-weight: 700; white-space: nowrap; }
-.sale-edit__badge--applied { background: var(--success-dim); color: var(--success); }
-.sale-edit__badge--en_revision, .sale-edit__badge--orphan { background: var(--warning-dim); color: var(--warning); }
-.sale-edit__badge--rejected { background: var(--danger-dim); color: var(--danger); }
+.sale-edit__badge--applied { background: var(--success-dim); color: var(--success-fg, var(--success)); }
+.sale-edit__badge--en_revision, .sale-edit__badge--orphan { background: var(--warning-dim); color: var(--warning-fg, var(--warning)); }
+.sale-edit__badge--rejected { background: var(--danger-dim); color: var(--danger-fg, var(--danger)); }
 .sale-edit__badge--superseded { background: var(--bg-hover, rgba(128, 128, 128, 0.15)); color: var(--text-secondary); }
 .sale-edit__reason, .sale-edit__status-note, .sale-edit__meta { margin: 0; font-size: 0.8125rem; }
 .sale-edit__status-note { color: var(--text-secondary); }
-.sale-edit__status-note--warn { color: var(--warning); }
+.sale-edit__status-note--warn { color: var(--warning-fg, var(--warning)); }
 .sale-edit__meta { color: var(--text-secondary); font-size: 0.75rem; }
 
 .sale-edit__table { width: 100%; border-collapse: collapse; font-size: 0.8125rem; }
@@ -38,9 +38,9 @@
 /* Marca en «Registro de recepción» */
 .sync-edits { display: inline-flex; flex-wrap: wrap; gap: 0.25rem; margin-left: 0.5rem; }
 .sync-edits__chip { padding: 0.0625rem 0.5rem; border-radius: 999px; font-size: 0.6875rem; font-weight: 700; background: var(--bg-hover, rgba(128, 128, 128, 0.15)); color: var(--text-secondary); }
-.sync-edits__chip--warn { background: var(--warning-dim); color: var(--warning); }
-.sync-edits__chip--bad { background: var(--danger-dim); color: var(--danger); }
-.sync-edits__chip--ok { background: var(--success-dim); color: var(--success); }
+.sync-edits__chip--warn { background: var(--warning-dim); color: var(--warning-fg, var(--warning)); }
+.sync-edits__chip--bad { background: var(--danger-dim); color: var(--danger-fg, var(--danger)); }
+.sync-edits__chip--ok { background: var(--success-dim); color: var(--success-fg, var(--success)); }
 
 .sale-edits__shortcuts { margin: 0; color: var(--text-secondary); font-size: 0.75rem; }
 .bandeja-item--active { outline: 2px solid var(--accent); outline-offset: 2px; }

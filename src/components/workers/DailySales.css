@@ -6,7 +6,7 @@
 
 .sales-people { display: flex; flex-wrap: wrap; gap: 8px; }
 .sales-people button { display: inline-flex; min-height: 36px; align-items: center; gap: 8px; padding: 0 16px; border: 1px solid var(--border); border-radius: 999px; background: var(--bg-surface); color: var(--text-secondary); font: inherit; font-size: 0.8125rem; font-weight: 600; cursor: pointer; }
-.sales-people button[aria-pressed="true"] { border-color: var(--accent); background: var(--accent); color: #fff; }
+.sales-people button[aria-pressed="true"] { border-color: var(--accent); background: var(--accent); color: var(--on-accent, #fff); }
 .sales-people i { width: 10px; height: 10px; border: 1px solid #fff; border-radius: 50%; }
 
 .sales-chart { display: grid; grid-template-columns: repeat(10, minmax(2.875rem, 1fr)); gap: 4px; overflow-x: auto; }
@@ -36,10 +36,10 @@
 .sales-kpis strong { font-size: 1.5rem; line-height: 1.15; }
 .sales-kpis small { color: var(--text-muted); font-size: 0.75rem; }
 .sales-kpis .sales-kpi--hero { border-color: var(--accent); background: var(--accent); }
-.sales-kpis .sales-kpi--hero * { color: #fff; }
+.sales-kpis .sales-kpi--hero * { color: var(--on-accent, #fff); }
 .sales-kpis .sales-kpi--hero strong { font-size: 1.875rem; }
-.sales-kpis .sales-kpi--bad strong, .sales-kpis .sales-kpi--bad small { color: var(--danger); }
-.sales-kpis .sales-kpi--warn strong, .sales-kpis .sales-kpi--warn small { color: var(--warning); }
+.sales-kpis .sales-kpi--bad strong, .sales-kpis .sales-kpi--bad small { color: var(--danger-fg, var(--danger)); }
+.sales-kpis .sales-kpi--warn strong, .sales-kpis .sales-kpi--warn small { color: var(--warning-fg, var(--warning)); }
 
 .sales-team, .sales-products, .sales-legend, .sales-reasons { margin: 0; padding: 0; list-style: none; }
 .sales-team button { display: grid; width: 100%; grid-template-columns: minmax(6.875rem, 10.625rem) minmax(3.75rem, 1fr) 6.875rem minmax(0, 11.875rem) 14px; align-items: center; gap: 14px; padding: 12px 6px; border: 0; border-top: 1px solid var(--border-subtle); background: transparent; color: var(--text-primary); font: inherit; font-size: 0.8125rem; text-align: left; cursor: pointer; }

@@ -25,7 +25,7 @@
   border: 0;
   border-radius: var(--radius-sm, 8px);
   background: var(--accent);
-  color: #fff;
+  color: var(--on-accent, #fff);
   font-weight: 700;
 }
 .training-primary:disabled { opacity: .5; cursor: not-allowed; }
@@ -101,7 +101,7 @@
 .training-tabs button.is-active {
   border-color: var(--accent);
   background: var(--accent);
-  color: #fff;
+  color: var(--on-accent, #fff);
 }
 .training-tabs button small { opacity: .75; margin-left: 4px; }
 
@@ -130,7 +130,7 @@
   place-items: center;
   border-radius: 50%;
   background: var(--accent);
-  color: #fff;
+  color: var(--on-accent, #fff);
   font-weight: 700;
 }
 .training-card.is-done .training-card__num { background: var(--success, var(--accent)); }
@@ -214,7 +214,7 @@
   place-items: center;
   border-radius: 50%;
   background: var(--accent);
-  color: #fff;
+  color: var(--on-accent, #fff);
   font-size: 0.8125rem;
 }
 .training-lessons p { margin: 0; line-height: 1.6; }
@@ -235,7 +235,7 @@
   color: var(--accent);
   font-weight: 600;
 }
-.training-listen[aria-pressed="true"] { background: var(--accent); color: #fff; }
+.training-listen[aria-pressed="true"] { background: var(--accent); color: var(--on-accent, #fff); }
 .training-read {
   justify-self: start;
   min-height: 40px;
@@ -378,7 +378,7 @@
 .training-sim-card { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 12px; border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); background: var(--bg-base); }
 .training-sim-card > div:first-child { display: grid; gap: 2px; min-width: 0; }
 .training-sim-card small { color: var(--text-muted); }
-.training-sim-card__status { color: var(--success); font-size: 0.75rem; font-weight: 650; }
+.training-sim-card__status { color: var(--success-fg, var(--success)); font-size: 0.75rem; font-weight: 650; }
 
 .sim { display: grid; gap: 12px; padding: 14px; border: 1px solid var(--accent); border-radius: var(--radius); background: var(--bg-base); }
 .sim__head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }

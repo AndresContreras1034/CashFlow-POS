@@ -67,7 +67,7 @@
   background: var(--danger-dim);
   border: 1px solid var(--danger);
   border-radius: var(--radius-sm);
-  color: var(--danger);
+  color: var(--danger-fg, var(--danger));
   font-size: 0.8125rem;
   display: flex;
   justify-content: space-between;

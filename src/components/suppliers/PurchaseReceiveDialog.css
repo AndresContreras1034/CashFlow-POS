@@ -96,7 +96,7 @@
   display: block;
   max-width: 11.875rem;
   margin-top: 4px;
-  color: var(--danger);
+  color: var(--danger-fg, var(--danger));
   font-size: 0.6875rem;
   white-space: normal;
 }
@@ -106,7 +106,7 @@
   border: 1px solid var(--danger);
   border-radius: var(--radius-sm);
   background: var(--danger-dim);
-  color: var(--danger);
+  color: var(--danger-fg, var(--danger));
   font-size: 0.78125rem;
 }
 

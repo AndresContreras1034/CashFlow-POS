@@ -12,7 +12,7 @@
   border: 1px solid var(--danger);
   border-radius: var(--radius-sm);
   background: var(--danger-dim);
-  color: var(--danger);
+  color: var(--danger-fg, var(--danger));
   font-size: 0.78125rem;
 }
 .supplier-import-preview { display: flex; flex-direction: column; gap: 0.5rem; }
@@ -23,14 +23,14 @@
   border: 1px solid var(--danger);
   border-radius: var(--radius-sm);
   background: var(--danger-dim);
-  color: var(--danger);
+  color: var(--danger-fg, var(--danger));
   font-size: 0.78125rem;
 }
 .supplier-import-table-wrap { max-height: 16rem; overflow: auto; border: 1px solid var(--border); border-radius: var(--radius-sm); }
 .supplier-import-table { width: 100%; border-collapse: collapse; font-size: 0.78125rem; }
 .supplier-import-table th, .supplier-import-table td { padding: 0.375rem 0.5rem; text-align: left; border-bottom: 1px solid var(--border); vertical-align: top; }
 .supplier-import-row-error td { background: var(--danger-dim); }
-.supplier-import-bad { color: var(--danger); }
+.supplier-import-bad { color: var(--danger-fg, var(--danger)); }
 .supplier-import-result {
   padding: 0.625rem 0.75rem;
   border: 1px solid var(--accent);

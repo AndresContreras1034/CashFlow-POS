@@ -160,3 +160,5 @@
 .reports-card .reports-error {
   margin: 10px 0;
 }
+
+:has(> .reports-table) { overflow-x: auto; }

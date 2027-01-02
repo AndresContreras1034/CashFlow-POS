@@ -104,7 +104,7 @@ async fn import_inner(
         // después no cambia el registro). Solo se registra: ninguna otra tabla cambia.
         let partial_items = match &valid.partial {
             None => None,
-            Some(lines) => match partial_record(&mut sp, valid.sale_id, lines).await {
+            Some(lines) => match partial_record(&mut sp, valid.sale_id, valid.at, lines).await {
                 Ok(record) => Some(record),
                 Err(reason) => {
                     outcome.rejected.push((key, reason));
@@ -229,14 +229,40 @@ async fn ordered_lines(conn: &mut sqlx::PgConnection, sale_id: i32) -> Result<Ve
 async fn partial_record(
     conn: &mut sqlx::PgConnection,
     sale_id: i32,
+    at: chrono::DateTime<Utc>,
     lines: &[PartialLine],
 ) -> Result<serde_json::Value, String> {
-    let ordered = ordered_lines(conn, sale_id).await.map_err(|_| "No se pudo leer el pedido".to_string())?;
-    check_partial(&ordered, lines)
+    let read_failed = |_| "No se pudo leer el pedido".to_string();
+    // Lo entregado en una parcial de una visita anterior (antes de reprogramar). Corregir la misma visita no suma.
+    let previous: Vec<(i32, i64)> = sqlx::query_as(
+        "SELECT (e->>'lineId')::INT, (e->>'delivered_milli')::BIGINT
+           FROM (SELECT r.partial_items FROM delivery_results r JOIN sales s ON s.id = r.sale_id
+                  WHERE r.sale_id = $1 AND r.partial
+                    AND (r.at AT TIME ZONE 'America/Bogota')::DATE < s.delivery_date
+                    AND (r.at AT TIME ZONE 'America/Bogota')::DATE < ($2::TIMESTAMPTZ AT TIME ZONE 'America/Bogota')::DATE
+                  ORDER BY r.at DESC, r.received_at DESC LIMIT 1) p,
+                jsonb_array_elements(p.partial_items) e",
+    )
+    .bind(sale_id)
+    .bind(at)
+    .fetch_all(&mut *conn)
+    .await
+    .map_err(read_failed)?;
+    let ordered = ordered_lines(conn, sale_id).await.map_err(read_failed)?;
+    check_partial_after(&ordered, &previous, lines)
 }
 
 /// Parte pura de [`partial_record`] (se prueba sin base).
 pub fn check_partial(ordered: &[(i32, String, i64)], lines: &[PartialLine]) -> Result<serde_json::Value, String> {
+    check_partial_after(ordered, &[], lines)
+}
+
+/// Igual, cuando ya hubo una entrega parcial: el celular habla de lo que faltaba y se guarda lo acumulado.
+fn check_partial_after(
+    ordered: &[(i32, String, i64)],
+    previous: &[(i32, i64)],
+    lines: &[PartialLine],
+) -> Result<serde_json::Value, String> {
     for line in lines {
         if !ordered.iter().any(|(id, _, _)| *id == line.line_id) {
             return Err(format!("El pedido cambió: el renglón {} no existe", line.line_id));
@@ -246,7 +272,9 @@ pub fn check_partial(ordered: &[(i32, String, i64)], lines: &[PartialLine]) -> R
     let mut short = false;
     for (id, name, ordered_milli) in ordered {
         // Un renglón que el celular no menciona se da por entregado completo.
-        let delivered = lines.iter().find(|l| l.line_id == *id).map_or(*ordered_milli, |l| l.delivered_milli);
+        let before = previous.iter().find(|p| p.0 == *id).map_or(0, |p| p.1.min(*ordered_milli));
+        let now_delivered = lines.iter().find(|l| l.line_id == *id).map_or(*ordered_milli - before, |l| l.delivered_milli);
+        let delivered = before.saturating_add(now_delivered);
         if delivered > *ordered_milli {
             return Err("No se puede entregar más de lo pedido".to_string());
         }
@@ -265,6 +293,14 @@ mod tests {
 
     fn ordered() -> Vec<(i32, String, i64)> {
         vec![(1, "Arroz".into(), 3000), (2, "Aceite".into(), 2500)]
+    }
+
+    #[test]
+    fn una_segunda_parcial_acumula_lo_ya_entregado() {
+        let record = check_partial_after(&ordered(), &[(1, 1000), (2, 2500)], &[PartialLine { line_id: 1, delivered_milli: 1000 }]).unwrap();
+        assert_eq!(record[0]["delivered_milli"], 2000, "1 de antes y 1 de ahora, de 3");
+        assert_eq!(record[1]["delivered_milli"], 2500, "lo que ya estaba completo no se infla");
+        assert!(check_partial_after(&ordered(), &[(1, 1000)], &[PartialLine { line_id: 1, delivered_milli: 2500 }]).is_err());
     }
 
     #[test]

@@ -4,7 +4,7 @@
 .developer-title { font-size: 1.375rem; font-weight: 700; color: var(--text-primary); line-height: 1.2; }
 .developer-subtitle { font-size: 0.8125rem; color: var(--text-muted); }
 .developer-badge { padding: 3px 12px; border-radius: 999px; font-size: 0.75rem; font-weight: 600; background: var(--bg-hover); color: var(--text-secondary); }
-.developer-badge--on { background: var(--accent); color: #fff; }
+.developer-badge--on { background: var(--accent); color: var(--on-accent, #fff); }
 .developer-error { padding: 10px 12px; border: 1px solid var(--danger); border-radius: var(--radius-sm); color: var(--text-primary); background: var(--danger-dim); font-size: 0.8125rem; }
 .developer-summary { display: flex; align-items: baseline; gap: 24px; font-size: 0.84375rem; color: var(--text-primary); }
 .developer-muted { color: var(--text-muted); font-size: 0.75rem; }
@@ -17,8 +17,8 @@
 .developer-row--selected { background: var(--accent-dim); }
 .developer-time { font-family: var(--font-mono); color: var(--text-muted); }
 .developer-level { font-weight: 700; }
-.developer-level--error { color: var(--danger); }
-.developer-level--warn { color: var(--warning); }
+.developer-level--error { color: var(--danger-fg, var(--danger)); }
+.developer-level--warn { color: var(--warning-fg, var(--warning)); }
 .developer-op { font-family: var(--font-mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .developer-msg { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .developer-detail dt { margin-top: 10px; font-size: 0.6875rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-secondary); }

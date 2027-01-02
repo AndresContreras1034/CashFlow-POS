@@ -26,7 +26,7 @@
   font-size: 1.1875rem;
   font-variant-numeric: tabular-nums;
 }
-.supplier-payables-metric--overdue strong { color: var(--danger); }
+.supplier-payables-metric--overdue strong { color: var(--danger-fg, var(--danger)); }
 
 .supplier-payables-count {
   grid-column: 1 / -1;
@@ -92,7 +92,7 @@
   border: 1px solid var(--danger);
   border-radius: var(--radius-sm);
   background: var(--danger-dim);
-  color: var(--danger);
+  color: var(--danger-fg, var(--danger));
 }
 
 @container app-content (max-width: 640px) {

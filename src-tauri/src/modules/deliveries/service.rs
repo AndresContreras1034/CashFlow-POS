@@ -292,6 +292,10 @@ pub async fn save_route(pool: &PgPool, dto: SaveRouteDto) -> Result<i32, AppErro
     require_active_driver(&mut tx, dto.driver_id).await?;
     let id = match dto.id {
         Some(id) => {
+            let previous: Option<i16> = sqlx::query_scalar("SELECT weekday FROM delivery_routes WHERE id = $1 FOR UPDATE")
+                .bind(id)
+                .fetch_optional(&mut *tx)
+                .await?;
             let result = sqlx::query(
                 "UPDATE delivery_routes SET weekday = $2, name = $3, driver_id = $4, is_active = $5,
                         updated_at = NOW() WHERE id = $1",
@@ -306,6 +310,19 @@ pub async fn save_route(pool: &PgPool, dto: SaveRouteDto) -> Result<i32, AppErro
             .map_err(name_taken)?;
             if result.rows_affected() == 0 {
                 return Err(AppError::not_found("La ruta no existe"));
+            }
+            // Al cambiar el día de la ruta, lo pendiente pasa al nuevo día: si no, seguía saliendo el viejo.
+            if dto.is_active && previous.is_some_and(|day| day != dto.weekday) {
+                sqlx::query(
+                    "UPDATE sales s SET delivery_date = s.delivery_date + (($2 - EXTRACT(ISODOW FROM s.delivery_date)::INT + 7) % 7)
+                      WHERE s.delivery_route_id = $1 AND s.status = 'completed'
+                        AND s.delivery_date >= (NOW() AT TIME ZONE 'America/Bogota')::DATE
+                        AND NOT EXISTS (SELECT 1 FROM delivery_results r WHERE r.sale_id = s.id)",
+                )
+                .bind(id)
+                .bind(i32::from(dto.weekday))
+                .execute(&mut *tx)
+                .await?;
             }
             audit(&mut tx, event("delivery_route.update", "delivery_route", id.to_string(),
                 format!("Ruta «{name}» ({}) actualizada", weekday_name(dto.weekday)),
@@ -595,7 +612,11 @@ pub async fn add_store_to_route(pool: &PgPool, route_id: i32, sale_id: i32) -> R
         return Err(AppError::validation("Esa venta no tiene tienda"));
     };
     let mut stops: Vec<i32> =
-        sqlx::query_scalar("SELECT customer_id FROM delivery_route_stops WHERE route_id = $1 ORDER BY position")
+        // Las tiendas desactivadas salen de la ruta al guardarla; si no, impedían añadir otras.
+        sqlx::query_scalar(
+            "SELECT s.customer_id FROM delivery_route_stops s JOIN customers c ON c.id = s.customer_id AND c.is_active
+              WHERE s.route_id = $1 ORDER BY s.position",
+        )
             .bind(route_id)
             .fetch_all(pool)
             .await?;
@@ -688,31 +709,44 @@ pub struct LoadLine {
 /// Qué alistar para las entregas de `date`: el total por producto. Incluye lo atrasado que el celular
 /// mostrará ese día (hoy, o mañana si ya es de noche), igual que la agenda.
 pub async fn delivery_load(pool: &PgPool, date: NaiveDate, now: chrono::NaiveDateTime) -> Result<Vec<LoadLine>, AppError> {
-    use chrono::Timelike;
     let today = now.date();
-    let target = if now.time().hour() >= 18 { today + Duration::days(1) } else { today };
+    let target = crate::modules::agenda::service::late_target(pool, now).await?;
     Ok(sqlx::query_as(
         "SELECT p.name AS product_name,
                 (SELECT string_agg(a.value, ', ' ORDER BY a.key)
                    FROM jsonb_each_text(v.attributes) a WHERE a.value <> '') AS variant,
-                SUM(COALESCE(si.quantity_milli, si.quantity::BIGINT * 1000))::BIGINT AS quantity_milli,
+                SUM(COALESCE(si.quantity_milli, si.quantity::BIGINT * 1000)
+                    -- De una parcial reprogramada falta solo el resto.
+                    - COALESCE((SELECT (e->>'delivered_milli')::BIGINT
+                                  FROM (SELECT x.partial_items FROM delivery_results x WHERE x.sale_id = s.id AND x.partial
+                                         ORDER BY x.at DESC, x.received_at DESC LIMIT 1) p,
+                                       jsonb_array_elements(p.partial_items) e
+                                 WHERE e->>'lineId' = si.id::text), 0))::BIGINT AS quantity_milli,
                 COUNT(DISTINCT s.id) AS orders,
                 v.stock < 0 AS short
            FROM sales s
            JOIN sale_items si ON si.sale_id = s.id
            JOIN product_variants v ON v.id = si.variant_id
            JOIN products p ON p.id = v.product_id
+           LEFT JOIN LATERAL (SELECT r.status, r.partial, (r.at AT TIME ZONE 'America/Bogota')::DATE AS day
+                                FROM delivery_results r WHERE r.sale_id = s.id
+                               ORDER BY r.at DESC, r.received_at DESC LIMIT 1) last ON TRUE
           WHERE s.status = 'completed'
-            AND NOT EXISTS (SELECT 1 FROM delivery_results r WHERE r.sale_id = s.id AND r.status = 'delivered')
-            AND (s.delivery_date = $1
-                 OR ($2 AND s.delivery_date >= $3 AND s.delivery_date < $4
-                     AND NOT EXISTS (SELECT 1 FROM delivery_results r WHERE r.sale_id = s.id)))
+            AND (last.status IS DISTINCT FROM 'delivered' OR (COALESCE(last.partial, FALSE) AND last.day < s.delivery_date))
+            AND (s.delivery_date = $1 OR ($2 AND s.delivery_date >= $3 AND s.delivery_date < $4))
           GROUP BY v.id, p.name
+         -- Lo que ya se entregó completo en una parcial no se alista.
+         HAVING SUM(COALESCE(si.quantity_milli, si.quantity::BIGINT * 1000)
+                    - COALESCE((SELECT (e->>'delivered_milli')::BIGINT
+                                  FROM (SELECT x.partial_items FROM delivery_results x WHERE x.sale_id = s.id AND x.partial
+                                         ORDER BY x.at DESC, x.received_at DESC LIMIT 1) p,
+                                       jsonb_array_elements(p.partial_items) e
+                                 WHERE e->>'lineId' = si.id::text), 0)) > 0
           ORDER BY lower(p.name), 2, v.id",
     )
     .bind(date)
     .bind(date == target)
-    .bind(today - Duration::days(6))
+    .bind(today - Duration::days(crate::modules::agenda::service::LATE_DAYS))
     .bind(today)
     .fetch_all(pool)
     .await?)

@@ -342,7 +342,7 @@
   transition: background var(--transition), opacity var(--transition);
 }
 .btn:disabled { opacity: 0.5; cursor: not-allowed; }
-.btn-primary { background: var(--accent); color: #fff; }
+.btn-primary { background: var(--accent); color: var(--on-accent, #fff); }
 .btn-primary:hover:not(:disabled) { background: var(--accent-hover); }
 .btn-ghost {
   background: transparent;
@@ -373,7 +373,7 @@
 .inv-categories { display: flex; flex-wrap: wrap; gap: 6px; }
 .inv-categories button { min-height: 32px; padding: 0 13px; border: 1px solid var(--border); border-radius: 999px; background: var(--bg-surface); color: var(--text-secondary); font: inherit; font-size: 0.78125rem; font-weight: 600; cursor: pointer; }
 .inv-categories button:hover { border-color: var(--accent); }
-.inv-categories button[aria-pressed="true"] { border-color: var(--accent); background: var(--accent); color: #fff; }
+.inv-categories button[aria-pressed="true"] { border-color: var(--accent); background: var(--accent); color: var(--on-accent, #fff); }
 
 .inv-table-wrap { border-radius: 12px; background: var(--bg-surface); transition: opacity 150ms ease; }
 .inv-table-wrap--loading { opacity: 0.5; }

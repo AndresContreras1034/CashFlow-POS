@@ -25,7 +25,7 @@ pub struct FailureContext<'a> {
 /// "no encontrado" son respuestas esperadas del negocio.
 fn technical_details(error: &AppError) -> Option<(&'static str, String)> {
     match error {
-        AppError::Database(_) => Some(("database", "Error interno de base de datos".to_string())),
+        AppError::Database(_) => Some(("database", "No se pudo leer o guardar la información. Cierra y abre el programa; si sigue, llama a quien lo instaló".to_string())),
         AppError::Internal(message) => Some((
             "internal",
             message.chars().take(MAX_MESSAGE_CHARS).collect(),
@@ -131,7 +131,7 @@ mod tests {
         let (kind, message) =
             technical_details(&AppError::Database(sqlx::Error::PoolTimedOut)).unwrap();
         assert_eq!(kind, "database");
-        assert_eq!(message, "Error interno de base de datos");
+        assert_eq!(message, "No se pudo leer o guardar la información. Cierra y abre el programa; si sigue, llama a quien lo instaló");
 
         let (kind, message) = technical_details(&AppError::internal("falló")).unwrap();
         assert_eq!(kind, "internal");

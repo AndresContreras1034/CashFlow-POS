@@ -107,7 +107,7 @@
 }
 
 .reports-badge--warning {
-  color: var(--warning);
+  color: var(--warning-fg, var(--warning));
   background: var(--warning-dim);
 }
 
@@ -117,11 +117,11 @@
 }
 
 .reports-margin--positive {
-  color: var(--success);
+  color: var(--success-fg, var(--success));
 }
 
 .reports-margin--negative {
-  color: var(--danger);
+  color: var(--danger-fg, var(--danger));
 }
 
 .reports-margin--empty {
@@ -187,7 +187,7 @@
 
 .reports-stale-warning {
   margin: 0;
-  color: var(--warning);
+  color: var(--warning-fg, var(--warning));
   font-size: 0.6875rem;
 }
 

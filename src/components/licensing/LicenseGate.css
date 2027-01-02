@@ -104,7 +104,7 @@
 }
 
 .license-error {
-  color: var(--danger);
+  color: var(--danger-fg, var(--danger));
   background: var(--danger-dim);
 }
 
@@ -119,7 +119,7 @@
   border: 0;
   border-radius: var(--radius-sm);
   background: var(--accent);
-  color: #fff;
+  color: var(--on-accent, #fff);
   font: inherit;
   font-weight: 700;
   cursor: pointer;

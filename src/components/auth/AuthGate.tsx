@@ -286,7 +286,7 @@ const LoginForm: React.FC<{ notice?: string; onDone: (user: SessionUser) => void
         {busy ? <><ActionSpinner /> Entrando…</> : 'Entrar'}
       </button>
       <span className="license-help">
-        ¿Olvidaste la contraseña? Pide a otro usuario que la restablezca desde Ajustes → Usuarios.
+        ¿Olvidaste la contraseña? Pide a otro usuario que la restablezca desde Ajustes → Usuarios. Si no hay otro usuario, llama a quien instaló el programa.
       </span>
     </form>
   );

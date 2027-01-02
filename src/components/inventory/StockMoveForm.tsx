@@ -45,8 +45,12 @@ export const StockMoveForm: React.FC<StockMoveFormProps> = ({
         ? 'Registrar salida'
         : 'Ajustar stock';
 
-  const qty = Number(quantity);
-  const actual = Number(actualStock);
+  // «1.000» escrito a la colombiana es mil, no uno.
+  // Con decimales (variante «Caja») el punto es decimal: «1.500» es uno y medio, no mil quinientos.
+  const whole = (text: string) =>
+    Number(!variant.fractional && /^[1-9]\d{0,2}(\.\d{3})+$/.test(text.trim()) ? text.replace(/\./g, '') : text);
+  const qty = whole(quantity);
+  const actual = whole(actualStock);
   const diff =
     mode === 'adjustment' && actualStock.trim() !== '' && Number.isInteger(actual)
       ? actual - variant.stock
@@ -232,6 +236,7 @@ export const StockMoveForm: React.FC<StockMoveFormProps> = ({
       {mode === 'entry' && (
         <div className="form-field">
           <label className="form-label">Costo unitario ({MONEY_DEFAULTS.currency})</label>
+          <small>Queda anotado en el movimiento; no cambia el costo del producto (para eso, registra la compra en Proveedores).</small>
           <MoneyInput
             className={`form-input ${errors.unitCost ? 'form-input--error' : ''}`}
             value={unitCost}

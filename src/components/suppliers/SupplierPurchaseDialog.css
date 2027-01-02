@@ -11,14 +11,14 @@
   gap: 12px;
 }
 .supplier-purchase-field { display: flex; flex-direction: column; gap: 5px; font-size: 0.78125rem; color: var(--text-secondary); }
-.supplier-purchase-field-error { display: block; margin-top: 4px; color: var(--danger); font-size: 0.71875rem; }
+.supplier-purchase-field-error { display: block; margin-top: 4px; color: var(--danger-fg, var(--danger)); font-size: 0.71875rem; }
 .supplier-purchase-hint { display: block; color: var(--text-muted); font-size: 0.75rem; }
 .supplier-purchase-error {
   padding: 9px 11px;
   border: 1px solid var(--danger);
   border-radius: var(--radius-sm);
   background: var(--danger-dim);
-  color: var(--danger);
+  color: var(--danger-fg, var(--danger));
   font-size: 0.78125rem;
 }
 .supplier-purchase-search { position: relative; display: flex; flex-direction: column; gap: 6px; }
@@ -77,7 +77,7 @@
 .supplier-purchase-actions { display: flex; justify-content: flex-end; gap: 10px; }
 .supplier-purchase-pack { min-width: 9rem; }
 .supplier-purchase-equiv { margin-top: 0.25rem; }
-.supplier-purchase-low { color: var(--danger); font-weight: 600; }
+.supplier-purchase-low { color: var(--danger-fg, var(--danger)); font-weight: 600; }
 .supplier-purchase-row-actions { display: flex; flex-direction: column; gap: 0.375rem; align-items: stretch; white-space: nowrap; }
 .supplier-purchase-filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0.75rem 1.25rem; }
 .supplier-purchase-filter-text { flex: 1 1 14rem; }
@@ -86,7 +86,7 @@
 
 /* F-02: quitar una fila de la compra */
 .supplier-purchase-remove { white-space: nowrap; }
-.supplier-purchase-remove:hover:not(:disabled) { color: var(--danger); border-color: var(--stock-out-dim); }
+.supplier-purchase-remove:hover:not(:disabled) { color: var(--danger-fg, var(--danger)); border-color: var(--stock-out-dim); }
 .supplier-purchase-remove-confirm {
   display: inline-flex;
   align-items: center;

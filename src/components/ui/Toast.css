@@ -35,9 +35,9 @@
 .toast--info    { border-left: 3px solid var(--info);    }
 
 .toast-icon { font-size: 0.875rem; font-weight: 700; flex-shrink: 0; }
-.toast--success .toast-icon { color: var(--success); }
-.toast--error   .toast-icon { color: var(--danger);  }
-.toast--warning .toast-icon { color: var(--warning); }
+.toast--success .toast-icon { color: var(--success-fg, var(--success)); }
+.toast--error   .toast-icon { color: var(--danger-fg, var(--danger));  }
+.toast--warning .toast-icon { color: var(--warning-fg, var(--warning)); }
 .toast--info    .toast-icon { color: var(--info);    }
 
 .toast-msg { flex: 1; font-size: 0.84375rem; color: var(--text-primary); }

@@ -11,4 +11,4 @@
 .sale-returns__meta, .sale-returns__note { margin: 0; font-size: 0.75rem; color: var(--text-secondary); }
 .sale-returns__table { width: 100%; border-collapse: collapse; font-size: 0.8125rem; }
 .sale-returns__table th, .sale-returns__table td { text-align: left; padding: 0.25rem 0.5rem; border-bottom: 1px solid var(--border); }
-.sale-returns__error { color: var(--danger); font-size: 0.8125rem; }
+.sale-returns__error { color: var(--danger-fg, var(--danger)); font-size: 0.8125rem; }

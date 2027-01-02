@@ -212,7 +212,7 @@ export function SyncSettings({ onToast }: Props) {
   );
 
   const revoke = (phone: RelayPhone) => runIfConfirmed(
-    `¿Revocar el celular «${phone.name}»? Dejará de poder enviar y recibir. Sus jornadas ya guardadas en el relé siguen disponibles. Para reactivarlo, usa «Nuevo código de celular» y que el celular repita el alta con la misma clave.`,
+    `¿Revocar el celular «${phone.name}»? Dejará de poder enviar y recibir. Sus jornadas ya guardadas en el relé siguen disponibles. Para reactivarlo, usa «Crear código de vinculación» y que el celular repita el alta con la misma clave.`,
     () => run('revoke', async () => {
       setPhones(await revokeRelayPhone(phone.deviceId));
       onToast(`Celular «${phone.name}» revocado`, 'success');

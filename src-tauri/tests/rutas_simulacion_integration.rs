@@ -201,6 +201,15 @@ async fn a_month_sized_route_cycle_keeps_every_figure(pool: PgPool) {
     .unwrap();
     assert_eq!(wrong, 0, "entregas mal programadas");
 
+    // Desde las 6 p. m. lo de hoy ya no alcanza y pasa a la otra semana: se devuelve para simular el día.
+    if chrono::Timelike::hour(&Local::now()) >= 18 {
+        sqlx::query("UPDATE sales SET delivery_date = delivery_date - 7 WHERE delivery_date = $1")
+            .bind(today + Duration::days(7))
+            .execute(&pool)
+            .await
+            .unwrap();
+    }
+
     let started = std::time::Instant::now();
     let (agenda_now, size) = published(&pool).await;
     let entries = delivery_entries(&agenda_now);

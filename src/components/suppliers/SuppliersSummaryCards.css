@@ -54,7 +54,7 @@
 }
 
 .suppliers-card--urgent .suppliers-card-value {
-  color: var(--danger);
+  color: var(--danger-fg, var(--danger));
 }
 
 .suppliers-card--warning .suppliers-card-value {
@@ -68,7 +68,7 @@
   border: 1px solid var(--danger);
   border-radius: var(--radius-sm);
   font-size: 0.8125rem;
-  color: var(--danger);
+  color: var(--danger-fg, var(--danger));
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -99,7 +99,7 @@
 .suppliers-card--primary { background: var(--accent); border-color: var(--accent); }
 .suppliers-card--primary .suppliers-card-label,
 .suppliers-card--primary .suppliers-card-value,
-.suppliers-card--primary .suppliers-card-sub { color: #fff; }
+.suppliers-card--primary .suppliers-card-sub { color: var(--on-accent, #fff); }
 .suppliers-card--primary .suppliers-card-label,
 .suppliers-card--primary .suppliers-card-sub { opacity: 0.85; }
 .suppliers-card--action::after {
@@ -115,5 +115,5 @@
 .suppliers-card--action:hover::after,
 .suppliers-card--action:focus-visible::after { opacity: 1; transform: none; color: var(--accent); }
 .suppliers-card--urgent { border-color: color-mix(in srgb, var(--danger) 45%, var(--border)); }
-.suppliers-card--urgent .suppliers-card-label { color: var(--danger); font-weight: 600; }
+.suppliers-card--urgent .suppliers-card-label { color: var(--danger-fg, var(--danger)); font-weight: 600; }
 .suppliers-card--warning { border-color: color-mix(in srgb, var(--stock-low) 45%, var(--border)); }

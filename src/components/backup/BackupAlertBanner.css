@@ -33,7 +33,7 @@
   border: none;
   border-radius: var(--radius-sm);
   background: var(--accent);
-  color: #fff;
+  color: var(--on-accent, #fff);
   font: 600 0.8125rem var(--font-sans);
   cursor: pointer;
 }

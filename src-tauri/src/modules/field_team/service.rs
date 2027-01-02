@@ -308,6 +308,18 @@ pub async fn delete_worker(
         .await?
         .rows_affected();
     }
+    // Sus rutas de entrega quedan «sin quién entrega», a la vista; antes seguían ligadas a un celular que ya no recibe.
+    sqlx::query(
+        "UPDATE delivery_routes SET driver_id = NULL
+          WHERE driver_id IN (SELECT driver_id FROM agenda_driver_links WHERE worker_id = $1)",
+    )
+    .bind(id)
+    .execute(&mut *tx)
+    .await?;
+    sqlx::query("DELETE FROM agenda_driver_links WHERE worker_id = $1")
+        .bind(id)
+        .execute(&mut *tx)
+        .await?;
     let has_history: bool = sqlx::query_scalar(
         "SELECT EXISTS(SELECT 1 FROM workday_sales_imports WHERE payload -> 'worker' ->> 'id' = $1)",
     )

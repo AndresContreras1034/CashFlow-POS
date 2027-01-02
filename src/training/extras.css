@@ -113,7 +113,7 @@
 .xr-help__list button:hover { border-color: var(--accent); }
 .xr-help__list small { color: var(--text-muted); line-height: 1.4; }
 .xr-help__list em { color: var(--accent); font-style: normal; font-size: 0.75rem; }
-.xr-tag { justify-self: start; padding: 1px 8px; border-radius: 99px; font-size: 0.6875rem; font-weight: 700; color: #fff; background: var(--accent); }
+.xr-tag { justify-self: start; padding: 1px 8px; border-radius: 99px; font-size: 0.6875rem; font-weight: 700; color: var(--on-accent, #fff); background: var(--accent); }
 .xr-tag--term { background: #5b6bbf; }
 .xr-tag--challenge { background: #c98a10; }
 

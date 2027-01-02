@@ -20,6 +20,14 @@ export const Modal: React.FC<ModalProps> = ({ title, onClose, children, width = 
   // Siempre la versión más reciente de onClose, sin volver a suscribir el teclado en cada render.
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
+  // Con algo escrito, un clic fuera o Escape no cierran: se perdía todo. Quedan la × y «Cancelar».
+  const dirtyRef = useRef(false);
+  // Buscar no es escribir algo que se pueda perder.
+  const markDirty = (event: React.SyntheticEvent) => {
+    const field = event.target as HTMLInputElement;
+    const label = `${field.getAttribute?.('placeholder') ?? ''} ${field.getAttribute?.('aria-label') ?? ''}`;
+    if (field.type !== 'search' && !/busca/i.test(label)) dirtyRef.current = true;
+  };
 
   useEffect(() => {
     const id = Symbol('modal');
@@ -36,7 +44,7 @@ export const Modal: React.FC<ModalProps> = ({ title, onClose, children, width = 
     const handleKey = (event: KeyboardEvent) => {
       if (openModals[openModals.length - 1] !== id) return;
       if (event.key === 'Escape') {
-        closeRef.current();
+        if (!dirtyRef.current) closeRef.current();
         return;
       }
       if (event.key !== 'Tab' || !panel) return;
@@ -68,7 +76,7 @@ export const Modal: React.FC<ModalProps> = ({ title, onClose, children, width = 
   }, []);
 
   return (
-    <div className="modal-overlay" onClick={e => e.target === e.currentTarget && onClose()}>
+    <div className="modal-overlay" onClick={e => e.target === e.currentTarget && !dirtyRef.current && onClose()}>
       <div
         ref={panelRef}
         className="modal-panel"
@@ -82,7 +90,7 @@ export const Modal: React.FC<ModalProps> = ({ title, onClose, children, width = 
           <h2 className="modal-title" id={titleId}>{title}</h2>
           <button type="button" className="modal-close" onClick={onClose} aria-label="Cerrar">×</button>
         </div>
-        <div className="modal-body">{children}</div>
+        <div className="modal-body" onInput={markDirty} onChange={markDirty}>{children}</div>
       </div>
     </div>
   );

@@ -118,6 +118,7 @@
   --accent: #3B6FD4; --accent-hover: #5685E2;
   --success: #62B487; --warning: #E0AD54; --danger: #F07878; --info: #A9BEDB;
   --overlay-bg: rgba(5, 10, 20, 0.72);
+  --on-danger: #0B0F17;
 }
 
 :root[data-theme="graphite"] {
@@ -129,6 +130,7 @@
   --accent: #3A7D75; --accent-hover: #4E988E;
   --success: #6DB889; --warning: #D8AB57; --danger: #E87979; --info: #A9BDB5;
   --overlay-bg: rgba(3, 8, 6, 0.74);
+  --on-danger: #0B0F17;
 }
 
 :root[data-theme="plum"] {
@@ -140,6 +142,7 @@
   --accent: #7B5FD0; --accent-hover: #9279E0;
   --success: #70B58A; --warning: #DDB15D; --danger: #EB7B84; --info: #B5A9C9;
   --overlay-bg: rgba(7, 5, 12, 0.76);
+  --on-danger: #0B0F17;
 }
 
 :root[data-theme="rose"] {
@@ -211,6 +214,8 @@
   --accent: #F05A78; --accent-hover: #FF7891;
   --success: #6DCB91; --warning: #E9B45C; --danger: #FF7185; --info: #D1B4BF;
   --overlay-bg: rgba(8, 3, 6, 0.76);
+  --on-accent: #0B0F17;
+  --on-danger: #0B0F17;
 }
 
 :root[data-theme="cyberpunk"] {
@@ -222,6 +227,8 @@
   --accent: #F000B8; --accent-hover: #FF42D0;
   --success: #65E6B4; --warning: #FFE45C; --danger: #FF668A; --info: #D4B6D8;
   --overlay-bg: rgba(5, 2, 10, 0.82);
+  --on-accent: #0B0F17;
+  --on-danger: #0B0F17;
 }
 
 :root[data-theme="neon"] {
@@ -233,6 +240,8 @@
   --accent: #B7F500; --accent-hover: #CFFF42;
   --success: #7ED957; --warning: #FFD166; --danger: #FF7373; --info: #C2D39E;
   --overlay-bg: rgba(2, 5, 0, 0.8);
+  --on-accent: #0B0F17;
+  --on-danger: #0B0F17;
 }
 
 :root[data-theme="deepsea"] {
@@ -244,6 +253,8 @@
   --accent: #22B8CF; --accent-hover: #50D0E2;
   --success: #5EC99A; --warning: #E8BD66; --danger: #F07878; --info: #A8CBD5;
   --overlay-bg: rgba(0, 5, 9, 0.82);
+  --on-accent: #0B0F17;
+  --on-danger: #0B0F17;
 }
 
 :root[data-theme="sunset"] {
@@ -255,6 +266,8 @@
   --accent: #FF7547; --accent-hover: #FF946D;
   --success: #76C893; --warning: #F2C14E; --danger: #FF7777; --info: #D8BDA7;
   --overlay-bg: rgba(8, 3, 1, 0.8);
+  --on-accent: #0B0F17;
+  --on-danger: #0B0F17;
 }
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -283,4 +296,15 @@ body {
 .tabular {
   font-variant-numeric: tabular-nums;
   font-feature-settings: 'tnum';
+}
+
+/* Al imprimir: todas las hojas, y siempre negro sobre blanco aunque el tema sea oscuro. */
+@media print {
+  /* Reporte y pedido ocultan el resto sin quitarle el alto: alargarlos sacaba hojas en blanco. */
+  body:not(.printing-report):not(.printing-restock),
+  body:not(.printing-report):not(.printing-restock) :is(#root, .app-layout, .app-main) { height: auto !important; overflow: visible !important; }
+  :root, :root[data-theme] {
+    --bg-base: #fff; --bg-surface: #fff; --bg-elevated: #fff;
+    --text-primary: #000; --text-secondary: #222; --text-muted: #444; --border: #999;
+  }
 }

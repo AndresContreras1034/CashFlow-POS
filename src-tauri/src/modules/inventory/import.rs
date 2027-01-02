@@ -636,7 +636,7 @@ async fn load_lookups(conn: &mut PgConnection, rows: &[&ParsedRow]) -> Result<Lo
     if !product_key_list.is_empty() {
         let product_rows: Vec<(i32, String)> = sqlx::query_as(
             "SELECT id, LOWER(TRIM(name)) FROM products
-             WHERE LOWER(TRIM(name)) = ANY($1) ORDER BY id",
+             WHERE LOWER(TRIM(name)) = ANY($1) ORDER BY is_active DESC, id",
         )
         .bind(&product_key_list)
         .fetch_all(&mut *conn)

@@ -81,10 +81,10 @@
 }
 .customers-btn:hover:not(:disabled) { background: var(--bg-hover); color: var(--text-primary); }
 .customers-btn:disabled { opacity: 0.5; cursor: not-allowed; }
-.customers-btn-primary { background: var(--accent); border-color: var(--accent); color: #fff; }
-.customers-btn-primary:hover:not(:disabled) { background: var(--accent-hover); color: #fff; }
-.customers-btn-danger { color: var(--danger); border-color: var(--stock-out-dim); }
-.customers-btn-danger:hover:not(:disabled) { background: var(--danger-dim); color: var(--danger); }
+.customers-btn-primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent, #fff); }
+.customers-btn-primary:hover:not(:disabled) { background: var(--accent-hover); color: var(--on-accent, #fff); }
+.customers-btn-danger { color: var(--danger-fg, var(--danger)); border-color: var(--stock-out-dim); }
+.customers-btn-danger:hover:not(:disabled) { background: var(--danger-dim); color: var(--danger-fg, var(--danger)); }
 
 .customers-badge {
   display: inline-flex;
@@ -96,7 +96,7 @@
   font-size: 0.75rem;
   font-weight: 700;
 }
-.customers-badge-ok { background: var(--success-dim); color: var(--success); }
+.customers-badge-ok { background: var(--success-dim); color: var(--success-fg, var(--success)); }
 .customers-num { text-align: right !important; white-space: nowrap; font-variant-numeric: tabular-nums; }
 
 .customers-filters {
@@ -148,7 +148,7 @@
 .customers-map-legend i { width: 10px; height: 10px; flex: 0 0 10px; border: 1px solid #fff; border-radius: 50%; }
 .customers-map-legend .customers-map-zone-marker { background: #0f766e; }
 .customers-map-hint { margin: 12px 0 0; color: var(--text-muted); font-size: 0.75rem; }
-.customers-map-error { margin: 12px 0 0; color: var(--danger); font-size: 0.75rem; }
+.customers-map-error { margin: 12px 0 0; color: var(--danger-fg, var(--danger)); font-size: 0.75rem; }
 .customers-city-panel { margin-top: 16px; }
 .customers-city-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; margin-bottom: 10px; }
 .customers-city-heading h3 { margin: 0; font-size: 0.875rem; }

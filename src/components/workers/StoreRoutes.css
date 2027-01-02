@@ -1,7 +1,7 @@
 .routes { display: grid; min-width: 0; gap: 14px; }
 .routes-chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .routes-chips button { display: inline-flex; min-height: 36px; align-items: center; gap: 8px; padding: 0 8px 0 14px; border: 1px solid var(--border); border-radius: 999px; background: var(--bg-surface); color: var(--text-secondary); font: inherit; font-size: 0.8125rem; font-weight: 600; cursor: pointer; }
-.routes-chips button[aria-pressed="true"] { border-color: var(--accent); background: var(--accent); color: #fff; }
+.routes-chips button[aria-pressed="true"] { border-color: var(--accent); background: var(--accent); color: var(--on-accent, #fff); }
 .routes-chips i { width: 10px; height: 10px; border: 1px solid #fff; border-radius: 50%; }
 .routes-chips b { min-width: 24px; padding: 2px 6px; border-radius: 999px; background: var(--bg-hover); color: var(--text-primary); font-size: 0.6875rem; }
 
@@ -20,8 +20,8 @@
 .routes-item strong { font-size: 0.8125rem; }
 .routes-item small { overflow: hidden; color: var(--text-muted); font-size: 0.6875rem; text-overflow: ellipsis; white-space: nowrap; }
 .routes-tag { padding: 3px 8px; border-radius: 999px; background: var(--bg-hover); color: var(--text-secondary); font-size: 0.625rem; font-style: normal; font-weight: 700; white-space: nowrap; }
-.routes-tag--ok { background: var(--success-dim); color: var(--success); }
-.routes-tag--warn { background: var(--warning-dim); color: var(--warning); }
+.routes-tag--ok { background: var(--success-dim); color: var(--success-fg, var(--success)); }
+.routes-tag--warn { background: var(--warning-dim); color: var(--warning-fg, var(--warning)); }
 .routes-detail { display: grid; gap: 10px; padding: 2px 14px 14px 36px; font-size: 0.75rem; }
 .routes-detail p { margin: 0; color: var(--text-secondary); }
 .routes-detail label { display: grid; gap: 4px; font-weight: 600; }

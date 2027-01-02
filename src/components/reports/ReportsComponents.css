@@ -188,7 +188,7 @@
 }
 
 .ai-advice-error {
-  color: var(--danger);
+  color: var(--danger-fg, var(--danger));
 }
 
 .ai-advice-empty {

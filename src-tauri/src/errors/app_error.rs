@@ -11,7 +11,7 @@ pub enum AppError {
     #[error("{0}")]
     Conflict(String),
 
-    #[error("Error interno de base de datos")]
+    #[error("No se pudo leer o guardar la información. Cierra y abre el programa; si sigue, llama a quien lo instaló")]
     Database(#[source] sqlx::Error),
 
     #[error("Error interno: {0}")]
@@ -71,7 +71,7 @@ mod tests {
         ));
         assert_eq!(
             serde_json::to_string(&error).unwrap(),
-            "\"Error interno de base de datos\""
+            "\"No se pudo leer o guardar la información. Cierra y abre el programa; si sigue, llama a quien lo instaló\""
         );
     }
 }

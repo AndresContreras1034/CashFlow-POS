@@ -11,7 +11,7 @@
   font-weight: 600;
   color: var(--text-secondary);
 }
-.supplier-field-error { font-size: 0.75rem; color: var(--danger); }
+.supplier-field-error { font-size: 0.75rem; color: var(--danger-fg, var(--danger)); }
 .supplier-field-hint { font-size: 0.75rem; color: var(--text-muted); }
 .supplier-form-section {
   grid-column: 1 / -1;
@@ -29,7 +29,7 @@
   background: var(--danger-dim);
   border: 1px solid var(--danger);
   border-radius: var(--radius-sm);
-  color: var(--danger);
+  color: var(--danger-fg, var(--danger));
   font-size: 0.8125rem;
 }
 .supplier-form-actions { display: flex; justify-content: flex-end; gap: 8px; }

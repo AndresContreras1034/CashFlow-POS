@@ -1,3 +1,4 @@
+import { useDebounce } from '../../hooks/useDebounce';
 import { MoneyInput } from '../../components/ui/MoneyInput';
 import { dismissRows } from '../../utils/dismissed';
 import { localDay } from '../../utils/localDay';
@@ -54,12 +55,16 @@ import './Fiados.css';
 type StatusFilter = 'pending' | 'overdue' | 'paid' | 'voided' | '';
 type View = 'fiados' | 'clientes';
 
-const Badge: React.FC<{ row: Pick<FiadoRow, 'status' | 'days_overdue'> }> = ({ row }) => (
-  <span className={`fiados-badge fiados-badge--${row.status}`}>
-    {STATUS_LABELS[row.status]}
-    {row.status === 'overdue' ? ` · ${row.days_overdue} d` : ''}
-  </span>
-);
+const Badge: React.FC<{ row: Pick<FiadoRow, 'status' | 'days_overdue' | 'awaiting_delivery'> }> = ({ row }) => {
+  // Lo que aún no se ha entregado no se le cobra a la tienda: que no parezca una deuda atrasada.
+  const pending = row.awaiting_delivery && row.status !== 'paid';
+  return (
+    <span className={`fiados-badge fiados-badge--${pending ? 'open' : row.status}`}>
+      {pending ? 'Por entregar' : STATUS_LABELS[row.status]}
+      {!pending && row.status === 'overdue' ? ` · ${row.days_overdue} d` : ''}
+    </span>
+  );
+};
 
 interface FiadosProps {
   /** Aviso a la página «Cuentas» de que cambió algún saldo (para refrescar su resumen). */
@@ -89,6 +94,9 @@ export default function Fiados({ onChanged }: FiadosProps = {}) {
   const [creating, setCreating] = useState(false);
   const [payingGroup, setPayingGroup] = useState<{ customerId: number; name: string; balance: number } | null>(null);
   const request = useRef(0);
+  // Sin esperar, cada letra lanzaba dos consultas de hasta 2.000 filas.
+  const debouncedSearch = useDebounce(search, 300);
+
   const refresh = useCallback(() => {
     setReload(value => value + 1);
     onChanged?.();
@@ -98,7 +106,7 @@ export default function Fiados({ onChanged }: FiadosProps = {}) {
     const id = ++request.current;
     setLoading(true);
     setError(null);
-    const term = search.trim();
+    const term = debouncedSearch.trim();
     Promise.all([
       listFiados({ today, status: status || undefined, search: term || undefined, worker_id: workerId || undefined }),
       // Totales y antigüedad: siempre sobre todo lo que tiene saldo, sin filtros de búsqueda.
@@ -111,7 +119,7 @@ export default function Fiados({ onChanged }: FiadosProps = {}) {
       })
       .catch(cause => { if (id === request.current) setError(errorMessage(cause)); })
       .finally(() => { if (id === request.current) setLoading(false); });
-  }, [status, search, workerId, today, reload]);
+  }, [status, debouncedSearch, workerId, today, reload]);
 
   const municipalities = useMemo(
     () => [...new Set((result?.data ?? []).map(row => municipalityOf(row, extras)))].sort((a, b) => a.localeCompare(b, 'es')),

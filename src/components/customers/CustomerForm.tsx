@@ -157,6 +157,8 @@ export const CustomerForm: React.FC<CustomerFormProps> = ({
 
   const handleSubmit = (event: React.FormEvent) => {
     event.preventDefault();
+    // Dentro de «Nuevo fiado» este formulario va anidado: sin esto enviaba también el de fuera.
+    event.stopPropagation();
     if (submitting) return;
 
     const found = validate(values);

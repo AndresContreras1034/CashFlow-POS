@@ -71,7 +71,7 @@
 
 .supplier-link-field-error {
   font-size: 0.75rem;
-  color: var(--danger);
+  color: var(--danger-fg, var(--danger));
 }
 
 .supplier-link-form-error {
@@ -79,7 +79,7 @@
   background: var(--danger-dim);
   border: 1px solid var(--danger);
   border-radius: var(--radius-sm);
-  color: var(--danger);
+  color: var(--danger-fg, var(--danger));
   font-size: 0.8125rem;
 }
 

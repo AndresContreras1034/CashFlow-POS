@@ -75,7 +75,7 @@
 
 .purchase-pdf-error {
   margin: 0;
-  color: var(--danger);
+  color: var(--danger-fg, var(--danger));
   font-size: 0.75rem;
 }
 

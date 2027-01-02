@@ -13,6 +13,8 @@ export interface FiadoRow {
   due_date: string | null;
   total: number;
   paid: number;
+  /** Se cobra al entregar y aún no se ha entregado: todavía no se le cobra a la tienda. */
+  awaiting_delivery?: boolean;
   /** Devoluciones que ya bajaron la deuda (centésimas). */
   returned?: number;
   balance: number;

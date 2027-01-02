@@ -9,7 +9,7 @@
 
 .reports-export-error {
   margin: 0;
-  color: var(--danger);
+  color: var(--danger-fg, var(--danger));
   font-size: 0.8125rem;
 }
 

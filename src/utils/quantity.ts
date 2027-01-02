@@ -16,7 +16,9 @@ export type QtyParse = { ok: true; milli: number } | { ok: false; error: QtyErro
  * Acepta cero (stock inicial); quien lo necesite positivo lo valida aparte.
  */
 export function parseQtyInput(text: string, fractional: boolean): QtyParse {
-  const value = text.trim().replace(',', '.');
+  // Sin decimales, «1.000» es mil (punto de miles), no uno.
+  const raw = text.trim();
+  const value = !fractional && /^[1-9]\d{0,2}(\.\d{3})+$/.test(raw) ? raw.replace(/\./g, '') : raw.replace(',', '.');
   if (value === '') return { ok: false, error: 'empty' };
   if (value.startsWith('-')) return { ok: false, error: 'negative' };
   if (!/^\d+(\.\d*)?$|^\.\d+$/.test(value)) return { ok: false, error: 'invalid' };

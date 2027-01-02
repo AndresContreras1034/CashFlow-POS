@@ -41,7 +41,7 @@ export function LinkPhoneButton({ workerId, workerName }: { workerId: string; wo
       {error && !invitation && <p className="team-phone__hint" role="alert">{error}</p>}
       {invitation && (
         <Modal title={`Vincular el celular de ${workerName}`} onClose={() => setInvitation(null)} width={520}>
-          <p>Envía este mensaje al vendedor. En su celular lo pega en la primera pantalla y toca «Vincular».</p>
+          <p>Envía este mensaje al vendedor. En su celular lo pega en la primera pantalla y toca «Vincular este celular».</p>
           <textarea className="form-input" readOnly rows={4} aria-label="Código de vinculación" value={invitation.linkCode}
             onFocus={event => event.currentTarget.select()} style={{ width: '100%' }} />
           {error && <p role="alert">{error}</p>}

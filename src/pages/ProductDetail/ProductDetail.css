@@ -363,7 +363,7 @@
 
 /* ── Reused from ProductForm ── */
 .form-label { font-size: 0.78125rem; font-weight: 600; color: var(--text-secondary); text-transform: uppercase; letter-spacing: 0.05em; }
-.required   { color: var(--danger); }
+.required   { color: var(--danger-fg, var(--danger)); }
 .form-input {
   background: var(--bg-base);
   border: 1px solid var(--border);
@@ -378,12 +378,12 @@
 }
 .form-input:focus { border-color: var(--accent); outline: 2px solid var(--accent-dim); outline-offset: 1px; }
 .form-input--error { border-color: var(--danger); }
-.form-error { font-size: 0.75rem; color: var(--danger); }
+.form-error { font-size: 0.75rem; color: var(--danger-fg, var(--danger)); }
 .form-actions { display: flex; justify-content: flex-end; gap: 10px; padding-top: 4px; border-top: 1px solid var(--border-subtle); margin-top: 4px; }
 
 .btn { display: inline-flex; align-items: center; gap: 6px; padding: 8px 18px; border-radius: var(--radius-sm); font-family: var(--font-sans); font-size: 0.84375rem; font-weight: 600; cursor: pointer; border: none; transition: background var(--transition), opacity var(--transition); }
 .btn:disabled { opacity: 0.5; cursor: not-allowed; }
-.btn-primary { background: var(--accent); color: #fff; }
+.btn-primary { background: var(--accent); color: var(--on-accent, #fff); }
 .btn-primary:hover:not(:disabled) { background: var(--accent-hover); }
 .btn-ghost { background: transparent; color: var(--text-secondary); border: 1px solid var(--border); }
 .btn-ghost:hover:not(:disabled) { background: var(--bg-hover); color: var(--text-primary); }

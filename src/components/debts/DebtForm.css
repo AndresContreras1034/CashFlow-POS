@@ -7,7 +7,7 @@
 .debts-wide { grid-column: 1 / -1; }
 .debts-textarea { resize: vertical; min-height: 64px; font: inherit; }
 .debts-hint { font-size: 0.75rem; color: var(--text-muted); }
-.debts-field-error { font-size: 0.75rem; color: var(--danger); }
+.debts-field-error { font-size: 0.75rem; color: var(--danger-fg, var(--danger)); }
 .debts-form-actions { display: flex; justify-content: flex-end; gap: 8px; }
 .debts-form input[aria-invalid='true'],
 .debts-form select[aria-invalid='true'],

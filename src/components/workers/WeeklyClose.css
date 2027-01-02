@@ -19,7 +19,7 @@
 .weekly-total th, .weekly-total td { border-top: 2px solid var(--border); font-weight: 700; }
 .weekly-change { margin: 0; font-size: 0.875rem; }
 .weekly-change--up b { color: var(--success, #1baf7a); }
-.weekly-change--down b { color: var(--danger); }
+.weekly-change--down b { color: var(--danger-fg, var(--danger)); }
 .weekly-workers h3 { margin: 0 0 6px; font-size: 0.875rem; }
 .weekly-workers ul { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
 .weekly-workers li { display: grid; grid-template-columns: minmax(7.5rem, 12.5rem) 8.125rem 1fr; align-items: baseline; gap: 12px; font-size: 0.8125rem; }

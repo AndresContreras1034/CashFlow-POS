@@ -21,8 +21,8 @@
 .debts-card--button:hover { background: var(--bg-hover); }
 .debts-card--button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .debts-card--button[aria-pressed='true'] { border-color: var(--accent); background: var(--accent-dim); }
-.debts-card--danger .debts-card-value { color: var(--danger); }
-.debts-card--warning .debts-card-value { color: var(--warning); }
+.debts-card--danger .debts-card-value { color: var(--danger-fg, var(--danger)); }
+.debts-card--warning .debts-card-value { color: var(--warning-fg, var(--warning)); }
 
 .debts-card-label { font-size: 0.75rem; color: var(--text-muted); }
 .debts-card-value { font-size: 1.375rem; font-weight: 700; }
@@ -31,7 +31,7 @@
 .debts-summary-error {
   grid-column: 1 / -1;
   font-size: 0.8125rem;
-  color: var(--danger);
+  color: var(--danger-fg, var(--danger));
 }
 
 .debts-categories {

@@ -72,7 +72,7 @@
   color: var(--text-primary);
   font-size: 0.75rem;
 }
-.workers-reference-note > span { color: var(--warning); font-size: 1rem; }
+.workers-reference-note > span { color: var(--warning-fg, var(--warning)); font-size: 1rem; }
 .workers-summary { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
 .workers-stat, .workers-panel {
   min-width: 0;
@@ -266,14 +266,14 @@
   font-weight: 700;
   white-space: nowrap;
 }
-.workers-import-status--ready { background: var(--success-dim); color: var(--success); }
-.workers-import-status--duplicate { background: var(--warning-dim); color: var(--warning); }
-.workers-import-status--invalid { background: var(--danger-dim); color: var(--danger); }
-.workers-import-status--warning { background: var(--warning-dim); color: var(--warning); }
+.workers-import-status--ready { background: var(--success-dim); color: var(--success-fg, var(--success)); }
+.workers-import-status--duplicate { background: var(--warning-dim); color: var(--warning-fg, var(--warning)); }
+.workers-import-status--invalid { background: var(--danger-dim); color: var(--danger-fg, var(--danger)); }
+.workers-import-status--warning { background: var(--warning-dim); color: var(--warning-fg, var(--warning)); }
 .workers-validation-messages { min-width: 11.25rem; }
 .workers-validation-messages > span { display: block; margin: 2px 0; line-height: 1.4; }
-.workers-validation-error { color: var(--danger); }
-.workers-validation-warning { color: var(--warning); }
+.workers-validation-error { color: var(--danger-fg, var(--danger)); }
+.workers-validation-warning { color: var(--warning-fg, var(--warning)); }
 .workers-stock-preview { display: grid; gap: 10px; }
 .workers-stock-negative { color: var(--danger) !important; font-weight: 700; }
 .workers-cell-note {
@@ -439,7 +439,7 @@
 }
 .workers-create-fields input:focus-visible,
 .workers-orientation-select select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.workers-form-error { margin: 0; color: var(--danger); font-size: 0.6875rem; line-height: 1.45; }
+.workers-form-error { margin: 0; color: var(--danger-fg, var(--danger)); font-size: 0.6875rem; line-height: 1.45; }
 .workers-directory { display: grid; gap: 14px; }
 .workers-page-accordion { gap: 0; padding: 0; }
 .workers-page-accordion.workers-directory,
