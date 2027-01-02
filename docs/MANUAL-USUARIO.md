@@ -4,7 +4,7 @@
 
 Este manual es para quien administra el negocio. El computador **no vende ni lleva caja**: las ventas las hacen los vendedores con el celular, y aquí se reciben, se revisan y se administran el inventario, los clientes, las deudas, los proveedores y los informes. El celular tiene su propio manual.
 
-El manual describe la versión 0.1.6. Se redactó revisando el código de la aplicación. **Las pantallas todavía no se han probado con la app abierta**: si algo no coincide, anótalo y avisa a soporte.
+El manual describe la versión 0.1.7. Se redactó revisando el código de la aplicación. **Las pantallas todavía no se han probado con la app abierta**: si algo no coincide, anótalo y avisa a soporte.
 
 ### Cómo leer este manual
 
@@ -362,6 +362,8 @@ Abajo, **Ventas recientes sin día de entrega** lista lo que no quedó programad
 
 El vendedor marca en su celular **Entregado**, entregado en parte o **No entregado**. Lo no entregado vuelve a intentarse la semana siguiente. Una entrega sin marcar sigue en la agenda del celular hasta 30 días.
 
+En **Entregas sin marcar** aparecen las de días anteriores que nadie marcó: usa **Marcar entregada** o **Quitar entrega**. Marcar no registra ningún cobro; eso se hace en **Cuentas**.
+
 ### Cuando la tienda pide algo más al entregar
 
 El vendedor usa **Agregar a esta factura** y la misma venta cambia: sube el total y se descuenta el inventario. Si la venta era fiada, la diferencia pasa al fiado. El pedido para la próxima visita llega como una venta nueva.
@@ -567,6 +569,8 @@ Un fiado nace cuando un vendedor vende **Fiado** (toda la venta o una parte) o *
 - Filtros: **Cliente**, **Trabajador**, **Municipio** y **Estado** (*Con saldo*, *Vencidos*, *Saldados*, *Anulados* o *Todos*). **Por fiado** lista cada fiado; **Por cliente** los agrupa por cliente. **Exportar CSV** guarda lo que ves.
 - Abre un fiado para ver sus abonos y registrar uno nuevo: **Importe del abono**, **Método** y **Nota**, y **Registrar abono**. Para corregir, **Anular** un abono o **Anular fiado** escribiendo el **motivo**.
 - La marca **Por entregar** indica una venta que todavía tiene entrega programada: es normal que aún no la hayan pagado.
+- **Dar por perdido** deja en cero el saldo de una deuda que ya no se va a cobrar; lo abonado se conserva y hay que escribir el motivo.
+- Un celular nuevo, o quien tome la ruta, ve los fiados abiertos de sus tiendas y puede cobrarlos.
 - Si hay más de 2.000 fiados, la lista muestra los primeros y avisa: afina los filtros.
 
 **Abonos que llegan antes que su fiado.** Con varias jornadas o con una jornada partida en lotes, el abono de un cliente puede llegar antes que el fiado al que pertenece. El abono no se pierde: queda guardado como pendiente y, cuando llega ese fiado, se aplica solo.
