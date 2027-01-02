@@ -293,6 +293,7 @@ export function PayrollTab({ workers, refreshKey }: Props) {
       <section className="payroll-card" aria-label="Historial de liquidaciones">
         <h3>Historial de liquidaciones</h3>
         <PayrollHistory items={history} onChanged={reload} />
+        {(history?.length ?? 0) >= 200 && <p>Se muestran las 200 liquidaciones más recientes; las anteriores siguen guardadas.</p>}
       </section>
     </section>
   );

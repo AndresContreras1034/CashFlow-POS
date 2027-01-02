@@ -341,6 +341,8 @@ pub(super) fn validate_workday_envelope(workday: &WorkdayEnvelope) -> Result<(),
             ("neighborhood", customer.neighborhood.as_deref()),
             ("business_type", customer.business_type.as_deref()),
         ] {
+            // Ciudad vacía: dato que no se llenó; hay jornadas ya selladas que lo traen así.
+            let value = value.filter(|text| field != "city" || !text.trim().is_empty());
             validate_optional_text(value, &format!("{path}.{field}"))?;
         }
         for (field, value) in [

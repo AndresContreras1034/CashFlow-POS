@@ -90,7 +90,11 @@ export const Modal: React.FC<ModalProps> = ({ title, onClose, children, width = 
           <h2 className="modal-title" id={titleId}>{title}</h2>
           <button type="button" className="modal-close" onClick={onClose} aria-label="Cerrar">×</button>
         </div>
-        <div className="modal-body" onInput={markDirty} onChange={markDirty}>{children}</div>
+        <div className="modal-body" onInput={markDirty} onChange={markDirty}
+          onClick={event => {
+            // Elegir con botones (marcado / sin marcar) también es algo que se perdería.
+            if ((event.target as HTMLElement).closest?.('[aria-pressed]')) dirtyRef.current = true;
+          }}>{children}</div>
       </div>
     </div>
   );

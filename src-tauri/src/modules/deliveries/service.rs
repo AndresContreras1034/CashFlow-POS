@@ -316,8 +316,10 @@ pub async fn save_route(pool: &PgPool, dto: SaveRouteDto) -> Result<i32, AppErro
                 sqlx::query(
                     "UPDATE sales s SET delivery_date = s.delivery_date + (($2 - EXTRACT(ISODOW FROM s.delivery_date)::INT + 7) % 7)
                       WHERE s.delivery_route_id = $1 AND s.status = 'completed'
-                        AND s.delivery_date >= (NOW() AT TIME ZONE 'America/Bogota')::DATE
-                        AND NOT EXISTS (SELECT 1 FROM delivery_results r WHERE r.sale_id = s.id)",
+                        -- También lo atrasado, lo no entregado y lo entregado en parte: siguen pendientes.
+                        AND s.delivery_date >= (NOW() AT TIME ZONE 'America/Bogota')::DATE - 30
+                        AND NOT EXISTS (SELECT 1 FROM delivery_results r
+                                         WHERE r.sale_id = s.id AND r.status = 'delivered' AND NOT r.partial)",
                 )
                 .bind(id)
                 .bind(i32::from(dto.weekday))

@@ -99,6 +99,8 @@ export const PurchasePanel: React.FC<PurchasePanelProps> = ({
   const [titleDraft, setTitleDraft] = useState('');
   const [headerError, setHeaderError] = useState<string | null>(null);
   const [orderTextDraft, setOrderTextDraft] = useState('');
+  // Lo escrito sin guardar de cada lista: cambiar de lista no lo descarta.
+  const textDrafts = useRef(new Map<number, string>());
   const [savingOrderText, setSavingOrderText] = useState(false);
   const [orderTextError, setOrderTextError] = useState<string | null>(null);
   const [pendingStatus, setPendingStatus] = useState<('draft' | 'ordered' | 'cancelled') | null>(null);
@@ -190,7 +192,7 @@ export const PurchasePanel: React.FC<PurchasePanelProps> = ({
   }, [listId, detailReload]);
 
   useEffect(() => {
-    setOrderTextDraft(detail?.list.notes ?? '');
+    setOrderTextDraft((detail ? textDrafts.current.get(detail.list.id) : undefined) ?? detail?.list.notes ?? '');
     setOrderTextError(null);
   }, [detail?.list.id, detail?.list.notes]);
 
@@ -315,6 +317,7 @@ export const PurchasePanel: React.FC<PurchasePanelProps> = ({
         notes,
         ...actorField('updated_by'),
       });
+      textDrafts.current.delete(detail.list.id);
       setDetail(current => current?.list.id === list.id ? { ...current, list } : current);
       reloadSummaries();
       onNotify('Texto del pedido guardado.');
@@ -647,7 +650,10 @@ export const PurchasePanel: React.FC<PurchasePanelProps> = ({
                 value={orderTextDraft}
                 disabled={!textEditable || savingOrderText}
                 placeholder="Hola, por favor separar estos productos. Recordar comprar…"
-                onChange={event => setOrderTextDraft(event.target.value)}
+                onChange={event => {
+                  if (detail) textDrafts.current.set(detail.list.id, event.target.value);
+                  setOrderTextDraft(event.target.value);
+                }}
               />
               <div className="purchase-free-text-footer">
                 {orderTextError

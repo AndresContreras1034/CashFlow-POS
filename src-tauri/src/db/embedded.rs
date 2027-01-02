@@ -145,6 +145,10 @@ fn start(paths: &Paths) -> Result<bool, String> {
         return Ok(false);
     }
     let log = paths.root.join("postgresql.log");
+    // El registro no crece sin fin: al pasar de 20 MB se guarda el anterior y se empieza otro.
+    if std::fs::metadata(&log).is_ok_and(|m| m.len() > 20 * 1024 * 1024) {
+        let _ = std::fs::rename(&log, log.with_extension("log.anterior"));
+    }
     let status = command(&paths.bin, "pg_ctl")
         .arg("start")
         .arg("-D")
