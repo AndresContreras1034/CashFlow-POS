@@ -375,7 +375,7 @@ export function buildMobileWorkdays(
           phone: store.phone ?? null,
           email: null,
           address: store.address,
-          city: store.municipality,
+          city: store.municipality || null,
           ...(store.contactName ? { contact_name: store.contactName } : {}),
           ...(store.neighborhood ? { neighborhood: store.neighborhood } : {}),
           ...(store.businessType ? { business_type: store.businessType } : {}),

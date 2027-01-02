@@ -724,7 +724,7 @@
 /* Seis pestañas en 320 px: los nombres se montaban unos sobre otros. */
 @media (max-width: 340px) {
   .mobile-layout .mobile-layout__tabs { padding-inline: 0; }
-  .mobile-layout .mobile-layout__tabs .mobile-layout__tab { font-size: 0.875rem; letter-spacing: -.01em; }
+  .mobile-layout .mobile-layout__tabs .mobile-layout__tab { font-size: 0.6875rem; letter-spacing: -.02em; }
 }
 
 /* La huella se dicta al administrador: que no se parta a la mitad. */
@@ -829,3 +829,12 @@
   border-bottom: 1px solid currentColor;
   font-size: 0.9rem;
 }
+
+/* Objetivos táctiles de 44 px: − + y «Quitar» del carrito, y el producto en Inventario. */
+.mobile-layout .sales-page .sales-mobile-cart .sales-quantity-controls .btn,
+.mobile-layout .sales-page .sales-mobile-cart .sales-quantity-controls .sales-qty-input { min-width: 2.75rem; min-height: 44px; height: 2.75rem; }
+.mobile-layout .sales-page .sales-mobile-cart .sales-table td[data-label="Quitar"] .btn,
+.mobile-layout .sales-page .sales-mobile-cart .sales-cart-heading .btn,
+.mobile-layout .inv-page .inv-row .cell-product button { min-width: 2.75rem; min-height: 2.75rem; }
+/* Los avisos flotantes van por encima de las pestañas, no sobre ellas. */
+html.is-mobile-app .toast-container { bottom: calc(74px + env(safe-area-inset-bottom)); }

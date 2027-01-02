@@ -2,7 +2,7 @@ import { askConfirm } from '../../utils/askConfirm';
 import React, { useEffect, useRef, useState } from 'react';
 import { ActionButton } from '../ui/ActionButton';
 import { useAction } from '../../hooks/useAction';
-import { patchSyncState } from '../../utils/driveSync';
+import { loadQueue, patchSyncState } from '../../utils/driveSync';
 import {
   exportMobileBackup,
   isMobileRestoreIncomplete,
@@ -29,7 +29,9 @@ export const MobileBackupCard: React.FC<{ pendingSales: number }> = ({ pendingSa
     isMobileRestoreIncomplete().then(setIncomplete).catch(() => setIncomplete(false));
   }, []);
 
-  const stale = pendingSales > 0
+  // Lo sellado pero aún en la cola tampoco ha salido del teléfono.
+  const queued = loadQueue().length;
+  const stale = (pendingSales > 0 || queued > 0)
     && (!lastBackup || Date.now() - new Date(lastBackup).getTime() > 4 * 60 * 60 * 1000);
 
   const save = async () => {
@@ -62,7 +64,7 @@ export const MobileBackupCard: React.FC<{ pendingSales: number }> = ({ pendingSa
     <section className="worker-portal-card worker-portal-transfer">
       <div className="worker-portal-section-heading">
         <h2>Respaldo del celular</h2>
-        <span>{pendingSales > 0 ? `${pendingSales} venta(s) sin enviar` : 'Todo enviado'}</span>
+        <span>{pendingSales > 0 ? `${pendingSales} venta(s) sin enviar` : queued > 0 ? `${queued} envío(s) en espera` : 'Todo enviado'}</span>
       </div>
       {incomplete && (
         <p className="worker-portal-message worker-portal-message--error" role="alert">

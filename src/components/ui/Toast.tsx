@@ -24,7 +24,7 @@ export const Toast: React.FC<{ toast: ToastData; onDismiss: (id: string) => void
     <div className={`toast toast--${toast.type}`}>
       <span className="toast-icon">{ICONS[toast.type]}</span>
       <span className="toast-msg">{toast.message}</span>
-      <button className="toast-dismiss" onClick={() => onDismiss(toast.id)}>×</button>
+      <button className="toast-dismiss" aria-label="Cerrar aviso" onClick={() => onDismiss(toast.id)}>×</button>
     </div>
   );
 };

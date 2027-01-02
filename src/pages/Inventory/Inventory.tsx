@@ -250,10 +250,13 @@ export const Inventory: React.FC = () => {
 
   // Llegaron ventas de otros vendedores: se vuelven a leer las existencias.
   useEffect(() => {
-    const reload = () => { void loadAll(); };
+    // Sin volver a la página 1: quien estaba mirando la 5 se quedaba sin su lugar.
+    const reload = () => {
+      void Promise.all([loadCategories(), loadLowStock(), loadProducts(), ...(workerMobile ? [] : [loadInventoryValue()])]);
+    };
     window.addEventListener('cashflow:products', reload);
     return () => window.removeEventListener('cashflow:products', reload);
-  }, [loadAll]);
+  }, [loadCategories, loadLowStock, loadInventoryValue, loadProducts, workerMobile]);
 
   useEffect(() => {
     loadCategories();
@@ -472,7 +475,7 @@ export const Inventory: React.FC = () => {
             value={search}
             onChange={e => setSearch(e.target.value)}
           />
-          {search && <button className="search-clear" onClick={() => setSearch('')}>×</button>}
+          {search && <button className="search-clear" aria-label="Borrar búsqueda" onClick={() => setSearch('')}>×</button>}
         </div>
 
         {workerMobile && (

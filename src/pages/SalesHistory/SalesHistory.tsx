@@ -640,7 +640,7 @@ export default function SalesHistory() {
             <div className="sales-history-pagination">
               <button
                 className="btn"
-                disabled={page <= 1}
+                disabled={page <= 1 || loading}
                 onClick={() => setPage((p) => Math.max(1, p - 1))}
               >
                 Anterior
@@ -648,7 +648,7 @@ export default function SalesHistory() {
               <span>Página {page} de {totalPages}</span>
               <button
                 className="btn"
-                disabled={page >= totalPages}
+                disabled={page >= totalPages || loading}
                 onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
               >
                 Siguiente

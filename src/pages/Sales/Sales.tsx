@@ -1231,6 +1231,7 @@ export default function Sales() {
                   <td data-label="Quitar">
                     <button
                       className="btn btn-danger sales-remove-btn"
+                      aria-label={`Quitar ${line.product_name}`}
                       onClick={() => removeLine(line.variant_id)}
                     >
                       ✕
@@ -1384,7 +1385,7 @@ export default function Sales() {
                     onChange={(e) => updatePaymentAmount(i, e.target.value)}
                   />
                   {payments.length > 1 && (
-                    <button className="btn btn-danger" onClick={() => removePaymentLine(i)}>
+                    <button className="btn btn-danger" aria-label="Quitar pago" onClick={() => removePaymentLine(i)}>
                       ✕
                     </button>
                   )}
