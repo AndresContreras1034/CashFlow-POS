@@ -281,6 +281,10 @@ export async function createSale(dto: CreateSaleDto, storeId: string | null): Pr
   return sale;
 }
 
+export async function saleByInvoice(invoice: string): Promise<{ id: number; total: number } | null> {
+  return (await db()).saleByInvoice(invoice);
+}
+
 export async function getSale(id: number): Promise<SaleDetail> {
   return (await db()).getSale(id);
 }

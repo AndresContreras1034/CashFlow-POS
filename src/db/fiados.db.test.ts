@@ -341,6 +341,9 @@ describe('cobrar al entregar', () => {
     await db.saveDeliveryResult({ ...result, id: '6f1c0c3e-8a0e-4c47-9b57-2f3f3f7a1a22' });
     expect(await creditOf(db, creditId)).toMatchObject({ paid: 1_000_000 });
     const day = days.find(item => item.sales.length > 0)!;
+    // La factura que el PC manda en la entrega lleva a la venta de este celular («Agregar a esta factura»).
+    expect(await db.saleByInvoice(day.sales[0].invoice)).toEqual({ id: sale.id, total: 3_000_000 });
+    expect(await db.saleByInvoice(`V999-20270101-${sale.id}`)).toBeNull();
     expect(day.creditSales).toEqual([expect.objectContaining({ id: creditId, onDelivery: true })]);
     expect(day.creditPayments).toEqual([expect.objectContaining({ creditId, amount: 1_000_000 })]);
     expect(validateWorkday(JSON.parse(JSON.stringify(day)))).toBeTruthy();

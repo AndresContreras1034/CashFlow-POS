@@ -4,6 +4,7 @@ import { createPortal } from 'react-dom';
 import React, { useEffect, useState, useCallback, useMemo, useRef } from 'react';
 import { save } from '@tauri-apps/plugin-dialog';
 import type { Sale, SaleDetail, SaleFilterDto, SaleStatus, VoidSaleDto } from '../../types';
+import { useSearchParams } from 'react-router-dom';
 import { listSales, getSale, voidSale, assignSaleCustomer, listSaleReturns, listSaleEdits } from '../../services/sales.service';
 import { ActionButton } from '../../components/ui/ActionButton';
 import { CustomerPicker, type CustomerRef } from '../../components/customers/CustomerPicker';
@@ -95,6 +96,25 @@ export default function SalesHistory() {
   const [editBlock, setEditBlock] = useState<string | null>(null);
   const selectedId = selected?.id;
   const capsVersion = useCapabilities();
+
+  // Desde una entrega («Agregar a esta factura») se llega con la venta ya abierta para editarla.
+  const [params, setParams] = useSearchParams();
+  const editId = Number(params.get('editar')) || null;
+  useEffect(() => {
+    if (editId === null || !isMobileApp()) return;
+    setParams({}, { replace: true });
+    void (async () => {
+      try {
+        const sale = await getSale(editId);
+        const blocked = blockedReason(sale) ?? await sentEditBlock(editId);
+        setSelected(sale);
+        setEditing(blocked === null);
+        if (blocked) setError(blocked);
+      } catch (e) {
+        setError(errorMessage(e));
+      }
+    })();
+  }, [editId, setParams]);
   useEffect(() => {
     if (!isMobileApp() || selectedId === undefined) { setEditBlock(null); return undefined; }
     let live = true;

@@ -1097,6 +1097,23 @@ export async function openMobileDb(db: SqlDb, peers: () => Advance[] = loadPeers
     return { sales: rows.map(toSale), total: totals?.total ?? 0, totalAmount: totals?.amount ?? 0 };
   }
 
+  /**
+   * La venta de este celular que corresponde a una factura enviada (`<jornada>-<número>`). Null si la vendió otro
+   * equipo o está anulada.
+   */
+  async function saleByInvoice(invoice: string): Promise<{ id: number; total: number } | null> {
+    const match = /^(.+)-(\d+)$/.exec(invoice.trim());
+    if (!match) return null;
+    const [row] = await db.select<{ id: number; data: string }[]>(
+      `SELECT v.id, v.data FROM sales v JOIN sent_sales s ON s.sale_id = v.id
+        WHERE v.id = $1 AND upper(s.shift_id) = $2`,
+      [Number(match[2]), `SHIFT-${match[1].toUpperCase()}`],
+    );
+    if (!row) return null;
+    const sale = toSale(row);
+    return sale.status === 'completed' ? { id: sale.id, total: sale.total } : null;
+  }
+
   async function getSale(id: number): Promise<SaleDetail> {
     const [row] = await db.select<{ id: number; data: string }[]>(
       'SELECT id, data FROM sales WHERE id = $1',
@@ -2434,7 +2451,7 @@ export async function openMobileDb(db: SqlDb, peers: () => Advance[] = loadPeers
   return {
     ...credits,
     listPresentations, exportBackup, streamBackup, restoreBackup, restoreFrom, isRestoreIncomplete,
-    setAsideExportIds, advanceSales, listProducts, listSales, listSalesPage, getSale, createSale, voidSale,
+    setAsideExportIds, advanceSales, listProducts, listSales, listSalesPage, getSale, saleByInvoice, createSale, voidSale,
     pendingWork, lastExport, unconfirmedExports, listExports, getExport, workerIdConflict, rememberWorkerId, closeWorkday, applyInventory, latestSnapshotId,
     listStores, allStoreNames, saveStore, listReports, countReports, saveReports,
     listReturnReports, pendingReturnReports, saveReturnReport, deleteReturnReport, salesByDayStore,

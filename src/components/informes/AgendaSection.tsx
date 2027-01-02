@@ -8,7 +8,7 @@ import { isMobileApp } from '../../utils/mobileMode';
 import type { RouteStore } from '../../utils/routeStores';
 import {
   AGENDA_CHANGED, getAgenda, getCapabilities, listDeliveryResults, listReports, listTaskDone, salesByDayStore, setTaskDone,
-  ACTIVITY_EVENT,
+  ACTIVITY_EVENT, saleByInvoice,
 } from '../../services/mobileApp.service';
 import {
   buildAgendaView, countEntries, dayName, itemsOfDay, makeProgress, taskMark, visitMark, weekdayNumber,
@@ -86,7 +86,7 @@ function ItemRow({ item, today, stores, role, workerId, deliveries, pcStates, on
         {/* El PC solo manda entregas a quien entrega: quien vende un día y entrega otro también las marca. */}
         <DeliveryActions item={item} workerId={workerId} results={deliveries} locked={item.day > today} pcStates={pcStates} detailOn={detailOn} />
         {store && item.day <= today && (
-          <Link className="informes-btn agenda-btn" to={`/sales?store=${encodeURIComponent(entry.storeId as string)}`} aria-label={`${title}: venta adicional`}>Venta adicional</Link>
+          <ExtraSale saleRef={entry.saleRef} storeId={entry.storeId as string} title={title} />
         )}
       </li>
     );
@@ -118,6 +118,29 @@ function ItemRow({ item, today, stores, role, workerId, deliveries, pcStates, on
         ? <Link className="agenda-link" to={`/sales?store=${encodeURIComponent(entry.storeId as string)}`} aria-label={`${title}: iniciar venta`}>{body}</Link>
         : <div className="agenda-link agenda-link--static">{body}</div>}
     </li>
+  );
+}
+
+/**
+ * Lo que la tienda pide al entregar se le da en el momento y entra en la factura de esa entrega. Solo si la vendió
+ * otro equipo (no hay factura aquí que editar) se hace una venta aparte.
+ */
+function ExtraSale({ saleRef, storeId, title }: { saleRef?: string; storeId: string; title: string }) {
+  const [own, setOwn] = useState<{ id: number; total: number } | null>(null);
+  useEffect(() => {
+    if (!saleRef || !isMobileApp()) return undefined;
+    let live = true;
+    saleByInvoice(saleRef).then(found => { if (live) setOwn(found); }).catch(() => { if (live) setOwn(null); });
+    return () => { live = false; };
+  }, [saleRef]);
+  if (!own) {
+    return <Link className="informes-btn agenda-btn" to={`/sales?store=${encodeURIComponent(storeId)}`} aria-label={`${title}: venta adicional`}>Venta adicional</Link>;
+  }
+  return (
+    <>
+      <small className="informes-hint">Factura: {new Intl.NumberFormat('es-CO', { style: 'currency', currency: 'COP', maximumFractionDigits: 0 }).format(own.total / 100)}</small>
+      <Link className="informes-btn agenda-btn" to={`/sales-history?editar=${own.id}`} aria-label={`${title}: agregar a esta factura`}>Agregar a esta factura</Link>
+    </>
   );
 }
 

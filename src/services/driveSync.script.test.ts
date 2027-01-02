@@ -209,7 +209,7 @@ describe('primer ingreso contra el Codigo.gs real (clave del celular)', () => {
     expect(refusals(log)).toEqual([]);
   });
 
-  it('los topes (400 por vendedor, 3000 en total, 500 carpetas) no estorban con 12 perfiles y 8 vendedores', async () => {
+  it('los topes (1500 por vendedor, 3000 en total, 500 carpetas) no estorban con 12 perfiles y 8 vendedores', async () => {
     const files = scenario();
     for (let v = 1; v <= 12; v += 1) { // jornadas reales: 60 por vendedor
       const id = `V${String(v).padStart(3, '0')}`;

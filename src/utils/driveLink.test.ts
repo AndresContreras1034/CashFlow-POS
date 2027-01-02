@@ -379,11 +379,11 @@ describe('endurecimiento 2026-12-21b', () => {
     callWithKeys(props, { key: 'clave-pc', ...request }, drive) as unknown as Answer & { truncated?: boolean };
   const put = (name: string, path: string[], replace = false) => ({ command: 'write', path, name, content: '{"a":1}', replace });
 
-  it('tope por vendedor: el archivo 401 no se crea y reemplazar sigue permitido', () => {
+  it('tope por vendedor: el archivo 1501 no se crea y reemplazar sigue permitido', () => {
     const drive = newDrive();
-    fill(folderAt(drive, 'jornadas', 'V1'), 399);
+    fill(folderAt(drive, 'jornadas', 'V1'), 1499);
     expect(phone(drive, put('Jornada_V1_x.json', ['jornadas', 'V1']))).toMatchObject({ ok: true, result: 'created' });
-    expect(phone(drive, put('Jornada_V1_y.json', ['jornadas', 'V1']))).toMatchObject({ ok: false, error: expect.stringContaining('máximo 400') });
+    expect(phone(drive, put('Jornada_V1_y.json', ['jornadas', 'V1']))).toMatchObject({ ok: false, error: expect.stringContaining('máximo 1500') });
     expect(phone(drive, put('EnVivo_V1.json', ['jornadas', 'V1'], true)).ok).toBe(false);
     expect(phone(drive, put('f0.json', ['jornadas', 'V1'], true))).toMatchObject({ ok: true, result: 'created' });
     // Otro vendedor no se ve afectado
