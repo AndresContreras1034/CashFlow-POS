@@ -516,8 +516,13 @@ const BASE_MODULES: TrainingModule[] = [
       },
       {
         title: 'Día de entrega de las ventas',
-        body: 'En «Entregas de la semana» ves cada día con sus rutas, el entregador, cuántas ventas lleva y su total. Abajo están las ventas recientes sin entrega: pulsa «Programar», elige el día y la ruta. La ruta debe ser del mismo día de la semana. «Quitar entrega» deja la venta sin día.',
+        body: 'Las ventas de tiendas que están en una ruta quedan programadas solas para su siguiente día de entrega. En «Entregas de la semana» ves cada día con sus rutas, cuántas entregas van hechas y el total; «Para alistar» suma por producto lo que hay que cargar. Abajo están las ventas que no quedaron programadas: «Programar», «Añadir tienda a ruta…» o «Programar todas según la ruta».',
         tip: 'Programar una entrega no cambia el valor de la venta ni el inventario; las ventas anuladas no cuentan.',
+      },
+      {
+        title: 'Si piden algo más al entregar',
+        body: 'El vendedor usa «Agregar a esta factura»: la misma venta cambia, sube el total y se descuenta el inventario; si era fiada, la diferencia pasa al fiado. El pedido para la próxima visita llega como una venta nueva. Lo no entregado se intenta la semana siguiente, y lo que nadie marca sale en el celular como atrasado hasta 30 días.',
+        tip: 'En Cuentas, la marca «Por entregar» indica una venta que todavía tiene la entrega pendiente.',
       },
       {
         title: 'Agenda semanal por trabajador',

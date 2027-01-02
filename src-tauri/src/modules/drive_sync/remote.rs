@@ -15,7 +15,7 @@ use serde_json::{json, Value};
 use super::transport::{sha256_hex, RemoteEntry, SyncTransport};
 use crate::errors::app_error::AppError;
 
-const TIMEOUT: Duration = Duration::from_secs(60);
+const TIMEOUT: Duration = Duration::from_secs(120);
 /// Lo más que acepta el script en un `batch`.
 const BATCH_MAX: usize = 25;
 

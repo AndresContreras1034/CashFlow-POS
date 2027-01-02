@@ -194,7 +194,8 @@ async fn una_jornada_viaja_del_celular_al_pc_y_el_inventario_vuelve(pool: PgPool
     assert_eq!(young.deleted, 0, "{:?}", young.errors);
     assert_eq!(keys_under(&files, ""), before);
     // Con 120 días encima: solo se va el historial verificado; las jornadas pendientes nunca.
-    let old = cleanup::clean(&pool, &transport, FAKE_MODIFIED_MS + 120 * DAY_MS).await.unwrap();
+    // El reloj va desde hoy: las procesadas se buscan por la fecha en que la base las guardó.
+    let old = cleanup::clean(&pool, &transport, chrono::Utc::now().timestamp_millis() + 120 * DAY_MS).await.unwrap();
     assert!(old.errors.is_empty(), "{:?}", old.errors);
     assert!(has(&files, "jornadas/w1/Jornada_w1_pendiente.json"), "jornadas/ nunca se limpia");
     assert!(!has(&files, "inventario/archivo/Inventario_viejo.json"));

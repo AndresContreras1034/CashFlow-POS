@@ -4,7 +4,7 @@
 
 Este manual es para quien administra el negocio. El computador **no vende ni lleva caja**: las ventas las hacen los vendedores con el celular, y aquí se reciben, se revisan y se administran el inventario, los clientes, las deudas, los proveedores y los informes. El celular tiene su propio manual.
 
-El manual describe la versión 0.1.4. Se redactó revisando el código de la aplicación. **Las pantallas todavía no se han probado con la app abierta**: si algo no coincide, anótalo y avisa a soporte.
+El manual describe la versión 0.1.6. Se redactó revisando el código de la aplicación. **Las pantallas todavía no se han probado con la app abierta**: si algo no coincide, anótalo y avisa a soporte.
 
 ### Cómo leer este manual
 
@@ -78,6 +78,7 @@ Tabla: Secciones del menú lateral
 | Inventario | Productos, categorías y existencias |
 | Historial ventas | Ventas recibidas: consultar, anular y reimprimir |
 | Clientes | Directorio de clientes y tiendas, y mapa por zonas |
+| Entregas | Rutas por día, entregadores, agenda y lo que se entrega cada día |
 | Por hacer | Todo lo que espera una decisión tuya, en un solo lugar |
 | Cuentas | Lo que te deben los clientes (Fiados) y lo que debe el negocio (Deudas), en dos pestañas |
 | Proveedores | Directorio, reposición y listas de compras |
@@ -146,7 +147,7 @@ Los celulares envían sus ventas y visitas solos (no hay «cerrar jornada» en e
 
 **Al activar Drive se exige firma.** Cualquiera con acceso a la carpeta podría dejar un archivo falso, así que desde ese momento solo se aceptan jornadas firmadas por un celular vinculado (ver la sección siguiente). Los equipos que ya usaban Drive quedaron con la firma exigida al actualizar a esta versión. Si por alguna razón necesitas aceptar jornadas sin firma, la tarjeta ofrece el botón **Exigir firma** cuando está apagada.
 
-**Qué pasa con cada archivo.** Una jornada aprobada se mueve a *procesadas*. Una rechazada se mueve a *rechazadas* junto con un archivo de texto que explica el motivo; el celular lo lee y le indica al vendedor qué hacer. Si el vendedor la reenvía corregida, vuelve a aparecer como nueva. Cada día se borra lo archivado hace más de 30 días y las jornadas procesadas o rechazadas hace más de 90.
+**Qué pasa con cada archivo.** Una jornada aprobada se mueve a *procesadas*. Una rechazada se mueve a *rechazadas* junto con un archivo de texto que explica el motivo; el celular lo lee y le indica al vendedor qué hacer. Si el vendedor la reenvía corregida, vuelve a aparecer como nueva. Cada día se borra lo archivado hace más de 30 días y las jornadas procesadas o rechazadas hace más de 90. Las procesadas se borran por tandas (hasta 150 por día), así que después de mucho tiempo sin abrir la aplicación la limpieza tarda varios días en ponerse al día.
 
 Los archivos que terminan en `.tmp` son temporales y se ignoran.
 
@@ -302,6 +303,8 @@ El ID debe ser **exactamente** el que usa el celular y no se puede cambiar despu
 
 ### Configurar el celular de un vendedor
 
+La forma normal es el **código de vinculación** (empieza con `CFP1.`): se genera en **Ajustes → Sincronización** con **Crear código de vinculación**, se le envía y el vendedor lo pega en su celular; queda con su nombre y sus tiendas sin escribir nada más. Trátalo como una contraseña. Si el celular no puede usar el código, queda el archivo de configuración:
+
 1. Revisa en **Ajustes → Negocio** el nombre del negocio, el teléfono y el correo.
 2. En la tarjeta del trabajador pulsa **Generar archivo de configuración**. Se guarda `Configuracion_AAAA-MM-DD_Nombre-del-vendedor.json`.
 3. Envíaselo al vendedor para que lo cargue en su celular.
@@ -337,6 +340,31 @@ En **Trabajadores → Ventas por día**:
 Los archivos que genera la aplicación llevan en el nombre el tipo, la fecha y a quién corresponden, sin tildes; por ejemplo `Factura_2026-12-15_Tienda-Sur_W1-7.pdf`. Los respaldos de la base siguen llamándose `cashflow_….dump`: no les cambies el nombre.
 
 El encabezado de la factura toma el nombre, la dirección y el teléfono de **Ajustes → Negocio**. Sin teléfono, esa línea no sale: revisa esos datos antes de entregar facturas.
+
+## Entregas
+
+Sección **Entregas** del menú lateral. Tiene cuatro pestañas: **Entregas de la semana**, **Agenda**, **Rutas por día** y **Entregadores**.
+
+### Preparar las rutas (una sola vez)
+
+1. En **Entregadores**, crea a quienes reparten.
+2. En **Rutas por día**, crea cada ruta: el día de la semana, quién la hace y las tiendas **en el orden en que se visitan** (usa ↑ y ↓).
+
+Con eso, las ventas que llegan de las tiendas con ruta quedan programadas solas para su siguiente día de entrega.
+
+### Revisar la semana
+
+**Entregas de la semana** muestra, por día, las entregas, el total y cuántas van entregadas, no entregadas o pendientes. **Para alistar** suma por producto lo que hay que cargar ese día.
+
+Abajo, **Ventas recientes sin día de entrega** lista lo que no quedó programado. Puedes **Programar** una venta (día y ruta), **Añadir tienda a ruta…** o **Programar todas según la ruta**.
+
+### Resultados
+
+El vendedor marca en su celular **Entregado**, entregado en parte o **No entregado**. Lo no entregado vuelve a intentarse la semana siguiente. Una entrega sin marcar sigue en la agenda del celular hasta 30 días.
+
+### Cuando la tienda pide algo más al entregar
+
+El vendedor usa **Agregar a esta factura** y la misma venta cambia: sube el total y se descuenta el inventario. Si la venta era fiada, la diferencia pasa al fiado. El pedido para la próxima visita llega como una venta nueva.
 
 ## Inventario
 
@@ -469,6 +497,10 @@ Tabla: Columnas de la plantilla de Excel
 
 **Exportar a Excel** genera un archivo con las variantes activas, inactivas y con stock bajo.
 
+## Sesión y avisos
+
+La sesión se cierra sola tras 2 horas sin actividad. Los avisos de error se quedan en pantalla hasta que los cierras, y una ventana con datos escritos no se cierra al tocar fuera de ella.
+
 ## Historial de ventas
 
 ### Buscar una venta
@@ -529,11 +561,12 @@ Cada pestaña muestra una insignia roja con el número de vencidos, y la pantall
 
 ### Por cobrar · Fiados
 
-Un fiado nace cuando un vendedor vende «a fiado» (total o una parte de la venta) desde el celular; también puedes registrar uno a mano con **Nuevo fiado** (cliente, importe, fecha, vencimiento y nota).
+Un fiado nace cuando un vendedor vende **Fiado** (toda la venta o una parte) o **Al entregar** desde el celular; también puedes registrar uno a mano con **Nuevo fiado** (cliente, importe, fecha, vencimiento y nota).
 
 - Tarjetas: **Saldo por cobrar**, **Vencido**, **Clientes con saldo** y **Abonado**, más la antigüedad del saldo por tramos.
 - Filtros: **Cliente**, **Trabajador**, **Municipio** y **Estado** (*Con saldo*, *Vencidos*, *Saldados*, *Anulados* o *Todos*). **Por fiado** lista cada fiado; **Por cliente** los agrupa por cliente. **Exportar CSV** guarda lo que ves.
 - Abre un fiado para ver sus abonos y registrar uno nuevo: **Importe del abono**, **Método** y **Nota**, y **Registrar abono**. Para corregir, **Anular** un abono o **Anular fiado** escribiendo el **motivo**.
+- La marca **Por entregar** indica una venta que todavía tiene entrega programada: es normal que aún no la hayan pagado.
 - Si hay más de 2.000 fiados, la lista muestra los primeros y avisa: afina los filtros.
 
 **Abonos que llegan antes que su fiado.** Con varias jornadas o con una jornada partida en lotes, el abono de un cliente puede llegar antes que el fiado al que pertenece. El abono no se pierde: queda guardado como pendiente y, cuando llega ese fiado, se aplica solo.

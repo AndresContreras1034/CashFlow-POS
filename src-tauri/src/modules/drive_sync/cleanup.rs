@@ -20,6 +20,8 @@ use crate::modules::audit::models::AuditOutcome;
 pub const ARCHIVE_DAYS: i64 = 30;
 /// Días que se conservan las jornadas procesadas y rechazadas.
 pub const HISTORY_DAYS: i64 = 90;
+/// Jornadas procesadas que se borran por vuelta: cada una cuesta dos llamadas al script.
+const MAX_PROCESSED_PER_RUN: usize = 150;
 const DAY_MS: i64 = 86_400_000;
 
 #[derive(Debug, Clone, Default, Serialize, PartialEq, Eq)]
@@ -75,12 +77,35 @@ fn export_id(bytes: &[u8]) -> Option<String> {
     inner.as_ref().unwrap_or(&value).get("export_id")?.as_str().map(str::to_string)
 }
 
-fn candidates(transport: &dyn SyncTransport, now_ms: i64) -> Result<Vec<RemoteEntry>, AppError> {
+fn candidates(transport: &dyn SyncTransport, dirs: &[String], now_ms: i64) -> Result<Vec<RemoteEntry>, AppError> {
     let mut found = Vec::new();
-    for dir in [DIR_INVENTARIO, DIR_CONFIGURACION, DIR_PROCESADAS, DIR_RECHAZADAS] {
+    for dir in dirs {
         found.extend(transport.list(dir)?.into_iter().filter(|e| expired(e, now_ms)));
     }
     Ok(found)
+}
+
+/// Carpetas que hay que mirar. `procesadas/` crece sin fin y listarla entera agotaba el tiempo del script:
+/// solo se piden los meses ya vencidos de cada vendedor, que la base conoce.
+async fn dirs_to_clean(pool: &PgPool, now_ms: i64) -> Result<Vec<String>, AppError> {
+    let mut dirs: Vec<String> =
+        [DIR_INVENTARIO, DIR_CONFIGURACION, DIR_RECHAZADAS].into_iter().map(str::to_string).collect();
+    let months: Vec<String> = sqlx::query_scalar(
+        "SELECT DISTINCT $2 || '/' || split_part(relative_path, '/', 2) || '/'
+                || to_char(processed_at AT TIME ZONE 'America/Bogota', 'YYYY-MM')
+           FROM drive_sync_files
+          WHERE state = 'processed' AND relative_path LIKE 'jornadas/%/%'
+            AND processed_at < to_timestamp($1::float8 / 1000) - make_interval(days => $3)
+            AND processed_at > to_timestamp($1::float8 / 1000) - INTERVAL '455 days'
+          ORDER BY 1",
+    )
+    .bind(now_ms)
+    .bind(DIR_PROCESADAS)
+    .bind(i32::try_from(HISTORY_DAYS).unwrap_or(90))
+    .fetch_all(pool)
+    .await?;
+    dirs.extend(months);
+    Ok(dirs)
 }
 
 /// La jornada solo se borra si su contenido ya está guardado en la base.
@@ -105,14 +130,19 @@ async fn stored(pool: &PgPool, transport: &DynTransport, path: &str) -> Result<b
 
 pub(super) async fn clean(pool: &PgPool, transport: &DynTransport, now_ms: i64) -> Result<CleanupReport, AppError> {
     let mut report = CleanupReport::default();
+    let dirs = dirs_to_clean(pool, now_ms).await?;
     let found = blocking({
         let transport = transport.clone();
-        move || candidates(&*transport, now_ms)
+        move || candidates(&*transport, &dirs, now_ms)
     })
     .await?;
+    let mut processed = 0usize;
     for entry in found {
         let path = &entry.relative_path;
         if path.starts_with(&format!("{DIR_PROCESADAS}/")) {
+            if processed >= MAX_PROCESSED_PER_RUN {
+                continue;
+            }
             match stored(pool, transport, path).await {
                 Ok(true) => {}
                 Ok(false) => {
@@ -124,6 +154,9 @@ pub(super) async fn clean(pool: &PgPool, transport: &DynTransport, now_ms: i64) 
                     continue;
                 }
             }
+        }
+        if path.starts_with(&format!("{DIR_PROCESADAS}/")) {
+            processed += 1;
         }
         let removal = blocking({
             let transport = transport.clone();
@@ -184,6 +217,10 @@ pub async fn run_if_due(pool: &PgPool) {
     if matches!(due, Ok(Some(true))) {
         if let Err(e) = run(pool).await {
             tracing::warn!(error = %e, "No se pudo limpiar la carpeta de Drive");
+            // Se intenta otra vez mañana: repetirlo cada minuto frenaba la sincronización.
+            let _ = sqlx::query("UPDATE drive_sync_settings SET last_cleanup_at = NOW() WHERE id = 1")
+                .execute(pool)
+                .await;
         }
     }
 }
@@ -243,7 +280,7 @@ mod tests {
         t.write("inventario/archivo/Inventario_a.json", b"{}").unwrap();
         t.write("inventario/Inventario_b.json", b"{}").unwrap();
         let later = Utc::now().timestamp_millis() + 400 * DAY_MS;
-        let found = candidates(&t, later).unwrap();
+        let found = candidates(&t, &[DIR_INVENTARIO.to_string()], later).unwrap();
         assert_eq!(found.len(), 1, "{found:?}");
         t.remove(&found[0].relative_path).unwrap();
         assert!(files.lock().unwrap().contains_key("inventario/Inventario_b.json"));
@@ -261,16 +298,25 @@ mod tests {
         tokio::task::spawn_blocking(move || {
             setup.write("inventario/archivo/Inventario_a.json", b"{}").unwrap();
             setup.write("inventario/Inventario_b.json", b"{}").unwrap();
-            setup.write("procesadas/ana/2026-01/j.json", br#"{"export_id":"no-existe"}"#).unwrap();
+            // La carpeta lleva el mes en que se procesó.
+            let month = chrono::Local::now().format("%Y-%m");
+            setup.write(&format!("procesadas/ana/{month}/j.json"), br#"{"export_id":"no-existe"}"#).unwrap();
         })
         .await
         .unwrap();
-        let later = Utc::now().timestamp_millis() + 400 * DAY_MS;
+        sqlx::query(
+            "INSERT INTO drive_sync_files (relative_path, sha256, state, processed_at)
+             VALUES ('jornadas/ana/j.json', 'x', 'processed', NOW())",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        let later = Utc::now().timestamp_millis() + 200 * DAY_MS;
         let report = clean(&pool, &t, later).await.unwrap();
         assert_eq!((report.deleted, report.kept_unverified), (1, 1), "{:?}", report.errors);
         let left = files.lock().unwrap();
         assert!(!left.contains_key("inventario/archivo/Inventario_a.json"));
         assert!(left.contains_key("inventario/Inventario_b.json"));
-        assert!(left.contains_key("procesadas/ana/2026-01/j.json"));
+        assert!(left.keys().any(|k| k.starts_with("procesadas/ana/")));
     }
 }

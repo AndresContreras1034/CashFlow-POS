@@ -226,7 +226,8 @@ pub async fn inventory_snapshot(pool: &PgPool) -> Result<InventorySnapshot, sqlx
                           COALESCE(SUM(amount) FILTER (WHERE origin = 'pc' AND status = 'active'), 0)::BIGINT AS pc_active
                      FROM fiado_payments WHERE fiado_id = f.id
                ) p
-              WHERE f.origin = 'movil' AND f.credit_date >= CURRENT_DATE - 400
+              -- Sin límite de antigüedad: al dejar de enviar un ajuste, la deuda ya saldada reaparecía en el celular.
+              WHERE f.origin = 'movil'
          ) adjusted
          WHERE amount <> 0
          ORDER BY id",

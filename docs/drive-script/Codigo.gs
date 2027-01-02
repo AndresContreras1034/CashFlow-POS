@@ -29,7 +29,7 @@ var MAX_CONTENT = 20 * 1024 * 1024;
 /** Contenido total (caracteres) que puede llevar una llamada `batch`. */
 var MAX_BATCH_CONTENT = 40 * 1024 * 1024;
 /** Topes de lo que el celular (KEY) puede crear; el PC (ADMIN_KEY) no tiene tope. */
-var MAX_PER_VENDOR = 400;
+var MAX_PER_VENDOR = 1500;
 var MAX_JORNADAS_TOTAL = 3000;
 var MAX_VENDOR_DIRS = 500;
 var MAX_AVANCES_TOTAL = 500;
